@@ -559,6 +559,8 @@ class TopologyOptions(config_entries.OptionsFlow):
         be corrected, while a missing area or label and a non-service monitor are still named.
         """
         error = None
+        if proposed.get("router_tracker") and not proposed.get("tracker_router_id"):
+            error = "router_required"
         if not refused and (state_entity := user_input.get("state_entity")) and not self._valid_node_connectivity(
             state_entity, proposed.get("state_source"),
         ):

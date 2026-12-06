@@ -560,7 +560,8 @@
       "invalid_speed": "Positive ganze Zahl (Mbit/s) eingeben und Ethernet auswählen.",
       "invalid_topology": "Die Zuordnung zum übergeordneten Gerät ist ungültig oder die Konfiguration wird gerade geändert.",
       "missing_references": "Fehlende Verweise. YAML korrigieren und erneut prüfen.",
-      "invalid_rule_hours": "Beginn und Ende der Ruhezeit angeben."
+      "invalid_rule_hours": "Beginn und Ende der Ruhezeit angeben.",
+      "router_required": "Wähle den Router, der diesen Tracker meldet."
     }
   },
   "selector": {

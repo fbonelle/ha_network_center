@@ -560,7 +560,8 @@
       "invalid_speed": "Saisissez une vitesse entière positive (Mbit/s) et sélectionnez Ethernet.",
       "invalid_topology": "Le rattachement est invalide ou la configuration est en cours de modification.",
       "missing_references": "Références absentes ou inconnues. Corrigez le YAML et relancez l’aperçu.",
-      "invalid_rule_hours": "Renseigne le début et la fin de la plage silencieuse."
+      "invalid_rule_hours": "Renseigne le début et la fin de la plage silencieuse.",
+      "router_required": "Choisissez le routeur qui signale ce traceur."
     }
   },
   "selector": {

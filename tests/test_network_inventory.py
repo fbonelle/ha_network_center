@@ -7,7 +7,9 @@ from unittest.mock import patch
 from uuid import UUID
 
 from custom_components.ha_network_center.coordinator import parse_nodes
-from custom_components.ha_network_center.network_inventory import arp_neighbors, decision, presentation, preview
+from custom_components.ha_network_center.network_inventory import (
+    adopt_router_tracker, arp_neighbors, decision, presentation, preview,
+)
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.sources import inventory_observation
 
@@ -164,6 +166,58 @@ class InventoryTests(TestCase):
         apply(policy="observe", publish=[])
         self.assertEqual({r["device_id"] for r in self.entry.data["nodes"]}, {"main", "alias"})
         self.assertTrue(all(r["node"] for r in presentation(snapshot())["rows"]))
+
+    def test_certain_match_is_accepted_without_a_stored_decision(self):
+        owner = dict(key="owner", node="owner", policy="supervise", macs=[self.mac], ips=[], sources=["topology"])
+        twin = dict(key="twin", node=None, policy="review", macs=[self.mac], ips=[], sources=["registry"])
+        out = presentation({"rows": [owner, twin]})["rows"]
+        self.assertEqual([r["key"] for r in out], ["owner"])
+        self.assertEqual(out[0]["reports"][0]["report_review"], {"owner": "owner", "status": "confirmed", "auto": True})
+        rejected = dict(twin, report_review={"owner": "owner", "status": "rejected"})
+        self.assertEqual({r["key"] for r in presentation({"rows": [owner, rejected]})["rows"]}, {"owner", "twin"},
+                         "a stored rejection keeps the report apart")
+
+    def test_next_address_of_infrastructure_is_proposed_as_its_interface(self):
+        def row(key, mac, kind=None):
+            return dict(key=key, node=key if kind else None, policy="supervise" if kind else "review", macs=[mac],
+                        ips=[], sources=["registry"], identity=[{"field": "type", "value": kind}] if kind else [])
+        ap = row("ap", "98:00:00:00:1e:49", "access_point")
+        client = row("laptop", "98:00:00:00:1e:60", "device")
+        out = {r["key"]: r for r in presentation({"rows": [
+            ap, client, row("next", "98:00:00:00:1e:4a"), row("far", "98:00:00:00:1e:55"),
+            row("private", "9a:00:00:00:1e:4a"), row("beside-client", "98:00:00:00:1e:61")]})["rows"]}
+        self.assertEqual(out["next"]["suggested_owner"], "ap")
+        for key in ("far", "private", "beside-client"):
+            self.assertNotIn("suggested_owner", out[key], key)
+
+    def test_adopted_tracker_joins_its_router_network(self):
+        router, client = str(UUID(int=7)), str(UUID(int=8))
+        records = [{"node_id": router, "name": "Synthetic Router", "node_type": "router", "device_id": "router-device"}]
+        entities = Obj(async_get=lambda entity_id: Obj(config_entry_id="router-entry"))
+        devices = Obj(async_get=lambda device_id: Obj(config_entry_id="router-entry", config_entries={"router-entry"}))
+        state = Obj(state="home", attributes={"source_type": "router", "connection": "host"})
+        with patch("custom_components.ha_network_center.discovery.er.async_get", return_value=entities), \
+                patch("custom_components.ha_network_center.discovery.dr.async_get", return_value=devices):
+            record = {"node_id": client, "name": "Synthetic Client", "inventory_tracker": "device_tracker.client"}
+            self.assertTrue(adopt_router_tracker(self.hass, records, record, state))
+            self.assertEqual((record["router_tracker"], record["tracker_router_id"], record["link"]),
+                             ("device_tracker.client", router, "wifi"))
+            placed = {"node_id": client, "name": "Placed", "inventory_tracker": "device_tracker.client", "parent_id": router}
+            self.assertFalse(adopt_router_tracker(self.hass, records, placed, state), "a declared place is kept")
+            two = [*records, {"node_id": str(UUID(int=9)), "name": "Second", "node_type": "router", "device_id": "other"}]
+            unsure = {"node_id": client, "name": "Unsure", "inventory_tracker": "device_tracker.client"}
+            self.assertFalse(adopt_router_tracker(self.hass, two, unsure, state), "two possible routers decide nothing")
+
+    def test_declared_router_tracker_is_presence_only_without_a_probe(self):
+        state = Obj(state="home", last_reported=Obj(timestamp=lambda: 100), attributes={"source_type": "router"})
+        entry = Obj(platform="synthetic_router", disabled_by=None, device_id="other-device")
+        def read(**fields):
+            node = Node(UUID(self.node), "Lab", router_tracker="device_tracker.lab", **fields)
+            return inventory_observation(node, Obj(get=lambda _: state), Obj(async_get=lambda _: entry), 110)
+        self.assertTrue(read().reachable, "a client known only through its router is present")
+        self.assertTrue(read(device_id="cast-device", inventory_tracker="device_tracker.lab").reachable,
+                        "linking another Home Assistant device keeps the declared tracker")
+        self.assertIsNone(read(state_entity="binary_sensor.lab"), "a reachability entity stays the only proof")
 
     def test_tracker_evidence_requires_external_fresh_router_source(self):
         node = Node(UUID(self.node), "Lab", device_id="device", inventory_tracker="device_tracker.lab")

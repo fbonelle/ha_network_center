@@ -15,6 +15,7 @@ from homeassistant.helpers import label_registry as lr
 
 from .const import MERGED_NODES, REPORT_REVIEWS
 from .discovery import EXCLUDED_DEVICES
+from .network_inventory import adopt_router_tracker
 from .wan import WAN_FIELDS, WAN_LINE
 
 if TYPE_CHECKING:
@@ -118,6 +119,9 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry) -> tuple[dict[str, Any], 
         if "label_ids" in record:
             record["label_ids"] = [key for key in record["label_ids"] if exists("label", key)]
         records.append(record)
+    adopted = sum(adopt_router_tracker(hass, records, record) for record in records)
+    if adopted:
+        _LOGGER.info("Declared adopted router trackers: records=%d", adopted)
     options = _reconciled_options(entry.options, records, entity, exists, lambda key: methods["device"](key) is not None)
     data = dict(entry.data)
     if records != entry.data.get("nodes", []):

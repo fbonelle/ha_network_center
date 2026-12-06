@@ -15,11 +15,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, REPORT_REVIEWS
-from .discovery import EXCLUDED_DEVICES, device_macs, registered_trackers, suggested_sources
+from .discovery import EXCLUDED_DEVICES, device_macs, registered_trackers, suggested_sources, tracker_router
 from .equipment_edits import edited_record, still_referenced, tracking
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
+from .wifi import tracker_medium
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -275,6 +276,9 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
         if r["policy"] == "review" and not r.get("optional_kind") and len(owners) == 1:
             owner = by_key[next(iter(owners))]
             if set(r["macs"]).issubset(owner["macs"]):
+                # Same address and a single possible owner: accepted without a stored
+                # decision. A rejection is stored and takes the report out again.
+                r["report_review"] = {"owner": owner["key"], "status": "confirmed", "auto": True}
                 owner["reports"].append(r)
                 continue
         rows.append(r)
@@ -304,7 +308,33 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
                     pending.extend(r["shared_macs"])
         for r in group.values():
             r["mac_group"] = ", ".join(sorted(addresses))
+    _suggest_interfaces(rows)
     return {**snapshot, "rows": rows}
+
+
+INFRASTRUCTURE_TYPES = frozenset({"gateway", "router", "switch", "access_point"})
+
+
+def _suggest_interfaces(rows: Sequence[dict[str, Any]]) -> None:
+    """Propose configured infrastructure as the owner of a new device whose address is next to one of its own.
+
+    Network equipment numbers its interfaces in sequence: an unknown globally administered
+    address one or two steps from a configured router, switch or access point is probably
+    another interface of it. The proposal is offered only when a single equipment qualifies.
+    """
+    near: dict[tuple[str, int], set[str]] = defaultdict(set)
+    for r in rows:
+        if r["node"] and any(f["field"] == "type" and f["value"] in INFRASTRUCTURE_TYPES for f in r.get("identity", ())):
+            for mac in r["macs"]:
+                for step in (-2, -1, 1, 2):
+                    near[mac[:14], (int(mac[15:], 16) + step) % 256].add(r["key"])
+    for r in rows:
+        if r["node"] or r["policy"] != "review" or len(r["macs"]) != 1 or r.get("report_review") or r.get("conflict"):
+            continue
+        mac = r["macs"][0]
+        owners = near.get((mac[:14], int(mac[15:], 16)), set())
+        if int(mac[:2], 16) & 2 == 0 and len(owners) == 1:
+            r["suggested_owner"] = next(iter(owners))
 
 
 def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], rows: Mapping[str, dict[str, Any]],
@@ -351,6 +381,27 @@ def _check_target(item: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]
         raise ValueError("invalid_association")
 
 
+def adopt_router_tracker(hass: HomeAssistant, records: Collection[Mapping[str, Any]], record: dict[str, Any],
+                         state: Any = None) -> bool:
+    """Declare a record's adopted tracker as its router tracker, so the client joins its router's network.
+
+    Nothing changes for a record that already declares a router tracker or a place in the
+    tree, or when the reporting router cannot be told apart. The link medium comes from a
+    present client's report and never replaces a declared one.
+    """
+    tracker = record.get("inventory_tracker")
+    if not tracker or record.get("router_tracker") or record.get("parent_id") or record.get("is_root"):
+        return False
+    router = tracker_router(hass, records, tracker, record.get("node_id"))
+    if router is None:
+        return False
+    record["router_tracker"] = tracker
+    record["tracker_router_id"] = router
+    if not record.get("link") and (medium := tracker_medium(state)):
+        record["link"] = medium
+    return True
+
+
 def _fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[str, Any], record: dict[str, Any]) -> None:
     """Complete a record from its inventory evidence without overwriting what it already declares."""
     if item["device"]:
@@ -363,6 +414,7 @@ def _fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[s
             state = hass.states.get(tracker)
             if state and state.attributes.get("source_type") == "router":
                 record["inventory_tracker"] = tracker
+                adopt_router_tracker(hass, entry.data.get("nodes", ()), record, state)
     if item["macs"] and not item["conflict"]:
         record["mac_addresses"] = item["macs"]
     if not item["ip_conflict"] and not record.get("ip") and len(item["ips"]) == 1:

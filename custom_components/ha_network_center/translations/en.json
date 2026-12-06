@@ -560,7 +560,8 @@
       "invalid_speed": "Enter a positive whole speed (Mbit/s) and select Ethernet.",
       "invalid_topology": "The parent relationship is invalid or the configuration is being changed.",
       "missing_references": "Missing or unknown references; correct the YAML and preview again.",
-      "invalid_rule_hours": "Set both ends of the quiet period."
+      "invalid_rule_hours": "Set both ends of the quiet period.",
+      "router_required": "Choose the router that reports this tracker."
     }
   },
   "selector": {

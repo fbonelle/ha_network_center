@@ -632,7 +632,7 @@ class Runtime(AlertQueue):
             readings.observations.append(tracker_observation)
             if (tracker_observation.reachable and node.link != "wired"
                     and not readings.wifi_bands.get(node.node_id, (None,))[0]):
-                state = self.source_states.get(node.inventory_tracker)
+                state = self.source_states.get(tracker_observation.entity_id)
                 if band := client_band(state, now, node.network_max_age):
                     readings.wifi_bands[node.node_id] = (band, "tracker")
         if node.inventory_entities:
