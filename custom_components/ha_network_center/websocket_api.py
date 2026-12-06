@@ -1115,8 +1115,8 @@ async def network_quality(hass: HomeAssistant, connection: ActiveConnection, msg
     for stale in [item for item, (read_at, _) in runtime.quality_cache.items() if now - read_at >= QUALITY_CACHE_SECONDS]:
         del runtime.quality_cache[stale]
     runtime.quality_cache[key] = (now, result)
-    _LOGGER.debug("Read network quality: days=%d, sources=%d, duration_ms=%d",
-                  msg["days"], len(sources), (monotonic() - started) * 1000)
+    _LOGGER.debug("Read network quality: days=%d, sources=%d, hourly_metrics=%d, duration_ms=%d",
+                  msg["days"], len(sources), len(result.get("hourly_metrics", ())), (monotonic() - started) * 1000)
     connection.send_result(msg["id"], result)
 
 
