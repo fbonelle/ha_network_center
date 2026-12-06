@@ -22,6 +22,11 @@ def connectivity(state: State | None, now: float, max_age: float) -> tuple[str, 
     return ("online" if state.state == "on" else "offline"), "observed"
 
 
+# A latency above this is a failed measurement (a probe timeout, for instance), not a
+# round trip: the current reading is shown as failed, and the quality report counts it as
+# discarded and keeps it out of medians, charts and patterns.
+LATENCY_CEILING_MS = 10_000.0
+
 MEASUREMENTS = {
     "download": (DataRateConverter, UnitOfDataRate.MEGABITS_PER_SECOND),
     "traffic": (DataRateConverter, UnitOfDataRate.MEGABITS_PER_SECOND),
@@ -43,6 +48,8 @@ def measurement(state: State | None, kind: str, now: float, max_age: float) -> t
         value = float(state.state)
         if math.isfinite(value) and value >= 0:
             normalized = converter.convert(value, unit, target)
+            if kind == "latency" and math.isfinite(normalized) and normalized > LATENCY_CEILING_MS:
+                return None, "failed_measurement"
             if math.isfinite(normalized):
                 return round(normalized, 3), "observed"
     except (ValueError, OverflowError):

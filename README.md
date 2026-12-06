@@ -83,7 +83,7 @@ Updating the files of an already loaded integration takes effect after a Core re
 
 ### Manual installation
 
-1. Download the integration ZIP and its SHA-256 checksum from the [latest GitHub release](https://github.com/fbonelle/ha_network_center/releases/latest).
+1. Download `ha_network_center-<version>.zip` and its SHA-256 checksum from the [latest GitHub release](https://github.com/fbonelle/ha_network_center/releases/latest).
 2. [Verify the ZIP checksum](docs/user-guide.md#install-the-integration), then copy `custom_components/ha_network_center` into the Home Assistant configuration directory.
 3. Restart Home Assistant and [add Network Center](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha_network_center).
 
