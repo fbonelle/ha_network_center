@@ -10,9 +10,9 @@ Les huit cartes de topologie nécessitent un compte administrateur. Par défaut,
 
 Le panneau utilise aussi `custom:network-center-home-card` pour afficher uniquement la vue d’ensemble. Cette carte fonctionne dans les tableaux de bord existants. Dans le sélecteur, choisissez `custom:network-center-overview-card` pour la vue d’ensemble à onglets.
 
-Dans **Modifier le tableau de bord → Ajouter une carte**, recherchez Centre réseau. Choisissez une carte, ajustez les réglages puis sélectionnez **Enregistrer**. Les éditeurs distinguent le périmètre, l’affichage et les sources.
+Dans **Modifier le tableau de bord → Ajouter une carte**, recherchez Centre réseau. Chaque carte s’y présente avec une description d’une ligne, un aperçu et un lien vers ce guide. Choisissez une carte, ajustez les réglages puis sélectionnez **Enregistrer**. L’éditeur garde le périmètre et l’affichage sous les yeux et replie les réglages d’en-tête, d’animation et d’interaction dans des sections ; chaque réglage porte une ligne d’aide. Un réglage du mauvais type affiche la carte d’erreur de configuration de Home Assistant.
 
-Chaque client Wi-Fi affiche sa bande radio dans une pastille sur le diagramme, dans la liste et sur les tuiles Wi-Fi. La valeur suit les changements signalés par la source. Un client Wi-Fi sans bande mesurée affiche la pastille Wi-Fi. Le point de statut indique séparément l’état de l’équipement.
+Chaque client Wi-Fi affiche sa bande radio dans une pastille sur le diagramme, dans la liste et sur les tuiles Wi-Fi. La valeur suit les changements signalés par la source. Un client Wi-Fi sans bande mesurée affiche **Bande inconnue**. Le point de statut indique séparément l’état de l’équipement.
 
 <a id="overview"></a>
 
@@ -22,7 +22,7 @@ Chaque client Wi-Fi affiche sa bande radio dans une pastille sur le diagramme, d
 
 Passer d’une vue à l’autre dans une même carte : **Vue d’ensemble**, **Topologie**, **Diagramme**, **Wi-Fi** et **Incidents**. La carte s’ouvre sur la **Vue d’ensemble** : l’arbre de l’infrastructure (tous les équipements sauf les clients Wi-Fi) avec sa propre recherche, les équipements à surveiller (absents, injoignables, en maintenance ou en veille, et les clients Wi-Fi en attente d’une borne identifiée) et les bornes Wi-Fi avec leur nombre de clients et leurs bandes. Sélectionner un équipement l’ouvre dans la liste ; dans le panneau latéral, dans l’explorateur.
 
-Toutes les cartes partagent le même en-tête : **Réseau**, l’état du réseau avec le nombre d’équipements supervisés qui répondent, puis l’état et le type d’accès Internet et, s’ils sont configurés, la réception, l’émission et la latence. `show_network_status: false` masque ces informations ; `compact` ne garde que l’état d’Internet.
+La carte Vue d’ensemble porte l’en-tête complet : **Réseau**, l’état du réseau avec le nombre d’équipements supervisés qui répondent, puis l’état et le type d’accès Internet et, s’ils sont configurés, la réception, l’émission et la latence. `show_network_status: false` masque ces informations ; `compact` ne garde que l’état d’Internet. Les autres cartes s’ouvrent avec leur seul titre, pour qu’un tableau de bord ne répète pas le même état sur chaque carte : `show_network_status: true` ramène l’état et `illustration: true` l’en-tête illustré et teinté. Chaque carte suit la bordure et l’ombre que votre thème donne à ses cartes.
 
 | Carte | Éditeur visuel |
 | --- | --- |
@@ -117,7 +117,7 @@ Identifier la cause, la sévérité et l’impact.
 
 [English](../cards.md#household-summary)
 
-Vérifier le réseau local et Internet avec un compte du foyer.
+Vérifier le réseau local et Internet avec un compte du foyer. Un appui sur une ligne ouvre les détails Home Assistant de son entité. Deux cartes **Tuile** natives sur les mêmes capteurs donnent la même lecture avec les actions de Home Assistant ; gardez cette carte pour suivre une branche du réseau.
 
 | Carte | Éditeur visuel |
 | --- | --- |
@@ -143,10 +143,10 @@ L’éditeur affiche les noms des équipements et enregistre les UUID de la topo
 | `severity` | Vue d’ensemble, Incidents | `—` | normal, critical |
 | `labels` | Vue d’ensemble, Diagramme | `name` | name, ip, hidden |
 | `wan_gateway` | Vue d’ensemble, Diagramme, Constellation | `—` | UUID de la passerelle racine à relier au nœud Internet. Sans ce réglage, la seule passerelle de premier niveau est utilisée quand une connexion Internet est configurée dans l’intégration. |
-| `show_network_status` | Les huit cartes de topologie | `true` | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
+| `show_network_status` | Les huit cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
 | `compact` | Vue d’ensemble, Diagramme | `false` | Masquer les outils du diagramme et les états en ligne. |
 | `animations` | Les huit cartes de topologie | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
-| `illustration` | Les huit cartes de topologie | `true` | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
+| `illustration` | Les huit cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
 | `accent_color` | Les huit cartes de topologie | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
 | `status_labels` | Toutes les cartes de topologie sauf Incidents et Incohérences | `attention_only` | `attention_only` n’affiche le libellé de statut que si l’équipement demande votre attention ; `all_devices` l’affiche pour tous. |
 | `lan_entity` | Synthèse du foyer | `sensor.ha_network_center` | Capteur d’état du LAN. |
@@ -216,6 +216,8 @@ show_wifi_band: true
 ### Constellation du réseau · YAML
 
 Dans une vue **Sections**, ouvrez l’onglet **Disposition** pour régler la largeur et la hauteur. Les dimensions initiales (colonnes × lignes) sont 12 × 8 pour Vue d’ensemble, Arbre des équipements, Diagramme, Constellation du réseau et Wi-Fi, 6 × 5 pour Incidents et Incohérences, et 6 × 3 pour Synthèse du foyer. La largeur minimale est de trois colonnes. En vue Maçonnerie, Home Assistant utilise une estimation de hauteur. Les piles, grilles et panneaux utilisent la largeur de leur conteneur.
+
+Une carte Vue d’ensemble sans nombre de lignes fixé grandit avec son contenu et défile avec la page. Les listes et les dessins gardent leur propre défilement sous un en-tête fixe. Une carte Constellation du réseau dont le nombre de lignes est fixé donne au dessin la hauteur restante sous son en-tête, l’y ajuste et, quand elle est limitée à un équipement, s’ouvre centrée sur lui avec son anneau de clients ; une carte trop courte pour un dessin défile en entier.
 
 ```yaml
 type: custom:network-center-constellation-card

@@ -10,9 +10,9 @@ The eight topology cards require administrator access. With its default settings
 
 The sidebar also uses `custom:network-center-home-card` for its standalone overview. Existing dashboards can render it. Choose `custom:network-center-overview-card` in the card picker for the tabbed overview.
 
-Under **Edit dashboard → Add card**, search for Network Center. Pick a card, adjust its settings and select **Save**. The editor groups controls by scope, appearance or sources.
+Under **Edit dashboard → Add card**, search for Network Center. Each card comes with a one-line description, a live preview and a link to this guide. Pick a card, adjust its settings and select **Save**. The editor keeps scope and display in view and folds the header, animation and interaction settings into sections; each setting carries a help line. A setting of the wrong type shows Home Assistant's own configuration error card.
 
-Each Wi-Fi client shows its reported radio band in a small badge on the diagram, in the device list and on Wi-Fi tiles. The badge updates when the source reports a band change. A Wi-Fi client without a measured band displays the Wi-Fi badge. The status dot shows device health independently.
+Each Wi-Fi client shows its reported radio band in a small badge on the diagram, in the device list and on Wi-Fi tiles. The badge updates when the source reports a band change. A Wi-Fi client without a measured band reads **Unknown band**. The status dot shows device health independently.
 
 <a id="overview"></a>
 
@@ -22,7 +22,7 @@ Each Wi-Fi client shows its reported radio band in a small badge on the diagram,
 
 Switch between five views in one card: **Overview**, **Topology**, **Diagram**, **Wi-Fi** and **Incidents**. The card opens on **Overview**: the infrastructure tree (every device except Wi-Fi clients) with its own search, the devices to watch (absent, unreachable, in maintenance or asleep, and Wi-Fi clients waiting for an identified access point) and the Wi-Fi access points with their client count and bands. Selecting a device opens it in the list; in the sidebar panel, in the explorer.
 
-Every card shares the same header: **Network**, the network health with how many supervised devices respond, then the Internet state and access type and, when configured, the download, upload and latency measurements. `show_network_status: false` hides this information; `compact` keeps only the Internet state.
+The Overview card carries the full header: **Network**, the network health with how many supervised devices respond, then the Internet state and access type and, when configured, the download, upload and latency measurements. `show_network_status: false` hides this information; `compact` keeps only the Internet state. The other cards open with their title alone, so a dashboard does not repeat the same status on every card: `show_network_status: true` brings the status back and `illustration: true` the tinted, illustrated header. Every card follows the border and shadow your theme gives its cards.
 
 | Card | Visual editor |
 | --- | --- |
@@ -117,7 +117,7 @@ Read the cause, severity and impact.
 
 [Français](fr/cartes.md#synthèse-du-foyer)
 
-Check LAN and Internet with a household account.
+Check LAN and Internet with a household account. A tap on a row opens the Home Assistant details of its entity. Two native **Tile** cards on the same sensors give the same reading with Home Assistant's own actions; keep this card when you want to follow one branch of the network.
 
 | Card | Visual editor |
 | --- | --- |
@@ -143,10 +143,10 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 | `severity` | Overview, Incidents | `—` | normal, critical |
 | `labels` | Overview, Diagram | `name` | name, ip, hidden |
 | `wan_gateway` | Overview, Diagram, Constellation | `—` | Root gateway UUID for the Internet node. Without it, the only top-level gateway is used when an Internet connection is configured in the integration. |
-| `show_network_status` | All eight topology cards | `true` | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
+| `show_network_status` | All eight topology cards | `true` on Overview, `false` elsewhere | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
 | `compact` | Overview, Diagram | `false` | Hide diagram controls and healthy state labels. |
 | `animations` | All eight topology cards | `true` | Animate health and measured traffic; honors reduced motion. |
-| `illustration` | All eight topology cards | `true` | Illustrated, tinted header; false selects the classic header without illustration. |
+| `illustration` | All eight topology cards | `true` on Overview, `false` elsewhere | Illustrated, tinted header; false selects the classic header without illustration. |
 | `accent_color` | All eight topology cards | Theme `network-center-accent`, else teal | Home Assistant colour name (for example `indigo`) or CSS colour for the header band, selected tab and buttons. |
 | `status_labels` | All topology cards except Incidents and Conflicts | `attention_only` | `attention_only` shows a status word only when a device needs attention; `all_devices` shows it for every device. |
 | `lan_entity` | Household summary | `sensor.ha_network_center` | LAN status sensor. |
@@ -216,6 +216,8 @@ show_wifi_band: true
 ### Network constellation · YAML
 
 In a **Sections** view, open **Layout** to change the width and height. Overview, Device tree, Diagram, Network constellation and Wi-Fi start at 12 columns × 8 rows. Incidents and Conflicts start at 6 × 5, and Household summary at 6 × 3. The minimum width is three columns. Masonry uses a height estimate. Stacks, grid cards and Panel views use the width supplied by their container.
+
+An Overview card without a set number of rows grows with its content and scrolls with the page. Lists and drawings keep their own scrolling under a fixed header. A Network constellation card with a set number of rows gives the drawing the height left under its header, fits it there and, when limited to one device, opens centred on that device with its ring of clients; a card too short for a drawing scrolls as a whole.
 
 ```yaml
 type: custom:network-center-constellation-card
