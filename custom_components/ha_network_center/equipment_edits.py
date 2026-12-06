@@ -39,6 +39,12 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
         else:
             result["parent_id"] = change["parent_id"]
             result.pop("is_root", None)
+            # A declared parent replaces a membership of the router's network alone, and
+            # answers the question of the access point.
+            result.pop("assigned_router_id", None)
+            result.pop("access_point_unknown", None)
+            if "link" in change:
+                result["link_confirmed"] = True
     if "link" in change:
         result["link"] = change["link"]
         # A declared speed describes a cable only.

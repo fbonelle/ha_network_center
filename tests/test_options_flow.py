@@ -105,6 +105,47 @@ class MenuTests(unittest.TestCase):
         stored = next(record for record in entry.data["nodes"] if record["node_id"] == PRINTER)
         self.assertEqual((stored["name"], stored["importance"]), ("Renamed Printer", "ignored"))
 
+    def test_linking_another_device_warns_once_before_the_adopted_tracker_stops_counting(self):
+        nodes = [{**record, "device_id": "first-device", "inventory_tracker": "device_tracker.synthetic_printer"}
+                 if record["node_id"] == PRINTER else record for record in records()]
+        flow, entry = options_flow(data={"nodes": nodes})
+        registry = MagicMock()
+        registry.async_get.return_value = SimpleNamespace(device_id="first-device")
+        answer = {"identity": {"name": "Synthetic Printer", "node_type": "device", "device_id": "second-device"},
+                  "position": {"parent_id": CLIENT}}
+        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]), \
+                patch.object(config_flow, "record_change"), patch.object(config_flow.er, "async_get", return_value=registry), \
+                patch.object(TopologyOptions, "_device_error", return_value=None), \
+                patch.object(TopologyOptions, "_binding_error", return_value=None):
+            run(flow.async_step_choose_node({"node_id": PRINTER}))
+            warned = run(flow.async_step_node(answer))
+            self.assertEqual(warned["errors"], {"base": "tracker_presence_lost"})
+            self.assertEqual(next(r for r in entry.data["nodes"] if r["node_id"] == PRINTER)["device_id"], "first-device")
+            saved = run(flow.async_step_node(answer))
+        self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY, "the same answer sent again is applied")
+        stored = next(record for record in entry.data["nodes"] if record["node_id"] == PRINTER)
+        self.assertEqual((stored["device_id"], stored["inventory_tracker"]), ("second-device", "device_tracker.synthetic_printer"))
+
+    def test_a_declared_router_tracker_keeps_the_presence_and_needs_its_router(self):
+        nodes = [{**record, "device_id": "first-device", "inventory_tracker": "device_tracker.synthetic_printer"}
+                 if record["node_id"] == PRINTER else record for record in records()]
+        flow, _ = options_flow(data={"nodes": nodes})
+        flow.original = nodes[2]
+        registry = MagicMock()
+        registry.async_get.return_value = SimpleNamespace(device_id="first-device")
+        with patch.object(config_flow.er, "async_get", return_value=registry):
+            self.assertTrue(flow._loses_tracker_presence({"device_id": "second-device"}))
+            self.assertFalse(flow._loses_tracker_presence({"device_id": "first-device"}))
+            self.assertFalse(flow._loses_tracker_presence(
+                {"device_id": "second-device", "router_tracker": "device_tracker.synthetic_printer"}))
+            self.assertFalse(flow._loses_tracker_presence(
+                {"device_id": "second-device", "state_entity": "binary_sensor.synthetic_printer"}))
+        with patch.object(config_flow, "missing_organization", return_value=False):
+            self.assertEqual(flow._binding_error({"router_tracker": "device_tracker.synthetic_printer"}, {}, False),
+                             "router_required")
+            self.assertIsNone(flow._binding_error(
+                {"router_tracker": "device_tracker.synthetic_printer", "tracker_router_id": ROUTER}, {}, False))
+
     def test_repair_targets_open_their_step(self):
         flow, _ = options_flow()
         for target, step in (("wan", "wan"), ("observer", "observer"), ("alert_rules", "alert_rules")):

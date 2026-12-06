@@ -561,7 +561,8 @@
       "invalid_topology": "El enlace con el dispositivo superior no es válido o la configuración está cambiando.",
       "missing_references": "Referencias desconocidas. Corrige el YAML y vuelve a revisarlo.",
       "invalid_rule_hours": "Indica el inicio y el fin del período de silencio.",
-      "router_required": "Elija el router que informa de este rastreador."
+      "router_required": "Elija el router que informa de este rastreador.",
+      "tracker_presence_lost": "La presencia de este equipo procede de un rastreador del router que pertenece al dispositivo anterior. Elija ese rastreador en Presencia para conservarla, o envíe de nuevo para continuar sin ella."
     }
   },
   "selector": {

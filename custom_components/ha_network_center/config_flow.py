@@ -555,6 +555,21 @@ class TopologyOptions(config_entries.OptionsFlow):
             return "duplicate_device"
         return None
 
+    def _loses_tracker_presence(self, proposed: Mapping[str, Any]) -> bool:
+        """Say whether linking another device leaves the record without the presence its adopted tracker gave.
+
+        The tracker adopted with a record counts only while it belongs to the linked
+        device. A record with a reachability entity or a declared router tracker keeps
+        its presence whatever the link.
+        """
+        tracker = self.original.get("inventory_tracker")
+        before = self.original.get("device_id")
+        if (not tracker or not before or proposed.get("device_id") == before
+                or proposed.get("state_entity") or proposed.get("router_tracker")):
+            return False
+        entry = er.async_get(self.hass).async_get(tracker)
+        return entry is not None and entry.device_id == before
+
     def _binding_error(self, proposed: Mapping[str, Any], user_input: Mapping[str, Any], refused: bool) -> str | None:
         """Refuse bound entities that cannot play their role, or organisation references that are gone.
 
@@ -674,6 +689,11 @@ class TopologyOptions(config_entries.OptionsFlow):
                 errors["base"] = error
             if error := self._binding_error(proposed, user_input, bool(errors)):
                 errors["base"] = error
+            # Said once: the same answer sent again goes on without that presence.
+            linked = proposed.get("device_id") or ""
+            if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
+                self.presence_warning = linked
+                errors["base"] = "tracker_presence_lost"
             if not errors:
                 try:
                     records[node_id] = NODE(proposed)
