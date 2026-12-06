@@ -83,7 +83,7 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 
 ### Installation manuelle
 
-1. Téléchargez le ZIP de l’intégration et sa somme SHA-256 depuis la [dernière version publiée sur GitHub](https://github.com/fbonelle/ha_network_center/releases/latest).
+1. Téléchargez `ha_network_center-<version>.zip` et sa somme SHA-256 depuis la [dernière version publiée sur GitHub](https://github.com/fbonelle/ha_network_center/releases/latest).
 2. [Vérifiez la somme du ZIP](user-guide.md#installer-lintégration), puis copiez `custom_components/ha_network_center` dans le répertoire de configuration de Home Assistant.
 3. Redémarrez Home Assistant et [ajoutez le Centre réseau](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha_network_center).
 

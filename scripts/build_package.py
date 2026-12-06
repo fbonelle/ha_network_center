@@ -1,4 +1,10 @@
-"""Build a reproducible archive of the integration for validation in CI."""
+"""Build the reproducible archives of the integration.
+
+`ha_network_center-<version>.zip` keeps the `custom_components/ha_network_center/` path, for a
+manual installation. `ha_network_center.zip` holds the same entries at its root: hacs.json names
+it, and the Marketplace extracts it into `custom_components/ha_network_center/`, so the
+Marketplace installs exactly the qualified files, compressed scripts included.
+"""
 
 import gzip
 from hashlib import sha256
@@ -9,6 +15,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "ha_network_center"
+# The release asset hacs.json names for the Marketplace: one fixed name for every version.
+MARKETPLACE_ARCHIVE = "ha_network_center.zip"
 
 
 def entry_date(version: str) -> tuple[int, int, int, int, int, int]:
@@ -48,7 +56,8 @@ def build(output: Path = ROOT / "dist") -> Path:
 
     output.mkdir(exist_ok=True)
     package = output / f"ha_network_center-{version}.zip"
-    with ZipFile(package, "w") as archive:
+    marketplace = output / MARKETPLACE_ARCHIVE
+    with ZipFile(package, "w") as archive, ZipFile(marketplace, "w") as release:
         for file in sorted(COMPONENT.rglob("*")):
             if not file.is_file() or "__pycache__" in file.parts:
                 continue
@@ -57,17 +66,21 @@ def build(output: Path = ROOT / "dist") -> Path:
             if (file.suffix not in {".py", ".json", ".js"} and not brand) or file.is_symlink():
                 raise ValueError(f"Unexpected package asset: {file.name}")
             data = file.read_bytes()
-            add(archive, file.relative_to(ROOT).as_posix(), data, stamp)
+            entries = [(file.relative_to(ROOT).as_posix(), data)]
             if file.suffix == ".js":
                 # Home Assistant serves a script's ".gz" sibling to browsers that accept gzip.
                 # Fixed header time: the same script always gives the same bytes.
                 compressed = gzip.compress(data, compresslevel=9, mtime=0)
                 if gzip.decompress(compressed) != data:
                     raise ValueError(f"Compressed copy differs from {file.name}")
-                add(archive, file.relative_to(ROOT).as_posix() + ".gz", compressed, stamp)
-    digest = sha256(package.read_bytes()).hexdigest()
-    package.with_suffix(".zip.sha256").write_text(f"{digest}  {package.name}\n")
-    print(package)
+                entries.append((entries[0][0] + ".gz", compressed))
+            for name, content in entries:
+                add(archive, name, content, stamp)
+                add(release, name.removeprefix("custom_components/ha_network_center/"), content, stamp)
+    for built in (package, marketplace):
+        digest = sha256(built.read_bytes()).hexdigest()
+        built.with_suffix(".zip.sha256").write_text(f"{digest}  {built.name}\n")
+        print(built)
     return package
 
 

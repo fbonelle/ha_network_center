@@ -40,5 +40,27 @@ class CompressedScriptTests(unittest.TestCase):
                     self.assertEqual(gzip.decompress(archive.read(name + ".gz")), archive.read(name))
 
 
+class MarketplaceArchiveTests(unittest.TestCase):
+    def test_the_marketplace_archive_holds_the_same_files_at_its_root(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from zipfile import ZipFile
+
+        manifest = json.loads((Path(__file__).resolve().parents[1] / "hacs.json").read_text())
+        self.assertTrue(manifest["zip_release"])
+        with TemporaryDirectory() as folder, patch("builtins.print"):
+            package = build_package.build(Path(folder))
+            marketplace = Path(folder) / manifest["filename"]
+            with ZipFile(package) as archive, ZipFile(marketplace) as release:
+                prefix = "custom_components/ha_network_center/"
+                self.assertEqual({prefix + name for name in release.namelist()}, set(archive.namelist()))
+                self.assertIn("manifest.json", release.namelist())
+                for name in release.namelist():
+                    self.assertEqual(release.read(name), archive.read(prefix + name))
+                    self.assertEqual(release.getinfo(name).date_time, archive.getinfo(prefix + name).date_time)
+            self.assertTrue(marketplace.with_suffix(".zip.sha256").read_text().endswith("  " + marketplace.name + "\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

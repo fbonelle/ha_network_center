@@ -101,14 +101,16 @@ jobs:
           install -m 644 \
             "artifacts/integration-development-package/$package" \
             "artifacts/integration-development-package/$package.sha256" \
+            artifacts/integration-development-package/ha_network_center.zip \
+            artifacts/integration-development-package/ha_network_center.zip.sha256 \
             artifacts/frontend-build-sbom/frontend-sbom.cdx.json artifacts/frontend-build-sbom/runtime-sbom.cdx.json \
             artifacts/browser-verification/frontend-coverage.json \
             artifacts/backend-coverage/backend-coverage.xml release/
           cd release
-          sha256sum --check --strict "$package.sha256"
+          sha256sum --check --strict "$package.sha256" ha_network_center.zip.sha256
           jq -n --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
             '{version: $version, commit: $commit, qualification_run: $run}' > qualification.json
-          sha256sum "$package" "$package.sha256" frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml \
+          sha256sum "$package" "$package.sha256" ha_network_center.zip ha_network_center.zip.sha256 frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml \
             qualification.json > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -146,4 +148,5 @@ jobs:
           test "$tagged_commit" = "$GITHUB_SHA"
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
             "ha_network_center-$VERSION.zip" "ha_network_center-$VERSION.zip.sha256" \
+            ha_network_center.zip ha_network_center.zip.sha256 \
             frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml qualification.json SHA256SUMS
