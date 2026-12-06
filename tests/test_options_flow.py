@@ -91,6 +91,20 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(config_flow.flatten_sections({"identity": {"name": "A"}, "radios": {"wifi_subnets": "x"}}),
                          {"name": "A", "wifi_subnets": "x"})
 
+    def test_observed_equipment_keeps_its_tracking_through_the_form(self):
+        nodes = [{**record, "importance": "ignored"} if record["node_id"] == PRINTER else record for record in records()]
+        flow, entry = options_flow(data={"nodes": nodes})
+        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]), \
+                patch.object(config_flow, "record_change"):
+            form = run(flow.async_step_choose_node({"node_id": PRINTER}))
+            offered = {str(marker) for section in form["data_schema"].schema.values() for marker in section.schema.schema}
+            self.assertNotIn("importance", offered, "the form does not offer an importance to an observed equipment")
+            saved = run(flow.async_step_node({"identity": {"name": "Renamed Printer", "node_type": "device"},
+                                              "position": {"parent_id": CLIENT}}))
+        self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
+        stored = next(record for record in entry.data["nodes"] if record["node_id"] == PRINTER)
+        self.assertEqual((stored["name"], stored["importance"]), ("Renamed Printer", "ignored"))
+
     def test_repair_targets_open_their_step(self):
         flow, _ = options_flow()
         for target, step in (("wan", "wan"), ("observer", "observer"), ("alert_rules", "alert_rules")):

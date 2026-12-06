@@ -526,6 +526,9 @@ class TopologyOptions(config_entries.OptionsFlow):
             fields.pop(vol.Optional("device_id"))
         if not has_parents:
             fields.pop(vol.Optional("parent_id"))
+        # An equipment that is only observed has no importance to choose: its tracking stays.
+        if self.original.get("importance") == "ignored":
+            fields.pop(vol.Optional("importance"))
         # Radio identities are offered to access points, routers and gateways, to a new record,
         # or to a record that already sets one.
         radios = NODE_SECTIONS["radios"]
@@ -631,7 +634,8 @@ class TopologyOptions(config_entries.OptionsFlow):
             vol.Optional("power_switch"): _entity("switch"),
             vol.Optional("power_sensor"): _entity("sensor"),
             vol.Optional("traffic_sensor"): _entity("sensor"),
-            vol.Optional("importance"): _select(["normal", "critical", "ignored"], translate=True),
+            # Normal or critical: observation only is the tracking, chosen in the panel.
+            vol.Optional("importance"): _select(["normal", "critical"], translate=True),
             vol.Optional("expected_checkin_interval"): _seconds(1, 604800),
             vol.Optional("checkin_tolerance"): _seconds(0, 604800),
             vol.Optional("sleepy", default=False): selector.BooleanSelector(),

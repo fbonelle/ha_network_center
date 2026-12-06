@@ -30,6 +30,24 @@ class TreeTests(TestCase):
             self.assertEqual(parse_backup(exported)[0], parse_yaml(exported))
         self.assertEqual({k.schema for k in NODE.schema}, {*PATHS, "yaml_key"})
 
+    def test_tracking_is_one_word_and_older_documents_are_still_read(self):
+        older = parse_yaml("""schema_version: 1
+nodes:
+  gateway: {name: Gateway, role: gateway, root: true}
+  camera: {name: Camera, uplink: {parent: gateway, type: wifi}, supervision: {importance: ignored}}
+  spare: {name: Spare, home_assistant: {inventory_hidden: true}}
+""")
+        graph, _, _, _ = prepare_import(configuration({}), older, "replace")
+        exported = yaml.safe_load(export_yaml(graph))["nodes"]
+        self.assertEqual(exported["camera"]["supervision"], {"tracking": "observe"})
+        self.assertEqual(exported["spare"]["supervision"], {"tracking": "ignore"})
+        self.assertNotIn("home_assistant", exported["spare"])
+        self.assertNotIn("supervision", exported["gateway"])
+        again, _, _, _ = prepare_import(configuration({}), parse_yaml(export_yaml(graph)), "replace")
+        self.assertEqual(again, graph, "the new form reads back to the same records")
+        with self.assertRaisesRegex(ValueError, "supervision.tracking"):
+            parse_yaml("schema_version: 1\nnodes:\n  a: {name: A, supervision: {tracking: sometimes}}\n")
+
     def test_merge_existing_key_forward_reference_and_identity_conflicts(self):
         old = configuration({"nodes":[{"name":"Existing", "node_id":str(UUID(int=4))}]})
         def load(nodes):
