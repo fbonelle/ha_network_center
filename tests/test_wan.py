@@ -38,6 +38,15 @@ class WanTests(unittest.TestCase):
         self.assertEqual(report["metrics"]["upload"]["value"], 0)
         self.assertEqual(report["metrics"]["latency"], {"value": 23, "unit": "ms"})
 
+    def test_a_latency_over_ten_seconds_is_a_failed_measurement(self):
+        # A probe that timed out reports its timeout: 30 min is no round trip, and 10 s still is one.
+        settings = {"wan_latency_entity": "sensor.latency"}
+        failed = read_wan({"sensor.latency": state("1800000", unit_of_measurement="ms")}, settings, 1000)
+        self.assertEqual(failed["quality"]["latency"], "failed_measurement")
+        self.assertNotIn("latency", failed["metrics"])
+        self.assertEqual(measurement(state("10", unit_of_measurement="s"), "latency", 1000, 300), (10_000, "observed"))
+        self.assertEqual(measurement(state("10.5", unit_of_measurement="s"), "latency", 1000, 300), (None, "failed_measurement"))
+
     def test_missing_unavailable_restored_or_incompatible_are_not_zero(self):
         for value, reason in (
             (None, "missing"),

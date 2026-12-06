@@ -305,7 +305,8 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   for (const [role, label] of Object.entries(metricLabels)) {
     if (!wan.quality[role] || wan.quality[role] === "not_configured") continue;
     const metric = wan.metrics[role];
-    add(label, metric ? metric.value.toLocaleString(this.locale.language) + " " + metric.unit : this.messages.no_measurement);
+    add(label, metric ? metric.value.toLocaleString(this.locale.language) + " " + metric.unit
+      : wan.quality[role] === "failed_measurement" ? this.messages.failed_measurement : this.messages.no_measurement);
   }
   for (const [id, state] of lines) {
     const name = typeof state?.attributes?.friendly_name === "string" ? state.attributes.friendly_name : id;

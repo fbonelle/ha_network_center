@@ -10,16 +10,12 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
-from .measurements import MEASUREMENTS
+from .measurements import LATENCY_CEILING_MS, MEASUREMENTS
 from .recurrence import recurring
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-
-# A latency above this is a failed measurement (a probe timeout, for instance), not a
-# round trip: it is counted as discarded and kept out of medians, charts and patterns.
-LATENCY_CEILING_MS = 10_000.0
 
 
 def summarize_period(rows: list[tuple[float, str]], runs: list[tuple[float, float]], start: float, end: float, *,

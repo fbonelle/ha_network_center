@@ -1691,6 +1691,16 @@
           assert(status.hidden && !status.children.length,"status toggle failed: "+type);
           c.remove();
         }
+        // A latency the integration rejected as a failed measurement says so, never a duration.
+        const failedSnapshot={...statusSnapshot,wan:{...statusSnapshot.wan,metrics:{download:{value:24,unit:"Mbit/s"},upload:{value:8,unit:"Mbit/s"}},
+          quality:{download:"observed",upload:"observed",latency:"failed_measurement"}}};
+        const failedCard=document.createElement("network-center-overview-card");
+        document.body.append(failedCard);failedCard.setConfig({show_network_status:true});
+        failedCard.hass={...hass,connection:{async subscribeMessage(cb){cb(failedSnapshot);return ()=>{};}}};await settle();
+        const failedTiles=[...failedCard.shadowRoot.querySelectorAll(".card-header .header-tile")];
+        assert(failedTiles.length===4 && /Failed measurement|Mesure en échec/.test(failedTiles[3].textContent) && !/ms/.test(failedTiles[3].textContent),
+          "A failed latency reading must say so: "+failedTiles[3]?.textContent);
+        failedCard.remove();
         const household = document.createElement("network-center-summary-card");
         assert(household.getGridOptions().columns === 6, "Summary should share a section row");
         household.setConfig({lan_entity:"sensor.synthetic"});

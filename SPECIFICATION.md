@@ -101,7 +101,7 @@ See [health evaluator](custom_components/ha_network_center/health.py), [incident
 | One new device appears in a scan with events off and notifications on | Emit zero discovery bus events. Send one notification for that scan. Repeating the scan or restarting with the same ledger produces no repeat. |
 | An administrator suspends supervision and leaves automatic discovery on | The inventory still scans on schedule. Supervision watchers stop; active incidents retain their identities. Restoring supervision reattaches the watchers. |
 
-WAN configuration keys are `wan_connectivity_entity`, `wan_download_entity`, `wan_upload_entity`, `wan_latency_entity` and optional `wan_line_entities` (up to 16). Default ages are 300 s for WAN connectivity and 7,200 s for performance readings. The public configuration flow accepts freshness limits from 1 to 604,800 s. See [WAN source validation and normalization](custom_components/ha_network_center/wan.py) and [boundary tests](tests/test_wan.py).
+WAN configuration keys are `wan_connectivity_entity`, `wan_download_entity`, `wan_upload_entity`, `wan_latency_entity` and optional `wan_line_entities` (up to 16). Default ages are 300 s for WAN connectivity and 7,200 s for performance readings. A latency reading above 10,000 ms is a failed measurement (`failed_measurement`): it carries no value, and the header and the Internet details say that the measurement failed. The public configuration flow accepts freshness limits from 1 to 604,800 s. See [WAN source validation and normalization](custom_components/ha_network_center/wan.py) and [boundary tests](tests/test_wan.py).
 
 ## Frontend, panel and accessibility
 
