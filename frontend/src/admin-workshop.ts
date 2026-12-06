@@ -25,7 +25,7 @@ interface AdminWorkshopHost {
   openPlacement(): void;
   openInventory(category: InventoryCategory): void;
   openInconsistencies(): void;
-  inventoryCounts(): Promise<{review: number; certain: number; fresh: number} | undefined>;
+  inventoryCounts(): Promise<{review: number; fresh: number} | undefined>;
   sourcesSummary(): string;
   sourcesNeedAttention(): boolean;
   openSources(): void;
@@ -76,7 +76,7 @@ class AdminWorkshop {
   private maintenanceScope: "device" | "network" = "device";
   private maintenanceNode = "";
   private maintenanceSeconds = 3600;
-  private inventory?: {review: number; certain: number; fresh: number};
+  private inventory?: {review: number; fresh: number};
   private inventoryRead = false;
   private dialog?: DialogShell;
   private fileInput = document.createElement("input");
@@ -199,7 +199,7 @@ class AdminWorkshop {
   }
 
   private todoCount(snapshot: Snapshot) {
-    const inventory = this.inventory ? (this.inventory.review + this.inventory.certain + this.inventory.fresh > 0 ? 1 : 0) : 0;
+    const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
     return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
       + (this.contradictions(snapshot) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0);
   }
@@ -276,15 +276,14 @@ class AdminWorkshop {
         [this.button(w.coherence_action, "secondary", () => this.host.openInconsistencies())]));
     }
     if (this.inventory) {
-      const {review, certain, fresh} = this.inventory;
+      const {review, fresh} = this.inventory;
       const parts = [
         fresh ? this.host.plural(w.fresh_one, w.fresh_other, fresh) : "",
         review ? this.host.plural(w.review_one, w.review_other, review) : "",
-        certain ? this.host.plural(w.certain_one, w.certain_other, certain) : "",
       ].filter(Boolean);
       if (parts.length) {
         cards.push(this.card("info", w.inventory_title, parts.join(" · "),
-          [this.button(w.inventory_action, "secondary", () => this.host.openInventory(review ? "duplicates" : certain ? "certain" : "new_devices"))]));
+          [this.button(w.inventory_action, "secondary", () => this.host.openInventory(review ? "duplicates" : "new_devices"))]));
       }
     } else if (!this.inventoryRead) {
       // The inventory is read once, when To do is first shown.
@@ -426,7 +425,8 @@ class AdminWorkshop {
     this.searchInput.setAttribute("aria-label", w.search);
     const add = this.button(w.add, "primary", () => this.openAddMenu());
     add.setAttribute("aria-haspopup", "dialog");
-    header.append(title, this.searchInput, add);
+    const remove = this.button(w.remove, "quiet", () => this.host.openOptions("remove_node", w.remove));
+    header.append(title, this.searchInput, remove, add);
     // Selection bar: what the selected rows can do together.
     const bar = document.createElement("div");
     bar.className = "nc-selection-bar";
@@ -542,21 +542,13 @@ class AdminWorkshop {
     };
     const step = (target: string, title: string) => () => this.host.openOptions(target, title);
     list.append(
-      entry(w.add_blank, w.add_blank_hint, step("add_node", w.add_blank)),
-      entry(w.add_discover, w.add_discover_hint, step("discover", w.add_discover)),
-      entry(w.add_tracker, w.add_tracker_hint, step("detect_trackers", w.add_tracker)),
-      entry(w.add_dhcp, w.add_dhcp_hint, step("dhcp_preview", w.add_dhcp)),
+      // The inventory already gathers Home Assistant devices, router trackers and DHCP
+      // leases: a new record starts from what the inventory has seen, or blank.
       entry(w.add_inventory, w.add_inventory_hint, () => this.host.openInventory("new_devices")),
-    );
-    const more = document.createElement("div");
-    more.className = "nc-menu-more";
-    more.append(
-      this.button(w.observer, "quiet", () => { shell.dialog.close(); this.host.openOptions("observer", w.observer); }),
-      this.button(w.remove, "quiet", () => { shell.dialog.close(); this.host.openOptions("remove_node", w.remove); }),
-      this.button(w.exclusions, "quiet", () => { shell.dialog.close(); this.host.openOptions("discovery_exclusions", w.exclusions); }),
+      entry(w.add_blank, w.add_blank_hint, step("add_node", w.add_blank)),
     );
     shell.clearBanner();
-    shell.body.replaceChildren(list, more);
+    shell.body.replaceChildren(list);
     shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}]);
     shell.show(this.element.getRootNode() as Node);
   }
@@ -574,7 +566,19 @@ class AdminWorkshop {
     return blocked;
   }
 
-  private openMove() {
+  /** Opens the attachment dialog for these records, from the device record. */
+  attach(ids: string[]) {
+    this.selected = new Set(ids);
+    this.openMove(true);
+  }
+
+  /** Opens the tracking dialog for these records, from the device record. */
+  track(ids: string[]) {
+    this.selected = new Set(ids);
+    this.openTracking(true);
+  }
+
+  private openMove(external = false) {
     const snapshot = this.host.snapshot();
     if (!snapshot || !this.selected.size) return;
     const m = this.host.messages();
@@ -590,6 +594,9 @@ class AdminWorkshop {
       if (blocked.has(node.node_id)) continue;
       parent.add(new Option(" ".repeat(Math.min(depth, 6)) + node.name, node.node_id));
     }
+    // The dialog opens on where the records are: their parent, when they share one.
+    const parents = new Set(snapshot.nodes.filter(node => this.selected.has(node.node_id)).map(node => node.parent_id ?? ""));
+    if (parents.size === 1) parent.value = [...parents][0];
     let link = "keep";
     const links: Record<string, string> = m.link_options;
     const segments = shellSegmented(w.move_link, [
@@ -606,10 +613,12 @@ class AdminWorkshop {
         {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {})},
         this.host.plural(w.moved_one, w.moved_other, count))},
     ]);
+    // A selection made for the device record does not stay in the table.
+    shell.onClosed = external ? () => this.selected.clear() : undefined;
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private openTracking() {
+  private openTracking(external = false) {
     if (!this.selected.size) return;
     const m = this.host.messages();
     const w = m.workshop;
@@ -617,22 +626,28 @@ class AdminWorkshop {
     const shell = this.dialogShell();
     const count = this.selected.size;
     shell.setHeader({icon: "mdi:eye-check-outline", title: this.host.plural(w.tracking_title_one, w.tracking_title_other, count)});
-    let tracking = "observe";
+    // The dialog opens on the current tracking; a mixed selection opens on none, and
+    // nothing can be applied before a choice is made.
+    const current = new Set((this.host.snapshot()?.nodes ?? []).filter(node => this.selected.has(node.node_id))
+      .map(node => node.setup?.tracking ?? "supervise"));
+    let tracking: string = current.size === 1 ? [...current][0] : "";
     const effect = document.createElement("p");
     effect.className = "nc-field-help";
     const effects: Record<string, string> = {supervise: r.supervise_effect, observe: r.observe_effect, ignore: r.ignore_effect};
-    effect.textContent = effects[tracking];
+    effect.textContent = effects[tracking] ?? "";
+    const actions = () => shell.setActions([
+      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
+      {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, {tracking},
+        this.host.plural(w.tracked_one, w.tracked_other, count))},
+    ]);
     const segments = shellSegmented(w.col_tracking, [
       {value: "supervise", label: m.inventory.supervise}, {value: "observe", label: r.observe_short},
       {value: "ignore", label: m.inventory.ignore},
-    ], tracking, value => { tracking = value; effect.textContent = effects[value]; });
+    ], tracking, value => { tracking = value; effect.textContent = effects[value]; actions(); });
     shell.clearBanner();
     shell.body.replaceChildren(segments, effect);
-    shell.setActions([
-      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: w.tracking_action, kind: "primary", onClick: () => void this.applyBulk(shell, {tracking},
-        this.host.plural(w.tracked_one, w.tracked_other, count))},
-    ]);
+    actions();
+    shell.onClosed = external ? () => this.selected.clear() : undefined;
     shell.show(this.element.getRootNode() as Node);
   }
 
@@ -921,7 +936,9 @@ class AdminWorkshop {
     settings.append(settingsTitle, settingsText, actions);
     const transfer = document.createElement("section");
     transfer.className = "nc-workshop-box";
-    transfer.append(fileRow, yaml);
+    // The file chooser sits inside the YAML section it feeds, under its title.
+    const summary = yaml.querySelector("summary");
+    if (summary) { summary.after(fileRow); transfer.append(yaml); } else transfer.append(yaml, fileRow);
     panel.replaceChildren(transfer, settings);
   }
 

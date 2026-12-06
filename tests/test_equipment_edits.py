@@ -16,9 +16,25 @@ class EditedRecordTests(TestCase):
     def test_a_move_under_a_parent_leaves_the_root_and_a_wireless_link_drops_the_speed(self):
         record = {"node_id": CLIENT, "name": "Client", "is_root": True, "link": "wired", "speed_mbps": 1000}
         moved = edited_record(record, {"parent_id": SWITCH, "link": "wifi"})
-        self.assertEqual(moved, {"node_id": CLIENT, "name": "Client", "parent_id": SWITCH, "link": "wifi"})
+        self.assertEqual(moved, {"node_id": CLIENT, "name": "Client", "parent_id": SWITCH, "link": "wifi",
+                                 "link_confirmed": True})
         self.assertIn("speed_mbps", record, "the stored record is left unchanged")
         self.assertNotIn("parent_id", edited_record(moved, {"parent_id": None}))
+
+    def test_a_declared_parent_replaces_the_router_network_and_answers_the_access_point(self):
+        record = {"node_id": CLIENT, "name": "Client", "link": "wifi", "assigned_router_id": ROOT,
+                  "access_point_unknown": True}
+        attached = edited_record(record, {"parent_id": SWITCH, "link": "wifi"})
+        self.assertEqual(attached, {"node_id": CLIENT, "name": "Client", "parent_id": SWITCH, "link": "wifi",
+                                    "link_confirmed": True})
+        # A move that names no link keeps the declared one as it was, unconfirmed.
+        moved = edited_record(record, {"parent_id": SWITCH})
+        self.assertNotIn("link_confirmed", moved)
+        self.assertNotIn("assigned_router_id", moved)
+        # Detaching a record says nothing about its router's network.
+        detached = edited_record(record, {"parent_id": None})
+        self.assertEqual(detached["assigned_router_id"], ROOT)
+        self.assertTrue(detached["access_point_unknown"])
 
     def test_tracking_round_trip(self):
         record = {"node_id": CLIENT, "name": "Client"}

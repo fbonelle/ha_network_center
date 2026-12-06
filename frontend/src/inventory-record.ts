@@ -24,6 +24,8 @@ interface InventoryRecordHost {
   sourceNames(row: InventoryRow): string[];
   providerName(key: string): string;
   compare(row: InventoryRow): void;
+  /** Opens the device record of a configured equipment, in the Network tab. */
+  openNode(nodeId: string): void;
   identity(key: string): HTMLElement | undefined;
   /** The row's own line in the list, to focus once the dialog closes. */
   closed(key: string): void;
@@ -91,18 +93,13 @@ class InventoryRecordDialog {
   private row(key = this.key) { return this.host.rows().find(item => item.key === key); }
 
   private kind(row: InventoryRow): RecordKind {
-    if ((this.category === "duplicates" || this.category === "certain") && this.pendingReports(row).length) return "review";
+    if (this.category === "duplicates" && pendingReports(row).length) return "review";
     if (!row.node && row.policy === "review") return "triage";
     if (row.policy === "ignore" && !this.unignoring.has(row.key)) return "ignored";
     return "configured";
   }
 
-  private pendingReports(row: InventoryRow) {
-    const pending = pendingReports(row);
-    if (this.category === "certain") return pending.filter(report => certainMatch(row, report));
-    if (this.category === "duplicates") return pending.filter(report => !certainMatch(row, report));
-    return pending;
-  }
+  private pendingReports(row: InventoryRow) { return pendingReports(row); }
 
   private stage(row: InventoryRow): StagedRecord {
     let staged = this.staged.get(row.key);
@@ -270,6 +267,14 @@ class InventoryRecordDialog {
     const staged = this.stage(row);
     const candidates = this.host.rows().filter(other => other.node && !other.device && other.key !== row.key
       && other.key !== row.report_review?.owner && (!other.macs.length || other.macs.some(mac => row.macs.includes(mac))));
+    // An address next to one of a configured router, switch or access point: probably
+    // another interface of it, offered as one press.
+    const near = row.suggested_owner ? this.host.rows().find(other => other.key === row.suggested_owner) : undefined;
+    if (near) {
+      shell.showBanner("info", r.interface_title.replace("{name}", near.name), r.interface_text,
+        {label: r.interface_action, onClick: () => void this.send(
+          {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key))});
+    } else shell.clearBanner();
     const choices = document.createElement("fieldset");
     choices.className = "nc-choices";
     const legend = document.createElement("legend");
@@ -577,7 +582,18 @@ class InventoryRecordDialog {
       compare.style.alignSelf = "flex-start";
       compare.textContent = r.compare;
       compare.onclick = () => this.host.compare(row);
-      parts.push(compare);
+      // The record and the equipment form are one step away, not a search away.
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "nc-button";
+      open.dataset.kind = "quiet";
+      open.textContent = m.incident_text.open_record;
+      const nodeId = row.node;
+      open.onclick = () => { this.close(); this.host.openNode(nodeId); };
+      const links = document.createElement("div");
+      links.className = "nc-record-links";
+      links.append(compare, open);
+      parts.push(links);
     }
     parts.push(this.details(row, m));
     shell.body.replaceChildren(...parts);

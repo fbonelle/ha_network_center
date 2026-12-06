@@ -1110,9 +1110,13 @@ async def network_quality(hass: HomeAssistant, connection: ActiveConnection, msg
         _LOGGER.warning("Network quality could not be read: days=%d, error=%s", msg["days"], type(err).__name__)
         connection.send_error(msg["id"], "unavailable", "Recorder read failed")
         return
-    runtime.quality_cache[key] = (monotonic(), result)
-    _LOGGER.debug("Read network quality: days=%d, sources=%d, duration_ms=%d",
-                  msg["days"], len(sources), (monotonic() - started) * 1000)
+    now = monotonic()
+    # Reports past their few minutes are dropped: the cache holds what can still be answered.
+    for stale in [item for item, (read_at, _) in runtime.quality_cache.items() if now - read_at >= QUALITY_CACHE_SECONDS]:
+        del runtime.quality_cache[stale]
+    runtime.quality_cache[key] = (now, result)
+    _LOGGER.debug("Read network quality: days=%d, sources=%d, hourly_metrics=%d, duration_ms=%d",
+                  msg["days"], len(sources), len(result.get("hourly_metrics", ())), (monotonic() - started) * 1000)
     connection.send_result(msg["id"], result)
 
 

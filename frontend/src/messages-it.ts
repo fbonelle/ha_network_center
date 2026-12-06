@@ -76,7 +76,7 @@ const topologyMessagesIt = {
       "long_absence": "dopo più di un giorno offline",
       "between": "dalle {first} alle {last}",
       "critical": "critico",
-      "by": "segnalato da {sources}"
+      "by": "origine: {sources}"
     },
     "groups": {
       "state": "Stato",
@@ -174,8 +174,6 @@ const topologyMessagesIt = {
     "fresh_other": "{count} nuovi dispositivi attendono lo smistamento",
     "review_one": "{count} corrispondenza da esaminare",
     "review_other": "{count} corrispondenze da esaminare",
-    "certain_one": "{count} corrispondenza certa",
-    "certain_other": "{count} corrispondenze certe",
     "inventory_action": "Smista nell'inventario",
     "equipment_title": "Dispositivi configurati",
     "search": "Nome, stanza, indirizzo…",
@@ -331,6 +329,9 @@ const topologyMessagesIt = {
     "switched_off_done": "«{name}» conta come spento di proposito finché non risponde di nuovo."
   },
   "record": {
+    "interface_title": "Probabilmente un’altra interfaccia di {name}",
+    "interface_text": "Il suo indirizzo MAC segue uno di quell’apparato.",
+    "interface_action": "Collegarla",
     "close": "Chiudi",
     "unidentified": "Dispositivo non identificato",
     "chip_new": "Nuovo",
@@ -475,16 +476,11 @@ const topologyMessagesIt = {
     "private_addresses": "{count} indirizzi privati",
     "private_address": "Indirizzo privato",
     "proposal_line": "Suggerimento: {names}",
+    "interface_line": "Forse un'altra interfaccia di {name}",
     "manufacturer_line": "Produttore: {name}",
     "sources_line": "Fonti: {names}",
     "previous_record": "Precedente",
     "next_record": "Successivo",
-    "certain_one": "{count} corrispondenza certa: stesso MAC e un solo dispositivo possibile.",
-    "certain": "{count} corrispondenze certe: stesso MAC e un solo dispositivo possibile.",
-    "confirm_all": "Conferma tutto ({count})",
-    "confirm_all_again_one": "Premi di nuovo per confermare {count} corrispondenza",
-    "confirm_all_again": "Premi di nuovo per confermare {count} corrispondenze",
-    "confirmed_count": "{count} corrispondenze confermate",
     "merging": "Scheda da unire",
     "same_mac": "Stesso indirizzo MAC",
     "off": "Disattivato",
@@ -532,7 +528,6 @@ const topologyMessagesIt = {
     "configured": "Configurati",
     "ignored": "Ignorati",
     "inconsistencies": "Incoerenze",
-    "show_certain": "Mostra",
     "source_selection": "Integrazioni e protocolli di rete",
     "native": "Funzioni di rete native",
     "integrations": "Integrazioni Home Assistant",
@@ -650,6 +645,8 @@ const topologyMessagesIt = {
       "review_cleared": "Associazione ripristinata"
     },
     "origins": {
+      "panel": "Pannello",
+      "options": "Opzioni dell’integrazione",
       "oui": "database OUI",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesIt = {
     "conflict": "Indirizzo MAC condiviso",
     "in_use": "Riassegna le dipendenze prima di ignorare il dispositivo.",
     "failed": "Aggiorna e verifica il dispositivo e l’associazione."
+  },
+  "card_config_invalid": "Configurazione della scheda non valida: {option}",
+  "card_sections": {"header": "Intestazione", "interactions": "Interazioni"},
+  "card_help": {
+    "root": "Mostra questo apparato e ciò che ne dipende.",
+    "include_nodes": "Aggiunge apparati che gli altri filtri escluderebbero.",
+    "max_neighbors": "Oltre questo numero, i dispositivi di un apparato si raccolgono in un gruppo +N.",
+    "remember_navigation": "Riapre il ramo e la posizione che hai lasciato.",
+    "share_selection": "Un dispositivo selezionato qui è selezionato anche nelle altre schede Network Center della pagina.",
+    "tap_action": "Per impostazione predefinita, un tocco apre il dettaglio proprio della scheda.",
+    "editable": "Consente a un amministratore di cambiare i collegamenti dalla scheda.",
+    "status_labels": "Indica lo stato di ogni dispositivo, o solo di quelli che richiedono attenzione.",
+    "show_network_status": "Mostra la salute della rete e lo stato di Internet nell’intestazione.",
+    "illustration": "Disegna l’intestazione colorata e illustrata."
+  },
+  "card_descriptions": {
+    "overview": "Sintesi della rete con le sue viste in schede",
+    "explorer": "Seguire un ramo, colonna per colonna",
+    "network_map": "Tutta la rete a colpo d’occhio, apparato per apparato",
+    "topology": "Gli apparati nel loro albero fisico",
+    "diagram": "Schema dei collegamenti e degli stati",
+    "wifi": "Client Wi-Fi per access point e banda",
+    "incidents": "Guasti aperti e risolti",
+    "conflicts": "Prove che contraddicono la configurazione",
+    "summary": "Stato della rete locale e di Internet per la casa"
   },
   "card_interactions": {
     "tap_action": "Al tocco di un dispositivo",

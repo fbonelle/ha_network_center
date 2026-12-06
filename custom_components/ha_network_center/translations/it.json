@@ -560,7 +560,9 @@
       "invalid_speed": "Inserire una velocità intera positiva (Mbit/s) e selezionare Ethernet.",
       "invalid_topology": "Il collegamento al dispositivo a monte non è valido o la configurazione è in fase di modifica.",
       "missing_references": "Riferimenti mancanti. Correggi lo YAML e riprova.",
-      "invalid_rule_hours": "Indica inizio e fine del periodo di silenzio."
+      "invalid_rule_hours": "Indica inizio e fine del periodo di silenzio.",
+      "router_required": "Scegli il router che segnala questo tracker.",
+      "tracker_presence_lost": "La presenza di questo dispositivo proviene da un tracker del router che appartiene al dispositivo precedente. Scegli quel tracker in Presenza per conservarla, oppure invia di nuovo per continuare senza."
     }
   },
   "selector": {

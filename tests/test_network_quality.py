@@ -84,6 +84,56 @@ class QualityTests(TestCase):
         self.assertEqual(quality["metric_sources"], {"latency": "sensor.latency"})
         self.assertEqual(quality["correlation"][0]["online"], 90)
 
+    def test_run_closed_incorrectly_counts_up_to_its_last_recorded_row(self):
+        from datetime import UTC, datetime, timedelta
+        from custom_components.ha_network_center.network_quality import read_quality
+        origin = datetime(2026, 12, 1, tzinfo=UTC)
+        def row(seconds, value, **attributes):
+            return SimpleNamespace(last_updated=origin + timedelta(seconds=seconds), state=value, attributes=attributes)
+        records = {"sensor.lan": [row(0, "ok")], "sensor.wan": [row(0, "online")],
+                   "sensor.latency": [row(100, "20", unit_of_measurement="ms"), row(400, "22", unit_of_measurement="ms")]}
+        with patch("homeassistant.helpers.recorder.session_scope") as session, patch(
+            "homeassistant.components.recorder.history.get_significant_states",
+            side_effect=lambda hass, start, end, ids, **_: {key: records[key] for key in ids},
+        ):
+            # Home Assistant stopped without closing its run; the next run starts 1,000 s later.
+            session.return_value.__enter__.return_value.execute.return_value = [
+                (origin, origin + timedelta(seconds=1000), True)]
+            quality = read_quality(None, {"lan": "sensor.lan", "wan": "sensor.wan", "latency": "sensor.latency"},
+                                   origin, origin + timedelta(seconds=1000))
+        # The last recorded row, at 400 s, ends the observed time; the rest is unknown, not dropped whole.
+        self.assertEqual(quality["networks"]["wan"]["available"], 400)
+        self.assertEqual(quality["networks"]["wan"]["unknown"], 600)
+        self.assertEqual(quality["networks"]["lan"]["available"], 400)
+
+    def test_rates_over_several_days_come_from_hourly_statistics(self):
+        from datetime import UTC, datetime, timedelta
+        from custom_components.ha_network_center.network_quality import read_quality
+        origin = datetime(2026, 12, 1, tzinfo=UTC)
+        asked = []
+        def states(hass, start, end, ids, **_):
+            asked.extend(ids)
+            return {key: [SimpleNamespace(last_updated=origin, state="7", attributes={})] if key == "sensor.up" else []
+                    for key in ids}
+        hours = [{"start": origin.timestamp() + 3600 * n, "mean": value} for n, value in enumerate((4.0, 8.0, None))]
+        hass = SimpleNamespace(config=SimpleNamespace(time_zone="UTC"))
+        with patch("homeassistant.helpers.recorder.session_scope") as session, patch(
+            "homeassistant.components.recorder.history.get_significant_states", side_effect=states,
+        ), patch("homeassistant.components.recorder.statistics.statistics_during_period",
+                 return_value={"sensor.down": hours}) as statistics:
+            session.return_value.__enter__.return_value.execute.return_value = [(origin, None, False)]
+            week = read_quality(hass, {"download": "sensor.down", "upload": "sensor.up"}, origin,
+                                origin + timedelta(days=7), 7, {"upload": "Mbit/s"})
+            day = read_quality(hass, {"download": "sensor.down"}, origin, origin + timedelta(days=1), 1, {})
+        self.assertEqual(statistics.call_count, 1, "one day is read from recorded states")
+        self.assertNotIn("sensor.down", asked[:7], "the rate with statistics is not read row by row over a week")
+        self.assertIn("sensor.up", asked, "a rate without statistics is read from its states")
+        self.assertEqual(week["metrics"]["download"], {"mean": 6.0, "count": 2, "unit": "Mbit/s"})
+        self.assertEqual(week["metrics"]["upload"]["mean"], 7.0)
+        self.assertEqual(week["hourly_metrics"], ["download"])
+        self.assertEqual(week["metric_sources"], {"download": "sensor.down", "upload": "sensor.up"})
+        self.assertEqual(day["hourly_metrics"], [])
+
     def test_rules_are_listed_in_the_order_they_apply(self):
         from custom_components.ha_network_center.alert_rules import describe_rules
         rules = {"network:r": {"minutes": 30}, "area:b": {"minutes": 0, "digest": True},

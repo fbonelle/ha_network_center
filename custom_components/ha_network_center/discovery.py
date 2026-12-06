@@ -192,6 +192,31 @@ def router_trackers(hass: HomeAssistant, records: list[dict[str, Any]], excluded
     return result
 
 
+def tracker_router(hass: HomeAssistant, records: Collection[Any], tracker: str,
+                   own_id: str | None = None) -> str | None:
+    """The configured router whose integration provides this client tracker, when exactly one does.
+
+    A router is recognised by its linked device, or by another record that already declares
+    it for a tracker of the same integration entry.
+    """
+    entities = er.async_get(hass)
+    entity = entities.async_get(tracker)
+    if entity is None or not entity.config_entry_id:
+        return None
+    devices = dr.async_get(hass)
+    routers = set()
+    for record in records:
+        linked = devices.async_get(record["device_id"]) if record.get("device_id") else None
+        if (record.get("node_type") in ("router", "gateway") and linked is not None
+                and entity.config_entry_id in device_entry_ids(linked)):
+            routers.add(record["node_id"])
+        other = entities.async_get(record["router_tracker"]) if record.get("router_tracker") else None
+        if other is not None and other.config_entry_id == entity.config_entry_id and record.get("tracker_router_id"):
+            routers.add(record["tracker_router_id"])
+    routers.discard(own_id)
+    return next(iter(routers)) if len(routers) == 1 else None
+
+
 def tracker_matches(hass: HomeAssistant, entry: er.RegistryEntry, device: Any, records: list[dict[str, Any]]
                     ) -> tuple[list[Any], list[Any], list[str]]:
     """Prefer device or interface identity; never match a client by IP or AP name."""

@@ -48,6 +48,8 @@ class NetworkMap {
   // The card's selection: highlighted, and brought into view when it changes.
   selected?: string;
   private centred?: string;
+  // The view still shows its opening: the reader has not moved it yet.
+  private opening = false;
   private sizing?: ResizeObserver;
   private drawnWidth = 0;
   private parentVisibility?: IntersectionObserver;
@@ -599,21 +601,30 @@ class NetworkMap {
     host.replaceChildren(...parts);
 
     // Fit the constellation to the space available, or apply the chosen zoom.
-    const embedded = (host.getRootNode() as ShadowRoot).host?.hasAttribute("data-embedded");
+    // In the panel and in a card whose rows are set, the stage has a height of its own to fit to.
+    const owner = (host.getRootNode() as ShadowRoot).host;
+    const sized = Boolean(owner?.hasAttribute("data-sized"));
+    const embedded = sized || Boolean(owner?.hasAttribute("data-embedded"));
+    const unframed = () => Math.max(320, Math.min(innerHeight * 0.72, 760));
+    const stageHeight = () => {
+      // A sized card gives its stage what is left under its header: the stage itself is the measure.
+      if (sized && view.clientHeight > 120) return view.clientHeight - 4;
+      const chrome = toolbar.offsetHeight + (parts.at(-1) === frame ? 0 : (parts.at(-1)!.offsetHeight + 8)) + 24;
+      return embedded && host.clientHeight > 200 ? host.clientHeight - chrome : unframed();
+    };
     const fitScale = () => {
       // The view's own width already leaves room for its scrollbar when it scrolls.
       const available = Math.max(160, (view.clientWidth || host.clientWidth || width) - 2);
-      const chrome = toolbar.offsetHeight + (parts.at(-1) === frame ? 0 : (parts.at(-1)!.offsetHeight + 8)) + 24;
-      const height = embedded && host.clientHeight > 200 ? host.clientHeight - chrome : Math.max(320, Math.min(innerHeight * 0.72, 760));
+      const height = stageHeight();
       // A narrow card scrolls down the tree rather than shrinking it out of reach, and fitting
       // never shrinks names below 70 %: a larger constellation scrolls inside its stage instead.
       return Math.max(constellationFitFloor, Math.min(1.25, available / W, vertical ? Infinity : height / H));
     };
     const apply = () => {
       const floored = this.zoom === null && fitScale() <= constellationFitFloor && (W * constellationFitFloor > view.clientWidth
-        || H * constellationFitFloor > Math.max(320, Math.min(innerHeight * 0.72, 760)));
+        || H * constellationFitFloor > (sized ? stageHeight() : unframed()));
       const scrolls = this.zoom !== null || vertical || floored;
-      view.style.maxHeight = scrolls && !embedded ? Math.max(320, Math.min(innerHeight * 0.72, 760)) + "px" : "";
+      view.style.maxHeight = scrolls && !embedded ? unframed() + "px" : "";
       view.toggleAttribute("data-zoomed",scrolls);
       const scale = this.zoom ?? fitScale();
       plane.style.transform = `scale(${scale})`;
@@ -647,6 +658,23 @@ class NetworkMap {
     const target = this.selected && this.selected !== this.centred
       ? plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(this.selected)}"]`) : null;
     this.centred = this.selected;
+    // A first drawing larger than its frame, with nothing selected, opens on the root of
+    // the network rather than on the empty corner of the plane.
+    // A view limited to one equipment opens centred on it, its ring around it.
+    // The opening holds through redraws and resizes until the reader moves the view: a card
+    // takes its height after its first drawing.
+    const open = (scale: number) => {
+      const limited = this.hub ? all.find(hub => hub.id === this.hub) : undefined;
+      const origin = point(limited ?? forest[0]);
+      view.scrollLeft = Math.max(0, origin.x * scale - view.clientWidth / (limited || vertical ? 2 : 4));
+      view.scrollTop = Math.max(0, origin.y * scale - view.clientHeight / (limited || !vertical ? 2 : 4));
+      this.opening = true;
+    };
+    if (!target && forest.length && (!previousView || this.opening)) open(scale);
+    else this.opening = false;
+    for (const moved of ["wheel", "pointerdown", "keydown"]) {
+      view.addEventListener(moved, () => { this.opening = false; }, {passive:true});
+    }
     if (target && (view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight)) {
       const x = parseFloat(target.style.left) * scale, y = parseFloat(target.style.top) * scale;
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches || !!(host.getRootNode() as ShadowRoot).host?.hasAttribute("data-no-animation");
@@ -658,9 +686,13 @@ class NetworkMap {
       const now = host.clientWidth;
       if (!now) return;
       if ((now < constellationNarrowWidth) !== (this.drawnWidth < constellationNarrowWidth)) { redraw(); return; }
-      if (this.zoom === null) apply();
+      if (this.zoom !== null) return;
+      const fitted = apply();
+      if (this.opening) open(fitted);
     });
     this.sizing.observe(host);
+    // A framed stage takes its height from the card, not from the drawing: follow it too.
+    if (embedded) this.sizing.observe(view);
     if (focusKey) (host.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(focusKey)}"]`)
       ?? toolbar.querySelector("button"))?.focus({preventScroll:true});
   }

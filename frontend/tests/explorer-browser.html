@@ -60,7 +60,13 @@ try {
   editor.hass=hass;
   await settle();
   const forms = [...editor.shadowRoot.querySelectorAll("ha-form")];
-  check(["root","title","density","max_neighbors","include_nodes","show_link_speed","show_wifi_band","show_header"].every(key=>forms.some(f=>f.schema.some(field=>field.name===key))),"editor fields");
+  // Everyday options sit in view; the header, the animations and the interactions fold.
+  const optionNames = schema => schema.flatMap(field => field.schema ? optionNames(field.schema) : [field.name]);
+  check(["root","title","density","max_neighbors","include_nodes","show_link_speed","show_wifi_band"].every(key=>forms.some(f=>f.schema.some(field=>field.name===key))),"editor fields");
+  const folded = forms.flatMap(f=>f.schema.filter(field=>field.type==="expandable"));
+  check(folded.length===3 && folded.every(section=>section.flatten && section.title),"editor sections");
+  check(["show_header","illustration","animate_traffic","tap_action","remember_navigation"].every(key=>forms.some(f=>optionNames(f.schema).includes(key)) && !forms.some(f=>f.schema.some(field=>field.name===key))),"folded editor fields");
+  check(forms.every(f=>f.computeHelper({name:"root"})) && forms[1].data.show_network_status===false && forms[1].data.illustration===false,"editor help and sober header defaults");
   let saved;
   editor.addEventListener("config-changed", e=>saved=e.detail.config);
   forms[1].dispatchEvent(new CustomEvent("value-changed",{detail:{value:{show_link_speed:false,show_wifi_band:false}}}));
@@ -292,6 +298,20 @@ try {
     constellationRoot.querySelector(".selection-path [aria-current]")?.textContent==="Internet","Internet details and path");
   constellationRoot.querySelector(".inspector-close").click();
   rootedMap.remove();
+  // A card whose rows are set fits its constellation to the stage left under the header:
+  // the equipment it is limited to opens centred, its ring in view, and the stage scrolls.
+  const sizedMap=document.createElement("network-center-constellation-card");
+  document.body.append(sizedMap);
+  sizedMap.setConfig({root:"ap",grid_options:{rows:7,columns:12}});sizedMap.hass=hass;
+  sizedMap.style.cssText="display:block;width:480px;height:440px";
+  await settle();await new Promise(resolve=>setTimeout(resolve,120));
+  const sizedView=sizedMap.shadowRoot.querySelector(".constellation-view"), sizedBox=sizedView.getBoundingClientRect();
+  const sizedHub=sizedMap.shadowRoot.querySelector('.constellation-hub[data-map-key="ap"]').getBoundingClientRect();
+  check(sizedMap.hasAttribute("data-sized") && sizedBox.height>=220 && sizedBox.bottom<=sizedMap.getBoundingClientRect().bottom+1,
+    "sized map stage must fit its card");
+  check(sizedHub.top>=sizedBox.top && sizedHub.bottom<=sizedBox.bottom && sizedView.hasAttribute("data-zoomed") && sizedView.scrollTop>0,
+    "sized map must open on its equipment");
+  sizedMap.remove();
   const diagram=document.createElement("network-center-diagram-card");
   document.body.append(diagram);
   diagram.setConfig({root:"ap",orientation:"vertical",include_nodes:["client24"],title:"Synthetic diagram",animations:false});

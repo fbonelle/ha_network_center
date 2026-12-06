@@ -39,7 +39,8 @@ All fields below are optional except `name`. Missing source or identity fields s
 | `sources.ssid`, `bssid`, `network_max_age` | SSID and BSSID sensor entities, plus maximum observation age (1–604800, default 300). A router tracker older than that age no longer counts; an SSID or BSSID sensor keeps its value while its entity is available, because push integrations publish it only when it changes. |
 | `sources.connectivity.entity_id`, `provider`, `max_age`, `kuma_mode` | Connectivity sensor, provider (`entity`, `ping_entity`, `uptime_kuma`, `mqtt`), age limit (1–604800, default 300) and optional Kuma scope (`reachability` or `service`). |
 | `sources.services`, `power`, `power_switch`, `traffic` | List of Kuma status sensors for individual services, power sensor, power switch and measured traffic sensor on the parent link. |
-| `supervision.importance`, `strict`, `sleepy` | Importance (`normal` by default, `critical`, `ignored`), strict mode and intermittent device flag (both default false). |
+| `supervision.tracking` | How the equipment is tracked: `supervise` (default, omitted), `observe` (readings kept, its absence opens no incident) or `ignore` (record kept outside the active tree). |
+| `supervision.importance`, `strict`, `sleepy` | Importance (`normal` by default, `critical`), strict mode and intermittent device flag (both default false). |
 | `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Delay in minutes (1–43200, zero disables the individual alert, omission inherits the applicable rule), optional `notify.*` recipient. Defaults to a persistent HA notification. |
 | `supervision.absence_notify_recovery` | Boolean, default false. Also notify on confirmed recovery after an alert. |
 | `supervision.expected_checkin_interval`, `checkin_tolerance`, `grace_period` | Expected check-in (1–604800), allowed lateness (0–604800) and grace period (0–86400). Omit to use the engine defaults. |
@@ -54,4 +55,4 @@ The editor schema validates document structure. The import preview also checks r
 
 [Tested YAML example](examples/tree/inventory.yaml) · [Inventory guide](network-inventory.md)
 
-`network.mac_addresses` stores normalized lowercase interface MACs. `home_assistant.inventory_entities` opts into `presence`, `band` and `access_point`. Observe-only equipment uses `supervision.importance: ignored`. Set `home_assistant.inventory_hidden: true` to retain an ignored record outside the active tree. `sources.inventory_tracker` identifies an external network tracker belonging to the linked Home Assistant device.
+`network.mac_addresses` stores normalized lowercase interface MACs. `home_assistant.inventory_entities` opts into `presence`, `band` and `access_point`. Exports write the tracking as `supervision.tracking`. Documents written before 2026.12.0.3 are still read: `supervision.importance: ignored` means `observe`, and `home_assistant.inventory_hidden: true` means `ignore`. `sources.inventory_tracker` identifies an external network tracker belonging to the linked Home Assistant device.

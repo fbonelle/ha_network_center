@@ -76,7 +76,7 @@ const topologyMessagesEn = {
       "long_absence": "after more than a day offline",
       "between": "from {first} to {last}",
       "critical": "critical",
-      "by": "reported by {sources}"
+      "by": "source: {sources}"
     },
     "groups": {
       "state": "State",
@@ -174,8 +174,6 @@ const topologyMessagesEn = {
     "fresh_other": "{count} new devices wait to be sorted",
     "review_one": "{count} match to review",
     "review_other": "{count} matches to review",
-    "certain_one": "{count} certain match",
-    "certain_other": "{count} certain matches",
     "inventory_action": "Sort in the inventory",
     "equipment_title": "Configured equipment",
     "search": "Name, room, address…",
@@ -331,6 +329,9 @@ const topologyMessagesEn = {
     "switched_off_done": "“{name}” counts as switched off on purpose until it answers again."
   },
   "record": {
+    "interface_title": "Probably another interface of {name}",
+    "interface_text": "Its MAC address follows one of that equipment's.",
+    "interface_action": "Attach to it",
     "close": "Close",
     "unidentified": "Unidentified device",
     "chip_new": "New",
@@ -475,16 +476,11 @@ const topologyMessagesEn = {
     "private_addresses": "{count} private addresses",
     "private_address": "Private address",
     "proposal_line": "Suggestion: {names}",
+    "interface_line": "Maybe another interface of {name}",
     "manufacturer_line": "Manufacturer: {name}",
     "sources_line": "Sources: {names}",
     "previous_record": "Previous",
     "next_record": "Next",
-    "certain_one": "{count} certain match: same MAC and a single possible equipment.",
-    "certain": "{count} certain matches: same MAC and a single possible equipment.",
-    "confirm_all": "Confirm all ({count})",
-    "confirm_all_again_one": "Press again to confirm {count} match",
-    "confirm_all_again": "Press again to confirm {count} matches",
-    "confirmed_count": "{count} matches confirmed",
     "merging": "Record being merged",
     "same_mac": "Same MAC address",
     "off": "Disabled",
@@ -532,7 +528,6 @@ const topologyMessagesEn = {
     "configured": "Configured",
     "ignored": "Ignored",
     "inconsistencies": "Inconsistencies",
-    "show_certain": "Show",
     "source_selection": "Integrations and network protocols",
     "native": "Native network functions",
     "integrations": "Home Assistant integrations",
@@ -650,6 +645,8 @@ const topologyMessagesEn = {
       "review_cleared": "Match reset"
     },
     "origins": {
+      "panel": "Panel",
+      "options": "Integration options",
       "oui": "OUI database",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesEn = {
     "conflict": "Shared MAC address",
     "in_use": "This equipment is referenced. Reassign its dependants before ignoring it.",
     "failed": "Could not apply the decision. Refresh and check the equipment and association."
+  },
+  "card_config_invalid": "Invalid card configuration: {option}",
+  "card_sections": {"header": "Header", "interactions": "Interactions"},
+  "card_help": {
+    "root": "Shows this equipment and what hangs from it.",
+    "include_nodes": "Adds equipment that the other filters would leave out.",
+    "max_neighbors": "Beyond this number, the devices of one equipment fold into a +N group.",
+    "remember_navigation": "Reopens the branch and the position you left.",
+    "share_selection": "A device selected here is selected in the other Network Center cards of the page.",
+    "tap_action": "By default a tap opens the card's own details.",
+    "editable": "Lets an administrator change attachments from the card.",
+    "status_labels": "Names the status of every device, or only of those that need attention.",
+    "show_network_status": "Shows the network health and the Internet state in the header.",
+    "illustration": "Draws the tinted, illustrated header."
+  },
+  "card_descriptions": {
+    "overview": "Network summary with its views in tabs",
+    "explorer": "Follow a branch, column by column",
+    "network_map": "The whole network at a glance, hub by hub",
+    "topology": "Equipment in its physical tree",
+    "diagram": "Schematic of links and statuses",
+    "wifi": "Wi-Fi clients by access point and band",
+    "incidents": "Open and resolved faults",
+    "conflicts": "Evidence that contradicts the configuration",
+    "summary": "Local network and Internet status for the household"
   },
   "card_interactions": {
     "tap_action": "On tap of a device",

@@ -6,7 +6,7 @@ Open **Network Center → Inventory** with an administrator account. Open the in
 
 HomeKit bridge services and registry devices with only GPS trackers are hidden initially. Select **Show HomeKit bridges and GPS-only trackers** to include them. Configured equipment remains visible. When all reported MAC addresses belong to a single configured device, open **Also reported by** on its row to inspect the other names, integrations, addresses and trackers. Ambiguous records are grouped by shared MAC and remain individually selectable. This view does not change registry records.
 
-The inventory opens on five categories, each with its count: **To review**, **New**, **Configured**, **Ignored** and **Inconsistencies**. **To review** holds the matches that need a decision; **Inconsistencies** opens the network inconsistencies below the list. Certain matches, which share a MAC with a single possible equipment, stay out of **To review** on their own line: **Show** lists them, and **Confirm all** validates them after a second press. Nothing is validated automatically.
+The inventory opens on five categories, each with its count: **To review**, **New**, **Configured**, **Ignored** and **Inconsistencies**. **To review** holds the matches that need a decision; **Inconsistencies** opens the network inconsistencies below the list. A report that shares a MAC with a single possible equipment asks for nothing: it is accepted on its own and shows under that equipment, where **Dissociate** rejects it and returns it to the list. A new address one or two steps from that of a configured gateway, router, switch or access point waits in **To review**, not in **New**, as a probable second interface of it: **Attach to it** joins it to that equipment, and adding it as its own device answers that it is not. A privately made-up address proposes nothing.
 
 Under **Also reported by**, confirm a match to retain it on that equipment, or reject it to return the report to the inventory as a separate candidate. Rejection alone creates no equipment. Select **Create** and save a supervision or observation policy to create a separate record. You can undo the rejection before creating the equipment.
 
@@ -118,7 +118,7 @@ To merge two configured topology records, open the equipment you want to keep an
 
 ![Native features and installed integration sources](screenshots/providers-en.png)
 
-**To review** counts pending reports individually; certain matches are counted on their own line. A shared address with no proposed pair adds nothing to the count. Network sources show what each integration contributes. A network tracker included in the inventory counts as in use before its equipment is linked. Generic power or duration sensors alone do not qualify an integration.
+**To review** counts pending reports and interface proposals individually; a match accepted on its own is not counted. A shared address with no proposed pair adds nothing to the count. Network sources show what each integration contributes. A network tracker included in the inventory counts as in use before its equipment is linked. Generic power or duration sensors alone do not qualify an integration.
 
 ## Identity, coverage and daily comparison
 

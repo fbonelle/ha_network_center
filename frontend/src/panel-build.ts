@@ -283,13 +283,21 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   // Shown once a device that can be moved is selected.
   this.moveButton.hidden = true;
   this.moveButton.type = "button";
-  this.moveButton.onclick = () => { if (this.selection) this.openPlacement(this.selection); };
+  // In the panel the record opens the same attachment dialog as the equipment table; a
+  // card that allows attachment changes keeps its own placement dialog.
+  this.moveButton.onclick = () => {
+    if (!this.selection || this.selection === "wan") return;
+    if (this.attachSelection) this.attachSelection(this.selection); else this.openPlacement(this.selection);
+  };
+  this.trackingButton.hidden = true;
+  this.trackingButton.type = "button";
+  this.trackingButton.onclick = () => { if (this.selection && this.selection !== "wan") this.trackSelection?.(this.selection); };
   this.viewLinks.className = "inspector-views";
   this.editEquipment.onclick = () => {
     if (this.selection && this.selection !== "wan") this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
   };
   this.detailActions.append(this.viewLinks,this.editEquipment);
-  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton);
+  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton, this.trackingButton);
   this.detailActions.className = "inspector-actions";
   this.diagnosticFold.className = "diagnostic-fold";
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);

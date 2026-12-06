@@ -110,7 +110,10 @@ class NetworkOverview {
     const watchTitle = document.createElement("h3");
     watchTitle.textContent = home.watch;
     watch.append(watchTitle);
-    const flagged = nodes.filter(node => overviewAttention.includes(node.effective_status))
+    // An equipment that is only observed and has no known state asks for nothing: its
+    // absence opens no incident, so it stays out of what needs attention.
+    const flagged = nodes.filter(node => overviewAttention.includes(node.effective_status)
+        && !(node.setup?.tracking === "observe" && node.effective_status === "unknown"))
       .sort((a, b) => overviewAttention.indexOf(a.effective_status) - overviewAttention.indexOf(b.effective_status)
         || order(a, b));
     for (const node of flagged) {

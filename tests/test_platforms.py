@@ -64,6 +64,37 @@ class EntityLifecycleTests(unittest.IsolatedAsyncioTestCase):
         entity._unsubscribe()
         self.assertNotIn(entity._updated, runtime.listeners)
 
+    async def test_unrecorded_attributes_are_written_at_most_once_a_minute(self):
+        from custom_components.ha_network_center import entity as entity_module
+        runtime = synthetic_runtime()
+        status = sensor.WanStatus(runtime, "entry")
+        reading = {"value": ("online", {"quality": {"download": "observed"}, "metrics": {"download": 1.0}})}
+        status._entity_state = lambda: (True, *reading["value"])
+        status.async_write_ha_state = MagicMock()
+        status.async_on_remove = MagicMock()
+        status.hass = MagicMock()
+        clock = {"now": 1000.0}
+        later = MagicMock()
+        with patch.object(entity_module, "monotonic", side_effect=lambda: clock["now"]), \
+                patch.object(entity_module, "async_call_later", return_value=later) as schedule:
+            await status.async_added_to_hass()
+            reading["value"] = ("online", {"quality": {"download": "observed"}, "metrics": {"download": 2.0}})
+            status._updated()
+            self.assertEqual(status.async_write_ha_state.call_count, 1, "the first rate change is written")
+            clock["now"] += 20
+            reading["value"] = ("online", {"quality": {"download": "observed"}, "metrics": {"download": 3.0}})
+            status._updated()
+            status._updated()
+            self.assertEqual(status.async_write_ha_state.call_count, 1, "a rate alone waits for the minute to end")
+            self.assertEqual(schedule.call_count, 1)
+            self.assertAlmostEqual(schedule.call_args.args[1], 40.0)
+            status._write_deferred()
+            self.assertEqual(status.async_write_ha_state.call_count, 2, "the last value is written when it ends")
+            clock["now"] += 5
+            reading["value"] = ("offline", {"quality": {"download": "observed"}, "metrics": {"download": 3.0}})
+            status._updated()
+            self.assertEqual(status.async_write_ha_state.call_count, 3, "a status change is written at once")
+
     def test_node_entity_follows_only_deltas_that_concern_it(self):
         runtime = synthetic_runtime(health={NODE: health()})
         entity = sensor.NodeStatus(runtime, "entry", node())

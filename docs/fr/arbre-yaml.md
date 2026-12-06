@@ -39,7 +39,8 @@ Seul `name` est obligatoire dans un équipement. L’absence d’une source ou d
 | `sources.ssid`, `bssid`, `network_max_age` | Entités des capteurs SSID/BSSID et âge maximal de l’observation (1–604800, 300 par défaut). Un tracker du routeur plus ancien ne compte plus ; un capteur SSID ou BSSID garde sa valeur tant que son entité est disponible, car les intégrations en push ne la republient qu’à son changement. |
 | `sources.connectivity.entity_id`, `provider`, `max_age`, `kuma_mode` | Capteur de connectivité, fournisseur (`entity`, `ping_entity`, `uptime_kuma`, `mqtt`), validité (1–604800, 300 par défaut) et portée Kuma (`reachability` ou `service`). |
 | `sources.services`, `power`, `power_switch`, `traffic` | Liste des capteurs d’état Kuma des services, capteur de puissance, interrupteur d’alimentation et capteur du trafic sur le lien parent. |
-| `supervision.importance`, `strict`, `sleepy` | Importance (`normal` par défaut, `critical`, `ignored`), mode strict et équipement intermittent (deux booléens, faux par défaut). |
+| `supervision.tracking` | Suivi de l’équipement : `supervise` (par défaut, omis), `observe` (mesures gardées, son absence n’ouvre pas d’incident) ou `ignore` (fiche gardée hors de l’arbre actif). |
+| `supervision.importance`, `strict`, `sleepy` | Importance (`normal` par défaut, `critical`), mode strict et équipement intermittent (deux booléens, faux par défaut). |
 | `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Délai en minutes (1–43200, zéro désactive l’alerte individuelle, omettre le champ applique la règle héritée), destinataire `notify.*` facultatif. Par défaut, notification persistante dans HA. |
 | `supervision.absence_notify_recovery` | Booléen, désactivé par défaut. Prévenir aussi au retour en ligne après une alerte. |
 | `supervision.expected_checkin_interval`, `checkin_tolerance`, `grace_period` | Intervalle de présence attendu (1–604800), tolérance de retard (0–604800) et délai de grâce (0–86400). Omettez-les pour utiliser les valeurs du moteur. |
@@ -54,4 +55,4 @@ Le schéma valide la structure dans votre éditeur YAML. L’aperçu vérifie au
 
 [Exemple YAML testé](../examples/tree/inventory.yaml) · [Guide de l’inventaire](inventaire-reseau.md)
 
-`network.mac_addresses` contient les MAC d’interface normalisées en minuscules. `home_assistant.inventory_entities` sélectionne les entités facultatives (`presence`, `band`, `access_point`). L’observation seule utilise `supervision.importance: ignored`. `home_assistant.inventory_hidden: true` conserve une fiche ignorée hors de l’arbre actif. `sources.inventory_tracker` désigne un tracker réseau externe de l’appareil HA associé.
+`network.mac_addresses` contient les MAC d’interface normalisées en minuscules. `home_assistant.inventory_entities` sélectionne les entités facultatives (`presence`, `band`, `access_point`). Les exports écrivent le suivi dans `supervision.tracking`. Les documents écrits avant la 2026.12.0.3 restent lus : `supervision.importance: ignored` vaut `observe`, et `home_assistant.inventory_hidden: true` vaut `ignore`. `sources.inventory_tracker` désigne un tracker réseau externe de l’appareil HA associé.

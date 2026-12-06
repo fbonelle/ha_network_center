@@ -560,7 +560,9 @@
       "invalid_speed": "Introduïu una velocitat entera positiva (Mbit/s) i seleccioneu Ethernet.",
       "invalid_topology": "L’enllaç amb el dispositiu superior no és vàlid o la configuració està canviant.",
       "missing_references": "Referències desconegudes. Corregeix el YAML i torna-ho a provar.",
-      "invalid_rule_hours": "Indica l’inici i el final del període de silenci."
+      "invalid_rule_hours": "Indica l’inici i el final del període de silenci.",
+      "router_required": "Trieu l’encaminador que informa d’aquest rastrejador.",
+      "tracker_presence_lost": "La presència d’aquest equip prové d’un rastrejador de l’encaminador que pertany al dispositiu anterior. Trieu aquest rastrejador a Presència per conservar-la, o envieu de nou per continuar sense."
     }
   },
   "selector": {

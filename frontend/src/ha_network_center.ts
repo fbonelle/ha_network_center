@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.0.2";
+  static readonly integrationVersion = "2026.12.0.3";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -147,7 +147,11 @@ class LanTopologyView extends HTMLElement {
       this.conflictSection.open = true;
       this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"});
     },
-  }));
+  }), nodeId => {
+    // A configured device's record, opened from its inventory record: the Network list.
+    this.openPanelView?.("topology");
+    this.embeddedCards.get("topology")?.adoptSelection(nodeId);
+  });
   wifiInventory = new WifiInventory(() => this.current);
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
@@ -195,6 +199,10 @@ class LanTopologyView extends HTMLElement {
   diagramContentWidth = 0;
   diagramHostWidth = 0;
   moveButton = document.createElement("button");
+  trackingButton = document.createElement("button");
+  /** Set by the panel on its embedded views: the shared attachment and tracking dialogs. */
+  attachSelection?: (nodeId: string) => void;
+  trackSelection?: (nodeId: string) => void;
   explorer = new NetworkExplorer();
   networkMap = new NetworkMap();
   sizing?: ResizeObserver;
@@ -316,8 +324,17 @@ class LanTopologyView extends HTMLElement {
 
   config: CardOptions = {};
 
+  /** A single-view card: its header is a title unless the configuration asks for more. */
+  get soberHeader() { return !this.manage && !!this.fixedView && this.fixedView !== "overview"; }
+
   setConfig(config: CardOptions) {
     if (!this.manage) {
+      // Lovelace shows a configuration error card for what a card cannot read.
+      const invalid = cardConfigError(config);
+      if (invalid) {
+        const locale = topologyLocale(document.documentElement.lang || navigator.language);
+        throw new Error(locale.messages.card_config_invalid.replace("{option}", invalid));
+      }
       const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }
       this.config = {...config,max_neighbors: Number.isInteger(config.max_neighbors) && config.max_neighbors! > 0 ? Math.min(100,config.max_neighbors!) : undefined};
@@ -333,7 +350,11 @@ class LanTopologyView extends HTMLElement {
       this.incidentSeverity.value = config.severity ?? "";
       this.diagramLabels.value = config.labels ?? "name";
       this.toggleAttribute("data-compact", !!config.compact);
-      this.cardHeader.classList.toggle("plain", config.illustration === false);
+      // The overview card carries the illustrated header with the network status. The
+      // other cards open with their title alone; `illustration` and
+      // `show_network_status` bring the rest back.
+      this.cardHeader.classList.toggle("plain", config.illustration === false || (this.soberHeader && config.illustration !== true));
+      this.cardHeader.classList.toggle("sober", this.soberHeader && config.illustration !== true && config.show_network_status !== true);
       // A Home Assistant colour name from the ui_color selector maps to its theme
       // variable; any other value is used as a CSS colour.
       const accent = config.accent_color?.trim();

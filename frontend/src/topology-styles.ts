@@ -443,10 +443,15 @@ const designStyles = `
     background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
   .constellation-view {overflow:hidden;border-radius:var(--lt-radius);background:var(--lt-raised)}
   .scroll-list:has(> .constellation-frame) {max-block-size:none;overflow:visible}
-  :host([data-embedded]) .scroll-list:has(> .constellation-frame) {display:flex;flex-direction:column;overflow:hidden}
-  :host([data-embedded]) .constellation-frame {display:flex;flex-direction:column;min-height:0;flex:1}
-  :host([data-embedded]) .constellation-view {flex:1;min-height:0}
-  :host([data-embedded]) .constellation-view:not([data-zoomed]) {display:grid;place-items:center}
+  /* In the panel and in a card whose rows are set, the stage takes the height left under
+     the header and the constellation is fitted to it, scrolling inside when it is larger. */
+  :host(:is([data-embedded],[data-sized])) .scroll-list:has(> .constellation-frame) {display:flex;flex-direction:column;overflow:hidden}
+  :host(:is([data-embedded],[data-sized])) .constellation-frame {display:flex;flex-direction:column;min-height:0;flex:1}
+  :host(:is([data-embedded],[data-sized])) .constellation-view {flex:1;min-height:0}
+  :host(:is([data-embedded],[data-sized])) .constellation-view:not([data-zoomed]) {display:grid;place-items:center}
+  /* A card too short for its header and a drawing keeps a usable stage and scrolls as a whole. */
+  :host([data-sized]) .constellation-view {flex:1 0 14rem}
+  :host([data-sized]) :is(.scroll-list:has(> .constellation-frame),.constellation-frame) {flex:1 0 auto}
   .constellation-view[data-zoomed] {overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
   .constellation {position:relative;margin-inline:auto;overflow:hidden}
   .constellation-plane {position:absolute;inset-block-start:0;inset-inline-start:0;transform-origin:0 0}
@@ -627,9 +632,6 @@ const designStyles = `
   .inventory-name {display:block;width:100%;min-height:32px;padding:2px 0;border:0;background:transparent;text-align:start;
     color:var(--primary-text-color,CanvasText);font:inherit;font-weight:500;cursor:pointer}
   .inventory-name:hover {color:var(--lt-accent-ink,var(--topology-accent))}
-  .inventory-bulk {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-block:10px;padding:12px 14px;border-radius:12px;
-    background:color-mix(in srgb,var(--topology-accent) 12%,var(--topology-surface,transparent))}
-  .inventory-bulk p {flex:1 1 18rem;margin:0}
   .inventory-report > div {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
   .inventory-report :is(p,ul,details) {flex-basis:100%;margin-block:.25rem}
   .inventory-report label {display:inline-flex;gap:.3rem;align-items:center}
@@ -674,6 +676,12 @@ const designStyles = `
     border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color);
     text-align:start;cursor:pointer;font:inherit}
   .journal-tile strong {font-size:var(--nc-font-xl);line-height:1.2}
+  @container (max-width:480px) {
+    .journal-summary {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .journal-tile {min-height:44px;padding:6px 8px;flex-direction:row;align-items:baseline;gap:6px}
+    .journal-tile strong {font-size:var(--nc-font-l)}
+    .journal-tile span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  }
   .journal-tile span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .journal-tile[aria-pressed=true] {border-color:var(--topology-accent,var(--primary-color));box-shadow:inset 0 0 0 1px var(--topology-accent,var(--primary-color))}
   .journal-tile[data-tone=faults] strong {color:var(--error-color,#b94444)}
@@ -756,7 +764,7 @@ const designStyles = `
     .overview {flex-direction:column;align-items:stretch}
     .overview-main {display:contents}
     .overview-infrastructure {order:1}
-    .overview-watch {order:2}
+    .overview-watch {order:2;flex:0 0 auto}
     .overview-access-points {order:3}
   }
   .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}

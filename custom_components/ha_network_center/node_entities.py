@@ -41,6 +41,8 @@ class NodeEntities:
         self.branch_platform: tuple[Callable[..., Any], Callable[..., Any]] | None = None
         self.published_branches: set[UUID] = set()
         self.published: set[UUID] = set()
+        # The equipment each platform has entities for.
+        self.platform_nodes: dict[str, set[UUID]] = {}
         self.organization_settings: dict[UUID, Any] = {}
         self.pending: Topology | None = None
         self.task: Any = None
@@ -125,10 +127,20 @@ class NodeEntities:
                               bool(area_changed), labels_changed)
             devices[node_id] = device.id
         self.organization_settings = organization_settings
-        for factory, add in self.platforms.values():
-            if added:
+        for domain, (factory, add) in self.platforms.items():
+            # An equipment that is only observed never opens an incident: it gets no
+            # maintenance switch, and loses it when its tracking changes to observation.
+            eligible = {node_id for node_id, node in topology.nodes.items()
+                      if domain != "switch" or node.importance != "ignored"}
+            for node_id in topology.nodes.keys() - eligible:
+                unique_id = f"{node_identifier(self.entry_id, node_id)}_maintenance"
+                if entity_id := entities.async_get_entity_id("switch", DOMAIN, unique_id):
+                    entities.async_remove(entity_id)
+            fresh = eligible - (self.platform_nodes.get(domain, set()) & self.published)
+            if fresh:
                 await add([factory(self.runtime, self.entry_id, topology.nodes[node_id])
-                           for node_id in topology.order if node_id in added])
+                           for node_id in topology.order if node_id in fresh])
+            self.platform_nodes[domain] = eligible
         branch_nodes = {node_id for node_id, children in topology.children.items() if children}
         for node_id in topology.nodes.keys() - branch_nodes:
             unique_id = f"{node_identifier(self.entry_id, node_id)}_branch"

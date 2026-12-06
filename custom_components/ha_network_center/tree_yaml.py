@@ -11,6 +11,8 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 import probatio as vol
 from homeassistant.util import slugify
 
+from .equipment_edits import tracking
+
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,119}$")
 PATHS = {
     "node_id": "id", "name": "name", "node_type": "role", "icon": "icon", "family": "family",
@@ -37,6 +39,10 @@ PATHS = {
                                                "absence_alert_minutes", "absence_notify_recovery", "absence_notify_target")},
 }
 FIELDS = {path: field for field, path in PATHS.items()}
+# How an equipment is tracked, written as one word. It replaces `importance: ignored`
+# (observed only) and `inventory_hidden` (ignored) in exports; both are still read.
+TRACKING_PATH = "supervision.tracking"
+FIELDS[TRACKING_PATH] = "tracking"
 REFERENCES = {"assigned_router_id", "tracker_router_id", "parent_id"}
 
 
@@ -129,7 +135,14 @@ def unpack(raw: Any, existing: Any, validate: Callable[[dict[str, Any]], dict[st
     for key, node in nodes.items():
         record = {"yaml_key": key, "node_id": refs[key]}
         for field, value in flatten(node):
-            if field != "node_id":
+            if field == "tracking":
+                if value not in ("supervise", "observe", "ignore"):
+                    raise ValueError(f"nodes.{key}.{TRACKING_PATH}: invalid value")
+                if value == "ignore":
+                    record["inventory_hidden"] = True
+                elif value == "observe":
+                    record["importance"] = "ignored"
+            elif field != "node_id":
                 try:
                     record[field] = decode_value(field, value, refs)
                 except ValueError as err:
@@ -179,14 +192,18 @@ def pack(document: Mapping[str, Any]) -> dict[str, Any]:
         record = pending.pop()
         node: dict[str, Any] = {}
         nodes[record["yaml_key"]] = node
+        choice = tracking(record)
         for field, path in PATHS.items():
-            if field not in record:
+            if field not in record or (field == "inventory_hidden" and choice == "ignore") or (
+                    field == "importance" and choice == "observe"):
                 continue
             target = node
             *groups, leaf = path.split(".")
             for group in groups:
                 target = target.setdefault(group, {})
             target[leaf] = encode_value(field, record[field], keys)
+        if choice != "supervise":
+            node.setdefault("supervision", {})["tracking"] = choice
         pending.extend(reversed(ordered(children[record["node_id"]])))
     if len(nodes) != len(records):
         raise ValueError("Cannot export a disconnected parent reference or cycle")

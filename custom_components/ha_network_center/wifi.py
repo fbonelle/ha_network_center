@@ -71,17 +71,22 @@ def _identity_diagnostics(topology: Topology, node: Any, states: SourceStates, n
     return diagnostics
 
 
+def tracker_medium(state: Any) -> str | None:
+    """The wired or Wi-Fi connection a router tracker reports for a present client."""
+    if state is None or state.state != "home":
+        return None
+    medium = str(state.attributes.get("connection") or state.attributes.get("connection_type") or "").lower()
+    if medium in {"ethernet", "wired", "wire"}:
+        return "wired"
+    return "wifi" if medium in {"wifi", "wireless", "host", "iot", "guest"} else None
+
+
 def _reported_medium(states: SourceStates, node: Node, now: float) -> str | None:
     """The wired or wireless connection a fresh router tracker reports for a present client."""
     tracker = states.get(node.router_tracker) if node.router_tracker else None
     if not tracker or tracker.state != "home" or observation_issue(tracker, now, node.network_max_age):
         return None
-    medium = str(tracker.attributes.get("connection") or tracker.attributes.get("connection_type") or "").lower()
-    if medium in {"ethernet", "wired", "wire"}:
-        return "wired"
-    if medium in {"wifi", "wireless", "host", "iot", "guest"}:
-        return "wifi"
-    return None
+    return tracker_medium(tracker)
 
 
 def _link_issues(topology: Topology, node: Node, reported_medium: str | None, radio: str | None,

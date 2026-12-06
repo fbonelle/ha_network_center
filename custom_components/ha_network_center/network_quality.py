@@ -123,8 +123,49 @@ def _measured_value(role: str, row: Any, current_unit: str | None = None) -> flo
         return None
 
 
-def _recorder_runs(hass: HomeAssistant, start: datetime, end: datetime) -> list[tuple[float, float]]:
-    """The Recorder runs that overlap the period, closed correctly, as epoch intervals."""
+HOURLY_RATES = ("download", "upload")
+
+
+def _hourly_rates(hass: HomeAssistant, sources: Mapping[str, Any], start: datetime, end: datetime,
+                  samples: dict[str, list[tuple[float, float]]], metrics: dict[str, Any]) -> set[str]:
+    """Fill the hourly mean transfer rates from Recorder's long-term statistics; return the roles filled.
+
+    A sensor without statistics (no state class) is left out and read from its recorded
+    states like any other measurement.
+    """
+    roles = {sources[role]: role for role in HOURLY_RATES if role in sources}
+    if not roles:
+        return set()
+    from homeassistant.components.recorder.statistics import statistics_during_period
+
+    unit = MEASUREMENTS[HOURLY_RATES[0]][1]
+    rows = statistics_during_period(hass, start, end, set(roles), "hour", {"data_rate": unit}, {"mean"})
+    filled = set()
+    for entity, role in roles.items():
+        means = [(float(row["start"]), float(mean)) for row in rows.get(entity, ())
+                 if (mean := row.get("mean")) is not None and isfinite(mean) and mean >= 0]
+        if means:
+            samples[role] = means
+            metrics[role] = {"sum": sum(value for _, value in means), "count": len(means), "unit": unit}
+            filled.add(role)
+    return filled
+
+
+def _note_row(recorded: list[tuple[float, float, bool]], last_row: dict[int, float], stamp: float) -> None:
+    """Remember a recorded row as the latest of the incorrectly closed run it falls in."""
+    for index, seen in last_row.items():
+        if seen < stamp < recorded[index][1]:
+            last_row[index] = stamp
+
+
+def _observed_runs(recorded: list[tuple[float, float, bool]], last_row: Mapping[int, float]) -> list[tuple[float, float]]:
+    """The observed interval of each run: whole when closed correctly, up to its last recorded row otherwise."""
+    return [(left, last_row.get(index, right)) for index, (left, right, _) in enumerate(recorded)
+            if last_row.get(index, right) > left]
+
+
+def _recorder_runs(hass: HomeAssistant, start: datetime, end: datetime) -> list[tuple[float, float, bool]]:
+    """The Recorder runs that overlap the period, as epoch intervals, and whether each closed incorrectly."""
     from homeassistant.components.recorder.db_schema import RecorderRuns
     from homeassistant.helpers.recorder import session_scope
     from sqlalchemy import or_, select
@@ -133,8 +174,8 @@ def _recorder_runs(hass: HomeAssistant, start: datetime, end: datetime) -> list[
         query = select(RecorderRuns.start, RecorderRuns.end, RecorderRuns.closed_incorrect).where(
             RecorderRuns.start < end, or_(RecorderRuns.end.is_(None), RecorderRuns.end > start)
         ).order_by(RecorderRuns.start)
-        return [(a.replace(tzinfo=UTC).timestamp(), (b or end).replace(tzinfo=UTC).timestamp())
-                for a, b, incorrect in session.execute(query) if not incorrect]
+        return [(a.replace(tzinfo=UTC).timestamp(), (b or end).replace(tzinfo=UTC).timestamp(), bool(incorrect))
+                for a, b, incorrect in session.execute(query)]
 
 
 def _measurement_totals(metrics: Mapping[str, Mapping[str, Any]], discarded: Mapping[str, list[float]],
@@ -177,7 +218,12 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     """
     from homeassistant.components.recorder.history import get_significant_states
 
-    runs = _recorder_runs(hass, start, end)
+    measured = sources
+    recorded = _recorder_runs(hass, start, end)
+    runs = [(left, right) for left, right, _ in recorded]
+    # A run that Home Assistant did not close ends at an unknown moment: it is kept up to
+    # its last recorded row, found while reading, and what follows it stays unobserved.
+    last_row = {index: left for index, (left, _, incorrect) in enumerate(recorded) if incorrect}
     states: dict[str, list[tuple[float, str]]] = {"lan": [], "wan": []}
     if "device" in sources:
         states["device"] = []
@@ -187,6 +233,10 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     latencies: list[float] = []
     analyze_patterns = end - start >= timedelta(days=3)
     timed_latency = []
+    # Over several days the transfer rates come from Recorder's hourly statistics: a rate
+    # sampled every few seconds would otherwise cost tens of thousands of rows per day.
+    hourly = _hourly_rates(hass, sources, start, end, samples, metrics) if analyze_patterns else set()
+    sources = {role: entity for role, entity in sources.items() if role not in hourly}
     cursor = start
     while sources and cursor < end:
         stop = min(end, cursor + timedelta(days=1))
@@ -203,6 +253,7 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
                 if isinstance(row, dict):
                     continue
                 stamp = row.last_updated.timestamp()
+                _note_row(recorded, last_row, stamp)
                 if role in states:
                     value = row.attributes.get("own_status", "unknown") if role == "device" else row.state
                     if not states[role] or states[role][-1][1] != value or any(
@@ -229,6 +280,7 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
                     item["sum"] += value
                     item["count"] += 1
         cursor = stop
+    runs = _observed_runs(recorded, last_row)
     networks = {key: summarize_period(rows, runs, start.timestamp(), end.timestamp(), lan=key == "lan")
                 for key, rows in states.items() if key != "device"}
     correlation = []
@@ -247,4 +299,5 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     buckets = summarize_buckets(states, samples, runs, bucket_bounds(start, end, period_days, zone), discarded)
     return {"patterns": patterns, "start": start.timestamp(), "end": end.timestamp(),
             "networks": networks, "correlation": correlation, "metrics": measurements, "buckets": buckets,
-            "metric_sources": {role: entity for role, entity in sources.items() if role in MEASUREMENTS}}
+            "metric_sources": {role: entity for role, entity in measured.items() if role in MEASUREMENTS},
+            "hourly_metrics": sorted(hourly)}

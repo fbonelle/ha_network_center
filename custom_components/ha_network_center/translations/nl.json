@@ -560,7 +560,9 @@
       "invalid_speed": "Voer een positief geheel getal (Mbit/s) in en selecteer Ethernet.",
       "invalid_topology": "De koppeling met het bovenliggende apparaat is ongeldig of de configuratie wordt gewijzigd.",
       "missing_references": "Ontbrekende verwijzingen. Corrigeer de YAML en probeer opnieuw.",
-      "invalid_rule_hours": "Geef het begin en einde van de stille periode op."
+      "invalid_rule_hours": "Geef het begin en einde van de stille periode op.",
+      "router_required": "Kies de router die deze tracker meldt.",
+      "tracker_presence_lost": "De aanwezigheid van deze apparatuur komt van een routertracker die bij het vorige apparaat hoort. Kies die tracker onder Aanwezigheid om ze te behouden, of verzend opnieuw om zonder verder te gaan."
     }
   },
   "selector": {

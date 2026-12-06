@@ -330,6 +330,13 @@
           "supervision": {
             "type": "object",
             "properties": {
+              "tracking": {
+                "enum": [
+                  "supervise",
+                  "observe",
+                  "ignore"
+                ]
+              },
               "importance": {
                 "enum": [
                   "normal",

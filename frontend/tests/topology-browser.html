@@ -244,7 +244,7 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:undefined}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[])]};
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources") return {
           rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
@@ -935,21 +935,24 @@
         window.testMultiple=true;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
-        assert(inventoryAction(/^À examiner · 2$/) &&
-          networkInventory.querySelectorAll(".inventory-results [data-item]").length===1, "Count pending decisions and omit conflict-only rows");
-        // A certain match stays out of the review queue, on its own line, and is validated only after a second press.
-        const certainLine = networkInventory.querySelector(".inventory-bulk");
-        assert(certainLine?.textContent.startsWith("1 correspondance") && inventoryAction(/^Afficher$/),"Certain matches must be listed apart");
-        inventoryAction(/^Afficher$/).click();
+        // Two waiting reports and one interface proposal ask for a decision; the report that shares
+        // its address with a single equipment is already accepted and asks for nothing.
+        assert(inventoryAction(/^À examiner · 3$/) &&
+          networkInventory.querySelectorAll(".inventory-results [data-item]").length===2, "Count pending decisions and omit conflict-only rows");
+        assert(!networkInventory.querySelector(".inventory-bulk") && !inventoryAction(/^Tout valider/),
+          "A match accepted by the backend must not ask for a validation");
+        assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
+          /Peut-être une autre interface de (Station météo|Weather station)/.test(line.textContent)), "An interface proposal must name its equipment");
+        assert(!inventoryAction(/^Nouveaux · /)?.textContent.endsWith(" 2"), "A proposal waits in the review queue, not among the new devices");
+        networkInventory.querySelector('.inventory-results [data-item="iface"]').click();
+        const proposalDialog = networkInventory.querySelector("dialog.inventory-record");
+        assert(proposalDialog.open && /Probablement une autre interface de (Station météo|Weather station)/.test(proposalDialog.textContent),
+          "A proposal must open on its equipment");
+        [...proposalDialog.querySelectorAll("button")].find(b=>b.textContent==="La rattacher").click();
         await settle();
-        assert(networkInventory.querySelector(".inventory-results").textContent.includes("Sure alias") &&
-          !networkInventory.querySelector(".inventory-results").textContent.includes("Second alias"),"Show must list only the certain matches");
-        const confirmAll = inventoryAction(/^Tout valider/);
-        confirmAll.click();
-        assert(!window.inventoryDecision?.report_action,"One press must not validate certain matches");
-        confirmAll.click();
-        await settle();
-        assert(window.inventoryDecision?.key==="sure" && window.inventoryDecision.report_action==="confirm","The second press must validate the certain match");
+        assert(window.inventoryDecision?.key==="iface" && window.inventoryDecision.owner==="sample" &&
+          window.inventoryDecision.report_action==="attach", "Attaching the interface must name its equipment");
+        proposalDialog.close();
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
         // The inconsistencies category opens their review below the list.
@@ -1084,11 +1087,22 @@
           equipmentPanel.querySelector(".nc-selection-bar span").textContent==="1 sélectionné","Selecting a row must offer the bulk actions");
         [...equipmentPanel.querySelectorAll(".nc-selection-bar button")].find(b=>b.textContent==="Suivi…").click();
         const bulkDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        // The dialog opens on the selection's current tracking, never on a default of its own.
+        assert(bulkDialog.querySelector('.nc-segmented [aria-checked="true"]')?.dataset.value==="supervise",
+          "The tracking dialog must open on the current tracking");
         bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
         [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
           "The tracking of the selection was not sent");
+        // Adding starts from the inventory or from a blank record; removal sits beside it.
+        [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
+        const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2 && !addDialog.querySelector(".nc-menu-more"),
+          "Adding must offer the inventory and a blank record only");
+        addDialog.close();
+        assert([...equipmentPanel.querySelectorAll("button")].some(b=>b.textContent==="Retirer un équipement…"),
+          "Removal must sit beside Add");
         // Attachments: a client known only by its router's network is counted to place, as in the overview.
         publishAll({...snapshot, revision: 90, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
           {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"}]});

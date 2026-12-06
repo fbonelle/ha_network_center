@@ -526,6 +526,9 @@ class TopologyOptions(config_entries.OptionsFlow):
             fields.pop(vol.Optional("device_id"))
         if not has_parents:
             fields.pop(vol.Optional("parent_id"))
+        # An equipment that is only observed has no importance to choose: its tracking stays.
+        if self.original.get("importance") == "ignored":
+            fields.pop(vol.Optional("importance"))
         # Radio identities are offered to access points, routers and gateways, to a new record,
         # or to a record that already sets one.
         radios = NODE_SECTIONS["radios"]
@@ -552,6 +555,21 @@ class TopologyOptions(config_entries.OptionsFlow):
             return "duplicate_device"
         return None
 
+    def _loses_tracker_presence(self, proposed: Mapping[str, Any]) -> bool:
+        """Say whether linking another device leaves the record without the presence its adopted tracker gave.
+
+        The tracker adopted with a record counts only while it belongs to the linked
+        device. A record with a reachability entity or a declared router tracker keeps
+        its presence whatever the link.
+        """
+        tracker = self.original.get("inventory_tracker")
+        before = self.original.get("device_id")
+        if (not tracker or not before or proposed.get("device_id") == before
+                or proposed.get("state_entity") or proposed.get("router_tracker")):
+            return False
+        entry = er.async_get(self.hass).async_get(tracker)
+        return entry is not None and entry.device_id == before
+
     def _binding_error(self, proposed: Mapping[str, Any], user_input: Mapping[str, Any], refused: bool) -> str | None:
         """Refuse bound entities that cannot play their role, or organisation references that are gone.
 
@@ -559,6 +577,8 @@ class TopologyOptions(config_entries.OptionsFlow):
         be corrected, while a missing area or label and a non-service monitor are still named.
         """
         error = None
+        if proposed.get("router_tracker") and not proposed.get("tracker_router_id"):
+            error = "router_required"
         if not refused and (state_entity := user_input.get("state_entity")) and not self._valid_node_connectivity(
             state_entity, proposed.get("state_source"),
         ):
@@ -629,7 +649,8 @@ class TopologyOptions(config_entries.OptionsFlow):
             vol.Optional("power_switch"): _entity("switch"),
             vol.Optional("power_sensor"): _entity("sensor"),
             vol.Optional("traffic_sensor"): _entity("sensor"),
-            vol.Optional("importance"): _select(["normal", "critical", "ignored"], translate=True),
+            # Normal or critical: observation only is the tracking, chosen in the panel.
+            vol.Optional("importance"): _select(["normal", "critical"], translate=True),
             vol.Optional("expected_checkin_interval"): _seconds(1, 604800),
             vol.Optional("checkin_tolerance"): _seconds(0, 604800),
             vol.Optional("sleepy", default=False): selector.BooleanSelector(),
@@ -668,6 +689,11 @@ class TopologyOptions(config_entries.OptionsFlow):
                 errors["base"] = error
             if error := self._binding_error(proposed, user_input, bool(errors)):
                 errors["base"] = error
+            # Said once: the same answer sent again goes on without that presence.
+            linked = proposed.get("device_id") or ""
+            if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
+                self.presence_warning = linked
+                errors["base"] = "tracker_presence_lost"
             if not errors:
                 try:
                     records[node_id] = NODE(proposed)

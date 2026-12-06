@@ -76,7 +76,7 @@ const topologyMessagesEs = {
       "long_absence": "tras más de un día desconectado",
       "between": "de {first} a {last}",
       "critical": "crítica",
-      "by": "indicado por {sources}"
+      "by": "origen: {sources}"
     },
     "groups": {
       "state": "Estado",
@@ -174,8 +174,6 @@ const topologyMessagesEs = {
     "fresh_other": "{count} dispositivos nuevos esperan clasificación",
     "review_one": "{count} coincidencia por revisar",
     "review_other": "{count} coincidencias por revisar",
-    "certain_one": "{count} coincidencia segura",
-    "certain_other": "{count} coincidencias seguras",
     "inventory_action": "Clasificar en el inventario",
     "equipment_title": "Equipos configurados",
     "search": "Nombre, estancia, dirección…",
@@ -331,6 +329,9 @@ const topologyMessagesEs = {
     "switched_off_done": "«{name}» cuenta como apagado a propósito hasta que vuelva a responder."
   },
   "record": {
+    "interface_title": "Probablemente otra interfaz de {name}",
+    "interface_text": "Su dirección MAC sigue a una de ese equipo.",
+    "interface_action": "Vincularla",
     "close": "Cerrar",
     "unidentified": "Dispositivo sin identificar",
     "chip_new": "Nuevo",
@@ -475,16 +476,11 @@ const topologyMessagesEs = {
     "private_addresses": "{count} direcciones privadas",
     "private_address": "Dirección privada",
     "proposal_line": "Sugerencia: {names}",
+    "interface_line": "Quizá otra interfaz de {name}",
     "manufacturer_line": "Fabricante: {name}",
     "sources_line": "Fuentes: {names}",
     "previous_record": "Anterior",
     "next_record": "Siguiente",
-    "certain_one": "{count} coincidencia segura: misma MAC y un solo equipo posible.",
-    "certain": "{count} coincidencias seguras: misma MAC y un solo equipo posible.",
-    "confirm_all": "Validar todo ({count})",
-    "confirm_all_again_one": "Pulse de nuevo para validar {count} coincidencia",
-    "confirm_all_again": "Pulse de nuevo para validar {count} coincidencias",
-    "confirmed_count": "{count} coincidencias validadas",
     "merging": "Ficha que se fusionará",
     "same_mac": "Misma dirección MAC",
     "off": "Desactivado",
@@ -532,7 +528,6 @@ const topologyMessagesEs = {
     "configured": "Configurados",
     "ignored": "Ignorados",
     "inconsistencies": "Incoherencias",
-    "show_certain": "Mostrar",
     "source_selection": "Integraciones y protocolos de red",
     "native": "Funciones de red nativas",
     "integrations": "Integraciones de Home Assistant",
@@ -650,6 +645,8 @@ const topologyMessagesEs = {
       "review_cleared": "Asociación restablecida"
     },
     "origins": {
+      "panel": "Panel",
+      "options": "Opciones de la integración",
       "oui": "base OUI",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesEs = {
     "conflict": "Dirección MAC compartida",
     "in_use": "Reasigna las dependencias antes de ignorar este dispositivo.",
     "failed": "Actualiza y comprueba el dispositivo y la asociación."
+  },
+  "card_config_invalid": "Configuración de tarjeta no válida: {option}",
+  "card_sections": {"header": "Encabezado", "interactions": "Interacciones"},
+  "card_help": {
+    "root": "Muestra este equipo y lo que depende de él.",
+    "include_nodes": "Añade equipos que los demás filtros dejarían fuera.",
+    "max_neighbors": "Por encima de este número, los dispositivos de un equipo se pliegan en un grupo +N.",
+    "remember_navigation": "Vuelve a abrir la rama y la posición que dejó.",
+    "share_selection": "Un dispositivo seleccionado aquí queda seleccionado en las demás tarjetas de Network Center de la página.",
+    "tap_action": "De forma predeterminada, un toque abre el detalle propio de la tarjeta.",
+    "editable": "Permite a un administrador cambiar las conexiones desde la tarjeta.",
+    "status_labels": "Nombra el estado de cada dispositivo, o solo de los que requieren atención.",
+    "show_network_status": "Muestra la salud de la red y el estado de Internet en el encabezado.",
+    "illustration": "Dibuja el encabezado teñido e ilustrado."
+  },
+  "card_descriptions": {
+    "overview": "Resumen de la red con sus vistas en pestañas",
+    "explorer": "Seguir una rama, columna a columna",
+    "network_map": "Toda la red de un vistazo, equipo a equipo",
+    "topology": "Los equipos en su árbol físico",
+    "diagram": "Esquema de enlaces y estados",
+    "wifi": "Clientes Wi-Fi por punto de acceso y banda",
+    "incidents": "Averías abiertas y resueltas",
+    "conflicts": "Pruebas que contradicen la configuración",
+    "summary": "Estado de la red local y de Internet para el hogar"
   },
   "card_interactions": {
     "tap_action": "Al tocar un equipo",

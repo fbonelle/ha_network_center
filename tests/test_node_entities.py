@@ -78,6 +78,21 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
         await target._sync(topology)
         add.assert_awaited_once()
 
+    async def test_observed_equipment_has_no_maintenance_switch(self):
+        _, entity_registry = self.registries()
+        entity_registry.async_get_entity_id.side_effect = (
+            lambda domain, _platform, unique_id: "switch.phone_maintenance" if unique_id.endswith("_maintenance") else None)
+        target = NodeEntities(SimpleNamespace(hass=MagicMock()), ENTRY)
+        add = AsyncMock()
+        target.register("switch", lambda _runtime, _entry, node: ("maintenance", node.node_id), add)
+        router = Node(ROUTER, "Router", node_type="router", is_root=True)
+        await target._sync(Topology([router, Node(PHONE, "Phone", parent_id=ROUTER, link="wifi", importance="ignored")]))
+        add.assert_awaited_once_with([("maintenance", ROUTER)])
+        entity_registry.async_remove.assert_called_once_with("switch.phone_maintenance")
+        # Supervised again, the equipment gets its switch back.
+        await target._sync(Topology([router, Node(PHONE, "Phone", parent_id=ROUTER, link="wifi")]))
+        self.assertEqual(add.await_args.args[0], [("maintenance", PHONE)])
+
     async def test_a_device_of_removed_equipment_is_removed_with_its_entities(self):
         stale = SimpleNamespace(id="stale", identifiers={(node_entities.DOMAIN, node_identifier(ENTRY, PHONE))})
         entity = SimpleNamespace(platform=node_entities.DOMAIN, config_entry_id=ENTRY, entity_id="sensor.synthetic_phone")

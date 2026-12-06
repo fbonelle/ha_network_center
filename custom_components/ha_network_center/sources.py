@@ -164,15 +164,26 @@ def read_services(node: Node, states: SourceStates, entities: Any, now: float,
 
 
 def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float) -> Observation | None:
-    """Reuse an external router tracker only while its device and report remain valid."""
-    if not node.inventory_tracker or not node.device_id:
-        return None
-    entry = entities.async_get(node.inventory_tracker)
-    state = states.get(node.inventory_tracker)
-    if (not entry or entry.platform == DOMAIN or entry.disabled_by or entry.device_id != node.device_id or state is None
-            or observation_issue(state, now, node.network_max_age) or state.attributes.get("source_type") != "router"
-            or state.state not in ("home", "not_home")):
-        return None
-    seen = state.last_reported.timestamp()
-    return Observation(node.inventory_tracker, "registry_tracker", node.node_id, Source.DEVICE,
-                       seen, seen + node.network_max_age, state.state == "home", entity_id=node.inventory_tracker)
+    """Read presence from a router tracker, as weak evidence.
+
+    The tracker adopted with the record's device counts while it still belongs to that
+    device. The declared router tracker counts for a record that has no reachability
+    entity of its own, so a client known only through its router is not left unknown.
+    """
+    candidates: list[tuple[str, str | None]] = []
+    if node.inventory_tracker and node.device_id:
+        candidates.append((node.inventory_tracker, node.device_id))
+    if node.router_tracker and not node.state_entity:
+        candidates.append((node.router_tracker, None))
+    for tracker, device_id in candidates:
+        entry = entities.async_get(tracker)
+        state = states.get(tracker)
+        if (not entry or entry.platform == DOMAIN or entry.disabled_by or state is None
+                or (device_id is not None and entry.device_id != device_id)
+                or observation_issue(state, now, node.network_max_age) or state.attributes.get("source_type") != "router"
+                or state.state not in ("home", "not_home")):
+            continue
+        seen = state.last_reported.timestamp()
+        return Observation(tracker, "registry_tracker", node.node_id, Source.DEVICE,
+                           seen, seen + node.network_max_age, state.state == "home", entity_id=tracker)
+    return None

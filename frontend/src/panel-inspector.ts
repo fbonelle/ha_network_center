@@ -39,6 +39,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       this.detailIdentity.replaceChildren();
       this.diagnosticFold.hidden = true;
       this.moveButton.hidden = true;
+      this.trackingButton.hidden = true;
       this.detailActions.querySelector("a")?.remove();
     }
     this.record.renderKey = reserved ? "empty:" + this.locale.language : "";
@@ -50,6 +51,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.deviceSwitchedOff.disabled = this.busy;
   this.moveButton.hidden = !!node.is_root || (!this.manage && !this.hasAttribute("data-embedded") && !this.config.editable);
   this.moveButton.textContent = this.messages.placement.edit;
+  this.trackingButton.hidden = !this.trackSelection;
+  this.trackingButton.textContent = this.messages.workshop.tracking;
   this.detailTitle.textContent = node.name;
   this.detailClose.title = this.messages.close_details;
   this.detailClose.setAttribute("aria-label", this.messages.close_details);
