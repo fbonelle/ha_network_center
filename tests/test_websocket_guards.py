@@ -1,0 +1,309 @@
+"""WebSocket commands: refusals, stale answers and the copies kept between identical reads.
+
+Each command is called as Home Assistant would call it after its schema has validated the
+message, with an administrator connection that records what the panel would receive.
+"""
+
+import asyncio
+import inspect
+import unittest
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.util import dt as dt_util
+
+from custom_components.ha_network_center import websocket_api
+
+NODE = UUID(int=1)
+OTHER = UUID(int=2)
+
+
+def connection():
+    target = MagicMock()
+    target.user.is_admin = True
+    return target
+
+
+def setup(**runtime_fields):
+    """A loaded entry with one configured equipment and a runtime holding the given fields."""
+    runtime = SimpleNamespace(revision=4, topology=SimpleNamespace(nodes={NODE: object()}),
+                              get_snapshot=lambda: {"revision": 4}, **runtime_fields)
+    entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="synthetic",
+                            data={"nodes": [{"node_id": str(NODE), "name": "Synthetic router"}]}, options={})
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda domain: [entry],
+                                                          async_update_entry=MagicMock()),
+                           config=SimpleNamespace(components={"recorder"}, time_zone="UTC"))
+    return hass, entry, runtime
+
+
+def errors(target):
+    return [call.args[:2] for call in target.send_error.call_args_list]
+
+
+class ReplaceNodesTests(unittest.TestCase):
+    def test_an_old_revision_is_refused_without_writing(self):
+        hass, _, _ = setup()
+        target = connection()
+        websocket_api.replace_nodes(hass, target, {"id": 1, "expected_revision": 3, "nodes": []})
+        self.assertEqual(errors(target), [(1, "revision_conflict")])
+        hass.config_entries.async_update_entry.assert_not_called()
+
+    def test_an_observer_outside_the_graph_is_refused(self):
+        hass, _, _ = setup()
+        target = connection()
+        with self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
+            websocket_api.replace_nodes(hass, target, {
+                "id": 2, "expected_revision": 4, "observer_node_id": str(OTHER),
+                "nodes": [{"node_id": str(NODE), "name": "Synthetic router"}]})
+        self.assertEqual(errors(target), [(2, "invalid_topology")])
+        hass.config_entries.async_update_entry.assert_not_called()
+        self.assertNotIn(str(OTHER), "\n".join(logs.output), "identifiers stay out of the log")
+
+
+class MaintenanceTests(unittest.TestCase):
+    def test_maintenance_needs_a_loaded_entry_and_a_known_equipment(self):
+        hass, entry, runtime = setup(set_maintenance=MagicMock())
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 1, "enabled": True, "node_id": str(OTHER)})
+        self.assertEqual(errors(target), [(1, "not_found")])
+        runtime.set_maintenance.assert_not_called()
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 2, "enabled": True, "node_id": str(NODE), "duration_seconds": 900})
+        runtime.set_maintenance.assert_called_once_with(True, NODE, 900)
+        target.send_result.assert_called_once_with(2, {"revision": 4})
+        # The whole network has no equipment to check.
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 3, "enabled": False})
+        self.assertEqual(runtime.set_maintenance.call_args.args, (False, None, None))
+
+
+class PlacementTests(unittest.TestCase):
+    def test_a_placement_needs_a_destination_a_source_and_a_bounded_list(self):
+        hass, _, _ = setup()
+        target = connection()
+        websocket_api.place_clients(hass, target, {"id": 1, "target": str(OTHER), "mode": "wifi", "text": "a"})
+        target2 = connection()
+        websocket_api.place_clients(hass, target2, {"id": 2, "target": str(NODE), "mode": "wifi"})
+        target3 = connection()
+        websocket_api.place_clients(hass, target3, {"id": 3, "target": str(NODE), "mode": "wifi", "text": "a\n" * 1001})
+        self.assertEqual(errors(target) + errors(target2) + errors(target3),
+                         [(1, "invalid_placement"), (2, "invalid_placement"), (3, "invalid_placement")])
+        hass.config_entries.async_update_entry.assert_not_called()
+
+
+class OptionsFormTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_panel_opens_only_known_equipment_and_reports_empty_steps(self):
+        hass, _, _ = setup()
+        hass.config_entries.options = SimpleNamespace(async_init=AsyncMock(return_value={"type": "form", "flow_id": "f1", "step_id": "node"}))
+        request = inspect.unwrap(websocket_api.open_equipment_options)
+        target = connection()
+        await request(hass, target, {"id": 1, "target": str(OTHER)})
+        self.assertEqual(errors(target), [(1, "unknown_node")])
+        target = connection()
+        await request(hass, target, {"id": 2, "target": str(NODE)})
+        target.send_result.assert_called_once_with(2, "f1")
+        # A step with nothing to offer ends its flow at once; a record whose settings changed too.
+        hass.config_entries.options.async_init.return_value = {"type": "abort"}
+        target = connection()
+        await request(hass, target, {"id": 3, "target": "detect_trackers"})
+        target2 = connection()
+        await request(hass, target2, {"id": 4, "target": str(NODE)})
+        self.assertEqual(errors(target) + errors(target2), [(3, "settings_unavailable"), (4, "settings_changed")])
+
+
+class DiagnosticTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_diagnostic_runs_once_at_a_time_on_a_known_equipment(self):
+        hass, _, runtime = setup(diagnostic_lock=asyncio.Lock(), snapshot={"nodes": [{"node_id": str(NODE)}]})
+        request = inspect.unwrap(websocket_api.diagnose_equipment)
+        target = connection()
+        await request(hass, target, {"id": 1, "node_id": str(OTHER)})
+        self.assertEqual(errors(target), [(1, "unknown_node")])
+        await runtime.diagnostic_lock.acquire()
+        target = connection()
+        await request(hass, target, {"id": 2, "node_id": str(NODE)})
+        self.assertEqual(errors(target), [(2, "busy")])
+        runtime.diagnostic_lock.release()
+        target = connection()
+        with patch("custom_components.ha_network_center.on_demand.diagnose", AsyncMock(return_value=[{"check": "device"}])) as run:
+            await request(hass, target, {"id": 3, "node_id": str(NODE)})
+        self.assertTrue(run.call_args.args[2], "Ping stays enabled while its source is")
+        target.send_result.assert_called_once_with(3, {"checks": [{"check": "device"}]})
+
+
+class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
+    def loaded(self):
+        monitor = SimpleNamespace(scan=AsyncMock(), status=lambda: {"last": None})
+        hass, entry, runtime = setup(inventory_monitor=monitor, import_lock=asyncio.Lock())
+        entry.options = {websocket_api.DISABLED_SOURCES: ["arp"]}
+        return hass, entry, runtime
+
+    async def test_a_decision_waits_for_a_running_import(self):
+        hass, _, runtime = self.loaded()
+        await runtime.import_lock.acquire()
+        target = connection()
+        await inspect.unwrap(websocket_api.network_inventory)(hass, target, {
+            "id": 1, "scan": False, "include_optional": False,
+            "decision": {"key": "k", "token": "t", "policy": "observe", "publish": []}})
+        self.assertEqual(errors(target), [(1, "inventory_changed")])
+        hass.config_entries.async_update_entry.assert_not_called()
+
+    async def test_an_unexpected_refusal_reads_as_an_invalid_topology(self):
+        hass, _, _ = self.loaded()
+        target = connection()
+        with patch.object(websocket_api, "inventory_decision", side_effect=ValueError("synthetic detail")), \
+                self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
+            await inspect.unwrap(websocket_api.network_inventory)(hass, target, {
+                "id": 2, "scan": False, "include_optional": False,
+                "decision": {"key": "k", "token": "t", "policy": "observe", "publish": []}})
+        self.assertEqual(errors(target), [(2, "invalid_topology")])
+        self.assertNotIn("synthetic detail", "\n".join(logs.output))
+
+
+class QualityGuardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_quality_needs_recorder_and_a_known_equipment(self):
+        hass, _, _ = setup()
+        request = inspect.unwrap(websocket_api.network_quality)
+        hass.config.components = set()
+        target = connection()
+        await request(hass, target, {"id": 1, "days": 7})
+        hass.config.components = {"recorder"}
+        target2 = connection()
+        with patch.object(websocket_api.er, "async_get"):
+            await request(hass, target2, {"id": 2, "days": 7, "node_id": str(OTHER)})
+        self.assertEqual(errors(target) + errors(target2), [(1, "unavailable"), (2, "unknown_node")])
+
+
+class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
+    def loaded(self):
+        return setup(journal_days={}, journal_recent={}, journal_reads={})
+
+    async def test_journal_refuses_missing_recorder_unknown_equipment_and_bad_dates(self):
+        hass, _, _ = self.loaded()
+        request = inspect.unwrap(websocket_api.journal_day)
+        hass.config.components = set()
+        first = connection()
+        await request(hass, first, {"id": 1, "date": "2026-03-01"})
+        hass.config.components = {"recorder"}
+        second, third = connection(), connection()
+        await request(hass, second, {"id": 2, "node_id": str(OTHER)})
+        await request(hass, third, {"id": 3, "date": "2026-02-30"})
+        self.assertEqual(errors(first) + errors(second) + errors(third),
+                         [(1, "unavailable"), (2, "unknown_node"), (3, "invalid_format")])
+
+    async def test_past_days_and_recent_views_are_answered_from_their_copies(self):
+        hass, _, runtime = self.loaded()
+        request = inspect.unwrap(websocket_api.journal_day)
+        runtime.journal_days[("2026-03-01", None)] = {"entries": ["kept"]}
+        target = connection()
+        await request(hass, target, {"id": 1, "date": "2026-03-01"})
+        target.send_result.assert_called_once_with(1, {"entries": ["kept"]})
+        runtime.journal_recent[("last_24_hours", str(NODE))] = (websocket_api.monotonic(), {"entries": ["recent"]})
+        target = connection()
+        await request(hass, target, {"id": 2, "node_id": str(NODE)})
+        target.send_result.assert_called_once_with(2, {"entries": ["recent"]})
+
+    async def test_a_failed_read_answers_unavailable_without_its_message(self):
+        hass, _, runtime = self.loaded()
+        job = asyncio.get_running_loop().create_future()
+        job.set_exception(RuntimeError("synthetic database message"))
+        recorder = MagicMock(keep_days=10)
+        recorder.async_add_executor_job.return_value = job
+        target = connection()
+        today = dt_util.utcnow().date().isoformat()
+        with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
+                patch.object(websocket_api.er, "async_get"), \
+                patch("custom_components.ha_network_center.journal_sources.journal_entities",
+                      return_value=SimpleNamespace(all=list)), \
+                self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
+            await inspect.unwrap(websocket_api.journal_day)(hass, target, {"id": 4, "date": today})
+        self.assertEqual(errors(target), [(4, "unavailable")])
+        self.assertNotIn("synthetic database message", "\n".join(logs.output))
+        self.assertFalse(runtime.journal_days)
+        await asyncio.sleep(0)
+        self.assertFalse(runtime.journal_reads, "a finished read leaves the shared reads")
+
+    async def test_a_day_read_now_is_kept_briefly_and_a_past_day_for_good(self):
+        hass, _, runtime = self.loaded()
+        recorder = MagicMock(keep_days=10)
+        recorder.async_add_executor_job.side_effect = lambda *args: asyncio.ensure_future(asyncio.sleep(0, {}))
+        day = {"entries": [], "counts": {"routine": 0}}
+        yesterday = (dt_util.utcnow() - timedelta(days=1)).date().isoformat()
+        with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
+                patch.object(websocket_api.er, "async_get"), \
+                patch("custom_components.ha_network_center.journal_sources.journal_entities",
+                      return_value=SimpleNamespace(all=list)), \
+                patch("custom_components.ha_network_center.journal_sources.journal_inputs"), \
+                patch("custom_components.ha_network_center.journal_day.assemble_day", side_effect=lambda inputs: dict(day)):
+            for ident, msg in enumerate(({"date": yesterday}, {"node_id": str(NODE)})):
+                await inspect.unwrap(websocket_api.journal_day)(hass, connection(), {"id": ident, **msg})
+        self.assertIn((yesterday, None), runtime.journal_days)
+        self.assertIn(("last_24_hours", str(NODE)), runtime.journal_recent)
+
+
+class NodeDetailTests(unittest.IsolatedAsyncioTestCase):
+    async def test_details_of_a_missing_or_replaced_graph_are_refused(self):
+        hass, entry, runtime = setup()
+        request = inspect.unwrap(websocket_api.get_node)
+        target = connection()
+        await request(hass, target, {"id": 1, "node_id": str(OTHER), "include_network_info": False})
+        self.assertEqual(errors(target), [(1, "not_found")])
+        # The graph is replaced while its network details are read: the answer would be stale.
+        runtime.topology = SimpleNamespace(nodes={NODE: object()})
+
+        async def replace(*args):
+            runtime.topology = SimpleNamespace(nodes={NODE: object()})
+            return {}
+        target = connection()
+        with patch.object(websocket_api, "network_info", side_effect=replace):
+            await request(hass, target, {"id": 2, "node_id": str(NODE), "include_network_info": True})
+        self.assertEqual(errors(target), [(2, "stale")])
+
+
+class IdentityTests(unittest.IsolatedAsyncioTestCase):
+    def loaded(self):
+        hass, entry, runtime = setup(snapshot={"nodes": []})
+        entry.options = {websocket_api.DISABLED_SOURCES: ["arp"]}
+        entry.data = {"nodes": []}
+        return hass, entry, runtime
+
+    async def test_an_identity_needs_a_present_row_and_its_last_profile(self):
+        hass, entry, _ = self.loaded()
+        row = {"key": "demo", "node": None, "ips": [], "macs": [], "identity": [], "ip_conflict": False}
+        request = inspect.unwrap(websocket_api.inventory_identity)
+        with patch.object(websocket_api, "inventory_preview"), \
+                patch.object(websocket_api, "presentation", return_value={"rows": [row]}), \
+                patch.object(websocket_api, "describe_network_identity", AsyncMock(return_value={})):
+            missing = connection()
+            await request(hass, missing, {"id": 1, "key": "other"})
+            stale = connection()
+            await request(hass, stale, {"id": 2, "key": "demo", "profile": {"model": "Synthetic"}, "expected": {"model": "Old"}})
+            saved = connection()
+            await request(hass, saved, {"id": 3, "key": "demo", "profile": {"model": "Synthetic"}, "expected": {}})
+        self.assertEqual(errors(missing) + errors(stale), [(1, "not_found"), (2, "stale")])
+        self.assertEqual(saved.send_result.call_args.args[1]["profile"], {"model": "Synthetic"})
+        self.assertEqual(hass.config_entries.async_update_entry.call_args.kwargs["options"]["identity_profiles"],
+                         {"demo": {"model": "Synthetic"}})
+
+
+class InventoryReportTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_stale_review_is_refused_and_live_host_facts_respect_disabled_sources(self):
+        monitor = SimpleNamespace(report=AsyncMock(side_effect=ValueError))
+        hass, entry, _ = setup(inventory_monitor=monitor)
+        request = inspect.unwrap(websocket_api.inventory_report)
+        target = connection()
+        await request(hass, target, {"id": 1})
+        self.assertEqual(errors(target), [(1, "stale")])
+        monitor.report = AsyncMock(return_value={"current": True})
+        entry.options = {websocket_api.DISABLED_SOURCES: ["dhcp"]}
+        target = connection()
+        with patch("custom_components.ha_network_center.infrastructure.host_network",
+                   AsyncMock(return_value={"gateway": "192.0.2.1", "dhcp_server": "192.0.2.1"})):
+            await request(hass, target, {"id": 2})
+        self.assertEqual(target.send_result.call_args.args[1]["live_host"], {"gateway": "192.0.2.1"})
+
+
+if __name__ == "__main__":
+    unittest.main()

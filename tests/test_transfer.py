@@ -1,0 +1,156 @@
+"""Versioned topology configuration transfer."""
+
+from types import SimpleNamespace
+import unittest
+
+from custom_components.ha_network_center.transfer import (
+    MAX_DOCUMENT_BYTES,
+    configuration,
+    export_yaml,
+    fingerprint,
+    full_backup,
+    parse_backup,
+    parse_yaml,
+    prepare_import,
+)
+
+
+ROOT = "00000000-0000-0000-0000-000000000001"
+CHILD = "00000000-0000-0000-0000-000000000002"
+
+
+class TransferTests(unittest.TestCase):
+    def setUp(self):
+        self.root = {"node_id": ROOT, "name": "Réseau de test", "is_root": True}
+        self.child = {"node_id": CHILD, "name": "Client", "parent_id": ROOT, "ip": "192.0.2.8"}
+        self.current = configuration({"nodes": [self.root], "observer_node_id": ROOT})
+
+    def test_full_backup_round_trips_every_supervision_option(self):
+        # Every option written by full_backup must survive parse_backup unchanged.
+        options = {
+            "wan_connectivity_entity": "binary_sensor.synthetic_wan",
+            "wan_download_entity": "sensor.synthetic_download",
+            "wan_upload_entity": "sensor.synthetic_upload",
+            "wan_latency_entity": "sensor.synthetic_latency",
+            "wan_connectivity_max_age": 300,
+            "wan_metrics_max_age": 7200,
+            "wan_line_entities": ["sensor.synthetic_rx_power", "binary_sensor.synthetic_line"],
+            "show_sidebar_panel": False,
+            "status_animations": False,
+            "failure_grace_seconds": 300,
+            "incident_history_limit": 1000,
+            "discovery_excluded_devices": ["synthetic-device"],
+        }
+        entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
+                                options={**options, "unrelated_runtime_option": True})
+        backup = full_backup(entry)
+        self.assertEqual(backup["supervision"], options)
+        topology, supervision = parse_backup(export_yaml(backup))
+        self.assertEqual(supervision, options)
+        self.assertEqual(topology, backup["topology"])
+
+    def test_full_backup_rejects_invalid_line_measurements(self):
+        entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT}, options={})
+        backup = full_backup(entry)
+        for invalid in (["switch.synthetic_line"], ["sensor.synthetic"] * 17, "sensor.synthetic"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parse_backup(export_yaml({**backup, "supervision": {"wan_line_entities": invalid}}))
+
+    def test_export_round_trip_excludes_entry_metadata(self):
+        document = configuration({
+            "nodes": [self.root, self.child], "observer_node_id": ROOT, "metadata": "excluded",
+        })
+        yaml = export_yaml(document)
+        self.assertIn("Réseau", yaml)
+        self.assertNotIn("excluded", yaml)
+        self.assertEqual(parse_yaml(yaml), document)
+
+    def test_kuma_source_options_round_trip(self):
+        child = {**self.child, "area_id": "studio", "label_ids": ["media"], "icon": "mdi:nas",
+                 "state_entity": "sensor.synthetic_kuma", "kuma_mode": "service",
+                 "service_entities": ["sensor.synthetic_dns", "sensor.synthetic_http"], "connectivity_max_age": 45}
+        document = configuration({"nodes": [self.root, child], "observer_node_id": ROOT})
+        imported, topology, _, _ = prepare_import(self.current, parse_yaml(export_yaml(document)), "replace")
+        self.assertEqual(imported, document)
+        restored = topology.nodes[next(node_id for node_id in topology.nodes if str(node_id) == CHILD)]
+        self.assertEqual(restored.connectivity_max_age, 45)
+        self.assertEqual(restored.kuma_mode, "service")
+
+    def test_wifi_subnets_round_trip_without_writing_a_parent(self):
+        root = {**self.root, "node_type": "router", "wifi_subnets": "192.0.2.0/24"}
+        child = {**self.child, "parent_id": None, "link": "wifi"}
+        document = configuration({"nodes": [root, child], "observer_node_id": ROOT})
+        imported, topology, _, _ = prepare_import(self.current, parse_yaml(export_yaml(document)), "replace")
+        self.assertEqual(imported, document)
+        self.assertEqual({str(client): str(parent) for client, parent in topology.estimated_wifi_parents.items()},
+                         {CHILD: ROOT})
+
+    def test_merge_resolves_parent_from_existing_configuration(self):
+        incoming = configuration({"nodes": [self.child], "observer_node_id": ROOT})
+        document, topology, observer, diff = prepare_import(self.current, incoming, "merge")
+        self.assertEqual(len(topology.nodes), 2)
+        self.assertEqual(str(observer), ROOT)
+        self.assertEqual(diff, {"added": 1, "updated": 0, "removed": 0, "observer_changed": False,
+                                "changes": [{"kind": "added", "name": "Client"}]})
+        self.assertNotEqual(fingerprint(self.current, incoming, "merge"),
+                            fingerprint(document, incoming, "merge"))
+        with self.assertRaisesRegex(ValueError, "Missing parent"):
+            prepare_import(self.current, incoming, "replace")
+
+    def test_replace_reports_removal_and_observer_change(self):
+        empty = configuration({})
+        _, _, _, diff = prepare_import(self.current, empty, "replace")
+        self.assertEqual(diff, {"added": 0, "updated": 0, "removed": 1, "observer_changed": True,
+                                "changes": [{"kind": "removed", "name": "Réseau de test"}]})
+
+    def test_preview_names_each_change_and_the_fields_it_touches(self):
+        current = configuration({"nodes": [self.root, self.child], "observer_node_id": ROOT})
+        renamed = {**self.child, "name": "Client renommé", "ip": "192.0.2.9", "yaml_key": "ignored-key"}
+        extra = {"node_id": "00000000-0000-0000-0000-000000000003", "name": "Borne", "parent_id": ROOT}
+        incoming = configuration({"nodes": [renamed, extra], "observer_node_id": ROOT})
+        _, _, _, diff = prepare_import(current, incoming, "merge")
+        # Added first, then changed, then removed; the portable key alone is not a change.
+        self.assertEqual(diff["changes"], [
+            {"kind": "added", "name": "Borne"},
+            {"kind": "updated", "name": "Client renommé", "fields": ["ip", "name"]},
+        ])
+
+    def test_rejects_ambiguous_or_unsupported_yaml(self):
+        samples = [
+            "schema_version: 1\nschema_version: 1\nnodes: []\nobserver_node_id: null",
+            "schema_version: 1\nnodes: &x []\nobserver_node_id: *x",
+            "schema_version: 1\nnodes: []\nobserver_node_id: null\nother: true",
+            "schema_version: 2\nnodes: []\nobserver_node_id: null",
+            "[" * 20 + "]" * 20,
+            "é" * MAX_DOCUMENT_BYTES,
+        ]
+        for sample in samples:
+            with self.subTest(prefix=sample[:40]), self.assertRaises(ValueError):
+                parse_yaml(sample)
+
+    def test_duplicate_node_ids_are_rejected(self):
+        duplicate = configuration({"nodes": [self.root, self.root]})
+        with self.assertRaisesRegex(ValueError, "Duplicate node ID"):
+            prepare_import(self.current, duplicate, "merge")
+
+
+class ImportReasonTests(unittest.TestCase):
+    """Refused imports reach the panel as a stable reason and the place in the document."""
+
+    def test_reasons_and_locations(self):
+        from custom_components.ha_network_center.transfer import import_reason
+        cases = {
+            "nodes.nas.uplink.speed_mbps requires ethernet": "invalid_value:nodes.nas.uplink.speed_mbps",
+            "Physical topology contains a cycle": "cycle",
+            "Topology document is too large": "too_large",
+            "Topology exceeds 1000 nodes": "too_many_nodes",
+            "Invalid topology YAML or unsupported fields": "yaml",
+            "Duplicate node ID": "duplicate",
+            "Unknown field nodes.nas.colour": "unknown_field",
+            "Unknown observer": "reference",
+            "Missing parent": "reference",
+            "something else": "invalid_value",
+        }
+        for message, expected in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual(import_reason(ValueError(message)), expected)

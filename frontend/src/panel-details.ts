@@ -1,0 +1,244 @@
+// Equipment details: selection, the inspector, its evidence read on demand and card tap actions.
+
+interface LanTopologyView {
+  clearDetails: typeof lanTopologyClearDetails;
+  adoptSelection: typeof lanTopologyAdoptSelection;
+  selectNode: typeof lanTopologySelectNode;
+  rowSignature: typeof lanTopologyRowSignature;
+  refreshDetails: typeof lanTopologyRefreshDetails;
+  applyCardAction: typeof lanTopologyApplyCardAction;
+  bandLabel: typeof lanTopologyBandLabel;
+  linkSpeed: typeof lanTopologyLinkSpeed;
+  linkMedium: typeof lanTopologyLinkMedium;
+  waitingNodeIds: typeof lanTopologyWaitingNodeIds;
+  linkLabel: typeof lanTopologyLinkLabel;
+  appendBand: typeof lanTopologyAppendBand;
+  positionInspector: typeof lanTopologyPositionInspector;
+  accessLabel: typeof lanTopologyAccessLabel;
+  openPlacement: typeof lanTopologyOpenPlacement;
+  openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
+}
+
+LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
+LanTopologyView.prototype.adoptSelection = lanTopologyAdoptSelection;
+LanTopologyView.prototype.selectNode = lanTopologySelectNode;
+LanTopologyView.prototype.rowSignature = lanTopologyRowSignature;
+LanTopologyView.prototype.refreshDetails = lanTopologyRefreshDetails;
+LanTopologyView.prototype.applyCardAction = lanTopologyApplyCardAction;
+LanTopologyView.prototype.bandLabel = lanTopologyBandLabel;
+LanTopologyView.prototype.linkSpeed = lanTopologyLinkSpeed;
+LanTopologyView.prototype.linkMedium = lanTopologyLinkMedium;
+LanTopologyView.prototype.waitingNodeIds = lanTopologyWaitingNodeIds;
+LanTopologyView.prototype.linkLabel = lanTopologyLinkLabel;
+LanTopologyView.prototype.appendBand = lanTopologyAppendBand;
+LanTopologyView.prototype.positionInspector = lanTopologyPositionInspector;
+LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
+LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
+LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
+
+function lanTopologyClearDetails(this: LanTopologyView) {
+  this.equipmentDiagnostic.reset();
+  this.diagnosticFold.open = false;
+  this.record.request++;
+  this.selection = this.record.details = this.record.row = undefined;
+  this.record.error = false;
+}
+
+// Carry a selection made in another panel view into this one.
+function lanTopologyAdoptSelection(this: LanTopologyView, nodeId?: string) {
+  if (!nodeId || nodeId === this.selection) return;
+  console.debug("[ha_network_center] Selection carried between panel views");
+  if (this.snapshot) void this.selectNode(nodeId, false, true);
+  else this.pendingSelection = nodeId;
+}
+
+async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focus = true, reveal = focus) {
+  const hass = this.current;
+  if (!hass) return;
+  this.clearDetails();
+  this.selection = nodeId;
+  if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;
+  const request = this.record.request;
+  const generation = this.generation;
+  this.render();
+  if (focus) {
+    this.detailContent.scrollTop = 0;
+    this.detailTitle.focus({preventScroll:true});
+    console.debug("[ha_network_center] Device details opened from current view");
+    if (!this.manage && !this.hasAttribute("data-embedded")) this.applyCardAction(nodeId);
+  }
+  if (nodeId === "wan") return;
+  try {
+    const response = await hass.callWS<{ node: NodeDetails }>({
+      type: "ha_network_center/get_node", include_network_info: true, node_id: nodeId, schema_version: 1,
+    });
+    if (request !== this.record.request || generation !== this.generation) return;
+    this.record.details = response.node;
+    this.record.row = this.rowSignature(nodeId);
+    console.debug("[ha_network_center] Loaded node details");
+  } catch (error) {
+    if (request !== this.record.request || generation !== this.generation) return;
+    this.record.error = true;
+    console.warn("[ha_network_center] Node details request failed: code=%s", requestErrorCode(error));
+  }
+  this.render();
+}
+
+// What the open record depends on in its published row: power and traffic change every few
+// seconds and do not change its evidence, so they do not make it read its details again.
+function lanTopologyRowSignature(this: LanTopologyView, nodeId: string) {
+  const row = this.snapshot?.nodes.find(item => item.node_id === nodeId);
+  if (!row) return "null";
+  const {power_watts: _power, traffic_mbps: _traffic, ...stable} = row;
+  return JSON.stringify(stable);
+}
+
+// Reads the open record's details again, keeping the current ones on screen until the answer.
+async function lanTopologyRefreshDetails(this: LanTopologyView, nodeId: string) {
+  const hass = this.current;
+  if (!hass) return;
+  // Each reading is numbered: an older answer that arrives after a newer one is dropped, and
+  // a failed reading is tried again at the next update of the row.
+  this.record.row = this.rowSignature(nodeId);
+  const reading = ++this.record.reading;
+  const request = this.record.request, generation = this.generation;
+  try {
+    const response = await hass.callWS<{ node: NodeDetails }>({
+      type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1,
+    });
+    if (request !== this.record.request || generation !== this.generation || this.selection !== nodeId
+      || reading !== this.record.reading) return;
+    // Advertised services and the MAC vendor change rarely: the first read keeps them.
+    this.record.details = {...response.node, network_info: this.record.details?.network_info};
+    this.render();
+  } catch {
+    // An empty signature never matches a row: the next update of the row reads it again.
+    if (reading === this.record.reading) this.record.row = "";
+    console.debug("[ha_network_center] Node details refresh failed");
+  }
+}
+
+// A device chosen by hand in a card: tell the other cards of the page, then run the
+// card's tap action. Selections received from another card never come back here.
+function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
+  if (this.config.share_selection) {
+    window.dispatchEvent(new CustomEvent(sharedSelectionEvent, {detail: {node_id: nodeId, source: this}}));
+  }
+  const action = this.config.tap_action;
+  // No action, "none" (the editor's default) or "details" keep the card's own details.
+  if (!action || action.action === "details" || (action.action as string) === "none" || nodeId === "wan") return;
+  if (action.action === "more-info") {
+    // The device's effective-status entity, read from its details.
+    void this.current?.callWS<{node: NodeDetails}>({type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1})
+      .then(response => {
+        const entityId = response.node.status_entity;
+        if (entityId) this.dispatchEvent(new CustomEvent("hass-more-info", {detail: {entityId}, bubbles: true, composed: true}));
+      })
+      .catch(() => console.debug("[ha_network_center] Card tap action without a status entity"));
+    return;
+  }
+  const path = action.navigation_path?.trim();
+  if (!path) return;
+  // A path made only of a hash keeps the current dashboard, so Bubble Card opens its pop-up.
+  const target = path.startsWith("#") ? location.pathname + location.search + path : path;
+  history.pushState(null, "", target);
+  window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
+  console.debug("[ha_network_center] Card tap action navigated");
+}
+
+function lanTopologyBandLabel(this: LanTopologyView, node: TopologyNode) {
+  return node.wifi_band_ghz == null ? "" : node.wifi_band_ghz.toLocaleString(this.locale.language) + " GHz";
+}
+
+function lanTopologyLinkSpeed(this: LanTopologyView, node: TopologyNode) {
+  if (node.link !== "wired" || !node.speed_mbps) return null;
+  const giga = node.speed_mbps >= 1000;
+  const speed = giga ? node.speed_mbps / 1000 : node.speed_mbps;
+  return speed.toLocaleString(this.locale.language) + (giga ? " Gbit/s" : " Mbit/s");
+}
+
+// The root of the tree is where the network meets the Internet: without a declared
+// link of its own, which the integration reports as "unknown", it reads as the Internet
+// access, not as a missing link.
+function lanTopologyLinkMedium(this: LanTopologyView, node: TopologyNode) {
+  if (node.is_root && !node.parent_id && (!node.link || node.link === "unknown")) return "internet";
+  return node.link ?? "unknown";
+}
+
+// Wi-Fi clients known only by their router's network. The attachment is derived the same
+// way as in the overview and the Wi-Fi view, so every count of clients to place agrees.
+function lanTopologyWaitingNodeIds(this: LanTopologyView) {
+  return (this.snapshot?.nodes ?? []).map(displayNode).filter(isWaitingPlacement).map(node => node.node_id);
+}
+
+// Medium and, for a wired link, its speed: "Filaire · 10 Gbit/s", "5 GHz", "Wi-Fi".
+function lanTopologyLinkLabel(this: LanTopologyView, node: TopologyNode) {
+  if (node.node_id === "wan") return "";
+  const band = this.bandLabel(node);
+  const medium = node.link === "wired" ? "wired" : band || node.observed_wifi_parent_id ? "wifi" : this.linkMedium(node);
+  if (medium === "wifi") return this.config.show_wifi_band === false ? "Wi-Fi" : band || "Wi-Fi";
+  const label = this.messages.link_options[medium as keyof typeof this.messages.link_options] ?? this.messages.unknown;
+  const speed = medium === "wired" && (this.config.show_link_speed ?? this.view !== "diagram") ? this.linkSpeed(node) : null;
+  return speed ? label + " · " + speed : label;
+}
+
+function lanTopologyAppendBand(this: LanTopologyView, target: HTMLElement, node: TopologyNode) {
+  if (node.node_id === "wan") return "";
+  const band = this.bandLabel(node);
+  const badge = document.createElement("span");
+  badge.className = "radio-band";
+  badge.dataset.band = String(node.wifi_band_ghz ?? "unknown");
+  const medium = node.link === "wired" ? "wired" : band || node.observed_wifi_parent_id ? "wifi" : this.linkMedium(node);
+  // A wireless link whose band no source reports reads as such in every view, rather than
+  // as a bare "Wi-Fi" that looks like an answer; a card hiding bands keeps the medium alone.
+  const wifiLabel = this.config.show_wifi_band === false ? "Wi-Fi" : band || this.messages.band_unknown;
+  badge.textContent = medium === "wifi" ? wifiLabel : this.messages.link_options[medium as keyof typeof this.messages.link_options] ?? this.messages.unknown;
+  // A declared medium the router contradicts reads as a link to check.
+  const contradicted = node.wifi_issues?.some(issue => issue === "medium_difference" || issue === "reported_wired");
+  if (contradicted) badge.textContent = this.messages.review_link;
+  if (medium === "wired" && !node.wifi_issues?.includes("medium_difference")) {
+    const speed = this.linkSpeed(node);
+    if ((this.config.show_link_speed ?? this.view !== "diagram") && speed) {
+      badge.textContent += " · " + speed;
+      badge.dataset.speed = "";
+    }
+    badge.prepend(equipmentIcon("switch","mdi:ethernet-cable"));
+  }
+  badge.dataset.medium = medium;
+  badge.title = badge.textContent;
+  badge.setAttribute("aria-label", badge.title);
+  target.append(badge);
+  return badge.title;
+}
+
+function lanTopologyPositionInspector(this: LanTopologyView) {
+  const narrow = getComputedStyle(this.workspace).getPropertyValue("--wide-inspector").trim() !== "1";
+  const modal = !this.hidden && this.isConnected && !!this.selection && !this.detailRegion.hidden && narrow && !this.workspace.hidden;
+  if (modal) {
+    if (!this.detailDialog.open) {
+      this.detailDialog.append(this.detailRegion);
+      this.detailDialog.showModal();
+    }
+  } else if (this.detailDialog.open || this.detailRegion.parentElement === this.detailDialog) {
+    this.detailDialog.close();
+    this.workspace.append(this.detailRegion);
+  }
+}
+
+// Readable name of the Internet access technology, or the published value itself.
+function lanTopologyAccessLabel(this: LanTopologyView, access?: string | null) {
+  if (!access) return null;
+  const labels: Record<string, string> = this.messages.access_types;
+  return labels[access] ?? access;
+}
+
+function lanTopologyOpenPlacement(this: LanTopologyView, id?: string, target?: string) {
+  if (this.current && this.snapshot) showPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, id, target);
+}
+
+// The Wi-Fi clients that answer without a known access point: one question per client,
+// starting from what is known about its connection.
+function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
+  if (!this.current || !this.snapshot) return;
+  showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, ids);
+}

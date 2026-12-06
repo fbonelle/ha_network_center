@@ -1,0 +1,70 @@
+"""Integration and protocol constants."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from time import time
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+
+DOMAIN = "ha_network_center"
+MIN_CORE = "2026.12.0"
+VERSION = "2026.12.0.1"
+SCHEMA_VERSION = 1
+PANEL_PATH = "ha_network_center"
+MERGED_NODES = "merged_node_aliases"
+REPORT_REVIEWS = "inventory_report_reviews"
+SHOW_SIDEBAR_PANEL = "show_sidebar_panel"
+# Animated status bubbles in the panel and the cards (each card can still turn them off).
+STATUS_ANIMATIONS = "status_animations"
+# Colours of the panel and cards: the integration's own ("integration", the default) or the
+# active Home Assistant theme ("home_assistant").
+APPEARANCE = "appearance"
+APPEARANCES = ("integration", "home_assistant")
+# Supervision settings shared by every equipment, each with its default and accepted range.
+# Grace period before an equipment that stopped responding is declared absent; an
+# equipment may still set its own.
+FAILURE_GRACE = "failure_grace_seconds"
+# Age after which a connectivity reading no longer counts, for equipment without their own.
+CONNECTIVITY_DEFAULT_AGE = "connectivity_max_age_default"
+# Resolved incidents kept in the history: for how many days, and how many at most.
+INCIDENT_RETENTION = "incident_retention_days"
+INCIDENT_LIMIT = "incident_history_limit"
+# Days after which an equipment that still does not answer is listed under Administration ›
+# To do, with the offer to declare it switched off on purpose.
+STALE_FAULT_DAYS = "stale_fault_days"
+SUPERVISION_DEFAULTS = {FAILURE_GRACE: 120, CONNECTIVITY_DEFAULT_AGE: 300, INCIDENT_RETENTION: 30, INCIDENT_LIMIT: 500,
+                        STALE_FAULT_DAYS: 3}
+SUPERVISION_RANGES = {FAILURE_GRACE: (0, 3600), CONNECTIVITY_DEFAULT_AGE: (10, 604800),
+                      INCIDENT_RETENTION: (1, 365), INCIDENT_LIMIT: (50, 5000), STALE_FAULT_DAYS: (1, 30)}
+ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
+# The quality charts and their drawing library, loaded only when the Quality tab opens.
+CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"
+
+AUTO_DISCOVERY = "automatic_discovery"
+DISCOVERY_EVENTS = "discovery_events"
+DISCOVERY_NOTIFICATIONS = "discovery_notifications"
+SUPERVISION_ENABLED = "supervision_enabled"
+NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
+                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True}
+
+VIRTUAL_NEIGHBORS = "inventory_virtual_neighbors"
+DISCOVERY_NOTIFY_TARGETS = "discovery_notify_targets"
+SUPERVISION_CHANGED_AT = "supervision_changed_at"
+
+
+def network_options(options: Mapping[str, Any], changes: Mapping[str, Any], now: float) -> dict[str, Any]:
+    """Preserve the pause/resume boundary across restarts and unrelated option updates."""
+    updated = {**options, **changes}
+    if options.get(SUPERVISION_ENABLED, True) != updated.get(SUPERVISION_ENABLED, True):
+        updated[SUPERVISION_CHANGED_AT] = now
+    return updated
+
+def set_network_control(hass: HomeAssistant, entry: ConfigEntry, key: str, enabled: bool) -> None:
+    """Update just one option for both the panel and native switches."""
+    if entry.options.get(key, NETWORK_CONTROLS[key]) != enabled:
+        hass.config_entries.async_update_entry(entry, options=network_options(entry.options, {key: enabled}, time()))

@@ -1,0 +1,103 @@
+"""Last known access point of a sleeping client, and the candidates of a waiting one."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import MagicMock
+from uuid import UUID
+
+from custom_components.ha_network_center.coordinator import LAST_RADIO_SECONDS, RefreshReadings, Runtime
+from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.topology import Topology
+
+ROUTER = Node(UUID(int=1), "Router", node_type="router", is_root=True, broadcast_ssids="Home\nHome_2G")
+LIVING = Node(UUID(int=2), "Living room", node_type="access_point", parent_id=ROUTER.node_id, link="wired",
+              broadcast_ssids="Home_2G")
+CELLAR = Node(UUID(int=3), "Cellar", node_type="access_point", parent_id=ROUTER.node_id, link="wired",
+              broadcast_ssids="Cellar")
+UPSTAIRS = Node(UUID(int=4), "Upstairs", node_type="access_point", parent_id=ROUTER.node_id, link="wired")
+SCREEN = Node(UUID(int=5), "Screen", link="wifi", bssid_entity="sensor.screen_bssid")
+OTHER = Node(UUID(int=6), "Other router", node_type="router", is_root=True)
+REMOTE = Node(UUID(int=7), "Remote AP", node_type="access_point", parent_id=OTHER.node_id, link="wired")
+
+
+def runtime(*nodes):
+    return SimpleNamespace(topology=Topology(nodes or (ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)),
+                           last_radio={}, _last_radio_saved={}, _candidate_memo={}, maintenance_store=MagicMock(),
+                           maintenance_payload=dict)
+
+
+def readings(**values):
+    return RefreshReadings(**{"network_routers": {}, "estimated_wifi": {}, "wifi": {}, "sources": None, **values})
+
+
+class LastRadioTests(TestCase):
+    def test_a_client_keeps_its_last_access_point_while_it_sleeps(self):
+        coordinator = runtime()
+        Runtime._remember_radios(coordinator, readings(observed_wifi={SCREEN.node_id: str(LIVING.node_id)}), 1000)
+        self.assertEqual(coordinator.last_radio, {SCREEN.node_id: (str(LIVING.node_id), 1000)})
+        coordinator.maintenance_store.async_delay_save.assert_called_once()
+        # Observed again within the hour: the time is exact, the store is not written again.
+        Runtime._remember_radios(coordinator, readings(observed_wifi={SCREEN.node_id: str(LIVING.node_id)}), 1500)
+        self.assertEqual(coordinator.maintenance_store.async_delay_save.call_count, 1)
+        asleep = readings()
+        Runtime._remember_radios(coordinator, asleep, 5000)
+        self.assertEqual(asleep.last_wifi, {SCREEN.node_id: (str(LIVING.node_id), 1500)})
+        # An hour after the last save the store is written again.
+        Runtime._remember_radios(coordinator, readings(observed_wifi={SCREEN.node_id: str(LIVING.node_id)}), 4600)
+        self.assertEqual(coordinator.maintenance_store.async_delay_save.call_count, 2)
+
+    def test_a_current_observation_another_network_or_thirty_days_set_it_aside(self):
+        coordinator = runtime()
+        coordinator.last_radio = {SCREEN.node_id: (str(LIVING.node_id), 1000)}
+        current = readings(observed_wifi={SCREEN.node_id: str(UPSTAIRS.node_id)})
+        Runtime._remember_radios(coordinator, current, 2000)
+        self.assertEqual(current.last_wifi, {})
+        self.assertEqual(coordinator.last_radio[SCREEN.node_id], (str(UPSTAIRS.node_id), 2000))
+        elsewhere = readings(network_routers={SCREEN.node_id: str(OTHER.node_id)})
+        Runtime._remember_radios(coordinator, elsewhere, 3000)
+        self.assertEqual(elsewhere.last_wifi, {}, "the router now places the client on another network")
+        late = readings()
+        Runtime._remember_radios(coordinator, late, 2000 + LAST_RADIO_SECONDS)
+        self.assertEqual(late.last_wifi, {})
+
+    def test_a_declared_parent_or_a_wired_link_needs_no_memory(self):
+        for node in (Node(SCREEN.node_id, "Screen", link="wifi", parent_id=LIVING.node_id),
+                     Node(SCREEN.node_id, "Screen", link="wired")):
+            coordinator = runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, node)
+            coordinator.last_radio = {SCREEN.node_id: (str(LIVING.node_id), 1000)}
+            result = readings()
+            Runtime._remember_radios(coordinator, result, 2000)
+            self.assertEqual(result.last_wifi, {})
+
+
+class CandidateTests(TestCase):
+    def payload(self, node, router=str(ROUTER.node_id), ssid=None, observed=None, estimated=None):
+        return Runtime._candidate_payload(runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, node, OTHER, REMOTE), node,
+                                          observed or {}, estimated or {}, router, {"observed_ssid": ssid})
+
+    def test_the_network_name_sets_aside_radios_that_do_not_broadcast_it(self):
+        result = self.payload(SCREEN, ssid="Home_2G")
+        self.assertEqual(result["access_point_candidates"],
+                         [str(ROUTER.node_id), str(LIVING.node_id), str(UPSTAIRS.node_id)])
+        self.assertEqual(result["access_point_excluded"], [str(CELLAR.node_id)])
+
+    def test_without_a_network_name_every_radio_of_the_router_is_a_candidate(self):
+        result = self.payload(SCREEN)
+        self.assertEqual(len(result["access_point_candidates"]), 4)
+        self.assertNotIn(str(REMOTE.node_id), result["access_point_candidates"])
+
+    def test_clients_of_one_router_and_network_share_one_computation(self):
+        coordinator = runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)
+        first = Runtime._candidate_payload(coordinator, SCREEN, {}, {}, str(ROUTER.node_id), {"observed_ssid": "Home_2G"})
+        self.assertEqual(list(coordinator._candidate_memo), [(str(ROUTER.node_id), "Home_2G")])
+        first["access_point_candidates"].clear()
+        again = Runtime._candidate_payload(coordinator, SCREEN, {}, {}, str(ROUTER.node_id), {"observed_ssid": "Home_2G"})
+        self.assertEqual(len(again["access_point_candidates"]), 3, "each client gets its own copy")
+
+    def test_placed_or_unknown_clients_get_no_candidates(self):
+        self.assertEqual(self.payload(SCREEN, router=None), {})
+        self.assertEqual(self.payload(SCREEN, observed={SCREEN.node_id: str(LIVING.node_id)}), {})
+        self.assertEqual(self.payload(Node(SCREEN.node_id, "Screen", link="wired")), {})
+        self.assertEqual(self.payload(Node(SCREEN.node_id, "Screen", parent_id=LIVING.node_id, link="wifi")), {})

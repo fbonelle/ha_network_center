@@ -1,0 +1,919 @@
+// Equipment icons, status pills and the stylesheet shared by every card and the panel.
+
+const networkIcons: Record<string, string> = {
+  internet: "mdi:web", gateway: "mdi:router-network", router: "mdi:router-wireless",
+  switch: "mdi:ethernet", access_point: "mdi:access-point", server: "mdi:server",
+  observer: "mdi:lan-connect", device: "mdi:devices",
+};
+
+function equipmentIcon(kind = "device", override?: string | null) {
+  const icon = document.createElement("ha-icon");
+  icon.setAttribute("icon", override || networkIcons[kind] || networkIcons.device);
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
+// Decorative constellation drawn behind the card header. It carries no information, so it is
+// hidden from assistive technologies and never intercepts pointer events.
+function headerIllustration() {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("class", "card-illustration");
+  svg.setAttribute("viewBox", "0 0 480 96");
+  svg.setAttribute("preserveAspectRatio", "xMaxYMid slice");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const links = document.createElementNS(namespace, "path");
+  links.setAttribute("class", "illustration-links");
+  links.setAttribute("d", "M196 30 L248 52 L300 26 L352 58 L404 34 L456 54 M248 52 L272 80 M352 58 L368 84 M404 34 L424 12");
+  svg.append(links);
+  for (const [x, y, r] of [[196,30,3],[248,52,4],[300,26,3],[352,58,4],[404,34,3],[456,54,3.5],[272,80,2.5],[368,84,2.5],[424,12,2.5]]) {
+    const node = document.createElementNS(namespace, "circle");
+    node.setAttribute("class", "illustration-node");
+    node.setAttribute("cx", String(x));
+    node.setAttribute("cy", String(y));
+    node.setAttribute("r", String(r));
+    svg.append(node);
+  }
+  return svg;
+}
+
+// Every status bubble of every view, for one health value: list rows, explorer and
+// overview rows, Wi-Fi tiles, constellation and schematic nodes, status pills, overview
+// tiles and the Internet tile of the header.
+function statusBubbles(health: string) {
+  return [
+    `.device-row[data-health="${health}"] .device-label::after`,
+    `:is(.explorer-row,.overview-row,.overview-watch-item,.explorer-rail)[data-health="${health}"] .explorer-icon::after`,
+    `.wifi-tile[data-health="${health}"] > .wifi-badge::after`,
+    `.constellation-node[data-health="${health}"]:not(.constellation-fold,.constellation-ghost)::after`,
+    `.diagram-node[data-state="${health}"] .diagram-dot`,
+    `.status-pill[data-health="${health}"]::before`,
+    `.overview-tile[data-health="${health}"] .overview-tile-name::before`,
+    `.header-tile[data-health="${health}"] > strong::before`,
+  ];
+}
+
+// One rule per motion. Pseudo-elements cannot sit inside :is(), so every bubble
+// selector is written out behind the animation switches of the card.
+function statusMotionRule(healths: string[], animation: string) {
+  const guard = ":host(:not([data-no-animation]):not([data-no-status]))";
+  return healths.flatMap(statusBubbles).map(selector => `${guard} ${selector}`).join(",\n    ") + ` {animation:${animation}}`;
+}
+
+// One motion per status, so a glance tells them apart: healthy devices breathe
+// slowly, a pending check blinks, an absent device sends out a red ring, a device
+// cut off upstream pulses its outline, maintenance breathes faster and quiet states
+// only fade. All loops divide 12 s and stop with the animation switches and the
+// reduced-motion preference.
+const statusMotion = `
+  @keyframes lt-breathe {50%{opacity:.45}}
+  @keyframes lt-blink {50%{opacity:.2}}
+  @keyframes lt-fade {50%{opacity:.6}}
+  @keyframes lt-ring {0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--topology-critical) 45%,transparent)}
+    50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--topology-critical) 45%,transparent)}}
+  @media (prefers-reduced-motion:no-preference) {
+    ${statusMotionRule(["online", "ok"], "lt-breathe 6s ease-in-out infinite")}
+    ${statusMotionRule(["pending"], "lt-blink 1.2s ease-in-out infinite")}
+    ${statusMotionRule(["offline", "down"], "lt-alert 2.4s ease-out infinite")}
+    ${statusMotionRule(["unreachable", "degraded"], "lt-ring 3s ease-in-out infinite")}
+    ${statusMotionRule(["maintenance"], "lt-breathe 4s ease-in-out infinite")}
+    ${statusMotionRule(["sleeping", "powered_off", "unknown"], "lt-fade 12s ease-in-out infinite")}
+  }
+`;
+
+const statusStyles = `
+  .status-pill {--tone:var(--secondary-text-color,GrayText);display:inline-flex;align-items:center;
+    gap:6px;padding:3px 9px;border-radius:999px;font-size:var(--nc-font-s);line-height:1.5;font-weight:600;
+    color:color-mix(in srgb,var(--tone) 56%,var(--primary-text-color,CanvasText));
+    background:color-mix(in srgb,var(--tone) 13%,var(--ha-card-background,var(--card-background-color,Canvas)))}
+  .status-pill::before {content:"";width:7px;height:7px;border-radius:50%;flex:none;background:var(--tone)}
+  .status-pill:is([data-health="ok"],[data-health="online"]) {--tone:var(--success-color,#34815b)}
+  .status-pill:is([data-health="critical"],[data-health="offline"],[data-health="down"],[data-health="unreachable"]) {--tone:var(--error-color,#b94444)}
+  .status-pill:is([data-health="degraded"],[data-health="normal"]) {--tone:var(--warning-color,#b17822)}
+`;
+
+function statusPill(state: string, text: string) {
+  const pill = document.createElement("span");
+  pill.className = "status-pill";
+  pill.dataset.health = state;
+  pill.textContent = text;
+  return pill;
+}
+
+
+// Visual layer shared by every card and the sidebar panel: one accent drawn from the Home Assistant theme
+// (teal by default), surfaces raised with light tints instead of borders, round
+// tinted icon badges carrying a status dot, and status words shown only when a
+// device needs attention. Loaded last, it refines the structural rules above
+// without changing any behaviour.
+const designStyles = `
+  :host {
+    /* One type scale, taken from Home Assistant's own sizes: secondary text, body, titles, headline. */
+    --nc-font-s:var(--ha-font-size-s,12px);
+    --nc-font-m:var(--ha-font-size-m,14px);
+    --nc-font-l:var(--ha-font-size-l,16px);
+    --nc-font-xl:var(--ha-font-size-xl,20px);
+    --topology-accent:var(--network-center-accent,var(--teal-color,#009688));
+  }
+  /* Home Assistant theme colours: the theme's primary colour becomes the accent. */
+  :host([data-appearance="home_assistant"]) {
+    --topology-accent:var(--network-center-accent,var(--primary-color,#03a9f4));
+  }
+  :host {
+    --lt-accent-ink:color-mix(in srgb,var(--topology-accent) 58%,var(--primary-text-color,CanvasText));
+    --lt-raised:color-mix(in srgb,var(--primary-text-color,CanvasText) 5%,var(--topology-surface));
+    --lt-raised-hover:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,var(--topology-surface));
+    --lt-tone-network:var(--info-color,#039be5);
+    --lt-tone-server:var(--purple-color,#926bc7);
+    --lt-tone-device:var(--secondary-text-color,GrayText);
+    --lt-tone-unconfirmed:#d76bc3;
+    --lt-radius:var(--ha-card-border-radius,16px);
+    border-radius:var(--lt-radius);
+  }
+  [data-health="sleeping"],[data-health="powered_off"],[data-health="unknown"] {--status-tone:var(--disabled-text-color,#8a8f95)}
+  [data-health="maintenance"] {--status-tone:var(--lt-tone-network)}
+  :is(.device-row,.wifi-tile,.diagram-node,.explorer-row) {--lt-tone:var(--lt-tone-device)}
+  :is(.device-row,.wifi-tile,.diagram-node,.explorer-row):is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
+  :is(.device-row,.wifi-tile,.diagram-node,.explorer-row):is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
+
+  /* Illustrated header: accent-tinted band, constellation, status-coloured badge. */
+  .card-header {position:relative;overflow:hidden;isolation:isolate;min-height:72px;border-bottom:0;
+    background:color-mix(in srgb,var(--topology-accent) 20%,var(--topology-surface))}
+  .card-illustration {flex:1 1 0;width:0;min-width:0;max-width:480px;height:46px;pointer-events:none}
+  @container (max-width:720px) {.card-illustration {display:none}}
+  .card-title {min-inline-size:0;overflow-wrap:anywhere}
+  @container (min-width:561px) {
+    .card-header {flex-wrap:nowrap}
+    /* The tiles may wrap but never shrink below one tile: shrinking further let them spill over the title. */
+    .card-header > p:not([hidden]) {flex:0 1 auto;min-inline-size:min-content;max-inline-size:48%;align-self:flex-start;margin-inline-start:auto}
+  }
+  @container (max-width:560px) {
+    .card-header > p:not([hidden]) {margin-inline-start:auto;justify-content:flex-end}
+    .card-header small {text-align:end}
+  }
+  .illustration-links {fill:none;stroke:var(--topology-accent);stroke-opacity:.5;stroke-width:1.2}
+  .illustration-node {fill:var(--lt-accent-ink);opacity:.85}
+  .card-title h2 {font-size:var(--nc-font-l);font-weight:500;letter-spacing:0}
+  .card-signal {width:48px;height:48px;background:var(--status-tone,var(--topology-accent));
+    color:color-mix(in srgb,#000 78%,var(--status-tone,var(--topology-accent)));
+    box-shadow:0 0 0 6px color-mix(in srgb,var(--status-tone,var(--topology-accent)) 24%,transparent)}
+  .card-signal::after {display:none}
+  .card-signal ha-icon {--mdc-icon-size:24px}
+  .card-header .status-pill {color:var(--primary-text-color,CanvasText);
+    background:color-mix(in srgb,var(--topology-surface) 58%,transparent)}
+  .card-header small {color:color-mix(in srgb,var(--primary-text-color,CanvasText) 72%,transparent)}
+  @keyframes lt-twinkle {50%{opacity:.35}}
+  .illustration-node:nth-of-type(3n) {animation:lt-twinkle 12s ease-in-out infinite}
+  .illustration-node:nth-of-type(3n+1) {animation:lt-twinkle 12s ease-in-out 4s infinite}
+  :host([data-no-animation]) .illustration-node {animation:none}
+  @media (prefers-reduced-motion:reduce) {.illustration-node {animation:none}}
+
+  /* Text tabs underlined by the accent. */
+  nav {gap:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--divider-color);margin-bottom:16px}
+  nav::-webkit-scrollbar {display:none}
+  nav button,nav button[aria-pressed="true"] {flex:none;border:0;border-bottom:2px solid transparent;border-radius:0;
+    padding:12px 16px;min-height:44px;background:transparent;color:var(--secondary-text-color);font-weight:500;white-space:nowrap}
+  @container(max-width:430px) {nav button,nav button[aria-pressed="true"] {padding-inline:8px}}
+  nav button:hover {color:var(--primary-text-color,CanvasText);background:transparent}
+  nav button[aria-pressed="true"] {color:var(--primary-text-color,CanvasText);border-bottom-color:var(--topology-accent)}
+
+  /* Controls: pill search, rounded selects and tinted buttons. */
+  /* Fields keep a visible outline: on a raised surface the fill alone disappears. */
+  input:not([type="checkbox"]):not([type="radio"]),select,textarea {font:inherit;color:inherit;
+    background:var(--lt-raised);border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 24%,transparent);border-radius:12px}
+  input:not([type="checkbox"]):not([type="radio"]),select {min-height:40px;padding:0 12px}
+  /* A long option (an entity name) must not widen its form past a phone screen. */
+  select {max-width:100%}
+  input[type="search"] {border-radius:20px;padding:0 16px}
+  textarea {padding:12px}
+  :is(input,select,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:1px}
+  /* Plain action buttons only: buttons with a class keep their own component styling. */
+  button:where(:not([class])) {border:0;border-radius:18px;min-height:36px;padding:8px 14px;font-weight:500;cursor:pointer;
+    color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
+  button:where(:not([class])):hover {background:color-mix(in srgb,var(--topology-accent) 23%,transparent)}
+  button:disabled {opacity:.5;cursor:default}
+  button:where(:not([class]))[aria-pressed="true"] {font-weight:500;color:color-mix(in srgb,#000 80%,var(--topology-accent));
+    background:var(--topology-accent)}
+  .search-match {box-shadow:inset 0 0 0 2px var(--topology-accent)}
+  [data-incident-state][aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
+
+  /* Topology list: quiet rows, tinted badges, status dot, chevron toggles. */
+  .card-tree ul {border-inline-start:1px solid color-mix(in srgb,var(--divider-color) 70%,transparent);margin-inline-start:22px;padding-inline-start:8px}
+  .card-tree li {margin:2px 0}
+  .device-row {min-height:44px;gap:8px;padding:2px 6px;border:0;border-radius:12px;background:transparent}
+  .device-row:hover {background:var(--lt-raised)}
+  .device-row:not(:has(> button[data-tree-control^="branch:"])) {padding-inline-start:42px}
+  .device-row button.device-label {position:relative;padding:4px;font-weight:500;color:inherit;background:transparent}
+  .device-row button.device-label:hover {background:transparent}
+  .device-row button.device-label[aria-pressed="true"] {background:transparent;color:var(--lt-accent-ink)}
+  .device-label > ha-icon {--mdc-icon-size:18px;display:inline-flex;flex:none;box-sizing:border-box;width:32px;height:32px;padding:7px;color:var(--lt-tone);
+    background:color-mix(in srgb,var(--lt-tone) 16%,transparent)}
+  .device-label::after {content:"";position:absolute;inset-inline-start:26px;top:calc(50% + 6px);box-sizing:border-box;
+    width:10px;height:10px;border-radius:50%;border:2px solid var(--topology-surface);background:var(--status-tone,var(--topology-wire))}
+  .device-row:hover .device-label::after {border-color:var(--lt-raised)}
+  .device-row > .status-pill[data-health="online"] {display:none}
+  .device-row > .radio-band {border:0;background:transparent;padding:0;font-weight:400;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .device-row > small {color:var(--secondary-text-color)}
+  .device-row > button[data-tree-control^="branch:"] {display:grid;place-items:center;flex:none;width:28px;height:28px;min-width:28px;min-height:28px;
+    padding:0;border-radius:50%;font-size:0;color:var(--secondary-text-color);background:transparent}
+  .device-row > button[data-tree-control^="branch:"]:hover {background:var(--lt-raised-hover)}
+  .device-row > button[data-tree-control^="branch:"]::before {content:"";width:7px;height:7px;
+    border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+  .device-row > button[data-tree-control^="branch:"][aria-expanded="false"]::before {transform:translateX(-2px) rotate(-45deg)}
+  /* A network group is a collapsible row of the tree, with the count of its members. */
+  .network-group summary {display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 8px;border-radius:10px;
+    font-size:var(--nc-font-m);font-weight:500;color:var(--primary-text-color)}
+  .network-group summary small {padding:1px 8px;border-radius:10px;font-weight:500;color:var(--secondary-text-color);background:var(--lt-raised)}
+  .network-group summary:hover {background:var(--lt-raised-hover)}
+  .device-row button.device-label {display:flex;flex:1 1 auto;min-width:0}
+  .device-label-text {flex:1;min-width:0;max-width:none;display:flex;flex-direction:column;gap:1px}
+  .device-label-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .device-label-sub {font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .device-row > :is(.radio-band,.status-pill) {flex:none}
+  @container (max-width:520px) {
+    .card-tree ul {margin-inline-start:13px;padding-inline-start:4px}
+    .device-row:not(:has(> button[data-tree-control^="branch:"])) {padding-inline-start:38px}
+    .device-row > .radio-band {display:none}
+  }
+
+  /* Wi-Fi: fixed-height tiles, one status line, status words only for exceptions. */
+  .scroll-list > h3 {font-size:var(--nc-font-m);font-weight:500;margin:16px 4px 10px}
+  .scroll-list > h3:first-child {margin-top:4px}
+  .wifi-tiles {grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:8px}
+  .wifi-tiles > li {margin:0}
+  .wifi-tile,.wifi-tile[aria-pressed="true"] {display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;
+    column-gap:12px;row-gap:2px;align-content:center;height:64px;min-height:0;box-sizing:border-box;padding:0 14px;
+    border:0;border-radius:14px;color:inherit;background:var(--lt-raised);overflow:hidden;font-weight:400}
+  .wifi-tile:hover {background:var(--lt-raised-hover)}
+  .wifi-tile[aria-pressed="true"] {box-shadow:inset 0 0 0 2px var(--topology-accent)}
+  .wifi-tile:is([data-health="offline"],[data-health="unreachable"]) {background:color-mix(in srgb,var(--topology-critical) 13%,var(--topology-surface))}
+  .wifi-tile > .wifi-badge {grid-row:1 / 3;position:relative;width:40px;height:40px;color:var(--lt-tone);
+    background:color-mix(in srgb,var(--lt-tone) 16%,transparent)}
+  .wifi-tile > .wifi-badge::after {content:"";position:absolute;inset-inline-end:-1px;bottom:-1px;box-sizing:border-box;
+    width:11px;height:11px;border-radius:50%;border:2px solid var(--topology-surface);background:var(--status-tone,var(--topology-wire))}
+  .wifi-tile strong {display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;font-weight:500;font-size:var(--nc-font-m)}
+  .wifi-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* The band is short and says what the tile is about: the address gives way first. */
+  .wifi-line .radio-band {flex:none;white-space:nowrap;
+    border:0;padding:0;background:transparent;font-weight:400;font-size:inherit;color:inherit}
+  .wifi-line .radio-band::before,.wifi-line .status-pill:not([data-health="online"]) + small::before {content:"·";margin-inline-end:6px}
+  .wifi-line .status-pill[data-health="online"] + .radio-band::before {content:none}
+  .wifi-line .radio-band > ha-icon {display:none}
+  .wifi-line {display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .wifi-line small {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:inherit}
+  /* A tile that shows its state (offline, asleep…) gives the address's room to the state and
+     the band, which then read whole; the address stays in the record. */
+  .wifi-line .status-pill:not([data-health="online"]) ~ small {display:none}
+  .wifi-line .status-pill {flex:none;padding:0;font-size:inherit;background:transparent}
+  .wifi-line .status-pill::before {display:none}
+  .wifi-line .status-pill[data-health="online"] {display:none}
+
+  /* Diagram, explorer and map: tinted badges by kind, softer frames and wires. */
+  .diagram-viewport {border:0;border-radius:var(--lt-radius)}
+  .diagram-node .diagram-kind {color:var(--lt-tone);background:color-mix(in srgb,var(--lt-tone) 16%,var(--topology-surface))}
+  .diagram-node .diagram-kind > ha-icon {color:var(--lt-tone)}
+  .diagram-wires path {stroke:color-mix(in srgb,var(--secondary-text-color) 55%,transparent)}
+  .diagram-wires rect.diagram-cluster {fill:color-mix(in srgb,var(--primary-text-color,CanvasText) 3%,transparent);
+    stroke:color-mix(in srgb,var(--secondary-text-color) 40%,transparent);stroke-width:1.2}
+  .diagram-wires rect.diagram-cluster:is([data-medium="wifi"],[data-medium="mesh"],[data-medium="mixed"]) {stroke-dasharray:6 5}
+
+  ${statusMotion}
+  /* Motion: view transitions, status-change highlight, attention pulse, hover feedback.
+     Loops use durations dividing 12 s; every animation respects the card switches
+     and the reduced-motion preference. */
+  @keyframes lt-view-in {from{opacity:.35;transform:translateY(6px)}}
+  @keyframes lt-changed {0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--status-tone,var(--topology-accent)) 55%,transparent)}
+    100%{box-shadow:0 0 0 12px transparent}}
+  @keyframes lt-alert {0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--topology-critical) 60%,transparent)}
+    70%,100%{box-shadow:0 0 0 6px transparent}}
+  @keyframes lt-halo {50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--status-tone,var(--topology-accent)) 12%,transparent)}}
+  .view-enter {animation:lt-view-in .24s ease-out}
+  [data-changed] {animation:lt-changed 1.6s ease-out}
+  .card-header:is([data-health="degraded"],[data-health="down"],[data-health="critical"]) .card-signal {animation:lt-halo 3s ease-in-out infinite}
+  .device-row,.wifi-tile,.explorer-row,.incident-row,nav button,.administration > details {
+    transition:background-color .15s ease,box-shadow .15s ease,transform .15s ease,color .15s ease,border-color .2s ease}
+  .wifi-tile:hover {transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  :host([data-no-navigation]) .view-enter,:host([data-no-animation]) .view-enter {animation:none}
+  :host([data-no-status]) [data-changed],:host([data-no-status]) .device-label::after,
+  :host([data-no-status]) .wifi-badge::after,:host([data-no-status]) .card-signal,
+  :host([data-no-animation]) [data-changed],:host([data-no-animation]) .device-label::after,
+  :host([data-no-animation]) .wifi-badge::after,:host([data-no-animation]) .card-signal {animation:none}
+  :host([data-no-animation]) .wifi-tile:hover {transform:none}
+  @media (prefers-reduced-motion:reduce) {
+    .view-enter,[data-changed],.device-label::after,.wifi-badge::after,.card-signal {animation:none}
+    .wifi-tile:hover {transform:none}
+  }
+
+  /* Classic header (illustration: false) and status labels for every device. */
+  .card-header.plain {background:var(--topology-surface);border-bottom:1px solid var(--divider-color)}
+  .card-header.plain .card-illustration {display:none}
+  :host([data-all-status-labels]) :is(.device-row > .status-pill,.wifi-line .status-pill)[data-health="online"] {display:inline-flex}
+  :host([data-all-status-labels]) .wifi-line .status-pill[data-health="online"] + small::before {content:"·";margin-inline-end:6px}
+  :host([data-all-status-labels]) .wifi-line .status-pill[data-health="online"] + .radio-band::before {content:"·"}
+
+  /* Explorer: a column browser. One column per level of the selected path, older
+     levels folded into rails, the selected row tinted with the accent. */
+  .explorer {container-type:inline-size;display:flex;flex-direction:column;gap:10px;padding:4px}
+  .explorer-path {position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;
+    padding-block:4px;background:var(--topology-surface)}
+  .explorer-path button {position:relative;display:inline-flex;align-items:center;border:0;background:transparent;
+    color:var(--secondary-text-color);font:inherit;font-size:var(--nc-font-s);min-height:32px;padding:4px 10px;border-radius:16px;cursor:pointer;max-width:100%}
+  /* Narrow cards keep the path on one line, scrolled to its end, instead of wrapping it. */
+  @container (max-width:520px) {
+    .explorer-path {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+    .explorer-path::-webkit-scrollbar {display:none}
+    .explorer-path button {flex:none;max-width:12rem}
+  }
+  .explorer-path button > span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .explorer-path button + button {margin-inline-start:14px}
+  .explorer-path button + button::before {content:"›";position:absolute;inset-inline-start:-12px;color:var(--secondary-text-color);pointer-events:none}
+  .explorer-path button[aria-current] {font-weight:500;color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
+  /* The entry animation slides a column in from the side; clip it so it never adds a scrollbar. */
+  .explorer-columns {display:flex;gap:8px;align-items:flex-start;min-width:0;overflow-x:clip}
+  .explorer-column {flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 6px;box-sizing:border-box;
+    border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;
+    padding:2px 6px 8px;margin-bottom:4px;border-bottom:1px solid color-mix(in srgb,var(--topology-wire) 16%,transparent);outline:none}
+  .explorer-column-head > :not(.explorer-detail) {grid-column:1;min-width:0}
+  .explorer-owner {border:0;padding:3px 0;text-align:start;background:transparent;color:inherit;cursor:pointer}
+  .explorer-owner:hover {text-decoration:underline}
+  .explorer-column-head :is(strong,.explorer-owner) {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .explorer-column-head .radio-band {justify-self:start}
+  .explorer-detail {grid-column:2;grid-row:1 / 4;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;
+    border-radius:18px;background:transparent;color:var(--topology-accent);cursor:pointer;--mdc-icon-size:20px}
+  .explorer-detail:hover {background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
+  .explorer-group {margin:10px 8px 2px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--warning-color,#b17822)}
+  .explorer-row {display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px;box-sizing:border-box;border:0;
+    border-radius:12px;background:transparent;color:var(--primary-text-color);font:inherit;text-align:start;cursor:pointer}
+  .explorer-row:hover {background:var(--lt-raised-hover)}
+  .explorer-row[data-on-path] {background:color-mix(in srgb,var(--topology-wire) 10%,transparent)}
+  .explorer-row[aria-current] {background:color-mix(in srgb,var(--topology-accent) 18%,transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--topology-accent) 55%,transparent)}
+  .explorer-icon {position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;
+    color:var(--lt-tone);background:color-mix(in srgb,var(--lt-tone) 16%,transparent);--mdc-icon-size:18px}
+  .explorer-icon::after {content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;
+    background:var(--status-tone,var(--disabled-text-color,#8a8f95));box-shadow:0 0 0 2px var(--lt-raised)}
+  .explorer-text {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .explorer-name {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .explorer-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .explorer-meta .status-pill[data-health="online"] {display:none}
+  :host([data-all-status-labels]) .explorer-meta .status-pill[data-health="online"] {display:inline-flex}
+  .explorer-flag {flex:none}
+  .explorer-flag[data-health="online"] {display:none}
+  :host([data-all-status-labels]) .explorer-flag[data-health="online"] {display:inline-flex}
+  .explorer-meta {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .explorer-rail {flex:none;align-self:stretch;width:64px;min-height:160px;display:flex;flex-direction:column;align-items:center;gap:8px;
+    padding:14px 4px;box-sizing:border-box;border:0;border-radius:var(--lt-radius);background:var(--lt-raised);color:var(--primary-text-color);
+    font:inherit;cursor:pointer;--lt-tone:var(--lt-tone-device)}
+  .explorer-rail:hover {background:var(--lt-raised-hover)}
+  .explorer-rail:is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
+  .explorer-rail:is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
+  .explorer-rail-label {writing-mode:vertical-rl;transform:rotate(180deg);max-height:220px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .explorer-count {flex:none;display:flex;align-items:center;gap:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);--mdc-icon-size:18px}
+  .explorer-row[data-on-path] .explorer-count {color:var(--topology-accent)}
+
+  .explorer-more {margin:6px 8px 2px;align-self:flex-start;border:0;border-radius:16px;padding:6px 12px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
+    color:var(--topology-accent);background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
+  :host([data-density="compact"]) .explorer-row {min-height:38px;padding-block:3px}
+  .explorer-row[data-active-link] .explorer-icon {box-shadow:inset 0 -2px var(--topology-accent)}
+  @keyframes explorer-in {from{opacity:0;transform:translateX(var(--explorer-slide,32px))}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:no-preference) {
+    .explorer-row {transition:background-color .18s ease}
+    .explorer-columns[data-travel="back"] {--explorer-slide:-32px}
+    :host(:not([data-no-animation]):not([data-no-navigation])) .explorer-columns[data-travel]:not([data-settled]) .explorer-column {animation:explorer-in .26s cubic-bezier(.2,.8,.2,1)}
+    :host(:not([data-no-animation]):not([data-no-traffic])) .explorer-row[data-active-link] .explorer-icon {animation:port-activity 3s ease-in-out infinite}
+  }
+  :host([data-no-animation]) .explorer-row {transition:none}
+  /* Constellation: hubs with their devices on rings, wired inside and Wi-Fi outside. The
+     plane keeps layout pixels and is scaled to fit; the view scrolls once zoomed. */
+  [data-health="pending"] {--status-tone:var(--warning-color,#f2a93b)}
+  .constellation-tools:empty {display:none}
+  .constellation-frame {position:relative;min-width:0;min-height:0}
+  .constellation-upstream .constellation-label {opacity:1;max-width:12em}
+  .constellation-node.constellation-upstream {width:44px;height:44px;background:var(--lt-raised);border:2px solid var(--topology-accent)}
+  .constellation-docked:not([hidden]) {position:absolute;inset:8px auto auto 8px;display:inline-flex;align-items:center;gap:6px;z-index:3;border-radius:24px;background:var(--lt-raised)}
+  /* Path to the selection: each step selects its device; a step outside the drawn
+     branch is marked, and selecting it widens the view. */
+  .selection-path {display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;padding-block:2px 6px}
+  .selection-path .selection-step {position:relative;border:0;background:transparent;color:var(--secondary-text-color);font:inherit;
+    font-size:var(--nc-font-s);min-height:32px;padding:4px 10px;border-radius:16px;cursor:pointer;max-width:14rem;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .selection-path .selection-step + .selection-step {margin-inline-start:14px;overflow:visible}
+  .selection-path .selection-step + .selection-step::before {content:"›";position:absolute;inset-inline-start:-12px;color:var(--secondary-text-color)}
+  .selection-path .selection-step[data-outside] {border:1px dashed color-mix(in srgb,var(--topology-wire) 55%,transparent)}
+  .selection-path .selection-step[aria-current] {font-weight:500;color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
+  .selection-path .selection-step:hover {background:var(--lt-raised-hover)}
+  /* Zoom stays visible in the frame's corner, like a map's controls. */
+  .constellation-frame > .constellation-zoom {position:absolute;inset:10px 10px auto auto;z-index:4;align-items:center;margin:0;padding:3px;
+    border-radius:18px;background:var(--lt-raised);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .constellation-frame > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
+  .constellation-frame > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
+  .constellation-frame > .constellation-zoom [aria-pressed="true"] {color:var(--topology-accent)}
+  /* Reserved details column: nothing selected yet. */
+  .inspector[data-empty] :is(.inspector-heading,.inspector-actions) {display:none}
+  .inspector-empty {margin:0;padding:32px 16px;text-align:center;color:var(--secondary-text-color);font-size:var(--nc-font-m);line-height:1.5}
+  .list-path:not(:empty) {position:sticky;top:0;z-index:3;display:flex;overflow:auto;align-items:center;background:var(--card-background-color,Canvas)}
+  .list-path button {flex:none;background:none;border:none;color:var(--primary-text-color);padding:6px;cursor:pointer}
+  .list-path button+button::before {content:"›";margin-inline-end:8px}
+  .wifi-station-heading {position:sticky;top:0;z-index:2;background:var(--card-background-color,Canvas);padding-block:.3em}
+  .wifi-group-hint {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  @container (max-width:500px) {.explorer-path button:nth-last-child(2) {font-weight:600;text-decoration:underline;text-underline-offset:3px}}
+  .constellation-tools {position:sticky;top:0;inset-inline:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+    padding-block:4px;background:var(--topology-surface)}
+  .constellation-tools > button {min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
+    color:var(--primary-text-color);background:var(--lt-raised)}
+  .constellation-tools > button:hover {background:var(--lt-raised-hover)}
+  .constellation-tools > [data-map-key="edit"][aria-pressed="true"] {color:var(--text-primary-color,#fff);background:var(--topology-accent)}
+  .constellation-tools > [data-map-key="focus"] {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
+  .constellation-zoom {display:flex;gap:2px;margin-inline-start:auto;padding:3px;border-radius:20px;background:var(--lt-raised)}
+  .constellation-zoom button {min-width:32px;height:32px;padding:0 10px;border:0;border-radius:16px;background:transparent;
+    color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
+  .constellation-zoom button:hover {background:var(--lt-raised-hover)}
+  /* Banner of the Wi-Fi clients waiting for their access point, with the grouped editor. */
+  .constellation-banner {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 6px;padding:8px 8px 8px 14px;
+    border-radius:12px;font-size:var(--nc-font-s);color:var(--primary-text-color);
+    background:color-mix(in srgb,var(--warning-color,#b17822) 12%,var(--topology-surface))}
+  .constellation-banner button {min-height:32px;padding:0 14px;border:0;border-radius:16px;font:inherit;font-weight:500;cursor:pointer;
+    color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
+  .constellation-banner button:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
+  .constellation-hint {margin:2px 0 6px;padding:8px 12px;border-radius:12px;font-size:var(--nc-font-s);
+    background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
+  .constellation-view {overflow:hidden;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .scroll-list:has(> .constellation-frame) {max-block-size:none;overflow:visible}
+  :host([data-embedded]) .scroll-list:has(> .constellation-frame) {display:flex;flex-direction:column;overflow:hidden}
+  :host([data-embedded]) .constellation-frame {display:flex;flex-direction:column;min-height:0;flex:1}
+  :host([data-embedded]) .constellation-view {flex:1;min-height:0}
+  :host([data-embedded]) .constellation-view:not([data-zoomed]) {display:grid;place-items:center}
+  .constellation-view[data-zoomed] {overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+  .constellation {position:relative;margin-inline:auto;overflow:hidden}
+  .constellation-plane {position:absolute;inset-block-start:0;inset-inline-start:0;transform-origin:0 0}
+  .constellation-plane > svg {position:absolute;inset:0;overflow:visible;pointer-events:none;fill:none}
+  .constellation-ring {stroke:color-mix(in srgb,var(--topology-wire) 30%,transparent);stroke-width:1.5}
+  .constellation-ring.wireless {stroke:color-mix(in srgb,var(--lt-tone-network) 45%,transparent);stroke-dasharray:3 6}
+  .constellation-ring.unknown {stroke-dasharray:1 5;stroke-linecap:round}
+  .constellation-sample.line.unknown {border-top-style:dotted}
+  .constellation-label .radio-band {display:flex;width:max-content;margin:2px auto}
+  .constellation-ring.ghost {stroke:color-mix(in srgb,var(--lt-tone-unconfirmed) 50%,transparent)}
+  .constellation-wire {stroke:color-mix(in srgb,var(--topology-wire) 55%,transparent);stroke-width:3;stroke-linecap:round}
+  .constellation-wire.wireless {stroke-dasharray:6 6;stroke-width:2}
+  .constellation-wire.estimated {stroke-dasharray:1 6;stroke-width:2}
+  .constellation-wire.ghost {stroke:var(--lt-tone-unconfirmed);stroke-dasharray:1 6;stroke-width:2}
+  .constellation-flow {stroke:var(--topology-accent);stroke-width:3;stroke-linecap:round;stroke-dasharray:2 16;display:none}
+  .constellation-wire.active-link + .constellation-flow {display:inline}
+
+  /* Wired links of the schematic and the constellation. The colour changes only when the device at
+     the far end needs attention; a wire downstream of a fault fades so the faulty leg stands out. */
+  .diagram-wires .diagram-edge[data-wire-health="pending"],.constellation-wire.wired[data-wire-health="pending"] {stroke:var(--warning-color,#b17822)}
+  .diagram-wires .diagram-edge:is([data-wire-health="offline"],[data-wire-health="down"]),
+  .constellation-wire.wired:is([data-wire-health="offline"],[data-wire-health="down"]) {stroke:var(--error-color,#b94444)}
+  .diagram-wires .diagram-edge[data-wire-health="unreachable"],.constellation-wire.wired[data-wire-health="unreachable"] {
+    stroke:var(--topology-wire);opacity:.4;stroke-dasharray:2 6}
+  .diagram-wires .diagram-edge[data-wire-health="maintenance"],.constellation-wire.wired[data-wire-health="maintenance"] {stroke:var(--info-color,#039be5)}
+  .diagram-wires .diagram-edge:is([data-wire-health="sleeping"],[data-wire-health="powered_off"]),
+  .constellation-wire.wired:is([data-wire-health="sleeping"],[data-wire-health="powered_off"]) {opacity:.55;stroke-dasharray:1 5}
+  /* Thickness by declared speed, from 100 Mbit/s to 10 Gbit/s; an unknown speed keeps the default. */
+  .diagram-wires .diagram-edge[data-speed="100m"] {stroke-width:1.5}
+  .diagram-wires .diagram-edge[data-speed="2g5"] {stroke-width:2.5}
+  .diagram-wires .diagram-edge[data-speed="5g"] {stroke-width:3}
+  .diagram-wires .diagram-edge[data-speed="10g"] {stroke-width:3.5}
+  .constellation-wire.wired[data-speed="100m"] {stroke-width:2.5}
+  .constellation-wire.wired[data-speed="2g5"] {stroke-width:3.5}
+  .constellation-wire.wired[data-speed="5g"] {stroke-width:4}
+  .constellation-wire.wired[data-speed="10g"] {stroke-width:4.5}
+  /* The glow of a living link runs from the parent to the child, faster on a faster link.
+     It is a 14 px light every 60 px, so joined stretches of wire read as one flow. */
+  .wire-glow {fill:none;pointer-events:none;stroke:var(--topology-accent);stroke-width:3;stroke-linecap:round;
+    stroke-dasharray:14 46;display:none;--wire-period:3.2s}
+  .wire-glow[data-speed="100m"] {--wire-period:4s}
+  .wire-glow[data-speed="1g"] {--wire-period:2.8s}
+  .wire-glow[data-speed="2g5"] {--wire-period:2s}
+  .wire-glow[data-speed="5g"] {--wire-period:1.5s}
+  .wire-glow[data-speed="10g"] {--wire-period:1.1s;stroke-width:4}
+  .wire-glow[data-wire-health="pending"] {stroke:var(--warning-color,#b17822)}
+  .constellation-wire.active-link + .constellation-flow + .wire-glow {display:none!important}
+  @keyframes lt-wire-run {to{stroke-dashoffset:-60}}
+  @media (prefers-reduced-motion:no-preference) {
+    :host(:not([data-no-animation]):not([data-no-status])) .wire-glow {display:inline;opacity:.65;
+      animation:lt-wire-run var(--wire-period) linear infinite}
+    /* While a failure is being checked the glow runs in fits and starts. */
+    :host(:not([data-no-animation]):not([data-no-status])) .wire-glow[data-wire-health="pending"] {
+      animation:lt-wire-run var(--wire-period) linear infinite,lt-blink 1.2s steps(2,jump-none) infinite}
+  }
+  .constellation-speed {fill:var(--secondary-text-color);font-size:11px;paint-order:stroke;stroke:var(--lt-raised);stroke-width:4px}
+  .constellation-node {--lt-tone:var(--lt-tone-device);position:absolute;z-index:1;display:grid;place-items:center;width:28px;height:28px;
+    padding:0;border:0;border-radius:50%;transform:translate(-50%,-50%);color:var(--lt-tone);font:inherit;cursor:pointer;
+    background:color-mix(in srgb,var(--lt-tone) 18%,var(--lt-raised));transition:transform .2s ease,box-shadow .2s ease}
+  .constellation-node:is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
+  .constellation-node:is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
+  .constellation-hub {z-index:2;width:48px;height:48px;--mdc-icon-size:24px}
+  .constellation-leaf {--mdc-icon-size:15px}
+  .constellation-icon {display:grid;place-items:center;font-size:.75rem;font-weight:700}
+  .constellation-node:not(.constellation-fold,.constellation-ghost)::after {content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;
+    box-sizing:border-box;border-radius:50%;background:var(--status-tone,var(--disabled-text-color,#8a8f95));box-shadow:0 0 0 2px var(--lt-raised)}
+  .constellation-hub:not(.constellation-ghost)::after {width:12px;height:12px;right:1px;bottom:1px}
+  .constellation-node:is([data-health="unreachable"],[data-health="unknown"])::after {background:var(--lt-raised);border:2px solid var(--status-tone)}
+  .constellation-node[data-health="powered_off"]::after {background:color-mix(in srgb,var(--disabled-text-color,#8a8f95) 55%,var(--lt-raised))}
+  .constellation-node[data-health="sleeping"] > .constellation-icon {opacity:.55}
+  .constellation-label {position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:11rem;padding:1px 6px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:6px;font-size:var(--nc-font-s);line-height:1.4;
+    color:var(--secondary-text-color);background:color-mix(in srgb,var(--lt-raised) 88%,transparent);pointer-events:none;
+    opacity:0;transition:opacity .15s ease}
+  .constellation-hub > .constellation-label {opacity:1;font-size:12px;font-weight:500;color:var(--primary-text-color)}
+  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label,.constellation[data-leaf-names] .constellation-label {opacity:1;z-index:4}
+  .constellation-node[data-attention] > .constellation-label {color:color-mix(in srgb,var(--status-tone) 70%,var(--primary-text-color))}
+  .constellation-node:is(:hover,:focus-visible) {z-index:5;transform:translate(-50%,-50%) scale(1.12)}
+  .constellation-node:focus-visible {outline:2px solid var(--topology-accent);outline-offset:3px}
+  .constellation-node[aria-current] {box-shadow:0 0 0 3px var(--lt-raised),0 0 0 5px var(--topology-accent)}
+  .constellation-fold {color:var(--primary-text-color);background:var(--lt-raised-hover)}
+  .constellation-refold {width:20px;height:20px;font-size:.8rem;line-height:1}
+  .constellation-ghost {cursor:default;color:var(--lt-tone-unconfirmed);background:color-mix(in srgb,var(--lt-tone-unconfirmed) 14%,var(--lt-raised));
+    box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--lt-tone-unconfirmed) 70%,transparent)}
+  .constellation-ghost > .constellation-icon {font-size:1.1rem}
+  .constellation-ghost > .constellation-label {color:var(--lt-tone-unconfirmed)}
+  .constellation[data-editing] .constellation-leaf:not(.constellation-fold) {cursor:grab;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--topology-accent) 70%,transparent)}
+  .constellation[data-editing] .constellation-hub:not(.constellation-ghost) {box-shadow:0 0 0 4px color-mix(in srgb,var(--topology-accent) 25%,transparent)}
+  .constellation-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;padding:8px 6px 2px;border:0;list-style:none;font-size:var(--nc-font-s);
+    color:var(--secondary-text-color)}
+  .constellation-legend li {display:inline-flex;align-items:center;gap:6px}
+  .constellation-sample {display:inline-block;box-sizing:border-box}
+  .constellation-sample.line {width:22px;border-top:2px solid color-mix(in srgb,var(--topology-wire) 55%,transparent)}
+  .constellation-sample.line.wireless {border-top:2px dashed var(--lt-tone-network)}
+  .constellation-sample.line.traffic {border-top:3px dotted var(--topology-accent)}
+  /* Sample of the glow of living wired links: a light running along a neutral wire. */
+  .constellation-sample.line.glow {border-top:2px solid color-mix(in srgb,var(--topology-wire) 55%,transparent);
+    background:linear-gradient(90deg,transparent 30%,var(--topology-accent) 30% 60%,transparent 60%) 0 -2px/100% 3px no-repeat}
+  :host([data-no-animation]) .constellation-legend li[data-motion],:host([data-no-status]) .constellation-legend li[data-motion] {display:none}
+  @media (prefers-reduced-motion:reduce) {.constellation-legend li[data-motion] {display:none}}
+  .constellation-sample.line.unknown {border-top:2px dotted color-mix(in srgb,var(--topology-wire) 70%,transparent)}
+  .diagram-legend {flex:none;margin:0;padding:8px 4px 0}
+  .constellation-sample.ghost {width:12px;height:12px;border-radius:50%;border:2px dashed var(--lt-tone-unconfirmed)}
+  .constellation-sample.dot {width:9px;height:9px;border-radius:50%;background:var(--status-tone,var(--disabled-text-color,#8a8f95))}
+  .constellation-sample.dot:is([data-health="unreachable"],[data-health="unknown"]) {background:transparent;border:2px solid var(--status-tone)}
+  .constellation-sample.dot[data-health="powered_off"] {background:color-mix(in srgb,var(--disabled-text-color,#8a8f95) 55%,transparent)}
+  @keyframes constellation-turn {to{stroke-dashoffset:-90}}
+  @keyframes constellation-flow {to{stroke-dashoffset:-36}}
+  @keyframes constellation-blink {50%{opacity:.35}}
+  @media (prefers-reduced-motion:no-preference) {
+    :host(:not([data-no-animation]):not([data-no-traffic])) .constellation-ring.wireless {animation:constellation-turn 18s linear infinite}
+    :host(:not([data-no-animation]):not([data-no-traffic])) .constellation-flow {animation:constellation-flow 1.5s linear infinite}
+    :host(:not([data-no-animation]):not([data-no-traffic])) .constellation-leaf[data-active-link] {animation:port-activity 3s ease-in-out infinite}
+    :host(:not([data-no-animation]):not([data-no-navigation])) .constellation.nav-enter {animation:lt-view-in .25s ease-out}
+  }
+  :host([data-no-animation]) .constellation-node {transition:none}
+  /* Panel view switch: a segmented control under the tabs that share one tree. */
+  .view-switch {display:flex;width:max-content;max-width:100%;gap:2px;padding:3px;margin:-4px 0 12px;
+    border-radius:20px;background:var(--lt-raised);box-sizing:border-box}
+  .view-switch[hidden] {display:none}
+  .view-switch button {flex:none;border:0;border-radius:16px;padding:5px 14px;min-height:30px;font:inherit;font-size:var(--nc-font-s);
+    background:transparent;color:var(--secondary-text-color);cursor:pointer;transition:background-color .15s ease,color .15s ease}
+  .view-switch button:hover {color:var(--primary-text-color,CanvasText)}
+  .view-switch button[aria-pressed="true"] {font-weight:500;color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
+  .view-switch button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  /* Panel sub-view bar: the view switch, then the explorer path, then the action on the selected device. */
+  .subview-bar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:-4px 0 12px;min-width:0}
+  .subview-bar[hidden] {display:none}
+  :host(ha-network-center-panel) > .subview-bar {flex:none}
+  .subview-bar > .view-switch {margin:0;flex:none}
+  .subview-path {flex:1 1 14rem;min-width:0}
+  .subview-path[hidden] {display:none}
+  .subview-path .explorer-path {position:static;padding:0;background:transparent;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .subview-path .explorer-path::-webkit-scrollbar {display:none}
+  .subview-path .explorer-path button {flex:none;max-width:14rem}
+  .subview-tools {display:flex;gap:6px;margin-inline-start:auto}
+  .subview-tools:not(:has(button:not([hidden]))) {display:none}
+  .subview-tools button {border:1px solid var(--divider-color);border-radius:16px;padding:5px 14px;min-height:30px;
+    font:inherit;font-size:var(--nc-font-s);background:transparent;color:var(--primary-text-color,CanvasText);cursor:pointer}
+  .subview-tools button:hover {background:var(--lt-raised)}
+  .subview-tools button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .subview-tools button[hidden] {display:none}
+  :host([data-no-animation]) .view-switch button {transition:none}
+
+  /* Incidents and administration: raised cards with chevron disclosures. */
+  .incident-row {border:0;border-radius:12px;background:var(--lt-raised);margin-bottom:8px;padding:12px}
+  .administration:not([hidden]) {gap:8px;align-content:start}
+  .wifi-inventory {container-type:inline-size}
+  /* Alert rules: one row per rule, its kind as a tag, then its name and what it does. */
+  .alert-rules {margin-block:12px}
+  .alert-rules header {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .alert-rules h3 {margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .alert-rules-hint {margin:6px 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .alert-rules ul {list-style:none;margin:0;padding:0}
+  .alert-rules li button {display:grid;grid-template-columns:minmax(6.5rem,auto) minmax(0,1fr);align-items:center;gap:2px 10px;width:100%;min-height:48px;
+    margin:0;padding:8px 4px;border:0;border-bottom:1px solid var(--divider-color);border-radius:0;background:transparent;
+    color:var(--primary-text-color,CanvasText);font:inherit;text-align:start;cursor:pointer}
+  .alert-rules li button:hover {background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
+  .alert-rule-kind {grid-row:span 2;justify-self:start;padding:2px 10px;border-radius:999px;font-size:var(--nc-font-s);
+    color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
+  .alert-rules li strong {font-weight:500;overflow-wrap:anywhere}
+  .alert-rules li small {color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .alert-rules-empty {padding:8px 4px;color:var(--secondary-text-color)}
+  /* Notification recipients: chosen ones as removable chips, the others in one list. */
+  .recipient-chips {display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
+  .recipient-chips:empty {display:none}
+  .recipient-chips + select {margin-inline-end:0}
+  .recipient-chip {display:inline-flex;align-items:center;gap:4px;padding:2px 2px 2px 12px;border-radius:999px;
+    border:1px solid var(--divider-color);background:var(--lt-raised,transparent)}
+  .recipient-chip button {min-width:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font-size:var(--nc-font-l);cursor:pointer}
+  .inventory-report,.inventory-identity {margin-block:.5rem;overflow-wrap:anywhere}
+  /* Review: the main answer is filled, the alternative outlined; certain matches in a banner. */
+  .primary-action,.secondary-action {min-height:36px;padding:8px 16px;border-radius:18px;font:inherit;font-weight:500;cursor:pointer}
+  .primary-action {border:0;color:var(--text-primary-color,#fff);background:var(--topology-accent)}
+  .secondary-action {color:var(--lt-accent-ink,var(--topology-accent));background:transparent;
+    border:1px solid color-mix(in srgb,var(--topology-accent) 55%,transparent)}
+  .primary-action:disabled,.secondary-action:disabled {opacity:.5;cursor:default}
+  .inventory-name {display:block;width:100%;min-height:32px;padding:2px 0;border:0;background:transparent;text-align:start;
+    color:var(--primary-text-color,CanvasText);font:inherit;font-weight:500;cursor:pointer}
+  .inventory-name:hover {color:var(--lt-accent-ink,var(--topology-accent))}
+  .inventory-bulk {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-block:10px;padding:12px 14px;border-radius:12px;
+    background:color-mix(in srgb,var(--topology-accent) 12%,var(--topology-surface,transparent))}
+  .inventory-bulk p {flex:1 1 18rem;margin:0}
+  .inventory-report > div {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
+  .inventory-report :is(p,ul,details) {flex-basis:100%;margin-block:.25rem}
+  .inventory-report label {display:inline-flex;gap:.3rem;align-items:center}
+  .inventory-report ul {max-height:22rem;overflow:auto;padding-inline-start:1.25rem}
+  .inventory-report li {margin-block:.35rem}
+  .inventory-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-block:.6rem}
+  .inventory-toolbar p {color:var(--secondary-text-color);font-size:var(--nc-font-s);margin:0}
+  .inventory-results small {display:block;color:var(--secondary-text-color);margin-block:.3rem}
+  .changes-area.view-content,.changes-area .network-changes {border:0;box-shadow:none;background:transparent}
+  .administration [hidden] {display:none!important}
+  .supervision-fields fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:12px}
+  @container(max-width:640px){
+    .inventory-toolbar p {flex-basis:100%}
+  }
+  .inventory-results {max-block-size:55dvh;overflow:auto;overscroll-behavior:contain}
+  .inventory-results section {padding:.6rem;border-bottom:1px solid var(--divider-color)}
+  .inventory-groups {display:flex;flex-wrap:wrap;gap:.5rem}
+  .inventory-groups button[aria-pressed=true] {outline:2px solid var(--primary-color)}
+  /* Closed sections of Configuration share one row height: the 56 px summary, nothing more. */
+  .operation > details {padding:0}
+  .operation > details[open] {padding-bottom:12px}
+  .network-changes ol {list-style:none;padding:0;margin:0}
+  .network-changes ol > li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-top:1px solid var(--divider-color);padding:10px 0;overflow-wrap:anywhere}
+  .network-changes ol > li :is(span,small,p) {grid-column:1/-1}
+  /* An equipment link is a target of its own: at least 24 px high. */
+  .network-changes a {display:inline-block;min-height:24px;line-height:24px;color:var(--primary-color);font-weight:600}
+  .network-changes :is(time,small) {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .change-controls {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+  .change-controls time {font-weight:600;white-space:nowrap}
+  /* Day navigation: 44 px touch targets, outlined so they read as buttons. */
+  .change-controls button {min-width:44px;min-height:44px;padding:4px 12px;border:1px solid var(--divider-color)}
+  /* Today stays readable when it is the day shown: it is disabled, not hidden. */
+  .change-controls button:disabled {opacity:1;color:var(--secondary-text-color);background:transparent}
+  .change-controls .date-medium {display:none}
+  .network-changes ol > li {grid-template-columns:auto minmax(0,1fr)}
+  /* A line filtered out (family, search, folded routine) takes no room, whatever its grid display. */
+  .network-changes [hidden] {display:none!important}
+  .network-changes ol > li :is(span,small,p) {grid-column:2}
+  /* The day at a glance: one tile per family with lines, each a filter of the list below. */
+  .journal-summary {display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-block:12px}
+  .journal-tile {display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:8px 12px;
+    border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color);
+    text-align:start;cursor:pointer;font:inherit}
+  .journal-tile strong {font-size:var(--nc-font-xl);line-height:1.2}
+  .journal-tile span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .journal-tile[aria-pressed=true] {border-color:var(--topology-accent,var(--primary-color));box-shadow:inset 0 0 0 1px var(--topology-accent,var(--primary-color))}
+  .journal-tile[data-tone=faults] strong {color:var(--error-color,#b94444)}
+  .journal-tile[data-tone=internet] strong {color:var(--warning-color,#b17822)}
+  .journal-search {inline-size:100%;min-height:44px;box-sizing:border-box;margin-block:4px 8px;border:1px solid var(--divider-color);
+    background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
+  /* The search and the equipment choice share one row, wrapping on a narrow screen. */
+  .journal-filters {display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}
+  .journal-filters .journal-search {flex:1 1 220px;inline-size:auto}
+  .journal-equipment {flex:0 1 240px;min-height:44px;margin-block:4px 8px}
+  .network-changes .journal-context {border:0;border-inline-start:3px solid var(--warning-color,#b17822);border-radius:0;
+    background:transparent;box-shadow:none;padding:4px 12px;margin-block:8px}
+  .journal-context:empty {display:none}
+  .journal-context h4 {margin:0 0 4px;font-size:var(--nc-font-m)}
+  .journal-context ul {margin:0;padding:0;list-style:none;border:0}
+  .journal-context li {display:flex;flex-wrap:wrap;gap:4px 8px;padding-block:4px}
+  .journal-quiet:empty,.journal-notices:empty {display:none}
+  .journal-quiet {color:var(--secondary-text-color)}
+  .journal-notice {margin:8px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--warning-color,#b17822) 12%,transparent)}
+  .network-changes li[data-routine=true] {opacity:.8}
+  .network-changes li[data-family=faults] > span {font-weight:600}
+  .journal-routine {min-height:44px;margin-block:8px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:20px;
+    background:transparent;color:var(--primary-text-color);font:inherit;cursor:pointer}
+  @container(max-width:480px){
+    .changes-area.view-content,.changes-area .network-changes {padding-inline:0}
+    .change-controls button {font-size:var(--nc-font-s);padding-inline:5px}
+    /* One line on a phone: the date gives way before the buttons, which keep their touch size. */
+    .change-controls {flex-wrap:nowrap}
+    .change-controls time {min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .change-controls .date-long {display:none}
+    .change-controls .date-medium {display:inline}
+    .change-controls button {flex:none}
+  }
+  .network-changes header {position:sticky;top:0;z-index:2;background:var(--card-background-color,Canvas);padding-block:6px}
+  .network-changes header {display:grid;grid-template-columns:1fr auto;align-items:center}
+  .network-changes header h3 {margin:.3rem 0}
+  .change-controls {grid-column:1/-1}
+    .configuration p:empty,.network-changes [role="status"]:empty{display:none}
+  .network-changes [role=status]:empty {display:none}
+  .administration > details {margin:0;border:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:0 16px}
+  :is(.administration,.operation,.view-content) > details:not([open]) > :not(summary) {display:none}
+  .administration > details[open] {padding-bottom:16px}
+  .view-content > .view-settings > summary {padding-inline:10px;min-height:40px}
+  :is(.administration,.operation) > details > summary,.view-content > details > summary {list-style:none;display:flex;align-items:center;
+    justify-content:space-between;gap:12px;min-height:56px;padding:0;font-weight:500}
+  :is(.administration,.operation,.view-content) > details > summary::-webkit-details-marker {display:none}
+  :is(.administration,.operation,.view-content) > details > summary::after {content:"";flex:none;width:8px;height:8px;
+    border-inline-end:2px solid var(--secondary-text-color);border-block-end:2px solid var(--secondary-text-color);
+    transform:translateY(-2px) rotate(45deg)}
+  :is(.administration,.operation,.view-content) > details[open] > summary::after {transform:translateY(2px) rotate(-135deg)}
+  section {border:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent);border-radius:12px}
+
+  /* Header: health sentence under the title, Internet and its measurements as tiles. */
+  .card-title {display:flex;align-items:center;gap:14px}
+  .card-title-text {display:flex;flex-direction:column;gap:2px;min-width:0}
+  .card-header .card-summary {margin:0;max-width:none;font-size:var(--nc-font-m);color:color-mix(in srgb,var(--primary-text-color,CanvasText) 74%,transparent)}
+  .card-header p.card-summary[hidden] {display:none}
+  .card-header > p:not(.card-summary) {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:none}
+  .header-tile {display:flex;flex-direction:column;gap:1px;padding:6px 12px;border-radius:12px;text-align:end;
+    background:color-mix(in srgb,var(--topology-surface) 62%,transparent);color:var(--primary-text-color,CanvasText)}
+  .header-tile > small {font-size:var(--nc-font-s);color:color-mix(in srgb,var(--primary-text-color,CanvasText) 66%,transparent)}
+  .header-tile > strong {font-size:var(--nc-font-m);font-weight:500;white-space:nowrap}
+  .header-tile > strong small {font-size:var(--nc-font-s);font-weight:400;color:color-mix(in srgb,var(--primary-text-color,CanvasText) 66%,transparent)}
+  .header-tile[data-health] {text-align:start}
+  .header-tile[data-health] > strong::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:6px;border-radius:50%;
+    vertical-align:middle;background:var(--tone,var(--disabled-text-color,#8a8f95))}
+  .header-tile[data-health="online"] {--tone:var(--success-color,#34815b)}
+  .header-tile:is([data-health="offline"],[data-health="down"]) {--tone:var(--error-color,#b94444)}
+  .header-tile[data-health="degraded"] {--tone:var(--warning-color,#b17822)}
+  .card-header:is([data-health="degraded"]) {--status-tone:var(--warning-color,#b17822)}
+  .card-header:is([data-health="down"]) {--status-tone:var(--error-color,#b94444)}
+  .card-header:is([data-health="ok"]) {--status-tone:var(--success-color,#34815b)}
+
+  /* Overview: the infrastructure tree with the access points under it, what needs attention
+     beside them, so that both columns fill; one column (tree, attention, access points) below. */
+  .overview {display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+  .overview-main {flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+  .overview-watch {flex:1 1 300px;min-width:0}
+  @container (max-width:839px) {
+    .overview {flex-direction:column;align-items:stretch}
+    .overview-main {display:contents}
+    .overview-infrastructure {order:1}
+    .overview-watch {order:2}
+    .overview-access-points {order:3}
+  }
+  .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}
+  /* Quality charts: one cell per hour or per day, then the measurements as lines. */
+  .quality-charts {display:grid;gap:6px;margin-block:12px}
+  .quality-caption {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-strip {display:grid;grid-template-columns:repeat(var(--buckets),minmax(0,1fr));gap:2px}
+  .quality-strip button {min-width:0;height:22px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--disabled-color,#9e9e9e)}
+  .quality-strip button[data-state=available] {background:var(--success-color,#43a047)}
+  .quality-strip button[data-state=degraded] {background:var(--warning-color,#ffa600)}
+  .quality-strip button[data-state=down] {background:var(--error-color,#db4437)}
+  .quality-strip button[aria-pressed=true] {outline:2px solid var(--primary-text-color,CanvasText);outline-offset:1px}
+  .quality-charts svg {width:100%;height:64px;overflow:visible}
+  .quality-line {fill:none;stroke-width:2;stroke:var(--info-color,#039be5)}
+  .quality-line-1 {stroke:var(--accent-color,#ff9800);stroke-dasharray:5 3}
+  .quality-bounds {text-align:end}
+  .quality-bucket {margin:4px 0 0;min-height:1.4em}
+  .quality-bucket-items {margin:4px 0;padding-inline-start:20px;display:grid;gap:2px}
+  .quality-bucket-items li {margin:0}
+  .quality-bucket small {display:block;color:var(--secondary-text-color)}
+  /* With the ECharts drawing, the simple one leaves the screen; its period buttons stay
+     reachable from the keyboard and reappear while one of them has the focus. */
+  .quality-echarts {width:100%;min-width:0}
+  .quality-charts-enhanced > svg,.quality-charts-enhanced > .quality-caption:not(.quality-bounds) {display:none}
+  .quality-charts-enhanced > .quality-bounds {display:none}
+  .quality-charts-enhanced > .quality-strip:not(:focus-within) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .overview-block h3 {margin:0 0 12px;font-size:var(--nc-font-m);font-weight:500}
+  .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+  .overview-head h3 {margin:0;flex:1}
+  .overview-link {border:0;background:transparent;padding:6px 4px;font:inherit;font-weight:500;color:var(--lt-accent-ink);cursor:pointer}
+  .overview-link:hover {text-decoration:underline}
+  .overview-search {flex:0 1 220px;min-width:0;border-radius:20px!important;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--topology-surface))!important}
+  .overview-rows {display:flex;flex-direction:column}
+  :is(.overview-row,.overview-watch-item,.overview-tile) {--lt-tone:var(--lt-tone-device)}
+  /* Intended states sit under the alerts as a quiet list of names. */
+  .overview-intended {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block-start:10px}
+  .overview-intended h4 {flex-basis:100%;margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
+  .overview-intended-item {min-height:32px;padding:4px 12px;border-radius:16px;border:1px solid var(--divider-color);
+    background:transparent;color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
+  .overview-unassigned {border:1px dashed var(--divider-color)}
+  :is(.overview-row,.overview-watch-item):is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
+  :is(.overview-row,.overview-watch-item):is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
+  .overview-row {display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:4px 8px;
+    padding-inline-start:calc(8px + var(--depth,0) * 24px);box-sizing:border-box;border:0;border-radius:10px;
+    background:transparent;color:var(--primary-text-color);font:inherit;text-align:start;cursor:pointer}
+  .overview-row:hover,.overview-watch-item:hover,.overview-tile:hover {background:var(--lt-raised-hover)}
+  .overview-meta {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .overview-link-label {flex:none;min-width:6rem;text-align:end;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .overview-watch,.overview-watch-item {display:flex;flex-direction:column;gap:8px}
+  .overview-watch-item {flex-direction:row;align-items:center;gap:12px;width:100%;padding:10px 12px;box-sizing:border-box;border:0;
+    border-radius:12px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface));
+    color:var(--primary-text-color);font:inherit;text-align:start;cursor:pointer}
+  .overview-watch-item:is([data-health="offline"],[data-health="unreachable"]) {background:color-mix(in srgb,var(--error-color,#b94444) 12%,var(--topology-surface))}
+  .overview-watch-item[data-health="unassigned"] .explorer-icon {--lt-tone:var(--warning-color,#b17822)}
+  .overview-watch-item[data-health="unassigned"] .explorer-icon::after {display:none}
+  .overview-watch-item :is(.explorer-name,.overview-meta) {white-space:normal}
+  .overview-watch-action {flex:none;font-weight:500;color:var(--lt-accent-ink)}
+  .overview-watch-action:empty {display:none}
+  /* Two tiles per row in the side column; long names wrap instead of being cut. */
+  .overview-tiles {display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+  .overview-tile {display:flex;flex-direction:column;gap:6px;padding:12px;border:0;border-radius:12px;text-align:start;font:inherit;cursor:pointer;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+  .overview-tile-name {display:flex;align-items:flex-start;gap:8px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+  .overview-tile-name::before {content:"";flex:none;width:8px;height:8px;margin-top:.35em;border-radius:50%;background:var(--status-tone,var(--disabled-text-color,#8a8f95))}
+  .overview-tile[data-health="online"] {--status-tone:var(--success-color,#34815b)}
+  .overview-tile:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
+  .overview-tile-count {font-size:var(--nc-font-xl);font-weight:500}
+  .overview-tile-count small {font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+  .overview-tile-count.overview-tile-none {font-size:var(--nc-font-l);font-weight:500}
+  .overview-load {display:block;height:6px;border-radius:3px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent);overflow:hidden}
+  .overview-load::before {content:"";display:block;height:100%;width:calc(var(--load,0) * 100%);border-radius:3px;background:var(--topology-accent)}
+  .overview-tile-bands {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:pre-wrap}
+  .overview-tile-absent {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .overview-empty {margin:0;color:var(--secondary-text-color)}
+  /* Schematic: zoom floats over the drawing; links read from the wires, so the
+     medium badge only shows when link speeds are asked for. */
+  .diagram-stage {position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+  .diagram-stage > .diagram-viewport {flex:1 1 auto;min-height:0}
+  .diagram-stage:has(> .diagram-viewport[hidden]) {display:none}
+  .diagram-zoom {position:absolute;top:10px;inset-inline-end:10px;z-index:3;display:flex;align-items:center;gap:2px;padding:3px;border-radius:20px;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--topology-surface));box-shadow:0 1px 3px rgb(0 0 0 / 18%)}
+  .diagram-zoom button {width:36px;height:36px;padding:0;display:grid;place-items:center;border:0;border-radius:18px;background:transparent;
+    color:inherit;font:inherit;font-size:var(--nc-font-l);cursor:pointer;--mdc-icon-size:18px}
+  .diagram-zoom button:hover:not(:disabled) {background:var(--lt-raised-hover)}
+  /* « − Ajuster + »: the middle button names the fitted view and shows when it is on. */
+  .diagram-zoom button:nth-child(2) {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
+  .diagram-zoom button[aria-pressed="true"] {color:var(--topology-accent)}
+  /* The drawing starts below the floating zoom so the controls never cover the top device. */
+  .diagram-stage .diagram-frame {margin-top:52px}
+  .diagram-kind .radio-band:not([data-speed]) {display:none}
+  /* Clients to place per router network: a group with its own actions, not a single button. */
+  .overview-unassigned {cursor:default}
+  .overview-unassigned .overview-tile-name::before {display:none}
+  .overview-unassigned:hover {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+  .overview-tile-hint {margin:0;padding:8px 10px;border-radius:8px;font-size:var(--nc-font-s);line-height:1.35;
+    background:color-mix(in srgb,var(--warning-color,#b17822) 14%,var(--topology-surface))}
+  .overview-tile-actions {display:flex;flex-wrap:wrap;gap:6px}
+  .issue-hint {display:block;margin-block-start:2px;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .overview-tile-action {min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--lt-accent-ink);background:transparent;
+    color:var(--lt-accent-ink);font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer}
+  .overview-tile-action:first-child {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--text-primary-color,#fff)}
+  .overview-access-points .overview-unassigned {grid-column:1 / -1}
+  .overview-idle {margin-block-start:10px}
+  /* Inventory: the review list first, then discovery and the day comparison in their own blocks. */
+  .inventory-block {margin-block-start:12px;padding:10px 12px;border-radius:12px;background:var(--lt-raised)}
+  .inventory-block h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .inventory-scan-status {margin:.35rem 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-line {display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+  .inventory-address {flex:none;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .inventory-results .inventory-facts {margin-block:.15rem 0}
+  /* Records of one device with changing private addresses, gathered under one line. */
+  .inventory-private-group > summary {padding:8px 0;font-weight:500}
+  .inventory-private-group > section {margin-inline-start:16px}
+  .inventory-filters {margin:6px 0}
+  /* Administration and Configuration: a closed section says what it holds or whether something needs doing there. */
+  .operation > h3 .section-name::after {content:" ·"}
+  /* On a phone the state goes under the title rather than wrapping beside it. */
+  @container (max-width:560px) {
+    .operation > h3 .section-name::after {content:none}
+    .operation > h3 .section-state {display:block;margin:2px 0 0}
+  }
+  :is(summary,.operation > h3) .section-state {margin-inline-start:8px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+  :is(.administration,.operation) > details > summary .section-name {flex:none}
+  :is(.administration,.operation) > details > summary .section-state {flex:1;min-width:0;margin-inline:16px 12px;font-size:var(--nc-font-s);font-weight:400;
+    color:var(--secondary-text-color);text-align:end}
+  :is(.administration,.operation) > details > summary .section-state[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,CanvasText))}
+  /* On a phone the state moves under the section name instead of being squeezed beside it. */
+  @container (max-width:560px) {
+    :is(.administration,.operation) > details > summary {flex-wrap:wrap;row-gap:2px}
+    :is(.administration,.operation) > details > summary .section-name {flex:1 1 0;min-width:0}
+    :is(.administration,.operation) > details > summary::after {order:2}
+    :is(.administration,.operation) > details > summary .section-state {order:3;flex:1 0 100%;margin:0;text-align:start}
+  }
+  /* Configuration: one switch per line, its name and effect on the left. */
+  .network-switches {display:flex;flex-direction:column;gap:0}
+  .network-switches > label {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:8px 0;
+    border-block-start:1px solid var(--divider-color)}
+  .network-switch-text {display:flex;flex-direction:column;gap:2px;min-width:0}
+  .network-switch-text small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .configuration > .alert-rules {margin:0;padding:12px 16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  /* A tab bar wider than its space fades on the side where more tabs wait. */
+  nav[data-more-end] {mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent)}
+  nav[data-more-start] {mask-image:linear-gradient(to left,#000 calc(100% - 48px),transparent)}
+  nav[data-more-start][data-more-end] {mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+  .card-summary .summary-short {display:none}
+  /* On a phone the header stays compact and identical on every tab: status and Internet only. */
+  @container (max-width:640px) {
+    .card-summary .summary-full {display:none}
+    .card-summary .summary-short {display:inline}
+    :host(ha-network-center-panel) .card-header {min-height:0;padding-block:8px}
+    :host(ha-network-center-panel) .card-header .card-illustration {display:none}
+    :host(ha-network-center-panel) .card-header .card-signal {width:28px;height:28px}
+    .card-header .header-tile:not(:first-child) {display:none}
+  }
+  @container (max-width:560px) {
+    .overview-block {padding:12px 8px}
+    .overview-row {gap:10px;padding-inline-start:calc(4px + min(var(--depth,0),4) * 12px)}
+    .overview-link-label {display:none}
+  }
+`;

@@ -1,0 +1,480 @@
+// The Network Center card and sidebar panel element, and their registration.
+
+/** Window event that carries a device selection between cards sharing their selection. */
+const sharedSelectionEvent = "ha-network-center-selection";
+
+/** Smallest scale the fitted schematic uses, so device names stay legible. */
+// Fitting never shrinks a drawing to fit its height: it fits the width and scrolls down, so node
+// names keep their natural size. Only a drawing wider than its stage shrinks, down to this floor.
+const diagramMinimumScale = 0.7;
+
+// The element's state and lifecycle live here. Its other methods are written by topic in the
+// panel-*.ts files and attached to this prototype, so the members are shared within the bundle
+// rather than private; panel-define.ts registers the elements once every part is attached.
+class LanTopologyView extends HTMLElement {
+  static readonly integrationVersion = "2026.12.0.1";
+  current?: TopologyHass;
+  locale = topologyLocale();
+  connection?: TopologyHass["connection"];
+  unsubscribe?: () => void;
+  generation = 0;
+  snapshot?: Snapshot;
+  failed = false;
+  collapsedNetworkGroups = new Set<string>();
+  collapsedBranches = new Set<string>();
+  selection?: string;
+  // The open record: its details and the readings that produced them.
+  record: RecordState = {error: false, request: 0, reading: 0, renderKey: ""};
+  detailDialog = document.createElement("dialog");
+  detailIdentity = document.createElement("div");
+  detailBadges = document.createElement("div");
+  detailActions = document.createElement("footer");
+  equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current);
+  diagnosticFold = document.createElement("details");
+  diagnosticLabel = document.createElement("summary");
+  diagnosticRows = document.createElement("dl");
+  detailRegion = document.createElement("section");
+  detailTitle = document.createElement("h3");
+  detailContent = document.createElement("div");
+  detailClose = document.createElement("button");
+  cardHeader = document.createElement("header");
+  cardSignal = document.createElement("span");
+  overview = document.createElement("p");
+  headerSummary = document.createElement("p");
+  homeButton = document.createElement("button");
+  networkQuality = new NetworkQuality(()=>this.current);
+  networkOverview = new NetworkOverview();
+  // Set by the sidebar panel on its embedded views: opens another panel view,
+  // carrying the device to select there.
+  navigateTo?: (view: TopologyView, nodeId?: string, placement?: string) => void;
+  // In the panel, the details offer the same device in the other graph views.
+  viewLinks = document.createElement("div");
+  openPanelView?: (view: TopologyView) => void;
+  // View last written to the panel address; undefined until the first draw.
+  panelAddressView?: string;
+  // Set when the panel address named a view the panel does not have, until that is said.
+  addressNoticePending = false;
+  wifiButton = document.createElement("button");
+  list = document.createElement("div");
+  search = document.createElement("input");
+  deviceControls = document.createElement("div");
+  statusFilter = document.createElement("select");
+  linkFilter = document.createElement("select");
+  // The selects hold the filter state (and the card's saved option); chips are how it is shown and changed.
+  filterChips = document.createElement("div");
+  filterChipsKey = "";
+  // Placement filter: "unassigned" keeps the Wi-Fi clients whose access point is unknown.
+  placementFilter = "";
+  // Placement filter handed to the next view the panel opens (overview "View" action).
+  carriedPlacement?: string;
+  topologyButton = document.createElement("button");
+  conflictSection = document.createElement("details");
+  conflictSummary = document.createElement("summary");
+  incidentsButton = document.createElement("button");
+  incidentControls = document.createElement("div");
+  activeIncidents = document.createElement("button");
+  resolvedIncidents = document.createElement("button");
+  incidentSeverity = document.createElement("select");
+  // Severity chips shown in place of the select, like the device filters of the other views.
+  incidentChips = document.createElement("div");
+  // Active and resolved incidents form the "State" criterion, apart from the severity chips.
+  incidentStates = document.createElement("div");
+  incidentStateCaption = document.createElement("span");
+  incidentPrevious = document.createElement("button");
+  incidentNext = document.createElement("button");
+  incidentRefresh = document.createElement("button");
+  // Which incidents the view shows, and the page of resolved history it holds.
+  incidentPaging: IncidentPaging = {state: "active", request: 0, offset: 0, loading: false, error: false};
+  static readonly incidentPageSize = 25;
+
+  readonly navigationCards = [
+    {view:"overview", type:"network-center-home-card"},
+    {view:"topology", type:"network-center-tree-card"},
+    {view:"diagram", type:"network-center-diagram-card"},
+    {view:"explorer", type:"network-center-explorer-card"},
+    {view:"network_map", type:"network-center-constellation-card"},
+    {view:"wifi", type:"network-center-wifi-card"},
+    {view:"incidents", type:"network-center-incidents-card"},
+    {view:"conflicts", type:"network-center-conflicts-card"},
+  ] as const;
+  readonly navigationButtons = new Map<TopologyView, HTMLButtonElement>();
+  readonly viewSwitch = document.createElement("div");
+  // Sub-view bar of the panel: the view switch, the explorer path and the
+  // attachment action of the device selected in the active view.
+  readonly subviewBar = document.createElement("div");
+  readonly subviewPath = document.createElement("div");
+  readonly subviewTools = document.createElement("div");
+  // Set by the panel on its embedded explorer so the path joins the sub-view bar.
+  explorerPathHost?: HTMLElement;
+  readonly viewModeButtons = new Map<TopologyView, HTMLButtonElement>();
+  readonly lastGroupView: Record<PanelViewGroup, TopologyView> = {topology: "topology"};
+  readonly embeddedCards = new Map<TopologyView, LanTopologyView>();
+  embeddedScroll = 0;
+  diagramButton = document.createElement("button");
+  view: TopologyView | PanelPage;
+  workspace = document.createElement("div");
+  changesArea = document.createElement("section");
+  panelOptions = new PanelOptions();
+  sourcesSection = document.createElement("details");
+  sourcesTitle = document.createElement("summary");
+  // The alert rules, listed in Configuration; each opens the native rule form.
+  alertRules = new AlertRulesList(() => this.current, (title, first, saved) => {
+    if (this.current) void this.panelOptions.open(this.current, "alert_rules", title, this.messages, first, saved);
+  });
+  wanSettingsButton = document.createElement("button");
+  observerButton = document.createElement("button");
+  editEquipment = document.createElement("button");
+  networkChanges = new NetworkChanges(() => this.current, () => this.snapshot?.change_entity_id, id=>!!id && !!this.snapshot?.nodes.some(node=>node.node_id===id), async subject => {
+    if (subject.node_id && this.snapshot?.nodes.some(n => n.node_id === subject.node_id)) {
+      this.openPanelView?.("topology");
+      this.embeddedCards.get("topology")?.adoptSelection(subject.node_id);
+      return true;
+    }
+    if (!subject.key || !await this.networkInventory.openEquipment(subject.key)) return false;
+    this.openInventory();
+    this.networkInventory.element.scrollIntoView({block:"nearest"});
+    return true;
+  });
+  discoverySettings = new DiscoverySettings(() => this.current);
+  networkInventory = new NetworkInventory(() => this.current, () => {
+    this.openConfiguration();
+    this.discoverySettings.show();
+  }, () => ({
+    count: (this.snapshot?.nodes ?? []).reduce((n, node) => n + (node.wifi_issues?.length ?? 0), 0),
+    // The inconsistencies category opens their review, below the inventory list.
+    open: () => {
+      this.conflictSection.hidden = false;
+      this.conflictSection.open = true;
+      this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"});
+    },
+  }));
+  wifiInventory = new WifiInventory(() => this.current);
+  administration = document.createElement("div");
+  // Configuration tab of the panel: the settings, apart from the actions of Administration.
+  configuration = document.createElement("div");
+  operation = document.createElement("section");
+  controlStatus = document.createElement("p");
+  operationTitle = document.createElement("h3");
+  sourceHint = document.createElement("p");
+  sourceFeedback = document.createElement("p");
+  sourceEmpty = document.createElement("p");
+  journalReturn = inventoryButton("",()=>this.openJournal());
+  operationShortcut = inventoryButton("",()=>this.openConfiguration());
+  sourceControls = document.createElement("details");
+  sourceControlsTitle = document.createElement("summary");
+  sourceSearch = document.createElement("input");
+  lastPanelTab?: HTMLElement;
+  sourceControlsBody = document.createElement("div");
+  // Display names of integrations, read once from their manifests.
+  integrationNames = new Map<string, string>();
+  journalButton = document.createElement("button");
+  // Panel tabs of the network quality report and of the device inventory.
+  qualityButton = document.createElement("button");
+  inventoryTab = document.createElement("button");
+  qualityPage = document.createElement("div");
+  inventoryPage = document.createElement("div");
+  configButton = document.createElement("button");
+  // Configuration › Supervision: shared grace period, connectivity age and incident history.
+  networkControls = new Map<NetworkControlKey, {input: HTMLInputElement; caption: HTMLSpanElement; hint: HTMLElement}>();
+  // Set once someone edits a field: published values then no longer overwrite the form.
+  optionsSection = document.createElement("details");
+  optionsTitle = document.createElement("summary");
+  optionsHint = document.createElement("p");
+  optionsLink = document.createElement("button");
+  // Configuration › Display: the integration-wide animation switch.
+  displaySection = document.createElement("details");
+  displayTitle = document.createElement("summary");
+  displayToggle = document.createElement("input");
+  displayLabel = document.createElement("span");
+  displayError = document.createElement("p");
+  adminButton = document.createElement("button");
+  deviceMaintenance = document.createElement("button");
+  // Withdraws a declared intentional power off from the device detail.
+  deviceSwitchedOff = document.createElement("button");
+  switchedOffError = "";
+  diagramContentWidth = 0;
+  diagramHostWidth = 0;
+  moveButton = document.createElement("button");
+  explorer = new NetworkExplorer();
+  networkMap = new NetworkMap();
+  sizing?: ResizeObserver;
+  zoom = 1;
+  // The schematic opens fitted to its stage; + and − then zoom from the fitted scale.
+  diagramFit = true;
+  diagramScaleNow = 1;
+  diagramRows = false;
+  // Re-applies the current scale when the stage changes size (path shown, panel resized).
+  diagramReposition?: () => number;
+  // Showing the schematic again (opening its view or tab) fits it afresh: a zoom chosen
+  // earlier only lasts while the drawing stays on screen.
+  diagramShown = false;
+  diagramResize = new ResizeObserver(() => {
+    const shown = !this.diagramViewport.hidden && this.diagramViewport.clientWidth > 0;
+    if (shown && !this.diagramShown) {
+      this.diagramFit = true;
+      this.diagramFocusKey = "";
+      console.debug("[ha_network_center] Schematic shown: fitted to its stage");
+    }
+    this.diagramShown = shown;
+    if (this.diagramFit && shown) this.diagramReposition?.();
+  });
+  diagramLegend = document.createElement("ul");
+  diagramLegendKey = "";
+  diagramViewport = document.createElement("div");
+  diagramTrail = document.createElement("div");
+  diagramFrame = document.createElement("div");
+  diagramSurface = document.createElement("div");
+  diagramRoot?: string;
+  diagramBranch?: string;
+  viewSettings = document.createElement("details");
+  viewSettingsLabel = document.createElement("summary");
+  fullView = document.createElement("button");
+  diagramUpstream?: TopologyNode;
+  pendingSelection?: string;
+  diagramTools = document.createElement("div");
+  diagramZoom = document.createElement("div");
+  diagramStage = document.createElement("div");
+  diagramLess = document.createElement("button");
+  diagramMore = document.createElement("button");
+  diagramReset = document.createElement("button");
+  diagramScale = document.createElement("output");
+  diagramLabels = document.createElement("select");
+  diagramPath = document.createElement("button");
+  diagramPathStatus = document.createElement("span");
+  showObserverPath = true;
+  diagramQuery = "";
+  detached = document.createElement("details");
+  detachedKey = "";
+  detachedOpen = false;
+  mobileDiagramExpanded = new Set<string>();
+  diagramCollapsed = new Set<string>();
+  diagramFocusKey = "";
+  diagramKey = "";
+  busy = false;
+  supervisionSettings = new SupervisionSettings({
+    hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
+  });
+  // Configuration: operation, supervision and alerts, discovery, network sources, display.
+  settingsLayout = new SettingsLayout({
+    hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
+    language: () => this.locale.language,
+    timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
+    summary: section => this.settingsSummary(section),
+    attention: section => section === "sources" && this.sourcesNeedAttention(),
+    openIntegration: () => this.optionsLink.click(),
+    setAppearance: appearance => this.setAppearance(appearance),
+    showToast: (text, follow) => this.showToast(text, follow),
+  });
+  // Administration: to do, equipment, maintenance and switch-offs, attachments, import and backup.
+  adminWorkshop = new AdminWorkshop({
+    hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
+    language: () => this.locale.language,
+    timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
+    plural: (one, other, count) => this.plural(one, other, count),
+    openOptions: (target, title, saved) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, undefined, saved); },
+    openNode: nodeId => { this.openPanelView?.("explorer"); this.embeddedCards.get("explorer")?.adoptSelection(nodeId); },
+    quickMaintenance: ids => this.quickMaintenance(ids),
+    setSwitchedOff: async (nodeId, enabled) => { await this.setSwitchedOff(nodeId, enabled); return !this.switchedOffError; },
+    showToast: (text, follow) => this.showToast(text, follow),
+    waitingNodeIds: () => this.waitingNodeIds(),
+    openWaitingPlacement: ids => this.openWaitingPlacement(ids),
+    openPlacement: () => this.openPlacement(),
+    openInventory: category => { this.openInventory(); this.networkInventory.showCategory(category); },
+    openInconsistencies: () => { this.openInventory(); this.conflictSection.hidden = false; this.conflictSection.open = true;
+      this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"}); },
+    inventoryCounts: () => this.networkInventory.counts(),
+    sourcesSummary: () => this.sourcesSummary(),
+    sourcesNeedAttention: () => this.sourcesNeedAttention(),
+    openSources: () => { this.openConfiguration(); this.sourcesSection.open = true;
+      this.sourcesSection.scrollIntoView({block: "start", behavior: "smooth"}); },
+    yaml: () => this.yamlTransfer.element,
+    importFile: text => this.yamlTransfer.loadText(text),
+  });
+  yamlTransfer = new YamlTransfer({
+    hass: () => this.current, connection: () => this.connection, busy: () => this.busy,
+    setBusy: busy => { this.busy = busy; }, render: () => this.render(),
+    format: (message, values) => this.format(message, values),
+  });
+
+  constructor(readonly manage = false, readonly fixedView?: TopologyView) {
+    super();
+    // The panel and the tabbed card open on the overview.
+    this.view = fixedView ?? "overview";
+    const root = this.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = panelStyleSheet;
+    const heading = document.createElement("h2");
+    heading.part.add("title");
+    this.buildFilters();
+    const nav = this.buildNavigation();
+    this.buildDiagram();
+    this.buildInspector();
+    this.buildHeader(root, style, heading, nav);
+    this.buildWorkspace(root);
+    this.buildPanelPages(root);
+  }
+
+  config: CardOptions = {};
+
+  setConfig(config: CardOptions) {
+    if (!this.manage) {
+      const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
+      if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }
+      this.config = {...config,max_neighbors: Number.isInteger(config.max_neighbors) && config.max_neighbors! > 0 ? Math.min(100,config.max_neighbors!) : undefined};
+      this.dataset.density = config.density ?? "auto";
+      this.toggleAttribute("data-no-badges",config.show_badges===false);
+      this.toggleAttribute("data-no-traffic",config.animate_traffic===false);
+      this.toggleAttribute("data-no-status",config.animate_status===false);
+      this.toggleAttribute("data-no-navigation",config.animate_navigation===false);
+      if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
+      this.toggleAttribute("data-sized", typeof config.grid_options?.rows === "number");
+      this.cardHeader.hidden = config.show_header === false;
+      this.statusFilter.value = config.status ?? "";
+      this.incidentSeverity.value = config.severity ?? "";
+      this.diagramLabels.value = config.labels ?? "name";
+      this.toggleAttribute("data-compact", !!config.compact);
+      this.cardHeader.classList.toggle("plain", config.illustration === false);
+      // A Home Assistant colour name from the ui_color selector maps to its theme
+      // variable; any other value is used as a CSS colour.
+      const accent = config.accent_color?.trim();
+      if (accent) this.style.setProperty("--network-center-accent",
+        /^[a-z][a-z-]*$/.test(accent) ? `var(--${accent}-color)` : accent);
+      else this.style.removeProperty("--network-center-accent");
+      this.style.removeProperty("--nc-on-accent");
+      this.toggleAttribute("data-all-status-labels", config.status_labels === "all_devices");
+      this.applyMotion();
+      this.diagramKey = "";
+      this.render();
+    }
+  }
+
+  getGridOptions() {
+    const compact = this.fixedView === "conflicts" || this.fixedView === "incidents";
+    return {columns:compact ? 6 : 12, rows:compact ? 5 : 8, min_columns:3, min_rows:compact ? 3 : 4};
+  }
+  getCardSize() { return Math.ceil((this.offsetHeight || this.getGridOptions().rows * 64) / 50); }
+
+  get messages() { return this.locale.messages; }
+
+  format(message: string, values: Record<string, string | number>) {
+    return formatTopologyMessage(message, this.locale.language, values);
+  }
+
+  set hass(value: TopologyHass) {
+    const previousLocale = this.locale.language;
+    if (value.language !== this.current?.language) this.locale = topologyLocale(value.language);
+    if (this.current && this.current.connection !== value.connection) {
+      for (const card of this.embeddedCards.values()) card.remove();
+      this.embeddedCards.clear();
+    }
+    const previousLines = this.snapshot?.wan?.line_entities?.map(id => this.current?.states?.[id]);
+    const zoneChanged = this.current?.locale?.time_zone !== value.locale?.time_zone || this.current?.config?.time_zone !== value.config?.time_zone;
+    this.current = value;
+    if (this.manage) {
+      if (zoneChanged && this.changesArea.isConnected && !this.changesArea.hidden) this.networkChanges.update(this.messages,true);
+      this.networkChanges.observe();
+    }
+    for (const card of this.embeddedCards.values()) card.hass = value;
+    // Line measurements are read from Home Assistant directly; refresh open Internet details.
+    if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
+      this.renderInternetDetails();
+    if (previousLocale !== this.locale.language && value.connection === this.connection) {
+      console.debug("[ha_network_center] Updated the interface locale", this.locale.language);
+      this.render();
+    }
+    this.connect();
+  }
+
+  readonly sizePanel = () => {
+    const viewport = window.visualViewport;
+    const top = Math.max(0,this.getBoundingClientRect().top - (viewport?.offsetTop ?? 0));
+    this.style.setProperty("--panel-height", Math.max(1,Math.floor((viewport?.height ?? innerHeight)-top))+"px");
+  };
+
+  connectedCallback() {
+    if (this.manage) {
+      // An address naming a view (a bookmark, a reload, Back after leaving the panel)
+      // opens that view instead of the overview.
+      const requested = this.addressView();
+      if (requested && requested !== this.view) {
+        this.view = requested;
+        const group = isPanelPage(requested) ? undefined : panelViewGroup(requested);
+        if (group) this.lastGroupView[group] = requested as TopologyView;
+      }
+      window.addEventListener("popstate", this.followPanelAddress);
+      this.sizePanel();
+      window.addEventListener("resize",this.sizePanel);
+      window.visualViewport?.addEventListener("resize",this.sizePanel);
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      this.sizing = new ResizeObserver(() => {
+        if (this.hidden) return;
+        if (this.manage) { this.sizePanel(); this.revealPanelTab(); }
+        const width = Math.round(this.diagramViewport.parentElement!.getBoundingClientRect().width);
+        this.positionInspector();
+        if (width === this.diagramHostWidth) return;
+        this.diagramHostWidth = width;
+        this.render();
+      });
+      this.sizing.observe(this);
+      this.sizing.observe(this.diagramViewport.parentElement!);
+    }
+    // The schematic refits when its viewport resizes, only while the element is in the page.
+    this.diagramResize.observe(this.diagramViewport);
+    window.addEventListener(sharedSelectionEvent, this.followSharedSelection);
+    this.connect();
+    this.render();
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener(sharedSelectionEvent, this.followSharedSelection);
+    this.equipmentDiagnostic.reset();
+    this.panelOptions.close();
+    window.removeEventListener("popstate", this.followPanelAddress);
+    this.panelAddressView = undefined;
+    window.removeEventListener("resize",this.sizePanel);
+    window.visualViewport?.removeEventListener("resize",this.sizePanel);
+    window.clearTimeout(this.retryTimer);
+    this.retryDelay = 1000;
+    this.sizing?.disconnect();
+    this.diagramResize.disconnect();
+    this.networkMap.disconnect();
+    this.sizing = undefined;
+    this.generation++;
+    if (this.connection) console.debug("[ha_network_center] Disconnected panel updates");
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.connection = undefined;
+  }
+
+  retryTimer?: number;
+  retryDelay = 1000;
+
+  // A closed Administration section still says whether something needs doing there.
+  plural(one: string, other: string, count: number) {
+    const form = new Intl.PluralRules(this.locale.language).select(count) === "one" ? one : other;
+    return form.replace("{count}", count.toLocaleString(this.locale.language));
+  }
+
+  // Back and Forward: open the view the restored address names, without a new step.
+  readonly followPanelAddress = () => {
+    const view = this.addressView();
+    if (!view || view === this.view) return;
+    this.panelAddressView = view;
+    console.debug("[ha_network_center] Followed the panel address", view);
+    if (view === "administration") this.openAdministration();
+    else if (view === "quality") this.openQuality();
+    else if (view === "inventory") this.openInventory();
+    else if (view === "journal") this.openJournal();
+    else if (view === "configuration") this.openConfiguration();
+    else this.openPanelView?.(view);
+  };
+
+  readonly followSharedSelection = (event: Event) => {
+    const detail = (event as CustomEvent<{node_id?: string; source?: unknown}>).detail;
+    if (!this.config.share_selection || detail?.source === this || !detail?.node_id) return;
+    this.adoptSelection(detail.node_id);
+  };
+
+  renderedView?: string;
+}

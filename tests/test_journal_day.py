@@ -1,0 +1,138 @@
+"""Journal day assembly: one line per fact, from synthetic recorded history."""
+
+import unittest
+from zoneinfo import ZoneInfo
+
+from custom_components.ha_network_center.journal_day import DayInputs, assemble_day, day_bounds
+
+START, END = 1_000_000.0, 1_086_400.0
+NAS, SWITCH, CAMERA, SCREEN, PLUG = "nas", "switch", "camera", "screen", "plug"
+NAMES = {NAS: "NAS", SWITCH: "Switch", CAMERA: "Camera", SCREEN: "Wall screen", PLUG: "Plug"}
+
+
+def day(**values):
+    base = {"start": START, "end": END, "names": NAMES, "supervised": frozenset(NAMES), "intermittent": frozenset({SCREEN}),
+            "status": {}}
+    return assemble_day(DayInputs(**{**base, **values}))
+
+
+def kinds(result):
+    return [(item["kind"], item["node_id"]) for item in result["entries"]]
+
+
+class GapTests(unittest.TestCase):
+    def test_starts_are_gaps_and_one_system_line(self):
+        # Two starts: each passes through unknown and comes back to the same state.
+        status = {NAS: [(START - 50, "online"), (START + 100, "unknown"), (START + 105, "online"),
+                        (START + 900, "unknown"), (START + 1020, "online")]}
+        events = [(START + 100, "unknown", {}), (START + 900, "unknown", {})]
+        result = day(status=status, events=events, wan=[(START - 10, "online")])
+        self.assertEqual(kinds(result), [("ha_started", None)])
+        self.assertEqual(result["entries"][0]["detail"]["count"], 2)
+        self.assertEqual(result["quiet"], {"online_all_day": 1, "supervised": 5, "internet": "available"},
+                         "a day without anything else says what stayed fine")
+
+    def test_departure_and_return_make_one_line_with_its_duration(self):
+        status = {NAS: [(START - 50, "online"), (START + 100, "offline"), (START + 400, "unknown"), (START + 700, "online")]}
+        result = day(status=status)
+        self.assertEqual(kinds(result), [("offline", NAS)])
+        self.assertEqual(result["entries"][0]["detail"], {"until": START + 700, "duration": 600})
+        self.assertIsNone(result["quiet"])
+
+
+class FaultTests(unittest.TestCase):
+    def test_a_fault_owns_its_transitions_and_the_ones_below_it(self):
+        status = {SWITCH: [(START - 5, "online"), (START + 1000, "offline"), (START + 4000, "online")],
+                  CAMERA: [(START - 5, "online"), (START + 1010, "unreachable"), (START + 4005, "online")]}
+        incident = {"cause": SWITCH, "affected": [CAMERA], "opened_at": START + 1100, "resolved_at": START + 4000,
+                    "severity": "normal", "resolution": "reachable"}
+        events = [(START + 2000, "2026-01-01T00:00:00", {"event_type": "absence_alert", "node_id": SWITCH, "change_id": "a1",
+                                                         "equipment_key": SWITCH, "equipment_name": "Switch"})]
+        result = day(status=status, incidents=[incident], events=events)
+        self.assertEqual(kinds(result), [("fault", SWITCH)])
+        detail = result["entries"][0]["detail"]
+        self.assertEqual((detail["duration"], detail["affected"], detail["absence_alert"]), (2900, ["Camera"], START + 2000))
+
+    def test_faults_and_maintenance_open_at_midnight_are_the_context(self):
+        incident = {"cause": NAS, "affected": [], "opened_at": START - 7200, "resolved_at": None, "severity": "critical"}
+        result = day(incidents=[incident], maintenance={"network": [(START - 60, "on")]}, switched_off={PLUG: START - 3600})
+        self.assertEqual([(item["kind"], item["node_id"]) for item in result["context"]],
+                         [("fault", NAS), ("maintenance", None), ("switched_off", PLUG)])
+
+    def test_a_fault_resolved_during_the_day_says_since_when(self):
+        incident = {"cause": NAS, "affected": [], "opened_at": START - 7200, "resolved_at": START + 600, "severity": "normal"}
+        result = day(incidents=[incident])
+        self.assertEqual(kinds(result), [("fault_resolved", NAS)])
+        self.assertEqual(result["entries"][0]["detail"]["duration"], 7800)
+
+
+class RoutineTests(unittest.TestCase):
+    def test_sleeps_of_intermittent_equipment_and_flapping_are_grouped(self):
+        sleeps = [(START + 100 * index, "sleeping" if index % 2 else "online") for index in range(1, 9)]
+        flaps = [(START + 50 * index, "offline" if index % 2 else "online") for index in range(1, 9)]
+        result = day(status={SCREEN: [(START - 1, "online"), *sleeps], PLUG: [(START - 1, "online"), *flaps]})
+        lines = {item["kind"]: item for item in result["entries"]}
+        self.assertTrue(lines["sleeps"]["routine"] and lines["flapping"]["routine"])
+        self.assertEqual((lines["sleeps"]["detail"]["count"], lines["flapping"]["detail"]["count"]), (4, 8))
+        self.assertEqual(result["counts"]["routine"], 2)
+        self.assertEqual(result["counts"]["availability"], 0, "routine lines are counted apart")
+
+
+class SourceTests(unittest.TestCase):
+    def test_internet_maintenance_and_recorded_changes(self):
+        wan = [(START - 1, "online"), (START + 300, "offline"), (START + 900, "online")]
+        maintenance = {SWITCH: [(START - 1, "off"), (START + 1000, "on"), (START + 1600, "off")]}
+        events = [
+            (START + 50, "2026-01-01T00:00:50", {"event_type": "ip_changed", "node_id": NAS, "change_id": "c1", "equipment_key": NAS,
+                                                  "equipment_name": "NAS", "before": "192.0.2.2", "after": "192.0.2.3"}),
+            (START + 51, "2026-01-01T00:00:50", {"event_type": "ip_changed", "node_id": NAS, "change_id": "c1"}),
+        ]
+        result = day(wan=wan, maintenance=maintenance, events=events)
+        # The restored copy of the change at the next start is a start, not a second change.
+        self.assertEqual(kinds(result), [("maintenance", SWITCH), ("internet_down", None), ("ha_started", None),
+                                         ("ip_changed", NAS)])
+        self.assertEqual(result["entries"][0]["detail"]["duration"], 600)
+        self.assertEqual(result["entries"][1]["detail"]["duration"], 600)
+        self.assertEqual(result["entries"][3]["detail"]["after"], "192.0.2.3")
+
+    def test_a_return_after_a_long_absence_is_a_note_on_its_line(self):
+        status = {NAS: [(START - 90_000, "offline"), (START + 500, "online")]}
+        events = [(START + 520, "2026-01-01T00:08:40", {"event_type": "returned", "node_id": NAS, "change_id": "r1",
+                                                         "equipment_key": NAS, "equipment_name": "NAS", "before": "offline", "after": "online"})]
+        result = day(status=status, events=events)
+        self.assertEqual(kinds(result), [("online", NAS)])
+        self.assertEqual(result["entries"][0]["detail"], {"after": "offline", "long_absence": True})
+
+    def test_lifecycle_states_are_silent_and_a_malformed_change_is_flagged(self):
+        valid = {"event_type": "returned", "equipment_key": "demo", "equipment_name": "Demo", "sources": ["ping"]}
+        events = [(START + 10, "unknown", {}), (START + 20, "unavailable", {}),
+                  (START + 30, "2026-01-01T00:00:30", valid), (START + 31, "2026-01-01T00:00:31", {})]
+        result = day(events=events)
+        self.assertEqual(kinds(result), [("returned", None), ("ha_started", None)])
+        self.assertEqual(result["malformed"], 1)
+
+    def test_one_millisecond_keeps_distinct_subjects_and_one_replayed_change(self):
+        first = {"event_type": "ip_changed", "equipment_key": "a", "equipment_name": "A"}
+        second = {**first, "equipment_key": "b", "equipment_name": "B"}
+        replayed = {**first, "change_id": "unique"}
+        events = [(START + 1, "2026-01-01T00:00:01.001", first), (START + 2, "2026-01-01T00:00:02", second),
+                  (START + 3, "2026-01-01T00:00:03", replayed), (START + 4, "2026-01-01T00:00:04", replayed)]
+        result = day(events=events)
+        self.assertEqual([item["detail"]["key"] for item in result["entries"] if item["kind"] == "ip_changed"], ["a", "b", "a"])
+
+    def test_the_recorded_time_is_read_from_its_iso_text(self):
+        # The event entity stores occurred_at as ISO text; a number is accepted too, anything else falls back.
+        change = {"event_type": "ip_changed", "equipment_key": NAS, "equipment_name": "NAS", "node_id": NAS}
+        events = [(START + 50, "a", {**change, "change_id": "1", "occurred_at": "1970-01-12T13:46:50+00:00"}),
+                  (START + 60, "b", {**change, "change_id": "2", "occurred_at": START + 30}),
+                  (START + 70, "c", {**change, "change_id": "3", "occurred_at": "not a time"})]
+        self.assertEqual([item["at"] for item in day(events=events)["entries"]], [START + 70, START + 30, START + 10])
+
+    def test_one_equipment_keeps_its_own_lines_and_the_network_ones(self):
+        status = {NAS: [(START - 1, "online"), (START + 100, "offline")], PLUG: [(START - 1, "online"), (START + 200, "offline")]}
+        result = day(status=status, wan=[(START - 1, "online"), (START + 300, "offline")], node=NAS)
+        self.assertEqual(kinds(result), [("internet_down", None), ("offline", NAS)])
+
+    def test_day_bounds_follow_daylight_saving(self):
+        first, following = day_bounds("2026-03-29", ZoneInfo("Europe/Paris"))
+        self.assertEqual(following.timestamp() - first.timestamp(), 23 * 3600)

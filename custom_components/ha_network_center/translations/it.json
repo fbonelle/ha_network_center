@@ -1,0 +1,634 @@
+{
+  "title": "Centro di rete",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Centro di rete",
+        "description": "Configura il monitoraggio della topologia della rete locale."
+      }
+    },
+    "abort": {
+      "already_configured": "Centro di rete è già configurata."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Connettività"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Stato",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Non raggiungibile",
+          "powered_off": "Spento",
+          "sleeping": "In sospensione",
+          "maintenance": "Manutenzione",
+          "unknown": "Sconosciuto"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Stato proprio",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Non raggiungibile",
+              "powered_off": "Spento",
+              "sleeping": "In sospensione",
+              "maintenance": "Manutenzione",
+              "unknown": "Sconosciuto"
+            }
+          },
+          "source": {
+            "name": "Fonte attiva",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Ping interno",
+              "entity": "Entità di Home Assistant",
+              "children": "Dispositivi a valle",
+              "device": "Dispositivo",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Attendibilità",
+            "state": {
+              "confirmed": "Confermata",
+              "inferred": "Deducibile",
+              "unknown": "Sconosciuta"
+            }
+          },
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "insufficient_evidence": "Osservazioni insufficienti",
+              "reachable": "Connettività confermata",
+              "no_response": "Nessuna risposta",
+              "pending": "Periodo di tolleranza in corso",
+              "explicit_maintenance": "Manutenzione attivata",
+              "intentional_power_off": "Alimentazione interrotta",
+              "reachable_child": "Dispositivo a valle raggiungibile",
+              "contradictory_observations": "Osservazioni contrastanti",
+              "power_conflict": "Dati di alimentazione e connettività contrastanti",
+              "weak_negative_evidence": "Evidenza di guasto insufficiente",
+              "absence_allowed": "Assenza consentita",
+              "checkin_overdue": "Contatto in ritardo"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Manutenzione ereditata"
+          },
+          "power_watts": {
+            "name": "Potenza (W)"
+          },
+          "pending_confirmation": {
+            "name": "Da confermare",
+            "state": {
+              "true": "Sì",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Ramo",
+        "state": {
+          "ok": "Operativa",
+          "unknown": "Sconosciuto",
+          "degraded": "Degradata",
+          "down": "Fuori servizio",
+          "maintenance": "Manutenzione"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Stato",
+            "state": {
+              "ok": "Operativa",
+              "unknown": "Sconosciuto",
+              "degraded": "Degradata",
+              "down": "Fuori servizio",
+              "maintenance": "Manutenzione"
+            }
+          },
+          "counts": {
+            "name": "Conteggi di monitoraggio"
+          },
+          "incident_count": {
+            "name": "Numero di incidenti"
+          },
+          "primary_cause_id": {
+            "name": "ID della causa principale"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Topologia di rete",
+        "state": {
+          "ok": "Operativa",
+          "unknown": "Sconosciuto",
+          "degraded": "Degradata",
+          "down": "Fuori servizio",
+          "maintenance": "Manutenzione"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Stato",
+            "state": {
+              "ok": "Operativa",
+              "unknown": "Sconosciuto",
+              "degraded": "Degradata",
+              "down": "Fuori servizio",
+              "maintenance": "Manutenzione"
+            }
+          },
+          "counts": {
+            "name": "Conteggi di monitoraggio"
+          },
+          "incident_count": {
+            "name": "Numero di incidenti"
+          },
+          "primary_cause_id": {
+            "name": "ID della causa principale"
+          },
+          "wan": {
+            "name": "Connessione Internet (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Incidenti attivi della rete"
+      },
+      "wan_status": {
+        "name": "Stato Internet (WAN)",
+        "state": {
+          "online": "Disponibile",
+          "offline": "Non disponibile",
+          "unknown": "Sconosciuto",
+          "not_configured": "Non configurato"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Qualità delle misure"
+          },
+          "metrics": {
+            "name": "Misure Internet"
+          }
+        }
+      },
+      "band": {
+        "name": "Banda Wi-Fi"
+      },
+      "access_point": {
+        "name": "Punto di accesso osservato"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Manutenzione"
+      },
+      "lan_maintenance": {
+        "name": "Manutenzione della rete"
+      },
+      "automatic_discovery": {
+        "name": "Rilevamento automatico"
+      },
+      "discovery_events": {
+        "name": "Eventi di rilevamento"
+      },
+      "discovery_notifications": {
+        "name": "Notifiche dei nuovi dispositivi"
+      },
+      "supervision_enabled": {
+        "name": "Monitoraggio della rete"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Presenza in rete"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Modifiche della rete",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Nuovo dispositivo",
+              "source_discovered": "Nuova fonte",
+              "ip_changed": "Indirizzo IP cambiato",
+              "infra_gateway": "Gateway predefinito cambiato",
+              "infra_gateway_mac": "MAC del gateway cambiato",
+              "infra_dhcp_server": "Server DHCP cambiato",
+              "infra_new_radio": "Nuovo BSSID osservato su un SSID noto",
+              "recurring_wan": "Degradi ricorrenti · Internet",
+              "recurring_lan": "Degradi ricorrenti · LAN",
+              "recurring_degraded": "Degradi ricorrenti · LAN · Degradata",
+              "recurring_latency": "Degradi ricorrenti · Latenza mediana",
+              "ap_changed": "Punto di accesso cambiato",
+              "returned": "Ritorno dopo almeno 24 ore offline",
+              "review_confirmed": "Associazione confermata",
+              "review_rejected": "Associazione rifiutata",
+              "review_cleared": "Associazione ripristinata",
+              "absence_alert": "Avviso di assenza attivato",
+              "absence_recovered": "Di nuovo online dopo un avviso di assenza",
+              "band_changed": "Banda Wi-Fi cambiata",
+              "medium_changed": "Passaggio tra cavo e Wi-Fi",
+              "ap_named_changed": "Access point indicato dal router cambiato",
+              "equipment_added": "Dispositivo aggiunto",
+              "equipment_removed": "Dispositivo rimosso",
+              "equipment_moved": "Dispositivo spostato",
+              "tracking_changed": "Monitoraggio cambiato",
+              "equipment_merged": "Schede unite",
+              "topology_imported": "Topologia importata",
+              "switched_off": "Spento di proposito",
+              "switched_off_withdrawn": "Dichiarazione di spegnimento ritirata",
+              "switched_off_ended": "Risponde di nuovo dopo uno spegnimento"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "La configurazione salvata della topologia di rete non è valida."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurazione della topologia",
+        "menu_options": {
+          "equipment": "Dispositivi",
+          "wan": "Configura Internet (WAN)",
+          "sidebar": "Visualizzazione",
+          "supervision": "Supervisione",
+          "backup": "Salva e ripristina",
+          "inventory_settings": "Inventario di rete",
+          "alert_rules": "Regole di avviso"
+        }
+      },
+      "detect_trackers": {
+        "title": "Rileva i tracker dei router",
+        "data": {
+          "router_tracker": "Tracker del client"
+        }
+      },
+      "tracker_target": {
+        "title": "Associa il client rilevato",
+        "description": "Seleziona un dispositivo esistente o lascia vuoto il campo per crearne uno. Verifica le impostazioni prima di salvare.",
+        "data": {
+          "tracker_router_id": "Router che segnala il client",
+          "node_id": "Dispositivo esistente nella topologia"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Gestisci dispositivi nascosti",
+        "description": "Seleziona i dispositivi da nascondere dal rilevamento. Deselezionali per mostrarli di nuovo.",
+        "data": {
+          "discovery_excluded_devices": "Dispositivi da nascondere"
+        }
+      },
+      "discover": {
+        "title": "Aggiungi un dispositivo rilevato",
+        "data": {
+          "device_id": "Dispositivo rilevato"
+        }
+      },
+      "choose_node": {
+        "title": "Dispositivo da modificare",
+        "data": {
+          "node_id": "Dispositivo"
+        }
+      },
+      "node": {
+        "title": "Dispositivo e fonti di monitoraggio",
+        "sections": {
+          "identity": {
+            "name": "Identità",
+            "data": {
+              "name": "Nome",
+              "node_type": "Tipo di dispositivo",
+              "area_id": "Area",
+              "label_ids": "Etichette",
+              "icon": "Icona del dispositivo",
+              "family": "Famiglia",
+              "device_id": "Dispositivo di Home Assistant",
+              "is_root": "Radice fisica"
+            }
+          },
+          "position": {
+            "name": "Posizione nella rete",
+            "data": {
+              "parent_id": "Dispositivo fisico a monte",
+              "link": "Collegamento",
+              "speed_mbps": "Velocità Ethernet dichiarata (Mbit/s)",
+              "link_confirmed": "Collegamento fisico verificato"
+            }
+          },
+          "presence": {
+            "name": "Presenza",
+            "data": {
+              "state_entity": "Fonte di connettività",
+              "state_source": "Tipo di fonte",
+              "connectivity_max_age": "Età massima della misura di connettività (s)",
+              "ip": "Indirizzo IPv4",
+              "router_tracker": "Tracker del client sul router",
+              "tracker_router_id": "Router che segnala il client",
+              "grace_period": "Periodo di tolleranza (s)",
+              "sleepy": "Dispositivo che può entrare in sospensione",
+              "expected_checkin_interval": "Intervallo di contatto previsto (secondi)",
+              "checkin_tolerance": "Tolleranza aggiuntiva (secondi)",
+              "strict": "Usa solo la fonte selezionata"
+            },
+            "data_description": {
+              "state_entity": "Un’entità MQTT del dispositivo vale come presenza: un messaggio recente indica che è connesso, un’entità non disponibile (ultime volontà) che è disconnesso."
+            }
+          },
+          "services": {
+            "name": "Servizi",
+            "data": {
+              "service_entities": "Servizi Uptime Kuma",
+              "kuma_mode": "Modalità di monitoraggio Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Si applica a Uptime Kuma. I sensori di stato ufficiali monitorano un servizio per impostazione predefinita. I sensori binari precedenti misurano la raggiungibilità per impostazione predefinita."
+            }
+          },
+          "measurements": {
+            "name": "Misure",
+            "data": {
+              "power_switch": "Interruttore di alimentazione osservato",
+              "power_sensor": "Sensore di potenza",
+              "traffic_sensor": "Sensore della velocità del collegamento a monte"
+            }
+          },
+          "alerts": {
+            "name": "Avvisi",
+            "data": {
+              "importance": "Importanza",
+              "absence_alert_minutes": "Avviso di assenza",
+              "absence_notify_recovery": "Avvisa al ritorno online",
+              "absence_notify_target": "Destinatario dell’avviso di assenza"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Ritardo in minuti (0 = disattivato). Esempio: NAS 5, tosaerba 1440.",
+              "absence_notify_target": "Lascia vuoto per una notifica persistente in Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Client Wi-Fi",
+            "data": {
+              "ssid_entity": "Sensore SSID",
+              "usual_ssid": "SSID abituale",
+              "bssid_entity": "Sensore BSSID del client",
+              "access_point_unknown": "Access point non comunicato: non chiedere più"
+            },
+            "data_description": {
+              "access_point_unknown": "Per un client noto solo sulla rete del suo router. Attivalo quando nessuna fonte indica il suo access point; collocarlo sotto un access point lo disattiva."
+            }
+          },
+          "radios": {
+            "name": "Radio Wi-Fi",
+            "data": {
+              "broadcast_ssids": "SSID trasmessi (uno per riga)",
+              "radio_bssids": "BSSID delle radio (separati da spazi)",
+              "reported_ap_name": "Nome del punto di accesso indicato dal router",
+              "network_max_age": "Validità delle osservazioni di rete (secondi)",
+              "wifi_subnets": "Sottoreti dei client Wi-Fi (CIDR IPv4, separate da spazi)",
+              "lan_subnets": "Sottoreti LAN instradate (CIDR IPv4)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Osservatore di Home Assistant",
+        "data": {
+          "observer_node_id": "Nodo osservatore"
+        }
+      },
+      "sidebar": {
+        "title": "Visualizzazione",
+        "data": {
+          "show_sidebar_panel": "Mostra Centro di rete nella barra laterale",
+          "status_animations": "Anima gli indicatori di stato",
+          "appearance": "Colori"
+        },
+        "data_description": {
+          "appearance": "I colori propri dell'integrazione o quelli del tema attivo di Home Assistant."
+        }
+      },
+      "wan": {
+        "title": "Monitoraggio di Internet (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Connettività Internet",
+          "wan_download_entity": "Velocità di download",
+          "wan_upload_entity": "Velocità di upload",
+          "wan_latency_entity": "Latenza",
+          "wan_connectivity_max_age": "Validità della connettività (s)",
+          "wan_metrics_max_age": "Validità delle misure (s)",
+          "wan_line_entities": "Misure della linea"
+        },
+        "data_description": {
+          "wan_line_entities": "Entità facoltative che descrivono la linea di accesso, come la potenza in fibra ricevuta. Sono mostrate nella scheda Internet così come Home Assistant le presenta."
+        }
+      },
+      "remove_node": {
+        "title": "Rimuovi dispositivo",
+        "data": {
+          "node_id": "Dispositivo"
+        }
+      },
+      "confirm_remove": {
+        "title": "Conferma rimozione",
+        "description": "Dispositivo: {node}\n\nFigli diretti: {children}\n\nOsservatore corrente: {observer}",
+        "data": {
+          "parent_id": "Nuovo padre dei figli diretti"
+        }
+      },
+      "backup": {
+        "title": "Salva e ripristina",
+        "menu_options": {
+          "export_graph": "Esporta topologia",
+          "export_settings": "Esporta configurazione di monitoraggio",
+          "previous_backup": "Backup precedente",
+          "restore_settings": "Ripristina da YAML"
+        }
+      },
+      "export_document": {
+        "title": "Copia YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Ripristina da YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Verifica sostituzione",
+        "description": "Aggiunti: {added} · Rimossi: {removed} · Modificati: {updated} · Modifiche osservatore: {observer} · Impostazioni modificate: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Verifica associazioni DHCP",
+        "description": "Verifica IP configurato, MAC in cache e dispositivo nel registro. Invia una singola associazione per confermarla. Ambigue: {ambiguous}. Senza corrispondenza: {unmatched}. Escluse o non disponibili: {unavailable}.",
+        "data": {
+          "node_id": "Associazione da confermare"
+        }
+      },
+      "supervision": {
+        "title": "Supervisione",
+        "description": "Impostazioni di supervisione comuni. Un dispositivo può ancora fissare il proprio ritardo e la propria età di misura.",
+        "data": {
+          "failure_grace_seconds": "Ritardo prima di dichiarare assente un dispositivo (secondi)",
+          "connectivity_max_age_default": "Età massima predefinita delle misure di connettività (secondi)",
+          "incident_retention_days": "Conservazione degli incidenti risolti (giorni)",
+          "incident_history_limit": "Numero massimo di incidenti risolti",
+          "stale_fault_days": "Giorni prima che un guasto persistente compaia tra le cose da fare"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Tempo in cui un dispositivo può smettere di rispondere prima di risultare assente e aprire un incidente.",
+          "connectivity_max_age_default": "Età oltre la quale una misura di connettività non conta più, per i dispositivi senza impostazione propria.",
+          "incident_retention_days": "Gli incidenti risolti più vecchi escono dallo storico.",
+          "incident_history_limit": "Numero di incidenti risolti conservati al massimo.",
+          "stale_fault_days": "Un dispositivo che non risponde da questi giorni compare in Amministrazione › Da fare."
+        }
+      },
+      "inventory_settings": {
+        "title": "Inventario di rete",
+        "data": {
+          "disabled_network_sources": "Fonti disattivate in Centro di rete",
+          "inventory_virtual_neighbors": "Includi i vicini ARP delle reti interne dei container",
+          "automatic_discovery": "Rilevamento automatico",
+          "discovery_events": "Eventi di rilevamento",
+          "discovery_notifications": "Notifiche dei nuovi dispositivi",
+          "supervision_enabled": "Monitoraggio della rete",
+          "discovery_notify_targets": "Destinatari delle notifiche (vuoto per Home Assistant)"
+        }
+      },
+      "alert_rules": {
+        "title": "Regole di avviso",
+        "data": {
+          "scope": "Rete, dispositivo, area o etichetta"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Regole di avviso",
+        "data": {
+          "connected": "Notifica connessione",
+          "digest": "Riepilogo giornaliero",
+          "quiet_start": "Silenzio dalle",
+          "quiet_end": "Silenzio fino alle",
+          "remove": "Elimina questa regola",
+          "minutes": "Avviso di assenza",
+          "target": "Destinatario dell’avviso di assenza",
+          "recovery": "Avvisa al ritorno online"
+        }
+      },
+      "equipment": {
+        "title": "Dispositivi",
+        "description": "Aggiungere, modificare o rimuovere dispositivi e scegliere l'osservatore.",
+        "menu_options": {
+          "add_node": "Aggiungi un dispositivo",
+          "detect_trackers": "Rileva i tracker dei router",
+          "dhcp_preview": "Verifica associazioni DHCP",
+          "discover": "Aggiungi un dispositivo rilevato",
+          "discovery_exclusions": "Gestisci dispositivi nascosti",
+          "choose_node": "Modifica un dispositivo",
+          "observer": "Seleziona l’osservatore",
+          "remove_node": "Rimuovi dispositivo"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "La configurazione è cambiata. Riapri le opzioni.",
+      "no_backup": "Nessun backup precedente.",
+      "backup_failed": "Verifica del backup fallita.",
+      "dhcp_no_matches": "Nessuna associazione DHCP idonea. Ambigue: {ambiguous}. Senza corrispondenza: {unmatched}. Escluse o non disponibili: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Questo dispositivo di Home Assistant o uno dei suoi indirizzi MAC è già associato a un altro nodo.",
+      "unknown_device": "Scegli un dispositivo presente in Home Assistant.",
+      "incompatible_source": "Scegli un’entità compatibile esterna a Centro di rete.",
+      "invalid_speed": "Inserire una velocità intera positiva (Mbit/s) e selezionare Ethernet.",
+      "invalid_topology": "Il collegamento al dispositivo a monte non è valido o la configurazione è in fase di modifica.",
+      "missing_references": "Riferimenti mancanti. Correggi lo YAML e riprova.",
+      "invalid_rule_hours": "Indica inizio e fine del periodo di silenzio."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Gateway",
+        "router": "Router",
+        "switch": "Switch di rete",
+        "access_point": "Punto di accesso",
+        "server": "Server",
+        "device": "Dispositivo",
+        "observer": "Osservatore",
+        "wired": "Cablato",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "Sconosciuto",
+        "entity": "Entità",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normale",
+        "critical": "Critica",
+        "ignored": "Ignorato",
+        "service": "Monitoraggio del servizio",
+        "reachability": "Raggiungibilità del dispositivo",
+        "integration": "Centro rete",
+        "home_assistant": "Tema di Home Assistant",
+        "mqtt": "MQTT"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Verifica le associazioni delle fonti di rete",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Associazioni duplicate dei dispositivi: {duplicate_devices}. Sensori di connettività condivisi: {shared_sources}. Dispositivi con più fonti di connettività possibili: {ambiguous_devices}. Riferimenti (fino a 10): {references}. Modifica i nodi interessati nelle opzioni di Centro di rete per selezionare i dispositivi e i sensori corretti.",
+            "data": {
+              "target": "Impostazioni da aprire"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Le impostazioni interessate sono cambiate. Riapri il problema da Riparazioni.",
+          "opening_settings": "Ora puoi modificare le impostazioni interessate."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Fonti di monitoraggio mancanti",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "In Home Assistant mancano {count} riferimenti configurati. Riferimenti (fino a 10): {references}. Ripristina le fonti o scegli alternative nelle opzioni di Centro di rete.",
+            "data": {
+              "target": "Impostazioni da aprire"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Le impostazioni interessate sono cambiate. Riapri il problema da Riparazioni.",
+          "opening_settings": "Ora puoi modificare le impostazioni interessate."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "La supervisione di Centro di rete ha smesso di aggiornarsi",
+      "description": "Una lettura imprevista ha interrotto l'aggiornamento della supervisione ({error} in {location}). L'ultimo stato pubblicato viene mantenuto e l'integrazione riprova ogni 5 secondi. Attiva il registro di debug di Centro di rete e segnala il problema se persiste. Questo avviso scompare quando un aggiornamento riesce."
+    }
+  }
+}

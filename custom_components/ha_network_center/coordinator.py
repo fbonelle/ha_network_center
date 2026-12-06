@@ -1,0 +1,1181 @@
+"""Collect selected HA entity observations and publish an in-memory snapshot."""
+
+from __future__ import annotations
+
+import logging
+import traceback
+from asyncio import Future, Handle, Lock, Task
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
+from math import isfinite
+from pathlib import PurePath
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import label_registry as lr
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
+from sqlalchemy.exc import SQLAlchemyError
+
+from .absence_alerts import Absence, absence_store, restore_episodes, valid_group_intent
+from .alert_delivery import AlertQueue
+from .alert_rules import DailyDigests
+from .answer_history import recorded_last_answers
+from .attachment_changes import AttachmentTracker
+from .const import (
+    APPEARANCE,
+    APPEARANCES,
+    CONNECTIVITY_DEFAULT_AGE,
+    DISCOVERY_NOTIFY_TARGETS,
+    DOMAIN,
+    FAILURE_GRACE,
+    INCIDENT_LIMIT,
+    INCIDENT_RETENTION,
+    NETWORK_CONTROLS,
+    SCHEMA_VERSION,
+    STATUS_ANIMATIONS,
+    SUPERVISION_CHANGED_AT,
+    SUPERVISION_DEFAULTS,
+    SUPERVISION_ENABLED,
+    STALE_FAULT_DAYS,
+    SUPERVISION_RANGES,
+    VIRTUAL_NEIGHBORS,
+)
+from .event import record_change
+from .health import Health, evaluate
+from .icons import equipment_icon
+from .incidents import reconcile
+from .measurements import measurement
+from .attachment import access_point_candidates, serving_router
+from .models import Node, Source, Status
+from .network_sources import NetworkSources, client_band
+from .node_entities import NodeEntities
+from .organization import organization
+from .provider_settings import DISABLED_SOURCES, SourceStates
+from .source_repairs import SourceRepairs
+from .sources import inventory_observation, read_connectivity, read_services
+from .storage import IncidentJournal, maintenance_store
+from .summary import summarize
+from .topology import Topology
+from .updates import snapshot_delta
+from .wan import WAN_FIELDS, WAN_LINE, read_wan, wan_entities, wan_settings
+from .wifi import wifi_report
+
+if TYPE_CHECKING:
+    from homeassistant.core import State
+
+    from .inventory_monitor import InventoryMonitor
+    from .summary import Summary
+
+# Evidence fields served per equipment by get_node rather than published in every snapshot.
+EVIDENCE_FIELDS = ("wifi_evidence", "wifi_diagnostics")
+# How long a client keeps its last observed access point without a new observation.
+LAST_RADIO_SECONDS = 30 * 86400
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
+    """Validate stored node records and build the topology they describe."""
+    nodes = []
+    for raw in records:
+        data = dict(raw)
+        data["individual_delay"] = "absence_alert_minutes" in raw
+        data["node_id"] = UUID(data["node_id"])
+        if data.get("assigned_router_id"):
+            data["assigned_router_id"] = UUID(data["assigned_router_id"])
+        if data.get("tracker_router_id"):
+            data["tracker_router_id"] = UUID(data["tracker_router_id"])
+        if data.get("parent_id"):
+            data["parent_id"] = UUID(data["parent_id"])
+        if data.get("state_source"):
+            data["state_source"] = Source(data["state_source"])
+        data["label_ids"] = tuple(data.get("label_ids", ()))
+        data["service_entities"] = tuple(data.get("service_entities", ()))
+        data["inventory_entities"] = tuple(data.get("inventory_entities", ()))
+        data["mac_addresses"] = tuple(data.get("mac_addresses", ()))
+        if not data.get("inventory_hidden"):
+            nodes.append(Node(**data))
+    return Topology(nodes)
+
+
+
+def power_switch_quality(state: State | None) -> str:
+    """Classify a power switch reading; only an observed "off" may neutralize a node."""
+    if state is None:
+        return "missing"
+    if state.attributes.get("restored"):
+        return "restored"
+    if state.state in (STATE_ON, STATE_OFF):
+        return "observed"
+    if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return "unavailable"
+    return "invalid_value"
+
+
+@dataclass
+class RefreshReadings:
+    """What one refresh read from the sources, before health is evaluated."""
+
+    network_routers: dict[Any, str]
+    estimated_wifi: dict[Any, str]
+    wifi: dict[UUID, dict[str, Any]]
+    sources: Counter[str] | None
+    observations: list[Any] = field(default_factory=list)
+    powered_off: set[UUID] = field(default_factory=set)
+    node_power: dict[UUID, float] = field(default_factory=dict)
+    node_traffic: dict[UUID, float] = field(default_factory=dict)
+    node_sources: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    inventory_values: dict[UUID, dict[str, str | bool | None]] = field(default_factory=dict)
+    observed_wifi: dict[UUID, str] = field(default_factory=dict)
+    # Last access point observed for clients that no current reading places, with its time.
+    last_wifi: dict[UUID, tuple[str, float]] = field(default_factory=dict)
+    wifi_bands: dict[UUID, tuple[Any, Any]] = field(default_factory=dict)
+
+
+def published_power(previous: Mapping[UUID, float], current: Mapping[UUID, float]) -> dict[UUID, float]:
+    """Keep the published power of each equipment until it moves by 1 W or 5 %, whichever is larger.
+
+    A smart plug reports tenths of a watt: publishing each of them would send a new revision of
+    the whole network every few seconds for a figure nobody reads at that precision.
+    """
+    published: dict[UUID, float] = {}
+    for node_id, watts in current.items():
+        before = previous.get(node_id)
+        keep = before is not None and abs(watts - before) < max(1.0, 0.05 * abs(before))
+        published[node_id] = before if keep and before is not None else watts
+    return published
+
+
+class Runtime(AlertQueue):
+    """Supervision state of one config entry: readings, health, incidents and the published snapshot."""
+    def __init__(
+        self, hass: HomeAssistant, topology: Topology, entry_id: str, observer_id: UUID | None
+    ) -> None:
+        self.inventory_monitor: InventoryMonitor
+        self.hass = hass
+        self.entry_id = entry_id
+        # Display preference published with each snapshot for the panel and the cards.
+        self.animations = True
+        self.appearance = "integration"
+        self.paused_since: float | None = None
+        self.resumed_at = 0.0
+        self.topology = topology
+        self.observer_id = observer_id
+        self.health: dict[UUID, Any] = {}
+        self.journal = IncidentJournal(hass, entry_id)
+        # Supervision settings shared by every equipment (Configuration › Supervision).
+        self.source_states = SourceStates(hass, set())
+        self.discovery_settings = {"targets": [], "virtual_neighbors": False}
+        self.network_controls = dict(NETWORK_CONTROLS)
+        self.supervision = dict(SUPERVISION_DEFAULTS)
+        self.diagnostic_lock = Lock()
+        self.quality_reads: dict[tuple[int, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
+        # Recent quality reports and Journal views of the present, with when they were read.
+        self.quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
+        self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
+        # Journal days being read, shared by identical requests, and past days already
+        # assembled (they no longer change), newest last.
+        self.journal_reads: dict[tuple[str, str | None], Future[Any]] = {}
+        self.attachments = AttachmentTracker()
+        self.journal_days: dict[tuple[str, str | None], dict[str, Any]] = {}
+        self.import_lock = Lock()
+        self.incidents: dict[UUID, Any] = {}
+        self.lan_summary: Summary | None = None
+        self.wan_settings: dict[str, Any] = {}
+        self.wan: dict[str, Any] | None = None
+        self.node_power: dict[UUID, Any] = {}
+        self.branches: dict[UUID, Any] = {}
+        self.revision = 0
+        self.configuration_revision = 0
+        self.inventory_values: dict[UUID, dict[str, str | bool | None]] = {}
+        # Per-equipment evidence (Wi-Fi readings and source quality, with their timestamps), kept
+        # out of the published snapshot: their times change on every reading and only an open
+        # record needs them, so get_node serves them on demand.
+        self.node_evidence: dict[str, dict[str, Any]] = {}
+        self.digests = DailyDigests(hass, entry_id)
+        self.alert_rules: dict[str, Any] = {}
+        self.rule_scopes: dict[UUID, str] = {}
+        self.absences: dict[UUID, Absence] = {}
+        self.absence_label = "Absence alert"
+        self.recovery_label = "Back online"
+        self.absence_store = absence_store(hass, entry_id)
+        self.absence_boot = dt_util.utcnow().timestamp()
+        self.absence_last_tick = self.absence_boot
+        self.absence_saved_at = 0.0
+        self.absence_signature: dict[UUID, dict[str, Any]] = {}
+        self.alert_delivery_lock = Lock()
+        self.pending_absences: dict[str, dict[str, Any]] = {}
+        self.delivery_task: Task[None] | None = None
+        self.alerts_ready = False
+        self.offline_since: dict[str, float] = {}
+        self.snapshot: dict[str, Any] = {}
+        self.last_delta: dict[str, Any] | None = None
+        self.pending_refresh: Handle | None = None
+        self.listeners: set[Callable[..., None]] = set()
+        # Exception class and code location of the last failed refresh, None once healthy.
+        self.refresh_failure: tuple[str, str] | None = None
+        # Callbacks ending WebSocket subscriptions when this runtime is unloaded.
+        self.subscription_closers: set[Callable[[], None]] = set()
+        self.maintenance: dict[UUID, float | None] = {}
+        # Equipment an administrator declared switched off on purpose, with the time of
+        # that decision. It reads as powered off until fresh evidence shows it answering.
+        self.switched_off: dict[UUID, float] = {}
+        # Time of the last host answer per equipment, shown on its incident as its last sign of life.
+        self.last_answer: dict[UUID, float] = {}
+        # Last access point observed for each Wi-Fi client, with the time it was last seen
+        # there: a client that sleeps or is switched off keeps it until a new observation.
+        self.last_radio: dict[UUID, tuple[str, float]] = {}
+        # Status summary of the last "Published topology revision" line, repeated only on change.
+        self._logged_summary: tuple[Any, ...] | None = None
+        self._candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
+        # Area, floor, labels and hardware of each equipment, read from the registries once and
+        # kept until a registry or the topology changes (see start and update_topology).
+        self._organizations: dict[UUID, dict[str, Any]] = {}
+        # When each client's last access point was last scheduled for saving.
+        self._last_radio_saved: dict[UUID, float] = {}
+        # Time of the last YAML export, shown in Administration so a backup is not forgotten.
+        self.last_export: float | None = None
+        self.maintenance_store = maintenance_store(hass, entry_id)
+        self.global_maintenance = False
+        self.global_maintenance_until: float | None = None
+        self.unsubscribe: list[Callable[[], None]] = []
+        self.ssid_history: dict[Any, Any] = {}
+        self.observation_summary: tuple[Any, ...] | None = None
+        self.node_entities = NodeEntities(self, entry_id)
+        self.source_repairs = SourceRepairs(hass, entry_id)
+
+    async def restore(self) -> None:
+        """Restore the incident journal and maintenance windows saved before the last restart."""
+        labels = await async_get_translations(self.hass, self.hass.config.language, "options", [DOMAIN])
+        self.absence_label = labels.get(f"component.{DOMAIN}.options.step.node.data.absence_alert_minutes", "Absence alert")
+        events = await async_get_translations(self.hass, self.hass.config.language, "entity", [DOMAIN])
+        self.recovery_label = events.get(
+            f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.absence_recovered",
+            "Back online after absence alert")
+        self.rule_text = {key: labels.get(f"component.{DOMAIN}.options.step.edit_alert_rule.data.{key}", key)
+                          for key in ("connected", "recovery", "minutes", "digest")}
+        self.digests.restore(await self.digests.store.async_load())
+        saved = await self.absence_store.async_load()
+        if isinstance(saved, dict) and isinstance(saved.get("pending"), dict):
+            for token, intent in saved["pending"].items():
+                if valid_group_intent(intent) or (
+                        isinstance(intent, dict) and isinstance(intent.get("node"), str)
+                        and intent["node"] in {str(key) for key in self.topology.nodes}
+                        and isinstance(intent.get("minutes"), int) and isinstance(intent.get("at"), str)
+                        and isinstance(intent.get("source"), str) and intent.get("phase") in {"ready", "sending"}
+                        and (intent.get("elapsed") is None or isinstance(intent["elapsed"], (float, int)))):
+                    self.pending_absences[token] = intent
+        if self.paused_since is None:
+            self.absences = restore_episodes(saved or {}, self.topology, self._alert_nodes())
+        if saved:
+            _LOGGER.debug("Restored equipment absence timers: count=%d", len(self.absences))
+        await self.inventory_monitor.restore()
+        await self.journal.load(dt_util.utcnow().timestamp())
+        self.incidents = self.journal.active
+        # The cause of an incident still open across the restart was not answering: it stays
+        # offline while the failure grace confirms the new evidence, rather than unknown.
+        for incident in self.incidents.values():
+            if incident.cause in self.topology.nodes and incident.cause not in self.health:
+                self.health[incident.cause] = Health(own=Status.OFFLINE, effective=Status.OFFLINE, reason="restored")
+        if (data := await self.maintenance_store.async_load()) is not None:
+            self.restore_maintenance(data)
+
+        _LOGGER.debug(
+            "Restored runtime data: active_incidents=%d, history=%d, maintained_nodes=%d, global_maintenance=%s",
+            len(self.incidents), len(self.journal.resolved), len(self.maintenance), self.global_maintenance,
+        )
+
+    def restore_maintenance(self, data: Mapping[str, Any]) -> None:
+        """Apply stored maintenance windows, skipping anything a damaged file cannot express.
+
+        A damaged file must never prevent setup: invalid entries are dropped with a warning and
+        the cleaned windows are written back on the next maintenance change.
+        """
+        def valid_until(value: Any) -> bool:
+            """Return whether a stored end time is absent or a finite number."""
+            return value is None or (type(value) in (int, float) and isfinite(value))
+
+        rejected = 0
+        if not isinstance(data, dict):
+            data, rejected = {}, 1
+        enabled = data.get("global_enabled", False)
+        until = data.get("global_until")
+        if not isinstance(enabled, bool) or not valid_until(until):
+            enabled, until = False, None
+            rejected += 1
+        nodes = data.get("nodes", {})
+        if not isinstance(nodes, dict):
+            nodes = {}
+            rejected += 1
+        maintenance = {}
+        for node_id, node_until in nodes.items():
+            try:
+                key = UUID(node_id)
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            if not valid_until(node_until):
+                rejected += 1
+                continue
+            maintenance[key] = node_until
+        self.global_maintenance = enabled
+        self.global_maintenance_until = until if enabled else None
+        self.maintenance = maintenance
+        declared = data.get("switched_off", {})
+        if not isinstance(declared, dict):
+            declared = {}
+            rejected += 1
+        switched_off = {}
+        for node_id, since in declared.items():
+            try:
+                key = UUID(node_id)
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            if type(since) not in (int, float) or not isfinite(since):
+                rejected += 1
+                continue
+            switched_off[key] = since
+        self.switched_off = switched_off
+        answers = data.get("last_answer", {})
+        self.last_answer = {}
+        for node_id, at in (answers.items() if isinstance(answers, dict) else ()):
+            try:
+                key = UUID(node_id)
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            if type(at) in (int, float) and isfinite(at):
+                self.last_answer[key] = at
+            else:
+                rejected += 1
+        radios = data.get("last_radio", {})
+        self.last_radio = {}
+        for node_id, value in (radios.items() if isinstance(radios, dict) else ()):
+            try:
+                key, (ap, at) = UUID(node_id), value
+                UUID(ap)
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            if type(at) in (int, float) and isfinite(at):
+                self.last_radio[key] = (ap, at)
+                self._last_radio_saved[key] = at
+            else:
+                rejected += 1
+        exported = data.get("last_export")
+        valid_export = exported is None or (type(exported) in (int, float) and isfinite(exported))
+        self.last_export = exported if valid_export else None
+        rejected += not valid_export
+        if rejected:
+            _LOGGER.warning("Ignored damaged maintenance data: rejected_entries=%d", rejected)
+
+    @callback
+    def start(self) -> None:
+        """Watch every configured source entity and refresh at least every five seconds."""
+        if self.paused_since is not None:
+            if not self.snapshot or self.configuration_revision != self.snapshot.get("configuration_revision"):
+                self._refresh()
+            return
+        entities = {
+            entity_id
+            for node in self.topology.nodes.values()
+            for entity_id in (node.state_entity, node.inventory_tracker, node.power_switch, node.power_sensor, node.traffic_sensor, node.router_tracker, node.ssid_entity, node.bssid_entity, *node.service_entities)
+            if entity_id
+        }
+        entities.update(wan_entities(self.wan_settings))
+        self.forget_organizations()
+        # Each registry event carries its own data type: one subscription each.
+        self.unsubscribe.extend((
+            self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self.forget_organizations),
+            self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self.forget_organizations),
+            self.hass.bus.async_listen(fr.EVENT_FLOOR_REGISTRY_UPDATED, self.forget_organizations),
+            self.hass.bus.async_listen(lr.EVENT_LABEL_REGISTRY_UPDATED, self.forget_organizations),
+        ))
+        if entities:
+            self.unsubscribe.append(async_track_state_change_event(
+                self.hass, entities, self.request_refresh,
+            ))
+        self.unsubscribe.append(async_track_time_interval(
+            self.hass, self.refresh, timedelta(seconds=5),
+        ))
+        _LOGGER.debug("Started supervision: watched_entities=%d, poll_seconds=5", len(entities))
+        self.refresh()
+
+    async def seed_last_answers(self) -> None:
+        """Date the last answer of equipment already silent before the integration kept one.
+
+        It runs once Home Assistant has started, while silent equipment is still within its
+        failure grace and reads as unknown: every equipment without a known last answer is
+        read, whatever its current state. Recorder dates only a silence (the last answering
+        state followed by another one), so an equipment still answering gets nothing.
+        """
+        entities = {
+            node_id: node.state_entity
+            for node_id, node in self.topology.nodes.items()
+            if node.state_entity and node_id not in self.last_answer
+            # An Uptime Kuma status sensor is a service probe unless declared as host reachability.
+            and not (node.state_entity.startswith("sensor.") and node.kuma_mode != "reachability")
+        }
+        try:
+            answers = await recorded_last_answers(self.hass, entities)
+        except (HomeAssistantError, SQLAlchemyError) as err:
+            _LOGGER.debug("Recorded last answers unavailable: error=%s", type(err).__name__)
+            return
+        seeded = 0
+        for node_id, at in answers.items():
+            if node_id in self.topology.nodes and node_id not in self.last_answer:
+                self.last_answer[node_id] = at
+                seeded += 1
+        if seeded:
+            _LOGGER.debug("Dated last answers from Recorder: equipment=%d", seeded)
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.refresh()
+
+    @callback
+    def request_refresh(self, _event: Any) -> None:
+        """Coalesce state changes reported in one event-loop turn."""
+        if self.pending_refresh is None:
+            self.pending_refresh = self.hass.loop.call_soon(self.refresh)
+
+    @callback
+    def cancel_pending_refresh(self) -> None:
+        """Cancel a coalesced refresh that has not run yet."""
+        if self.pending_refresh is not None:
+            self.pending_refresh.cancel()
+            self.pending_refresh = None
+
+    @callback
+    def close_subscriptions(self) -> None:
+        """End every WebSocket subscription bound to this runtime before it is discarded."""
+        closers = tuple(self.subscription_closers)
+        for close in closers:
+            close()
+        self.subscription_closers.clear()
+        if closers:
+            _LOGGER.debug("Closed topology subscriptions on unload: count=%d", len(closers))
+
+    @callback
+    def stop(self) -> None:
+        """Stop watching source entities and cancel any pending refresh."""
+        self.cancel_pending_refresh()
+        for remove in self.unsubscribe:
+            remove()
+        self.unsubscribe.clear()
+        _LOGGER.debug("Stopped supervision subscriptions")
+
+    @callback
+    def refresh(self, _event: Any = None) -> None:
+        """Recalculate supervision; an unexpected reading must not stop later refreshes."""
+        self.cancel_pending_refresh()
+        if self.paused_since is not None:
+            return
+        try:
+            self._refresh()
+        except Exception as err:  # noqa: BLE001 - any failure is reported, then retried by the next refresh
+            frame = traceback.extract_tb(err.__traceback__)[-1]
+            # Only the exception class and code position are reported: messages can quote entity data.
+            failure = (type(err).__name__, f"{PurePath(frame.filename).name}:{frame.lineno}")
+            if failure != self.refresh_failure:
+                self.refresh_failure = failure
+                # Error type and code location only, never the message: it can quote entity data.
+                _LOGGER.error("Supervision refresh failed: error=%s, location=%s; keeping the last snapshot", *failure)
+                ir.async_create_issue(
+                    self.hass, DOMAIN, self.refresh_issue_id, is_fixable=False,
+                    severity=ir.IssueSeverity.ERROR, translation_key="supervision_refresh_failed",
+                    translation_placeholders={"error": failure[0], "location": failure[1]},
+                )
+            return
+        if self.refresh_failure is not None:
+            self.refresh_failure = None
+            ir.async_delete_issue(self.hass, DOMAIN, self.refresh_issue_id)
+            _LOGGER.info("Supervision refresh recovered")
+
+    @property
+    def refresh_issue_id(self) -> str:
+        """Return the Repairs issue identifier for refresh failures of this entry."""
+        return f"supervision_refresh_failed_{self.entry_id}"
+
+    @callback
+    def clear_refresh_issue(self) -> None:
+        """Remove the refresh repair when the runtime is unloaded."""
+        self.refresh_failure = None
+        ir.async_delete_issue(self.hass, DOMAIN, self.refresh_issue_id)
+
+    def _refresh(self) -> None:
+        """Read every source, evaluate health and incidents, then publish a snapshot if it changed."""
+        now = dt_util.utcnow().timestamp()
+        self.expire_maintenance(now)
+        if self.paused_since is None:
+            self.source_repairs.refresh(self.topology, self.wan_settings, now)
+        trace = _LOGGER.isEnabledFor(logging.DEBUG)
+        entities = er.async_get(self.hass)
+        readings = self._read_sources(entities, now, trace)
+        self._trace_sources(readings)
+        self._track_attachments(readings, now)
+        self.node_power = published_power(self.node_power, readings.node_power)
+        self.health = evaluate(
+            self.topology, [obs for obs in readings.observations if obs.observed_at >= self.resumed_at], now=now,
+            previous=self.health,
+            checkins={key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
+                      if (values["connectivity"].get("last_checkin") or 0) > self.resumed_at},
+            maintenance=self.maintenance.keys(), powered_off=readings.powered_off,
+            global_maintenance=self.global_maintenance, grace_period=self.supervision[FAILURE_GRACE],
+        )
+        self._publish_refresh(readings, entities, now, trace)
+
+    def _read_sources(self, entities: Any, now: float, trace: bool) -> RefreshReadings:
+        """Read the WAN, Wi-Fi and every equipment's sources for one refresh."""
+        readings = RefreshReadings(
+            network_routers={key: str(value) for key, value in self.topology.network_routers.items()},
+            estimated_wifi={key: str(value) for key, value in self.topology.estimated_wifi_parents.items()},
+            wifi=wifi_report(self.topology, self.source_states, now, self.ssid_history, registry=entities),
+            sources=Counter() if trace else None,
+        )
+        for key, info in readings.wifi.items():
+            if router := info.get("ssid_router"):
+                readings.network_routers.setdefault(key, router)
+        self._read_wan(now)
+        observer_root = self.topology.roots.get(self.observer_id) if self.observer_id else None
+        for node in self.topology.nodes.values():
+            self._place_node(node, readings, entities, now)
+            self._read_node(node, readings, entities, now, observer_root)
+        self._remember_radios(readings, now)
+        return readings
+
+    def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
+        """Keep each client's last observed access point, and offer it when nothing places it now.
+
+        A client whose BSSID sensor goes unavailable while it sleeps or is switched off would
+        otherwise fall back to "access point unknown". The remembered access point is shown as
+        the last one known, with its time, never as a current observation; it is set aside when
+        the router places the client on another network, and after thirty days.
+        """
+        # The time is kept exact in memory, so the record dates the last observation to the
+        # refresh; the store is written when an access point changes, or hourly otherwise.
+        changed = False
+        for node_id, ap in readings.observed_wifi.items():
+            previous = self.last_radio.get(node_id)
+            self.last_radio[node_id] = (ap, now)
+            if previous is None or previous[0] != ap or now - self._last_radio_saved.get(node_id, 0.0) >= 3600:
+                self._last_radio_saved[node_id] = now
+                changed = True
+        if changed:
+            _LOGGER.debug("Last observed access points updated: clients=%d", len(self.last_radio))
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+        for node_id, (ap, at) in self.last_radio.items():
+            node = self.topology.nodes.get(node_id)
+            access_point = UUID(ap)
+            if (node is None or node_id in readings.observed_wifi or node.parent_id or node.is_root
+                    or node.link == "wired" or access_point not in self.topology.nodes or now - at >= LAST_RADIO_SECONDS):
+                continue
+            router = readings.network_routers.get(node_id)
+            if router and str(serving_router(self.topology, access_point)) != router:
+                continue
+            readings.last_wifi[node_id] = (ap, at)
+
+    def _place_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
+        """Attach one equipment to its observed network and radio, within the declared trees."""
+        if node.router_tracker or node.bssid_entity:
+            readings.wifi_bands[node.node_id] = self.topology.network_sources.band(node, self.source_states, now)
+        if not (node.parent_id or node.is_root) and (node.router_tracker or node.bssid_entity):
+            network, radio = self.topology.network_sources.attachment(node, self.source_states, entities, now)
+            if self.topology.children[node.node_id] or node.node_type in {"gateway", "router", "access_point", "switch"}:
+                # Infrastructure can itself be an observation target. Only attach it to a declared rooted tree.
+                if network and not self.topology.nodes[self.topology.roots[UUID(network)]].is_root:
+                    network = None
+                if radio and not self.topology.nodes[self.topology.roots[UUID(radio)]].is_root:
+                    radio = None
+            if network:
+                readings.network_routers[node.node_id] = network
+                readings.estimated_wifi.pop(node.node_id, None)
+            if (not radio and not node.bssid_entity and readings.wifi[node.node_id]["radio_ap"]
+                    and not self.topology.children[node.node_id]
+                    and node.node_type not in {"router", "gateway", "switch", "access_point"}):
+                radio = readings.wifi[node.node_id]["radio_ap"]
+            if radio and node.link in {"wifi", "unknown"}:
+                readings.observed_wifi[node.node_id] = radio
+        if node.assigned_router_id:
+            readings.network_routers[node.node_id] = str(node.assigned_router_id)
+            for associations in (readings.estimated_wifi, readings.observed_wifi):
+                if (ap := associations.get(node.node_id)) and serving_router(self.topology, UUID(ap)) != node.assigned_router_id:
+                    associations.pop(node.node_id)
+
+    def _read_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float, observer_root: UUID | None) -> None:
+        """Read one equipment's connectivity, presence, power and traffic sources."""
+        sources = readings.sources
+        observation, connectivity_diagnostic = read_connectivity(
+            node, self.source_states, entities, self.observer_id,
+            observer_root == self.topology.roots[node.node_id], now,
+            self.supervision[CONNECTIVITY_DEFAULT_AGE],
+        )
+        if (observation is not None and observation.reachable and not observation.service
+                and observation.observed_at > self.last_answer.get(node.node_id, 0)):
+            self.last_answer[node.node_id] = observation.observed_at
+            # Written at most every five minutes, and on shutdown by the store itself.
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+        diagnostics: dict[str, Any] = {"connectivity": connectivity_diagnostic}
+        tracker_observation = inventory_observation(node, self.source_states, entities, now)
+        if tracker_observation:
+            readings.observations.append(tracker_observation)
+            if (tracker_observation.reachable and node.link != "wired"
+                    and not readings.wifi_bands.get(node.node_id, (None,))[0]):
+                state = self.source_states.get(node.inventory_tracker)
+                if band := client_band(state, now, node.network_max_age):
+                    readings.wifi_bands[node.node_id] = (band, "tracker")
+        if node.inventory_entities:
+            ap_id = readings.observed_wifi.get(node.node_id) or readings.wifi[node.node_id]["radio_ap"]
+            ap = self.topology.nodes.get(UUID(ap_id)) if ap_id else None
+            present = bool(ap or (tracker_observation and tracker_observation.reachable) or (
+                observation and observation.reachable and not observation.service
+            ))
+            readings.inventory_values[node.node_id] = {
+                "band": readings.wifi_bands.get(node.node_id, (None, None))[0],
+                "access_point": ap.name if ap else None,
+                "presence": True if present else None,
+            }
+        readings.node_sources[node.node_id] = diagnostics
+        if observation is not None:
+            readings.observations.append(observation)
+        if sources is not None:
+            sources[f"{connectivity_diagnostic.get('provider', 'none')}_{connectivity_diagnostic['quality']}"] += 1
+            if scope := connectivity_diagnostic.get("scope"):
+                sources[f"scope_{scope}"] += 1
+        if self.still_switched_off(node.node_id, observation):
+            readings.powered_off.add(node.node_id)
+        if node.power_switch:
+            power = self.source_states.get(node.power_switch)
+            switch_quality = power_switch_quality(power)
+            if (power is not None and switch_quality == "observed" and power.state == STATE_OFF
+                    and power.last_reported.timestamp() >= self.resumed_at):
+                readings.powered_off.add(node.node_id)
+            diagnostics["power_switch"] = switch_quality
+            if sources is not None:
+                sources[f"power_switch_{switch_quality}"] += 1
+        if node.power_sensor:
+            watts, quality = measurement(self.source_states.get(node.power_sensor), "power", now, 300)
+            diagnostics["power"] = quality
+            if watts is not None:
+                readings.node_power[node.node_id] = watts
+            if sources is not None:
+                sources[f"power_{quality}"] += 1
+        if node.traffic_sensor:
+            if node.parent_id is None:
+                diagnostics["traffic"] = "no_parent"
+            else:
+                rate, quality = measurement(self.source_states.get(node.traffic_sensor), "traffic", now, 300)
+                diagnostics["traffic"] = quality
+                if rate is not None:
+                    readings.node_traffic[node.node_id] = rate
+            if sources is not None:
+                sources[f"traffic_{diagnostics['traffic']}"] += 1
+
+    def _trace_sources(self, readings: RefreshReadings) -> None:
+        """Log the observation source counts when they differ from the previous refresh."""
+        if readings.sources is None:
+            return
+        band_counts = dict(Counter(band for band, _ in readings.wifi_bands.values() if band is not None))
+        observation_summary = (dict(readings.sources), len(readings.powered_off), band_counts)
+        if observation_summary != self.observation_summary:
+            self.observation_summary = observation_summary
+            _LOGGER.debug("Observation sources changed: counts=%s, power_off_signals=%d, client_bands_ghz=%s",
+                          *observation_summary)
+
+    def _publish_refresh(self, readings: RefreshReadings, entities: Any, now: float, trace: bool) -> None:
+        """Reconcile incidents, build the snapshot and publish it when it changed."""
+        observations, network_routers, wifi = readings.observations, readings.network_routers, readings.wifi
+        node_sources, inventory_values = readings.node_sources, readings.inventory_values
+        old_ids = {item.incident_id for item in self.incidents.values()}
+        changes: Iterable[Any] = ()
+        if self.paused_since is None:
+            if self.alerts_ready:
+                self._advance_absences(now, observations, network_routers)
+            self.incidents, changes = reconcile(self.topology, self.health, self.incidents, now)
+            self.journal.update(self.incidents, changes, now)
+        previous_lan = self.lan_summary.status if self.lan_summary else None
+        self.lan_summary, self.branches = summarize(
+            self.topology, self.health, self.incidents, global_maintenance=self.global_maintenance,
+        )
+        if previous_lan != self.lan_summary.status:
+            _LOGGER.info("LAN summary changed: previous=%s, current=%s, observed=%d, supervised=%d",
+                         previous_lan, self.lan_summary.status, self.lan_summary.counts["observed"],
+                         self.lan_summary.counts["supervised"])
+        self._announce_incidents(changes, old_ids)
+        # Candidate access points are computed once per router and network name per refresh.
+        self._candidate_memo = {}
+        payload: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "configuration_revision": self.configuration_revision,
+            "lan": self.lan_summary.payload(),
+            "wan": self.wan,
+            "display": {"animations": self.animations, "appearance": self.appearance},
+            "last_export": self.last_export,
+            "discovery_settings": self.discovery_settings,
+            "network_controls": self.network_controls,
+            "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
+                self.topology, self.source_states, entities, self._entry_options),
+            "supervision": dict(self.supervision),
+            "paused_since": self.paused_since,
+            "global_maintenance": self.global_maintenance,
+            "global_maintenance_until": self.global_maintenance_until,
+            "observer_node_id": str(self.observer_id) if self.observer_id else None,
+            "nodes": [
+                self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
+                                   network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
+                for node in self.topology.nodes.values()
+            ],
+            "incidents": [
+                {
+                    "incident_id": str(item.incident_id), "cause": str(item.cause),
+                    "severity": item.severity, "opened_at": item.opened_at,
+                    "affected": sorted(str(node_id) for node_id in item.affected),
+                }
+                for item in self.incidents.values()
+            ],
+        }
+        self.inventory_values = inventory_values
+        previous_evidence, self.node_evidence = self.node_evidence, {
+            str(node.node_id): {"wifi_evidence": wifi[node.node_id]["wifi_evidence"],
+                                "wifi_diagnostics": wifi[node.node_id]["wifi_diagnostics"],
+                                "source_diagnostics": node_sources[node.node_id]}
+            for node in self.topology.nodes.values()}
+        for item in payload["nodes"]:
+            if values := inventory_values.get(UUID(item["node_id"])):
+                item["inventory_readings"] = values
+        if payload == self.snapshot:
+            return
+        if trace:
+            self._trace_wifi_review(wifi, previous_evidence)
+        if self.paused_since is None:
+            self._record_transitions(payload, now)
+        self._publish(payload, trace)
+
+    def _read_wan(self, now: float) -> None:
+        """Read the Internet access and log status changes once, not on every refresh."""
+        previous_wan = self.wan
+        self.wan = read_wan(self.source_states, self.wan_settings, now)
+        if self.source_states.disabled:
+            registry = er.async_get(self.hass)
+            self.wan["line_entities"] = [key for key in self.wan["line_entities"]
+                                         if not (entity := registry.async_get(key)) or entity.platform not in self.source_states.disabled]
+        if previous_wan is None or previous_wan["status"] != self.wan["status"]:
+            _LOGGER.info("WAN status changed: previous=%s, current=%s",
+                         previous_wan["status"] if previous_wan else None, self.wan["status"])
+        if previous_wan is None or previous_wan["quality"] != self.wan["quality"]:
+            _LOGGER.debug("WAN source quality changed: %s", self.wan["quality"])
+
+    def _announce_incidents(self, changes: Iterable[Any], old_ids: set[UUID]) -> None:
+        """Log and fire one Home Assistant event per opened, updated or resolved incident."""
+        for incident in changes:
+            event = (
+                "resolved" if incident.resolution else
+                "updated" if incident.incident_id in old_ids else "opened"
+            )
+            _LOGGER.info(
+                "Incident %s: severity=%s, confidence=%s, affected=%d, resolution=%s",
+                event, incident.severity, incident.confidence, len(incident.affected),
+                incident.resolution or "none",
+            )
+            self.hass.bus.async_fire(f"ha_network_center_incident_{event}", {
+                "incident_id": str(incident.incident_id), "cause": str(incident.cause),
+                "confidence": incident.confidence, "severity": incident.severity,
+                "resolution": incident.resolution,
+            })
+
+    def _track_attachments(self, readings: RefreshReadings, now: float) -> None:
+        """Tell the Journal when a client's band, medium or router-named access point changes and holds."""
+        if self.paused_since is not None:
+            return
+        kinds = {"band": "band_changed", "medium": "medium_changed", "access_point": "ap_named_changed"}
+        for node in self.topology.nodes.values():
+            if node.node_type in {"router", "gateway", "switch", "access_point"} or self.topology.children[node.node_id]:
+                continue
+            ap_id = readings.observed_wifi.get(node.node_id)
+            ap = self.topology.nodes.get(UUID(ap_id)) if ap_id and not node.bssid_entity else None
+            values = {"band": readings.wifi_bands.get(node.node_id, (None, None))[0],
+                      "medium": readings.wifi[node.node_id].get("reported_medium") if node.router_tracker else None,
+                      "access_point": ap.name if ap else None}
+            for name, value in values.items():
+                if (change := self.attachments.observe(node.node_id, name, value, now)) is None:
+                    continue
+                _LOGGER.debug("Wi-Fi attachment change held: field=%s", name)
+                record_change(self.hass, self.entry_id, kinds[name], key=str(node.node_id), name=node.name,
+                              sources=[node.router_tracker] if node.router_tracker else [], node=str(node.node_id),
+                              before=change[0], after=change[1])
+        self.attachments.forget(set(self.topology.nodes))
+
+    def _node_payload(self, node: Node, entities: Any, now: float, wifi: dict[UUID, dict[str, Any]], wifi_bands: dict[UUID, tuple[Any, Any]], observed_wifi: dict[UUID, str], network_routers: dict[Any, str],
+                      estimated_wifi: dict[Any, str], node_traffic: dict[UUID, float],
+                      last_wifi: Mapping[UUID, tuple[str, float]]) -> dict[str, Any]:
+        """Describe one equipment for the frontend from the readings of the current refresh."""
+        health = self.health[node.node_id]
+        return {
+            "node_id": str(node.node_id), "name": node.name, "node_type": node.node_type,
+            "parent_id": str(node.parent_id) if node.parent_id else None,
+            "wifi_band_ghz": wifi_bands.get(node.node_id, (None, None))[0],
+            "wifi_band_source": wifi_bands.get(node.node_id, (None, None))[1],
+            "observed_wifi_parent_id": observed_wifi.get(node.node_id),
+            "last_wifi_parent_id": last_wifi[node.node_id][0] if node.node_id in last_wifi else None,
+            "last_wifi_at": last_wifi[node.node_id][1] if node.node_id in last_wifi else None,
+            "access_point_unknown": node.access_point_unknown,
+            **self._candidate_payload(node, observed_wifi, estimated_wifi, network_routers.get(node.node_id),
+                                      wifi[node.node_id]),
+            **{key: value for key, value in wifi[node.node_id].items() if key not in EVIDENCE_FIELDS},
+            "network_router_id": network_routers.get(node.node_id),
+            "estimated_wifi_parent_id": estimated_wifi.get(node.node_id),
+            "organization": self._organization(node),
+            "is_root": node.is_root, "icon": equipment_icon(node, entities),
+            "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,
+            "last_checkin": health.last_checkin,
+            "checkin_due": (health.last_checkin + node.expected_checkin_interval + node.checkin_tolerance
+                            if health.last_checkin is not None else None),
+            **({"absence": self.absences[node.node_id].snapshot()} if node.node_id in self.absences else {}),
+            "own_status": health.own,
+            "effective_status": health.effective,
+            "confidence": health.confidence,
+            "source": health.source,
+            "reason": health.reason,
+            "services": read_services(node, self.source_states, entities, now, self.supervision[CONNECTIVITY_DEFAULT_AGE]),
+            "maintenance": node.node_id in self.maintenance,
+            "maintenance_until": self.maintenance.get(node.node_id),
+            "switched_off": node.node_id in self.switched_off,
+            "switched_off_since": self.switched_off.get(node.node_id),
+            # Published only while the equipment does not answer, so routine answers stay quiet.
+            "last_answer": self.last_answer.get(node.node_id) if health.own != "online" else None,
+            "maintenance_inherited": health.maintenance_inherited,
+            "power_watts": self.node_power.get(node.node_id),
+            "traffic_mbps": node_traffic.get(node.node_id),
+            "branch": self.branches[node.node_id].payload() if node.node_id in self.branches else None,
+            "setup": node_setup(node),
+        }
+
+    def _organization(self, node: Node) -> dict[str, Any]:
+        """The equipment's organisation for the snapshot, without the fields left empty."""
+        if (known := self._organizations.get(node.node_id)) is None:
+            known = self._organizations[node.node_id] = compact(organization(self.hass, node, self.node_entities.entry_id))
+        return known
+
+    @callback
+    def forget_organizations(self, _event: Any = None) -> None:
+        """A registry changed: names, areas and labels are read again at the next refresh."""
+        self._organizations.clear()
+
+    def _candidate_payload(self, node: Node, observed_wifi: Mapping[UUID, str], estimated_wifi: Mapping[Any, str],
+                           router: str | None, wifi: Mapping[str, Any]) -> dict[str, Any]:
+        """Access points that may serve a Wi-Fi client known only on its router's network.
+
+        Candidates are the radios of that router's tree; when the client's network name is
+        known, the radios that declare other names are set aside and listed apart. Published
+        only for clients the placement dialog can ask about.
+        """
+        if (node.parent_id or node.is_root or node.link == "wired" or not router or node.node_id in observed_wifi
+                or node.node_id in estimated_wifi or self.topology.children[node.node_id]):
+            return {}
+        return access_point_candidates(self.topology, node, router, wifi, self._candidate_memo)
+
+    def _trace_wifi_review(self, wifi: dict[UUID, dict[str, Any]], previous_evidence: dict[str, dict[str, Any]]) -> None:
+        """Log Wi-Fi conflict and source-quality counts when they differ from the published snapshot."""
+        findings = Counter(issue for item in wifi.values() for issue in item["wifi_issues"])
+        quality = Counter(source["quality"] for item in wifi.values()
+                          for source in item["wifi_diagnostics"].values())
+        previous_nodes = self.snapshot.get("nodes", ())
+        previous_findings = Counter(issue for item in previous_nodes for issue in item["wifi_issues"])
+        previous_quality = Counter(source["quality"] for item in previous_evidence.values()
+                                   for source in item["wifi_diagnostics"].values())
+        if (findings, quality) != (previous_findings, previous_quality):
+            _LOGGER.debug("Wi-Fi review changed: conflicts=%s, source_quality=%s", dict(findings), dict(quality))
+
+    def _publish(self, payload: dict[str, Any], trace: bool) -> None:
+        """Store a changed snapshot with its delta, bump the revision and notify subscribers."""
+        self.last_delta = snapshot_delta(self.snapshot, payload, self.revision)
+        self.snapshot = payload
+        self.revision += 1
+        if trace:
+            # What changed, then the status summary only when it differs from the last one
+            # logged: a new Internet reading every 30 s does not repeat unchanged counts.
+            delta = self.last_delta
+            changed = sorted(delta["changes"]) if delta is not None else ["full_snapshot"]
+            nodes = len(delta["node_changes"]) if delta is not None else len(payload.get("nodes", ()))
+            summary = (dict(Counter(state.effective.value for state in self.health.values())),
+                       dict(Counter(state.reason for state in self.health.values())),
+                       dict(Counter(branch.status for branch in self.branches.values())), len(self.incidents))
+            if summary != self._logged_summary:
+                self._logged_summary = summary
+                _LOGGER.debug("Published topology revision %d: changed=%s, nodes_changed=%d, statuses=%s, reasons=%s, "
+                              "branches=%s, active_incidents=%d, listeners=%d",
+                              self.revision, changed, nodes, *summary, len(self.listeners))
+            else:
+                _LOGGER.debug("Published topology revision %d: changed=%s, nodes_changed=%d",
+                              self.revision, changed, nodes)
+        for notify in tuple(self.listeners):
+            notify()
+
+    def maintenance_payload(self) -> dict[str, Any]:
+        """Return the maintenance windows in their stored form."""
+        return {
+            "global_enabled": self.global_maintenance,
+            "global_until": self.global_maintenance_until,
+            "nodes": {str(node_id): until for node_id, until in self.maintenance.items()},
+            "switched_off": {str(node_id): since for node_id, since in self.switched_off.items()},
+            "last_answer": {str(node_id): at for node_id, at in self.last_answer.items()},
+            "last_radio": {str(node_id): [ap, at] for node_id, (ap, at) in self.last_radio.items()},
+            "last_export": self.last_export,
+        }
+
+    @callback
+    def expire_maintenance(self, now: float) -> None:
+        """End maintenance windows that have expired or whose equipment was removed."""
+        active = {
+            node_id: until for node_id, until in self.maintenance.items()
+            if node_id in self.topology.nodes and (until is None or until > now)
+        }
+        expired_global = (
+            self.global_maintenance_until is not None and self.global_maintenance_until <= now
+        )
+        self.last_answer = {node_id: at for node_id, at in self.last_answer.items() if node_id in self.topology.nodes}
+        self.last_radio = {node_id: (ap, at) for node_id, (ap, at) in self.last_radio.items()
+                           if node_id in self.topology.nodes and UUID(ap) in self.topology.nodes
+                           and now - at < LAST_RADIO_SECONDS}
+        declared = {node_id: since for node_id, since in self.switched_off.items() if node_id in self.topology.nodes}
+        if declared != self.switched_off:
+            _LOGGER.info("Intentional power off removed with its equipment: count=%d", len(self.switched_off) - len(declared))
+            self.switched_off = declared
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        if active != self.maintenance or expired_global:
+            _LOGGER.info("Maintenance windows ended or removed: nodes=%d, global_expired=%s",
+                         len(self.maintenance) - len(active), expired_global)
+            self.maintenance = active
+            if expired_global:
+                self.global_maintenance = False
+                self.global_maintenance_until = None
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+
+    @callback
+    def set_maintenance(
+        self, enabled: bool, node_id: UUID | None  =  None, duration: int | None  =  None,
+    ) -> None:
+        """Start or end maintenance, save it and refresh immediately."""
+        until = dt_util.utcnow().timestamp() + duration if enabled and duration is not None else None
+        if node_id is None:
+            self.global_maintenance = enabled
+            self.global_maintenance_until = until
+        elif enabled:
+            self.maintenance[node_id] = until
+        else:
+            self.maintenance.pop(node_id, None)
+        _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration_seconds=%s",
+                     "network" if node_id is None else "node", enabled, duration if enabled else None)
+        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        self.refresh()
+
+    @callback
+    def set_switched_off(self, node_id: UUID, enabled: bool) -> None:
+        """Declare one equipment switched off on purpose, or withdraw that declaration."""
+        declared = node_id in self.switched_off
+        if enabled:
+            self.switched_off[node_id] = dt_util.utcnow().timestamp()
+        else:
+            self.switched_off.pop(node_id, None)
+        _LOGGER.info("Intentional power off changed: enabled=%s, declared=%d", enabled, len(self.switched_off))
+        if enabled != declared and (node := self.topology.nodes.get(node_id)) is not None:
+            record_change(self.hass, self.entry_id, "switched_off" if enabled else "switched_off_withdrawn",
+                          key=str(node_id), name=node.name, sources=["panel"], node=str(node_id))
+        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        self.refresh()
+
+    @callback
+    def record_export(self) -> None:
+        """Remember a YAML export and show its time at once, even while supervision is paused."""
+        self.last_export = dt_util.utcnow().timestamp()
+        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        if self.snapshot:
+            self._publish({**self.snapshot, "last_export": self.last_export}, False)
+
+    def _entry_options(self, entry_id: str | None) -> Mapping[str, Any]:
+        """Options of another integration's config entry, read only to explain missing evidence."""
+        entry = self.hass.config_entries.async_get_entry(entry_id) if entry_id else None
+        return entry.options if entry else {}
+
+    def still_switched_off(self, node_id: UUID, observation: Any) -> bool:
+        """Return whether a declared power off still holds, ending it on a fresh answer.
+
+        Only host reachability observed after the declaration ends it: a service probe or a
+        reading older than the decision says nothing about the equipment being back.
+        """
+        if (since := self.switched_off.get(node_id)) is None:
+            return False
+        if observation and observation.reachable and not observation.service and observation.observed_at > since:
+            self.switched_off.pop(node_id)
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+            _LOGGER.info("Intentional power off ended: equipment answered again")
+            if (node := self.topology.nodes.get(node_id)) is not None:
+                record_change(self.hass, self.entry_id, "switched_off_ended", key=str(node_id), name=node.name,
+                              sources=[], node=str(node_id), occurred_at=observation.observed_at)
+            return False
+        return True
+
+    @callback
+    def apply_display_options(self, options: Mapping[str, Any]) -> None:
+        """Publish changed display preferences (animations, colours) to every open panel and card."""
+        animations = bool(options.get(STATUS_ANIMATIONS, True))
+        chosen = options.get(APPEARANCE)
+        appearance = chosen if isinstance(chosen, str) and chosen in APPEARANCES else "integration"
+        if (animations, appearance) == (self.animations, self.appearance):
+            return
+        self.animations = animations
+        self.appearance = appearance
+        _LOGGER.info("Display preference updated: animations=%s, appearance=%s", animations, appearance)
+        self.refresh()
+
+    @callback
+    def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:
+        """Apply the supervision settings shared by every equipment.
+
+        A missing or out-of-range value falls back to its default, so a damaged option
+        never stops supervision.
+        """
+        self.alert_rules = options.get("alert_rules", {})
+        disabled = set(options.get(DISABLED_SOURCES, ()))
+        if self.source_states.disabled != disabled:
+            self.source_states.disabled = disabled
+            self.source_repairs.disabled_sources = disabled
+            self.source_repairs.associations_checked_at = None
+            self.ssid_history.clear()
+            self.topology.network_sources = NetworkSources(self.topology)
+            if refresh:
+                self.request_refresh(None)
+        self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
+        self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
+                                   "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
+        panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls}
+        enabled = self.network_controls[SUPERVISION_ENABLED]
+        if enabled and not refresh:
+            self.resumed_at = options.get(SUPERVISION_CHANGED_AT, 0)
+        toggled = enabled != (self.paused_since is None)
+        if toggled:
+            now = options.get(SUPERVISION_CHANGED_AT) or dt_util.utcnow().timestamp()
+            had_absences = bool(self.absences)
+            self.absences.clear()
+            if refresh and had_absences:
+                self.absence_store.async_delay_save(self.absence_payload, 1)
+            self.offline_since.clear()
+            self.paused_since = None if enabled else now
+            if enabled:
+                self.resumed_at = now
+                self.health.clear()
+            if refresh:
+                self.stop()
+                if not enabled and self.snapshot:
+                    self._publish({**self.snapshot, "paused_since": now, **panel_settings}, False)
+                self.start()
+            _LOGGER.info("Network supervision changed: enabled=%s", enabled)
+        if refresh and self.snapshot and any(self.snapshot.get(k) != v for k, v in panel_settings.items()):
+            self._publish({**self.snapshot, **panel_settings}, False)
+        settings = {}
+        for key, default in SUPERVISION_DEFAULTS.items():
+            low, high = SUPERVISION_RANGES[key]
+            value = options.get(key, default)
+            settings[key] = value if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high else default
+        if settings == self.supervision:
+            return
+        self.supervision = settings
+        self.journal.retention_seconds = settings[INCIDENT_RETENTION] * 86400
+        self.journal.max_resolved = settings[INCIDENT_LIMIT]
+        _LOGGER.info("Supervision settings applied: grace_seconds=%d, connectivity_max_age=%d, "
+                     "retention_days=%d, history_limit=%d, stale_fault_days=%d", settings[FAILURE_GRACE],
+                     settings[CONNECTIVITY_DEFAULT_AGE], settings[INCIDENT_RETENTION], settings[INCIDENT_LIMIT],
+                     settings[STALE_FAULT_DAYS])
+        if refresh:
+            self.refresh()
+
+    def apply_wan_options(self, options: Mapping[str, Any]) -> None:
+        """Apply changed Internet access settings and restart the source watchers."""
+        settings = wan_settings(options)
+        if settings == self.wan_settings:
+            return
+        self.wan_settings = settings
+        _LOGGER.info("WAN configuration updated: source_count=%d, line_entities=%d",
+                     sum(bool(settings.get(field)) for field in WAN_FIELDS.values()), len(settings.get(WAN_LINE) or ()))
+        self.stop()
+        self.start()
+
+    @callback
+    def update_topology(self, topology: Topology, observer_id: UUID | None  =  None) -> None:
+        """Switch to a new topology, keeping health only for unchanged equipment."""
+        _LOGGER.info("Topology configuration changed: previous_nodes=%d, nodes=%d, observer_changed=%s",
+                     len(self.topology.nodes), len(topology.nodes), observer_id != self.observer_id)
+        _LOGGER.debug("Configured application monitors: count=%d",
+                      sum(len(node.service_entities) for node in topology.nodes.values()))
+        self.stop()
+        for key, node in topology.nodes.items():
+            previous = self.topology.nodes.get(key)
+            if previous is None or replace(previous, service_entities=node.service_entities, icon=node.icon,
+                                           area_id=node.area_id, label_ids=node.label_ids, absence_notify_recovery=node.absence_notify_recovery,
+                                           absence_notify_target=node.absence_notify_target) != node:
+                self.health.pop(key, None)
+                self.absences.pop(key, None)
+        self.ssid_history = {key: value for key, value in self.ssid_history.items() if key in topology.nodes}
+        self.topology = topology
+        self.configuration_revision += 1
+        if observer_id != self.observer_id:
+            self.absences.clear()
+            self.health = {}
+        self.observer_id = observer_id
+        self.health = {key: value for key, value in self.health.items() if key in topology.nodes}
+        self.start()
+        self.node_entities.request_sync()
+
+    @callback
+    def detailed_nodes(self) -> list[dict[str, Any]]:
+        """Return the published equipment rows together with their evidence, for server-side readers."""
+        return [{**row, **self.node_evidence.get(row["node_id"], {})} for row in self.snapshot.get("nodes", ())]
+
+    def get_snapshot(self) -> dict[str, Any]:
+        """Return the published snapshot with its revision."""
+        entity = er.async_get(self.hass).async_get_entity_id("event", DOMAIN, f"{self.entry_id}_network_changes")
+        return {**self.snapshot, "revision": self.revision, "change_entity_id": entity}
+
+
+def node_setup(node: Node) -> dict[str, Any]:
+    """Summarize how an equipment is configured, for the Administration equipment table.
+
+    `tracking` is the inventory policy (supervise, observe or ignore); `presence` names the
+    kind of host reachability source; the other fields are the record's own settings.
+    """
+    tracking = "ignore" if node.inventory_hidden else "observe" if node.importance == "ignored" else "supervise"
+    presence = (node.state_source.value if node.state_source is not None
+                else "entity" if node.state_entity else "tracker" if node.router_tracker or node.inventory_tracker
+                else "internal_ping" if node.ip else "none")
+    # Settings left at their default are omitted: the snapshot carries every record, and the
+    # panel reads an absent field as its default (no services, not critical, no own delay).
+    return {"tracking": tracking, "presence": presence, **compact({
+        "services": len(node.service_entities),
+        "critical": node.importance == "critical",
+        "absence_alert_minutes": node.absence_alert_minutes if node.individual_delay else None,
+        "intermittent": node.sleepy or node.expected_checkin_interval is not None,
+        "grace_period": node.grace_period,
+        "area_id": node.area_id,
+    })}
+
+
+def compact(values: Mapping[str, Any]) -> dict[str, Any]:
+    """Drop the fields left at their default: None, False, empty lists and no services.
+
+    A zero that is a setting, such as a grace period of 0 s, differs from its default
+    (None) and is kept.
+    """
+    return {key: value for key, value in values.items()
+            if value is not None and value is not False and value != [] and not (value == 0 and key == "services")}
+

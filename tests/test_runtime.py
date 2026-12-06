@@ -1,0 +1,430 @@
+"""Runtime recovery: damaged maintenance data, failed refreshes and unload of subscriptions."""
+
+import unittest
+from ipaddress import IPv4Address
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID, uuid4
+
+from custom_components.ha_network_center import alert_delivery, coordinator
+from custom_components.ha_network_center.coordinator import Runtime, node_setup
+from custom_components.ha_network_center.models import Node, Source
+from custom_components.ha_network_center.topology import Topology
+
+NODE = UUID(int=1)
+
+
+def runtime():
+    """Build a runtime on a mocked Home Assistant without touching storage."""
+    with patch("custom_components.ha_network_center.storage.Store"):
+        return Runtime(MagicMock(), Topology([]), "synthetic-entry", None)
+
+
+class MaintenanceRestoreTests(unittest.TestCase):
+    def test_valid_windows_are_restored(self):
+        target = runtime()
+        target.restore_maintenance({"global_enabled": True, "global_until": 120.5,
+                                    "nodes": {str(NODE): None}})
+        self.assertTrue(target.global_maintenance)
+        self.assertEqual(target.global_maintenance_until, 120.5)
+        self.assertEqual(target.maintenance, {NODE: None})
+
+    def test_damaged_entries_are_dropped_without_failing_setup(self):
+        damaged = (
+            [],
+            {"global_enabled": "yes", "global_until": float("nan"), "nodes": []},
+            {"nodes": {"not-a-uuid": 10, str(NODE): "tomorrow"}},
+        )
+        for data in damaged:
+            with self.subTest(data=data):
+                target = runtime()
+                with self.assertLogs(coordinator._LOGGER, "WARNING") as logs:
+                    target.restore_maintenance(data)
+                self.assertFalse(target.global_maintenance)
+                self.assertIsNone(target.global_maintenance_until)
+                self.assertEqual(target.maintenance, {})
+                self.assertNotIn("not-a-uuid", "".join(logs.output))
+
+    def test_until_is_ignored_when_global_maintenance_is_off(self):
+        target = runtime()
+        target.restore_maintenance({"global_enabled": False, "global_until": 50, "nodes": {}})
+        self.assertIsNone(target.global_maintenance_until)
+
+
+class SwitchedOffTests(unittest.TestCase):
+    def observation(self, at, reachable=True, service=False):
+        return MagicMock(reachable=reachable, service=service, observed_at=at)
+
+    def test_declaration_holds_until_a_fresh_host_answer(self):
+        target = runtime()
+        target.refresh = MagicMock()
+        with patch.object(coordinator.dt_util, "utcnow", return_value=coordinator.dt_util.utc_from_timestamp(100)):
+            target.set_switched_off(NODE, True)
+        self.assertEqual(target.switched_off, {NODE: 100})
+        target.refresh.assert_called_once()
+        self.assertTrue(target.still_switched_off(NODE, None))
+        self.assertTrue(target.still_switched_off(NODE, self.observation(90)))
+        self.assertTrue(target.still_switched_off(NODE, self.observation(120, reachable=False)))
+        self.assertTrue(target.still_switched_off(NODE, self.observation(120, service=True)))
+        self.assertEqual(target.maintenance_payload()["switched_off"], {str(NODE): 100})
+        self.assertFalse(target.still_switched_off(NODE, self.observation(120)))
+        self.assertEqual(target.switched_off, {})
+
+    def test_last_answer_is_saved_restored_and_pruned(self):
+        target = runtime()
+        target.last_answer = {NODE: 120.5}
+        self.assertEqual(target.maintenance_payload()["last_answer"], {str(NODE): 120.5})
+        target.restore_maintenance({"nodes": {}, "last_answer": {str(NODE): 99}})
+        self.assertEqual(target.last_answer, {NODE: 99})
+        with self.assertLogs(coordinator._LOGGER, "WARNING"):
+            target.restore_maintenance({"nodes": {}, "last_answer": {"not-a-uuid": 1, str(NODE): "soon"}})
+        self.assertEqual(target.last_answer, {})
+        target.last_answer = {NODE: 99}
+        target.expire_maintenance(0)
+        self.assertEqual(target.last_answer, {}, "an answer time leaves with its equipment")
+
+    def test_last_export_is_published_saved_and_restored(self):
+        target = runtime()
+        target.snapshot = {"configuration_revision": 1, "nodes": [], "last_export": None}
+        with patch.object(coordinator.dt_util, "utcnow") as now:
+            now.return_value.timestamp.return_value = 300.0
+            target.record_export()
+        self.assertEqual(target.snapshot["last_export"], 300.0, "the date shows at once, even while paused")
+        self.assertEqual(target.maintenance_payload()["last_export"], 300.0)
+        target.restore_maintenance({"nodes": {}, "last_export": 250})
+        self.assertEqual(target.last_export, 250)
+        with self.assertLogs(coordinator._LOGGER, "WARNING"):
+            target.restore_maintenance({"nodes": {}, "last_export": "yesterday"})
+        self.assertIsNone(target.last_export)
+
+    def test_withdrawal_and_restore(self):
+        target = runtime()
+        target.refresh = MagicMock()
+        target.set_switched_off(NODE, True)
+        target.set_switched_off(NODE, False)
+        self.assertEqual(target.switched_off, {})
+        target.restore_maintenance({"nodes": {}, "switched_off": {str(NODE): 50}})
+        self.assertEqual(target.switched_off, {NODE: 50})
+        for damaged in ({"switched_off": []}, {"switched_off": {"not-a-uuid": 1, str(NODE): "soon"}}):
+            with self.subTest(data=damaged), self.assertLogs(coordinator._LOGGER, "WARNING"):
+                target.restore_maintenance(damaged)
+            self.assertEqual(target.switched_off, {})
+
+
+class RefreshGuardTests(unittest.TestCase):
+    def test_failure_is_reported_once_then_cleared_on_recovery(self):
+        target = runtime()
+        calls = []
+
+        def failing():
+            calls.append(None)
+            if len(calls) < 3:
+                raise KeyError("private-entity-id")
+
+        with patch.object(target, "_refresh", failing), \
+                patch.object(coordinator.ir, "async_create_issue") as create, \
+                patch.object(coordinator.ir, "async_delete_issue") as delete, \
+                self.assertLogs(coordinator._LOGGER, "ERROR") as logs:
+            target.refresh()
+            target.refresh()
+            self.assertEqual(len(calls), 2)
+            create.assert_called_once()
+            placeholders = create.call_args.kwargs["translation_placeholders"]
+            self.assertEqual(placeholders["error"], "KeyError")
+            self.assertTrue(placeholders["location"].startswith("test_runtime.py:"))
+            self.assertEqual(len(logs.output), 1)
+            # The exception message can quote entity data: it must not reach the log.
+            self.assertNotIn("private-entity-id", logs.output[0])
+            target.refresh()
+            delete.assert_called_once_with(target.hass, "ha_network_center",
+                                           "supervision_refresh_failed_synthetic-entry")
+            self.assertIsNone(target.refresh_failure)
+
+
+class SubscriptionUnloadTests(unittest.TestCase):
+    def test_close_subscriptions_runs_each_closer_once(self):
+        target = runtime()
+        closers = [MagicMock(), MagicMock()]
+        target.subscription_closers.update(closers)
+        target.close_subscriptions()
+        target.close_subscriptions()
+        for close in closers:
+            close.assert_called_once_with()
+        self.assertEqual(target.subscription_closers, set())
+
+
+class DisplayOptionTests(unittest.TestCase):
+    def test_changed_animation_preference_refreshes_once(self):
+        target = runtime()
+        with patch.object(Runtime, "refresh") as refresh:
+            target.apply_display_options({"status_animations": False})
+            target.apply_display_options({"status_animations": False})
+        self.assertFalse(target.animations)
+        refresh.assert_called_once()
+        with patch.object(Runtime, "refresh") as refresh:
+            target.apply_display_options({})
+        self.assertTrue(target.animations)
+        refresh.assert_called_once()
+
+
+
+class SupervisionOptionTests(unittest.TestCase):
+    def test_pause_resume_detaches_watchers_and_keeps_incidents(self):
+        target = runtime()
+        target.snapshot = {"configuration_revision": 0}
+        incidents = target.incidents.copy()
+        with patch.object(target, "_publish"), patch.object(target, "_refresh") as refresh, \
+                patch.object(coordinator, "async_track_time_interval") as timer:
+            target.apply_supervision_options({"supervision_enabled": False, "supervision_changed_at": 100})
+            self.assertEqual(target.paused_since, 100)
+            target.refresh()
+            refresh.assert_not_called()
+            timer.assert_not_called()
+            target.apply_supervision_options({"supervision_enabled": True, "supervision_changed_at": 110})
+            self.assertIsNone(target.paused_since)
+            self.assertEqual(target.resumed_at, 110)
+            timer.assert_called_once()
+            self.assertEqual(target.incidents, incidents)
+
+    def test_settings_reach_the_journal_and_invalid_values_fall_back(self):
+        target = runtime()
+        with patch.object(Runtime, "refresh") as refresh:
+            target.apply_supervision_options({"failure_grace_seconds": 30, "connectivity_max_age_default": 600,
+                                              "incident_retention_days": 7, "incident_history_limit": 50})
+        refresh.assert_called_once()
+        self.assertEqual((target.journal.retention_seconds, target.journal.max_resolved), (7 * 86400, 50))
+        self.assertEqual(target.supervision["failure_grace_seconds"], 30)
+        # Out-of-range or wrongly typed values never stop supervision: the default applies.
+        with patch.object(Runtime, "refresh"):
+            target.apply_supervision_options({"failure_grace_seconds": -5, "incident_history_limit": True})
+        self.assertEqual((target.supervision["failure_grace_seconds"], target.supervision["incident_history_limit"]),
+                         (120, 500))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+class EvidenceTests(unittest.TestCase):
+    def test_detailed_nodes_join_the_evidence_kept_out_of_the_snapshot(self):
+        target = runtime()
+        target.snapshot = {"nodes": [{"node_id": str(NODE), "name": "Client"}, {"node_id": "other", "name": "Other"}]}
+        target.node_evidence = {str(NODE): {"wifi_evidence": {"bssid": {"entity": "sensor.synthetic_radio", "at": 5}}}}
+        rows = target.detailed_nodes()
+        self.assertEqual(rows[0]["wifi_evidence"]["bssid"]["at"], 5)
+        self.assertEqual(rows[1], {"node_id": "other", "name": "Other"})
+        self.assertNotIn("wifi_evidence", target.snapshot["nodes"][0], "the published row is left untouched")
+
+
+class NetworkChangeTests(unittest.TestCase):
+    def test_return_and_observed_roaming(self):
+        target = runtime()
+        a, b = UUID(int=2), UUID(int=3)
+        target.topology = Topology([Node(NODE, "Client"), Node(a, "First"), Node(b, "Second")])
+        current = {"node_id": str(NODE), "own_status": "offline", "source": "ping", "link": "wifi",
+                   "radio_ap": str(a), "observed_bssid": "first"}
+        payload = {"nodes": [current]}
+        with patch.object(alert_delivery, "record_change") as record:
+            target._record_transitions(payload, 0)
+            target._record_transitions({"nodes": [{**current, "own_status": "online"}]}, 86399)
+            record.assert_not_called()
+            target._record_transitions(payload, 86400)
+            target.snapshot = {"nodes": [dict(current), {"node_id": str(a), "name": "First"}]}
+            current.update(own_status="online", observed_bssid="second", radio_ap=str(b))
+            # The evidence behind a roaming is kept beside the snapshot, not published in it.
+            target.node_evidence = {str(NODE): {"wifi_evidence": {"bssid": {"entity": "sensor.synthetic_radio"}}}}
+            target._record_transitions(payload, 172800)
+            self.assertEqual([call.args[2] for call in record.call_args_list], ["returned", "ap_changed"])
+            self.assertEqual(record.call_args.kwargs["sources"], ["sensor.synthetic_radio"])
+            self.assertEqual(record.call_args.kwargs["before"], "First")
+            record.reset_mock()
+            target.node_evidence = {str(NODE): {"wifi_evidence": {}}}
+            target._record_transitions(payload, 172801)
+            record.assert_not_called()
+
+
+class DurableAbsenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_uncertain_external_delivery_recovers_locally(self):
+        from unittest.mock import AsyncMock
+        rt = runtime()
+        rt.topology = Topology([Node(NODE, "Test")])
+        rt.absence_store = AsyncMock()
+        intent = {"node":str(NODE), "minutes":5, "phase":"ready", "at":"2026-12-04T08:00:00Z",
+                  "target":"notify.demo", "elapsed":None, "source":"ping", "quiet":False}
+        rt.pending_absences["stable"] = intent
+        with patch.object(alert_delivery,"record_change") as journal, patch.object(alert_delivery,"deliver_alert",new_callable=AsyncMock) as send:
+            send.side_effect = OSError
+            with self.assertLogs(alert_delivery._LOGGER,"WARNING"):
+                await rt.flush_absences()
+            self.assertEqual(rt.absence_store.async_save.call_args.args[0]["pending"]["stable"]["phase"], "sending")
+            send.side_effect = None
+            await rt.flush_absences()
+            self.assertEqual([call.args[2].absence_notify_target for call in send.await_args_list], ["notify.demo", None])
+            self.assertFalse(rt.pending_absences)
+            self.assertEqual([call.kwargs["change_id"] for call in journal.call_args_list], ["stable", "stable"])
+
+    async def test_disk_failure_precedes_delivery(self):
+        from unittest.mock import AsyncMock
+        rt = runtime()
+        rt.absence_store = AsyncMock()
+        rt.absence_store.async_save.side_effect = OSError
+        rt.pending_absences["pending"] = {}
+        with patch.object(alert_delivery,"deliver_alert",new_callable=AsyncMock) as send, self.assertLogs(alert_delivery._LOGGER,"WARNING"):
+            await rt.flush_absences()
+            send.assert_not_awaited()
+        self.assertIn("pending", rt.pending_absences)
+
+
+    async def test_failing_alert_moves_behind_the_others_then_is_given_up(self):
+        from unittest.mock import AsyncMock
+        rt = runtime()
+        other = UUID(int=2)
+        rt.topology = Topology([Node(NODE, "Broken"), Node(other, "Fine")])
+        rt.absence_store = AsyncMock()
+        base = {"minutes":5, "phase":"ready", "at":"2026-12-04T08:00:00Z", "target":None,
+                "elapsed":None, "source":"ping", "quiet":False}
+        rt.pending_absences["broken"] = {**base, "node":str(NODE)}
+        rt.pending_absences["fine"] = {**base, "node":str(other)}
+
+        async def deliver(_hass, _entry, node, *_args, **_kwargs):
+            if node.node_id == NODE:
+                raise KeyError("synthetic")
+
+        with patch.object(alert_delivery,"record_change"), patch.object(alert_delivery,"journal_committed",new_callable=AsyncMock), \
+                patch.object(alert_delivery,"deliver_alert",side_effect=deliver):
+            with self.assertLogs(alert_delivery._LOGGER,"WARNING"):
+                await rt.flush_absences()
+            # The failing alert moved behind the other one, which is delivered next.
+            self.assertEqual(list(rt.pending_absences), ["fine", "broken"])
+            self.assertEqual(rt.pending_absences["broken"]["failures"], 1)
+            for _ in range(alert_delivery.MAX_ALERT_FAILURES - 1):
+                with self.assertLogs(alert_delivery._LOGGER,"WARNING"):
+                    await rt.flush_absences()
+        self.assertEqual(rt.pending_absences, {})
+
+class UnloadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_disk_error_still_saves_other_stores_and_removes_panel(self):
+        from unittest.mock import AsyncMock
+        from custom_components import ha_network_center as integration
+        hass, entry, rt = MagicMock(), MagicMock(), runtime()
+        entry.runtime_data = rt
+        rt.node_entities.wait = AsyncMock()
+        rt.inventory_monitor = AsyncMock()
+        rt.digests.store = AsyncMock()
+        rt.absence_store = AsyncMock()
+        rt.maintenance_store = AsyncMock()
+        rt.digests.store.async_save.side_effect = OSError
+        hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+        with patch.object(integration.frontend, "async_remove_panel") as panel, patch.object(integration.frontend, "remove_extra_js_url") as js, \
+                patch.object(rt, "clear_refresh_issue"), patch.object(rt.source_repairs, "clear"), self.assertLogs(integration._LOGGER,"ERROR"):
+            self.assertTrue(await integration.async_unload_entry(hass,entry))
+        rt.absence_store.async_save.assert_awaited_once()
+        rt.maintenance_store.async_save.assert_awaited_once()
+        panel.assert_called_once()
+        js.assert_called_once()
+
+
+class RecordedLastAnswerTests(unittest.IsolatedAsyncioTestCase):
+    """An equipment silent before the integration kept its last answer gets one from Recorder."""
+
+    def silent_runtime(self, entity="binary_sensor.synthetic_ping", mode=None):
+        node = Node(node_id=NODE, name="Printer", state_entity=entity, kuma_mode=mode)
+        with patch("custom_components.ha_network_center.storage.Store"):
+            target = Runtime(MagicMock(), Topology([node]), "synthetic-entry", None)
+        target.health = {NODE: MagicMock(own="offline")}
+        target.refresh = MagicMock()
+        target.maintenance_store = MagicMock()
+        return target
+
+    async def test_silent_equipment_is_dated_once(self):
+        target = self.silent_runtime()
+        with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={NODE: 1000.0})) as read:
+            await target.seed_last_answers()
+        read.assert_awaited_once_with(target.hass, {NODE: "binary_sensor.synthetic_ping"})
+        self.assertEqual(target.last_answer, {NODE: 1000.0})
+        target.refresh.assert_called_once()
+        target.maintenance_store.async_delay_save.assert_called_once()
+
+    async def test_equipment_still_in_its_grace_period_is_dated(self):
+        # At Home Assistant's start a silent equipment reads as unknown until its grace ends.
+        target = self.silent_runtime()
+        target.health = {NODE: MagicMock(own="unknown")}
+        with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={NODE: 1000.0})) as read:
+            await target.seed_last_answers()
+        read.assert_awaited_once_with(target.hass, {NODE: "binary_sensor.synthetic_ping"})
+        self.assertEqual(target.last_answer, {NODE: 1000.0})
+
+    async def test_a_known_answer_is_kept(self):
+        target = self.silent_runtime()
+        target.last_answer = {NODE: 2000.0}
+        with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={})) as read:
+            await target.seed_last_answers()
+        read.assert_awaited_once_with(target.hass, {})
+        self.assertEqual(target.last_answer, {NODE: 2000.0})
+        target.refresh.assert_not_called()
+
+    async def test_service_probes_are_not_read(self):
+        target = self.silent_runtime("sensor.synthetic_kuma_status")
+        with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={})) as read:
+            await target.seed_last_answers()
+        read.assert_awaited_once_with(target.hass, {})
+
+    async def test_recorder_failure_leaves_the_runtime_unchanged(self):
+        target = self.silent_runtime()
+        failure = AsyncMock(side_effect=coordinator.SQLAlchemyError("synthetic"))
+        with patch.object(coordinator, "recorded_last_answers", failure):
+            await target.seed_last_answers()
+        self.assertEqual(target.last_answer, {})
+        target.refresh.assert_not_called()
+
+
+class PublishedPowerTests(unittest.TestCase):
+    """Power is published again only when it moves by 1 W or 5 %, whichever is larger."""
+
+    def test_small_variations_keep_the_published_value(self):
+        published = coordinator.published_power({NODE: 2.4}, {NODE: 2.6})
+        self.assertEqual(published, {NODE: 2.4})
+        self.assertEqual(coordinator.published_power({NODE: 100.0}, {NODE: 104.9}), {NODE: 100.0})
+
+    def test_a_real_change_is_published(self):
+        self.assertEqual(coordinator.published_power({NODE: 2.4}, {NODE: 3.5}), {NODE: 3.5})
+        self.assertEqual(coordinator.published_power({NODE: 100.0}, {NODE: 106.0}), {NODE: 106.0})
+
+    def test_first_and_lost_readings(self):
+        other = UUID(int=2)
+        self.assertEqual(coordinator.published_power({}, {NODE: 7.25}), {NODE: 7.25})
+        self.assertEqual(coordinator.published_power({NODE: 7.25, other: 3.0}, {NODE: 7.5}), {NODE: 7.25})
+
+
+class NodeSetupTests(unittest.TestCase):
+    """The configuration summary published for the Administration equipment table."""
+
+    def test_tracking_presence_and_own_settings(self):
+        base = Node(node_id=uuid4(), name="Synthetic")
+        self.assertEqual(node_setup(base)["tracking"], "supervise")
+        self.assertEqual(node_setup(base)["presence"], "none")
+        self.assertEqual(node_setup(base), {"tracking": "supervise", "presence": "none"}, "defaults are omitted")
+        self.assertEqual(node_setup(Node(node_id=uuid4(), name="Z", grace_period=0))["grace_period"], 0,
+                         "a zero grace period is a setting")
+        self.assertEqual(node_setup(Node(node_id=uuid4(), name="A", importance="ignored"))["tracking"], "observe")
+        self.assertEqual(node_setup(Node(node_id=uuid4(), name="B", inventory_hidden=True))["tracking"], "ignore")
+        self.assertEqual(node_setup(Node(node_id=uuid4(), name="C", ip=IPv4Address("192.0.2.4")))["presence"], "internal_ping")
+        kuma = node_setup(Node(node_id=uuid4(), name="D", state_source=Source.KUMA, state_entity="sensor.synthetic",
+                               service_entities=("sensor.a", "sensor.b"), individual_delay=True, absence_alert_minutes=30,
+                               sleepy=True))
+        self.assertEqual((kuma["presence"], kuma["services"], kuma["absence_alert_minutes"], kuma["intermittent"]),
+                         ("uptime_kuma", 2, 30, True))
+
+
+class OrganizationCacheTests(unittest.TestCase):
+    """Areas, labels and hardware are read from the registries once, until one of them changes."""
+
+    def test_read_once_then_again_after_a_registry_change(self):
+        node = Node(node_id=uuid4(), name="Synthetic")
+        with patch("custom_components.ha_network_center.storage.Store"):
+            target = Runtime(MagicMock(), Topology([node]), "synthetic-entry", None)
+        with patch.object(coordinator, "organization", return_value={"area": "Office", "labels": [], "model": None}) as read:
+            self.assertEqual(target._organization(node), {"area": "Office"})
+            self.assertEqual(target._organization(node), {"area": "Office"})
+            self.assertEqual(read.call_count, 1)
+            target.forget_organizations()
+            target._organization(node)
+            self.assertEqual(read.call_count, 2)

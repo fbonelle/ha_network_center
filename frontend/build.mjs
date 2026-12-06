@@ -1,0 +1,69 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const frontend = fileURLToPath(new URL(".", import.meta.url));
+const config = JSON.parse(await readFile(join(frontend, "tsconfig.json"), "utf8"));
+const destination = new URL("../custom_components/ha_network_center/frontend/ha_network_center.js", import.meta.url);
+const staging = await mkdtemp(join(frontend, ".build-"));
+
+try {
+  execFileSync(process.execPath, [
+    join(frontend, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json", "--outDir", staging,
+  ], { cwd: frontend, stdio: "inherit" });
+
+  // These are global scripts. The configured order loads catalogs before their consumers.
+  const scripts = await Promise.all(config.files.map(async source => {
+    const emitted = relative(config.compilerOptions.rootDir, source).replace(/\.ts$/, ".js");
+    const script = await readFile(join(staging, emitted), "utf8");
+    // One strict-mode directive covers the entire assembled script.
+    return script.replace(/^"use strict";\r?\n/, "");
+  }));
+  // Standalone Lovelace cards do not load the integration's native options form.
+  const translations = new URL("../custom_components/ha_network_center/translations/", import.meta.url);
+  const catalogs = {};
+  for (const file of (await readdir(translations)).filter(name => name.endsWith(".json")).sort()) {
+    const {options, selector} = JSON.parse(await readFile(new URL(file, translations), "utf8"));
+    // The equipment form is in sections; the merge preview names its fields from all of them.
+    const node = Object.assign({}, ...Object.values(options.step.node.sections).map(section => section.data));
+    catalogs[file.slice(0, -5)] = {node, rule: options.step.edit_alert_rule.data,
+      values: selector.node.options};
+  }
+  scripts.unshift("const mergeFormCatalogs = " + JSON.stringify(catalogs) + ";");
+  const bundle = join(staging, "bundle.js");
+  // The sources keep their comments; the delivered script is minified, which removes about
+  // a third of its weight. The release package adds a compressed copy (see build_package.py).
+  const { transform } = await import("esbuild");
+  const { code } = await transform('"use strict";\n' + scripts.join(""), {
+    minify: true, target: "es2022", legalComments: "none", charset: "utf8",
+  });
+  await writeFile(bundle, code);
+  await rename(bundle, destination);
+} finally {
+  await rm(staging, { recursive: true, force: true });
+}
+
+// The quality charts and the part of Apache ECharts they use form a separate module,
+// loaded by the panel only when its Quality tab opens. It is type-checked, then bundled
+// with the licence notices of the libraries it contains.
+execFileSync(process.execPath, [join(frontend, "node_modules/typescript/bin/tsc"), "-p", "charts/tsconfig.json"],
+  { cwd: frontend, stdio: "inherit" });
+const notice = async (path) => (await readFile(join(frontend, "node_modules", path), "utf8")).trim().replaceAll("*/", "* /");
+const versions = async (name) => JSON.parse(await readFile(join(frontend, "node_modules", name, "package.json"), "utf8")).version;
+const banner = [
+  "/*! Network Center quality charts. Bundles:",
+  ` * Apache ECharts ${await versions("echarts")} (Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0)`,
+  ...(await notice("echarts/NOTICE")).split("\n").map(line => " * " + line),
+  ` * ZRender ${await versions("zrender")} (BSD 3-Clause License)`,
+  ...(await notice("zrender/LICENSE")).split("\n").map(line => " * " + line),
+  ` * tslib ${await versions("tslib")} (0BSD)`,
+  " */",
+].join("\n");
+const { build } = await import("esbuild");
+await build({
+  entryPoints: [join(frontend, "charts/quality-charts.ts")],
+  outfile: fileURLToPath(new URL("../custom_components/ha_network_center/frontend/quality-charts.js", import.meta.url)),
+  bundle: true, format: "esm", target: "es2022", minify: true, legalComments: "none",
+  banner: { js: banner }, logLevel: "warning",
+});

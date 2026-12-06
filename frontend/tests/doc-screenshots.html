@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Center documentation screenshots</title>
+<style>
+  :root {
+    --primary-color: #15698e;
+    --primary-text-color: #17212b;
+    --secondary-text-color: #435362;
+    --card-background-color: #fff;
+    --primary-background-color: #f4f6f8;
+    --divider-color: #d3dce3;
+  }
+  body { font: 16px system-ui, sans-serif; margin: 0; background: var(--primary-background-color); }
+  /* The dark gallery shot follows Home Assistant's dark theme colours. */
+  :root[data-theme="dark"] { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
+    --primary-background-color: #111111; --divider-color: rgba(225, 225, 225, .12); color-scheme: dark; }
+</style>
+<script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<script type="module">
+// Synthetic panel for the user guide screenshots: every name, address and identifier
+// below is invented, and every WebSocket answer is local to this page.
+const params = new URLSearchParams(location.search);
+const language = params.get("language") || "en";
+const view = params.get("shot") || "overview";
+document.documentElement.lang = language;
+// The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
+document.body.dataset.shot = language + ":" + view;
+const fr = language === "fr";
+const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
+const ids = ["gateway", "router", "office", "hall", "ap", "cellar-ap"];
+const names = fr ? ["Passerelle", "Routeur", "Switch bureau", "Switch du hall", "Borne du hall", "Borne de la cave"]
+                 : ["Gateway", "Router", "Office switch", "Hall switch", "Hall access point", "Cellar access point"];
+const parents = [null, "gateway", "router", "office", "hall", "hall"];
+const types = ["gateway", "router", "switch", "switch", "access_point", "access_point"];
+const nodes = ids.map((node_id, i) => ({node_id, is_root: i === 0, name: names[i], parent_id: parents[i], node_type: types[i],
+  link: "wired", speed_mbps: i >= 4 ? 2500 : 10000, effective_status: "online", ip: "192.0.2." + (i + 1)}));
+for (let i = 1; i <= 9; i++) nodes.push({node_id: "client" + i, name: (fr ? "Client " : "Client ") + i, parent_id: i <= 6 ? "ap" : "cellar-ap",
+  link: "wifi", wifi_band_ghz: i % 3 ? 5 : 2.4, effective_status: "online", ip: "192.0.2." + (40 + i), observed_wifi_parent_id: i <= 6 ? "ap" : "cellar-ap"});
+nodes.push({node_id: "nas", name: "NAS", parent_id: "office", node_type: "server", link: "wired", speed_mbps: 10000, effective_status: "online", ip: "192.0.2.20"});
+nodes.push({node_id: "printer", name: fr ? "Imprimante" : "Printer", parent_id: "office", link: "wired", effective_status: "offline", ip: "192.0.2.21"});
+nodes.push({node_id: "sensor", name: fr ? "Station météo" : "Weather station", parent_id: "cellar-ap", link: "wifi", effective_status: "sleeping", ip: "192.0.2.30"});
+for (let i = 1; i <= 3; i++) nodes.push({node_id: "phone" + i, name: (fr ? "Téléphone " : "Phone ") + i, parent_id: null, network_router_id: "router",
+  link: "wifi", ip: "192.0.2." + (60 + i), effective_status: "online", mapAssociation: "network"});
+// The placement picture: two phones answer on the router's network without a named access
+// point; the network name of the first sets the cellar access point aside.
+if (view === "placement") {
+  for (const node of nodes.filter(node => node.node_id.startsWith("phone"))) {
+    Object.assign(node, {access_point_candidates: ["router", "ap"], access_point_excluded: []});
+  }
+  Object.assign(nodes.find(node => node.node_id === "phone1"), {wifi_band_ghz: 2.4, observed_ssid: "Demo-IoT",
+    access_point_excluded: ["cellar-ap"]});
+  nodes.find(node => node.node_id === "phone3").effective_status = "offline";
+}
+// How each record is configured, as the Administration equipment table shows it.
+const setup = (presence, extra = {}) => ({tracking: "supervise", presence, services: 0, critical: false, absence_alert_minutes: null,
+  intermittent: false, grace_period: null, area_id: null, ...extra});
+for (const node of nodes) node.setup = node.mapAssociation ? setup("tracker", {tracking: "observe"}) : setup("internal_ping");
+Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
+Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
+Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
+const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
+const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+  discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
+  network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true},
+  supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, incident_retention_days: 30, incident_history_limit: 500},
+  global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
+  lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, observed: 22, supervised: 22}},
+  wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};
+const latency = [12, 13, 12, 41, 12, 11, 13, 12];
+const quality = {patterns: [], start, end: now,
+  networks: {lan: {available: 7 * day - 900, down: 900, degraded: 1800, unknown: 0, outages: [[now - 2 * day, now - 2 * day + 900]]},
+             wan: {available: 7 * day - 2520, down: 2520, degraded: 0, unknown: 0, outages: [[now - 4 * day, now - 4 * day + 2520]]}},
+  metric_sources: {latency: "sensor.demo_latency", download: "sensor.demo_download", upload: "sensor.demo_upload"},
+  metrics: {latency: {mean: 15.1, median: 12, count: 2016, unit: "ms"}, download: {mean: 912, count: 168, unit: "Mbit/s"},
+            upload: {mean: 604, count: 168, unit: "Mbit/s"}},
+  correlation: [],
+  buckets: Array.from({length: 8}, (_, i) => ({start: start + i * day, end: start + (i + 1) * day,
+    networks: {wan: {available: i === 3 ? day - 2520 : day, down: i === 3 ? 2520 : 0, degraded: 0, unknown: 0, outages: i === 3 ? 1 : 0},
+               lan: {available: i === 5 ? day - 900 : day, down: i === 5 ? 900 : 0, degraded: i === 6 ? 1800 : 0, unknown: 0, outages: i === 5 ? 1 : 0}},
+    metrics: {latency: {value: latency[i], count: 252}, download: {value: 880 + 9 * i, count: 21}, upload: {value: 590 + 4 * i, count: 21}}}))};
+const report = (key, name, mac, providers) => ({key, name, policy: "review", node: null, device: "device-" + key, sources: ["registry"],
+  providers, ips: [], macs: [mac], trackers: [], conflict: false, publish: []});
+const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 1000).toISOString(), next: new Date((now + 300) * 1000).toISOString(), changes: 0, error: false},
+  rows: [
+    {key: "router", name: names[1], policy: "supervise", node: "router", device: null, sources: ["topology", "dhcp", "arp"], ips: ["192.0.2.2"],
+     macs: ["02:00:00:00:00:02"], trackers: [], conflict: false, publish: [],
+     reports: [report("r1", "Demo Router", "02:00:00:00:00:02", ["demo_router"]), report("r2", "Demo tracker", "02:00:00:00:00:02", ["demo_tracker"])]},
+    {key: "nas", name: "NAS", policy: "supervise", node: "nas", device: null, sources: ["topology", "arp"], ips: ["192.0.2.20"], macs: ["02:00:00:00:00:20"],
+     trackers: [], conflict: false, publish: [], reports: [report("r3", "Demo storage", "02:00:00:00:00:20", ["demo_storage"])]},
+    {key: "station", name: fr ? "Station météo" : "Weather station", policy: "review", node: null, device: null, sources: ["dhcp", "arp"],
+     ips: ["192.0.2.30"], macs: ["02:00:00:00:00:30"], trackers: [], conflict: false, publish: []}]};
+const rules = [
+  {scope: "device:nas", kind: "device", name: "NAS", known: true, minutes: 5, target: "notify.mobile_demo", recovery: true},
+  {scope: "label:cameras", kind: "label", name: fr ? "Caméras" : "Cameras", known: true, minutes: 10, connected: true},
+  {scope: "area:cellar", kind: "area", name: fr ? "Cave" : "Cellar", known: true, minutes: 0, digest: true, quiet_start: "22:00", quiet_end: "07:00"},
+  {scope: "network:router", kind: "network", name: names[1], known: true, minutes: 30}];
+const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Europe/Paris"},
+  states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
+           "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
+  connection: {subscribeMessage: async callback => { callback(snapshot); return () => {}; }},
+  callWS: async message => {
+    switch (message.type) {
+      case "ha_network_center/network_quality": return quality;
+      case "ha_network_center/network_inventory": return inventory;
+      case "ha_network_center/alert_rules": return {rules};
+      case "ha_network_center/get_node": return {node: {}};
+      case "ha_network_center/inventory_report": return {days: [], differences: [], findings: []};
+      case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
+      case "frontend/get_translations": return {resources: {}};
+      case "manifest/list": return [];
+      case "history/history_during_period": return {};
+      case "ha_network_center/journal_day": {
+        // Today's journal, as the backend assembles it: a fault and what it hid, an Internet loss,
+        // a maintenance, an address change, a held band change, a start and the routine of a sleeping sensor.
+        const base = Date.parse(message.date + "T00:00:00") / 1000;
+        const name = id => nodes.find(item => item.node_id === id).name;
+        const line = (minutes, family, kind, node_id, detail = {}, routine = false) => ({id: kind + minutes, at: base + minutes * 60, family, kind,
+          node_id, name: node_id ? name(node_id) : "", detail: node_id ? {key: node_id, ...detail} : detail, routine});
+        const entries = [
+          line(560, "faults", "fault", "printer", {duration: 2400, absence_alert: base + 590 * 60}),
+          line(510, "interventions", "maintenance", "nas", {duration: 1800}),
+          line(480, "wifi", "band_changed", "client2", {before: 5, after: 2.4}),
+          line(420, "wifi", "ip_changed", "client3", {before: "192.0.2.43", after: "192.0.2.53", sources: ["dhcp"]}),
+          line(300, "availability", "sleeps", "sensor", {count: 6, first: base + 60 * 60, last: base + 300 * 60}, true),
+          line(185, "internet", "internet_down", null, {duration: 240}),
+          line(182, "system", "ha_started", null, {count: 1})].sort((a, b) => b.at - a.at);
+        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 2, discovery: 0, trends: 0, system: 1, routine: 1};
+        return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
+          retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
+      }
+      case "ha_network_center/network_sources": return [
+        {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
+        {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
+        {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
+        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"}];
+      default: return snapshot;
+    }
+  }};
+// Home Assistant's ha-icon, reduced to drawing a Material Design Icon from its published paths.
+const mdiPaths = await import("/frontend/node_modules/@mdi/js/mdi.js");
+if (!customElements.get("ha-icon")) customElements.define("ha-icon", class extends HTMLElement {
+  static get observedAttributes() { return ["icon"]; }
+  attributeChangedCallback() { this.draw(); }
+  connectedCallback() { this.draw(); }
+  // Like Home Assistant's, the icon sizes its drawing with --mdc-icon-size and leaves the box to
+  // the page's own styles.
+  draw() {
+    const name = (this.getAttribute("icon") ?? "").replace(/^mdi:/, "");
+    const path = mdiPaths["mdi" + name.split("-").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join("")];
+    const root = this.shadowRoot ?? this.attachShadow({mode: "open"});
+    root.innerHTML = "<style>:host{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}" +
+      "svg{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:currentColor}</style>" +
+      (path ? `<svg viewBox="0 0 24 24"><path d="${path}"></path></svg>` : "");
+  }
+});
+// Home Assistant's ha-card, reduced to what the gallery shows: a surface with an optional header.
+if (!customElements.get("ha-card")) customElements.define("ha-card", class extends HTMLElement {
+  static get observedAttributes() { return ["header"]; }
+  constructor() {
+    super();
+    this.attachShadow({mode: "open"}).innerHTML = '<style>:host{display:block;background:var(--card-background-color);border-radius:12px;' +
+      'border:1px solid var(--divider-color);color:var(--primary-text-color);overflow:hidden}h1{margin:0;padding:24px 16px 16px;font-size:24px;font-weight:400}' +
+      'h1:empty{display:none}</style><h1></h1><slot></slot>';
+  }
+  attributeChangedCallback(_name, _old, value) { this.shadowRoot.querySelector("h1").textContent = value ?? ""; }
+});
+// Lovelace card gallery: the cards of a dashboard, cropped to what they show.
+const cardViews = {
+  card: [["network-center-overview-card", {}]],
+  "card-dark": [["network-center-diagram-card", {}]],
+  "diagram-card": [["network-center-diagram-card", {}]],
+  compact: [["network-center-diagram-card", {compact: true}]],
+  summary: [["network-center-summary-card", {}]],
+  dashboard: [["network-center-diagram-card", {}], ["network-center-summary-card", {}]],
+  constellation: [["network-center-constellation-card", {show_legend: true}]],
+  "explorer-card": [["network-center-explorer-card", {}]],
+  "tree-card": [["network-center-tree-card", {}]],
+  "tree-detail": [["network-center-tree-card", {}]],
+  "wifi-card": [["network-center-wifi-card", {}]],
+  "conflicts-card": [["network-center-conflicts-card", {}]],
+};
+if (cardViews[view]) {
+  try {
+    if (view === "card-dark") document.documentElement.dataset.theme = "dark";
+    // The inconsistencies card shows a client declared on Wi-Fi that its router reports as wired.
+    if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference", "reported_wired"];
+    // The header of a card shows the Internet access and its latest measurements.
+    snapshot.wan = {status: "online", access: "xgs-pon", quality: {download: "observed", upload: "observed", latency: "observed"},
+      metrics: {download: {value: 218, unit: "Mbit/s"}, upload: {value: 83, unit: "Mbit/s"}, latency: {value: 12, unit: "ms"}}, line_entities: []};
+    const statesText = fr ? {ok: "Opérationnel", online: "Disponible"} : {ok: "Operational", online: "Available"};
+    const cardHass = {...hass, states: {...hass.states,
+      "sensor.ha_network_center": {state: "ok", attributes: {}}, "sensor.ha_network_center_wan": {state: "online", attributes: {}}},
+      formatEntityState: entity => statesText[entity.state] ?? entity.state};
+    const gallery = document.createElement("div");
+    gallery.className = "gallery";
+    gallery.style.cssText = "display:flex;gap:16px;align-items:flex-start;padding:16px;box-sizing:border-box;width:100%";
+    document.body.append(gallery);
+    for (const [type, config] of cardViews[view]) {
+      await customElements.whenDefined(type);
+      const card = document.createElement(type);
+      // The phone shot gives the diagram the height of a phone screen; the others keep the card's own height.
+      card.style.cssText = type === "network-center-summary-card" && view === "dashboard" ? "flex:0 0 300px"
+        : "flex:1 1 0;min-width:0" + (view === "card-dark" ? ";height:760px" : "");
+      card.setConfig({type: "custom:" + type, ...config});
+      gallery.append(card);
+      card.hass = cardHass;
+    }
+    await settle(1200);
+    // The detail shot opens the offline printer beside its branch.
+    if (view === "tree-detail") {
+      const tree = gallery.querySelector("network-center-tree-card").shadowRoot;
+      [...tree.querySelectorAll(".device-label")].find(label => /Imprimante|Printer/.test(label.textContent))?.click();
+      await settle(800);
+    }
+    // The gallery shows each diagram whole: press its Fit control.
+    for (const card of gallery.querySelectorAll("network-center-diagram-card")) card.shadowRoot.querySelector(".diagram-zoom button:nth-child(2)")?.click();
+    await settle(600);
+    const box = gallery.getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});
+    document.body.dataset.result = "passed";
+  } catch (error) { document.body.dataset.failure = error.message; }
+} else try {
+  await customElements.whenDefined("ha-network-center-panel");
+  const panel = document.createElement("ha-network-center-panel");
+  document.body.append(panel);
+  panel.hass = hass;
+  await settle();
+  const root = panel.shadowRoot;
+  // Configuration shots open one section each; network shots pick a view of the Network tab.
+  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
+    diagram: "topology", explorer: "topology", placement: "wifi"};
+  root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
+  await settle(300);
+  if (view === "diagram" || view === "explorer") {
+    root.querySelector('.view-switch [data-view-mode="' + view + '"]').click();
+    await settle(view === "diagram" ? 1500 : 400);
+  }
+  if (view === "explorer") {
+    const explorer = root.querySelector("network-center-explorer-card").shadowRoot;
+    for (const id of ["router", "office", "hall"]) {
+      explorer.querySelector('[data-explorer-node="' + id + '"]')?.click();
+      await settle(120);
+    }
+  }
+  if (view === "controls" || view === "discovery" || view === "providers") {
+    // Each picture shows the Configuration section that holds its settings.
+    root.querySelector('.nc-settings-list [data-section="' + {controls: "operation", discovery: "discovery", providers: "sources"}[view] + '"]').click();
+    const sections = {controls: ".operation", discovery: ".discovery-settings", providers: "[data-providers]"};
+    const section = root.querySelector(sections[view]);
+    for (let parent = section; parent && parent !== root; parent = parent.parentElement) if (parent.localName === "details") parent.open = true;
+    await settle(300);
+    (view === "controls" ? root.querySelector(".operation") : section).scrollIntoView({block: "start"});
+  }
+  if (view === "inventory") {
+    const inventoryView = root.querySelector(".inventory-page .wifi-inventory");
+    inventoryView.querySelector(".inventory-results [data-item]").click();
+    await settle(200);
+    // The record shows its question and answers; the technical details stay folded.
+  }
+  if (view === "administration") {
+    // The equipment table says most about Administration: open it, with one row selected.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+    await settle(200);
+    root.querySelectorAll('.nc-workshop .nc-row:not(.nc-row-head) input')[2]?.click();
+    await settle(200);
+  }
+  if (view === "placement") {
+    // The Wi-Fi group of the router network opens one question per client that answers.
+    const wifi = root.querySelector("network-center-wifi-card")?.shadowRoot ?? root;
+    [...wifi.querySelectorAll(".wifi-group-hint button")].at(-1).click();
+    await settle(200);
+    const dialog = wifi.querySelector("dialog.waiting-placement");
+    if (!dialog?.open) throw new Error("The placement dialog did not open");
+    dialog.querySelector('.nc-waiting-choices input[value="ap"]').click();
+    await settle(100);
+  }
+  if (view === "configuration") {
+    // Supervision and alerts: the thresholds with their units, then the alert rules.
+    root.querySelector('.nc-settings-list [data-section="supervision"]').click();
+    await settle(200);
+  }
+  if (view === "quality") {
+    const period = root.querySelector(".quality-page select");
+    period.value = "7";
+    period.dispatchEvent(new Event("change"));
+    await settle(300);
+    // The ECharts drawing arrives once its module has loaded.
+    for (let attempt = 0; attempt < 100 && !root.querySelector(".quality-echarts svg"); attempt++) await settle(50);
+    root.querySelectorAll(".quality-strip button")[3]?.click();
+    if (params.get("check") === "charts") {
+      const chart = root.querySelector(".quality-echarts");
+      if (!chart?.querySelector("svg path")) throw new Error("The quality charts were not drawn");
+      if (!root.querySelector(".quality-charts-enhanced")) throw new Error("The simple drawing was not replaced");
+      if (!/42/.test(root.querySelector(".quality-bucket").textContent)) throw new Error("A period's figures are missing");
+    }
+  }
+  await settle(200);
+  document.body.dataset.result = "passed";
+} catch (error) { document.body.dataset.failure = error.message; }
+</script>

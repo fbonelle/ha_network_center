@@ -1,0 +1,28 @@
+# Network source contract
+
+[Development guide](development.md) · [Adding a connector](connectors.md)
+
+Each configured source instance has a stable local identifier. Its adapter translates vendor data into a read-only [Report](../custom_components/ha_network_center/network_evidence.py). The contract is independent of Home Assistant, polling, and authentication. The integration reads explicitly selected Home Assistant tracker and BSSID entities. The Livebox and TP-Link integrations own their router sessions.
+
+## Identity and scope
+
+A report covers one capability for one observer scope, such as an AP, network or port inventory. Subject and peer keys are stable within their source. A client association describes a client interface. A link describes the local interface and can identify its peer. Interface records group interfaces by device. A consumer maps these keys to configured nodes using explicit mappings or verified interface identifiers. IP addresses and shared SSIDs alone cannot identify a physical device. Configured parents take precedence.
+
+## Collection and expiry
+
+Use UTC epoch seconds. Preserve the original observation time when replaying cached data. Use the collection time when the source only reports current observations. Each fact expires independently. A complete snapshot replaces previous facts only for the same source, capability and scope. A partial snapshot updates observed facts and lets missing ones expire. Unsupported and unavailable reports provide no evidence of absence. Consumers must discard older snapshots received out of order. A missing attachment can fall back to network membership; it cannot establish an outage.
+
+## Adapter profiles
+
+| Source | Scope and evidence | Interpretation |
+| --- | --- | --- |
+| Livebox via Home Assistant | WAN status and, when enabled, wired client observations | The WAN interface of a downstream router can also be seen as a client of the upstream LAN. |
+| Archer via its Home Assistant tracker | WAN and LAN interfaces, client inventory, optional mesh reports | A DHCP lease identifies an address assignment. A reservation is configuration. A wired observation from the router cannot establish the client's final hop. |
+| Independent AP | Associated client interfaces, optional radio BSSID and band | The AP can independently establish the final wireless hop. |
+| UPnP/IGD gateway via Home Assistant | WAN status and data rates received and sent | The rates are traffic through the gateway, not line capacity. Behind another box the WAN status proves the link to that box only; an external address of `0.0.0.0` or a private address shows that the gateway is not at the Internet edge. |
+
+Advertise support per configured device and firmware. Return unsupported for known missing capabilities and unavailable when support or access cannot be established. Treat a vendor API that silently skips equipment as partial unless completeness can be verified per scope. Keep scope identifiers, radio names, addresses and credentials out of logs. Schedule or subscribe only to configured capabilities; reuse Home Assistant updates when available.
+
+Publish traffic rate, negotiated rate, signal and counters as distinct quantities. Include the unit and direction when known and a sampling period for derived interval rates. A negotiated speed cannot drive traffic animation. Do not convert vendor-specific signal bars to dBm.
+
+Use a stable series key when a subject publishes several facts for one capability (for example RX and TX). Within a scope a report has at most one fact per subject and series. Adapters publish strictly increasing collection timestamps per scope, including partial updates; a duplicate timestamp is an idempotent replay.

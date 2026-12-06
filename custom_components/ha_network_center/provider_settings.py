@@ -1,0 +1,175 @@
+"""Entry-local switches for native evidence and HA integration platforms."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Collection, Iterable
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import CoreState
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+
+from .const import DOMAIN
+from .wan import wan_entities
+from .wifi import identity_sensor
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant, State
+
+
+DISABLED_SOURCES = "disabled_network_sources"
+NATIVE = {"network_manager": "NetworkManager", "arp": "ARP", "dhcp": "DHCP", "ssdp": "SSDP / UPnP", "mdns": "mDNS / DNS-SD", "oui": "IEEE OUI"}
+PROVIDERS = {"ping": "Ping (ICMP)", "uptime_kuma": "Uptime Kuma", "tplink_router": "TP-Link Router",
+             "livebox": "Livebox", "asusrouter": "ASUSRouter", "asuswrt": "ASUSWRT",
+             "speedtestdotnet": "Speedtest.net", "unifi": "UniFi Network", "nmap_tracker": "Nmap Tracker",
+             "upnp": "UPnP/IGD", "glances": "Glances", "nut": "Network UPS Tools (NUT)", "mqtt": "MQTT"}
+# Integrations whose sensors describe the Internet access rather than one host, with the
+# device classes that do: a gateway's WAN status is not the reachability of a device.
+WAN_PROVIDERS = {"speedtestdotnet": {"duration", "data_rate"}, "upnp": {"connectivity", "data_rate"}}
+# Supervision integrations whose sensors can measure one equipment, by device class: a host's
+# interface rates are its traffic, a UPS output power the power of what it feeds. Their other
+# readings (load, disk, battery) are not network evidence.
+MEASUREMENT_PROVIDERS = {"glances": {"data_rate": "traffic"}, "nut": {"power": "power"}}
+
+
+def _configured_capabilities(entry: ConfigEntry) -> tuple[defaultdict[str, set[str]], set[str]]:
+    """Return what each configured entity is used for, and the devices bound to equipment."""
+    configured: defaultdict[str, set[str]] = defaultdict(set)
+    for entity_id in wan_entities(entry.options):
+        configured[entity_id].add("wan")
+    configured_devices = set()
+    for row in entry.data.get("nodes", ()):
+        if device := row.get("device_id"):
+            configured_devices.add(device)
+        for field, capability in (("state_entity", "reachability"), ("router_tracker", "tracker"),
+                                  ("inventory_tracker", "tracker"), ("ssid_entity", "wifi"), ("bssid_entity", "wifi"),
+                                  ("power_switch", "power"), ("power_sensor", "power"), ("traffic_sensor", "traffic")):
+            if entity_id := row.get(field):
+                configured[entity_id].add(capability)
+        for entity_id in row.get("service_entities", ()):
+            configured[entity_id].add("services")
+    return configured, configured_devices
+
+
+def _entity_capability(entity: Any, domain: str) -> str | None:
+    """What one entity, other than a device tracker, can tell this integration about the network."""
+    from .sources import is_kuma_status
+
+    device_class = entity.device_class or entity.original_device_class
+    if domain in WAN_PROVIDERS and entity.domain in ("sensor", "binary_sensor") and device_class in WAN_PROVIDERS[domain]:
+        return "wan"
+    if domain in MEASUREMENT_PROVIDERS and entity.domain == "sensor":
+        if measured := MEASUREMENT_PROVIDERS[domain].get(device_class or ""):
+            return measured
+    elif entity.domain == "binary_sensor" and device_class == "connectivity":
+        return "reachability" if domain in PROVIDERS else None
+    if domain == "uptime_kuma" and is_kuma_status(entity):
+        return "services"
+    if any(identity_sensor(entity, None, key) for key in ("ssid", "bssid")):
+        return "wifi"
+    return None
+
+
+def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
+    """Discover loaded contributors by their actual capabilities, including custom domains."""
+    from .discovery import device_entry_ids, device_macs
+
+    loaded = set(hass.config.components)
+    entries = {item.entry_id: item.domain for item in hass.config_entries.async_entries()
+               if item.state is ConfigEntryState.LOADED}
+    loaded.update(entries.values())
+    configured, configured_devices = _configured_capabilities(entry)
+    disabled = set(entry.options.get(DISABLED_SOURCES, ()))
+    evidence = defaultdict(set)
+    used = set()
+    devices = dr.async_get(hass)
+    eligible_devices = set()
+    for dev in [*devices.devices, *devices.child_devices]:
+        if dev.disabled_by:
+            continue
+        eligible_devices.add(dev.id)
+        has_mac = bool(device_macs(dev, hass, disabled))
+        for entry_id in device_entry_ids(dev):
+            if domain := entries.get(entry_id):
+                if has_mac:
+                    evidence[domain].add("mac")
+                    used.add(domain)
+                if dev.id in configured_devices:
+                    evidence[domain].add("device")
+                    used.add(domain)
+    for entity in er.async_get(hass).entities.values():
+        domain = entity.platform
+        if domain not in loaded or domain == "ha_network_center":
+            continue
+        if entity.entity_id in configured:
+            evidence[domain].update(configured[entity.entity_id])
+            used.add(domain)
+        if entity.domain == "device_tracker":
+            state = hass.states.get(entity.entity_id)
+            source_type = state.attributes.get("source_type") if state else None
+            if source_type == "router" or (domain in PROVIDERS and source_type != "gps"):
+                evidence[domain].add("tracker")
+                if entity.device_id in eligible_devices and not entity.disabled_by:
+                    used.add(domain)
+        elif capability := _entity_capability(entity, domain):
+            evidence[domain].add(capability)
+    evidence.pop("ha_network_center", None)
+    rows = []
+    for key, name in NATIVE.items():
+        dependency = {"dhcp":"dhcp", "mdns":"zeroconf", "ssdp":"ssdp"}.get(key)
+        rows.append({"key": key, "name": name, "native": True, "enabled": key not in disabled,
+                     "provides": [key], "state": "available" if not dependency or dependency in loaded else "unavailable"})
+    for key in sorted((set(evidence) | disabled) - NATIVE.keys()):
+        capabilities = sorted(evidence.get(key, ()))
+        usage = "used" if key in used and key not in disabled else "available" if capabilities else "unavailable"
+        rows.append({"key": key, "name": PROVIDERS.get(key, key), "native": False, "enabled": key not in disabled,
+                     "state": usage, "provides": capabilities or ["absent"]})
+    return rows
+
+
+def disabled_sources(hass: HomeAssistant) -> set[str]:
+    """The sources turned off in this integration's single configuration entry."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    return set(entries[0].options.get(DISABLED_SOURCES, ())) if entries else set()
+
+
+def device_enabled(hass: HomeAssistant, device: Any, disabled: Iterable[str]) -> bool:
+    owners = {item.domain for entry_id in getattr(device, "config_entries", ())
+              if (item := hass.config_entries.async_get_entry(entry_id))}
+    return not owners or bool(owners - set(disabled))
+
+
+class SourceStates:
+    """Expose only enabled readings while retaining explicit equipment bindings."""
+
+    def __init__(self, hass: HomeAssistant, disabled: Collection[str]) -> None:
+        self.hass = hass
+        self.disabled = disabled
+        # When Home Assistant finished starting (epoch seconds): MQTT entities unavailable
+        # since before then may only be waiting for their device to announce itself.
+        # None until it has started; 0 when the integration is set up on a running instance.
+        self.started_at: float | None = 0.0 if hass.state is CoreState.running else None
+
+    def mqtt_connected(self) -> bool:
+        """Whether Home Assistant's MQTT client is connected to its broker.
+
+        Without that connection no MQTT entity state is current, so MQTT presence readings
+        are set aside rather than read as every device leaving at once.
+        """
+        if "mqtt" not in self.hass.config.components:
+            return False
+        try:
+            from homeassistant.components.mqtt import is_connected
+            return is_connected(self.hass)
+        except (ImportError, KeyError, AttributeError):
+            return False
+
+    def get(self, entity_id: str | None) -> State | None:
+        if entity_id is None:
+            return None
+        if self.disabled and (entry := er.async_get(self.hass).async_get(entity_id)) and entry.platform in self.disabled:
+            return None
+        return self.hass.states.get(entity_id)

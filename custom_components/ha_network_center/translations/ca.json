@@ -1,0 +1,634 @@
+{
+  "title": "Centre de xarxa",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Centre de xarxa",
+        "description": "Configura la supervisió de la topologia de la xarxa local."
+      }
+    },
+    "abort": {
+      "already_configured": "Centre de xarxa ja està configurada."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Connectivitat"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Estat",
+        "state": {
+          "online": "En línia",
+          "offline": "Fora de línia",
+          "unreachable": "Inaccessible",
+          "powered_off": "Apagat",
+          "sleeping": "En repòs",
+          "maintenance": "Manteniment",
+          "unknown": "Desconegut"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Estat propi",
+            "state": {
+              "online": "En línia",
+              "offline": "Fora de línia",
+              "unreachable": "Inaccessible",
+              "powered_off": "Apagat",
+              "sleeping": "En repòs",
+              "maintenance": "Manteniment",
+              "unknown": "Desconegut"
+            }
+          },
+          "source": {
+            "name": "Font activa",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Ping intern",
+              "entity": "Entitat de Home Assistant",
+              "children": "Dispositius descendents",
+              "device": "Dispositiu",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Confiança",
+            "state": {
+              "confirmed": "Confirmada",
+              "inferred": "Inferida",
+              "unknown": "Desconeguda"
+            }
+          },
+          "reason": {
+            "name": "Motiu",
+            "state": {
+              "insufficient_evidence": "Observacions insuficients",
+              "reachable": "Connectivitat confirmada",
+              "no_response": "Sense resposta",
+              "pending": "Període de gràcia en curs",
+              "explicit_maintenance": "Manteniment activat",
+              "intentional_power_off": "Alimentació tallada",
+              "reachable_child": "Dispositiu descendent accessible",
+              "contradictory_observations": "Observacions contradictòries",
+              "power_conflict": "Lectures contradictòries d’alimentació i connectivitat",
+              "weak_negative_evidence": "Indicis de fallada insuficients",
+              "absence_allowed": "Absència permesa",
+              "checkin_overdue": "Comunicació endarrerida"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Manteniment heretat"
+          },
+          "power_watts": {
+            "name": "Potència (W)"
+          },
+          "pending_confirmation": {
+            "name": "Pendent de confirmació",
+            "state": {
+              "true": "Sí",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Branca",
+        "state": {
+          "ok": "Operativa",
+          "unknown": "Desconegut",
+          "degraded": "Degradada",
+          "down": "Fora de servei",
+          "maintenance": "Manteniment"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Estat",
+            "state": {
+              "ok": "Operativa",
+              "unknown": "Desconegut",
+              "degraded": "Degradada",
+              "down": "Fora de servei",
+              "maintenance": "Manteniment"
+            }
+          },
+          "counts": {
+            "name": "Comptadors de supervisió"
+          },
+          "incident_count": {
+            "name": "Nombre d’incidències"
+          },
+          "primary_cause_id": {
+            "name": "ID de la causa principal"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Topologia de xarxa",
+        "state": {
+          "ok": "Operativa",
+          "unknown": "Desconegut",
+          "degraded": "Degradada",
+          "down": "Fora de servei",
+          "maintenance": "Manteniment"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Estat",
+            "state": {
+              "ok": "Operativa",
+              "unknown": "Desconegut",
+              "degraded": "Degradada",
+              "down": "Fora de servei",
+              "maintenance": "Manteniment"
+            }
+          },
+          "counts": {
+            "name": "Comptadors de supervisió"
+          },
+          "incident_count": {
+            "name": "Nombre d’incidències"
+          },
+          "primary_cause_id": {
+            "name": "ID de la causa principal"
+          },
+          "wan": {
+            "name": "Connexió a Internet (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Incidències actives de la xarxa"
+      },
+      "wan_status": {
+        "name": "Estat d’Internet (WAN)",
+        "state": {
+          "online": "Disponible",
+          "offline": "Caiguda",
+          "unknown": "Desconegut",
+          "not_configured": "Sense configurar"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Qualitat de les mesures"
+          },
+          "metrics": {
+            "name": "Mesures d’Internet"
+          }
+        }
+      },
+      "band": {
+        "name": "Banda Wi-Fi"
+      },
+      "access_point": {
+        "name": "Punt d’accés observat"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Manteniment"
+      },
+      "lan_maintenance": {
+        "name": "Manteniment de la xarxa"
+      },
+      "automatic_discovery": {
+        "name": "Detecció automàtica"
+      },
+      "discovery_events": {
+        "name": "Esdeveniments de detecció"
+      },
+      "discovery_notifications": {
+        "name": "Notificacions de dispositius nous"
+      },
+      "supervision_enabled": {
+        "name": "Supervisió de la xarxa"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Presència a la xarxa"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Canvis de la xarxa",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Dispositiu nou",
+              "source_discovered": "Font nova",
+              "ip_changed": "Canvi d’IP",
+              "infra_gateway": "Canvi de passarel·la",
+              "infra_gateway_mac": "Canvi de MAC de la passarel·la",
+              "infra_dhcp_server": "Canvi de servidor DHCP",
+              "infra_new_radio": "Nou BSSID observat en un SSID conegut",
+              "recurring_wan": "Degradacions recurrents · Internet",
+              "recurring_lan": "Degradacions recurrents · LAN",
+              "recurring_degraded": "Degradacions recurrents · LAN · Degradada",
+              "recurring_latency": "Degradacions recurrents · Latència mediana",
+              "ap_changed": "Canvi de punt d’accés",
+              "returned": "Retorn després de 24 hores o més sense connexió",
+              "review_confirmed": "Associació confirmada",
+              "review_rejected": "Associació rebutjada",
+              "review_cleared": "Associació restablerta",
+              "absence_alert": "Alerta d’absència activada",
+              "absence_recovered": "En línia després de l’alerta d’absència",
+              "band_changed": "Banda Wi-Fi canviada",
+              "medium_changed": "Canvi entre cable i Wi-Fi",
+              "ap_named_changed": "Punt d'accés indicat per l'encaminador canviat",
+              "equipment_added": "Equip afegit",
+              "equipment_removed": "Equip retirat",
+              "equipment_moved": "Equip mogut",
+              "tracking_changed": "Seguiment canviat",
+              "equipment_merged": "Fitxes fusionades",
+              "topology_imported": "Topologia importada",
+              "switched_off": "Apagat expressament",
+              "switched_off_withdrawn": "Declaració d'aturada retirada",
+              "switched_off_ended": "Torna a respondre després d'una aturada"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "La configuració desada de la topologia de xarxa no és vàlida."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configuració de la topologia",
+        "menu_options": {
+          "equipment": "Equips",
+          "wan": "Configura Internet (WAN)",
+          "sidebar": "Visualització",
+          "supervision": "Supervisió",
+          "backup": "Desa i restaura",
+          "inventory_settings": "Inventari de xarxa",
+          "alert_rules": "Regles d’alerta"
+        }
+      },
+      "detect_trackers": {
+        "title": "Detecta rastrejadors dels encaminadors",
+        "data": {
+          "router_tracker": "Rastrejador del client"
+        }
+      },
+      "tracker_target": {
+        "title": "Associa el client detectat",
+        "description": "Seleccioneu un dispositiu existent o deixeu el camp buit per crear-ne un. Reviseu els ajustos abans de desar-los.",
+        "data": {
+          "tracker_router_id": "Encaminador que informa",
+          "node_id": "Dispositiu existent a la topologia"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Gestiona els dispositius ocults",
+        "description": "Selecciona els dispositius que vols ocultar de la detecció. Desmarca’ls per tornar-los a mostrar.",
+        "data": {
+          "discovery_excluded_devices": "Dispositius per ocultar"
+        }
+      },
+      "discover": {
+        "title": "Afegeix un dispositiu descobert",
+        "data": {
+          "device_id": "Dispositiu descobert"
+        }
+      },
+      "choose_node": {
+        "title": "Dispositiu per editar",
+        "data": {
+          "node_id": "Dispositiu"
+        }
+      },
+      "node": {
+        "title": "Dispositiu i fonts de supervisió",
+        "sections": {
+          "identity": {
+            "name": "Identitat",
+            "data": {
+              "name": "Nom",
+              "node_type": "Tipus de dispositiu",
+              "area_id": "Àrea",
+              "label_ids": "Etiquetes",
+              "icon": "Icona del dispositiu",
+              "family": "Família",
+              "device_id": "Dispositiu de Home Assistant",
+              "is_root": "Arrel física"
+            }
+          },
+          "position": {
+            "name": "Posició a la xarxa",
+            "data": {
+              "parent_id": "Dispositiu físic superior",
+              "link": "Enllaç",
+              "speed_mbps": "Velocitat Ethernet declarada (Mbit/s)",
+              "link_confirmed": "Connexió física verificada"
+            }
+          },
+          "presence": {
+            "name": "Presència",
+            "data": {
+              "state_entity": "Font de connectivitat",
+              "state_source": "Tipus de font",
+              "connectivity_max_age": "Antiguitat màxima de la mesura de connectivitat (s)",
+              "ip": "Adreça IPv4",
+              "router_tracker": "Rastrejador del client a l’encaminador",
+              "tracker_router_id": "Encaminador que informa del client",
+              "grace_period": "Període de gràcia (s)",
+              "sleepy": "Dispositiu que pot entrar en repòs",
+              "expected_checkin_interval": "Interval de comunicació previst (segons)",
+              "checkin_tolerance": "Tolerància addicional (segons)",
+              "strict": "Utilitza només la font seleccionada"
+            },
+            "data_description": {
+              "state_entity": "Una entitat MQTT del dispositiu serveix de presència: un missatge recent indica que està connectat i una entitat no disponible (última voluntat), que està desconnectat."
+            }
+          },
+          "services": {
+            "name": "Serveis",
+            "data": {
+              "service_entities": "Serveis d’Uptime Kuma",
+              "kuma_mode": "Mode de supervisió d’Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "S’aplica a Uptime Kuma. Els sensors d’estat oficials supervisen un servei per defecte. Els sensors binaris antics mesuren l’accessibilitat per defecte."
+            }
+          },
+          "measurements": {
+            "name": "Mesures",
+            "data": {
+              "power_switch": "Interruptor d’alimentació observat",
+              "power_sensor": "Sensor de potència",
+              "traffic_sensor": "Sensor de velocitat de l’enllaç al dispositiu superior"
+            }
+          },
+          "alerts": {
+            "name": "Alertes",
+            "data": {
+              "importance": "Importància",
+              "absence_alert_minutes": "Alerta d’absència",
+              "absence_notify_recovery": "Avisa quan torni a estar en línia",
+              "absence_notify_target": "Destinatari de l’alerta d’absència"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Retard en minuts (0 = desactivada). Exemple: NAS 5, tallagespa 1440.",
+              "absence_notify_target": "Deixeu-ho buit per rebre una notificació persistent al Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Client Wi-Fi",
+            "data": {
+              "ssid_entity": "Sensor SSID",
+              "usual_ssid": "SSID habitual",
+              "bssid_entity": "Sensor BSSID del client",
+              "access_point_unknown": "Punt d’accés no comunicat: no tornar a preguntar"
+            },
+            "data_description": {
+              "access_point_unknown": "Per a un client conegut només a la xarxa del seu encaminador. Activa-ho quan cap font indiqui el seu punt d’accés; col·locar-lo sota un punt d’accés ho desactiva."
+            }
+          },
+          "radios": {
+            "name": "Ràdios Wi-Fi",
+            "data": {
+              "broadcast_ssids": "SSID emesos (un per línia)",
+              "radio_bssids": "BSSID de les ràdios (separats per espais)",
+              "reported_ap_name": "Nom del punt d’accés indicat per l’encaminador",
+              "network_max_age": "Vigència de les observacions de xarxa (segons)",
+              "wifi_subnets": "Subxarxes dels clients Wi-Fi (CIDR IPv4, separades per espais)",
+              "lan_subnets": "Subxarxes LAN encaminades (CIDR IPv4)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Observador de Home Assistant",
+        "data": {
+          "observer_node_id": "Node observador"
+        }
+      },
+      "sidebar": {
+        "title": "Visualització",
+        "data": {
+          "show_sidebar_panel": "Mostra Centre de xarxa a la barra lateral",
+          "status_animations": "Anima els indicadors d’estat",
+          "appearance": "Colors"
+        },
+        "data_description": {
+          "appearance": "Els colors propis de la integració o els del tema actiu de Home Assistant."
+        }
+      },
+      "wan": {
+        "title": "Supervisió d’Internet (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Connectivitat a Internet",
+          "wan_download_entity": "Velocitat de baixada",
+          "wan_upload_entity": "Velocitat de pujada",
+          "wan_latency_entity": "Latència",
+          "wan_connectivity_max_age": "Validesa de la connectivitat (s)",
+          "wan_metrics_max_age": "Validesa de les mesures (s)",
+          "wan_line_entities": "Mesures de la línia"
+        },
+        "data_description": {
+          "wan_line_entities": "Entitats opcionals que descriuen la línia d’accés, com la potència de fibra rebuda. Es mostren a la fitxa d’Internet tal com Home Assistant les presenta."
+        }
+      },
+      "remove_node": {
+        "title": "Retira un dispositiu",
+        "data": {
+          "node_id": "Dispositiu"
+        }
+      },
+      "confirm_remove": {
+        "title": "Confirma la retirada",
+        "description": "Dispositiu: {node}\n\nFills directes: {children}\n\nObservador actual: {observer}",
+        "data": {
+          "parent_id": "Nou pare dels fills directes"
+        }
+      },
+      "backup": {
+        "title": "Desa i restaura",
+        "menu_options": {
+          "export_graph": "Exporta la topologia",
+          "export_settings": "Exporta la configuració de supervisió",
+          "previous_backup": "Còpia anterior",
+          "restore_settings": "Restaura des de YAML"
+        }
+      },
+      "export_document": {
+        "title": "Copia el YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Restaura des de YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Revisa la substitució",
+        "description": "Afegits: {added} · Eliminats: {removed} · Modificats: {updated} · Canvis d’observador: {observer} · Ajustos modificats: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Revisa les associacions DHCP",
+        "description": "Comprova la IP configurada, la MAC en memòria cau i el dispositiu del registre. Envia una associació per confirmar-la. Ambigües: {ambiguous}. Sense coincidència: {unmatched}. Excloses o no disponibles: {unavailable}.",
+        "data": {
+          "node_id": "Associació per confirmar"
+        }
+      },
+      "supervision": {
+        "title": "Supervisió",
+        "description": "Paràmetres de supervisió comuns. Un equip encara pot fixar el seu propi termini i la seva pròpia antiguitat de mesura.",
+        "data": {
+          "failure_grace_seconds": "Termini abans de declarar absent un equip (segons)",
+          "connectivity_max_age_default": "Antiguitat màxima per defecte de les mesures de connectivitat (segons)",
+          "incident_retention_days": "Conservació de les incidències resoltes (dies)",
+          "incident_history_limit": "Nombre màxim d’incidències resoltes",
+          "stale_fault_days": "Dies abans que una avaria persistent aparegui com a pendent"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Temps que un equip pot deixar de respondre abans de quedar absent i obrir una incidència.",
+          "connectivity_max_age_default": "Antiguitat a partir de la qual una mesura de connectivitat deixa de comptar, per als equips sense paràmetre propi.",
+          "incident_retention_days": "Les incidències resoltes més antigues surten de l’historial.",
+          "incident_history_limit": "Nombre d’incidències resoltes conservades com a màxim.",
+          "stale_fault_days": "Un equip que no respon des de fa aquests dies apareix a Administració › Per fer."
+        }
+      },
+      "inventory_settings": {
+        "title": "Inventari de xarxa",
+        "data": {
+          "disabled_network_sources": "Fonts desactivades a Centre de xarxa",
+          "inventory_virtual_neighbors": "Inclou els veïns ARP de les xarxes internes de contenidors",
+          "automatic_discovery": "Detecció automàtica",
+          "discovery_events": "Esdeveniments de detecció",
+          "discovery_notifications": "Notificacions de dispositius nous",
+          "supervision_enabled": "Supervisió de la xarxa",
+          "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)"
+        }
+      },
+      "alert_rules": {
+        "title": "Regles d’alerta",
+        "data": {
+          "scope": "Xarxa, equip, àrea o etiqueta"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Regles d’alerta",
+        "data": {
+          "connected": "Notifica la connexió",
+          "digest": "Resum diari",
+          "quiet_start": "Silenci des de",
+          "quiet_end": "Silenci fins a",
+          "remove": "Elimina aquesta regla",
+          "minutes": "Alerta d’absència",
+          "target": "Destinatari de l’alerta d’absència",
+          "recovery": "Avisa quan torni a estar en línia"
+        }
+      },
+      "equipment": {
+        "title": "Equips",
+        "description": "Afegir, editar o treure equips, i triar l'observador.",
+        "menu_options": {
+          "add_node": "Afegeix un dispositiu",
+          "detect_trackers": "Detecta rastrejadors dels encaminadors",
+          "dhcp_preview": "Revisa les associacions DHCP",
+          "discover": "Afegeix un dispositiu descobert",
+          "discovery_exclusions": "Gestiona els dispositius ocults",
+          "choose_node": "Edita un dispositiu",
+          "observer": "Selecciona l’observador",
+          "remove_node": "Retira un dispositiu"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "La configuració ha canviat. Torna a obrir les opcions.",
+      "no_backup": "No hi ha cap còpia anterior.",
+      "backup_failed": "Ha fallat la verificació de la còpia.",
+      "dhcp_no_matches": "No hi ha cap associació DHCP vàlida. Ambigües: {ambiguous}. Sense coincidència: {unmatched}. Excloses o no disponibles: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Aquest dispositiu de Home Assistant o una de les seves adreces MAC ja està associat a un altre node.",
+      "unknown_device": "Selecciona un dispositiu present a Home Assistant.",
+      "incompatible_source": "Selecciona una entitat compatible externa a Centre de xarxa.",
+      "invalid_speed": "Introduïu una velocitat entera positiva (Mbit/s) i seleccioneu Ethernet.",
+      "invalid_topology": "L’enllaç amb el dispositiu superior no és vàlid o la configuració està canviant.",
+      "missing_references": "Referències desconegudes. Corregeix el YAML i torna-ho a provar.",
+      "invalid_rule_hours": "Indica l’inici i el final del període de silenci."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Passarel·la",
+        "router": "Encaminador",
+        "switch": "Commutador de xarxa",
+        "access_point": "Punt d’accés",
+        "server": "Servidor",
+        "device": "Dispositiu",
+        "observer": "Observador",
+        "wired": "Per cable",
+        "wifi": "Wi-Fi",
+        "mesh": "Malla",
+        "unknown": "Desconegut",
+        "entity": "Entitat",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normal",
+        "critical": "Crítica",
+        "ignored": "Ignorat",
+        "service": "Supervisió de servei",
+        "reachability": "Accessibilitat del dispositiu",
+        "integration": "Centre de xarxa",
+        "home_assistant": "Tema de Home Assistant",
+        "mqtt": "MQTT"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Revisa les associacions de les fonts de xarxa",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Associacions de dispositius duplicades: {duplicate_devices}. Sensors de connectivitat compartits: {shared_sources}. Dispositius amb diverses fonts de connectivitat possibles: {ambiguous_devices}. Referències (fins a 10): {references}. Edita els nodes afectats a les opcions de Centre de xarxa per seleccionar els dispositius i sensors correctes.",
+            "data": {
+              "target": "Paràmetres per obrir"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Els paràmetres afectats han canviat. Torna a obrir la incidència des de Reparacions.",
+          "opening_settings": "Ja pots editar els paràmetres afectats."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Falten fonts de supervisió",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Falten {count} referències configurades a Home Assistant. Referències (fins a 10): {references}. Restaura les fonts o tria alternatives a les opcions de Centre de xarxa.",
+            "data": {
+              "target": "Paràmetres per obrir"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Els paràmetres afectats han canviat. Torna a obrir la incidència des de Reparacions.",
+          "opening_settings": "Ja pots editar els paràmetres afectats."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "La supervisió de Centre de xarxa ha deixat d'actualitzar-se",
+      "description": "Una lectura inesperada ha interromput l'actualització de la supervisió ({error} a {location}). Es conserva l'últim estat publicat i la integració ho torna a provar cada 5 segons. Activa el registre de depuració de Centre de xarxa i informa del problema si persisteix. Aquest avís desapareix quan una actualització té èxit."
+    }
+  }
+}

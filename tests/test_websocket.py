@@ -1,0 +1,339 @@
+"""WebSocket commands: availability guard and the life cycle of topology subscriptions."""
+
+import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+from uuid import UUID
+
+from homeassistant.config_entries import ConfigEntryState
+
+from custom_components.ha_network_center import websocket_api
+
+
+def connection():
+    """Build an administrator connection that records what the frontend would receive."""
+    target = MagicMock()
+    target.user.is_admin = True
+    target.subscriptions = {}
+    return target
+
+
+def hass_with(*entries):
+    return SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda domain: list(entries)))
+
+
+def loaded_runtime():
+    runtime = SimpleNamespace(listeners=set(), subscription_closers=set(), revision=3, last_delta=None,
+                              get_snapshot=lambda: {"revision": 3})
+    return runtime, SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime)
+
+
+class AvailabilityTests(unittest.TestCase):
+    def test_requests_fail_cleanly_while_the_integration_is_not_loaded(self):
+        stopped = SimpleNamespace(state=ConfigEntryState.NOT_LOADED, runtime_data=object())
+        unprepared = SimpleNamespace(state=ConfigEntryState.LOADED)
+        for entries in ((), (stopped,), (unprepared,)):
+            with self.subTest(entries=entries):
+                target = connection()
+                self.assertIsNone(websocket_api._entry(hass_with(*entries), target, {"id": 7}))
+                target.send_error.assert_called_once()
+                self.assertEqual(target.send_error.call_args.args[:2], (7, "not_loaded"))
+
+    def test_loaded_entry_is_returned(self):
+        _, entry = loaded_runtime()
+        target = connection()
+        self.assertIs(websocket_api._entry(hass_with(entry), target, {"id": 1}), entry)
+        target.send_error.assert_not_called()
+
+
+class DisplayTests(unittest.TestCase):
+    def test_animation_preference_is_stored_once_and_confirmed(self):
+        _, entry = loaded_runtime()
+        entry.options = {"show_sidebar_panel": True}
+        hass = hass_with(entry)
+        hass.config_entries.async_update_entry = MagicMock()
+        target = connection()
+        websocket_api.set_display(hass, target, {"id": 4, "type": "ha_network_center/set_display", "animations": False})
+        hass.config_entries.async_update_entry.assert_called_once_with(
+            entry, options={"show_sidebar_panel": True, "status_animations": False})
+        target.send_result.assert_called_once_with(4, {"animations": False, "appearance": "integration"})
+        # Saving the value already stored does not touch the entry.
+        entry.options = {"status_animations": False}
+        hass.config_entries.async_update_entry.reset_mock()
+        websocket_api.set_display(hass, connection(), {"id": 5, "type": "ha_network_center/set_display", "animations": False})
+        hass.config_entries.async_update_entry.assert_not_called()
+        # The colours change alone, the animation preference stays as stored.
+        target = connection()
+        websocket_api.set_display(hass, target, {"id": 6, "type": "ha_network_center/set_display", "appearance": "home_assistant"})
+        hass.config_entries.async_update_entry.assert_called_once_with(
+            entry, options={"status_animations": False, "appearance": "home_assistant"})
+        target.send_result.assert_called_once_with(6, {"animations": False, "appearance": "home_assistant"})
+
+
+class SupervisionTests(unittest.TestCase):
+    def test_supervision_settings_are_stored_once_and_confirmed(self):
+        _, entry = loaded_runtime()
+        entry.options = {"status_animations": False}
+        hass = hass_with(entry)
+        hass.config_entries.async_update_entry = MagicMock()
+        settings = {"failure_grace_seconds": 300, "connectivity_max_age_default": 120,
+                    "incident_retention_days": 90, "incident_history_limit": 1000}
+        target = connection()
+        websocket_api.set_supervision(hass, target, {"id": 6, "type": "ha_network_center/set_supervision", **settings})
+        hass.config_entries.async_update_entry.assert_called_once_with(
+            entry, options={"status_animations": False, **settings})
+        target.send_result.assert_called_once_with(6, settings)
+        entry.options = dict(settings)
+        hass.config_entries.async_update_entry.reset_mock()
+        websocket_api.set_supervision(hass, connection(), {"id": 7, "type": "ha_network_center/set_supervision", **settings})
+        hass.config_entries.async_update_entry.assert_not_called()
+
+
+class SubscriptionTests(unittest.TestCase):
+    def subscribe(self):
+        runtime, entry = loaded_runtime()
+        target = connection()
+        websocket_api.subscribe_topology(hass_with(entry), target,
+                                         {"id": 5, "type": "ha_network_center/subscribe_topology", "incremental": True})
+        return runtime, target
+
+    def test_subscription_sends_a_snapshot_then_stops_on_request(self):
+        runtime, target = self.subscribe()
+        target.send_result.assert_called_once_with(5)
+        target.send_event.assert_called_once_with(5, {"revision": 3})
+        self.assertEqual(len(runtime.listeners), 1)
+        target.subscriptions[5]()
+        self.assertEqual(runtime.listeners, set())
+        self.assertEqual(runtime.subscription_closers, set())
+
+    def test_unload_tells_the_browser_to_subscribe_again(self):
+        runtime, target = self.subscribe()
+        next(iter(runtime.subscription_closers))()
+        target.send_event.assert_called_with(5, {"unloaded": True})
+        self.assertNotIn(5, target.subscriptions)
+        self.assertEqual(runtime.listeners, set())
+
+    def test_matching_delta_is_sent_instead_of_a_full_snapshot(self):
+        runtime, target = self.subscribe()
+        runtime.last_delta = {"base_revision": 3, "revision": 4}
+        runtime.revision = 4
+        next(iter(runtime.listeners))()
+        target.send_event.assert_called_with(5, {"base_revision": 3, "revision": 4})
+        # A delta that does not start from the browser's revision falls back to the snapshot.
+        runtime.last_delta = {"base_revision": 1, "revision": 5}
+        next(iter(runtime.listeners))()
+        target.send_event.assert_called_with(5, {"revision": 3})
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class InflightTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recorder_read_shared_across_cancelled_client(self):
+        import asyncio
+        import inspect
+        from unittest.mock import patch
+        runtime, entry = loaded_runtime()
+        runtime.wan_settings = {}
+        runtime.quality_reads = {}
+        runtime.quality_cache = {}
+        entry.entry_id = "demo"
+        hass = hass_with(entry)
+        hass.config = SimpleNamespace(components={"recorder"})
+        job = asyncio.get_running_loop().create_future()
+        recorder = MagicMock()
+        recorder.async_add_executor_job.return_value = job
+        first, second = connection(), connection()
+        request = inspect.unwrap(websocket_api.network_quality)
+        registry = MagicMock()
+        registry.async_get_entity_id.return_value = "sensor.synthetic_status"
+        with patch("homeassistant.components.recorder.get_instance",return_value=recorder), patch.object(websocket_api.er,"async_get",return_value=registry):
+            clients = [asyncio.create_task(request(hass,target,{"id":i,"days":30})) for i,target in enumerate((first,second))]
+            await asyncio.sleep(0)
+            clients[0].cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await clients[0]
+            job.set_result({"metrics":{}})
+            await clients[1]
+        recorder.async_add_executor_job.assert_called_once()
+        second.send_result.assert_called_once_with(1, {"metrics":{}})
+        self.assertFalse(runtime.quality_reads)
+        # The same report asked again within minutes is answered without reading Recorder.
+        third = connection()
+        with patch("homeassistant.components.recorder.get_instance",return_value=recorder), patch.object(websocket_api.er,"async_get",return_value=registry):
+            await request(hass, third, {"id": 3, "days": 30})
+        recorder.async_add_executor_job.assert_called_once()
+        third.send_result.assert_called_once_with(3, {"metrics":{}})
+
+    async def test_a_failed_quality_read_answers_unavailable(self):
+        import asyncio
+        import inspect
+        from unittest.mock import patch
+        runtime, entry = loaded_runtime()
+        runtime.wan_settings, runtime.quality_reads, runtime.quality_cache = {}, {}, {}
+        entry.entry_id = "demo"
+        hass = hass_with(entry)
+        hass.config = SimpleNamespace(components={"recorder"})
+        job = asyncio.get_running_loop().create_future()
+        job.set_exception(RuntimeError("synthetic database message"))
+        recorder = MagicMock()
+        recorder.async_add_executor_job.return_value = job
+        target = connection()
+        request = inspect.unwrap(websocket_api.network_quality)
+        with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
+                patch.object(websocket_api.er, "async_get"), self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
+            await request(hass, target, {"id": 7, "days": 7})
+        target.send_error.assert_called_once_with(7, "unavailable", "Recorder read failed")
+        self.assertNotIn("synthetic database message", "\n".join(logs.output), "the message never reaches the log")
+        self.assertFalse(runtime.quality_cache, "a failure is not kept")
+
+    async def test_identity_read_rejected_after_source_policy_change(self):
+        import inspect
+        from unittest.mock import patch
+        runtime, entry = loaded_runtime()
+        runtime.snapshot = {"nodes":[]}
+        entry.options = {websocket_api.DISABLED_SOURCES:["arp"]}
+        entry.data = {"nodes":[]}
+        hass, target = hass_with(entry), connection()
+        row = {"key":"demo","node":None,"ips":[],"macs":[],"identity":[],"ip_conflict":False}
+        async def change_policy(*args, **kwargs):
+            entry.options = {websocket_api.DISABLED_SOURCES:["arp","ssdp"]}
+            return {}
+        with patch.object(websocket_api, "inventory_preview"), patch.object(websocket_api, "presentation",return_value={"rows":[row]}), \
+                patch.object(websocket_api,"describe_network_identity", side_effect=change_policy):
+            await inspect.unwrap(websocket_api.inventory_identity)(hass,target,{"id":1,"key":"demo","profile":{"model":"demo"},"expected":{}})
+        target.send_error.assert_called_once_with(1,"stale","Refresh identity")
+        self.assertNotIn("identity_profiles",entry.options)
+
+
+class AlertRuleListTests(unittest.TestCase):
+    def test_rules_carry_current_scope_names(self):
+        import inspect
+        from unittest.mock import patch
+        runtime, entry = loaded_runtime()
+        entry.data = {"nodes": [{"node_id": "n1", "name": "NAS"}]}
+        entry.options = {"alert_rules": {"area:cellar": {"minutes": 10}, "device:n1": {"minutes": 2}}}
+        hass, target = hass_with(entry), connection()
+        areas = MagicMock()
+        areas.async_list_areas.return_value = [SimpleNamespace(id="cellar", name="Cellar")]
+        labels = MagicMock()
+        labels.async_list_labels.return_value = []
+        with patch("homeassistant.helpers.area_registry.async_get", return_value=areas), \
+                patch("homeassistant.helpers.label_registry.async_get", return_value=labels):
+            inspect.unwrap(websocket_api.list_alert_rules)(hass, target, {"id": 3})
+        rules = target.send_result.call_args.args[1]["rules"]
+        self.assertEqual([(rule["scope"], rule["name"]) for rule in rules], [("device:n1", "NAS"), ("area:cellar", "Cellar")])
+
+
+
+class EquipmentCommandTests(unittest.TestCase):
+    """Commands that act on one equipment check that it is still in the graph first."""
+
+    NODE = UUID(int=7)
+
+    def loaded(self):
+        runtime = SimpleNamespace(topology=SimpleNamespace(nodes={self.NODE: object()}), set_switched_off=MagicMock(),
+                                  get_snapshot=lambda: {"revision": 9})
+        return runtime, SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime)
+
+    def test_switched_off_applies_to_a_known_equipment(self):
+        runtime, entry = self.loaded()
+        target = connection()
+        websocket_api.set_switched_off(hass_with(entry), target, {"id": 2, "node_id": str(self.NODE), "enabled": True})
+        runtime.set_switched_off.assert_called_once_with(self.NODE, True)
+        target.send_result.assert_called_once_with(2, {"revision": 9})
+
+    def test_switched_off_rejects_an_equipment_that_left_the_graph(self):
+        runtime, entry = self.loaded()
+        target = connection()
+        websocket_api.set_switched_off(hass_with(entry), target, {"id": 3, "node_id": str(UUID(int=8)), "enabled": True})
+        runtime.set_switched_off.assert_not_called()
+        self.assertEqual(target.send_error.call_args.args[:2], (3, "not_found"))
+
+    def test_network_control_goes_through_the_shared_option(self):
+        _, entry = self.loaded()
+        target = connection()
+        with patch.object(websocket_api, "set_network_control") as apply:
+            websocket_api.update_network_control(hass_with(entry), target, {"id": 5, "key": "automatic_discovery", "enabled": True})
+        apply.assert_called_once()
+        self.assertEqual(apply.call_args.args[1:], (entry, "automatic_discovery", True))
+        target.send_result.assert_called_once_with(5, True)
+
+
+class BulkUpdateTests(unittest.TestCase):
+    """Administration › Equipment: several records changed in one validated write."""
+
+    ROOT, SWITCH, PRINTER, CAMERA = (str(UUID(int=value)) for value in (1, 2, 3, 4))
+
+    def setup(self, observer=None):
+        nodes = [
+            {"node_id": self.ROOT, "name": "Router", "node_type": "router", "is_root": True},
+            {"node_id": self.SWITCH, "name": "Switch", "node_type": "switch", "parent_id": self.ROOT, "link": "wired"},
+            {"node_id": self.PRINTER, "name": "Printer", "parent_id": self.ROOT, "link": "wired", "speed_mbps": 1000},
+            {"node_id": self.CAMERA, "name": "Camera", "parent_id": self.SWITCH, "link": "wired"},
+        ]
+        runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None)
+        entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="entry",
+                                data={"nodes": nodes, "observer_node_id": observer})
+        updates = []
+        hass = hass_with(entry)
+        hass.config_entries.async_update_entry = lambda target, data: updates.append(data)
+        return hass, entry, updates
+
+    def records(self, data):
+        return {node["node_id"]: node for node in data["nodes"]}
+
+    def setUp(self):
+        patcher = patch.object(websocket_api, "record_change")
+        self.journal = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_move_and_tracking_apply_together(self):
+        hass, entry, updates = self.setup()
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 1, "node_ids": [self.PRINTER], "parent_id": self.SWITCH,
+                                                  "link": "wifi", "tracking": "observe"})
+        # The Journal tells the move with both parents and the tracking change.
+        self.assertEqual([(call.args[2], call.kwargs["before"], call.kwargs["after"]) for call in self.journal.call_args_list],
+                         [("equipment_moved", "Router", "Switch"), ("tracking_changed", "supervise", "observe")])
+        target.send_result.assert_called_once_with(1, {"updated": 1})
+        printer = self.records(updates[0])[self.PRINTER]
+        self.assertEqual((printer["parent_id"], printer["link"], printer["importance"]), (self.SWITCH, "wifi", "ignored"))
+        self.assertNotIn("speed_mbps", printer, "a wireless link carries no declared Ethernet speed")
+        entry.runtime_data.update_topology.assert_called_once()
+
+    def test_a_loop_or_an_ignored_parent_is_refused_without_writing(self):
+        hass, _, updates = self.setup()
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 2, "node_ids": [self.SWITCH], "parent_id": self.CAMERA})
+        self.assertEqual(target.send_error.call_args.args[:2], (2, "invalid_topology"))
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 3, "node_ids": [self.SWITCH], "tracking": "ignore"})
+        self.assertEqual(target.send_error.call_args.args[:2], (3, "in_use"))
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 4, "node_ids": [self.SWITCH, self.CAMERA], "tracking": "ignore"})
+        target.send_result.assert_called_once_with(4, {"updated": 2})
+        self.assertEqual(len(updates), 1, "only the accepted change was written")
+
+    def test_access_point_unknown_is_set_and_cleared(self):
+        hass, entry, updates = self.setup()
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 7, "node_ids": [self.PRINTER], "access_point_unknown": True})
+        target.send_result.assert_called_once_with(7, {"updated": 1})
+        self.assertIs(self.records(updates[0])[self.PRINTER]["access_point_unknown"], True)
+        self.assertFalse(self.journal.called, "accepting an unknown access point is not a move")
+        entry.data = updates[0]
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 8, "node_ids": [self.PRINTER], "access_point_unknown": False})
+        self.assertNotIn("access_point_unknown", self.records(updates[1])[self.PRINTER])
+
+    def test_unknown_records_and_empty_changes_are_refused(self):
+        hass, _, updates = self.setup()
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 5, "node_ids": [str(UUID(int=9))], "tracking": "observe"})
+        self.assertEqual(target.send_error.call_args.args[:2], (5, "not_found"))
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 6, "node_ids": [self.PRINTER]})
+        self.assertEqual(target.send_error.call_args.args[:2], (6, "invalid_format"))
+        self.assertFalse(updates)

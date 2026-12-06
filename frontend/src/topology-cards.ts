@@ -1,0 +1,249 @@
+// Card editor and the household summary card.
+
+class TopologyCardEditor extends HTMLElement {
+  private config: CardOptions = {};
+  private current?: TopologyHass;
+  private nodes: TopologyNode[] = [];
+  private scopeForm = document.createElement("ha-form");
+  private appearanceForm = document.createElement("ha-form");
+  private generation = 0;
+  constructor() {
+    super();
+    const root = this.attachShadow({mode:"open"});
+    const style = document.createElement("style");
+    style.textContent = "fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}legend{font-weight:600;padding:8px 0}";
+    root.append(style);
+    for (const form of [this.scopeForm, this.appearanceForm]) {
+      const group = document.createElement("fieldset");
+      group.append(document.createElement("legend"), form);
+      root.append(group);
+      form.addEventListener("value-changed", event => {
+        const config = {...this.config};
+        for (const field of (form as HTMLElement & {schema:{name:keyof CardOptions}[]}).schema) delete config[field.name];
+        this.config = {...config, ...(event as CustomEvent).detail.value, type:this.config.type};
+        this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:this.config}, bubbles:true, composed:true}));
+      });
+    }
+  }
+
+  private group(form: HTMLElement, title: string, schema: {name:string}[], values: Record<string,unknown>,
+                labels: Record<string,string>) {
+    const group = form.parentElement!;
+    group.hidden = !schema.length;
+    group.querySelector("legend")!.textContent = title;
+    const data = Object.fromEntries(schema.filter(field => field.name in values).map(field => [field.name, values[field.name]]));
+    Object.assign(form, {hass:this.current, data, schema, computeLabel:(field:{name:string})=>labels[field.name]});
+  }
+  connectedCallback() {
+    void loadTopologyForm().catch(() => console.debug("[ha_network_center] Native form controls unavailable"));
+  }
+
+  private choicesConnection?: TopologyHass["connection"];
+  setConfig(config: CardOptions) { this.config = config; this.loadChoices(); this.render(); }
+  set hass(hass: TopologyHass) {
+    const languageChanged = this.current?.language !== hass.language;
+    const first = !this.current;
+    this.current = hass;
+    for (const form of [this.scopeForm, this.appearanceForm]) Object.assign(form, { hass });
+    this.loadChoices();
+    if (first || languageChanged) this.render();
+  }
+  private loadChoices() {
+    const hass = this.current;
+    if (hass && hass.connection !== this.choicesConnection && this.config.type) {
+      this.choicesConnection = hass.connection;
+      const generation = ++this.generation;
+      this.nodes = [];
+      void hass.callWS<Snapshot>({type:"ha_network_center/get_topology"}).then(snapshot => {
+        if (generation === this.generation) { this.nodes = snapshot.nodes; this.render(); }
+      }).catch(() => console.debug("[ha_network_center] Editor topology choices unavailable"));
+    }
+  }
+  private render() {
+    if (!this.current) return;
+    const m = topologyLocale(this.current.language).messages;
+    const type = this.config.type ?? "";
+    const choices = this.nodes.map(n => ({value:n.node_id, label:n.name}));
+    const select = (name: string, options: {value:string;label:string}[]) =>
+      ({name, selector:{select:{options, mode:"dropdown"}}});
+    if (type === "custom:network-center-summary-card") {
+      this.group(this.scopeForm, m.sources, ["lan_entity","wan_entity"].map(name=>({name,selector:{entity:{filter:{domain:"sensor"}}}})),
+        {lan_entity:"sensor.ha_network_center",wan_entity:"sensor.ha_network_center_wan",...this.config},
+        {lan_entity:m.local_network,wan_entity:"Internet"});
+      this.group(this.appearanceForm,m.scope,[select("root",choices)],{...this.config},{root:m.branch_root});
+      return;
+    }
+    const overview = type === "custom:network-center-overview-card";
+    // Interactions: what a tap on a device does, and whether the selection is shared with the
+    // other cards of the dashboard (a pop-up engine such as Bubble Card then shows the details).
+    const interactions = [{name:"tap_action",selector:{ui_action:{actions:["more-info","navigate","none"]}}},
+      {name:"share_selection",selector:{boolean:{}}}];
+    const interactionLabels = {tap_action:m.card_interactions.tap_action, share_selection:m.card_interactions.share_selection};
+    const diagram = overview || type.includes("-diagram-");
+    const incidentOnly = type.includes("-incidents-");
+    const explorer = type.includes("-explorer-");
+    const map = type.includes("-constellation-");
+    if (explorer || map || type.includes("-diagram-")) {
+      const labels:Record<string,string> = {...m.card_controls,root:m.explorer_start,
+        areas:m.room,ha_labels:m.ha_labels,show_header:m.show_header,show_network_status:m.network_status_badges,
+        show_link_speed:m.show_link_speed,show_wifi_band:m.wifi_band,illustration:m.illustrated_header,animations:m.animations,
+        accent_color:m.accent_color,compact:m.compact_layout,wan_gateway:m.wan_gateway,labels:m.diagram_labels,family:m.family_filter,status:m.effective_status,...interactionLabels};
+      const multiple = (name:string,options:{value:string;label:string}[])=>({name,selector:{select:{options,multiple:true,mode:"dropdown"}}});
+      const strings = (items:(string|undefined)[])=>[...new Set(items.filter((v):v is string=>!!v))].sort().map(value=>({value,label:value}));
+      const scope = [select("root",choices),multiple("areas",strings(this.nodes.map(n=>n.organization?.area))),
+        multiple("ha_labels",strings(this.nodes.flatMap(n=>n.organization?.labels ?? []))),multiple("include_nodes",choices),multiple("exclude_nodes",choices)];
+      if (!explorer) scope.push(select("family",strings(this.nodes.map(n=>n.family ?? undefined))),
+        select("status",Object.entries(m.statuses).map(([value,label])=>({value,label}))));
+      this.group(this.scopeForm,m.scope,scope,{...this.config},labels);
+      const named = (name:string,keys:(keyof typeof m.card_controls)[]) => select(name,keys.map(value=>({value,label:m.card_controls[value]})));
+      const switches = ["show_header","show_network_status","illustration","show_badges","show_wifi_band","show_link_speed","animations","animate_status","animate_navigation"];
+      switches.push("animate_traffic","fullscreen","remember_navigation");
+      if (map) switches.push("show_legend","show_leaf_names","editable");
+      if (diagram) switches.push("compact");
+      const appearance:{name:string;selector:object}[] = [{name:"title",selector:{text:{}}},{name:"accent_color",selector:{ui_color:{}}},
+        named("status_labels",["attention_only","all_devices"]),named("density",["auto","compact"]),named("sort_by",["name","status"])];
+      if (diagram) appearance.push(named("orientation",["auto","horizontal","vertical"]),select("labels",[{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
+      else appearance.push({name:"max_neighbors",selector:{number:{min:1,max:100,step:1,mode:"box"}}});
+      if (map) appearance.push(select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
+      appearance.push(...switches.map(name=>({name,selector:{boolean:{}}})), ...interactions);
+      this.group(this.appearanceForm,m.appearance,appearance,{...Object.fromEntries(switches.map(k=>[k,true])),editable:false,show_leaf_names:false,fullscreen:false,compact:false,show_link_speed:!diagram,density:"auto",sort_by:"name",orientation:"auto",status_labels:"attention_only",...this.config},labels);
+      return;
+    }
+    const schema: {name:string;selector:object}[] = [select("root",choices)];
+    if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("family", [...new Set(this.nodes.map(n=>n.family).filter((v): v is string=>!!v))].sort().map(v=>({value:v,label:v}))),
+      select("status", Object.entries(m.statuses).map(([value,label])=>({value,label}))));
+    if (incidentOnly || overview) schema.push(select("severity", [{value:"critical",label:m.critical},{value:"normal",label:m.normal_severity}]));
+    const scope = schema.splice(0);
+    if (diagram) schema.push(select("labels", [{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),
+      select("wan_gateway", this.nodes.filter(node => !node.parent_id).map(node => ({value: node.node_id, label: node.name}))),
+      {name:"compact",selector:{boolean:{}}});
+    if (!incidentOnly && !type.includes("-conflicts-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
+    schema.push({name:"show_header",selector:{boolean:{}}},{name:"show_network_status",selector:{boolean:{}}},{name:"animations",selector:{boolean:{}}},{name:"illustration",selector:{boolean:{}}},
+      {name:"accent_color",selector:{ui_color:{}}});
+    if (!incidentOnly) schema.push(...interactions);
+    if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("status_labels",
+      (["attention_only","all_devices"] as const).map(value=>({value,label:m.card_controls[value]}))));
+    const labels: Record<string,string> = {root:m.branch_root, family:m.family_filter, status:m.effective_status,
+      severity:m.filter_incident_severity, labels:m.diagram_labels, compact:m.compact_layout,
+      show_link_speed:m.show_link_speed, show_header:m.show_header, show_network_status:m.network_status_badges, wan_gateway:m.wan_gateway, animations:m.animations, illustration:m.illustrated_header,
+      accent_color:m.accent_color, status_labels:m.card_controls.status_labels, ...interactionLabels};
+    const values = {show_header:true,show_network_status:true,animations:true,illustration:true,status_labels:"attention_only",...this.config};
+    this.group(this.scopeForm, m.scope, scope, values, labels);
+    this.group(this.appearanceForm, m.appearance, schema, values, labels);
+  }
+}
+if (!customElements.get("ha-network-center-editor")) customElements.define("ha-network-center-editor", TopologyCardEditor);
+
+interface SummaryHass extends TopologyHass {
+  states: Record<string, {state:string}>;
+  formatEntityState?(entity: {state:string}): string;
+}
+
+class HouseholdSummary extends HTMLElement {
+  private current?: SummaryHass;
+  private rootId?: string;
+  private rootNode?: TopologyNode;
+  private feedConnection?: TopologyHass["connection"];
+  private releaseFeed?: () => void;
+  private feedGeneration = 0;
+  private config = {lan_entity:"sensor.ha_network_center", wan_entity:"sensor.ha_network_center_wan"};
+  private card = document.createElement("ha-card");
+  private readings = document.createElement("div");
+  constructor() {
+    super();
+    const style = document.createElement("style");
+    style.textContent = statusStyles + `
+      .card-content {padding:4px 16px 12px}
+      .card-content > div {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
+      .card-content > div + div {border-top:1px solid var(--divider-color)}
+      :host([hidden]) {display:none!important}
+      :host {display:block;height:100%;min-width:0} ha-card {height:100%;box-sizing:border-box;overflow:auto}
+    `;
+    this.attachShadow({mode:"open"}).append(style, this.card);
+    this.readings.className = "card-content";
+    this.card.append(this.readings);
+  }
+  static getStubConfig() { return {}; }
+  static getConfigElement() { return document.createElement("ha-network-center-editor"); }
+  getGridOptions() { return {columns:6, rows:3, min_columns:3, min_rows:3}; }
+  getCardSize() { return Math.ceil((this.offsetHeight || 150) / 50); }
+  connectedCallback() { this.syncFeed(); }
+  disconnectedCallback() { this.stopFeed(); }
+  private stopFeed() {
+    this.feedGeneration++;
+    this.releaseFeed?.();
+    this.releaseFeed = undefined;
+    this.feedConnection = undefined;
+    this.rootNode = undefined;
+  }
+  private syncFeed() {
+    const hass = this.current;
+    if (!this.rootId || !this.isConnected || !hass?.connection || hass.connection === this.feedConnection) return;
+    this.stopFeed();
+    const generation = this.feedGeneration;
+    this.feedConnection = hass.connection;
+    void subscribeTopology(hass,snapshot => {
+      if (generation !== this.feedGeneration) return;
+      this.rootNode = snapshot.nodes.find(n=>n.node_id === this.rootId);
+      this.render();
+    }).then(release => {
+      if (generation === this.feedGeneration) this.releaseFeed = release;
+      else release();
+    }).catch(() => console.debug("[ha_network_center] Scoped summary unavailable"));
+  }
+  setConfig(config: {lan_entity?:string; wan_entity?:string; root?:string}) {
+    if (config.root !== this.rootId) {
+      this.stopFeed();
+      this.rootId = config.root;
+      this.syncFeed();
+    }
+    this.config = {lan_entity:config.lan_entity ?? "sensor.ha_network_center",wan_entity:config.wan_entity ?? "sensor.ha_network_center_wan"};
+    this.render();
+  }
+  set hass(hass: SummaryHass) {
+    const previous = this.current;
+    this.current = hass;
+    this.syncFeed();
+    if (previous?.language === hass.language && previous &&
+        previous.states[this.config.lan_entity] === hass.states[this.config.lan_entity] &&
+        previous.states[this.config.wan_entity] === hass.states[this.config.wan_entity] &&
+        previous.formatEntityState === hass.formatEntityState) return;
+    this.render();
+  }
+  private render() {
+    if (!this.current) return;
+    const m = topologyLocale(this.current.language).messages;
+    this.card.setAttribute("header", m.household_summary);
+    const value = (key: string, labels: Record<string,string>) => {
+      const entity = this.current?.states[key];
+      return entity ? this.current?.formatEntityState?.(entity) ?? labels[entity.state] ?? m.unknown : m.unknown;
+    };
+    const rows = [
+      [m.local_network, this.config.lan_entity, m.lan_status],
+      ["Internet", this.config.wan_entity, m.wan_status],
+    ] as const;
+    const elements = rows.map(([label, key, labels]) => {
+      const row = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = label;
+      if (key === this.config.lan_entity && this.rootId && label === m.local_network) {
+        const state = this.rootNode?.branch?.status ?? this.rootNode?.effective_status ?? "unknown";
+        name.textContent = this.rootNode?.name ?? m.branch_root;
+        const statuses:Record<string,string> = {...m.statuses,...m.lan_status};
+        row.append(name,statusPill(state,statuses[state] ?? m.unknown));
+      } else row.append(name, statusPill(this.current?.states[key]?.state ?? "unknown", value(key, labels)));
+      return row;
+    });
+    this.readings.replaceChildren(...elements);
+  }
+}
+if (!customElements.get("network-center-summary-card")) {
+  customElements.define("network-center-summary-card", HouseholdSummary);
+  if (typeof window !== "undefined") {
+    const registry = window as Window & {customCards?: Array<{type:string;name:string}>};
+    (registry.customCards ??= []).push({type:"network-center-summary-card", get name() {
+      const m = topologyLocale(document.documentElement.lang || navigator.language).messages;
+      return `${m.ha_network_center} · ${m.household_summary}`;
+    }});
+  }
+}

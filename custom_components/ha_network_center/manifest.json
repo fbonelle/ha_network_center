@@ -1,0 +1,32 @@
+{
+  "domain": "ha_network_center",
+  "name": "Network Center",
+  "after_dependencies": [
+    "dhcp",
+    "mqtt",
+    "recorder",
+    "ssdp",
+    "zeroconf"
+  ],
+  "codeowners": [
+    "@fbonelle"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "persistent_notification",
+    "repairs",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/fbonelle/ha_network_center",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/fbonelle/ha_network_center/issues",
+  "requirements": [
+    "aiooui>=0.1.9",
+    "dbus-fast>=5.0.22,<6"
+  ],
+  "version": "2026.12.0.1"
+}

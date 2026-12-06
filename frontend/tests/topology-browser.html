@@ -1,0 +1,1708 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Center browser tests</title>
+<style>
+  :root {
+    --primary-color: #15698e;
+    --primary-text-color: #17212b;
+    --secondary-text-color: #435362;
+    --card-background-color: #fff;
+    --primary-background-color: #f4f6f8;
+    --divider-color: #d3dce3;
+  }
+  body { font: 16px system-ui, sans-serif; margin: 16px; background: var(--primary-background-color); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-light]) {
+      --primary-color: #7ac9ee;
+      --primary-text-color: #ecf3f9;
+      --secondary-text-color: #b7cbd9;
+      --card-background-color: #202a34;
+      --primary-background-color: #121922;
+      --divider-color: #46586b;
+      color-scheme: dark;
+    }
+  }
+</style>
+<script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<network-center-overview-card></network-center-overview-card>
+<script type="module">
+  const params = new URLSearchParams(location.search);
+  const screenshot = params.get("screenshot");
+  const language = params.get("language") || "en";
+  document.documentElement.toggleAttribute("data-light", params.has("light"));
+  document.documentElement.lang = language;
+  const card = document.querySelector("network-center-overview-card");
+  const devices = language === "fr"
+    ? ["Routeur de démo", "Borne de démo", "Client Wi-Fi", "Serveur câblé"]
+    : ["Demo router", "Demo access point", "Wi-Fi client", "Wired server"];
+  const nodes = devices.map((name, index) => ({
+    traffic_mbps: !screenshot || screenshot === "diagram" ? 1 : undefined,
+    node_id: String(index), name, parent_id: index === 2 ? "1" : index ? "0" : null,
+    effective_status: index >= 2 ? "offline" : "online", link: index === 2 ? "wifi" : "wired",
+  }));
+  const started = 1795604400;
+  const incidents = Array.from({ length: 26 }, (_, index) => ({
+    incident_id: String(index), cause: String(index % 2), severity: index ? "normal" : "critical",
+    opened_at: started - 3600 * index, resolved_at: started - 3600 * index + 300,
+    resolution: index === 3 ? "correlated_upstream" : "reachable",
+  }));
+  const assert = (value, message) => { if (!value) throw new Error(message); };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
+  try {
+    await customElements.whenDefined("network-center-overview-card");
+    card.setConfig({});
+    let publish;
+    // Every subscriber, for the checks that update all open cards and the panel at once.
+    const receivers = new Set();
+    const publishAll = (next) => receivers.forEach((receive) => receive(next));
+    let holdCritical = false;
+    let completeCritical;
+    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, incident_retention_days: 30, incident_history_limit: 500 } };
+    if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
+    const hass = {
+      language,
+      states:{"notify.demo":{state:"unknown",attributes:{friendly_name:"Demo"}}},
+      callApi:async (method,path,data)=>{
+        assert(path==="config/config_entries/options/flow/demo","Incorrect native flow route");
+        // The equipment form comes in sections, as the integration builds it.
+        if (method === "GET") return window.optionsTarget==="2"
+          ? {type:"form",step_id:"node",data_schema:[{name:"identity",type:"expandable",expanded:true,
+              schema:[{name:"name",description:{suggested_value:"Demo"}}]}]}
+          : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
+        window.flowMethod = method;
+        if (data?.scope) {
+          window.firstRuleAnswer = data.scope;
+          return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
+        }
+        return {type:"create_entry"};
+      },
+      connection: { subscribeMessage: async (receive) => {
+        if (!publish) publish = receive;
+        receivers.add(receive);
+        receive(snapshot);
+        return () => {};
+      }},
+      callWS: async (message) => {
+        if (message.type==="frontend/get_translations") return {resources:{
+          "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
+          "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
+        }};
+        const { type, state, offset, limit, severity, enable, confirmation, selected, animations } = message;
+        if (type === "ha_network_center/journal_day") {
+          // Synthetic days as the backend assembles them: one line per fact, newest first.
+          const counts = families => ({faults:0,availability:0,internet:0,interventions:0,wifi:0,discovery:0,trends:0,system:0,routine:0,...families});
+          const base = message.date ? Date.parse(message.date+"T00:00:00Z")/1000 : Date.now()/1000-86400;
+          const day = (entries, extra={}) => ({start:base,end:base+86400,date:message.date ?? null,context:[],entries,
+            counts:counts(Object.fromEntries([...new Set(entries.filter(e=>!e.routine).map(e=>e.family))]
+              .map(f=>[f,entries.filter(e=>e.family===f && !e.routine).length]))),
+            quiet:null,malformed:0,partial:false,retention_start:base-10*86400,...extra});
+          const line = (at, family, kind, node_id, name, detail={}, routine=false) =>
+            ({id:kind+":"+node_id+":"+at,at:base+at,family,kind,node_id,name,detail,routine});
+          if (message.node_id) {
+            if (window.holdDiagnostic) await new Promise(resolve=>{window.finishDiagnostic=resolve;});
+            return day([line(3900,"system","ha_started",null,"",{count:1}),
+              line(3000,"faults","absence_recovered",message.node_id,devices[2],{key:message.node_id,sources:["ping_entity"]}),
+              line(2400,"faults","absence_alert",message.node_id,devices[2],{key:message.node_id,sources:["ping_entity"]}),
+              line(600,"availability","offline",message.node_id,devices[2],{until:base+900,duration:300})]);
+          }
+          const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"]});
+          if (window.journalFixture==="removed") return day([{...change,node_id:"former",detail:{...change.detail,key:"former"}}]);
+          if (window.journalFixture==="error") throw Error("synthetic journal failure");
+          if (window.journalFixture==="empty") return day([],{quiet:{online_all_day:3,supervised:4,internet:"available"}});
+          if (window.journalFixture==="partial") return day([change],{malformed:1,partial:true});
+          if (window.journalFixture==="long") return day(Array.from({length:80},(_,i)=>({...change,id:"c"+i,at:change.at+(80-i)*60})));
+          if (window.journalFixture==="rich") return day([
+            line(7200,"faults","fault","2",devices[2],{severity:"critical",duration:1800,affected:[devices[1]]}),
+            line(5400,"internet","internet_down",null,"",{duration:120}),
+            line(5000,"availability","sleeps","3",devices[3],{count:4,first:base+3000,last:base+5000},true),
+            change,
+            line(1200,"wifi","infra_new_radio","2",devices[2],{key:"2",before:"Synthetic SSID",after:"02:00:00:00:00:21"})],
+            {context:[{kind:"maintenance",node_id:null,name:""},{kind:"switched_off",node_id:"3",name:devices[3],since:base-7200}]});
+          return day([change]);
+        }
+        if (type === "history/history_during_period") {
+          // The last day with changes is found in the event entity's own history.
+          assert(message.entity_ids.join() === "event.test_changes","Wrong native history entity");
+          if (window.journalFixture==="empty" && message.minimal_response)
+            return {"event.test_changes":[{s:"unknown"},{s:new Date(Date.parse(message.end_time)-3*86400000).toISOString()}]};
+          return {};
+        }
+        if (type === "ha_network_center/inventory_report") return {
+          days:["2026-03-28","2026-03-29"],start:message.start||"2026-03-28",end:message.end||"2026-03-29",current:true,
+          live_host:{gateway:"192.0.2.1",dhcp_server:"192.0.2.2"},from_at:"2026-03-28T15:00:00Z",to_at:"2026-03-29T15:00:00Z",
+          inventory:{sample:{name:"Camera 4",ips:[],identity:[],sources:["dhcp"]}},
+          changes:[{kind:"ip",key:"sample",name:"Camera 4",before:"192.0.2.1",after:"192.0.2.2",sources:["dhcp"]}],
+          coverage:{router:{name:"Archer",subnets:"192.0.2.0/24",sources:{dhcp:null}}},
+          findings:[{id:"synthetic-finding",kind:"unknown_radio",key:"sample",value:"02:00:00:00:00:11",sources:["sensor.example"],recognized:false}]};
+        if (type === "ha_network_center/network_quality") {
+          window.qualityDays = message.days;
+          window.qualityRequests = (window.qualityRequests ?? 0) + 1;
+          const state = {available:80000,down:600,unknown:message.days*86400-80600,degraded:0,outages:[[started,started+600]]};
+          return {patterns:message.days===1?[]:[{kind:"latency",hour:20,dates:["2026-03-26","2026-03-27","2026-03-28"],count:12,median:80,baseline:15}],networks:{lan:state,wan:state},metric_sources:{latency:"sensor.synthetic_latency"},metrics:{latency:{mean:300012,median:12,count:6,unit:"ms"}},
+                  correlation:message.node_id ? [{start:started,online:600,unknown:0,offline:0}] : [],
+                  buckets:[0,1,2].map(index=>({start:started+index*3600,end:started+(index+1)*3600,
+                    networks:{wan:index===1?{available:3000,down:600,degraded:0,unknown:0,outages:1}:{available:index?3600:0,down:0,degraded:0,unknown:index?0:3600,outages:0},
+                      lan:{available:3600,down:0,degraded:index===2?600:index===1?120:0,unknown:0,outages:0}},
+                    metrics:index===0?{}:{latency:{value:10+index,count:3}}}))};
+        }
+        if (type === "ha_network_center/diagnose") return {checks:[{check:"device",result:"ok",target:"192.0.2.1",
+          at:"2026-03-29T15:00:00Z",duration_ms:12}]};
+        if (type === "ha_network_center/inventory_identity") return {profile:message.profile ?? {},
+          candidates:[{field:"model",value:"Camera 4",sources:["registry"]}],facts:[{field:"model",value:"Camera 4",source:"registry"}],
+          read_at:"2026-03-29T15:00:00Z",router:"Archer",ap:null,band:null,link:"wifi",observations:{}};
+        if (type === "ha_network_center/network_sources") {
+          if (window.sourceFault) throw Error("synthetic sources failure");
+          if (message.change) window.arpEnabled=message.change.enabled;
+          return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
+                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"}];
+        }
+        if (type === "ha_network_center/merge_equipment") {
+          if (message.confirmation) window.mergedDevice = message.remove;
+          const conflicts=screenshot==="panel-tasks" ? {absence_alert_minutes:[5,1440],
+            device_alert_rule:[{minutes:5,recovery:true},{minutes:1440,recovery:false}]} : {};
+          return {token:"merge",ready:Object.keys(conflicts).length===0,conflicts,moved:["Leaf"],services:[],retired_entities:["sensor.demo_status"]};
+        }
+        if (type === "ha_network_center/open_equipment_options") {window.optionsTarget=message.target;return "demo";}
+        if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;return {updated:message.node_ids.length};}
+        if (type === "ha_network_center/alert_rules") {
+          window.ruleReads = (window.ruleReads ?? 0) + 1;
+          return {rules:[{scope:"device:2",kind:"device",name:"Leaf",known:true,minutes:5,target:"notify.demo",recovery:true},
+            {scope:"label:gone",kind:"label",name:"label:gone",known:false,minutes:0,digest:true,quiet_start:"22:00",quiet_end:"07:00"}]};
+        }
+        if (type === "ha_network_center/set_discovery_setting") {
+          snapshot.discovery_settings = {...snapshot.discovery_settings,...(message.setting === "recipient"
+            ? {targets:message.enabled ? [message.entity_id] : []} : {virtual_neighbors:message.enabled})};
+          publishAll({...snapshot,revision:++snapshot.revision});
+          return null;
+        }
+        if (type === "ha_network_center/set_network_control") {
+          window.controlWrites = (window.controlWrites ?? 0) + 1;
+          snapshot.network_controls = {...snapshot.network_controls, [message.key]:message.enabled};
+          publishAll({...snapshot, revision:++snapshot.revision});
+          return message.enabled;
+        }
+        if (type === "ha_network_center/set_supervision") {
+          window.__supervisionCalls = [...(window.__supervisionCalls ?? []), message];
+          return message;
+        }
+        if (type === "ha_network_center/set_switched_off") {
+          window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
+          return snapshot;
+        }
+        if (type === "ha_network_center/delivery_status") return {last: window.lastDelivery ?? null};
+        if (type === "ha_network_center/test_notification") {
+          window.testNotification = message;
+          window.lastDelivery = {at: 1795604400, purpose: "test", outcome: "delivered"};
+          return {delivered: true, last: window.lastDelivery};
+        }
+        if (type === "ha_network_center/set_display" && message.appearance) {
+          window.__appearanceCalls = [...(window.__appearanceCalls ?? []), message.appearance];
+          return {animations: true, appearance: message.appearance};
+        }
+        if (type === "ha_network_center/set_display") {
+          window.__displayCalls = [...(window.__displayCalls ?? []), animations];
+          return {animations};
+        }
+        if (type === "ha_network_center/place_clients" && message.node?.startsWith("waiting")) {
+          // A client without a known access point, placed from its own preview.
+          if (confirmation) {
+            assert(confirmation === "wp-" + message.node && selected.join() === message.node && message.mode === "wifi",
+              "A waiting client was placed with another client's preview");
+            window.waitingCommits = [...(window.waitingCommits ?? []), message.node + ":" + message.target];
+            return {applied:1};
+          }
+          return {rows:[{line:1,node:message.node,evidence:"—",status:"matched",before:"0",before_mode:"network"}],
+            confirmation:"wp-" + message.node};
+        }
+        if (type === "ha_network_center/place_clients" && message.text !== undefined) {
+          // A pasted list: two clients; each destination previews with a token of its own.
+          if (confirmation) {
+            assert(confirmation === "preview-" + message.target,"Placement applied with another destination's token");
+            window.placementCommits = [...(window.placementCommits ?? []), message.target + ":" + selected.join()];
+            return {applied:selected.length};
+          }
+          return {rows:["2","3"].map((node,i)=>({line:i+1,node,evidence:"IP",status:"matched",before:"0",before_mode:"network"})),
+            confirmation:"preview-" + message.target};
+        }
+        if (type === "ha_network_center/place_clients") {
+          if (confirmation) {
+            assert(confirmation === "preview" && selected.join() === "2","Unexpected placement selection");
+            return {applied:1};
+          }
+          return {rows:[{line:1,node:"2",evidence:"IP",status:"matched",before:"1",before_mode:"wifi"}],confirmation:"preview"};
+        }
+        if (type === "ha_network_center/network_inventory") {
+          window.inventoryDecision = message.decision ?? window.inventoryDecision;
+          const sample = {key:"sample", name:language==="fr"?"Station météo":"Weather station",
+            node:"sample", device:"station", macs:["02:00:00:00:00:10"], ips:["192.0.2.10"], sources:["dhcp","arp"],
+            trackers:[], conflict:false, policy:"supervise", publish:[]};
+          if (message.scan) window.didScan = true;
+          const action = message.decision?.report_action;
+          if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
+          const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
+          const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:undefined}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[])]};
+        }
+        if (type === "ha_network_center/wifi_sources") return {
+          rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
+                {entity:"sensor.demo_bssid",name:"Zulu",kind:"bssid",source:"test",mapped:[],disabled:enable ? null : "integration",value:null,updated:null}],
+          enabled:enable ?? [], skipped:[]};
+        if (type === "ha_network_center/get_topology") return {...snapshot, revision:13};
+        if (type === "ha_network_center/get_node") return { node: {
+          network_info: { mdns: ["_ipp._tcp · 631"], ssdp: ["MediaServer"], oui: ["Example Networks"] },
+          absence_alert_minutes: 5, status_entity: "sensor.demo_status",state_entity: "sensor.synthetic_kuma_status", power_sensor: "sensor.synthetic_power",
+          ...(window.sourceDiagnostics ? {source_diagnostics: structuredClone(window.sourceDiagnostics)} : {}),
+        }};
+        assert(type === "ha_network_center/get_incidents" && state === "resolved", "Wrong history request");
+        const sample = params.has("screenshot") ? incidents.slice(0, 3) : incidents;
+        const matching = severity ? sample.filter((incident) => incident.severity === severity) : sample;
+        const page = { incidents: matching.slice(offset, offset + limit), total: matching.length };
+        if (holdCritical && severity === "critical") {
+          return new Promise((resolve) => { completeCritical = () => resolve(page); });
+        }
+        return page;
+      },
+    };
+    card.hass = hass;
+    const root = card.shadowRoot;
+    const buttons = () => [...root.querySelectorAll("button")];
+    const tab = (pattern) => buttons().find((button) => pattern.test(button.textContent));
+    await settle();
+    // The tabbed card opens on the overview: infrastructure, devices to watch and access points.
+    assert(tab(/^(Overview|Vue d’ensemble)$/)?.getAttribute("aria-pressed") === "true", "The card did not open on the overview");
+    if (!screenshot || screenshot === "quality") {
+      const quality = root.querySelector("details.overview-block");
+      quality.open = true;
+      await settle();
+      const periods = quality.querySelector("select");
+      for (const days of ["7","30","1"]) {
+        const before = window.qualityRequests ?? 0;
+        periods.value = days;
+        periods.dispatchEvent(new Event("change"));
+        await settle();
+        if(days!=="1") assert(quality.textContent.includes("20:00–24:00") && quality.textContent.includes("15 ms"),"Missing recurring period and reference");
+        // A period read a moment ago comes from the session's copy, without a new Recorder read.
+        assert((days==="1" ? window.qualityRequests===before : window.qualityDays===Number(days)) && quality.textContent.includes("12 ms") && !quality.textContent.includes("300012"),"Quality period or units lost");
+      }
+      assert(/6 (samples|mesures)/.test(quality.textContent) && /Observed|Observation/.test(quality.textContent),"Missing sample count or coverage");
+      // Charts: one cell per period and network, a measurement line, figures on selection.
+      const cells = [...quality.querySelectorAll(".quality-strip")].map(strip=>[...strip.children].map(cell=>cell.dataset.state).join());
+      assert(cells[0]==="unknown,down,available" && cells[1]==="available,available,degraded","Quality strips must show each period's state, a degradation shorter than five minutes as available");
+      assert(quality.querySelector(".quality-line")?.getAttribute("d")?.startsWith("M"),"The latency line is missing");
+      quality.querySelectorAll(".quality-strip button")[1].click();
+      assert(quality.querySelector(".quality-bucket").textContent.includes("11 ms") && /1 (outage|coupure)/.test(quality.querySelector(".quality-bucket").textContent),
+        "Selecting a period must show its figures");
+      // The figures read as a list under the period's date; unmeasured time says where it comes from.
+      assert(quality.querySelectorAll(".quality-bucket li").length>=3 && !quality.querySelector(".quality-bucket small"),"Period figures must read as a list");
+      quality.querySelectorAll(".quality-strip button")[0].click();
+      assert(/Recorder/.test(quality.querySelector(".quality-bucket small")?.textContent ?? ""),"Unmeasured time must be explained");
+      quality.querySelectorAll(".quality-strip button")[1].click();
+      let source;
+      quality.addEventListener("hass-more-info",e=>{source=e.detail.entityId;},{once:true});
+      quality.querySelector('button[title="sensor.synthetic_latency"]').click();
+      assert(source==="sensor.synthetic_latency","Incorrect quality source link");
+      const equipment = quality.querySelectorAll("select")[1];
+      equipment.value = "3";
+      equipment.dispatchEvent(new Event("change"));
+      await settle();
+      assert(!quality.querySelector("button").hidden && quality.textContent.includes(devices[3]),"Missing quality equipment selector");
+      if (screenshot) {
+        quality.scrollIntoView();
+        document.body.dataset.result="passed";
+      } else quality.open=false;
+    }
+    if (["changes","controls","discovery","providers"].includes(screenshot)) {
+      card.hidden = true;
+      const panel = document.createElement("ha-network-center-panel");
+      document.body.append(panel);
+      panel.hass = hass;
+      await settle();
+      if (screenshot !== "changes") {
+        panel.shadowRoot.querySelector('[data-view="configuration"]').click();
+        // Each picture shows the Configuration section that holds its settings.
+        const section = {controls: "supervision", discovery: "discovery", providers: "sources"}[screenshot];
+        panel.shadowRoot.querySelector('.nc-settings-list [data-section="'+section+'"]').click();
+        if (screenshot === "providers") {
+          const choice = panel.shadowRoot.querySelector(".configuration details[data-providers]");
+          choice.parentElement.open = choice.open = true;
+        } else {
+        panel.shadowRoot.querySelector(".operation").open = true;
+        panel.shadowRoot.querySelector(screenshot === "controls" ? ".supervision-fields" : ".discovery-settings").closest("details").open = true;
+        if (screenshot === "discovery") panel.shadowRoot.querySelector(".discovery-settings details").open = true;
+        }
+      } else {
+        panel.shadowRoot.querySelector('[data-view="journal"]').click();
+      }
+      await settle();
+      document.body.dataset.result = "passed";
+    }
+    if (screenshot === "inventory" || screenshot === "inventory-report") {
+      card.hidden = true;
+      const panel = document.createElement("ha-network-center-panel");
+      document.body.append(panel);
+      panel.hass = hass;
+      await settle();
+      panel.shadowRoot.querySelector('[data-view="inventory"]').click();
+      const inventory = panel.shadowRoot.querySelector(".inventory-page .wifi-inventory");
+      await settle();
+      inventory.querySelector(".inventory-toolbar button").click();
+      await settle();
+      if (screenshot==="inventory-report") {
+        const report=inventory.querySelector(".inventory-report");
+        report.open=true; await settle();
+        for(const fold of report.querySelectorAll("details"))fold.open=true;
+        report.scrollIntoView({block:"start"});
+      } else {
+      inventory.querySelector("[data-item]").click();
+      const reviewRecord = inventory.querySelector("dialog.inventory-record");
+      assert(reviewRecord?.open && reviewRecord.textContent.includes("192.0.2.10"), "Missing ARP evidence");
+      }
+      document.body.dataset.result = "passed";
+    }
+    if (screenshot === "panel-tasks") {
+      card.hidden = true;
+      // An address naming a view the panel does not have opens the default view and says so.
+      history.replaceState(history.state,"",location.href+"&view=synthetic_unknown");
+      const panel = document.createElement("ha-network-center-panel");
+      document.body.append(panel);
+      panel.hass = hass;
+      await settle();
+      const page = panel.shadowRoot;
+      assert(/aucune vue du panneau/.test(page.querySelector(".nc-toast")?.textContent ?? "") &&
+        !location.search.includes("synthetic_unknown"),"An unknown view in the address must be signalled and replaced: "+location.search+" / "+page.querySelector(".nc-toast")?.textContent);
+      const visit = async view => {
+        const tab = page.querySelector('nav [data-view="'+view+'"]');
+        tab.click();
+        await settle();
+        const rect = tab.getBoundingClientRect(), nav = tab.parentElement.getBoundingClientRect();
+        assert(rect.left >= nav.left-1 && rect.right <= nav.right+1,"Selected tab outside navigation: "+view);
+      };
+      // The Inventory tab reads the inventory as it opens: the merge target must exist first.
+      window.showMergeTarget = true;
+      await visit("inventory");
+      const inv = page.querySelector(".inventory-page .wifi-inventory");
+      assert(inv.open, "The Inventory tab must open the review");
+      await settle();
+      const comparison=inv.querySelector(".inventory-report");
+      comparison.open=true;
+      await settle();
+      assert(comparison.textContent.includes("Changement d’IP") && comparison.textContent.includes("Archer") &&
+        comparison.textContent.includes("Exporter les différences") && comparison.querySelectorAll("select").length===2,"Missing inventory comparison");
+      assert(comparison.textContent.includes("Serveur DHCP · 192.0.2.2"),"Missing DHCP identity");
+      assert(comparison.scrollWidth<=comparison.clientWidth+1,"Comparison overflows on mobile");
+      comparison.open=false;
+      // The configured record: its tracking, its reports and the merge.
+      [...inv.querySelectorAll("button")].find(b=>/^Configurés · /.test(b.textContent)).click();
+      await settle();
+      const search = inv.querySelector('input[type="search"]');
+      const name = inv.querySelector("[data-item]").textContent;
+      search.value="No matching source";
+      search.dispatchEvent(new Event("input"));
+      assert(inv.textContent.includes("Aucun résultat"),"Empty search misreported as empty category");
+      [...inv.querySelectorAll("button")].find(b=>b.textContent==="Effacer la recherche").click();
+      search.value="TP-Link Router";
+      search.dispatchEvent(new Event("input"));
+      assert(inv.querySelector("[data-item]")?.textContent===name,"Visible integration name is not searchable");
+      search.value = name.slice(0,4);
+      search.dispatchEvent(new Event("input"));
+      inv.querySelector("[data-item]").click();
+      // The record opens in the shared dialog shell: title, facts, then its technical details.
+      const record = inv.querySelector("dialog.inventory-record");
+      assert(record?.open && record.matches(":modal") && record.querySelector(".nc-dialog-title").textContent === name &&
+        record.querySelector(".nc-facts").textContent.includes("02:00:00:00:00:10"),"Missing identity evidence");
+      const technical = record.querySelector("details.nc-fold");
+      technical.open = true;
+      const identity=record.querySelector(".inventory-identity");
+      identity.open=true; await settle();
+      assert(identity.textContent.includes("Archer") && identity.textContent.includes("Camera 4") &&
+        identity.textContent.includes("inconnue"),"Unknown radio must preserve the network router");
+      identity.querySelector("form button").click();
+      assert([...identity.querySelectorAll("input")].some(input=>input.value==="Camera 4"),"Candidate not applied to draft");
+      identity.querySelector("form button[type=submit]").click();
+      await settle();
+      assert(identity.textContent.includes("Réglages enregistrés"),"Draft was not saved");
+      technical.open = false;
+      const body = record.querySelector(".nc-dialog-body");
+      assert(body.scrollWidth <= body.clientWidth+1,"The record overflows on mobile");
+      const action = (parent,text) => [...parent.querySelectorAll("button")].find(button=>button.textContent===text);
+      action(record,"Comparer et fusionner…").click();
+      const dialog = inv.querySelector("dialog.inventory-compare");
+      action(dialog,"Second fixture").click();
+      await settle();
+      assert(dialog.open && dialog.textContent.includes("sensor.demo_status"),"Missing merge preview");
+      // Each difference is an explicit choice between the two records, with no default.
+      const delay=[...dialog.querySelectorAll("fieldset")].find(group=>
+        group.querySelector("legend").textContent==="Délai d’alerte d’absence (minutes)");
+      const values=[...(delay?.querySelectorAll(".nc-choice-text span") ?? [])].map(span=>span.textContent);
+      assert(values[0]==="5" && values[1]===(1440).toLocaleString(hass.language) &&
+        [...delay.querySelectorAll("input")].every(input=>!input.checked),"Missing localized individual absence delays");
+      assert(!/absence_alert_minutes|device_alert_rule| · true| · false/.test(dialog.textContent) &&
+        action(dialog,"Fusionner ces fiches").disabled,"Untranslated conflict or actionable unresolved merge");
+      action(dialog,"Choisir une autre fiche").click();
+      assert(dialog.querySelector('input[type="search"]') && !window.mergedDevice,"Returning from preview applied a merge");
+      dialog.querySelector(".nc-dialog-close").click();
+      await settle();
+      assert(!dialog.isConnected && record.open,"Closing the merge must return to the record");
+      // Closing the record returns to the filtered list, focus on the record's row.
+      record.querySelector(".nc-dialog-close").click();
+      await settle();
+      assert(!record.open && inv.querySelector('input[type="search"]').value===name.slice(0,4) && page.activeElement?.dataset.item,"Lost filtered return");
+      assert(!window.inventoryDecision && !window.didScan,"Review journey changed inventory");
+      await visit("configuration");
+      const providers = page.querySelector("[data-providers]");
+      providers.parentElement.open = providers.open = true;
+      await settle();
+      const filter = providers.querySelector('input[type="search"]');
+      filter.value="No matching source";
+      filter.dispatchEvent(new Event("input"));
+      assert(providers.textContent.includes("Aucun résultat"),"Missing provider search feedback");
+      filter.value = "demo";
+      filter.dispatchEvent(new Event("input"));
+      assert(providers.querySelectorAll("label:not([hidden])").length===1 && providers.querySelector("label:not([hidden])").textContent.includes("Demo tracker"),"Source filter did not isolate the provider");
+      const usedSource=providers.querySelector("label:not([hidden]) input");
+      window.sourceFault=true;
+      usedSource.click();
+      await settle();
+      assert(usedSource.checked && providers.textContent.includes("Impossible d’enregistrer"),"Rejected source change did not restore its last known setting");
+      window.sourceFault=false;
+      await visit("journal");
+      const journal = page.querySelector(".network-changes");
+      const controls = journal.querySelector(".change-controls"), positions = [...controls.children].map(c=>c.getBoundingClientRect());
+      assert(positions.every(r=>r.right<=innerWidth && Math.abs((r.top+r.bottom)-(positions[0].top+positions[0].bottom))<4),"Journal controls at "+innerWidth+"px: "+positions.map(r=>[r.x,r.y,r.width,r.height].join(",")).join(" / "));
+      const previous=controls.querySelector("button");
+      previous.focus();
+      previous.click();
+      assert(page.activeElement===previous,"Journal keyboard focus lost");
+      assert(journal.querySelector("[role=status]").textContent,"Journal loading state missing");
+      await settle();
+      journal.querySelector(".change-controls button:last-child").click();
+      await settle();
+      assert(journal.querySelector(".change-controls button:last-child").innerText==="Aujourd’hui" && journal.querySelector(".change-controls button:last-child").disabled && journal.querySelector("li a"),"Return to today failed");
+      const refresh=journal.querySelector('button[aria-label="Actualiser"]');
+      const status=journal.querySelector('[role="status"]');
+      for (const [mode,expected] of [["partial","illisibles"],["error","Le journal n’a pas pu être lu"],["empty","Aucun changement enregistré le"]]) {
+        window.journalFixture=mode;
+        refresh.click();
+        await settle();
+        assert(journal.textContent.includes(expected),"Wrong journal status for "+mode);
+      }
+      assert(journal.textContent.includes("Journée calme : 3 équipements supervisés sur 4") &&
+        journal.textContent.includes("L’accès Internet est resté disponible."),"A quiet day must say what stayed fine");
+      const lastDay=[...status.querySelectorAll("button")].find(button=>button.textContent.startsWith("Aller au"));
+      assert(status.textContent.includes("Le dernier changement date du") && lastDay,"An empty day must offer the last day with changes");
+      const shownBefore=journal.querySelector("time").dateTime;
+      lastDay.click();
+      await settle();
+      assert(journal.querySelector("time").dateTime<shownBefore,"The last day with changes did not open");
+      journal.querySelector(".change-controls button:last-child").click();
+      await settle();
+      // A full day: tiles per family, the routine hidden until asked, a search, what was open at midnight.
+      window.journalFixture="rich";
+      refresh.click();
+      await settle();
+      const tiles=[...journal.querySelectorAll(".journal-tile")];
+      assert(tiles.map(t=>t.dataset.family).join()===",faults,internet,wifi" && tiles[0].textContent.startsWith("4"),
+        "Journal summary tiles: "+tiles.map(t=>t.textContent).join(" | "));
+      // What the reader sees, not the attribute: a hidden line must also take no room on screen.
+      const shown=()=>[...journal.querySelectorAll("ol li")].filter(li=>li.getClientRects().length).map(li=>li.dataset.kind).join();
+      const leaks=()=>[...journal.querySelectorAll("[hidden]")].filter(el=>el.getClientRects().length).length;
+      assert(shown()==="fault,internet_down,ip_changed,infra_new_radio" && !leaks(),"Routine shown by default: "+shown());
+      assert(journal.textContent.includes("Nouvelle borne radio sur Synthetic SSID · 02:00:00:00:00:21") &&
+        !journal.textContent.includes("Synthetic SSID →"),"New radio wording");
+      assert(/pendant 30\s*min/.test(journal.textContent) && journal.textContent.includes("critique") &&
+        journal.textContent.includes("aussi touchés : "+devices[1]),"Fault details");
+      const context=journal.querySelector(".journal-context");
+      assert(context.textContent.includes("Déjà en cours à minuit") && context.textContent.includes("Tout le réseau") &&
+        context.textContent.includes("Éteint volontairement depuis"),"Context at midnight");
+      const routineToggle=journal.querySelector(".journal-routine");
+      assert(routineToggle.textContent==="Afficher 1 ligne de routine","Routine toggle: "+routineToggle.textContent);
+      routineToggle.click();
+      assert(shown().includes("sleeps") && routineToggle.textContent==="Masquer la routine","Routine did not show");
+      routineToggle.click();
+      tiles[1].click();
+      assert(shown()==="fault" && tiles[1].getAttribute("aria-pressed")==="true","Family tile did not filter");
+      tiles[1].click();
+      const journalSearch=journal.querySelector(".journal-search");
+      journalSearch.value="02:00:00";
+      journalSearch.dispatchEvent(new Event("input"));
+      assert(shown()==="infra_new_radio" && !leaks(),"Search did not filter");
+      journalSearch.value="zzz";
+      journalSearch.dispatchEvent(new Event("input"));
+      assert(journal.textContent.includes("Aucune entrée ne correspond à « zzz »."),"Empty search message");
+      journalSearch.value="";
+      journalSearch.dispatchEvent(new Event("input"));
+      // The equipment choice lists the devices the day names and keeps only their lines.
+      const equipment=journal.querySelector(".journal-equipment");
+      assert(!equipment.hidden && equipment.options.length===3 && equipment.options[0].textContent==="Tous les équipements"
+        && equipment.getAttribute("aria-label")==="Équipement","Equipment filter options");
+      equipment.value="3";
+      equipment.dispatchEvent(new Event("change"));
+      routineToggle.click();
+      assert(shown()==="sleeps","Equipment filter did not keep its lines: "+shown());
+      routineToggle.click();
+      equipment.value="";
+      equipment.dispatchEvent(new Event("change"));
+      window.journalFixture="removed";
+      refresh.click();
+      await settle();
+      assert(journal.textContent.includes("Équipement retiré") && !journal.querySelector("li a"),"Removed equipment retained an active link");
+      window.journalFixture="long";
+      refresh.click();
+      await settle();
+      const last=journal.querySelector("li:last-child a");
+      last.scrollIntoView({block:"nearest"});
+      last.focus({preventScroll:true});
+      const offset=journal.parentElement.scrollTop;
+      assert(offset>0 && controls.getBoundingClientRect().top>=0,"Sticky day controls lost at the last entry");
+      last.click();
+      await settle();
+      const back=action(page,"‹ Journal");
+      assert(back && !back.hidden,"Missing return to journal");
+      back.click();
+      await settle();
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      assert(page.activeElement===last && Math.abs(journal.parentElement.scrollTop-offset)<=1,"Journal lost the selected event or scroll");
+      const stamp=new Date().toISOString();
+      panel.hass={...hass,states:{...hass.states,"event.test_changes":{state:stamp,attributes:{}}}};
+      assert(!action(journal,"Nouveaux changements · Afficher").hidden && page.activeElement===last,"New event moved the reader or no notice");
+      assert(!window.inventoryDecision && !window.mergedDevice,"Reading a journal record mutated inventory");
+      document.body.dataset.result="passed";
+    }
+    if (!screenshot) {
+      const overview = root.querySelector(".overview");
+      // Infrastructure only: end devices are counted on their parent's row, and found by the search.
+      assert(overview?.querySelectorAll(".overview-row").length === 2 && /1 (wired device|appareil filaire)/.test(overview.querySelector(".overview-row").textContent),
+        "Infrastructure must leave end devices out and count them on their parent");
+      const overviewSearch = overview.querySelector(".overview-search");
+      overviewSearch.value = devices[3].slice(0,5);
+      overviewSearch.dispatchEvent(new Event("input"));
+      assert([...overview.querySelectorAll(".overview-row")].some(row=>row.textContent.includes(devices[3])),"Searching must find end devices");
+      overviewSearch.value = "";
+      overviewSearch.dispatchEvent(new Event("input"));
+      assert(overview.querySelectorAll(".overview-watch-item").length === 2, "Both offline devices must be listed to watch");
+      assert(overview.querySelector(".overview-tile .overview-tile-count")?.textContent.startsWith("1"), "Access point client count");
+      overview.querySelector(".overview-link").click();
+      await settle();
+      assert(tab(/^(Topology|Topologie)$/).getAttribute("aria-pressed") === "true", "All devices must open the topology list");
+    }
+    tab(/^(Topology|Topologie)$/).click();
+    await settle();
+    const choose = (select, value) => {
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    };
+    if (!screenshot || screenshot === "sources" || screenshot === "diagnosis") {
+      const diagnosticNodes = nodes.map((node, index) => index === 2 ? {
+        ...node, ...(!screenshot ? {link:"wired",speed_mbps:2500} : {}), effective_status: "online", services: [
+          {entity_id:"sensor.http", name:"HTTPS", quality:"online"},
+          {entity_id:"sensor.dns", name:"DNS", quality:"service_down"},
+        ],
+      } : node);
+      // Evidence comes with the record's details, read again when its published row changes.
+      window.sourceDiagnostics = {connectivity: { provider: "uptime_kuma", quality: "service_down", scope: "service", max_age: 120 },
+        power: "incompatible_unit"};
+      publish({ ...snapshot, revision: 2, nodes: diagnosticNodes });
+      root.querySelector('[data-tree-control="node:2"]').click();
+      await settle();
+      const details = root.querySelector("[aria-labelledby='lan-node-details']");
+      assert(/Service unavailable|Service indisponible/.test(details.textContent), "Kuma service diagnostic was absent");
+      assert(details.textContent.includes("HTTPS") && /DNSService (unavailable|indisponible)/.test(details.textContent), "Missing independent service results");
+      assert(/Incompatible unit|Unité incompatible/.test(details.textContent), "Power quality was absent");
+      if (!screenshot) {
+        const diagnosis=details.querySelector(".equipment-diagnostic");
+        diagnosis.querySelector("summary").click();
+        await settle();
+        diagnosis.querySelector("button").click();
+        await settle();
+        assert(diagnosis.textContent.includes("192.0.2.1") && /Home Assistant Core/.test(diagnosis.textContent),"Missing live diagnostic result");
+        assert(diagnosis.open && /5\s*min/.test(diagnosis.textContent) && diagnosis.querySelectorAll("ol li").length===4 &&
+          /Back online after absence alert|Retour en ligne après une alerte/.test(diagnosis.textContent) &&
+          /Home Assistant/.test(diagnosis.querySelector("ol").textContent) && diagnosis.querySelectorAll(".diagnostic-group").length>=2 &&
+          diagnosis.textContent.includes(devices[1]) && diagnosis.textContent.includes("HTTPS") &&
+          !diagnosis.textContent.includes("other-device-source"),"Equipment history or upstream diagnosis incorrect");
+        diagnosticNodes[2].absence={started:1700000000,due:1700000300,notified:null,waiting:false};
+        publish({...snapshot,revision:3,nodes:diagnosticNodes});
+        await settle();
+        assert(/Alert due|Alerte prévue/.test(diagnosis.textContent),"Missing alert deadline");
+        diagnosticNodes[2].absence={started:1700000000,due:null,notified:1700000300,waiting:true};
+        publish({...snapshot,revision:4,nodes:diagnosticNodes});
+        await settle();
+        assert(/Alert triggered|Alerte déclenchée/.test(diagnosis.textContent) &&
+          /Waiting for fresh|En attente/.test(diagnosis.textContent),"Missing triggered and waiting alert states");
+        delete diagnosticNodes[2].absence;
+        diagnosis.querySelector("summary").click();
+        await settle();
+        window.holdDiagnostic=true;
+        diagnosis.querySelector("summary").click();
+        await settle();
+        assert(window.finishDiagnostic,"Diagnostic did not request history on reopen");
+        diagnosis.querySelector("summary").click();
+        await settle();
+        window.holdDiagnostic=false;
+        window.finishDiagnostic();
+        await settle();
+        assert(!diagnosis.open && !diagnosis.querySelector("ol li"),"Late history populated a closed diagnostic");
+        assert(/2[.,]5 Gbit\/s/.test(details.textContent), "Missing declared Ethernet speed");
+        const fold = details.querySelector(".equipment-diagnostic .diagnostic-fold");
+        for (const value of ["_ipp._tcp · 631", "MediaServer", "Example Networks"]) assert(fold.textContent.includes(value), "Missing discovery detail");
+        assert(!fold.open, "Technical details must initially be collapsed");
+        fold.querySelector("summary").click();
+        window.sourceDiagnostics.connectivity.quality = "stale";
+        diagnosticNodes[2] = {...diagnosticNodes[2], power_watts: 12};
+        publish({ ...snapshot, revision: 3, nodes: diagnosticNodes });
+        await settle();
+        assert(fold.open, "Refresh collapsed the open diagnostics");
+        assert(/Reading expired|Mesure périmée/.test(details.textContent), "Live source quality was not updated");
+        buttons().find((button) => /Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
+        publish({ ...snapshot, revision: 4 });
+      } else {
+        if (screenshot === "diagnosis") {
+          const fold=details.querySelector(".equipment-diagnostic");
+          fold.querySelector("summary").click();
+          await settle();
+          fold.scrollIntoView({block:"start"});
+          assert(fold.open && fold.querySelectorAll("li").length===4,"Missing equipment history");
+        }
+        document.body.dataset.result = "passed";
+      }
+    }
+    if (!screenshot || screenshot === "filters" || screenshot === "diagram") {
+      const status = root.querySelector('select[aria-label="Filter devices by status"], select[aria-label="Filtrer les équipements par état"]');
+      const link = root.querySelector('select[aria-label="Filter devices by link"], select[aria-label="Filtrer les équipements par liaison"]');
+      tab(/^(Topology|Topologie)$/).click();
+      choose(status, "offline");
+      choose(link, "wifi");
+      const visible = () => [...root.querySelectorAll('[data-tree-control^="node:"]')].map((node) => node.dataset.treeControl);
+      assert(visible().join(",") === "node:0,node:1,node:2", "Filtered list should retain physical ancestors");
+      // The chips mirror the filters, and pressing the active chip clears its filter.
+      const chip = value => root.querySelector(`.filter-chip[data-filter="${value}"]`);
+      assert(chip("offline")?.getAttribute("aria-pressed") === "true" && chip("wifi")?.getAttribute("aria-pressed") === "true" &&
+        chip("online")?.getAttribute("aria-pressed") === "false", "Filter chips should show the active filters");
+      chip("wifi").click();
+      assert(link.value === "" && chip("wifi").getAttribute("aria-pressed") === "false", "Pressing the active chip should clear its filter");
+      chip("wifi").click();
+      assert(link.value === "wifi" && visible().join(",") === "node:0,node:1,node:2", "A chip should apply its filter");
+      const search = root.querySelector('input[type="search"]');
+      search.value = "absent";
+      search.dispatchEvent(new Event("input"));
+      assert(visible().length === 0, "Search and device filters should be combined");
+      search.value = "";
+      search.dispatchEvent(new Event("input"));
+      const treeRows = [...root.querySelectorAll('[data-tree-control^="node:"]')];
+      assert(treeRows[2].getBoundingClientRect().left > treeRows[0].getBoundingClientRect().left,
+        "The filtered layout lost its physical indentation");
+      if (screenshot === "filters") {
+        document.body.dataset.result = "passed";
+      } else {
+        buttons().find((button) => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+        await settle();
+        const diagramNodes = [...root.querySelectorAll("[data-diagram-node]")];
+        assert(diagramNodes.map((node) => node.dataset.diagramNode)
+          .join(",") === "0,1,2", "Filtered diagram lost context or kept unrelated devices");
+        assert(root.querySelectorAll(".diagram-edge").length > 0, "Physical links are absent from the diagram");
+        const wire = root.querySelector('.diagram-edge[data-medium="wired"][data-traffic="active"]');
+        const wireless = root.querySelector('.diagram-edge[data-medium="wifi"][data-traffic="active"]');
+        assert(wire && getComputedStyle(wire).strokeDasharray === "none", "Active Ethernet must stay solid");
+        assert(wireless && getComputedStyle(wireless).strokeDasharray !== "none", "Active Wi-Fi must stay dashed");
+        const axis = card.clientWidth >= 500 ? "left" : "top";
+        assert(diagramNodes[2].getBoundingClientRect()[axis] > diagramNodes[0].getBoundingClientRect()[axis],
+          "The diagram failed to position the child after its ancestor");
+        if (screenshot === "diagram") {
+          document.body.dataset.result = "passed";
+        } else {
+          choose(link, "wired");
+          buttons().find((button) => button.textContent === "Wi-Fi").click();
+          assert(link.hidden && root.querySelector(".wifi-tile")?.textContent.includes(devices[2]),
+            "Wi-Fi should ignore link selection and retain the status filter");
+          choose(status, "online");
+          assert(!root.querySelector(".wifi-tile"), "Wi-Fi view ignored the status filter");
+          choose(status, "");
+          choose(link, "");
+        }
+      }
+    }
+    if (!screenshot) {
+      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      const extra = Array.from({length:24}, (_, i) => ({...nodes[2], node_id:"w"+i,
+        name:"Radio "+i, family:"Group "+(i%6), parent_id:null}));
+      const physical = nodes.map((node, i) => i === 1 ? {...node, node_type:"switch", icon:"mdi:switch"}
+        : i === 2 ? {...node, organization:{area:"Studio", floor:"Ground", labels:["Media"]}} : node);
+      publish({...snapshot, revision:5, nodes:[...physical, ...extra]});
+      root.querySelectorAll('.diagram-toggle[aria-expanded="false"]').forEach(toggle => root.querySelector(`[data-branch="${toggle.dataset.branch}"]`)?.click());
+      const detached = root.querySelector(".view-content > details");
+      assert(root.querySelectorAll("[data-diagram-node]").length === 4 && detached.querySelectorAll("button").length === 24,
+        "Detached Wi-Fi association is wrong");
+      assert(detached.querySelectorAll(".detached-group").length === 6, "Wi-Fi family groups missing");
+      assert(root.querySelector('[data-diagram-node="1"] ha-icon').getAttribute("icon") === "mdi:switch", "Custom icon lost");
+      const wiredPill = root.querySelector('[data-diagram-node="3"] .radio-band');
+      const wirelessPill = root.querySelector('[data-diagram-node="2"] .radio-band');
+      // The schematic reads links from its wires: medium badges stay in the accessible name only.
+      assert(wiredPill.dataset.medium === "wired" && wirelessPill.dataset.medium === "wifi" &&
+        // (the narrow row layout lists badges beside the name, where they stay visible)
+        [wiredPill, wirelessPill].every(pill => !pill.closest(".diagram-kind") || (pill.offsetHeight === 0) === !("speed" in pill.dataset)) &&
+        root.querySelector('[data-diagram-node="3"]').getAttribute("aria-label").includes(wiredPill.title), "Link badges must stay out of the drawing");
+      root.querySelector('[data-branch="1"]').click();
+      assert(!root.querySelector('[data-diagram-node="2"]') && root.querySelector('[data-branch="1"]').textContent === "+1",
+        "Switch collapse count is wrong");
+      const search = root.querySelector('input[type="search"]');
+      const find = value => { search.value = value; search.dispatchEvent(new Event("input")); };
+      find("Studio");
+      assert(root.querySelector('[data-diagram-node="2"]'), "Search by native area failed");
+      find(devices[2]);
+      assert(root.querySelector('[data-diagram-node="2"]'), "Search failed to expand branch");
+      find("Radio 23");
+      assert(detached.open && detached.querySelectorAll("button").length === 1, "Detached match inaccessible");
+      const pill = detached.querySelector(".status-pill");
+      assert(pill?.dataset.health === "offline" && parseFloat(getComputedStyle(pill, "::before").width) > 0,
+        "Detached Wi-Fi status dot is missing");
+      publish({base_revision:5, revision:6, changes:{}, node_changes:{w23:{effective_status:"online"}}});
+      assert(pill.dataset.health === "online", "Detached Wi-Fi status dot did not update");
+      buttons().find(button => button.textContent === "Wi-Fi").click();
+      const wifiPill = root.querySelector(".wifi-tile .status-pill");
+      assert(wifiPill?.dataset.health === "online", "Wi-Fi tile lacks its status badge");
+      publish({base_revision:6, revision:7, changes:{}, node_changes:{w23:{effective_status:"offline"}}});
+      assert(wifiPill.dataset.health === "offline", "Wi-Fi tile status did not update in place");
+      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      find("");
+      assert(!root.querySelector('[data-diagram-node="2"]'), "Search lost previous collapse state");
+      publish({...snapshot, revision:6, nodes:[...physical, {...extra[0], parent_id:"0"}]});
+      assert(root.querySelector('[data-diagram-node="w0"]') && detached.hidden, "Newly attached client missing");
+      publish({...snapshot, revision:7, nodes:[...physical, {...extra[0], network_router_id:"0"}]});
+      assert(/access point unknown|borne inconnue/i.test(root.querySelector('[data-diagram-node="w0"]').textContent),
+        "Router membership must identify the unresolved access point");
+      assert(root.querySelector('.diagram-edge[data-medium="unknown"]'), "Network membership needs its own dotted edge");
+      tab(/^(Topology|Topologie)$/).click();
+      publish({...snapshot, revision:8, nodes:[...physical, ...[...extra].reverse().map(client=>({...client, network_router_id:"0"}))]});
+      const group = root.querySelector(".network-group");
+      assert(group?.closest("ul")?.parentElement.querySelector("[data-tree-control]").dataset.treeControl === "branch:0",
+        "Clients with unknown access points must be grouped under the reporting router");
+      const siblings = [...group.parentElement.children];
+      const firstLeaf = siblings.findIndex(item => item.querySelector(":scope > .device-row [data-tree-control='node:3']"));
+      const folder = siblings.findIndex(item => item.querySelector(":scope > .device-row [data-tree-control='branch:1']"));
+      assert(folder >= 0 && firstLeaf > folder && siblings.indexOf(group) === siblings.length-1, "Infrastructure first, unresolved clients last");
+      const radios = [...group.querySelectorAll(".device-label-name")].map(el => el.textContent);
+      assert(radios[2]==="Radio 2" && radios[10]==="Radio 10", "Tree device names must sort numerically");
+      const lastClient = () => root.querySelector('[data-tree-control="node:w23"]');
+      const scrollList = root.querySelector(".scroll-list");
+      const headerTop = root.querySelector(".card-header").getBoundingClientRect().top;
+      scrollList.scrollTop = scrollList.scrollHeight;
+      assert(scrollList.scrollTop > 0 && root.querySelector(".card-header").getBoundingClientRect().top === headerTop,
+        "Tree scrolling must leave the header in place");
+      lastClient().click();
+      await settle();
+      const onScreen = el => { const r=el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; };
+      const heading = root.querySelector("#lan-node-details");
+      assert(onScreen(heading) && heading.textContent === "Radio 23", "Opening the last client left its details off screen");
+      assert(root.querySelector("dialog").open === (innerWidth < 740), "Details must use the available card width");
+      assert(root.querySelector(".card-header").getBoundingClientRect().top === headerTop, "Opening details moved the header");
+      assert(heading.closest(".inspector").textContent.includes(devices[0]), "Router missing from client details");
+      buttons().find(button=>/Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
+      assert(root.activeElement === lastClient() && onScreen(lastClient()), "Closing details lost the selected client");
+      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      publish({...snapshot, revision:8, nodes:[...physical, {...extra[0], network_router_id:"1", estimated_wifi_parent_id:"0"}]});
+      const estimated = root.querySelector('[data-diagram-node="w0"]');
+      assert(estimated && /estimate from IP|estimé par IP/.test(estimated.textContent),
+        "Subnet estimate missing from diagram");
+      buttons().find(button => button.textContent === "Wi-Fi").click();
+      assert([...root.querySelectorAll(".wifi-group-hint")].some(note => /Estimated from each client|Estimé d’après l’adresse IP/.test(note.textContent)),
+        "Subnet estimate missing from Wi-Fi view");
+      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      publish({...snapshot, revision:9, nodes:[...physical, {...extra[0], link:"unknown", network_router_id:"1", observed_wifi_parent_id:"0"}]});
+      assert(/Observed Wi-Fi|Wi-Fi observée/i.test(root.querySelector('[data-diagram-node="w0"]').textContent),
+        "Observed AP missing from diagram");
+      assert(root.querySelector('[data-diagram-node="w0"] .radio-band[data-band="unknown"]'), "Unknown wireless band badge missing");
+      assert(root.querySelector('[data-diagram-node="0"] .radio-band[data-medium="wired"]'), "Missing wired badge");
+      assert(root.querySelector('.diagram-edge[data-medium="wifi"]'), "Observed radio must render a wireless edge");
+      publish({...snapshot, revision:9, nodes:[...physical, {...extra[0], link:"unknown", network_router_id:"0", wifi_band_ghz:2.4}]});
+      assert(/2[.,]4 GHz/.test(root.querySelector('[data-diagram-node="w0"]').textContent), "Band missing without AP");
+      buttons().find(button => button.textContent === "Wi-Fi").click();
+      publish({base_revision:9, revision:10, changes:{}, node_changes:{w0:{wifi_band_ghz:6}}});
+      assert(root.querySelector('.wifi-tile[data-live-node="w0"] .radio-band[data-band="6"]').textContent.includes("6 GHz"), "Band did not update");
+      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      publish({...snapshot, revision:9});
+      const unchanged = root.querySelector('[data-diagram-node="0"]');
+      const updated = root.querySelector('[data-diagram-node="3"]');
+      publish({base_revision:9, revision:10, changes:{}, node_changes:{"3":{effective_status:"online"}}});
+      assert(updated.dataset.state === "online" && unchanged === root.querySelector('[data-diagram-node="0"]') &&
+        updated === root.querySelector('[data-diagram-node="3"]'), "A live status update replaced diagram equipment");
+      publish({base_revision:12, revision:13, changes:{}, node_changes:{}});
+      await settle();
+      assert(root.querySelector('[data-diagram-node="3"]').dataset.state === "offline", "Revision gap failed to resynchronize");
+    }
+    if (!screenshot || screenshot === "incidents") {
+      buttons().find((button) => button.textContent === "Incidents").click();
+      const active = root.querySelector('[data-incident-state="active"]');
+      const resolved = root.querySelector('[data-incident-state="resolved"]');
+      assert(active.getAttribute("aria-pressed") === "true", "Active incidents should open first");
+      assert(/No active incidents|Aucun incident actif/.test(root.textContent), "Missing empty active state");
+      resolved.click();
+      await settle();
+      const rows = () => root.querySelectorAll("li:not(.constellation-legend > li)").length;
+      const next = buttons().find((button) => /^(Next|Suivants)$/.test(button.textContent));
+      assert(rows() === (params.has("screenshot") ? 3 : 25), "Incorrect first page");
+      assert(/Reachability restored|Joignabilité rétablie/.test(root.textContent), "Missing resolution");
+      if (!params.has("screenshot")) {
+        assert(/Linked to an upstream outage|Rattaché à une panne en amont/.test(root.textContent),
+          "Missing upstream correlation reason");
+        next.click();
+        await settle();
+        assert(rows() === 1 && next.disabled, "Wrong last page");
+        const severity = root.querySelector('select[aria-label="Filter incidents by severity"], select[aria-label="Filtrer les incidents par sévérité"]');
+        choose(severity, "critical");
+        await settle();
+        assert(rows() === 1 && next.disabled && /Critical|Critique/.test(root.querySelector("li:not(.constellation-legend > li)")?.textContent),
+          "Severity should apply to the full journal and reset pagination");
+        holdCritical = true;
+        choose(severity, "critical");
+        choose(severity, "");
+        await settle();
+        assert(rows() === 25, "Clearing severity should restore the first page");
+        completeCritical();
+        await settle();
+        assert(rows() === 25, "An older severity response overwrote the current page");
+        next.click();
+        await settle();
+        buttons().find((button) => /^(Previous|Précédents)$/.test(button.textContent)).click();
+        await settle();
+        assert(rows() === 25, "Could not return to the first page");
+        active.click();
+        assert(next.hidden, "History controls should be hidden for active incidents");
+        publish({ ...snapshot, revision: 2, incidents: incidents.slice(0, 2) });
+        assert(rows() === 2, "Active incidents should come from the live snapshot");
+        choose(severity, "normal");
+        assert(rows() === 1 && /Minor|Mineur/.test(root.querySelector("li:not(.constellation-legend > li)")?.textContent), "Active incident severity was ignored");
+        card.hass = { ...hass, language: "pt-BR" };
+        assert(active.firstElementChild?.textContent === "Active", "Unsupported locale did not fall back to English");
+        assert(active.querySelector("small")?.textContent === "2", "The active filter should count the open incidents");
+        card.hass = { ...hass, language: "fr-CA" };
+        assert(active.firstElementChild?.textContent === "Actifs", "French variant did not update the card");
+        assert(root.querySelector("h2").textContent === "Réseau", "Card heading did not update");
+        for (const [locale, heading] of [
+          ["es-419", "Red"], ["it", "Rete"], ["de-CH", "Netzwerk"],
+          ["ca", "Xarxa"], ["nl-BE", "Netwerk"],
+        ]) {
+          card.hass = { ...hass, language: locale };
+          assert(root.querySelector("h2").textContent === heading, `Missing card heading for ${locale}`);
+        }
+
+        nodes[2].wifi_issues = ["medium_difference", "reported_wired"];
+        const panel = document.createElement("ha-network-center-panel");
+        document.body.append(panel);
+        panel.hass = { ...hass, language: "fr-FR" };
+        await settle();
+        const panelRoot = panel.shadowRoot;
+        const admin = panelRoot.querySelector('[data-view="administration"]');
+        const adminPage = panelRoot.querySelector(".administration");
+        assert(adminPage.hidden, "Administration controls leaked into topology");
+        const yaml = panelRoot.querySelector("textarea");
+        admin.click();
+        assert(!adminPage.hidden && panelRoot.querySelector(".panel-workspace").hidden, "Administration did not open");
+        assert(!adminPage.querySelector(".network-changes"),"Journal duplicated in Administration");
+        panelRoot.querySelector('nav [data-view="incidents"]').click();
+        const journal = panelRoot.querySelector(".changes-area .network-changes");
+        assert(!journal.getClientRects().length,"Journal leaked into Incidents");
+        const journalTab = panelRoot.querySelector('nav [data-view="incidents"]').nextElementSibling;
+        assert(journalTab.dataset.view === "journal" && journalTab.textContent === "Journal","Journal tab order or label");
+        journalTab.click();
+        assert(journal.getClientRects().length && location.search.includes("view=journal"),"Dedicated journal did not open");
+        await settle();
+        assert(journal.querySelectorAll("li").length === 1 && journal.querySelector("li time").dateTime &&
+          journal.textContent.includes("DHCP") && journal.textContent.includes("192.0.2.42"),"Incomplete or duplicate change");
+        const equipmentLink = journal.querySelector("li a");
+        assert(equipmentLink.href.includes("equipment=2"),"Missing direct equipment link");
+        equipmentLink.click();
+        await settle();
+        assert(adminPage.hidden && panelRoot.querySelector("network-center-tree-card").shadowRoot.querySelector("#lan-node-details").textContent === devices[2],"Journal navigation failed");
+        const inventoryTab = panelRoot.querySelector('nav [data-view="inventory"]');
+        inventoryTab.click();
+        const inventoryPage = panelRoot.querySelector(".inventory-page");
+        const networkInventory = inventoryPage.querySelector(".wifi-inventory");
+        assert(!inventoryPage.hidden && networkInventory.open && adminPage.hidden, "Inventory tab did not open its review");
+        await settle();
+        assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.textContent.includes("TP-Link Router"),"Reports must stay on the configured equipment");
+        assert(!window.didScan,"Opening the inventory triggered discovery");
+        [...networkInventory.querySelectorAll("button")].find(b=>b.textContent==="Régler la découverte").click();
+        assert(panelRoot.querySelector(".discovery-settings").open && inventoryPage.hidden && !window.didScan,"Inventory shortcut must open settings without scanning");
+        inventoryTab.click();
+        await settle();
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
+        assert(window.didScan,"Manual discovery was not requested");
+        const inventoryAction = (pattern) => [...networkInventory.querySelectorAll("button")].find(b=>pattern.test(b.textContent));
+        window.testMultiple=true;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
+        assert(inventoryAction(/^À examiner · 2$/) &&
+          networkInventory.querySelectorAll(".inventory-results [data-item]").length===1, "Count pending decisions and omit conflict-only rows");
+        // A certain match stays out of the review queue, on its own line, and is validated only after a second press.
+        const certainLine = networkInventory.querySelector(".inventory-bulk");
+        assert(certainLine?.textContent.startsWith("1 correspondance") && inventoryAction(/^Afficher$/),"Certain matches must be listed apart");
+        inventoryAction(/^Afficher$/).click();
+        await settle();
+        assert(networkInventory.querySelector(".inventory-results").textContent.includes("Sure alias") &&
+          !networkInventory.querySelector(".inventory-results").textContent.includes("Second alias"),"Show must list only the certain matches");
+        const confirmAll = inventoryAction(/^Tout valider/);
+        confirmAll.click();
+        assert(!window.inventoryDecision?.report_action,"One press must not validate certain matches");
+        confirmAll.click();
+        await settle();
+        assert(window.inventoryDecision?.key==="sure" && window.inventoryDecision.report_action==="confirm","The second press must validate the certain match");
+        window.reportStatus = undefined;
+        window.inventoryDecision = undefined;
+        // The inconsistencies category opens their review below the list.
+        inventoryAction(/^Incohérences · /).click();
+        assert(inventoryPage.querySelector(".inventory-conflicts")?.open,"Inconsistencies must open their review");
+        window.testMultiple=false;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
+        assert(networkInventory.querySelector(".inventory-results").textContent.includes("ESP32"), "Missing secondary report");
+        networkInventory.querySelector("[data-item]").click();
+        const recordDialog = networkInventory.querySelector("dialog.inventory-record");
+        const recordAction = pattern => [...recordDialog.querySelectorAll("button")].find(b=>pattern.test(b.textContent));
+        assert(recordDialog.open && recordDialog.matches(":modal") && networkInventory.querySelector(".inventory-results [data-item]"),
+          "A record opened from the review list must open in a modal dialog above the list");
+        assert(recordDialog.textContent.includes("Est-ce le même appareil ?") && !recordDialog.querySelector("details.nc-fold").open,
+          "A pending report must open on its question, technical details folded");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!recordDialog.open && networkInventory.getRootNode().activeElement?.dataset.item,
+          "Closing the record dialog must return focus to the list");
+        networkInventory.querySelector("[data-item]").click();
+        assert(recordAction(/^Oui, le même$/) && recordAction(/^Non, deux appareils$/), "Missing independent identity decisions");
+        // Yes: the report joins the record, which then lists it as confirmed, with Undo.
+        recordAction(/^Oui, le même$/).click();
+        await settle();
+        assert(window.reportStatus==="confirmed" && recordDialog.open && recordAction(/^Dissocier$/) &&
+          recordDialog.querySelector(".nc-dialog-result button"),"Confirmed report lost its status or its Undo");
+        recordAction(/^Dissocier$/).click();
+        await settle();
+        assert(window.reportStatus==="rejected" && /Gardé à part/.test(recordDialog.querySelector(".nc-dialog-result").textContent),
+          "Dissociating must keep the report apart");
+        recordDialog.querySelector(".nc-dialog-result button").click();
+        await settle();
+        assert(window.reportStatus===null && recordAction(/^Oui, le même$/),"Undo should restore the suggested match");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // Merging two configured records starts from the configured record.
+        window.showMergeTarget=true;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
+        inventoryAction(/^Configurés · /).click();
+        await settle();
+        networkInventory.querySelector("[data-item]").click();
+        recordAction(/^Comparer et fusionner…$/).click();
+        const mergeDialog = networkInventory.querySelector("dialog.inventory-compare");
+        const search = mergeDialog.querySelector('input[type="search"]');
+        search.value="Second";
+        search.dispatchEvent(new Event("input"));
+        [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent==="Second fixture").click();
+        await settle();
+        assert(mergeDialog.textContent.includes("sensor.demo_status") && !window.mergedDevice,"Merge must show retiring entities before confirmation");
+        [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent==="Fusionner ces fiches").click();
+        await settle();
+        assert(window.mergedDevice==="other" && !mergeDialog.isConnected, "Wrong configured record merged");
+        window.showMergeTarget=false;
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // A new device: three answers, Add by default, observed and with the chosen entities.
+        networkInventory.querySelector(".inventory-filters input").click();
+        await settle();
+        inventoryAction(/^Nouveaux · 1$/).click();
+        await settle();
+        networkInventory.querySelector("[data-item]").click();
+        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===3 &&
+          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer three answers, Add first");
+        assert(recordDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="observe","A new device must default to observe");
+        recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        recordAction(/^Ajouter$/).click();
+        await settle();
+        assert(window.inventoryDecision.policy==="observe" && window.inventoryDecision.publish.includes("presence"),
+          "Inventory decision was not submitted");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        networkInventory.open = false;
+        // The panel opens on the overview; its first tab leads back there, the second to the topology.
+        assert(panelRoot.querySelector("nav button").dataset.view === "overview", "Overview must be the first panel tab");
+        panelRoot.querySelector('nav button[data-view="topology"]').click();
+        const listView=panelRoot.querySelector("network-center-tree-card").shadowRoot;
+        listView.querySelector('[data-tree-control="node:2"]').click();
+        await settle();
+        [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Modifier l’équipement").click();
+        await settle();
+        const equipmentEditor = listView.querySelector("dialog.panel-options");
+        const form = equipmentEditor.querySelector("ha-form");
+        assert(equipmentEditor.open && window.optionsTarget==="2" && form.data.identity.name==="Demo","Wrong equipment form");
+        assert(form.computeLabel({name:"name"},{},{path:["identity"]})==="Localized equipment name" &&
+          form.computeLabel({name:"identity",type:"expandable"})==="Localized identity",
+          "Native option labels must use the active language resources on the first opening, section by section");
+        // No empty band or helper line: a field without description has no helper, an unused band takes no room.
+        assert(form.computeHelper({name:"name"},{path:["identity"]})===undefined &&
+          [...equipmentEditor.querySelectorAll(".nc-dialog-banner,.nc-dialog-result")].every(band=>band.hidden && !band.getClientRects().length),
+          "The equipment form shows empty bands or helper lines");
+        equipmentEditor.querySelector("footer button").click();
+        await settle();
+        assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
+        // Maintenance offers its durations at once; the other settings stay in Administration.
+        [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance").click();
+        const maintenanceMenu = panelRoot.querySelector("dialog.maintenance-menu");
+        assert(maintenanceMenu?.open && maintenanceMenu.querySelector(".nc-dialog-title").textContent.includes(devices[2]) &&
+          maintenanceMenu.querySelectorAll(".nc-menu-item").length===5,"Maintenance must offer its durations");
+        [...maintenanceMenu.querySelectorAll("button")].find(b=>b.textContent==="Autres réglages dans Administration…").click();
+        assert(!maintenanceMenu.open && !panelRoot.querySelector(".panel-workspace").getClientRects().length, "Device workspace overlaps administration");
+        // Administration opens Maintenance and switch-offs with the device chosen.
+        const workshop = adminPage.querySelector(".nc-workshop");
+        const workshopTab = name => workshop.querySelector('[role="tab"][data-tab="'+name+'"]');
+        const workshopPanel = name => workshop.querySelector('.nc-workshop-panel[data-tab="'+name+'"]');
+        assert(!adminPage.hidden && workshopTab("maintenance").getAttribute("aria-selected")==="true" &&
+          workshopPanel("maintenance").querySelector("select").value === "2", "Device maintenance lost its scope");
+        const maintenancePanel = workshopPanel("maintenance");
+        assert(/^Mettre \d équipements? en maintenance$/.test([...maintenancePanel.querySelectorAll(".nc-button")].at(-1).textContent),
+          "A new maintenance must name what it covers");
+        for (const button of [...panelRoot.querySelectorAll("nav button")].filter(b => b !== admin)) {
+          button.click();
+          assert(adminPage.hidden, "Administration controls visible in a monitoring view");
+        }
+        admin.click();
+        assert(!panelRoot.querySelector('nav [data-view="conflicts"]'), "Conflicts duplicated in primary navigation");
+        // Administration is the workshop: five sections, one open at a time; the inconsistencies sit in Inventory.
+        const tabs = [...workshop.querySelectorAll('[role="tab"]')];
+        const conflicts = [...inventoryPage.querySelectorAll(":scope > details")].find(el=>el.querySelector("summary").textContent.startsWith("Incohérences réseau"));
+        assert(tabs.map(tab=>tab.dataset.tab).join()==="todo,equipment,maintenance,attachments,import" && conflicts && !conflicts.open && conflicts.hidden,
+          "Expected five Administration sections and the inconsistencies in Inventory, shown from their category only");
+        // Equipment: a table from the root to the clients, a selection with its actions.
+        workshopTab("equipment").click();
+        await settle();
+        const equipmentPanel = workshopPanel("equipment");
+        const tableRows = [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head)')];
+        assert(tableRows.length===snapshot.nodes.length && tableRows[0].querySelector(".nc-cell-parent").textContent==="Accès Internet",
+          "The equipment table must start at the Internet access and list every record");
+        tableRows[2].querySelector("input").click();
+        assert(!equipmentPanel.querySelector(".nc-selection-bar").hidden &&
+          equipmentPanel.querySelector(".nc-selection-bar span").textContent==="1 sélectionné","Selecting a row must offer the bulk actions");
+        [...equipmentPanel.querySelectorAll(".nc-selection-bar button")].find(b=>b.textContent==="Suivi…").click();
+        const bulkDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
+        [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
+        await settle();
+        assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
+          "The tracking of the selection was not sent");
+        // Attachments: a client known only by its router's network is counted to place, as in the overview.
+        publishAll({...snapshot, revision: 90, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+          {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"}]});
+        await settle();
+        assert(workshopTab("attachments").textContent.endsWith("1"), "The Attachments section must count the client to place");
+        workshopTab("attachments").click();
+        assert(workshopPanel("attachments").textContent.includes("1 client sans borne identifiée") &&
+          [...workshopPanel("attachments").querySelectorAll("button")].some(b=>/^Choisir parmi les 1 /.test(b.textContent)),
+          "Administration ignored the client waiting for its access point");
+        // Clients without a known access point: what is known, the candidates, and "stop asking".
+        publishAll({...snapshot, revision: 91, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+          {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online",
+           wifi_band_ghz:2.4, observed_ssid:"Demo-IoT", access_point_candidates:["0"], access_point_excluded:[nodes[1].node_id]},
+          {node_id:"waiting-2", name:"Second waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online",
+           access_point_candidates:["0"], access_point_excluded:[]}]});
+        await settle();
+        [...workshopPanel("attachments").querySelectorAll("button")].find(b=>/^Choisir parmi les 2 /.test(b.textContent)).click();
+        const waitingDialog = panelRoot.querySelector("dialog.waiting-placement");
+        assert(waitingDialog?.open && waitingDialog.querySelectorAll(".nc-waiting-client").length === 2,
+          "The clients without a known access point must each get their question");
+        const known = waitingDialog.querySelector(".nc-waiting-known").textContent;
+        assert(/2,4 GHz/.test(known) && known.includes("« Demo-IoT »") && known.includes(nodes[1].name),
+          "The question must start from what is known: " + known);
+        const save = () => waitingDialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        assert(save().disabled && !waitingDialog.querySelector(".nc-waiting-client input:checked"), "Nothing may be chosen in advance");
+        const [first, second] = waitingDialog.querySelectorAll(".nc-waiting-choices");
+        // One access point for all fills every question, each still editable.
+        const sameForAll = waitingDialog.querySelector(".nc-waiting-all-select");
+        assert(sameForAll && waitingDialog.querySelector(".nc-waiting-all").textContent.includes("Même borne pour tous"),
+          "Several waiting clients must offer one access point for all");
+        sameForAll.value = "0";
+        sameForAll.dispatchEvent(new Event("change"));
+        assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="0"]').checked &&
+          save().textContent === "Enregistrer 2 choix", "One access point for all must answer every client");
+        second.querySelector('input[value="unknown"]').click();
+        assert(save().textContent === "Enregistrer 2 choix" && !save().disabled, "The save action must count the choices");
+        save().click();
+        await settle();
+        await settle();
+        assert(window.waitingCommits?.join() === "waiting:0" && window.bulkUpdate?.access_point_unknown === true &&
+          window.bulkUpdate.node_ids.join() === "waiting-2", "Waiting placement choices were not applied");
+        assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Choix enregistrés"), "The choices were not confirmed");
+        waitingDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // Import and backup: the YAML section with the date of the last export, and the settings backup.
+        workshopTab("import").click();
+        assert(workshopPanel("import").querySelector("details").open &&
+          /^Dernier export : 2 janv\.? 2026$/.test(workshopPanel("import").querySelector(".section-state").textContent),
+          "The YAML section must give the date of the last export");
+        assert([...workshopPanel("import").querySelectorAll("button")].some(b=>b.textContent==="Télécharger la sauvegarde"),
+          "Import and backup must offer the settings backup");
+        panelRoot.querySelector('nav button[data-view="topology"]').click();
+        await settle();
+        const rootList = panelRoot.querySelector("network-center-tree-card").shadowRoot;
+        // The link filter's hidden menu always lists "Liaison inconnue"; the Internet access label only comes from the root.
+        assert(rootList.textContent.includes("Accès Internet"), "A root reported with an unknown link must read as the Internet access");
+        publishAll({...snapshot, revision: 91});
+        await settle();
+        admin.click();
+        // The settings live in their own tab at the end of the navigation.
+        const configTab = panelRoot.querySelector('nav button[data-view="configuration"]');
+        const configPage = panelRoot.querySelector(".configuration");
+        assert(configTab === panelRoot.querySelector("nav button:last-of-type") && configTab.textContent === "Configuration",
+          "Configuration must be the last panel tab");
+        configTab.click();
+        await settle();
+        assert(!configPage.hidden && adminPage.hidden && configTab.getAttribute("aria-pressed") === "true", "Configuration did not open");
+        // Five sections in a fixed order, each with its summary; one section shown at a time.
+        const settingsTab = name => configPage.querySelector('.nc-settings-list [data-section="'+name+'"]');
+        const settingsPanel = name => configPage.querySelector('.nc-settings-panel[data-section="'+name+'"]');
+        const settings = [...configPage.querySelectorAll(".nc-settings-list button")].map(button => button.dataset.section);
+        assert(settings.join() === "operation,supervision,discovery,sources,display" &&
+          configPage.querySelector(".operation > h3 .section-name").textContent === "Fonctionnement du réseau", `Unexpected configuration sections ${settings}`);
+        // Configuration › Supervision shows the published values and saves them at once.
+        const supervision = settingsPanel("supervision").querySelector(":scope > details");
+        const discovery = configPage.querySelector(".discovery-settings");
+        // Each section states what it holds, in the list and in its own summary.
+        const supervisionSummary = /^Délai 2\smin · mesure valable 5\smin · historique 30\sj$/;
+        assert(supervisionSummary.test(supervision.querySelector(".section-state").textContent)
+          && supervisionSummary.test(settingsTab("supervision").querySelector("small").textContent)
+          && discovery.querySelector("summary .section-state").textContent==="Destinataires : notification persistante"
+          && settingsTab("operation").querySelector("small").textContent==="Supervision active · découverte à la demande"
+          && configPage.querySelector(".operation > h3 .section-state").textContent==="s’applique tout de suite","Configuration sections must summarize their state");
+        // A search keeps the sections whose words match and opens the first one.
+        const settingsSearch = configPage.querySelector('.nc-settings-nav input[type="search"]');
+        settingsSearch.value = "Destinataires";
+        settingsSearch.dispatchEvent(new Event("input"));
+        assert(settingsTab("discovery").getAttribute("aria-selected")==="true" && settingsTab("display").hidden,
+          "A search must open the section that holds the setting");
+        settingsSearch.value = "";
+        settingsSearch.dispatchEvent(new Event("input"));
+        settingsTab("sources").click();
+        const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector("summary")?.textContent==="Intégrations et protocoles réseau");
+        providerSection.open = true;
+        await settle();
+        const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
+        assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
+        arp.click(); await settle();
+        assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
+          providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
+        const switches = [...configPage.querySelectorAll('input[data-control]')];
+        assert(configPage.querySelectorAll(".network-switches [data-control]").length === 4,"Wrong control grouping");
+        const addRecipient = discovery.querySelector("fieldset select");
+        choose(addRecipient,"notify.demo");
+        await settle();
+        discovery.querySelector(':scope > details input').click();
+        await settle();
+        assert(snapshot.discovery_settings.targets.join()==="notify.demo" && snapshot.discovery_settings.virtual_neighbors,"Discovery preferences not saved");
+        assert(discovery.querySelector(".recipient-chip")?.textContent.startsWith("Demo") && discovery.querySelector("fieldset select").hidden,
+          "A chosen recipient must appear as a chip and leave the list of choices");
+        discovery.querySelector(".recipient-chip button").click();
+        await settle();
+        assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors,"Clearing recipients overwrote ARP");
+        const wan = [...configPage.querySelectorAll("button")].find(b=>b.textContent.startsWith("Capteurs de la connexion"));
+        wan.closest("details").open = true;
+        wan.click();
+        await settle();
+        const flowDialog = panelRoot.querySelector("dialog.panel-options");
+        assert(flowDialog.open && window.optionsTarget==="wan","WAN form failed to open");
+        flowDialog.querySelector("footer button:last-child").click();
+        await settle();
+        assert(!flowDialog.open && window.flowMethod==="POST","WAN form did not save");
+        // Alert rules: listed in the order they apply, each opening its own native form.
+        settingsTab("supervision").click();
+        const ruleItems = [...settingsPanel("supervision").querySelectorAll(":scope > .alert-rules li button")];
+        assert(ruleItems.length===2 && ruleItems[0].textContent.includes("Leaf") && ruleItems[0].textContent.includes("Demo")
+          && /5\smin/.test(ruleItems[0].textContent) && /Removed from Home Assistant|Supprimé de Home Assistant/.test(ruleItems[1].textContent)
+          && ruleItems[1].textContent.includes("22:00–07:00"),"Alert rules must be listed with their scope, delay, recipient and quiet hours");
+        const readsBefore = window.ruleReads;
+        ruleItems[0].click();
+        await settle();
+        assert(flowDialog.open && window.optionsTarget==="alert_rules" && window.firstRuleAnswer==="device:2","A rule must open its own form");
+        flowDialog.querySelector("footer button:last-child").click();
+        await settle();
+        assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
+        assert(switches.length === 4 && switches.map(el=>el.checked).join() === "true,false,false,false","Network defaults");
+        for (const control of switches) {
+          control.click();
+          await settle();
+          assert(!control.disabled && control.checked === (control.dataset.control !== "supervision_enabled"), "Control state was not confirmed");
+        }
+        assert(window.controlWrites === 4, "Expected four independent writes");
+        // Durations take a number and a unit, shown in the most readable unit; edits wait for the save bar.
+        const grace = supervision.querySelector('input[data-setting="failure_grace_seconds"]');
+        const graceUnit = supervision.querySelector('select[data-unit="failure_grace_seconds"]');
+        const saveBar = supervision.querySelector(".nc-save-bar");
+        assert(grace.value === "2" && graceUnit.value === "60" && saveBar.hidden, "Supervision must show the published values in minutes");
+        grace.value = "100";
+        grace.dispatchEvent(new Event("input"));
+        assert(!saveBar.hidden && saveBar.querySelector("span").textContent==="1 modification non enregistrée" &&
+          /Modifié · 2\smin par défaut/.test(supervision.querySelector(".nc-setting-state").textContent),
+          "A changed value must say so and wait for the save bar");
+        [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        assert(!(window.__supervisionCalls ?? []).length && /60\smin/.test(supervision.querySelector('[role="status"]').textContent),
+          "Out-of-range grace period must be refused before saving");
+        grace.value = "5";
+        grace.dispatchEvent(new Event("input"));
+        [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        assert(window.__supervisionCalls?.[0]?.failure_grace_seconds === 300 && window.__supervisionCalls[0].incident_history_limit === 500
+          && window.__supervisionCalls[0].stale_fault_days === 3, "Supervision settings did not reach the integration");
+        // Under the alert rules: a recipient can be tested and the last send is reported.
+        const delivery = settingsPanel("supervision").querySelector(".nc-delivery");
+        choose(delivery.querySelector("select"), "notify.demo");
+        [...delivery.querySelectorAll("button")].find(b=>b.textContent==="Envoyer un essai").click();
+        await settle();
+        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(delivery.textContent),
+          "A test send must reach the integration and report its outcome");
+        // Configuration › Display stores the animation switch for the whole integration.
+        settingsTab("display").click();
+        const display = settingsPanel("display").querySelector(":scope > details");
+        const animate = display?.querySelector('input[type="checkbox"]');
+        assert(animate?.checked, "Animations must start enabled");
+        animate.click();
+        await settle();
+        assert((window.__displayCalls ?? []).join() === "false", "Display switch did not reach the integration");
+        // Colours: the integration's own by default, the Home Assistant theme on request, with Undo.
+        const colours = settingsPanel("display").querySelector(".nc-settings-block .nc-segmented");
+        assert(colours.querySelector('[aria-checked="true"]').dataset.value==="integration", "Colours must default to the integration's own");
+        colours.querySelector('[data-value="home_assistant"]').click();
+        await settle();
+        assert(window.__appearanceCalls?.join()==="home_assistant", "The colours choice did not reach the integration");
+        publishAll({...snapshot, revision: 95, display: {animations: true, appearance: "home_assistant"}});
+        await settle();
+        assert(panel.getAttribute("data-appearance")==="home_assistant" && panel.style.getPropertyValue("--nc-on-accent"),
+          "The Home Assistant theme colours must apply with a readable text colour");
+        // Open incidents mark the Incidents tab with a red count named for assistive technology.
+        const incidentsTab = panelRoot.querySelector('nav button[data-view="incidents"]');
+        publishAll({ ...snapshot, revision: 40 });
+        await settle();
+        assert(!incidentsTab.querySelector(".tab-alert"), "Incidents tab marked without open incidents");
+        publishAll({ ...snapshot, revision: 41, incidents: incidents.slice(0, 2),
+          lan: {status: "ok", counts: {observed: 3, supervised: 3}} });
+        await settle();
+        assert(incidentsTab.querySelector(".tab-alert")?.textContent === "2" &&
+          incidentsTab.getAttribute("aria-label") === "Incidents · 2 incidents en cours", "Incidents tab does not show the open incidents");
+        // A healthy network with open incidents reads "to watch" rather than "operational".
+        assert(/À surveiller.*· 2 incidents en cours/.test(panelRoot.textContent), "Open incidents must mark the network for attention");
+        // An open incident offers to mark its cause as switched off on purpose.
+        incidentsTab.click();
+        await settle();
+        const incidentRoot = panelRoot.querySelector("network-center-incidents-card").shadowRoot;
+        const switchOff = [...incidentRoot.querySelectorAll(".incident-action")].find(b => b.textContent === "Marquer comme éteint volontairement");
+        assert(switchOff, "An open incident must offer the intentional power off");
+        // A cause that does not answer says so, with its last answer and the equipment above it that answers.
+        publishAll({ ...snapshot, revision: 41, incidents: incidents.slice(0, 2), lan: {status: "ok", counts: {observed: 3, supervised: 3}},
+          nodes: snapshot.nodes.map(node => node.node_id === "1" ? {...node, effective_status: "offline", last_answer: Date.now() / 1000 - 600} : node) });
+        await settle();
+        const silentRow = [...incidentRoot.querySelectorAll(".incident-row")].find(row => row.querySelector('[data-cause="1"]'));
+        const upstreamName = snapshot.nodes.find(node => node.node_id === "0").name;
+        assert(silentRow?.querySelector("[data-cause]").textContent.endsWith("ne répond plus")
+          && silentRow.querySelector(".incident-meta").textContent.includes("dernière réponse")
+          && silentRow.querySelector(".incident-meta").textContent.includes(upstreamName + " répond")
+          && [...silentRow.querySelectorAll(".incident-action")].some(b => b.textContent === "Ouvrir la fiche")
+          && incidentRoot.querySelector(".incident-actions-hint"), "A silent cause must read as not answering, with its last answer and context");
+        switchOff.click();
+        await settle();
+        assert((window.__switchedOff ?? []).join("|") === incidents[0].cause + ",true", "Intentional power off did not reach the integration");
+        publishAll({ ...snapshot, revision: 42 });
+        await settle();
+        assert(!incidentsTab.querySelector(".tab-alert"), "Incidents tab still marked after the incidents closed");
+        inventoryTab.click();
+        await settle();
+        conflicts.querySelector("summary").click();
+        await settle();
+        assert(!inventoryPage.hidden && conflicts.open && conflicts.querySelector("network-center-conflicts-card") &&
+          inventoryTab.getAttribute("aria-pressed")==="true", "Conflicts did not expand in the inventory");
+        const conflictRoot=conflicts.querySelector("network-center-conflicts-card").shadowRoot;
+        const finding = conflictRoot.querySelector(".scroll-list button[data-live-node]");
+        assert(finding, "Inline conflict is missing");
+        finding.click();
+        await settle();
+        assert(conflictRoot.querySelector("#lan-node-details").textContent===devices[2], "Inline conflict lost its inspector");
+        // A wireless declaration the router contradicts says what to do about it.
+        assert([...conflictRoot.querySelectorAll(".scroll-list button[data-live-node]")].some(row => row.textContent.includes("Déclaré en Wi-Fi, vu en filaire par le routeur"))
+          && conflictRoot.querySelector(".issue-hint")?.textContent.includes("borne hors maillage"), "Wired report of a Wi-Fi device must be explained");
+        conflictRoot.querySelector(".inspector-close").click();
+        assert(conflictRoot.activeElement===finding || conflictRoot.activeElement?.dataset.liveNode==="2", "Closing inspection lost the conflict row");
+        conflicts.querySelector("summary").click();
+        await settle();
+        assert(!conflicts.open && !inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden,
+          "Closing conflicts left its workspace visible");
+        const inventory = [...panelRoot.querySelector(".configuration").querySelectorAll("details")].find(el=>el.querySelector("summary")?.textContent === "Entités Wi-Fi de Home Assistant");
+        inventory.open = true;
+        await settle();
+        assert(inventory.textContent.includes("sensor.demo_bssid"), "Disabled Wi-Fi source missing");
+        const sourceNames = () => [...inventory.querySelectorAll("tbody summary")].map(el=>el.textContent).join(",");
+        assert(sourceNames()==="Alpha,Zulu", "Source names are not sorted");
+        inventory.querySelector("th button").click();
+        assert(sourceNames()==="Zulu,Alpha" && inventory.querySelector("th").getAttribute("aria-sort")==="descending", "Descending source sort failed");
+        inventory.querySelectorAll("th button")[1].click();
+        assert(sourceNames()==="Zulu,Alpha", "Value sort failed");
+        const pendingOnly = inventory.querySelector("label input[type=checkbox]");
+        pendingOnly.click();
+        assert(sourceNames()==="Zulu", "Available-to-enable filter included an enabled source");
+        pendingOnly.click();
+        const selectAll = inventory.querySelector('input[aria-label*="toutes"]');
+        selectAll.click();
+        [...inventory.querySelectorAll("button")].find(el=>el.textContent.includes("Activer")).click();
+        await settle();
+        assert(!inventory.querySelector(".source-row input"), "Enabled source still offered for activation");
+        assert(yaml.placeholder.startsWith("Collez"), "Panel import help is not in French");
+        panel.hass = { ...hass, language: "en-GB" };
+        assert(yaml.placeholder.startsWith("Paste"), "Panel import help did not switch to English");
+        panel.remove();
+
+        const retryCard = document.createElement("network-center-tree-card");
+        let attempts = 0;
+        const delayedBackend = { subscribeMessage: async (receive) => {
+          if (++attempts === 1) throw { code: "unknown_command" };
+          receive(snapshot);
+          return () => {};
+        }};
+        const denied = document.createElement("network-center-tree-card");
+        const detached = document.createElement("network-center-tree-card");
+        let deniedAttempts = 0;
+        let detachedAttempts = 0;
+        document.body.append(retryCard, denied, detached);
+        denied.hass = { ...hass, connection: { subscribeMessage: async () => {
+          deniedAttempts++;
+          throw { code: "unauthorized" };
+        }}};
+        detached.hass = { ...hass, connection: { subscribeMessage: async () => {
+          detachedAttempts++;
+          throw { code: "unknown_command" };
+        }}};
+        await settle();
+        detached.remove();
+        retryCard.hass = { ...hass, connection: delayedBackend };
+        for (let i = 0; i < 80 && attempts < 2; i++) await settle();
+        assert(attempts === 2 && retryCard.shadowRoot.querySelector('[data-tree-control="node:0"]'),
+          "Card did not recover on the same connection when the integration became ready");
+        assert(deniedAttempts === 1 && detachedAttempts === 1, "Unexpected background subscription retries");
+        denied.hass = hass;
+        await settle();
+        assert(denied.shadowRoot.querySelector('[data-tree-control="node:0"]'),
+          "A new authenticated connection did not restore the list");
+        retryCard.remove();
+        denied.remove();
+
+        // An integration reload ends the subscription; the card subscribes again by itself.
+        const reloaded = document.createElement("network-center-tree-card");
+        let reloadAttempts = 0;
+        let endSubscription;
+        const reloadingBackend = { subscribeMessage: async (receive) => {
+          reloadAttempts++;
+          if (reloadAttempts === 1) {
+            endSubscription = () => receive({ unloaded: true });
+            receive(snapshot);
+          } else if (reloadAttempts === 2) {
+            throw { code: "not_loaded" };
+          } else {
+            receive({ ...snapshot, revision: 0, configuration_revision: 0,
+                      nodes: snapshot.nodes.map((node, index) => index ? node : { ...node, name: "Reloaded root" }) });
+          }
+          return () => {};
+        }};
+        document.body.append(reloaded);
+        reloaded.hass = { ...hass, connection: reloadingBackend };
+        await settle();
+        endSubscription();
+        for (let i = 0; i < 200 && reloadAttempts < 3; i++) await settle();
+        await settle();
+        assert(reloadAttempts === 3 && reloaded.shadowRoot.textContent.includes("Reloaded root"),
+          "Card did not subscribe again after the integration was reloaded");
+        reloaded.remove();
+
+        const cardTypes = [
+          ["network-center-tree-card", "Arbre des équipements", '[data-tree-control="node:0"]'],
+          ["network-center-diagram-card", "Diagramme", '[data-diagram-node="0"]'],
+          ["network-center-wifi-card", "Wi-Fi", ".wifi-tile"],
+          ["network-center-incidents-card", "Incidents", ".incident-controls:not([hidden])"],
+          ["network-center-constellation-card", "Constellation du réseau", ".constellation-hub"],
+        ];
+        const dedicatedCards = cardTypes.map(([type]) => document.createElement(type));
+        document.body.append(...dedicatedCards);
+        for (const [index, [type, label, content]] of cardTypes.entries()) {
+          const dedicated = dedicatedCards[index];
+          dedicated.setConfig({ animations: false });
+          dedicated.hass = { ...hass, language: "fr-FR" };
+          const view = dedicated.shadowRoot;
+          assert(view.querySelector("h2").textContent === label, `Wrong title for ${type}`);
+          assert(!view.querySelector("nav") && view.querySelector(content), `Wrong fixed view for ${type}`);
+          document.documentElement.lang = "fr-FR";
+          const pickerEntries = window.customCards.filter((item) => item.type === type);
+          assert(pickerEntries.length === 1, `Missing picker entry for ${type}`);
+          // The card picker keeps the product name, so the cards stay easy to find among others.
+          assert(pickerEntries[0].name === `Centre réseau · ${label}`, `Wrong picker name for ${type}`);
+          document.documentElement.lang = language;
+          assert(!view.querySelector("textarea"), `Panel-only YAML controls are visible in ${type}`);
+        }
+        const map = dedicatedCards.at(-1);
+        const mapRoot = map.shadowRoot;
+        // A caption shown around a hub never covers a hub or another device: the devices that need
+        // attention take the lower slots of their ring, and a hub's first ring clears its own name.
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const shownLabels = [...mapRoot.querySelectorAll(".constellation-node > .constellation-label")]
+          .filter(label => getComputedStyle(label).opacity === "1" && label.getClientRects().length);
+        const icons = [...mapRoot.querySelectorAll(".constellation-node .constellation-icon")];
+        const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        for (const label of shownLabels) {
+          const box = label.getBoundingClientRect();
+          const covered = icons.find(icon => icon.parentElement !== label.parentElement && overlaps(box, icon.getBoundingClientRect()));
+          assert(!covered, "A constellation caption covers another device: " + label.textContent);
+        }
+        map.setConfig({root:"0",editable:true,grid_options:{columns:6,rows:6}});
+        const largeMap = [...nodes.map((n,i)=>({...n,node_type:["router","access_point","device","server"][i]})),...Array.from({length:12},(_,i) => ({...nodes[3],node_id:"map"+i,name:"Server "+i}))];
+        publish({...snapshot,nodes:largeMap});
+        map.style.width = "300px";
+        map.style.height = "410px";
+        await settle();
+        assert(mapRoot.querySelector('.constellation-hub[data-map-key="0"]') && mapRoot.querySelector('.constellation-hub[data-map-key="1"]'), "Constellation hubs missing");
+        assert(!mapRoot.querySelector('[data-map-key="up"]'), "The only root has nothing upstream");
+        assert(mapRoot.querySelectorAll(".constellation-leaf[data-attention]").length === 14, "Devices that need attention must never fold");
+        // A card limited to one branch shows its parent as a bubble. Selecting a device
+        // opens its details and the path to it; selecting the bubble widens the constellation.
+        map.setConfig({root:"1",editable:true,grid_options:{columns:6,rows:6}});
+        await settle();
+        const bubble = () => mapRoot.querySelector('.constellation-upstream[data-map-key="up"]');
+        assert(bubble() && mapRoot.querySelector('.constellation-hub[data-map-key="1"]') && !mapRoot.querySelector('[data-map-key="3"]'), "Branch constellation must show only its branch and the upstream bubble");
+        mapRoot.querySelector('[data-map-key="2"]').click();
+        await settle();
+        assert(!mapRoot.querySelector(".inspector").hidden, "Map selection did not open details");
+        const steps = () => [...mapRoot.querySelectorAll(".selection-path .selection-step")];
+        assert(steps().slice(-3).map(step => step.textContent).join(">") === [nodes[0].name,nodes[1].name,nodes[2].name].join(">") &&
+          steps().at(-3).hasAttribute("data-outside") && !steps().at(-2).hasAttribute("data-outside") &&
+          steps().at(-1).getAttribute("aria-current") === "page", "Selection path missing or wrong");
+        map.style.width = "650px";
+        await settle();
+        await settle();
+        assert(bubble() && !mapRoot.querySelector('[data-map-key="3"]'), "Resize lost the branch");
+        mapRoot.querySelector(".inspector-close").click();
+        bubble().click();
+        await settle();
+        assert(mapRoot.querySelector('.constellation-hub[data-map-key="0"]') && mapRoot.querySelector('[data-map-key="3"]') && !bubble() &&
+          !mapRoot.querySelector(".inspector").hidden && mapRoot.querySelector("#lan-node-details").textContent === nodes[0].name, "The upstream bubble must select and include the router");
+        mapRoot.querySelector(".inspector-close").click();
+        mapRoot.querySelector('[data-map-key="edit"]').click();
+        const drop = new DataTransfer();
+        drop.setData("application/x-ha-network-center-node","2");
+        mapRoot.querySelector('[data-map-key="0"]').dispatchEvent(new DragEvent("drop",{dataTransfer:drop,bubbles:true}));
+        const move = mapRoot.querySelector("dialog.placement");
+        assert(move?.open && move.querySelectorAll("select")[1].value==="0","Dropping a client must open a preview for that router");
+        // The destination is known: the preview runs at once and checks the matching row.
+        await settle();
+        const apply = move.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        assert(move.querySelector(".placement-rows input").checked && !apply.disabled && /^Rattacher 1 client$/.test(apply.textContent),
+          "Manual placement preview missing");
+        apply.click();
+        await settle();
+        assert(move.querySelector(".nc-dialog-result").textContent.includes("Rattachement enregistré"),"Confirmation did not apply");
+        move.querySelector(".nc-dialog-close").click();
+        // A pasted list: each row can take its own access point; the shared one is applied first.
+        const typed = largeMap.map(n => ({...n}));
+        showPlacement(mapRoot, hass, typed, topologyLocale("fr"), undefined, "1");
+        const pasted = [...mapRoot.querySelectorAll("dialog.placement")].at(-1);
+        pasted.querySelector("select").value = "wifi";
+        pasted.querySelector("select").dispatchEvent(new Event("change"));
+        pasted.querySelectorAll("select")[1].value = "1";
+        pasted.querySelector("textarea").value = "192.0.2.2\n192.0.2.3";
+        pasted.querySelector("textarea").dispatchEvent(new Event("input"));
+        await new Promise(resolve => setTimeout(resolve, 600));
+        await settle();
+        const own = pasted.querySelectorAll(".nc-placement-row-target");
+        assert(own.length === 2 && own[0].value === "1" && own[1].getAttribute("aria-label") === "Destination de " + typed[3].name,
+          "Pasted rows lack their own destination");
+        own[1].value = "0";
+        own[1].dispatchEvent(new Event("change"));
+        assert(pasted.querySelectorAll(".placement-rows small")[3].textContent.includes(typed[0].name),"The row does not show its own destination");
+        pasted.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        assert(window.placementCommits?.join("|") === "1:2|0:3","Per-row destinations applied as " + window.placementCommits);
+        pasted.querySelector(".nc-dialog-close").click();
+        mapRoot.querySelector('[data-map-key="edit"]').click();
+        publish(snapshot);
+        const diagramView = dedicatedCards[1].shadowRoot;
+        assert(!diagramView.querySelector(".diagram-tools").hidden, "The diagram card lacks diagram controls");
+        dedicatedCards[1].setConfig({animations:false, show_link_speed:true});
+        dedicatedCards[1].style.width = "340px";
+        const mobileClients = Array.from({length:24}, (_, i) => ({...nodes[2], node_id:"mobile"+i, parent_id:"1"}));
+        const mobileSnapshot = {...snapshot, nodes:[...nodes.map(n => n.node_id === "1" ? {...n, name:"Access point downstairs", speed_mbps:2500} : n), ...mobileClients,
+          {...nodes[1], node_id:"empty-ap", parent_id:"0", node_type:"access_point"}]};
+        publish(mobileSnapshot);
+        await settle();
+        const expand = () => diagramView.querySelector('[data-branch="1"]');
+        assert(!diagramView.querySelector('[data-diagram-node="mobile0"]') && expand()?.getAttribute("aria-expanded")==="false", "Mobile clients should initially be folded");
+        assert(diagramView.querySelector('[data-diagram-node="empty-ap"]'), "An access point without clients disappeared");
+        expand().click();
+        publish(mobileSnapshot);
+        assert(expand().getAttribute("aria-expanded")==="true", "Mobile branch did not open");
+        const surface = diagramView.querySelector(".diagram-surface");
+        assert(surface.dataset.orientation === "rows" && diagramView.querySelector(".diagram-viewport").scrollWidth === diagramView.querySelector(".diagram-viewport").clientWidth,
+          "A wide mobile tree should put siblings on separate rows");
+        assert(parseFloat(getComputedStyle(surface.querySelector(".diagram-node strong")).fontSize) >= 14 &&
+          parseFloat(getComputedStyle(surface.querySelector(".radio-band")).fontSize) >= 12 &&
+          surface.getBoundingClientRect().width === surface.offsetWidth, "Expanded mobile labels or badges were shrunk");
+        const frameRight = diagramView.querySelector(".diagram-frame").getBoundingClientRect().right;
+        const badges = [...surface.querySelectorAll(".radio-band")];
+        assert(badges.length >= mobileClients.length && badges.every(b => b.getBoundingClientRect().right <= frameRight),
+          "A diagram badge crossed the mobile frame");
+        for (const width of [310,340]) {
+          dedicatedCards[1].style.width = width + "px";
+          await settle();
+          const viewport = diagramView.querySelector(".diagram-viewport");
+          const ap = surface.querySelector('[data-diagram-node="1"]');
+          const name = document.createRange();
+          name.selectNodeContents(ap.querySelector("strong"));
+          const text = name.getBoundingClientRect();
+          const speed = ap.querySelector(".radio-band");
+          assert(speed.textContent.includes("Gbit/s") || speed.textContent.includes("Gbps"), "Configured speed missing");
+          assert(text.right <= ap.getBoundingClientRect().right + 1 && text.bottom <= speed.getBoundingClientRect().top + 1,
+            "Name and speed must fit on distinct lines");
+          const client = () => surface.querySelector('[data-diagram-node="mobile23"]');
+          client().scrollIntoView({block:"center"});
+          const before = viewport.scrollTop;
+          const y = client().getBoundingClientRect().top;
+          assert(before > 0, "Regression needs a scrolled viewport");
+          client().click();
+          await settle();
+          diagramView.querySelector(".inspector-close").click();
+          await settle();
+          assert(viewport.scrollTop === before && Math.abs(y-client().getBoundingClientRect().top) < 1 &&
+            diagramView.activeElement === client(), "Closing details lost the last client's position or focus");
+        }
+        expand().click();
+        assert(!diagramView.querySelector('[data-diagram-node="mobile0"]') && diagramView.querySelector('[data-diagram-node="empty-ap"]'), "Folding clients hid infrastructure");
+        const foldedSnapshot = {...mobileSnapshot, nodes:[...mobileSnapshot.nodes,
+          ...Array.from({length:5}, (_, i) => ({...nodes[1], node_id:"ap"+i, parent_id:"0", node_type:"access_point"}))]};
+        publish(foldedSnapshot);
+        for (const available of [310,340]) {
+          dedicatedCards[1].style.width = available + "px";
+          await settle();
+          const viewport = diagramView.querySelector(".diagram-viewport");
+          const frame = diagramView.querySelector(".diagram-frame").getBoundingClientRect();
+          assert(viewport.scrollWidth === viewport.clientWidth, "Folded mobile diagram scrolls horizontally");
+          assert([...surface.querySelectorAll(".radio-band")].filter(b => b.getClientRects().length).every(b => {
+            const r = b.getBoundingClientRect();
+            return r.left >= frame.left && r.right <= frame.right;
+          }), "Fit-to-width clipped a folded branch badge");
+        }
+        dedicatedCards[1].style.removeProperty("width");
+        publish(snapshot);
+        await settle();
+        // Living wired links carry a glow whose rhythm follows the declared speed; the wire
+        // turns red when the device at its far end is absent, and loses its glow.
+        const wiredEdges = [...diagramView.querySelectorAll(".diagram-edge[data-speed]")];
+        const glows = [...diagramView.querySelectorAll(".wire-glow")];
+        // Measured traffic replaces the glow; only living links without it carry one.
+        assert(wiredEdges.length && glows.length === wiredEdges.filter(edge =>
+          ["online", "pending"].includes(edge.dataset.wireHealth) && !edge.dataset.traffic).length,
+          "Living wired links without traffic must carry a glow");
+        assert(wiredEdges.every(edge => edge.dataset.speed), "Wire speed class missing");
+        const absentChild = snapshot.nodes.find(node => node.parent_id && node.link === "wired");
+        if (absentChild) {
+          publish({...snapshot, nodes: snapshot.nodes.map(node =>
+            node.node_id === absentChild.node_id ? {...node, effective_status: "offline"} : node)});
+          await settle();
+          assert(diagramView.querySelector('.diagram-edge[data-wire-health="offline"]'), "Absent wired device must turn its wire red");
+          publish(snapshot);
+          await settle();
+        }
+        // Zoom controls read "−  Ajuster  +": the diagram opens fitted, a step leaves the
+        // fitted view and "Ajuster" brings it back.
+        const [zoomOut, fitView, zoomIn] = diagramView.querySelectorAll(".diagram-zoom button");
+        const percent = () => parseInt(diagramView.querySelector(".diagram-tools output").textContent, 10);
+        assert(fitView.getAttribute("aria-pressed") === "true" && zoomOut && zoomIn, "Diagram must open fitted");
+        const fitted = percent();
+        zoomIn.click();
+        assert(percent() > fitted && fitView.getAttribute("aria-pressed") === "false", "Diagram zoom did not change");
+        fitView.click();
+        await settle();
+        assert(percent() === fitted && fitView.getAttribute("aria-pressed") === "true", "Fit did not restore the whole diagram");
+        const incidentView = dedicatedCards[3].shadowRoot;
+        incidentView.querySelector('[data-incident-state="resolved"]').click();
+        await settle();
+        assert(incidentView.querySelectorAll("li").length === 25, "The incidents card did not load resolved history");
+        assert(dedicatedCards[0].shadowRoot.querySelector('[data-tree-control="node:0"]'), "Incident changes altered the list card");
+        assert(!window.customCards.some((item) => item.type === "ha-network-center-panel"), "Admin panel is listed as a card");
+        assert(dedicatedCards[1].getGridOptions().columns === 12, "Diagram should span a section");
+        dedicatedCards[1].setConfig({root:"1",compact:true,wan_gateway:"1",labels:"name",show_header:false});
+        assert(getComputedStyle(diagramView.querySelector(".card-header")).display === "none", "Section heading did not replace card header");
+        assert(!dedicatedCards[0].shadowRoot.querySelector(".card-header").hidden, "Header setting leaked into another card");
+        dedicatedCards[1].setConfig({root:"1",compact:true,wan_gateway:"1",labels:"name"});
+        assert(!diagramView.querySelector(".card-header").hidden, "Default header was not restored");
+        diagramView.querySelector('[data-branch="1"][aria-expanded="false"]')?.click();
+        assert(diagramView.querySelectorAll("[data-diagram-node]").length === 3, "Scoped diagram lost WAN or included other branches");
+        const internet = diagramView.querySelector('[data-diagram-node="wan"]');
+        assert(internet && !internet.disabled, "Missing Internet marker");
+        internet.click();
+        await settle();
+        assert(diagramView.querySelector("#lan-node-details")?.textContent === "Internet", "Internet details did not open");
+        diagramView.querySelector(".inspector-close").click();
+        assert(diagramView.querySelector(".diagram-tools").hidden, "Compact controls remained visible");
+        assert(dedicatedCards[0].shadowRoot.querySelector('[data-tree-control="node:0"]'), "Other card scope changed");
+
+        assert(dedicatedCards[2].shadowRoot.querySelector("h3:not([id])")?.textContent.includes(devices[1]),
+          "Wi-Fi clients must be grouped by their declared parent");
+        for (const type of ["network-center-overview-card", ...cardTypes.map(([t]) => t), "network-center-conflicts-card", "network-center-summary-card"]) {
+          const constructor = customElements.get(type);
+          const instance = document.createElement(type);
+          const layout = instance.getGridOptions();
+          assert(layout.rows >= layout.min_rows && layout.columns >= layout.min_columns && instance.getCardSize() > 0,
+            "Missing native sizing contract for "+type);
+          assert(constructor.getStubConfig(), "Missing card defaults");
+          const editor = constructor.getConfigElement();
+          document.body.append(editor);
+          let queries = 0;
+          editor.hass = {...hass, callWS:async () => { queries++; return snapshot; }};
+          editor.setConfig({type:"custom:"+type, illustration:false,grid_options:{columns:6,rows:4},visibility:[{condition:"user"}]});
+          await settle();
+          const form = [...editor.shadowRoot.querySelectorAll("ha-form")].find(form => form.schema.length);
+          assert(form.schema.length && form.schema.every(field => form.computeLabel(field)), "Missing editor labels");
+          assert(queries === 1 && [...editor.shadowRoot.querySelectorAll("ha-form")].some(f=>f.schema.some(field=>field.name==="root")), "Missing starting node picker");
+          let saved;
+          editor.addEventListener("config-changed", e => { saved = e.detail.config; });
+          const field = form.schema[0].name;
+          form.dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...form.data,[field]:"1"}}}));
+          assert(saved.type === "custom:"+type && saved[field] === "1" && (field === "illustration" || saved.illustration === false) && saved.grid_options.rows === 4 && saved.visibility.length === 1,
+            "Editing scope must preserve appearance and the registered card type");
+          editor.remove();
+        }
+        const statusSnapshot={...snapshot,lan:{status:"ok",counts:{}},wan:{status:"online",access:"xgs-pon",line_entities:[],
+          metrics:{download:{value:24,unit:"Mbit/s"},upload:{value:8,unit:"Mbit/s"},latency:{value:12,unit:"ms"}},
+          quality:{download:"valid",upload:"valid",latency:"valid"}}};
+        const statusHass={...hass,connection:{async subscribeMessage(cb){cb(statusSnapshot);return ()=>{};}}};
+        for(const {type} of window.customCards.filter(c=>c.type.startsWith("network-center-") && c.type!=="network-center-summary-card")){
+          const c=document.createElement(type);
+          document.body.append(c);c.setConfig({show_network_status:true});c.hass=statusHass;await settle();
+          const header=c.shadowRoot.querySelector(".card-header"),status=header.querySelector(":scope > p:not(.card-summary)");
+          // Internet state then one tile per measurement; the network health reads under the title.
+          const tiles=[...status.querySelectorAll(".header-tile")];
+          assert(!status.hidden && tiles.length===4 && tiles[0].dataset.health==="online" && tiles[3].textContent.includes("12") &&
+            tiles[3].textContent.includes("ms") && status.textContent.includes("XGS-PON") &&
+            !header.querySelector(".card-summary").hidden,"missing header data: "+type);
+          const titleBox=header.querySelector(".card-title").getBoundingClientRect(),infoBox=status.getBoundingClientRect();
+          if(header.clientWidth>560)assert(infoBox.left>=titleBox.right-1 && infoBox.top<titleBox.bottom,"status did not fit beside title: "+type);
+          c.setConfig({show_network_status:false});
+          assert(status.hidden && !status.children.length,"status toggle failed: "+type);
+          c.remove();
+        }
+        const household = document.createElement("network-center-summary-card");
+        assert(household.getGridOptions().columns === 6, "Summary should share a section row");
+        household.setConfig({lan_entity:"sensor.synthetic"});
+        household.hass = {language:"fr",states:{"sensor.synthetic":{state:"ok"}},formatEntityState:()=> "Opérationnel"};
+        assert(household.shadowRoot.textContent.includes("Opérationnel") && household.shadowRoot.textContent.includes("Inconnu"),
+          "Household summary failed with partial read access");
+        assert(window.customCards.find(c=>c.type==="network-center-summary-card").name, "Missing summary picker entry");
+        dedicatedCards.forEach((dedicated) => dedicated.remove());
+      }
+      document.body.dataset.result = "passed";
+    }
+  } catch (error) {
+    document.body.dataset.failure = error.message;
+  }
+</script>

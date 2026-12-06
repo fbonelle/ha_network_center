@@ -1,0 +1,44 @@
+# Architecture
+
+See the [user guide](user-guide.md) for what the integration, the Lovelace cards and the sidebar panel do, and the [specification](../SPECIFICATION.md) for the product contract.
+
+## Code structure
+
+The backend separates the supervision engine from Home Assistant. `topology.py`, `health.py`, `incidents.py` and `summary.py` work on plain data and are covered by unit tests. `coordinator.py` holds one runtime per config entry. Each refresh reads the configured entities, evaluates health and incidents, builds one snapshot and publishes it only when it changed. The runtime's alert queue (absence timers, alert-rule scopes and durable delivery) lives in `alert_delivery.py`; `answer_history.py` dates, once at startup, the last answer of equipment already silent before the integration kept one. Placement and identity helpers live in `placement.py` and `inventory_insights.py`, so that the WebSocket commands only validate, call and answer. The entity platforms, the options flow (`config_flow.py`) and the WebSocket commands (`websocket_api.py`) only read and update that runtime.
+
+The frontend is a set of global TypeScript scripts assembled in the order of `frontend/tsconfig.json`. The element class keeps its state in `ha_network_center.ts`; each `panel-*.ts` file attaches the methods of one topic to its prototype:
+
+| Source | Role |
+| --- | --- |
+| `messages-*.ts`, `localization.ts` | Locale catalogs and plural rules. |
+| `diagram-layout.ts`, `network-map.ts`, `graph-gestures.ts` | Schematic and map layout, drawing and gestures. |
+| `wifi-inventory.ts`, `tree-navigation.ts`, `network-explorer.ts`, `network-overview.ts`, `placement.ts` | Wi-Fi review, tree, column explorer, overview and client placement. |
+| `topology-model.ts`, `topology-feed.ts`, `topology-styles.ts` | Snapshot types, the shared WebSocket feed and the shared stylesheet. |
+| `ha_network_center.ts` | The card and sidebar element: its state, constructor and lifecycle. |
+| `panel-styles.ts`, `panel-build.ts`, `panel-pages.ts` | The element's style sheet, the construction of its shadow DOM and its tab pages. |
+| `panel-feed.ts`, `panel-navigation.ts`, `panel-settings.ts` | The topology feed, the address and tab navigation, and the settings it edits. |
+| `panel-render.ts`, `panel-overview.ts`, `panel-filters.ts`, `panel-tree.ts`, `panel-wifi-list.ts`, `panel-incidents.ts` | Rendering of each view from the snapshot. |
+| `panel-details.ts`, `panel-inspector.ts`, `panel-diagram.ts`, `panel-diagram-draw.ts` | Selection and inspector, then the schematic and its drawing. |
+| `yaml-transfer.ts`, `supervision-settings.ts`, `discovery-settings.ts` | Sections with their own state: YAML transfer, supervision and discovery settings. |
+| `panel-define.ts` | Registration of the custom elements and card entries, once every part is attached. |
+| `topology-cards.ts` | The card editor and the household summary card. |
+
+The Quality tab's charts are a separate ES module, `frontend/charts/quality-charts.ts`. The build type-checks it and bundles it with esbuild, together with the parts of [Apache ECharts](https://echarts.apache.org/) it uses, into `custom_components/ha_network_center/frontend/quality-charts.js`. The panel imports that file from the integration's own static path the first time the Quality tab draws, so cards and other tabs never load it. If the module cannot load, the panel keeps its simple HTML and SVG drawing. ECharts and ZRender are redistributed under the Apache License 2.0 and the BSD 3-Clause License, tslib under 0BSD; the bundle starts with their notices.
+
+## Data flow
+
+Network Center reads what Home Assistant already knows: the device and entity registries, the states of the entities chosen for each equipment, Core's DHCP discovery cache and, when available, the local ARP table. It does not configure network equipment. The only probes it starts itself are the on-demand checks described in the [user guide](user-guide.md#on-demand-diagnostics-and-assisted-identification), and only towards configured targets.
+
+Configured entities trigger an update when Home Assistant reports a change; changes in the same event-loop turn are combined. A five-second supervision pass checks reading expiry and grace deadlines. A new snapshot revision is published only when the snapshot changes, and open cards receive the difference from the revision they hold.
+
+Recorder keeps the state history of the integration's entities; the Journal, the quality report and equipment diagnostics read it back rather than keeping a second history.
+
+## Third-party components
+
+| Component | Use | Licence |
+| --- | --- | --- |
+| [Apache ECharts](https://echarts.apache.org/) and ZRender | Charts of the Quality tab, bundled in `quality-charts.js` | Apache License 2.0, BSD 3-Clause |
+| tslib | Runtime helpers of the chart bundle | 0BSD |
+| [aiooui](https://github.com/Bluetooth-Devices/aiooui) | Network interface vendor from a MAC address prefix, through Home Assistant | MIT |
+
+The chart bundle starts with the notices of the components it contains.

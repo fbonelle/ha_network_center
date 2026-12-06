@@ -1,0 +1,51 @@
+name: Validate
+
+# The two checks the Home Assistant Marketplace runs on custom integrations:
+# hassfest for the integration itself, the HACS action for the repository.
+on:
+  push:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Same image and workspace as home-assistant/actions/hassfest, with a copy of the
+      # repository placed in the container.
+      - name: hassfest
+        run: |
+          scripts/in_image.sh --network bridge --workdir /github/workspace \
+            ghcr.io/home-assistant/hassfest@sha256:83464e98ea3337974103c7db2431c070e6d7f774b78eb0cf86e8a14edb1e9fac
+
+  hacs:
+    # The HACS action only validates public repositories.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: integration
+
+  python-lint:
+    # Static checks with pinned, hash-verified tools; Home Assistant types are
+    # not installed here, the exact-Core behaviour is covered by the CI tests.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv /tmp/lint
+          /tmp/lint/bin/pip install --require-hashes --no-deps -r .github/python-lint-requirements.txt
+      - run: /tmp/lint/bin/ruff check custom_components scripts tests
+      - run: /tmp/lint/bin/mypy custom_components/ha_network_center

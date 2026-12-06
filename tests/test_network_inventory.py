@@ -1,0 +1,179 @@
+"""Network inventory discovery, reconciliation and native presence regressions."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace as Obj
+from unittest import TestCase
+from unittest.mock import patch
+from uuid import UUID
+
+from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.network_inventory import arp_neighbors, decision, presentation, preview
+from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.sources import inventory_observation
+
+
+class InventoryTests(TestCase):
+    def setUp(self):
+        self.mac = "02:00:00:00:00:01"
+        self.other = "02:00:00:00:00:02"
+        self.node = str(UUID(int=1))
+        self.entry = Obj(data={"nodes": [{"node_id": self.node, "name": "Office switch"}]}, options={})
+        self.hass = Obj(config=Obj(components=set()), states=Obj(get=lambda key: None))
+        devices = Obj(child_devices=[], devices=[])
+        self.devices = devices.devices
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.dr.async_get", return_value=devices))
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get", return_value=Obj()))
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device", return_value=[]))
+
+    def test_passive_arp_ignores_unresolved_invalid_and_multicast(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp, "arp")
+            self.assertIsNone(arp_neighbors(path))
+            path.write_text("IP address HW type Flags HW address Mask Device\n"
+                            "192.0.2.3 0x1 0x2 02:00:00:00:00:01 * eth0\n"
+                            "192.0.2.3 0x1 0x6 02:00:00:00:00:01 * eth0\n"
+                            "192.0.2.4 0x1 0x0 00:00:00:00:00:00 * eth0\n"
+                            "192.0.2.5 0x1 0x2 01:00:00:00:00:01 * eth0\n"
+                            "invalid 0x1 0x2 02:00:00:00:00:02 * eth0\n")
+            self.assertEqual(arp_neighbors(path), [(self.mac, "192.0.2.3")])
+
+    def test_dhcp_reuse_association_ignore_and_restore(self):
+        neighbors = [(self.mac, "192.0.2.3"), (self.other, "192.0.2.3")]
+        def apply(key, policy, **extra):
+            request = dict(key=key, policy=policy, publish=[], token=preview(self.hass, self.entry, neighbors)["token"], **extra)
+            records, options = decision(self.hass, self.entry, request, neighbors)
+            self.entry.data["nodes"] = records
+            self.entry.options = options
+        apply("mac:" + self.mac, "observe", target=self.node)
+        record = self.entry.data["nodes"][0]
+        self.assertNotIn("ip", record)
+        self.assertEqual(record["importance"], "ignored")
+        self.assertEqual(record["mac_addresses"], [self.mac])
+        self.entry.data["observer_node_id"] = self.node
+        with self.assertRaisesRegex(ValueError, "inventory_in_use"):
+            apply(self.node, "ignore")
+        del self.entry.data["observer_node_id"]
+        apply(self.node, "ignore")
+        self.assertFalse(parse_nodes(self.entry.data["nodes"]).nodes)
+        neighbors.clear()
+        apply(self.node, "supervise")
+        self.assertIn(UUID(self.node), parse_nodes(self.entry.data["nodes"]).nodes)
+        self.assertEqual(self.entry.data["nodes"][0]["importance"], "normal")
+
+    def test_container_interfaces_are_optional_and_lan_bridges_are_kept(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp, "arp")
+            interfaces = ("hassio", "docker0", "br-abcdef123456", "vethabc123", "br-lan", "end0")
+            path.write_text("headers\n" + "".join(
+                f"192.0.2.{i} 0x1 0x2 {self.mac} * {iface}\n"
+                for i, iface in enumerate(interfaces, start=1)))
+            self.assertEqual(len(arp_neighbors(path)), 2)
+            self.assertEqual(len(arp_neighbors(path, include_virtual=True)), 6)
+
+    def test_configured_tracker_groups_evidence_without_replacing_primary_device(self):
+        self.entry.data["nodes"][0].update(device_id="camera", router_tracker="device_tracker.client")
+        tracker = Obj(entity_id="device_tracker.client", domain="device_tracker", platform="router", device_id="client")
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get",
+                                return_value=Obj(async_get=lambda _: tracker)))
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                return_value=[tracker]))
+        self.devices.append(Obj(id="client", name="Camera tracker", name_by_user=None, disabled_by=None,
+                                identifiers=set(), connections={("mac", self.mac)}))
+        result = preview(self.hass, self.entry, [(self.mac, "192.0.2.3")])
+        row, = result["rows"]
+        self.assertEqual((row["device"], row["trackers"], row["ips"]),
+                         ("camera", [tracker.entity_id], ["192.0.2.3"]))
+        self.entry.data["nodes"].append(dict(node_id=str(UUID(int=2)), name="Other", router_tracker=tracker.entity_id))
+        self.assertEqual(len(preview(self.hass, self.entry)["rows"]), 3)
+
+    def test_extended_registry_identifiers_preserve_external_devices_only(self):
+        for domain in ("external", "ha_network_center"):
+            self.devices.append(Obj(id=domain, name=domain, name_by_user=None, disabled_by=None,
+                                    identifiers={(domain, "bridge", "endpoint")}, connections={("mac", self.mac)}))
+        rows = preview(self.hass, self.entry)["rows"]
+        self.assertEqual([r["device"] for r in rows if r["device"]], ["external"])
+
+    def test_shared_mac_does_not_bind_arbitrary_registry_device(self):
+        for key in ("first", "second"):
+            self.devices.append(Obj(id=key, name=key, name_by_user=None, disabled_by=None,
+                                    identifiers=set(), connections={("mac", self.mac)}))
+        rows = preview(self.hass, self.entry, [(self.mac, "192.0.2.3")])
+        self.assertTrue(all(r["conflict"] for r in rows["rows"] if r["device"]))
+        with self.assertRaisesRegex(ValueError, "invalid_association"):
+            decision(self.hass, self.entry, dict(key="first", target=self.node, policy="observe",
+                     publish=[], token=rows["token"]), [(self.mac, "192.0.2.3")])
+
+    def test_optional_filters_keep_network_evidence_and_configured_devices(self):
+        for key in ("bridge", "gps", "lan", "unknown", "configured"):
+            self.devices.append(Obj(id=key, name=key, name_by_user=None, disabled_by=None,
+                                    entry_type="service" if key == "bridge" else None,
+                                    identifiers={("homekit", key)} if key == "bridge" else set(),
+                                    connections={("mac", self.mac)} if key in ("lan", "bridge") else set()))
+        self.entry.data["nodes"][0]["device_id"] = "configured"
+        self.hass.states.get = lambda t: None if t.endswith("unknown") else Obj(state="home", last_reported=None, attributes={"source_type": "gps"})
+        def members(registry, device, **kwargs):
+            return [Obj(domain="device_tracker", platform="mobile_app", entity_id="device_tracker." + device)]
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                side_effect=members))
+        snapshot = preview(self.hass, self.entry)
+        self.assertEqual({r["device"] for r in presentation(snapshot)["rows"]}, {"configured", "lan", "unknown"})
+        self.assertEqual(len(presentation(snapshot, True)["rows"]), 5)
+
+    def test_reports_require_one_configured_owner_and_keep_source_keys(self):
+        def row(key, macs, configured=False):
+            return dict(key=key, node=key if configured else None, policy="supervise" if configured else "review",
+                        macs=macs, ips=[], sources=["registry"])
+        primary = row("primary", [self.mac], True)
+        alias = row("alias", [self.mac])
+        other = row("other", [self.other], True)
+        both = row("dual", [self.mac, self.other])
+        snapshot = {"rows": [alias, primary, other, both]}
+        out = {r["key"]: r for r in presentation(snapshot)["rows"]}
+        self.assertEqual(set(out), {"primary", "other", "dual"})
+        self.assertEqual([r["key"] for r in out["primary"]["reports"]], ["alias"])
+        self.assertEqual(len({r["mac_group"] for r in out.values()}), 1)
+        self.assertNotIn("reports", primary)
+        snapshot["rows"].append(row("another owner", [self.mac], True))
+        self.assertEqual(len(presentation(snapshot)["rows"]), 5)
+
+    def test_report_review_is_durable_reversible_and_allows_separate_equipment(self):
+        self.entry.data["nodes"][0].update(device_id="main", mac_addresses=[self.mac])
+        self.devices.append(Obj(id="alias", name="Alternative", name_by_user=None, disabled_by=None,
+                                identifiers=set(), connections={("mac", self.mac)}))
+        def snapshot():
+            return preview(self.hass, self.entry)
+        def apply(**change):
+            records, options = decision(self.hass, self.entry, {"key": "alias", "token": snapshot()["token"], **change})
+            self.entry.data["nodes"], self.entry.options = records, options
+        def review(action):
+            apply(owner=self.node, report_action=action)
+        stale = snapshot()["token"]
+        with self.assertRaisesRegex(ValueError, "invalid_association"):
+            apply(owner=str(UUID(int=9)), report_action="confirm")
+        review("confirm")
+        row, = presentation(snapshot())["rows"]
+        self.assertEqual(row["reports"][0]["report_review"]["status"], "confirmed")
+        with self.assertRaisesRegex(ValueError, "inventory_changed"):
+            decision(self.hass, self.entry, dict(key="alias", owner=self.node, report_action="reject", token=stale))
+        review("reject")
+        self.assertEqual(len(self.entry.data["nodes"]), 1)
+        self.assertEqual(len(presentation(snapshot())["rows"]), 2)
+        review("clear")
+        self.assertEqual(len(presentation(snapshot())["rows"]), 1)
+        review("reject")
+        apply(policy="observe", publish=[])
+        self.assertEqual({r["device_id"] for r in self.entry.data["nodes"]}, {"main", "alias"})
+        self.assertTrue(all(r["node"] for r in presentation(snapshot())["rows"]))
+
+    def test_tracker_evidence_requires_external_fresh_router_source(self):
+        node = Node(UUID(self.node), "Lab", device_id="device", inventory_tracker="device_tracker.lab")
+        state = Obj(state="home", last_reported=Obj(timestamp=lambda: 100), attributes={"source_type": "router"})
+        entry = Obj(platform="nmap_tracker", disabled_by=None, device_id="device")
+        def read(now):
+            return inventory_observation(node, Obj(get=lambda _: state), Obj(async_get=lambda _: entry), now)
+        self.assertTrue(read(110).reachable)
+        self.assertIsNone(read(500))
+        state.state = "not_home"
+        self.assertFalse(read(110).reachable)
+        entry.platform = "ha_network_center"
+        self.assertIsNone(read(110))

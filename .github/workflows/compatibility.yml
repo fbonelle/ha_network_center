@@ -1,0 +1,24 @@
+name: Track stable Home Assistant Core
+on:
+  schedule:
+    - cron: '43 4 * * *'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare stable Home Assistant Core with the pinned target
+        run: |
+          set -euo pipefail
+          target=$(jq -er .homeassistant hacs.json)
+          latest=$(curl -fsS --retry 3 https://api.github.com/repos/home-assistant/core/releases/latest | jq -er .tag_name)
+          [[ "$latest" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
+          printf 'Pinned Core %s, latest stable Core %s\n' "$target" "$latest" >> "$GITHUB_STEP_SUMMARY"
+          test "$target" = "$latest"

@@ -1,0 +1,370 @@
+/** Equipment counted by state in a branch or the whole network, as published by the backend summary. */
+interface SummaryCounts {
+  observed: number; supervised: number; online?: number; offline?: number; unreachable?: number;
+  sleeping?: number; maintenance?: number; powered_off?: number; unknown?: number; total?: number;
+}
+// Snapshot, node and card option types shared by every Network Center element.
+
+interface TopologyNode {
+  absence?: {started:number; notified:number|null; waiting:boolean; due:number|null};
+  node_id: string;
+  name: string;
+  parent_id: string | null;
+  network_router_id?: string | null;
+  wifi_band_ghz?: number | null;
+  mapAssociation?: "estimated" | "last_known" | "network";
+  reported_medium?: string | null;
+  wifi_issues?: string[];
+  observed_ssid?: string | null;
+  usual_ssid?: string;
+  observed_bssid?: string | null;
+  radio_ap?: string | null;
+  wifi_band_source?: "tracker" | "bssid" | null;
+  observed_wifi_parent_id?: string | null;
+  estimated_wifi_parent_id?: string | null;
+  // Last access point observed for a client that no current reading places, with its time.
+  last_wifi_parent_id?: string | null;
+  last_wifi_at?: number | null;
+  // The administrator accepted that no source names this client's access point.
+  access_point_unknown?: boolean;
+  // Radios of the router's tree that may serve a client waiting for placement, and those its
+  // network name sets aside.
+  access_point_candidates?: string[];
+  access_point_excluded?: string[];
+  is_root?: boolean;
+  // Time of the last host answer, published only while the equipment does not answer.
+  last_answer?: number | null;
+  link?: string;
+  node_type?: string;
+  icon?: string | null;
+  ip: string | null;
+  family: string | null;
+  effective_status: string;
+  own_status?: string;
+  reason?: string;
+  source?: string | null;
+  confidence?: string;
+  maintenance_inherited?: boolean;
+  power_watts?: number | null;
+  speed_mbps?: number | null;
+  traffic_mbps?: number | null;
+  organization?: {area?: string; floor?: string; labels?: string[]; manufacturer?: string; model?: string};
+  services?: {entity_id: string; name: string; quality: string}[];
+  branch?: { status: string; counts: SummaryCounts } | null;
+  last_checkin?: number | null;
+  checkin_due?: number | null;
+  maintenance: boolean;
+  maintenance_until: number | null;
+  // Declared switched off on purpose by an administrator, until it answers again.
+  switched_off?: boolean;
+  switched_off_since?: number | null;
+  // How the record is configured, for the Administration equipment table. Fields left at
+  // their default are omitted: no services, not critical, no own absence delay or grace period.
+  setup?: {
+    tracking: "supervise" | "observe" | "ignore";
+    presence: string;
+    services?: number;
+    critical?: boolean;
+    absence_alert_minutes?: number | null;
+    intermittent?: boolean;
+    grace_period?: number | null;
+    area_id?: string | null;
+  };
+}
+
+interface NodeDetails {
+  // Evidence read when a record opens: Wi-Fi readings and source quality, with their times.
+  wifi_evidence?: Record<string,{entity:string;at:number;value:string}>;
+  wifi_diagnostics?: Record<string, {entity:string; quality:string; value?:string; at?:number; access_point?:string; band?:number}>;
+  source_diagnostics?: {
+    connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
+    power?: string;
+    traffic?: string;
+    power_switch?: string;
+  };
+  hop_times?:Record<string,number>;
+  diagnostic_sources?:Record<string,{at:number;poll:boolean}>;
+  alert_scope?:string|null;
+  absence_alert_minutes?:number;
+  status_entity?: string | null;
+  network_info?: { oui?: string[]; ssdp?: string[]; mdns?: string[] };
+  source_device_id: string | null;
+  state_entity?: string | null;
+  power_sensor?: string | null;
+  traffic_sensor?: string | null;
+  power_switch?: string | null;
+  source?: string | null;
+  last_evidence?: number | null;
+}
+
+interface TopologyIncident {
+  incident_id: string;
+  cause: string;
+  severity: string;
+  affected?: string[];
+  opened_at?: number;
+  resolved_at?: number | null;
+  resolution?: string | null;
+}
+
+interface Snapshot {
+  revision: number;
+  configuration_revision?: number;
+  observer_node_id?: string | null;
+  lan?: { status: string; counts: SummaryCounts };
+  wan?: {
+    status: string;
+    quality: Record<string, string>;
+    metrics: Record<string, { value: number; unit: string }>;
+    // Access technology published with the connectivity state, such as "xgs-pon".
+    access?: string | null;
+    // Entities describing the access line, formatted by Home Assistant itself.
+    line_entities?: string[];
+  };
+  global_maintenance: boolean;
+  global_maintenance_until: number | null;
+  // Integration-wide display preferences set in Administration.
+  display?: {animations?: boolean; appearance?: "integration" | "home_assistant"};
+  // Time of the last YAML export, in seconds since the epoch, or null when none was made.
+  last_export?: number | null;
+  // Supervision settings shared by every equipment (Configuration › Supervision).
+  discovery_settings?: {targets: string[]; virtual_neighbors: boolean};
+  network_controls?: Record<NetworkControlKey,boolean>;
+  // Routers whose TP-Link wireless clients report no serving access point: their
+  // EasyMesh client collection is off, so the panel names that option.
+  access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
+  change_entity_id?: string | null;
+  paused_since?: number | null;
+  supervision?: Record<SupervisionSetting, number>;
+  nodes: TopologyNode[];
+  incidents: TopologyIncident[];
+}
+
+interface ImportPreview {
+  confirmation: string;
+  cleared_fields?: Record<string,string[]>;
+  diff: { added: number; removed: number; updated: number; observer_changed: boolean;
+    /** Each record the document adds, changes or removes, with the fields a change touches. */
+    changes?: {kind: "added" | "updated" | "removed"; name: string; fields?: string[]}[] };
+}
+
+interface TopologyHass {
+  config?: {time_zone?:string};
+  locale?: {time_zone?:string};
+  callWS<T>(message: object): Promise<T>;
+  callApi?<T>(method: string, path: string, data?: object): Promise<T>;
+  loadBackendTranslation?(category: string, domain: string): Promise<unknown>;
+  localize?(key: string): string;
+  language: string;
+  states?: Record<string, {state: string; last_updated?:string; attributes?: Record<string, unknown>}>;
+  formatEntityState?(entity: {state: string; attributes?: Record<string, unknown>}): string;
+  connection: {
+    subscribeMessage<T>(receive: (snapshot: T) => void, message: object): Promise<() => void>;
+  };
+}
+
+type TopologyView = "overview" | "explorer" | "network_map" | "conflicts" | "topology" | "incidents" | "diagram" | "wifi";
+
+function topologyViewLabel(view: TopologyView, messages: TopologyMessages): string {
+  return messages[view === "topology" ? "list" : view];
+}
+
+/* The panel's Network tab shows the same tree four ways: the list, the explorer,
+   the schematic and the network constellation, chosen with one view switch. */
+const panelViewGroups = {
+  topology: [["topology", "list"], ["explorer", "explorer"], ["diagram", "schematic"], ["network_map", "map"]],
+} as const;
+type PanelViewGroup = keyof typeof panelViewGroups;
+
+// A Wi-Fi client known only as a member of its router's network: the access point
+// it uses is not identified yet, so it is waiting to be attached.
+// Wired links of the schematic and the constellation. The thickness and the rhythm of the glow
+// that runs along a living link follow its declared Ethernet speed; the colour only
+// changes when the device at the far end needs attention.
+function wireSpeedClass(mbps?: number | null): string {
+  if (!mbps) return "unknown";
+  return mbps <= 100 ? "100m" : mbps <= 1000 ? "1g" : mbps <= 2500 ? "2g5" : mbps <= 5000 ? "5g" : "10g";
+}
+
+// State a wire shows for the device at its far end, with "pending" while a failure is
+// still inside its grace period.
+function wireHealth(node: TopologyNode): string {
+  const status = node.effective_status ?? "unknown";
+  return node.reason === "pending" && (status === "online" || status === "unknown") ? "pending" : status;
+}
+
+// A shared stretch of wire serves several devices: it shows the liveliest of them, so a
+// trunk stays alive while one branch is down and only the failing leg turns red.
+const wireHealthOrder = ["online", "pending", "maintenance", "sleeping", "powered_off", "offline", "unreachable", "unknown"];
+function livelierWireHealth(current: string, next: string): string {
+  if (!current) return next;
+  const rank = (health: string) => { const index = wireHealthOrder.indexOf(health); return index < 0 ? wireHealthOrder.length : index; };
+  return rank(next) < rank(current) ? next : current;
+}
+
+// A wire carries the glow while the device at its far end responds or is being checked.
+function wireIsAlive(health: string): boolean {
+  return health === "online" || health === "pending";
+}
+
+// A Wi-Fi client known only on its router's network, unless the administrator accepted that
+// no source names its access point: that one is no longer offered for placement.
+function isUnassigned(node: TopologyNode): boolean {
+  return node.link === "wifi" && node.mapAssociation === "network" && !node.access_point_unknown;
+}
+
+// Only a client that answers can be placed with evidence: one that is offline, asleep or unknown
+// is counted apart, with its access point unknown, rather than offered for placement.
+function isWaitingPlacement(node: TopologyNode): boolean {
+  return isUnassigned(node) && node.effective_status === "online";
+}
+
+// Wi-Fi clients known only on their router's network, counted the same way on every screen:
+// those that answer wait for placement; the others are offline, or asleep, in maintenance or
+// switched off on purpose, until they answer again. The nodes are the displayed ones.
+interface UnplacedCounts { waiting: number; offline: number; resting: number }
+const restingStatuses: ReadonlySet<string> = new Set(["sleeping", "maintenance", "powered_off"]);
+
+function countUnplaced(nodes: TopologyNode[]): UnplacedCounts {
+  const counts: UnplacedCounts = {waiting: 0, offline: 0, resting: 0};
+  for (const node of nodes) {
+    if (!isUnassigned(node)) continue;
+    if (isWaitingPlacement(node)) counts.waiting++;
+    else if (restingStatuses.has(node.effective_status)) counts.resting++;
+    else counts.offline++;
+  }
+  return counts;
+}
+
+// "3 offline, 1 sleeping or in maintenance, access point unknown"; empty when every
+// unplaced client answers.
+function absentUnplacedText(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
+  const plural = new Intl.PluralRules(language);
+  const parts: string[] = [];
+  if (counts.offline) parts.push(formatTopologyMessage(plural.select(counts.offline) === "one"
+    ? home.unplaced_offline_one : home.unplaced_offline_other, language, {count: counts.offline}));
+  if (counts.resting) parts.push(formatTopologyMessage(plural.select(counts.resting) === "one"
+    ? home.unplaced_resting_one : home.unplaced_resting_other, language, {count: counts.resting}));
+  return parts.length ? formatTopologyMessage(home.absent_unplaced, language, {absent: parts.join(", ")}) : "";
+}
+
+// The one sentence about unplaced clients that the overview, Administration and the constellation share:
+// how many can be placed, then the absent ones. Empty when the router reports none.
+function unplacedSummary(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
+  if (!counts.waiting && !counts.offline && !counts.resting) return "";
+  const plural = new Intl.PluralRules(language);
+  const head = counts.waiting
+    ? formatTopologyMessage(plural.select(counts.waiting) === "one" ? home.unassigned_one : home.unassigned_other,
+      language, {count: counts.waiting})
+    : home.unplaced_none;
+  return [head, absentUnplacedText(home, language, counts)].filter(Boolean).join(" · ");
+}
+
+// Supervision settings of Configuration, with the accepted range of each, as the
+// integration validates them.
+type SupervisionSetting = "failure_grace_seconds" | "connectivity_max_age_default" | "stale_fault_days"
+  | "incident_retention_days" | "incident_history_limit";
+const supervisionRanges: Record<SupervisionSetting, [number, number]> = {
+  failure_grace_seconds: [0, 3600],
+  connectivity_max_age_default: [10, 604800],
+  stale_fault_days: [1, 30],
+  incident_retention_days: [1, 365],
+  incident_history_limit: [50, 5000],
+};
+
+// Pages of the panel that are not views of the network: quality, journal, inventory,
+// actions, then settings.
+type PanelPage = "quality" | "journal" | "inventory" | "administration" | "configuration";
+function isPanelPage(view: string | null | undefined): view is PanelPage {
+  return view === "quality" || view === "journal" || view === "inventory" || view === "administration" || view === "configuration";
+}
+
+function panelViewGroup(view: TopologyView | PanelPage): PanelViewGroup | undefined {
+  return (Object.keys(panelViewGroups) as PanelViewGroup[])
+    .find(group => panelViewGroups[group].some(([member]) => member === view));
+}
+
+interface CardOptions {
+  title?: string;
+  density?: "auto"|"compact";
+  orientation?: "auto"|"horizontal"|"vertical";
+  max_neighbors?: number;
+  sort_by?: "name"|"status";
+  areas?: string[];
+  ha_labels?: string[];
+  include_nodes?: string[];
+  exclude_nodes?: string[];
+  editable?: boolean;
+  show_legend?: boolean;
+  show_leaf_names?: boolean;
+  fullscreen?: boolean;
+  remember_navigation?: boolean;
+  show_badges?: boolean;
+  animate_navigation?: boolean;
+  animate_traffic?: boolean;
+  animate_status?: boolean;
+  grid_options?: {rows?:number|string};
+  type?: string;
+  illustration?: boolean;
+  accent_color?: string;
+  status_labels?: "attention_only"|"all_devices";
+  animations?: boolean;
+  root?: string;
+  family?: string;
+  status?: string;
+  severity?: string;
+  labels?: string;
+  compact?: boolean;
+  show_wifi_band?: boolean;
+  show_link_speed?: boolean;
+  show_header?: boolean;
+  show_network_status?: boolean;
+  wan_gateway?: string;
+  /** What a tap on a device does in a card: its details (default), its state entity's
+   * more-info dialog, or a navigation such as "#reseau" that opens a pop-up engine. */
+  tap_action?: {action: "details"} | {action: "more-info"} | {action: "navigate"; navigation_path: string};
+  /** Shares the device selected here with the other Network Center cards of the page. */
+  share_selection?: boolean;
+}
+
+interface SnapshotDelta {
+  base_revision: number;
+  revision: number;
+  node_changes: Record<string, Partial<TopologyNode>>;
+  changes: Partial<Omit<Snapshot, "nodes" | "revision">>;
+}
+// Sent once by the integration when it unloads, after which the subscription no longer exists.
+interface SubscriptionEnd { unloaded: true }
+type SnapshotListener = (snapshot: Snapshot, delta?: SnapshotDelta) => void;
+interface SharedFeed {
+  listeners: Set<SnapshotListener>;
+  // Settles when the first subscription is accepted or refused.
+  ready: Promise<void>;
+  latest?: Snapshot;
+  // Ends the current server subscription; undefined while none is open.
+  close?: () => void;
+}
+
+type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
+
+// What the panel holds for the open record: its details, a failed reading, the number of the
+// selection they belong to, the published row they were read with (a new row reads them
+// again), the number of the last reading (older answers are dropped) and the last drawing key.
+interface RecordState {
+  details?: NodeDetails;
+  error: boolean;
+  request: number;
+  row?: string;
+  reading: number;
+  renderKey: string;
+}
+
+// The incidents view: active or resolved incidents, and the page of resolved history held.
+interface IncidentPaging {
+  state: "active" | "resolved";
+  request: number;
+  history?: { incidents: TopologyIncident[]; total: number };
+  offset: number;
+  loading: boolean;
+  error: boolean;
+}

@@ -1,0 +1,10 @@
+schema_version: 1
+nodes:
+  weather-station:
+    name: Weather station
+    network:
+      mac_addresses: ["02:00:00:00:00:10"]
+    home_assistant:
+      inventory_entities: [presence, band, access_point]
+    supervision:
+      importance: ignored

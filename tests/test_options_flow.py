@@ -1,0 +1,256 @@
+"""Options flow steps driven one by one on a synthetic configuration entry."""
+
+import asyncio
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.ha_network_center import config_flow
+from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
+from custom_components.ha_network_center.const import (
+    DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, SUPERVISION_DEFAULTS,
+    VIRTUAL_NEIGHBORS,
+)
+from custom_components.ha_network_center.source_repairs import REPAIR_TARGET
+
+ROUTER, CLIENT, PRINTER = (str(UUID(int=value)) for value in (1, 2, 3))
+
+
+def records():
+    """A router with two synthetic clients, one of them the observer."""
+    return [
+        {"node_id": ROUTER, "name": "Synthetic Router", "node_type": "router"},
+        {"node_id": CLIENT, "name": "Synthetic Client", "parent_id": ROUTER},
+        {"node_id": PRINTER, "name": "Synthetic Printer", "parent_id": CLIENT},
+    ]
+
+
+def options_flow(data=None, options=None, *, components=()):
+    """An options flow bound to a synthetic entry, with the configuration manager mocked."""
+    entry = SimpleNamespace(entry_id="entry", data={"nodes": records(), "observer_node_id": CLIENT, **(data or {})},
+                            options=dict(options or {}), state=ConfigEntryState.LOADED, runtime_data=None)
+    hass = MagicMock()
+    hass.config.components = set(components)
+    hass.config_entries.async_get_known_entry.return_value = entry
+
+    def update(target, *, data=None, options=None):
+        if data is not None:
+            target.data = data
+        if options is not None:
+            target.options = options
+
+    hass.config_entries.async_update_entry.side_effect = update
+    hass.async_add_executor_job = AsyncMock(side_effect=lambda function, *args: function(*args))
+    flow = TopologyOptions()
+    flow.hass, flow.handler, flow.flow_id, flow.context = hass, "entry", "flow", {}
+    return flow, entry
+
+
+def run(coroutine):
+    return asyncio.run(coroutine)
+
+
+class MenuTests(unittest.TestCase):
+    def test_menu_follows_the_configuration(self):
+        flow, entry = options_flow(components={"dhcp"})
+        with patch.object(TopologyOptions, "_discovered", return_value=[]), \
+                patch.object(TopologyOptions, "_trackers", return_value=[]):
+            menu = run(flow.async_step_init())
+            self.assertEqual(menu["type"], FlowResultType.MENU)
+            self.assertEqual(menu["menu_options"][:2], ["equipment", "wan"], "equipment steps are grouped first")
+            menu = run(flow.async_step_equipment())
+            self.assertIn("dhcp_preview", menu["menu_options"])
+            self.assertIn("remove_node", menu["menu_options"])
+            self.assertNotIn("discover", menu["menu_options"])
+            entry.data = {"nodes": []}
+            hass_components = flow.hass.config.components
+            hass_components.clear()
+            menu = run(flow.async_step_equipment())
+        self.assertEqual(menu["menu_options"], ["add_node"], "an empty topology offers only the blank record")
+
+    def test_panel_opens_equipment_steps_directly(self):
+        flow, _ = options_flow()
+        for step in config_flow.PANEL_STEPS:
+            flow.context = {REPAIR_TARGET: step}
+            with patch.object(TopologyOptions, f"async_step_{step}", AsyncMock(return_value=step)):
+                self.assertEqual(run(flow.async_step_init()), step)
+
+    def test_equipment_form_is_in_sections(self):
+        flow, _ = options_flow()
+        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]):
+            form = run(flow.async_step_add_node())
+        sections = list(form["data_schema"].schema)
+        self.assertEqual([str(marker) for marker in sections], list(config_flow.NODE_SECTIONS),
+                         "a new record shows every section, radios included")
+        opened = [str(marker) for marker, value in form["data_schema"].schema.items() if not value.options["collapsed"]]
+        self.assertEqual(opened, list(config_flow.OPEN_SECTIONS))
+        self.assertEqual(config_flow.flatten_sections({"identity": {"name": "A"}, "radios": {"wifi_subnets": "x"}}),
+                         {"name": "A", "wifi_subnets": "x"})
+
+    def test_repair_targets_open_their_step(self):
+        flow, _ = options_flow()
+        for target, step in (("wan", "wan"), ("observer", "observer"), ("alert_rules", "alert_rules")):
+            flow.context = {REPAIR_TARGET: target}
+            with patch.object(TopologyOptions, f"async_step_{step}", AsyncMock(return_value=step)):
+                self.assertEqual(run(flow.async_step_init()), step)
+        flow.context = {REPAIR_TARGET: CLIENT}
+        with patch.object(TopologyOptions, "async_step_node", AsyncMock(return_value="node")):
+            self.assertEqual(run(flow.async_step_init()), "node")
+        self.assertEqual(flow.node_id, CLIENT)
+
+
+class SettingsTests(unittest.TestCase):
+    def test_sidebar_and_supervision(self):
+        flow, entry = options_flow(options={"kept": True})
+        form = run(flow.async_step_sidebar())
+        self.assertEqual(form["step_id"], "sidebar")
+        saved = run(flow.async_step_sidebar({SHOW_SIDEBAR_PANEL: False, STATUS_ANIMATIONS: True}))
+        self.assertEqual(saved["data"], {"kept": True, SHOW_SIDEBAR_PANEL: False, STATUS_ANIMATIONS: True})
+        form = run(flow.async_step_supervision())
+        self.assertEqual(set(form["data_schema"].schema), set(SUPERVISION_DEFAULTS))
+        saved = run(flow.async_step_supervision({key: float(value) for key, value in SUPERVISION_DEFAULTS.items()}))
+        self.assertTrue(all(type(saved["data"][key]) is int for key in SUPERVISION_DEFAULTS))
+
+    def test_inventory_settings_keep_unlisted_values(self):
+        flow, _ = options_flow(options={DISCOVERY_NOTIFY_TARGETS: ["notify.synthetic"]})
+        with patch.object(config_flow, "source_catalog", return_value=[{"key": "arp", "name": "ARP"}]):
+            form = run(flow.async_step_inventory_settings())
+        self.assertEqual(form["step_id"], "inventory_settings")
+        values = {**NETWORK_CONTROLS, VIRTUAL_NEIGHBORS: True}
+        saved = run(flow.async_step_inventory_settings(values))
+        self.assertEqual(saved["data"][DISCOVERY_NOTIFY_TARGETS], [], "an emptied recipient list is saved empty")
+        self.assertTrue(saved["data"][VIRTUAL_NEIGHBORS])
+
+
+class AlertRuleTests(unittest.TestCase):
+    def registries(self):
+        areas = SimpleNamespace(async_list_areas=lambda: [SimpleNamespace(id="kitchen", name="Kitchen")])
+        labels = SimpleNamespace(async_list_labels=lambda: [SimpleNamespace(label_id="iot", name="IoT")])
+        return (patch("homeassistant.helpers.area_registry.async_get", return_value=areas),
+                patch("homeassistant.helpers.label_registry.async_get", return_value=labels))
+
+    def test_scopes_and_rule_edits(self):
+        flow, entry = options_flow(options={"alert_rules": {"area:kitchen": {"minutes": 5}}})
+        area, label = self.registries()
+        with area, label:
+            form = run(flow.async_step_alert_rules())
+            choices = form["data_schema"].schema["scope"].config["options"]
+            values = [choice["value"] for choice in choices]
+            self.assertIn("network:" + ROUTER, values)
+            self.assertIn("label:iot", values)
+            self.assertTrue(next(c for c in choices if c["value"] == "area:kitchen")["label"].startswith("✓ "))
+            edit = run(flow.async_step_alert_rules({"scope": "area:kitchen"}))
+        self.assertEqual(edit["step_id"], "edit_alert_rule")
+        rejected = run(flow.async_step_edit_alert_rule({"minutes": 3, "quiet_start": "22:00:00"}))
+        self.assertEqual(rejected["errors"], {"base": "invalid_rule_hours"})
+        saved = run(flow.async_step_edit_alert_rule({"minutes": 3.0, "quiet_start": "22:00:00", "quiet_end": "07:00:00",
+                                                     "remove": False}))
+        self.assertEqual(saved["data"]["alert_rules"]["area:kitchen"], {"minutes": 3, "quiet_start": "22:00",
+                                                                       "quiet_end": "07:00"})
+        entry.options = saved["data"]
+        flow.prior_rule = saved["data"]["alert_rules"]["area:kitchen"]
+        removed = run(flow.async_step_edit_alert_rule({"minutes": 0, "remove": True}))
+        self.assertEqual(removed["data"]["alert_rules"], {})
+
+    def test_concurrent_rule_change_aborts(self):
+        flow, entry = options_flow(options={"alert_rules": {}})
+        flow.rule_key, flow.prior_rule = "area:kitchen", None
+        entry.options = {"alert_rules": {"area:kitchen": {"minutes": 9}}}
+        self.assertEqual(run(flow.async_step_edit_alert_rule({"minutes": 1}))["reason"], "configuration_changed")
+
+
+class GraphTests(unittest.TestCase):
+    def test_observer_choice(self):
+        flow, entry = options_flow()
+        self.assertEqual(run(flow.async_step_observer())["step_id"], "observer")
+        saved = run(flow.async_step_observer({"observer_node_id": ROUTER}))
+        self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
+        self.assertEqual(entry.data["observer_node_id"], ROUTER)
+        failed = run(flow.async_step_observer({"observer_node_id": str(UUID(int=99))}))
+        self.assertEqual(failed["errors"], {"base": "invalid_topology"})
+
+    def test_choose_node_follows_the_current_records(self):
+        flow, _ = options_flow()
+        self.assertEqual(len(run(flow.async_step_choose_node())["data_schema"].schema["node_id"].config["options"]), 3)
+        self.assertEqual(run(flow.async_step_choose_node({"node_id": str(UUID(int=99))}))["reason"],
+                         "configuration_changed")
+
+    def test_removal_moves_children_and_clears_the_observer(self):
+        flow, entry = options_flow()
+        form = run(flow.async_step_remove_node({"node_id": CLIENT}))
+        self.assertEqual(form["step_id"], "confirm_remove")
+        self.assertEqual(form["description_placeholders"]["children"], "Synthetic Printer")
+        parents = [item["value"] for item in form["data_schema"].schema[next(iter(form["data_schema"].schema))].config["options"]]
+        self.assertEqual(parents, [ROUTER], "the removed node and its branch are not offered as parents")
+        saved = run(flow.async_step_confirm_remove({"parent_id": ROUTER}))
+        self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
+        remaining = {record["node_id"]: record for record in entry.data["nodes"]}
+        self.assertNotIn(CLIENT, remaining)
+        self.assertEqual(remaining[PRINTER]["parent_id"], ROUTER)
+        self.assertIsNone(entry.data["observer_node_id"])
+
+    def test_removal_aborts_after_a_concurrent_change(self):
+        flow, entry = options_flow()
+        run(flow.async_step_remove_node({"node_id": PRINTER}))
+        entry.data = {**entry.data, "nodes": records()[:2]}
+        self.assertEqual(run(flow.async_step_confirm_remove({}))["reason"], "configuration_changed")
+
+
+class WanTests(unittest.TestCase):
+    def test_sources_are_checked_before_saving(self):
+        from homeassistant.core import State
+        flow, _ = options_flow(options={"wan_connectivity_entity": "binary_sensor.old", "kept": 1})
+        states = {"binary_sensor.synthetic_wan": State("binary_sensor.synthetic_wan", "on", {"device_class": "connectivity"}),
+                  "sensor.synthetic_latency": State("sensor.synthetic_latency", "12", {"unit_of_measurement": "ms"}),
+                  "sensor.synthetic_rate": State("sensor.synthetic_rate", "3", {"unit_of_measurement": "kg"})}
+        flow.hass.states.get = states.get
+        registry = SimpleNamespace(async_get=lambda entity_id: None)
+        with patch.object(config_flow.er, "async_get", return_value=registry):
+            self.assertEqual(run(flow.async_step_wan())["step_id"], "wan")
+            refused = run(flow.async_step_wan({"wan_download_entity": "sensor.synthetic_rate",
+                                               "wan_connectivity_entity": "light.kitchen"}))
+            self.assertEqual(refused["errors"], {"wan_download_entity": "incompatible_source",
+                                                 "wan_connectivity_entity": "incompatible_source"})
+            saved = run(flow.async_step_wan({"wan_connectivity_entity": "binary_sensor.synthetic_wan",
+                                             "wan_latency_entity": "sensor.synthetic_latency"}))
+        self.assertEqual(saved["data"], {"kept": 1, "wan_connectivity_entity": "binary_sensor.synthetic_wan",
+                                         "wan_latency_entity": "sensor.synthetic_latency"})
+
+
+class BackupTests(unittest.TestCase):
+    def test_exports_and_missing_backup(self):
+        flow, _ = options_flow()
+        self.assertEqual(run(flow.async_step_backup())["menu_options"][0], "export_graph")
+        form = run(flow.async_step_export_graph())
+        field = next(iter(form["data_schema"].schema))
+        self.assertIn("Synthetic Router", field.default())
+        self.assertEqual(run(flow.async_step_export_document({}))["type"], FlowResultType.CREATE_ENTRY)
+        empty = SimpleNamespace(async_load=AsyncMock(return_value=None))
+        with patch.object(config_flow, "recovery_store", return_value=empty), \
+                patch.object(config_flow, "import_backup", return_value=empty):
+            self.assertEqual(run(flow.async_step_previous_backup())["reason"], "no_backup")
+
+    def test_unreadable_restore_is_refused(self):
+        flow, _ = options_flow()
+        form = run(flow.async_step_restore_settings({"yaml": "nodes: [unbalanced"}))
+        self.assertEqual(form["errors"], {"base": "invalid_topology"})
+
+
+class ConfigFlowTests(unittest.TestCase):
+    def test_single_entry_with_an_empty_topology(self):
+        flow = ConfigFlow()
+        flow.hass, flow.handler, flow.flow_id, flow.context = MagicMock(), "ha_network_center", "flow", {"source": "user"}
+        flow.async_set_unique_id = AsyncMock()
+        flow._abort_if_unique_id_configured = MagicMock()
+        self.assertEqual(run(flow.async_step_user())["step_id"], "user")
+        with patch.object(config_flow, "async_display_name", AsyncMock(return_value="Network Center")):
+            created = run(flow.async_step_user({}))
+        self.assertEqual((created["title"], created["data"]), ("Network Center", {"nodes": []}))
+
+
+if __name__ == "__main__":
+    unittest.main()

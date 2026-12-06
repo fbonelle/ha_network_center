@@ -1,0 +1,193 @@
+"""Portable tree vocabulary and stable references used by the YAML reader and writer."""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterator, Mapping
+from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+import probatio as vol
+from homeassistant.util import slugify
+
+KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,119}$")
+PATHS = {
+    "node_id": "id", "name": "name", "node_type": "role", "icon": "icon", "family": "family",
+    "is_root": "root", "parent_id": "uplink.parent", "link": "uplink.type",
+    "link_confirmed": "uplink.confirmed", "speed_mbps": "uplink.speed_mbps",
+    "ip": "network.ip", "hostname": "network.hostname", "assigned_router_id": "network.router",
+    "lan_subnets": "network.subnets", "wifi_subnets": "wifi.subnets",
+    "usual_ssid": "wifi.usual_ssid", "broadcast_ssids": "wifi.broadcast_ssids",
+    "radio_bssids": "wifi.radios", "reported_ap_name": "wifi.reported_ap_name",
+    "access_point_unknown": "wifi.access_point_unknown",
+    "inventory_tracker": "sources.inventory_tracker",
+    "inventory_hidden": "home_assistant.inventory_hidden", "inventory_entities": "home_assistant.inventory_entities",
+    "mac_addresses": "network.mac_addresses",
+    "device_id": "home_assistant.device_id", "area_id": "home_assistant.area_id",
+    "label_ids": "home_assistant.label_ids", "router_tracker": "sources.router_tracker.entity_id",
+    "tracker_router_id": "sources.router_tracker.router", "ssid_entity": "sources.ssid",
+    "bssid_entity": "sources.bssid", "network_max_age": "sources.network_max_age",
+    "state_entity": "sources.connectivity.entity_id", "state_source": "sources.connectivity.provider",
+    "connectivity_max_age": "sources.connectivity.max_age", "kuma_mode": "sources.connectivity.kuma_mode",
+    "service_entities": "sources.services", "power_sensor": "sources.power",
+    "power_switch": "sources.power_switch", "traffic_sensor": "sources.traffic",
+    **{name: "supervision." + name for name in ("strict", "sleepy", "expected_checkin_interval",
+                                               "checkin_tolerance", "importance", "grace_period",
+                                               "absence_alert_minutes", "absence_notify_recovery", "absence_notify_target")},
+}
+FIELDS = {path: field for field, path in PATHS.items()}
+REFERENCES = {"assigned_router_id", "tracker_router_id", "parent_id"}
+
+
+def keyed(records: Collection[Mapping[str, Any]]) -> list[Any]:
+    """Allocate missing keys without changing any existing key or UUID."""
+    used = [r["yaml_key"] for r in records if "yaml_key" in r]
+    if len(used) != len(set(used)):
+        raise ValueError("Duplicate tree key")
+    taken = set(used)
+    result = []
+    for r in records:
+        if "yaml_key" in r:
+            result.append(r)
+            continue
+        base = slugify(r["name"], separator="-").strip("-")[:105] or "node"
+        key = base
+        i = 1
+        while key in taken:
+            i += 1
+            key = f"{base}-{i}"
+        taken.add(key)
+        result.append({**r, "yaml_key": key})
+    return result
+
+
+def flatten(mapping: Mapping[str, Any], prefix: str = "") -> Iterator[tuple[str, Any]]:
+    if not isinstance(mapping, dict):
+        raise ValueError(f"Expected a mapping at {prefix or 'node'}")
+    for key, value in mapping.items():
+        path = prefix + key
+        if path in FIELDS:
+            yield FIELDS[path], value
+        elif any(p.startswith(path + ".") for p in FIELDS):
+            yield from flatten(value, path + ".")
+        else:
+            raise ValueError(f"Unknown field {path}")
+
+
+def decode_value(field: str, value: Any, refs: Mapping[str, str]) -> Any:
+    if field in REFERENCES:
+        if value is None and field == "parent_id":
+            return None
+        if not isinstance(value, str) or value not in refs:
+            raise ValueError("Unknown node key")
+        return refs[value]
+    if field == "link":
+        if value not in ("ethernet", "wifi", "mesh", "unknown"):
+            raise ValueError("Invalid link type")
+        return "wired" if value == "ethernet" else value
+    if field in ("broadcast_ssids", "lan_subnets", "wifi_subnets", "radio_bssids"):
+        if not isinstance(value, list):
+            raise ValueError("Expected a list")
+        if field == "radio_bssids":
+            items = []
+            for radio in value:
+                if (not isinstance(radio, dict) or set(radio) - {"bssid", "band_ghz"}
+                        or not isinstance(radio.get("bssid"), str)
+                        or not re.fullmatch(r"(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}", radio["bssid"])):
+                    raise ValueError("Invalid radio BSSID")
+                band = radio.get("band_ghz")
+                if "band_ghz" in radio and (type(band) not in (int, float) or band not in (2.4, 5, 6)):
+                    raise ValueError("Invalid radio band")
+                items.append(radio["bssid"] + (f"@{band:g}" if band else ""))
+            return " ".join(items)
+        if any(not isinstance(v, str) or not v or len(v.splitlines()) != 1
+               or (field != "broadcast_ssids" and any(c.isspace() for c in v)) for v in value):
+            raise ValueError("Invalid list item")
+        return ("\n" if field == "broadcast_ssids" else " ").join(value)
+    return value
+
+
+def unpack(raw: Any, existing: Any, validate: Callable[[dict[str, Any]], dict[str, Any]]) -> Any:
+    if set(raw) - {"nodes", "observer", "schema_version"} or type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
+        raise ValueError("Unsupported tree document")
+    nodes = raw["nodes"]
+    refs = {r["yaml_key"]: r["node_id"] for r in keyed(existing)}
+    reverse = {uid: key for key, uid in refs.items()}
+    for key, node in nodes.items():
+        if not KEY.fullmatch(key) or not isinstance(node, dict):
+            raise ValueError("Invalid tree key or node")
+        try:
+            uid = str(UUID(node["id"])) if "id" in node else refs.get(key) or str(uuid5(NAMESPACE_URL, "ha_network_center/tree/" + key))
+        except (AttributeError, TypeError, ValueError) as err:
+            raise ValueError(f"nodes.{key}.id: invalid UUID") from err
+        if refs.get(key, uid) != uid or reverse.get(uid, key) != key:
+            raise ValueError(f"nodes.{key}.id: key and UUID conflict")
+        refs[key] = uid
+        reverse[uid] = key
+    records = []
+    for key, node in nodes.items():
+        record = {"yaml_key": key, "node_id": refs[key]}
+        for field, value in flatten(node):
+            if field != "node_id":
+                try:
+                    record[field] = decode_value(field, value, refs)
+                except ValueError as err:
+                    raise ValueError(f"nodes.{key}.{PATHS[field]}: {err}") from err
+        if "speed_mbps" in record and record.get("link") != "wired":
+            raise ValueError(f"nodes.{key}.uplink.speed_mbps requires ethernet")
+        try:
+            records.append(validate(record))
+        except vol.Invalid as err:
+            path = getattr(err, "path", [])
+            raise ValueError(f"nodes.{key}.{PATHS.get(path[0], 'name') if path else 'name'}: invalid value") from err
+    observer = raw.get("observer")
+    if observer is not None and (not isinstance(observer, str) or observer not in refs):
+        raise ValueError("Unknown observer")
+    return {"schema_version": 1, "nodes": records, "observer_node_id": refs.get(observer)}
+
+
+def encode_value(field: str, value: Any, keys: Mapping[str, str]) -> Any:
+    if field in REFERENCES:
+        return keys[value] if value else None
+    if field == "link" and value == "wired":
+        return "ethernet"
+    if field == "radio_bssids":
+        result = []
+        for token in value.split():
+            address, _, band = token.partition("@")
+            result.append({"bssid": address, **({"band_ghz": float(band) if "." in band else int(band)} if band else {})})
+        return result
+    if field == "broadcast_ssids":
+        return value.splitlines()
+    if field in ("wifi_subnets", "lan_subnets"):
+        return value.split()
+    return value
+
+
+def pack(document: Mapping[str, Any]) -> dict[str, Any]:
+    records = keyed(document["nodes"])
+    keys = {r["node_id"]: r["yaml_key"] for r in records}
+    children = defaultdict(list)
+    for r in records:
+        children[r.get("parent_id")].append(r)
+    def ordered(siblings: Any) -> list[Any]:
+        return sorted(siblings, key=lambda r: (not (children.get(r["node_id"]) or r.get("is_root") or r.get("node_type") in {"router","gateway","switch","access_point"}), r["name"].casefold(), r["yaml_key"]))
+    pending = list(reversed(ordered(children[None])))
+    nodes = {}
+    while pending:
+        record = pending.pop()
+        node: dict[str, Any] = {}
+        nodes[record["yaml_key"]] = node
+        for field, path in PATHS.items():
+            if field not in record:
+                continue
+            target = node
+            *groups, leaf = path.split(".")
+            for group in groups:
+                target = target.setdefault(group, {})
+            target[leaf] = encode_value(field, record[field], keys)
+        pending.extend(reversed(ordered(children[record["node_id"]])))
+    if len(nodes) != len(records):
+        raise ValueError("Cannot export a disconnected parent reference or cycle")
+    return {"schema_version": 1, **({"observer": keys[document["observer_node_id"]]} if document.get("observer_node_id") else {}), "nodes": nodes}

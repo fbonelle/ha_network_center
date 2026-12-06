@@ -1,0 +1,409 @@
+"""Reconcile passive Home Assistant discovery with the configured inventory."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+from collections.abc import Collection, Mapping, Sequence
+from ipaddress import IPv4Address
+from itertools import islice
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from uuid import uuid4
+
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+
+from .const import DOMAIN, REPORT_REVIEWS
+from .discovery import EXCLUDED_DEVICES, device_macs, registered_trackers, suggested_sources
+from .equipment_edits import edited_record, still_referenced, tracking
+from .provider_settings import DISABLED_SOURCES, device_enabled
+from .transfer import MAX_NODES, NODE, fingerprint
+from .tree_yaml import keyed
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+    from .models import Node
+
+
+
+_MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
+
+
+_CONTAINER_INTERFACE = re.compile(r"(?:hassio|docker[0-9]+|br-[a-fA-F0-9]{12}|veth[a-fA-F0-9]+)")
+
+
+def arp_neighbors(path: Path = Path("/proc/net/arp"), *, include_virtual: bool = False) -> list[tuple[str, str]] | None:
+    """Read completed IPv4 Ethernet mappings visible to this host, without sending packets."""
+    rows = set()
+    try:
+        with path.open(encoding="ascii", errors="replace") as stream:
+            for line in islice(stream, 1, 4097):
+                fields = line.split()
+                if len(fields) != 6:
+                    continue
+                address, family, flags, mac, _, interface = fields
+                if not include_virtual and _CONTAINER_INTERFACE.fullmatch(interface):
+                    continue
+                mac = mac.lower()
+                try:
+                    ip = IPv4Address(address)
+                    complete = int(family, 16) == 1 and int(flags, 16) & 2
+                except ValueError:
+                    continue
+                if (complete and _MAC.fullmatch(mac) and not int(mac[:2], 16) & 1
+                        and mac != "00:00:00:00:00:00" and not ip.is_multicast and not ip.is_unspecified):
+                    rows.add((mac, str(ip)))
+    except OSError:
+        return None
+    return sorted(rows)
+
+
+
+def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, members: list[Any], trackers: list[str]) -> None:
+    """Add a registry device's identity facts, tracker reports and providers to its row."""
+    # Child devices carry no hardware identity: reading it would only return defaults
+    # and a Core deprecation warning.
+    for field in () if isinstance(dev, dr.ChildDeviceEntry) else ("manufacturer", "model"):
+        if isinstance(value := getattr(dev, field, None), str) and value:
+            fact = {"field": field, "value": value, "source": "registry", "report": dev.name or dev.id}
+            if fact not in item["identity"]:
+                item["identity"].append(fact)
+    cameras = [e for e in members if e.domain == "camera" and not getattr(e, "disabled_by", None)]
+    for camera in cameras[:1]:
+        item["identity"].append({"field": "type", "value": "camera", "source": camera.platform, "report": dev.name or dev.id})
+    for tracker in trackers:
+        state = hass.states.get(tracker)
+        entity = next((e for e in members if e.entity_id == tracker), None)
+        if entity and state and state.state not in {"unknown", "unavailable"} and not state.attributes.get("restored") and getattr(state, "last_reported", None):
+            for field in ("manufacturer", "model", "hostname"):
+                value = state.attributes.get(field)
+                if isinstance(value, str) and value.strip():
+                    item["identity"].append({"field":field, "value":value[:160], "source":entity.platform,
+                                             "report":tracker, "at":state.last_reported.timestamp()})
+            item["observations"][entity.platform] = max(item["observations"].get(entity.platform, 0), state.last_reported.timestamp())
+    item["providers"] = sorted(set(item["providers"]) | {e.platform for e in members if e.platform != DOMAIN})
+    if not item["node"] and getattr(dev, "entry_type", None) == "service" and any(
+        identifier and identifier[0] == "homekit" for identifier in getattr(dev, "identifiers", ())
+    ):
+        item["optional_kind"] = "homekit"
+
+
+def _registry_owner(device_id: str, macs: set[str], trackers: list[str], key: str | None, refs: set[str],
+                    excluded: Collection[str], owners: Mapping[str, set[str]], rows: Mapping[str, dict[str, Any]],
+                    registry_mac_counts: Counter[str], reviews: Mapping[str, Any]) -> tuple[str | None, bool]:
+    """Return the configured row a registry device belongs to, and whether it is only a source of it."""
+    # A configured router tracker or Ping probe identifies a source device.
+    # Shared tracker hubs cannot identify a single physical client.
+    companion = (not key and device_id not in excluded and len(refs) == 1 and len(trackers) <= 1)
+    if companion:
+        key = next(iter(refs))
+    matches = set().union(*(owners[m] for m in macs))
+    if not key and not refs and device_id not in excluded and len(matches) == 1 and all(registry_mac_counts[m] == 1 for m in macs):
+        candidate = rows[next(iter(matches))]
+        if candidate["node"] and not candidate["device"] and device_id not in reviews:
+            key = candidate["key"]
+    return key, companion
+
+
+def _source_devices(record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> set[str]:
+    """Registry devices whose router tracker or Ping probe identifies this configured equipment."""
+    devices = set()
+    for field in ("router_tracker", "inventory_tracker", "state_entity"):
+        if not (entity_id := record.get(field)):
+            continue
+        entity = entities.async_get(entity_id)
+        if entity and entity.platform not in disabled and entity.device_id and (field != "state_entity" or entity.platform == "ping"):
+            devices.add(entity.device_id)
+    return devices
+
+
+def _inventoried(hass: HomeAssistant, dev: Any, disabled: Collection[str]) -> bool:
+    """Whether a registry device belongs in the inventory: enabled, from an enabled source, not ours."""
+    if dev.disabled_by or (disabled and not device_enabled(hass, dev, disabled)):
+        return False
+    return isinstance(dev, dr.ChildDeviceEntry) or not any(i and i[0] == DOMAIN for i in dev.identifiers)
+
+
+def _address_observations(hass: HomeAssistant, disabled: Collection[str],
+                          neighbors: Sequence[Any] | None) -> list[tuple[str, str, str | None, str]]:
+    """MAC and IPv4 pairs from Core's DHCP cache and the ARP table, each with its source."""
+    found: list[tuple[str, str, str | None, str]] = []
+    if "dhcp" not in disabled and "dhcp" in hass.config.components:
+        from homeassistant.components.dhcp import async_discovered_service_info
+        found.extend((dr.format_mac(info.macaddress), info.ip, info.hostname, "dhcp")
+                     for info in async_discovered_service_info(hass) if re.fullmatch(r"[a-fA-F0-9]{12}", info.macaddress))
+    found.extend((mac, ip, None, "arp") for mac, ip in (() if "arp" in disabled else neighbors or ()))
+    return found
+
+
+def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
+    """Attach a registry device to the record it belongs to; a companion report keeps the record's device."""
+    if "registry" not in item["sources"]:
+        item["sources"].append("registry")
+    if not companion:
+        item["device"] = device_id
+    item["macs"] = sorted(set(item["macs"]) | macs)
+    return item
+
+
+def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, dict[str, Any]]:
+    """Match only registry identities or unique MACs. Never join two IPs or names."""
+    records = entry.data.get("nodes", [])
+    disabled = set(entry.options.get(DISABLED_SOURCES, ()))
+    rows = {}
+    owners = defaultdict(set)
+    by_device = {}
+    source_nodes = defaultdict(set)
+    devices = dr.async_get(hass)
+    entities = er.async_get(hass)
+    excluded = set(entry.options.get(EXCLUDED_DEVICES, ()))
+
+    def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
+        item = dict(key=key, name=name, policy=policy, sources=[source], node=node,
+                    device=device, macs=sorted(macs), ips=[], trackers=[], conflict=False,
+                    publish=[], providers=[], identity=[], observations={})
+        rows[key] = item
+        for mac in macs:
+            owners[mac].add(key)
+        return item
+
+    for r in records:
+        key = r["node_id"]
+        device = r.get("device_id")
+        if device:
+            by_device[device] = key
+        for device_id in _source_devices(r, entities, disabled):
+            source_nodes[device_id].add(key)
+        item = row(key, r["name"], tracking(r), "topology", key, device, r.get("mac_addresses", ()))
+        if r.get("node_type"):
+            item["identity"].append({"field": "type", "value": r["node_type"], "source": "topology"})
+        item["publish"] = list(r.get("inventory_entities", ()))
+
+    registry_mac_counts = Counter(m for dev in devices.devices if not dev.disabled_by for m in device_macs(dev, hass, disabled))
+    for dev in [*devices.devices, *devices.child_devices]:
+        if not _inventoried(hass, dev, disabled):
+            continue
+        macs = device_macs(dev, hass, disabled)
+        members = [e for e in er.async_entries_for_device(entities, dev.id, include_disabled_entities=True) if e.platform not in disabled]
+        trackers = registered_trackers(members)
+        if not (macs or trackers or dev.id in by_device or dev.id in source_nodes):
+            continue
+        key, companion = _registry_owner(dev.id, macs, trackers, by_device.get(dev.id), source_nodes.get(dev.id, set()),
+                                         excluded, owners, rows, registry_mac_counts, entry.options.get(REPORT_REVIEWS, {}))
+        if key:
+            item = _join_registry_report(rows[key], dev.id, macs, companion)
+            for mac in macs:
+                owners[mac].add(key)
+        else:
+            item = row(dev.id, dev.name_by_user or dev.name or dev.id,
+                       "ignore" if dev.id in excluded else "review", "registry", device=dev.id, macs=macs)
+        _enrich_from_device(hass, item, dev, members, trackers)
+        item["trackers"] = sorted(set(item["trackers"]) | set(trackers))
+
+    def observe(mac: str, ip: str, name: str | None, source: str) -> None:
+        if not owners[mac]:
+            row("mac:" + mac, name or ip, "review", source, macs=[mac])
+        for key in owners[mac]:
+            item = rows[key]
+            if name:
+                fact = {"field": "hostname", "value": name, "source": source}
+                if fact not in item["identity"]:
+                    item["identity"].append(fact)
+            if source not in item["sources"]:
+                item["sources"].append(source)
+            if ip not in item["ips"]:
+                item["ips"].append(ip)
+
+    for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
+        observe(mac, ip, name, source)
+    _mark_conflicts(hass, rows, owners)
+    return rows
+
+
+def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]]) -> None:
+    """Flag GPS-only trackers, shared IP addresses and MACs claimed by several rows."""
+    ip_counts = Counter(ip for item in rows.values() for ip in item["ips"])
+    for item in rows.values():
+        if (not item["node"] and not item["macs"] and not item["ips"] and item["trackers"]
+                and all((state := hass.states.get(t)) and state.attributes.get("source_type") == "gps"
+                        for t in item["trackers"])):
+            item["optional_kind"] = "gps"
+        item["ips"].sort()
+        item["ip_conflict"] = any(ip_counts[ip] > 1 for ip in item["ips"])
+    for keys in owners.values():
+        if len(keys) > 1:
+            for key in keys:
+                rows[key]["conflict"] = True
+
+
+def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, Any]:
+    rows = inventory_rows(hass, entry, neighbors)
+    records = entry.data.get("nodes", [])
+    reviews = entry.options.get(REPORT_REVIEWS, {})
+    for key, review in reviews.items():
+        if key in rows and review["owner"] in rows and not rows[key]["node"]:
+            rows[key]["report_review"] = review
+    return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
+            "arp_available": neighbors is not None,
+            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity"}}
+                                           for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
+
+
+def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) -> dict[str, Any]:
+    """Project registry reports onto equipment without changing the saved identities."""
+    visible = [dict(r, reports=[]) for r in snapshot["rows"]
+               if include_optional or not r.get("optional_kind")]
+    configured = defaultdict(set)
+    by_key = {r["key"]: r for r in visible}
+    for r in visible:
+        if r["node"]:
+            for mac in r["macs"]:
+                configured[mac].add(r["key"])
+    rows = []
+    for r in visible:
+        review = r.get("report_review")
+        if review and review["owner"] in by_key and by_key[review["owner"]]["node"]:
+            if review["status"] == "confirmed":
+                by_key[review["owner"]]["reports"].append(r)
+            else:
+                rows.append(r)
+            continue
+        owners = set().union(*(configured[m] for m in r["macs"]))
+        if r["policy"] == "review" and not r.get("optional_kind") and len(owners) == 1:
+            owner = by_key[next(iter(owners))]
+            if set(r["macs"]).issubset(owner["macs"]):
+                owner["reports"].append(r)
+                continue
+        rows.append(r)
+    mac_counts = Counter(m for r in rows for m in r["macs"])
+    ip_counts = Counter(ip for r in rows for ip in {ip for source in [r, *r["reports"]] for ip in source["ips"]})
+    for r in rows:
+        r["shared_macs"] = [m for m in r["macs"] if mac_counts[m] > 1]
+        r["conflict"] = bool(r["shared_macs"])
+        r["ip_conflict"] = any(ip_counts[ip] > 1 for source in [r, *r["reports"]] for ip in source["ips"])
+    # Multi-interface devices can link several shared addresses. List each record once.
+    members = defaultdict(list)
+    for r in rows:
+        for mac in r["shared_macs"]:
+            members[mac].append(r)
+    while members:
+        pending = [next(iter(members))]
+        addresses = set()
+        group = {}
+        while pending:
+            mac = pending.pop()
+            if mac in addresses:
+                continue
+            addresses.add(mac)
+            for r in members.pop(mac):
+                if r["key"] not in group:
+                    group[r["key"]] = r
+                    pending.extend(r["shared_macs"])
+        for r in group.values():
+            r["mac_group"] = ", ".join(sorted(addresses))
+    return {**snapshot, "rows": rows}
+
+
+def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], rows: Mapping[str, dict[str, Any]],
+                     item: dict[str, Any], request: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Confirm, reject, attach or clear one secondary report, against the inventory just read."""
+    action = request["report_action"]
+    owner = request["owner"]
+    saved = item.get("report_review")
+    if saved and saved["owner"] == owner:
+        allowed = action in ("clear", "reject", "confirm")
+    else:
+        view = presentation(current, include_optional=True)
+        allowed = action in ("confirm", "reject") and any(
+            r["node"] == owner and any(report["key"] == item["key"] for report in r["reports"])
+            for r in view["rows"]
+        )
+    if action == "attach":
+        existing = rows.get(owner)
+        allowed = bool(existing and existing["node"] and item["policy"] == "review"
+                       and not item["conflict"] and not saved
+                       and not any(r["node"] and r["key"] != owner and set(r["macs"]) & set(item["macs"])
+                                   for r in rows.values()))
+    if not allowed or not item["device"] or item["node"]:
+        raise ValueError("invalid_association")
+    options = dict(entry.options)
+    reviews = dict(options.get(REPORT_REVIEWS, {}))
+    if action == "clear":
+        reviews.pop(item["key"], None)
+    else:
+        reviews[item["key"]] = {"owner": owner, "status": "confirmed" if action in ("confirm", "attach") else "rejected"}
+    options[REPORT_REVIEWS] = reviews
+    return entry.data.get("nodes", []), options
+
+
+def _check_target(item: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]], target: str | None) -> None:
+    """Refuse an association with another record unless it is a configured, compatible one."""
+    if target and target != item["node"]:
+        other = rows.get(target)
+        if (not other or not other["node"] or item["node"] or other["device"]
+                or other["macs"] and not set(other["macs"]).intersection(item["macs"])):
+            raise ValueError("invalid_association")
+    # A shared MAC with several owners is resolved only on the record that already holds the device.
+    if item["conflict"] and (target != item["node"] or not item["device"]):
+        raise ValueError("invalid_association")
+
+
+def _fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[str, Any], record: dict[str, Any]) -> None:
+    """Complete a record from its inventory evidence without overwriting what it already declares."""
+    if item["device"]:
+        record["device_id"] = item["device"]
+        if not record.get("state_entity"):
+            for k, v in suggested_sources(hass, item["device"], entry.options.get(DISABLED_SOURCES, ())).items():
+                record.setdefault(k, v)
+        if len(item["trackers"]) == 1 and not record.get("inventory_tracker"):
+            tracker = item["trackers"][0]
+            state = hass.states.get(tracker)
+            if state and state.attributes.get("source_type") == "router":
+                record["inventory_tracker"] = tracker
+    if item["macs"] and not item["conflict"]:
+        record["mac_addresses"] = item["macs"]
+    if not item["ip_conflict"] and not record.get("ip") and len(item["ips"]) == 1:
+        record["ip"] = item["ips"][0]
+
+
+def decision(hass: HomeAssistant, entry: ConfigEntry, request: Mapping[str, Any], neighbors: Sequence[Any] | None = ()
+             ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build and validate a change against a freshly read inventory."""
+    current = preview(hass, entry, neighbors)
+    if current["token"] != request["token"]:
+        raise ValueError("inventory_changed")
+    rows = {r["key"]: r for r in current["rows"]}
+    item = rows.get(request["key"])
+    if not item:
+        raise ValueError("inventory_changed")
+    if "report_action" in request:
+        return _report_decision(entry, current, rows, item, request)
+    target = request.get("target") or item["node"]
+    if review := item.get("report_review"):
+        if review["status"] == "confirmed" or target == review["owner"]:
+            raise ValueError("invalid_association")
+    records = {r["node_id"]: r for r in entry.data.get("nodes", [])}
+    _check_target(item, rows, target)
+    policy = request["policy"]
+    uid = target or str(uuid4())
+    record = dict(records.get(uid, {"node_id": uid, "name": item["name"][:120]}))
+    _fill_from_evidence(hass, entry, item, record)
+    if policy == "ignore" and still_referenced(entry.data.get("observer_node_id"), records, [uid]):
+        raise ValueError("inventory_in_use")
+    record = edited_record(record, {"tracking": policy})
+    roles = sorted(set(request["publish"]))
+    if "presence" in roles and item["trackers"]:
+        raise ValueError("existing_tracker")
+    record["inventory_entities"] = roles
+    records[uid] = NODE(record)
+    if len(records) > MAX_NODES:
+        raise ValueError("invalid_topology")
+    options = dict(entry.options)
+    if item["key"] in options.get(REPORT_REVIEWS, {}):
+        options[REPORT_REVIEWS] = {k: v for k, v in options[REPORT_REVIEWS].items() if k != item["key"]}
+    if item["device"] in options.get(EXCLUDED_DEVICES, ()):
+        options[EXCLUDED_DEVICES] = [v for v in options[EXCLUDED_DEVICES] if v != item["device"]]
+    return keyed(list(records.values())), options

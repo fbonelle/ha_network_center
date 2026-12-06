@@ -1,0 +1,131 @@
+# Inventaire réseau
+
+[English](../network-inventory.md) · [Guide utilisateur](user-guide.md) · [Référence YAML](arbre-yaml.md)
+
+Ouvrez **Centre réseau → Inventaire** avec un compte administrateur. Ouvrir cette section permet de consulter les sources disponibles. **Lancer une découverte** lance une détection manuelle. Sélectionnez un équipement pour examiner ses adresses, ses sources et ses trackers avant de prendre une décision.
+
+Les ponts logiciels HomeKit et les appareils signalés uniquement par GPS sont masqués par défaut. Cochez **Afficher les ponts HomeKit et les trackers GPS seuls** pour les inclure. Les équipements configurés restent visibles. Lorsque toutes les MAC signalées correspondent à un seul équipement configuré, ouvrez **Également signalé par** sur sa fiche pour retrouver les noms, intégrations, adresses et trackers associés. Les fiches ambiguës sont regroupées par MAC et restent sélectionnables individuellement. Cette présentation préserve le registre Home Assistant.
+
+L’inventaire s’ouvre sur cinq catégories, chacune avec son compte : **À examiner**, **Nouveaux**, **Configurés**, **Ignorés** et **Incohérences**. **À examiner** regroupe les rapprochements qui demandent une décision ; **Incohérences** ouvre les incohérences réseau sous la liste. Les correspondances certaines, qui partagent une MAC avec un seul équipement possible, restent hors de **À examiner**, sur leur propre ligne : **Afficher** les liste et **Tout valider** les valide après un second appui. Rien n’est validé automatiquement.
+
+Dans **Également signalé par**, validez le rapprochement pour le conserver sur cette fiche, ou refusez-le pour retrouver le signalement comme candidat distinct dans l’inventaire. Le refus seul ne crée aucun équipement. Choisissez de créer une fiche et enregistrez la politique **Superviser** ou **Observer** pour créer un équipement séparé. Vous pouvez annuler le refus avant cette création.
+
+![Station météo de démonstration découverte par DHCP et ARP](../screenshots/inventory-fr.png)
+
+## Découverte et supervision
+
+Les quatre interrupteurs de **Configuration → Fonctionnement du réseau** sont indépendants et s’appliquent tout de suite : **Supervision du réseau**, **Découverte automatique**, **Événements de découverte** et **Notifications de découverte**. Dans **Supervision**, le bouton **Enregistrer les paramètres de supervision** applique les délais et la conservation des incidents. Fermées, **Supervision** et **Découverte et notifications** indiquent leurs valeurs, par exemple le délai de grâce ou les destinataires.
+
+Les quatre interrupteurs se trouvent dans **Configuration → Fonctionnement du réseau**. Ouvrez **Découverte et notifications** pour préparer les destinataires, même lorsque les notifications sont désactivées. Les destinataires choisis apparaissent en pastilles ; retirez-en un avec sa ×, et ajoutez-en un depuis **Ajouter un destinataire**, qui liste les autres entités `notify.*`. Ces destinataires reçoivent les notifications de nouveaux appareils ; les alertes d’absence utilisent le destinataire de leur règle d’alerte. Une liste vide utilise les notifications persistantes de Home Assistant lorsque les notifications sont activées. **Périmètre de découverte** permet d’inclure les voisins ARP des interfaces de conteneurs lors des prochaines recherches. Dans l’inventaire, **Régler la découverte** ouvre cette rubrique sans lancer de recherche.
+
+![Surveillance et seuils](../screenshots/network-controls-fr.png)
+![Découverte, destinataires et filtre ARP](../screenshots/discovery-settings-fr.png)
+
+Dans **Paramètres → Appareils et services → Centre réseau → Configurer → Inventaire réseau**, quatre réglages indépendants disposent aussi chacun d’un interrupteur Home Assistant utilisable dans une automatisation.
+
+| Réglage | Valeur initiale | Effet |
+| --- | --- | --- |
+| Découverte automatique | Désactivée | Observe les sources au démarrage puis toutes les cinq minutes, même si le panneau est fermé. La recherche manuelle reste disponible. |
+| Événements de découverte | Désactivés | Publie `ha_network_center_device_discovered` pour un nouveau candidat et `ha_network_center_source_discovered` pour une nouvelle remontée d’un équipement configuré. Les événements contiennent `entry_id`, `key`, `name` et `sources`. Pour une nouvelle source, `node_id` identifie aussi le nœud de topologie concerné. |
+| Notifications de nouveaux équipements | Désactivées | Regroupe les nouveaux équipements d’une recherche en un message. Sélectionnez des entités de notification pour choisir les destinataires. Sans destinataire, le message apparaît dans les notifications de Home Assistant. |
+| Supervision du réseau | Activée | Suspend ou reprend l’évaluation et les incidents. Les sondes externes restent indépendantes. Le bandeau indique la suspension et son heure. |
+
+La première recherche établit une référence silencieuse. Les recherches ultérieures reconnaissent les identifiants du registre et les MAC déjà vus, y compris après un redémarrage. Un changement d’adresse IP seul ou le retour d’un appareil connu ne déclenche pas d’alerte. Une identité ambiguë reste à examiner. La recherche indique son dernier passage, le nombre de changements et le prochain passage automatique programmé. L’ajout et la supervision d’un équipement restent des décisions explicites.
+
+### Historique par équipement dans Home Assistant
+
+Dans **Historique**, sélectionnez le tracker de présence ou le capteur de connectivité existant. Si l’équipement n’a pas de tracker, vous pouvez activer celui proposé par Centre réseau. L’intégration expose aussi son état de supervision. Recorder conserve les changements selon vos exclusions et votre durée de rétention. Les capteurs template sont utiles pour vos propres synthèses. La découverte conserve séparément les identités déjà vues et le bilan de la dernière recherche, pour qu’une purge de Recorder ne déclenche pas de nouvelles alertes.
+
+## D’où viennent les équipements ?
+
+| Source | Ce que vous pouvez retrouver | Limite |
+| --- | --- | --- |
+| Registre Home Assistant | Appareils activés avec une MAC réseau, un tracker enregistré, ainsi que les appareils déjà associés | Les fiches produites par Centre réseau sont exclues de sa propre découverte. |
+| Découverte DHCP de Home Assistant | Nom d’hôte, IPv4 et MAC connus de Core, même sans fiche HA | Une entrée du cache peut subsister après le départ du client. |
+| Table de voisinage IPv4 locale (ARP) | Correspondances Ethernet résolues visibles depuis le système Linux de Core, y compris les équipements sans nom | Lecture à la demande sans émission de paquets. Un conteneur peut ne voir que son réseau virtuel. Une entrée peut persister après déconnexion. |
+| Topologie enregistrée | Équipements créés, associés ou ignorés | La décision reste consultable après disparition de la source. Les suggestions encore à examiner dépendent des sources disponibles lors de l’actualisation. |
+
+Pour couvrir un autre segment, vous pouvez exploiter les trackers enregistrés par une intégration telle que Nmap Tracker, configurée pour ce réseau. mDNS, SSDP et OUI enrichissent séparément les fiches. Pour déterminer la borne et la bande d’un client, il faut une observation Wi-Fi.
+
+Un tracker de routeur ou une sonde Ping déjà configurés regroupent leur appareil Home Assistant dédié sous la fiche de topologie existante. Les sources partagées restent distinctes. Le nom ou l’adresse IP seuls ne suffisent pas à établir une association. Les voisins ARP des interfaces de conteneurs Supervisor et Docker sont masqués par défaut. Pour les inclure, ouvrez les options de l’intégration et choisissez **Inventaire réseau**.
+
+## Décider du traitement
+
+1. Sélectionnez l’équipement. Examinez sa MAC, les sources et les trackers proposés. Un nom ou une IP identique ne suffit pas pour fusionner des fiches. Si plusieurs équipements revendiquent une MAC, vérifiez leur identité dans HA.
+2. Choisissez **Créer une fiche équipement** ou une fiche existante encore libre. L’association conserve l’identité de la fiche et sa place dans l’arbre. Une station météo déjà placée dans la topologie peut ainsi recevoir sa source réseau.
+3. Choisissez une politique, cochez les entités souhaitées et cliquez sur **Enregistrer**. Si les données ont changé pendant l’édition, actualisez puis vérifiez de nouveau le choix.
+
+| Politique | Effet |
+| --- | --- |
+| À examiner | Simple suggestion. Consulter l’inventaire ne crée ni entité ni alerte. |
+| Superviser | Inclut l’équipement dans la supervision. Une source de connectivité exploitable reste nécessaire pour détecter les défaillances. Un équipement déjà critique conserve cette importance. |
+| Observer uniquement | Conserve l’équipement dans la topologie avec les mesures disponibles. Son absence est exclue des incidents propres à cet équipement et du nombre de dispositifs supervisés. |
+| Ignorer | Conserve le choix dans l’inventaire et retire l’équipement de la topologie active avec ses entités Centre réseau. Pour un équipement utilisé comme parent, routeur ou observateur, réaffectez d’abord ces références. |
+
+Vous pouvez rouvrir l’équipement et changer sa politique. Lorsque deux MAC revendiquent la même IP, l’inventaire ne recopie pas automatiquement cette adresse dans une nouvelle fiche.
+
+## Quelles entités créer ?
+
+La connectivité, le statut et la maintenance existent déjà pour chaque nœud actif. Trois entités complémentaires peuvent être activées séparément.
+
+| Choix | Provenance et comportement |
+| --- | --- |
+| Présence réseau | Tracker de connexion. Une mesure positive et récente de joignabilité de l’hôte ou un BSSID client correspondant à une borne connue peut établir la présence. Un cache DHCP/ARP, un service disponible ou un ping en échec ne suffisent pas. L’état reste alors inconnu. Un tracker enregistré apparaît dans la fiche et empêche la création d’un doublon. |
+| Bande Wi-Fi | Bande en GHz fournie par le tracker réseau ou déduite d’une observation radio récente associée à une bande configurée. |
+| Borne observée | Nom de la borne identifiée par la source Wi-Fi ou le routeur. Un parent estimé ou un câble Ethernet déclaré ne renseigne pas ce capteur. |
+
+Pour superviser un équipement découvert uniquement par ARP, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Modifier un équipement** et choisissez une source adaptée, par exemple un capteur de connectivité Ping. Pour un équipement qui dort normalement, choisissez l’observation seule ou configurez son délai de pointage. La surveillance d’un service particulier peut être confiée à Uptime Kuma.
+
+## Dépannage
+
+| Symptôme | Vérification |
+| --- | --- |
+| Équipement introuvable | Actualisez après une communication locale. Vérifiez le cache DHCP et les trackers disponibles. Pour un autre VLAN, utilisez une source capable d’observer ce segment. |
+| Tracker existant sans valeur | Ouvrez l’entité HA et vérifiez son activation et la date du dernier relevé. Un tracker désactivé reste listé afin d’éviter la création d’un doublon. |
+| Présence inconnue | Vérifiez la fraîcheur de la source et ce qu’elle mesure. Une panne de service ou une entrée ARP ne permet pas de déclarer une personne absente. |
+| Impossible d’ignorer un équipement | Vérifiez ses enfants, son rôle de routeur déclarant et la sélection de l’observateur. |
+| Borne ou bande inconnue | Consultez le BSSID et son âge dans les détails techniques. Vérifiez la correspondance avec les radios déclarées sur la borne. |
+
+Les exports YAML et les sauvegardes peuvent contenir des adresses et identifiants privés. Utilisez des valeurs fictives pour partager un exemple.
+
+## Sources complémentaires selon le matériel
+
+| Besoin | Intégration HA | Utilisation avec Centre réseau |
+| --- | --- | --- |
+| Inventorier un autre sous-réseau | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Configurer les plages dans HA. Les trackers enregistrés peuvent ensuite apparaître dans l’inventaire. |
+| Observer les clients d’une borne ASUS | [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) | Exploiter les trackers disponibles. Vérifier ce que le modèle expose avant de conclure sur la borne ou la bande. |
+| Observer le lien Internet | [UPnP/IGD](https://www.home-assistant.io/integrations/upnp/) | Si le routeur le fournit, sélectionner le capteur binaire de connectivité WAN. Les compteurs cumulés d’octets doivent être convertis en débits avant utilisation comme mesures de vitesse. |
+| Connaître l’état et la vitesse d’un port de switch | [SNMP](https://www.home-assistant.io/integrations/snmp/) | Les capteurs HA peuvent interroger des OID documentés du switch. L’import automatique des voisins LLDP et le rapprochement des ports restent des extensions possibles. |
+| Réutiliser un contrôleur réseau | [UniFi Network](https://www.home-assistant.io/integrations/unifi/) ou [TP-Link Omada](https://www.home-assistant.io/integrations/tplink_omada/) | Étudier des adaptateurs pour les entités réellement exposées par le contrôleur. Omada concerne les installations équipées d’un contrôleur et de matériel compatible. |
+
+## Changements du réseau
+
+Ouvrez **Centre réseau → Journal → Changements du réseau**. Chaque ligne indique l’heure d’observation, l’équipement, le changement et sa source. Un changement d’adresse IP ou de borne affiche l’ancienne et la nouvelle valeur ; une nouvelle borne radio nomme son réseau et son BSSID. Cliquez sur le nom pour ouvrir la fiche de topologie ou celle de l’inventaire. Si la fiche a disparu, le journal conserve le nom et les informations du relevé.
+
+Les commandes de date et d’actualisation permettent de parcourir les journées dans le fuseau horaire choisi dans Home Assistant (serveur ou local). **Aujourd’hui** revient à la date courante. **Actualiser** conserve la journée affichée. Un bouton signale les nouveaux changements sans déplacer la lecture. Activez **History** et **Recorder** dans Home Assistant et incluez l’entité événement du journal dans Recorder. La durée de conservation dépend de vos réglages Recorder.
+
+Le premier inventaire établit une référence silencieuse. Les analyses suivantes, manuelles ou automatiques, consignent les nouveaux équipements, les sources supplémentaires et les changements d’IP sans ambiguïté. La supervision consigne les changements de borne confirmés et le retour après au moins 24 heures observées hors ligne. Une pause ou un redémarrage remet ce délai à zéro. Les décisions de rapprochement sont également consignées. Les notifications et les événements destinés aux automatisations peuvent rester désactivés.
+
+![Changements du réseau](../screenshots/changes-fr.png)
+
+## Identifier un doublon
+
+Dans **Inventaire → À examiner**, comparez la fiche connue et la source proposée. La comparaison affiche la MAC commune et les sources de la remontée. Ouvrez **Identification et détails techniques** pour consulter les adresses et les traceurs. Le retour à la liste conserve le filtre et la position. La fiche pose la question **Est-ce le même appareil ?** : **Oui, le même** rattache la remontée à la fiche, **Non, deux appareils** la conserve comme candidate indépendante, et **Annuler** reste proposé dix secondes. Un nouvel appareil propose trois réponses : l’ajouter (observé par défaut, avec les entités choisies), l’associer à un équipement configuré ou l’ignorer ; la décision ouvre la fiche suivante de la liste. **Comparer et fusionner…** sur une fiche configurée fait de chaque différence un choix explicite ; **Choisir une autre fiche** ramène à la recherche. Ouvrir ou quitter la comparaison conserve les fiches en l’état. Les deux décisions sont réversibles. La politique de surveillance reste un choix séparé.
+
+Pour deux fiches de topologie déjà configurées, ouvrez la fiche à conserver et choisissez **Gérer cet équipement → Fusionner deux fiches existantes…**. Recherchez la seconde fiche, examinez les rattachements, les sondes et la liste des entités Centre réseau qui seront retirées. Adaptez les automatisations qui utilisent ces entités. Choisissez la valeur à garder pour chaque réglage en conflit, puis **Fusionner ces fiches**. Les appareils des intégrations d’origine restent dans Home Assistant.
+
+**Configuration → Fonctionnement du réseau** présente la découverte et la surveillance. **Configuration → Sources réseau** permet de choisir les sources utilisées par Centre réseau. Chaque interrupteur agit uniquement sur cette intégration. La même sélection est accessible dans les options Home Assistant sous **Inventaire réseau**. Les fiches et les associations configurées sont conservées lors de la désactivation d’une source.
+
+![Sélection des fonctions natives et des intégrations disponibles](../screenshots/providers-fr.png)
+
+**À examiner** compte chaque rapprochement en attente ; les correspondances certaines sont comptées sur leur propre ligne. Une adresse partagée sans paire proposée ne compte pas. Dans **Sources réseau**, chaque ligne précise les données fournies. Un traceur réseau présent dans l’inventaire compte comme utilisé, même avant le rapprochement de son équipement. Un capteur générique de puissance ou de durée ne suffit pas à faire apparaître son intégration.
+
+## Identité, couverture et comparaison quotidienne
+
+Dans **Inventaire**, ouvrez une fiche puis **Identité et rattachement**. Chaque indication de fabricant, modèle, nom d’hôte ou service annoncé porte sa source. Le fabricant déduit de la MAC décrit l’interface réseau. Un service annoncé donne un indice sur le rôle de l’équipement. Les descriptions divergentes restent visibles. Les sources confirmées enrichissent la fiche principale. Les propositions en attente conservent leurs boutons de décision. Le routeur, la borne et la bande Wi-Fi sont indépendants : le routeur peut être connu et la borne inconnue.
+
+Ouvrez **Comparaison d’inventaire → Depuis hier**, ou choisissez deux dates. La découverte conserve le dernier relevé réussi de chaque jour, dans le fuseau de Home Assistant, pendant 31 jours. Les deux heures affichées correspondent aux relevés utilisés. Le premier jour, ou si la découverte était désactivée, le rapport signale les dates manquantes. Lancez une découverte pour établir le relevé du jour ou activez la découverte automatique pour les jours suivants.
+
+**Couverture des réseaux** présente chaque routeur, ses sous-réseaux déclarés, les heures de remontée des trackers et les adresses en cache. Une perte de visibilité signale une observation manquante. Dans **Changements à examiner**, consultez les BSSID inconnus sur un SSID déclaré, les IP potentiellement partagées, les changements de routeur et de MAC de passerelle observés par ARP. Reconnaître ou remettre à examiner un changement agit uniquement sur ce signalement. Les deux exports CSV contiennent l’inventaire de fin de période ou ses différences, avec leurs sources. Ces fichiers contiennent des données réseau privées.
+
+![Comparaison quotidienne, couverture et examen sur données de démonstration](../screenshots/inventory-report-fr.png)

@@ -1,0 +1,201 @@
+// Rendering of the current view from the published snapshot.
+
+interface LanTopologyView {
+  render: typeof lanTopologyRender;
+}
+
+LanTopologyView.prototype.render = lanTopologyRender;
+
+function lanTopologyRender(this: LanTopologyView) {
+  if (this.hidden) return;
+  // On a phone the overview follows the page scroll; the other views keep their own list scroll.
+  this.list.classList.toggle("overview-list", this.view === "overview");
+  if (this.manage && (this.view === "inventory" || this.view === "conflicts")) {
+    const next = this.conflictSection.open ? "conflicts" : "inventory";
+    if (next !== this.view) this.clearDetails();
+    this.view = next;
+  }
+  // Switching views slides the new content in; conflicts and the inventory share one page.
+  const page = this.view === "conflicts" && this.manage ? "inventory" : this.view;
+  if (this.renderedView !== undefined && this.renderedView !== page) {
+    for (const element of [this.workspace, this.administration, this.configuration, this.inventoryPage, this.qualityPage]) {
+      element.classList.remove("view-enter");
+      void element.offsetWidth;
+      element.classList.add("view-enter");
+    }
+  }
+  this.renderedView = page;
+  const title = this.shadowRoot?.querySelector("h2");
+  if (title) {
+    // A single-view card is named after its view: on a dashboard of several cards the
+    // repeated "Network ·" prefix said nothing.
+    title.textContent = this.config.title?.trim() || (this.fixedView
+      ? topologyViewLabel(this.fixedView, this.messages)
+      : this.messages.network_title);
+  }
+  this.viewSettingsLabel.textContent = this.messages.card_controls.view_settings;
+  this.viewSettings.hidden = this.fixedView==="diagram" && !!this.config.compact;
+  this.fullView.hidden = !this.config.fullscreen || !document.fullscreenEnabled;
+  this.fullView.textContent = this.messages.card_controls.fullscreen;
+  this.renderOverview();
+  if (this.manage) { this.renderPanel(); return; }
+  const searchLabel = this.messages.find_a_device;
+  this.search.placeholder = searchLabel;
+  this.search.setAttribute("aria-label", searchLabel);
+  this.deviceControls.hidden = this.view === "overview" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
+  this.linkFilter.hidden = this.view === "wifi";
+  const statuses: Record<string, string> = this.messages.statuses;
+  const links: Record<string, string> = this.messages.link_options;
+  this.statusFilter.setAttribute("aria-label", this.messages.filter_device_status);
+  this.linkFilter.setAttribute("aria-label", this.messages.filter_device_link);
+  for (const option of this.statusFilter.options) option.text = statuses[option.value] ?? this.messages.all_device_statuses;
+  for (const option of this.linkFilter.options) option.text = links[option.value] ?? this.messages.all_device_links;
+  this.renderFilterChips(statuses, links);
+  const query = this.normalized(this.search.value.trim());
+  let projected = (this.snapshot?.nodes ?? []).map(displayNode);
+  const {areas,ha_labels,include_nodes,exclude_nodes} = this.config;
+  if (areas?.length || ha_labels?.length || include_nodes?.length || exclude_nodes?.length) {
+    const matches = new Set(projected.filter(n => (!areas?.length || areas.includes(n.organization?.area ?? "")) &&
+      (!ha_labels?.length || n.organization?.labels?.some(label=>ha_labels.includes(label))) &&
+      (!include_nodes?.length || include_nodes.includes(n.node_id)) && !exclude_nodes?.includes(n.node_id)).map(n=>n.node_id));
+    const visible = topologyContext(projected,matches);
+    projected = projected.filter(n=>visible.has(n.node_id) && !exclude_nodes?.includes(n.node_id));
+  }
+  this.list.onscroll = null;
+  const navigable = this.view === "explorer" || this.view === "network_map";
+  const nodes = navigable ? projected : branchNodes(projected,this.view==="diagram" ? this.diagramRoot : this.config.root, this.view === "diagram");
+  const statusFilter = this.statusFilter.value;
+  const linkFilter = this.view === "wifi" ? "wifi" : this.linkFilter.value;
+  const placementFilter = this.view === "topology" || this.view === "wifi" ? this.placementFilter : "";
+  const matching = this.view !== "incidents" && (query || statusFilter || linkFilter || placementFilter || this.config.family)
+    ? new Set(nodes.filter((node) =>
+      (!this.config.family || node.family === this.config.family) &&
+      (!placementFilter || isUnassigned(node)) &&
+      (!statusFilter || node.effective_status === statusFilter) &&
+      (!linkFilter || this.linkMedium(node) === linkFilter) &&
+      (!query || this.normalized([node.name, node.ip, node.family, node.organization?.area, node.organization?.floor,
+        ...(node.organization?.labels ?? []), node.organization?.manufacturer, node.organization?.model].join(" ")).includes(query)),
+    ).map((node) => node.node_id)) : null;
+  const visible = matching && this.view !== "wifi" ? topologyContext(nodes, matching) : null;
+  this.incidentControls.hidden = this.view !== "incidents" || !this.snapshot;
+  this.diagramButton.textContent = this.messages.diagram;
+  this.diagramButton.setAttribute("aria-pressed", String(this.view === "diagram"));
+  const showDiagram = this.view === "diagram" && (visible?.size ?? nodes.length) > 0;
+  const focus = this.view === "diagram" ? projected.find(n=>n.node_id===(this.diagramBranch ?? this.diagramRoot)) : undefined;
+  const upstream = focus && projected.find(n=>n.node_id===focus.parent_id);
+  this.diagramUpstream = upstream;
+  this.detached.hidden = true;
+  this.diagramViewport.hidden = !showDiagram;
+  if (!showDiagram) this.diagramTrail.hidden = true;
+  const showDiagramTools = showDiagram && !this.config.compact && (this.manage || this.fixedView === "diagram");
+  this.diagramTools.hidden = !showDiagramTools;
+  this.diagramTools.style.display = showDiagramTools ? "" : "none";
+  this.list.hidden = showDiagram;
+  this.topologyButton.textContent = this.messages.topology;
+  this.labelIncidentsTab(this.incidentsButton);
+  this.wifiButton.textContent = this.messages.wifi;
+  this.topologyButton.setAttribute("aria-pressed", String(this.view === "topology"));
+  this.homeButton.textContent = this.messages.overview;
+  this.homeButton.setAttribute("aria-pressed", String(this.view === "overview"));
+  this.incidentsButton.setAttribute("aria-pressed", String(this.view === "incidents"));
+  this.wifiButton.setAttribute("aria-pressed", String(this.view === "wifi"));
+
+  this.renderDetails(statuses);
+
+  if (!this.snapshot) {
+    this.list.textContent = this.failed
+      ? this.messages.topology_unavailable
+      : this.messages.loading;
+    return;
+  }
+
+  if (this.view === "overview") {
+    const inspect = (id:string) => {
+        if (this.navigateTo) this.navigateTo("explorer", id);
+        else {
+          this.view = "topology";
+          void this.selectNode(id);
+        }
+      };
+    this.networkOverview.draw(this.list, nodes, this.locale, {
+      // In the panel, a device opens in the explorer; in the tabbed card, in the list.
+      inspect,
+      open: (view, placement) => {
+        if (this.navigateTo) this.navigateTo(view, undefined, placement ?? "");
+        else {
+          this.placementFilter = placement ?? "";
+          this.view = view;
+          this.render();
+        }
+      },
+      link: node => this.linkLabel(node),
+      accessPointDetail: this.snapshot.access_point_detail_missing ?? [],
+      openIntegration: domain => {
+        history.pushState(null, "", "/config/integrations/integration/" + domain);
+        window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
+        console.debug("[ha_network_center] Opened a router integration page");
+      },
+    });
+    // The panel gives the quality report its own tab; the tabbed card keeps it here.
+    if (!this.manage && !this.navigateTo) {
+      this.networkQuality.update(this.locale,nodes,inspect);
+      this.list.append(this.networkQuality.element);
+    }
+    return;
+  }
+  if (this.view === "explorer") {
+    this.explorer.selected = this.selection;
+    this.explorer.pathHost = this.explorerPathHost;
+    this.explorer.draw(this.list, nodes, this.config, this.locale,
+      node => this.linkLabel(node), id => void this.selectNode(id),
+      () => { this.clearDetails(); this.render(); });
+    return;
+  }
+  if (this.view === "network_map") {
+    const displayed = this.withInternet(visible ? nodes.filter(node => visible.has(node.node_id)) : nodes);
+    this.networkMap.selected = this.selection;
+    if (displayed.length) this.networkMap.draw(this.list, displayed, this.list.clientWidth || this.diagramHostWidth,
+      JSON.stringify([query,statusFilter,linkFilter,this.config.root,this.config.family]), this.config, (target,node)=>this.appendBand(target,node), this.locale, id => void this.selectNode(id), (id,target) => this.openPlacement(id,target), () => this.render(),
+      ids => this.openWaitingPlacement(ids));
+    else this.list.textContent = this.messages.no_devices_to_display;
+    return;
+  }
+  if (isPanelPage(this.view)) return;
+  if (this.view === "conflicts") {
+    this.list.replaceChildren();
+    for (const node of nodes) {
+      for (const issue of node.wifi_issues ?? []) {
+        const button = document.createElement("button");
+        button.className = "source-row";
+        button.dataset.liveNode = node.node_id;
+        const labels: Record<string,string> = this.messages.wifi_issue;
+        button.textContent = node.name + " · " + (labels[issue] ?? issue);
+        button.onclick = () => void this.selectNode(node.node_id);
+        this.list.append(button);
+      }
+    }
+    if (!this.list.childElementCount) this.list.textContent = this.messages.no_conflicts;
+    return;
+  }
+
+  if (this.view === "diagram") {
+    if (showDiagram) {
+      this.renderDiagram(statuses, visible ? nodes.filter((node) => visible.has(node.node_id)) : nodes,
+        query, matching);
+    } else {
+      this.diagramKey = "";
+      this.list.textContent = this.messages.no_devices_to_display;
+    }
+    return;
+  }
+
+  if (this.view === "incidents") {
+    this.renderIncidentList(this.snapshot, nodes);
+    return;
+  }
+  if (this.view === "wifi") {
+    this.renderWifiList(this.snapshot, statuses, nodes, matching);
+    return;
+  }
+  this.renderTreeList(this.snapshot, statuses, query, nodes, matching, visible);
+}

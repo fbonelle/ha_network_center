@@ -1,0 +1,253 @@
+// Panel settings: display, network controls, sources, supervision, maintenance and intentional power off.
+
+interface LanTopologyView {
+  applyMotion: typeof lanTopologyApplyMotion;
+  contrastOnAccent: typeof lanTopologyContrastOnAccent;
+  setAppearance: typeof lanTopologySetAppearance;
+  setAnimations: typeof lanTopologySetAnimations;
+  filterSourceControls: typeof lanTopologyFilterSourceControls;
+  loadSourceControls: typeof lanTopologyLoadSourceControls;
+  renderNetworkControls: typeof lanTopologyRenderNetworkControls;
+  setNetworkControl: typeof lanTopologySetNetworkControl;
+  renderSupervisionSettings: typeof lanTopologyRenderSupervisionSettings;
+  renderDisplaySettings: typeof lanTopologyRenderDisplaySettings;
+  setSwitchedOff: typeof lanTopologySetSwitchedOff;
+  askAccessPointAgain: typeof lanTopologyAskAccessPointAgain;
+  renderMaintenance: typeof lanTopologyRenderMaintenance;
+}
+
+LanTopologyView.prototype.applyMotion = lanTopologyApplyMotion;
+LanTopologyView.prototype.contrastOnAccent = lanTopologyContrastOnAccent;
+LanTopologyView.prototype.setAppearance = lanTopologySetAppearance;
+LanTopologyView.prototype.setAnimations = lanTopologySetAnimations;
+LanTopologyView.prototype.filterSourceControls = lanTopologyFilterSourceControls;
+LanTopologyView.prototype.loadSourceControls = lanTopologyLoadSourceControls;
+LanTopologyView.prototype.renderNetworkControls = lanTopologyRenderNetworkControls;
+LanTopologyView.prototype.setNetworkControl = lanTopologySetNetworkControl;
+LanTopologyView.prototype.renderSupervisionSettings = lanTopologyRenderSupervisionSettings;
+LanTopologyView.prototype.renderDisplaySettings = lanTopologyRenderDisplaySettings;
+LanTopologyView.prototype.setSwitchedOff = lanTopologySetSwitchedOff;
+LanTopologyView.prototype.askAccessPointAgain = lanTopologyAskAccessPointAgain;
+LanTopologyView.prototype.renderMaintenance = lanTopologyRenderMaintenance;
+
+// Status bubbles move unless this card turns animations off or Administration
+// turned them off for the whole integration.
+function lanTopologyApplyMotion(this: LanTopologyView) {
+  this.toggleAttribute("data-no-animation",
+    this.config?.animations === false || this.snapshot?.display?.animations === false);
+  // Colours: the integration's own, or the Home Assistant theme's; a card colour wins over both.
+  const appearance = this.snapshot?.display?.appearance === "home_assistant" ? "home_assistant" : "integration";
+  if (this.getAttribute("data-appearance") !== appearance || !this.style.getPropertyValue("--nc-on-accent")) {
+    this.setAttribute("data-appearance", appearance);
+    requestAnimationFrame(() => this.contrastOnAccent());
+  }
+}
+
+/**
+ * Text on the accent colour: dark on a light accent, white on a dark one, so a filled button
+ * stays readable whatever colour the theme or the card chose (WCAG relative luminance).
+ */
+function lanTopologyContrastOnAccent(this: LanTopologyView) {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;color:var(--topology-accent)";
+  this.shadowRoot?.append(probe);
+  const [r, g, b] = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? ["0", "0", "0"]).slice(0, 3).map(Number);
+  probe.remove();
+  const channel = (value: number) => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  // Black wins when it reaches a higher contrast than white against the accent.
+  this.style.setProperty("--nc-on-accent", (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? "rgb(0 0 0 / 87%)" : "#fff");
+}
+
+async function lanTopologySetAppearance(this: LanTopologyView, appearance: "integration" | "home_assistant") {
+  const hass = this.current;
+  if (!hass) return;
+  try {
+    await hass.callWS({type: "ha_network_center/set_display", appearance});
+    console.debug("[ha_network_center] Colours confirmed: appearance=%s", appearance);
+  } catch (error) {
+    if (hass.connection === this.connection) {
+      console.warn("[ha_network_center] Colours change failed: code=%s", requestErrorCode(error));
+      this.showToast(this.messages.display_change_failed);
+    }
+  }
+}
+
+async function lanTopologySetAnimations(this: LanTopologyView, enabled: boolean) {
+  const hass = this.current;
+  if (!hass) return;
+  this.displayError.textContent = "";
+  try {
+    await hass.callWS({type: "ha_network_center/set_display", animations: enabled});
+    console.debug("[ha_network_center] Display preference confirmed", enabled);
+  } catch (error) {
+    if (hass.connection === this.connection) {
+      console.warn("[ha_network_center] Display preference change failed: code=%s", requestErrorCode(error));
+      this.displayToggle.checked = !enabled;
+      this.displayError.textContent = this.messages.display_change_failed;
+    }
+  }
+}
+
+function lanTopologyFilterSourceControls(this: LanTopologyView) {
+  const term = this.sourceSearch.value.trim().toLocaleLowerCase();
+  for (const group of this.sourceControlsBody.querySelectorAll("fieldset")) {
+    for (const label of group.querySelectorAll("label")) label.hidden = !label.textContent?.toLocaleLowerCase().includes(term);
+    group.hidden = !group.querySelector("label:not([hidden])");
+  }
+  this.sourceEmpty.replaceChildren();
+  if (term && !this.sourceControlsBody.querySelector("label:not([hidden])")) {
+    this.sourceEmpty.append(this.messages.panel_tasks.no_results+" · "+this.sourceSearch.value+" ",
+      inventoryButton(this.messages.panel_tasks.clear,()=>{this.sourceSearch.value="";this.filterSourceControls();this.sourceSearch.focus();}));
+  }
+}
+
+async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key:string; enabled:boolean}) {
+  if (!this.current) return;
+  this.sourceFeedback.replaceChildren();
+  this.sourceControlsBody.inert = true;
+  try {
+    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable"}[]>({
+      type:"ha_network_center/network_sources",...(change ? {change} : {})});
+    // Integrations are named as Home Assistant names them, from their manifests.
+    const unnamed = rows.filter(row => !row.native && !this.integrationNames.has(row.key)).map(row => row.key);
+    if (unnamed.length) {
+      try {
+        const manifests = await this.current.callWS<{domain:string; name:string}[]>({type:"manifest/list", integrations:unnamed});
+        for (const manifest of manifests) this.integrationNames.set(manifest.domain, manifest.name);
+      } catch { console.debug("[ha_network_center] Integration names unavailable"); }
+    }
+    this.sourceControlsBody.replaceChildren();
+    for (const category of ["used","native","available","unavailable"] as const) {
+      const group = document.createElement("fieldset"), legend = document.createElement("legend");
+      legend.textContent = this.messages.workflow[category];
+      group.append(legend);
+      for (const row of rows.filter(r=>r.native ? category==="native" : category===r.state)) {
+        const label = document.createElement("label"), input = document.createElement("input");
+        label.className = "display-switch";
+        input.type = "checkbox"; input.checked = row.enabled;
+        input.onchange = () => {
+          const enabled=input.checked;
+          input.checked=row.enabled;
+          void this.loadSourceControls({key:row.key,enabled});
+        };
+        const name = (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
+        input.setAttribute("aria-label",this.messages.panel_tasks.use_source+" · "+name);
+        // The group legend already states whether the source is used.
+        label.append(input,name);
+        const description = document.createElement("small");
+        description.textContent = row.provides.map(key=>this.messages.source_capabilities[key]).join(" · ");
+        label.append(description);
+        group.append(label);
+      }
+      this.sourceControlsBody.append(group);
+    }
+    this.filterSourceControls();
+    if (!rows.length) this.sourceFeedback.textContent = this.messages.panel_tasks.no_sources;
+  } catch (error) {
+    console.warn("[ha_network_center] Network source request failed: code=%s", requestErrorCode(error));
+    this.sourceFeedback.append(change ? this.messages.setting_save_failed : this.messages.panel_tasks.unavailable_sources," ",
+      inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
+  }
+  finally { this.sourceControlsBody.inert = false; }
+}
+
+function lanTopologyRenderNetworkControls(this: LanTopologyView) {
+  // The block's title says that its switches take effect at once; thresholds keep their own Save button.
+  summarize(this.operationTitle, this.messages.workflow.operation, this.messages.panel_tasks.immediate);
+  this.sourceControlsTitle.textContent = this.messages.workflow.source_selection;
+  this.sourceHint.textContent = this.messages.panel_tasks.source_hint;
+  this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings);
+  for (const [key, {input, caption, hint}] of this.networkControls) {
+    const state = this.snapshot?.network_controls?.[key];
+    // The switch shows the state; the caption names the control and the hint says what it does.
+    caption.textContent = this.messages.network_controls[key];
+    hint.textContent = this.messages.network_control_hints[key];
+    input.disabled = input.dataset.pending === "true" || state === undefined;
+    input.indeterminate = state === undefined;
+    input.checked = state === true;
+  }
+}
+
+async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkControlKey, input: HTMLInputElement) {
+  const hass = this.current;
+  if (!hass) return;
+  const enabled = input.checked;
+  input.dataset.pending = "true";
+  input.disabled = true;
+  const status = this.controlStatus;
+  status.hidden = true;
+  status.textContent = "";
+  try {
+    await hass.callWS({type:"ha_network_center/set_network_control", key, enabled});
+    console.debug("[ha_network_center] Network control updated", key, enabled);
+  } catch (error) {
+    console.warn("[ha_network_center] Network control update failed: control=%s, code=%s", key, requestErrorCode(error));
+    status.hidden = false;
+    status.textContent = this.messages.setting_save_failed;
+  } finally {
+    delete input.dataset.pending;
+    this.renderNetworkControls();
+  }
+}
+
+function lanTopologyRenderSupervisionSettings(this: LanTopologyView) {
+  this.renderNetworkControls();
+  this.supervisionSettings.update(this.messages, this.snapshot?.supervision, this.locale.language);
+}
+
+function lanTopologyRenderDisplaySettings(this: LanTopologyView) {
+  this.renderSupervisionSettings();
+  this.displaySection.hidden = !this.snapshot;
+  summarize(this.displayTitle, this.messages.display_settings, this.snapshot?.display?.animations !== false
+    ? this.messages.config_summary.animations_on : this.messages.config_summary.animations_off);
+  this.displayLabel.textContent = this.messages.status_animations;
+  if (this.shadowRoot?.activeElement !== this.displayToggle) {
+    this.displayToggle.checked = this.snapshot?.display?.animations !== false;
+  }
+}
+
+// Declares a device switched off on purpose, or withdraws that declaration. The
+// integration keeps it as powered off until fresh evidence shows it answering again.
+async function lanTopologySetSwitchedOff(this: LanTopologyView, nodeId: string, enabled: boolean) {
+  const hass = this.current;
+  if (!hass || this.busy) return;
+  this.busy = true;
+  this.switchedOffError = "";
+  this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/set_switched_off", node_id: nodeId, enabled});
+    console.debug("[ha_network_center] Intentional power off confirmed", enabled);
+  } catch (error) {
+    if (hass.connection === this.connection) {
+      console.warn("[ha_network_center] Intentional power off request failed: enabled=%s, code=%s", enabled, requestErrorCode(error));
+      this.switchedOffError = this.messages.switched_off_failed;
+    }
+  } finally {
+    this.busy = false;
+    this.render();
+  }
+}
+
+// Asks again for the access point of a client whose unknown access point was accepted.
+async function lanTopologyAskAccessPointAgain(this: LanTopologyView, nodeId: string) {
+  const hass = this.current;
+  if (!hass || this.busy) return;
+  this.busy = true;
+  this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [nodeId], access_point_unknown: false});
+    console.info("[ha_network_center] Asked again for an access point: clients=1");
+  } catch (error) {
+    console.warn("[ha_network_center] Asking again for an access point failed: code=%s", requestErrorCode(error));
+  } finally {
+    this.busy = false;
+    this.render();
+  }
+}
+
+// Administration follows the published snapshot: its sections redraw with each change.
+function lanTopologyRenderMaintenance(this: LanTopologyView) {
+  this.renderDisplaySettings();
+  if (this.view === "administration") this.adminWorkshop.update();
+}

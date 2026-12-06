@@ -1,0 +1,207 @@
+"""Network Center integration entry points."""
+
+from __future__ import annotations
+
+import logging
+import time
+from asyncio import CancelledError
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from awesomeversion import AwesomeVersion
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import __version__ as CORE_VERSION
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers.start import async_at_started
+
+from . import websocket_api
+from .absence_alerts import absence_store
+from .alert_rules import digest_store
+from .branding import async_display_name
+from .const import ASSET_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
+from .coordinator import Runtime, parse_nodes
+from .inventory_monitor import InventoryMonitor, history_store
+from .lifecycle import RegistryLifecycle, reconcile
+from .notifications import delivery_store
+from .quality_monitor import pattern_store, schedule_quality
+from .source_repairs import SourceRepairs
+from .tree_yaml import keyed
+from .wan import wan_settings
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+
+PLATFORMS = (Platform.EVENT, Platform.DEVICE_TRACKER, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+    if AwesomeVersion(CORE_VERSION) < AwesomeVersion(MIN_CORE):
+        _LOGGER.error("Network Center requires Home Assistant Core %s or newer (running %s)", MIN_CORE, CORE_VERSION)
+        return False
+    assets = Path(__file__).parent / "frontend"
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(ASSET_URL, str(assets / "ha_network_center.js"), True),
+        StaticPathConfig(CHARTS_URL, str(assets / "quality-charts.js"), True),
+    ])
+    websocket_api.register(hass)
+    _LOGGER.debug("Registered frontend assets and WebSocket commands for Core %s", CORE_VERSION)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    try:
+        data, options = reconcile(hass, entry)
+        records = keyed(data.get("nodes", []))
+        if records != data.get("nodes", []):
+            data = {**data, "nodes": records}
+            _LOGGER.info("Assigned stable YAML keys to the stored topology")
+        topology = parse_nodes(records)
+        if data != entry.data or options != entry.options:
+            hass.config_entries.async_update_entry(entry, data=data, options=options)
+        raw_observer_id = entry.data.get("observer_node_id")
+        observer_id = UUID(raw_observer_id) if raw_observer_id else None
+        if observer_id is not None and observer_id not in topology.nodes:
+            raise ValueError("Unknown observer")
+    except (KeyError, TypeError, ValueError) as err:
+        # The error type only: the stored configuration can name devices and entities.
+        _LOGGER.error("Cannot load Network Center: invalid stored configuration (%s)", type(err).__name__)
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key="invalid_stored_configuration") from None
+    entry.runtime_data = Runtime(hass, topology, entry.entry_id, observer_id)
+    entry.runtime_data.wan_settings = wan_settings(entry.options)
+    entry.runtime_data.animations = entry.options.get(STATUS_ANIMATIONS, True)
+    # Before restoring the journal, so its history is pruned with the configured retention.
+    entry.runtime_data.apply_supervision_options(entry.options, refresh=False)
+    monitor = InventoryMonitor(hass, entry)
+    entry.runtime_data.inventory_monitor = monitor
+    try:
+        await entry.runtime_data.restore()
+    except (OSError, HomeAssistantError) as err:
+        _LOGGER.warning("Storage unavailable during startup: %s", type(err).__name__)
+        raise ConfigEntryNotReady("Local storage is unavailable") from None
+    entry.async_on_unload(entry.runtime_data.stop)
+    entry.runtime_data.start()
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        entry.runtime_data.alerts_ready = True
+        entry.runtime_data.refresh()
+        entry.runtime_data.node_entities.request_sync()
+        await entry.runtime_data.node_entities.wait()
+        await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
+    except (Exception, CancelledError):
+        entry.runtime_data.stop()
+        _LOGGER.warning("Rolling back incomplete platform setup")
+        await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        raise
+    entry.runtime_data.registry_lifecycle = RegistryLifecycle(hass, entry)
+    entry.runtime_data.registry_lifecycle.start()
+    async def save_absences(_event: Any) -> None:
+        await entry.runtime_data.digests.store.async_save(entry.runtime_data.digests.rows)
+        await entry.runtime_data.absence_store.async_save(entry.runtime_data.absence_payload())
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, save_absences))
+    entry.async_on_unload(monitor.stop)
+    async def resume_delivery(_now: Any) -> None:
+        await monitor.flush_pending()
+        entry.runtime_data.schedule_delivery()
+
+    entry.async_on_unload(async_at_started(hass, resume_delivery))
+
+    async def date_silent_equipment(_now: Any) -> None:
+        # From now on an MQTT entity that turns unavailable reports its device's last will.
+        if entry.runtime_data.source_states.started_at is None:
+            entry.runtime_data.source_states.started_at = time.time()
+        await entry.runtime_data.seed_last_answers()
+
+    # Once Home Assistant has started, Recorder can date the last answer of equipment that
+    # was already silent before the integration kept one, and MQTT presence starts counting.
+    entry.async_on_unload(async_at_started(hass, date_silent_equipment))
+    monitor.configure()
+    entry.async_on_unload(schedule_quality(hass, entry))
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    frontend.add_extra_js_url(hass, ASSET_URL)
+    _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)
+    return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    if entry.state is ConfigEntryState.LOADED:
+        entry.runtime_data.registry_lifecycle.schedule()
+        entry.runtime_data.inventory_monitor.configure()
+        entry.runtime_data.apply_wan_options(entry.options)
+        entry.runtime_data.apply_display_options(entry.options)
+        entry.runtime_data.apply_supervision_options(entry.options)
+        await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
+
+
+async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
+    registered = frontend.async_panel_exists(hass, PANEL_PATH)
+    if enabled == registered:
+        return
+    if enabled:
+        await panel_custom.async_register_panel(
+            hass, PANEL_PATH, "ha-network-center-panel", sidebar_title=await async_display_name(hass),
+            sidebar_icon="mdi:lan", module_url=ASSET_URL, require_admin=True,
+        )
+    else:
+        frontend.async_remove_panel(hass, PANEL_PATH)
+    _LOGGER.info("Network Center sidebar panel visibility changed: enabled=%s", enabled)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    runtime = entry.runtime_data
+    await runtime.node_entities.wait()
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        _LOGGER.warning("Network Center could not unload all entity platforms")
+        return False
+    await runtime.inventory_monitor.close()
+    runtime.stop()
+    if runtime.delivery_task:
+        await runtime.delivery_task
+    runtime.close_subscriptions()
+    runtime.clear_refresh_issue()
+    runtime.source_repairs.clear()
+    writes = [("digest", runtime.digests.store, runtime.digests.rows),
+              ("absence", runtime.absence_store, runtime.absence_payload()),
+              ("maintenance", runtime.maintenance_store, runtime.maintenance_payload())]
+    if runtime.journal.active or runtime.journal.resolved:
+        writes.append(("incidents", runtime.journal.store, runtime.journal.payload()))
+    try:
+        for scope, store, payload in writes:
+            try:
+                await store.async_save(payload)
+            except (OSError, HomeAssistantError) as err:
+                # The error type only: a storage error message can quote file paths.
+                _LOGGER.error("Could not save final checkpoint on unload: store=%s error=%s",
+                              scope, type(err).__name__)
+    finally:
+        frontend.async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
+        frontend.remove_extra_js_url(hass, ASSET_URL)
+    _LOGGER.info("Network Center unloaded")
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    from .storage import IncidentJournal, maintenance_store
+    from .transfer import import_backup, recovery_store
+
+    journal = IncidentJournal(hass, entry.entry_id)
+    await pattern_store(hass, entry.entry_id).async_remove()
+    await digest_store(hass, entry.entry_id).async_remove()
+    await absence_store(hass, entry.entry_id).async_remove()
+    await history_store(hass, entry.entry_id).async_remove()
+    await journal.store.async_remove()
+    await journal.recovery_store.async_remove()
+    await import_backup(hass, entry.entry_id).async_remove()
+    await recovery_store(hass, entry.entry_id).async_remove()
+    await maintenance_store(hass, entry.entry_id).async_remove()
+    await delivery_store(hass).async_remove()
+    SourceRepairs(hass, entry.entry_id).clear()
+    _LOGGER.info("Network Center local data removed with the integration")

@@ -1,0 +1,634 @@
+{
+  "title": "Network Center",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Network Center",
+        "description": "Configure local network topology supervision."
+      }
+    },
+    "abort": {
+      "already_configured": "Network Center is already configured."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Connectivity"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Status",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Unreachable",
+          "powered_off": "Powered off",
+          "sleeping": "Sleeping",
+          "maintenance": "Maintenance",
+          "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Own status",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Unreachable",
+              "powered_off": "Powered off",
+              "sleeping": "Sleeping",
+              "maintenance": "Maintenance",
+              "unknown": "Unknown"
+            }
+          },
+          "source": {
+            "name": "Active source",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Internal ping",
+              "entity": "Home Assistant entity",
+              "children": "Downstream devices",
+              "device": "Device",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Confidence",
+            "state": {
+              "confirmed": "Confirmed",
+              "inferred": "Inferred",
+              "unknown": "Unknown"
+            }
+          },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "insufficient_evidence": "Insufficient observations",
+              "reachable": "Connectivity confirmed",
+              "no_response": "No response",
+              "pending": "Grace period in progress",
+              "explicit_maintenance": "Maintenance enabled",
+              "intentional_power_off": "Power switched off",
+              "reachable_child": "Reachable downstream device",
+              "contradictory_observations": "Conflicting observations",
+              "power_conflict": "Conflicting power and connectivity observations",
+              "weak_negative_evidence": "Insufficient fault evidence",
+              "absence_allowed": "Absence allowed",
+              "checkin_overdue": "Check-in overdue"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Inherited maintenance"
+          },
+          "power_watts": {
+            "name": "Power (W)"
+          },
+          "pending_confirmation": {
+            "name": "Pending confirmation",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Branch",
+        "state": {
+          "ok": "Operational",
+          "unknown": "Unknown",
+          "degraded": "Degraded",
+          "down": "Down",
+          "maintenance": "Maintenance"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Operational",
+              "unknown": "Unknown",
+              "degraded": "Degraded",
+              "down": "Down",
+              "maintenance": "Maintenance"
+            }
+          },
+          "counts": {
+            "name": "Monitoring counts"
+          },
+          "incident_count": {
+            "name": "Incident count"
+          },
+          "primary_cause_id": {
+            "name": "Primary cause ID"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Network Center",
+        "state": {
+          "ok": "Operational",
+          "unknown": "Unknown",
+          "degraded": "Degraded",
+          "down": "Down",
+          "maintenance": "Maintenance"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Operational",
+              "unknown": "Unknown",
+              "degraded": "Degraded",
+              "down": "Down",
+              "maintenance": "Maintenance"
+            }
+          },
+          "counts": {
+            "name": "Monitoring counts"
+          },
+          "incident_count": {
+            "name": "Incident count"
+          },
+          "primary_cause_id": {
+            "name": "Primary cause ID"
+          },
+          "wan": {
+            "name": "Internet connection (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Network Center Active Incidents"
+      },
+      "wan_status": {
+        "name": "Network Center WAN",
+        "state": {
+          "online": "Available",
+          "offline": "Down",
+          "unknown": "Unknown",
+          "not_configured": "Not configured"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Measurement quality"
+          },
+          "metrics": {
+            "name": "Internet measurements"
+          }
+        }
+      },
+      "band": {
+        "name": "Wi-Fi band"
+      },
+      "access_point": {
+        "name": "Observed access point"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Maintenance"
+      },
+      "lan_maintenance": {
+        "name": "Network Center Maintenance"
+      },
+      "automatic_discovery": {
+        "name": "Automatic discovery"
+      },
+      "discovery_events": {
+        "name": "Discovery events"
+      },
+      "discovery_notifications": {
+        "name": "New device notifications"
+      },
+      "supervision_enabled": {
+        "name": "Network supervision"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Network presence"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Network changes",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "New equipment",
+              "source_discovered": "New source",
+              "ip_changed": "IP address changed",
+              "infra_gateway": "Default gateway changed",
+              "infra_gateway_mac": "Gateway MAC changed",
+              "infra_dhcp_server": "DHCP server changed",
+              "infra_new_radio": "New BSSID observed on a known SSID",
+              "recurring_wan": "Recurring degradation · Internet",
+              "recurring_lan": "Recurring degradation · LAN",
+              "recurring_degraded": "Recurring degradation · LAN · Degraded",
+              "recurring_latency": "Recurring degradation · Median latency",
+              "ap_changed": "Access point changed",
+              "returned": "Returned after at least 24 hours offline",
+              "review_confirmed": "Match confirmed",
+              "review_rejected": "Match rejected",
+              "review_cleared": "Match reset",
+              "absence_alert": "Absence alert triggered",
+              "absence_recovered": "Back online after absence alert",
+              "band_changed": "Wi-Fi band changed",
+              "medium_changed": "Wired or Wi-Fi changed",
+              "ap_named_changed": "Access point named by the router changed",
+              "equipment_added": "Equipment added",
+              "equipment_removed": "Equipment removed",
+              "equipment_moved": "Equipment moved",
+              "tracking_changed": "Tracking changed",
+              "equipment_merged": "Records merged",
+              "topology_imported": "Topology imported",
+              "switched_off": "Switched off on purpose",
+              "switched_off_withdrawn": "Switch-off declaration withdrawn",
+              "switched_off_ended": "Answering again after a switch-off"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "The stored LAN topology configuration is invalid."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Topology configuration",
+        "menu_options": {
+          "equipment": "Equipment",
+          "wan": "Configure Internet (WAN)",
+          "sidebar": "Display",
+          "supervision": "Supervision",
+          "backup": "Save and restore",
+          "inventory_settings": "Network inventory",
+          "alert_rules": "Alert rules"
+        }
+      },
+      "detect_trackers": {
+        "title": "Detect router trackers",
+        "data": {
+          "router_tracker": "Client tracker"
+        }
+      },
+      "tracker_target": {
+        "title": "Match the tracked device",
+        "description": "Select an existing device, or leave the field empty to create one. Review the proposed settings before saving.",
+        "data": {
+          "tracker_router_id": "Reporting router",
+          "node_id": "Existing topology device"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Manage hidden devices",
+        "description": "Select devices to hide from discovery. Clear their selection to show them again.",
+        "data": {
+          "discovery_excluded_devices": "Devices to hide"
+        }
+      },
+      "discover": {
+        "title": "Add a discovered device",
+        "data": {
+          "device_id": "Discovered device"
+        }
+      },
+      "choose_node": {
+        "title": "Device to edit",
+        "data": {
+          "node_id": "Device"
+        }
+      },
+      "node": {
+        "title": "Device and monitoring sources",
+        "sections": {
+          "identity": {
+            "name": "Identity",
+            "data": {
+              "name": "Name",
+              "node_type": "Device type",
+              "area_id": "Area",
+              "label_ids": "Labels",
+              "icon": "Device icon",
+              "family": "Family",
+              "device_id": "Home Assistant device",
+              "is_root": "Physical root"
+            }
+          },
+          "position": {
+            "name": "Position in the network",
+            "data": {
+              "parent_id": "Physical parent",
+              "link": "Link",
+              "speed_mbps": "Declared Ethernet speed (Mbit/s)",
+              "link_confirmed": "Physical connection verified"
+            }
+          },
+          "presence": {
+            "name": "Presence",
+            "data": {
+              "state_entity": "Connectivity source",
+              "state_source": "Source type",
+              "connectivity_max_age": "Maximum connectivity reading age (s)",
+              "ip": "IPv4 address",
+              "router_tracker": "Client tracker reported by the router",
+              "tracker_router_id": "Router reporting this tracker",
+              "grace_period": "Grace period (s)",
+              "sleepy": "Sleeping device",
+              "expected_checkin_interval": "Expected check-in interval (seconds)",
+              "checkin_tolerance": "Additional tolerance (seconds)",
+              "strict": "Strict source"
+            },
+            "data_description": {
+              "state_entity": "An MQTT entity of the device counts as presence: a recent message means connected, an unavailable entity (last will) means disconnected."
+            }
+          },
+          "services": {
+            "name": "Services",
+            "data": {
+              "service_entities": "Uptime Kuma services",
+              "kuma_mode": "Uptime Kuma monitoring mode"
+            },
+            "data_description": {
+              "kuma_mode": "Applies to Uptime Kuma only. Official status sensors default to service monitoring. Older binary sensors default to host reachability."
+            }
+          },
+          "measurements": {
+            "name": "Measurements",
+            "data": {
+              "power_switch": "Observed power switch",
+              "power_sensor": "Power sensor",
+              "traffic_sensor": "Traffic rate sensor for parent link"
+            }
+          },
+          "alerts": {
+            "name": "Alerts",
+            "data": {
+              "importance": "Importance",
+              "absence_alert_minutes": "Absence alert",
+              "absence_notify_recovery": "Notify when back online",
+              "absence_notify_target": "Absence notification recipient"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Delay in minutes (0 = off). Example: NAS 5, mower 1440.",
+              "absence_notify_target": "Leave empty for a persistent Home Assistant notification."
+            }
+          },
+          "wifi": {
+            "name": "Wi-Fi client",
+            "data": {
+              "ssid_entity": "Client SSID sensor",
+              "usual_ssid": "Usual SSID",
+              "bssid_entity": "Client BSSID sensor",
+              "access_point_unknown": "Access point not reported: stop asking"
+            },
+            "data_description": {
+              "access_point_unknown": "For a client known only on its router's network. Turn on when no source names its access point; placing it under an access point turns this off."
+            }
+          },
+          "radios": {
+            "name": "Wi-Fi radios",
+            "data": {
+              "broadcast_ssids": "Broadcast SSIDs (one per line)",
+              "radio_bssids": "Radio BSSIDs (space-separated)",
+              "reported_ap_name": "Access point name reported by the router",
+              "network_max_age": "Network observation lifetime (seconds)",
+              "wifi_subnets": "Wi-Fi client subnets (IPv4 CIDR, space-separated)",
+              "lan_subnets": "LAN subnets routed by this device (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Home Assistant observer",
+        "data": {
+          "observer_node_id": "Observer node"
+        }
+      },
+      "sidebar": {
+        "title": "Display",
+        "data": {
+          "show_sidebar_panel": "Show Network Center in the sidebar",
+          "status_animations": "Animate status indicators",
+          "appearance": "Colours"
+        },
+        "data_description": {
+          "appearance": "The integration's own colours, or those of the active Home Assistant theme."
+        }
+      },
+      "wan": {
+        "title": "Internet monitoring (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Internet connectivity",
+          "wan_download_entity": "Download rate",
+          "wan_upload_entity": "Upload rate",
+          "wan_latency_entity": "Latency",
+          "wan_connectivity_max_age": "Connectivity validity (s)",
+          "wan_metrics_max_age": "Measurement validity (s)",
+          "wan_line_entities": "Line measurements"
+        },
+        "data_description": {
+          "wan_line_entities": "Optional entities that describe the access line, such as the received fibre power. They are shown with the Internet details as Home Assistant formats them."
+        }
+      },
+      "remove_node": {
+        "title": "Remove a device",
+        "data": {
+          "node_id": "Device"
+        }
+      },
+      "confirm_remove": {
+        "title": "Review removal",
+        "description": "Device: {node}\n\nDirect children: {children}\n\nCurrent observer: {observer}",
+        "data": {
+          "parent_id": "New parent for direct children"
+        }
+      },
+      "backup": {
+        "title": "Save and restore",
+        "menu_options": {
+          "export_graph": "Export topology",
+          "export_settings": "Export supervision configuration",
+          "previous_backup": "Previous backup",
+          "restore_settings": "Restore from YAML"
+        }
+      },
+      "export_document": {
+        "title": "Copy YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Restore from YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Review replacement",
+        "description": "Added: {added} · Removed: {removed} · Updated: {updated} · Observer changes: {observer} · Settings changed: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Review DHCP associations",
+        "description": "Compare the configured IP and cached MAC with the registry device. Submit one association to confirm. Ambiguous: {ambiguous}. Missing registry match: {unmatched}. Excluded or unavailable: {unavailable}.",
+        "data": {
+          "node_id": "Association to confirm"
+        }
+      },
+      "supervision": {
+        "title": "Supervision",
+        "description": "Shared supervision settings. An equipment can still set its own grace period and connectivity age.",
+        "data": {
+          "failure_grace_seconds": "Grace period before an equipment is declared absent (seconds)",
+          "connectivity_max_age_default": "Default connectivity reading age (seconds)",
+          "incident_retention_days": "Resolved incident retention (days)",
+          "incident_history_limit": "Resolved incident history limit",
+          "stale_fault_days": "Days before a persistent fault is listed to do"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Time an equipment may stop responding before it is absent and an incident opens.",
+          "connectivity_max_age_default": "Age after which a connectivity reading no longer counts, for equipment without their own.",
+          "incident_retention_days": "Resolved incidents older than this leave the history.",
+          "incident_history_limit": "Maximum number of resolved incidents kept.",
+          "stale_fault_days": "An equipment that has not answered for this many days is listed under Administration › To do."
+        }
+      },
+      "inventory_settings": {
+        "title": "Network inventory",
+        "data": {
+          "disabled_network_sources": "Sources disabled in Network Center",
+          "inventory_virtual_neighbors": "Include ARP neighbors on internal container networks",
+          "automatic_discovery": "Automatic discovery",
+          "discovery_events": "Discovery events",
+          "discovery_notifications": "New device notifications",
+          "supervision_enabled": "Network supervision",
+          "discovery_notify_targets": "Notification recipients (empty for Home Assistant notifications)"
+        }
+      },
+      "alert_rules": {
+        "title": "Alert rules",
+        "data": {
+          "scope": "Network, equipment, area or label"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Alert rules",
+        "data": {
+          "connected": "Notify on connection",
+          "digest": "Daily summary",
+          "quiet_start": "Silence from",
+          "quiet_end": "Silence until",
+          "remove": "Remove this rule",
+          "minutes": "Absence alert",
+          "target": "Absence notification recipient",
+          "recovery": "Notify when back online"
+        }
+      },
+      "equipment": {
+        "title": "Equipment",
+        "description": "Add, edit or remove equipment, and choose the observer.",
+        "menu_options": {
+          "add_node": "Add a device",
+          "detect_trackers": "Detect router trackers",
+          "dhcp_preview": "Review DHCP associations",
+          "discover": "Add a discovered device",
+          "discovery_exclusions": "Manage hidden devices",
+          "choose_node": "Edit a device",
+          "observer": "Select the observer",
+          "remove_node": "Remove a device"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "The configuration changed. Open the options again.",
+      "no_backup": "No previous backup is available.",
+      "backup_failed": "Backup verification failed.",
+      "dhcp_no_matches": "No eligible DHCP association. Ambiguous: {ambiguous}. Missing registry match: {unmatched}. Excluded or unavailable: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "This Home Assistant device or one of its MAC addresses is already linked to another node.",
+      "unknown_device": "Choose a device present in Home Assistant.",
+      "incompatible_source": "Choose a compatible entity outside Network Center.",
+      "invalid_speed": "Enter a positive whole speed (Mbit/s) and select Ethernet.",
+      "invalid_topology": "The parent relationship is invalid or the configuration is being changed.",
+      "missing_references": "Missing or unknown references; correct the YAML and preview again.",
+      "invalid_rule_hours": "Set both ends of the quiet period."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Gateway",
+        "router": "Router",
+        "switch": "Switch",
+        "access_point": "Access point",
+        "server": "Server",
+        "device": "Device",
+        "observer": "Observer",
+        "wired": "Wired",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "Unknown",
+        "entity": "Entity",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normal",
+        "critical": "Critical",
+        "ignored": "Ignored",
+        "service": "Service monitoring",
+        "reachability": "Host reachability",
+        "integration": "Network Center",
+        "home_assistant": "Home Assistant theme",
+        "mqtt": "MQTT"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Review network source associations",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Duplicate device associations: {duplicate_devices}. Shared connectivity sensors: {shared_sources}. Devices with multiple possible connectivity sources: {ambiguous_devices}. References (up to 10): {references}. Edit the affected nodes in the Network Center options to select the correct devices and sensors.",
+            "data": {
+              "target": "Settings to open"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "The affected settings have changed. Reopen the issue from Repairs.",
+          "opening_settings": "The affected settings are ready to edit."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Missing supervision sources",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "{count} configured references are missing in Home Assistant. References (up to 10): {references}. Restore the sources or select replacements in the Network Center options.",
+            "data": {
+              "target": "Settings to open"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "The affected settings have changed. Reopen the issue from Repairs.",
+          "opening_settings": "The affected settings are ready to edit."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Network Center supervision stopped updating",
+      "description": "An unexpected reading interrupted the supervision refresh ({error} in {location}). The last published state is kept and the integration retries every 5 seconds. Enable debug logging for Network Center and report the issue if it persists. This issue clears itself when a refresh succeeds."
+    }
+  }
+}

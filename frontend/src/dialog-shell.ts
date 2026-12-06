@@ -1,0 +1,588 @@
+// One shell for every dialog of the panel and the cards: a header with the icon of the
+// subject, a readable name, one line of context and its status chips; a body that scrolls;
+// a footer that always stays in view, with the navigation on the left and the actions on
+// the right. Results of an action appear inside the dialog, above the footer, never behind
+// it. Below 600 px the dialog becomes a bottom sheet with a handle.
+
+type ShellTone = "info" | "positive" | "warning" | "critical" | "neutral";
+
+interface ShellChip { text: string; tone?: ShellTone }
+
+interface ShellAction {
+  label: string;
+  kind?: "primary" | "secondary" | "quiet" | "danger" | "destructive";
+  onClick: () => void;
+  disabled?: boolean;
+  /** An icon placed after the label, such as the chevron of "Add, then next". */
+  trailingIcon?: string;
+}
+
+interface ShellNavigation {
+  /** "3 of 62", already worded in the reader's language. */
+  position: string;
+  /** "2 handled", or empty. */
+  detail?: string;
+  previousLabel: string;
+  nextLabel: string;
+  onPrevious?: () => void;
+  onNext?: () => void;
+}
+
+class DialogShell {
+  readonly dialog = document.createElement("dialog");
+  readonly body = document.createElement("div");
+  private readonly header = document.createElement("header");
+  private readonly icon = document.createElement("span");
+  private readonly title = document.createElement("h2");
+  private readonly subtitle = document.createElement("p");
+  private readonly chips = document.createElement("span");
+  private readonly close = document.createElement("button");
+  private readonly banner = document.createElement("div");
+  private readonly result = document.createElement("div");
+  private readonly footer = document.createElement("footer");
+  private readonly navigation = document.createElement("div");
+  private readonly note = document.createElement("span");
+  private readonly actions = document.createElement("div");
+  private resultTimer?: number;
+  /** Runs once the dialog has closed, by its button, Escape or the code. */
+  onClosed?: () => void;
+  /** Asked before closing; return false to keep the dialog open. */
+  beforeClose?: () => boolean;
+
+  constructor(className: string, closeLabel: string) {
+    this.dialog.className = "nc-dialog " + className;
+    const handle = document.createElement("span");
+    handle.className = "nc-dialog-handle";
+    handle.setAttribute("aria-hidden", "true");
+    this.icon.className = "nc-dialog-icon";
+    this.icon.setAttribute("aria-hidden", "true");
+    this.title.className = "nc-dialog-title";
+    this.title.tabIndex = -1;
+    this.title.id = "nc-dialog-title-" + Math.random().toString(36).slice(2, 9);
+    this.dialog.setAttribute("aria-labelledby", this.title.id);
+    this.subtitle.className = "nc-dialog-subtitle";
+    this.chips.className = "nc-dialog-chips";
+    const heading = document.createElement("div");
+    heading.className = "nc-dialog-heading";
+    const line = document.createElement("div");
+    line.className = "nc-dialog-title-line";
+    line.append(this.title, this.chips);
+    heading.append(line, this.subtitle);
+    this.close.type = "button";
+    this.close.className = "nc-dialog-close";
+    this.close.setAttribute("aria-label", closeLabel);
+    this.close.title = closeLabel;
+    this.close.append(shellIcon("mdi:close"));
+    this.close.onclick = () => this.requestClose();
+    this.header.className = "nc-dialog-header";
+    this.header.append(this.icon, heading, this.close);
+    this.body.className = "nc-dialog-body";
+    this.banner.className = "nc-dialog-banner";
+    this.banner.hidden = true;
+    this.result.className = "nc-dialog-result";
+    this.result.setAttribute("role", "status");
+    this.result.hidden = true;
+    this.navigation.className = "nc-dialog-nav";
+    this.note.className = "nc-dialog-note";
+    this.actions.className = "nc-dialog-actions";
+    this.footer.className = "nc-dialog-footer";
+    this.footer.append(this.navigation, this.note, this.actions);
+    this.dialog.append(handle, this.header, this.banner, this.body, this.result, this.footer);
+    // Escape asks the same question as the close button.
+    this.dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      this.requestClose();
+    });
+    this.dialog.addEventListener("close", () => {
+      window.clearTimeout(this.resultTimer);
+      this.result.hidden = true;
+      this.onClosed?.();
+    });
+  }
+
+  get open() { return this.dialog.open; }
+
+  setHeader(header: {icon?: string; title: string; subtitle?: string; chips?: ShellChip[]; tone?: ShellTone}) {
+    this.icon.replaceChildren(shellIcon(header.icon || "mdi:lan"));
+    this.icon.dataset.tone = header.tone ?? "info";
+    this.title.textContent = header.title;
+    this.subtitle.textContent = header.subtitle ?? "";
+    this.subtitle.hidden = !header.subtitle;
+    this.chips.replaceChildren(...(header.chips ?? []).map(chip => {
+      const element = document.createElement("span");
+      element.className = "nc-chip";
+      element.dataset.tone = chip.tone ?? "neutral";
+      element.textContent = chip.text;
+      return element;
+    }));
+  }
+
+  setNavigation(navigation?: ShellNavigation) {
+    this.navigation.replaceChildren();
+    this.navigation.hidden = !navigation;
+    if (!navigation) return;
+    const step = (label: string, icon: string, action?: () => void) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-icon-button";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.disabled = !action;
+      button.append(shellIcon(icon));
+      if (action) button.onclick = action;
+      return button;
+    };
+    const position = document.createElement("span");
+    position.className = "nc-dialog-position";
+    const count = document.createElement("span");
+    count.textContent = navigation.position;
+    position.append(count);
+    if (navigation.detail) {
+      const detail = document.createElement("small");
+      detail.textContent = navigation.detail;
+      position.append(detail);
+    }
+    this.navigation.append(step(navigation.previousLabel, "mdi:chevron-left", navigation.onPrevious), position,
+      step(navigation.nextLabel, "mdi:chevron-right", navigation.onNext));
+  }
+
+  /** The actions of the footer, the primary one last. `note` is a short line before them. */
+  setActions(actions: ShellAction[], note = "") {
+    this.note.textContent = note;
+    this.note.hidden = !note;
+    this.actions.replaceChildren(...actions.map(action => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = action.kind ?? "secondary";
+      button.textContent = action.label;
+      if (action.trailingIcon) button.append(shellIcon(action.trailingIcon));
+      button.disabled = !!action.disabled;
+      button.onclick = action.onClick;
+      return button;
+    }));
+  }
+
+  /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */
+  showResult(text: string, follow?: {label: string; onClick: () => void}) {
+    window.clearTimeout(this.resultTimer);
+    const message = document.createElement("span");
+    message.textContent = text;
+    this.result.replaceChildren(shellIcon("mdi:check"), message);
+    if (follow) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = follow.label;
+      button.onclick = () => { this.result.hidden = true; follow.onClick(); };
+      this.result.append(button);
+    }
+    this.result.hidden = false;
+    this.resultTimer = window.setTimeout(() => { this.result.hidden = true; }, 10000);
+  }
+
+  /** A banner at the top of the body: nothing applied, a refused write, a failure. */
+  showBanner(tone: ShellTone, title: string, text: string, action?: {label: string; onClick: () => void}) {
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    const detail = document.createElement("span");
+    detail.textContent = text;
+    this.banner.replaceChildren(heading, detail);
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = "quiet";
+      button.textContent = action.label;
+      button.onclick = action.onClick;
+      this.banner.append(button);
+    }
+    this.banner.dataset.tone = tone;
+    this.banner.setAttribute("role", tone === "critical" || tone === "warning" ? "alert" : "status");
+    this.banner.hidden = false;
+  }
+
+  clearBanner() { this.banner.hidden = true; this.banner.replaceChildren(); }
+
+  setBusy(busy: boolean) {
+    this.dialog.toggleAttribute("aria-busy", busy);
+    this.body.inert = busy;
+    for (const button of this.actions.querySelectorAll("button")) button.toggleAttribute("data-busy", busy);
+  }
+
+  show(parent: Node) {
+    if (!this.dialog.isConnected) parent.appendChild(this.dialog);
+    if (!this.dialog.open) this.dialog.showModal();
+  }
+
+  focusTitle() { this.title.focus({preventScroll: true}); }
+
+  requestClose() {
+    if (this.beforeClose && !this.beforeClose()) return;
+    this.dialog.close();
+  }
+}
+
+/** A Home Assistant icon element; the panel and the cards load them with the frontend. */
+function shellIcon(name: string) {
+  const icon = document.createElement("ha-icon");
+  icon.setAttribute("icon", name);
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
+/** A field: label above, the control, then one line of help or of error. */
+function shellField(label: string, control: HTMLElement, help = "", error = "") {
+  const wrapper = document.createElement("div");
+  wrapper.className = "nc-field";
+  const id = control.id || "nc-field-" + Math.random().toString(36).slice(2, 9);
+  control.id = id;
+  const caption = document.createElement("label");
+  caption.htmlFor = id;
+  caption.textContent = label;
+  wrapper.append(caption, control);
+  const line = document.createElement("p");
+  line.className = error ? "nc-field-error" : "nc-field-help";
+  line.textContent = error || help;
+  line.hidden = !(error || help);
+  line.id = id + "-help";
+  control.setAttribute("aria-describedby", line.id);
+  if (error) control.setAttribute("aria-invalid", "true");
+  wrapper.append(line);
+  return wrapper;
+}
+
+/** A row with a title, its effect on a second line and a switch on the right. */
+function shellSwitchRow(title: string, effect: string, checked: boolean, onChange: (value: boolean) => void,
+  unavailable = "") {
+  const row = document.createElement("div");
+  row.className = "nc-switch-row";
+  const text = document.createElement("span");
+  text.className = "nc-switch-text";
+  const name = document.createElement("span");
+  name.textContent = title;
+  const line = document.createElement("small");
+  line.textContent = unavailable || effect;
+  text.append(name, line);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "nc-switch";
+  toggle.setAttribute("role", "switch");
+  toggle.setAttribute("aria-label", title);
+  toggle.setAttribute("aria-checked", String(checked && !unavailable));
+  toggle.disabled = !!unavailable;
+  toggle.onclick = () => {
+    const value = toggle.getAttribute("aria-checked") !== "true";
+    toggle.setAttribute("aria-checked", String(value));
+    onChange(value);
+  };
+  row.toggleAttribute("data-unavailable", !!unavailable);
+  row.append(text, toggle);
+  return row;
+}
+
+/** A short exclusive choice drawn as segments; each option may carry a line of effect. */
+function shellSegmented(label: string, options: {value: string; label: string; effect?: string; unavailable?: boolean}[],
+  value: string, onChange: (value: string) => void) {
+  const group = document.createElement("div");
+  group.className = "nc-segmented";
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", label);
+  group.style.setProperty("--segments", String(options.length));
+  const buttons = options.map(option => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "radio");
+    button.dataset.value = option.value;
+    const name = document.createElement("span");
+    name.textContent = option.label;
+    button.append(name);
+    if (option.effect) {
+      const effect = document.createElement("small");
+      effect.textContent = option.effect;
+      button.append(effect);
+    }
+    button.disabled = !!option.unavailable;
+    button.onclick = () => select(option.value, true);
+    return button;
+  });
+  const select = (chosen: string, notify: boolean) => {
+    for (const button of buttons) {
+      const selected = button.dataset.value === chosen;
+      button.setAttribute("aria-checked", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    if (notify) onChange(chosen);
+  };
+  // Arrow keys move the choice within the group, as for native radio buttons.
+  group.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    const enabled = buttons.filter(button => !button.disabled);
+    const current = enabled.findIndex(button => button.getAttribute("aria-checked") === "true");
+    const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+    const next = enabled[(current + step + enabled.length) % enabled.length];
+    if (!next) return;
+    event.preventDefault();
+    select(next.dataset.value!, true);
+    next.focus();
+  });
+  group.append(...buttons);
+  select(value, false);
+  return group;
+}
+
+/** A grid of facts: a small label, a value and an optional line under it. */
+function shellFacts(facts: {label: string; value: string; detail?: string; tone?: ShellTone}[]) {
+  const grid = document.createElement("dl");
+  grid.className = "nc-facts";
+  for (const fact of facts) {
+    const item = document.createElement("div");
+    const label = document.createElement("dt");
+    label.textContent = fact.label;
+    const value = document.createElement("dd");
+    value.textContent = fact.value;
+    item.append(label, value);
+    if (fact.detail) {
+      const detail = document.createElement("dd");
+      detail.className = "nc-fact-detail";
+      detail.dataset.tone = fact.tone ?? "neutral";
+      detail.textContent = fact.detail;
+      item.append(detail);
+    }
+    grid.append(item);
+  }
+  return grid;
+}
+
+const dialogShellStyles = `
+  .nc-dialog {box-sizing:border-box;width:min(45rem,calc(100vw - 2rem));max-height:min(92dvh,56rem);padding:0;display:none;
+    flex-direction:column;overflow:hidden;color:var(--primary-text-color);background:var(--card-background-color,Canvas);
+    border:1px solid var(--divider-color);border-radius:24px;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+  .nc-dialog[open] {display:flex}
+  /* A band, note or help line without content stays out of the layout, whatever its own display. */
+  .nc-dialog [hidden] {display:none!important}
+  .nc-dialog::backdrop {background:rgba(0,0,0,.5)}
+  .nc-dialog-handle {display:none}
+  .nc-dialog-header {display:flex;align-items:flex-start;gap:16px;padding:24px 16px 16px 24px}
+  .nc-dialog-icon {flex:none;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+    color:var(--topology-accent);background:color-mix(in srgb,var(--topology-accent) 16%,var(--card-background-color,Canvas));--mdc-icon-size:24px}
+  .nc-dialog-icon[data-tone=warning] {color:var(--topology-warning);background:color-mix(in srgb,var(--topology-warning) 16%,var(--card-background-color,Canvas))}
+  .nc-dialog-icon[data-tone=critical] {color:var(--topology-critical);background:color-mix(in srgb,var(--topology-critical) 16%,var(--card-background-color,Canvas))}
+  .nc-dialog-heading {flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .nc-dialog-title-line {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .nc-dialog-title {margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:28px;overflow-wrap:anywhere;outline:none}
+  .nc-dialog-subtitle {margin:0;font-size:var(--nc-font-m);line-height:20px;color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .nc-dialog-chips {display:inline-flex;gap:6px;flex-wrap:wrap}
+  .nc-chip {font-size:var(--nc-font-s);font-weight:500;line-height:16px;padding:4px 10px;border-radius:999px;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 10%,transparent)}
+  .nc-chip[data-tone=info] {color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--info-color,#039be5) 18%,transparent)}
+  .nc-chip[data-tone=positive] {background:color-mix(in srgb,var(--topology-positive) 22%,transparent)}
+  .nc-chip[data-tone=warning] {background:color-mix(in srgb,var(--topology-warning) 24%,transparent)}
+  .nc-chip[data-tone=critical] {background:color-mix(in srgb,var(--topology-critical) 24%,transparent)}
+  .nc-dialog-close,.nc-icon-button {flex:none;width:44px;height:44px;border:0;border-radius:12px;display:inline-flex;align-items:center;
+    justify-content:center;color:inherit;background:transparent;cursor:pointer;--mdc-icon-size:20px}
+  .nc-icon-button {background:color-mix(in srgb,var(--primary-text-color) 7%,transparent)}
+  .nc-icon-button:disabled {opacity:.4;cursor:default}
+  .nc-dialog-close:hover,.nc-icon-button:enabled:hover {background:color-mix(in srgb,var(--primary-text-color) 12%,transparent)}
+  .nc-dialog-banner {margin:0 24px 16px;padding:14px 16px;border-radius:14px;display:flex;flex-direction:column;gap:6px;
+    background:color-mix(in srgb,var(--topology-warning) 18%,var(--card-background-color,Canvas))}
+  .nc-dialog-banner[data-tone=critical] {background:color-mix(in srgb,var(--topology-critical) 18%,var(--card-background-color,Canvas))}
+  .nc-dialog-banner[data-tone=info] {background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas))}
+  .nc-dialog-banner strong {font-size:var(--nc-font-m);font-weight:500}
+  .nc-dialog-banner span {font-size:var(--nc-font-m);line-height:20px}
+  .nc-dialog-banner button {align-self:flex-start}
+  .nc-dialog-body {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 24px 24px;display:flex;flex-direction:column;gap:24px}
+  .nc-dialog-body > :is(h3,legend) {margin:0}
+  .nc-section-title {margin:0;font-size:var(--nc-font-l);font-weight:500;line-height:24px}
+  .nc-dialog-result {margin:0 24px 16px;padding:12px 12px 12px 16px;border-radius:12px;display:flex;align-items:center;gap:12px;
+    color:var(--card-background-color,Canvas);background:var(--primary-text-color);--mdc-icon-size:20px}
+  .nc-dialog-result span {flex:1;font-size:var(--nc-font-m);line-height:20px}
+  .nc-dialog-result button {min-height:36px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:500;cursor:pointer;
+    color:var(--card-background-color,Canvas);background:color-mix(in srgb,var(--card-background-color,Canvas) 18%,transparent)}
+  /* Merge: the kept record outlined in the accent colour, the absorbed one plain. */
+  .nc-merge-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .nc-merge-side {display:grid;gap:2px;padding:14px 16px;border:1px solid var(--divider-color);border-radius:16px;overflow-wrap:anywhere}
+  .nc-merge-side[data-kept] {border:2px solid var(--primary-color)}
+  .nc-merge-side[data-kept] > small:first-child {color:var(--primary-color)}
+  .nc-merge-side strong {font-size:var(--nc-font-l);font-weight:500}
+  .nc-merge-side small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .nc-merge-carried {margin:0;padding-inline-start:20px;display:grid;gap:4px;overflow-wrap:anywhere}
+  .inventory-compare input[type=search] {box-sizing:border-box;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
+    border-radius:12px;font:inherit;color:inherit;background:transparent}
+  @container (max-width:520px) {.nc-merge-sides {grid-template-columns:minmax(0,1fr)}}
+  /* Placement: the destination in a raised block, then one checkable row per client. */
+  .nc-placement-target {display:grid;gap:8px;padding:16px;border-radius:16px;
+    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+  .nc-placement-selects {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px}
+  .nc-dialog :is(select,textarea) {box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--divider-color);
+    border-radius:12px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
+  .nc-dialog textarea {resize:vertical}
+  .placement-rows {display:grid;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
+  .placement-rows:empty {display:none}
+  .placement-rows label {display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px;overflow-wrap:anywhere;cursor:pointer}
+  .placement-rows label + label {border-top:1px solid var(--divider-color)}
+  .placement-rows label[data-unavailable] {cursor:default;color:var(--secondary-text-color)}
+  .placement-rows input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--primary-color)}
+  .placement-rows label .nc-choice-text {flex:1;min-width:0}
+  .nc-placement-row-target {flex:0 1 40%;min-width:0;min-height:40px;font:inherit;color:var(--primary-text-color);
+    background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);border-radius:8px;padding:0 8px}
+  @container (max-width:520px) {.nc-placement-selects {grid-template-columns:minmax(0,1fr)}
+    .placement-rows label {flex-wrap:wrap} .nc-placement-row-target {flex-basis:100%;margin-inline-start:34px}}
+  /* Clients without a known access point: one block per client, what is known, then its choices. */
+  .nc-waiting-client {display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
+  .nc-waiting-client + .nc-waiting-client {margin-top:16px}
+  .nc-waiting-client legend {padding:0;font-size:var(--nc-font-l);font-weight:500;overflow-wrap:anywhere}
+  .nc-waiting-known {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  .nc-waiting-choices {display:grid;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
+  .nc-waiting-choice {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-height:48px;padding:8px 16px;cursor:pointer;
+    overflow-wrap:anywhere}
+  .nc-waiting-choice + .nc-waiting-choice {border-top:1px solid var(--divider-color)}
+  .nc-waiting-choice input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--primary-color)}
+  .nc-waiting-choice .nc-choice-text {flex:1;min-width:0;display:grid;gap:2px}
+  .nc-waiting-choice small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .nc-dialog .nc-waiting-other {flex:1 1 100%;margin-inline-start:34px;width:calc(100% - 34px)}
+  /* One access point for every client, above their questions. */
+  .nc-waiting-all {margin:0 0 16px;padding:12px 16px;border-radius:16px;background:var(--secondary-background-color)}
+  .nc-waiting-all label {display:grid;gap:6px;font-weight:500}
+  .nc-dialog .nc-waiting-all-select {width:100%}
+  /* A previewed import: one line per record, its kind first. */
+  .yaml-changes {display:grid;gap:4px;margin:8px 0;padding:0;list-style:none;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
+  .yaml-changes li {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:var(--nc-font-m)}
+  .yaml-changes li > span {min-width:6.5em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .yaml-changes li[data-kind=removed] > span {color:var(--error-color)}
+  .yaml-changes small {flex-basis:100%;padding-inline-start:calc(6.5em + 8px);color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .yaml-confirm .yaml-changes li {display:list-item;margin-inline-start:20px;list-style:disc}
+  /* The page toast: the same strip as a dialog result, fixed at the bottom of the view. */
+  .nc-toast {position:fixed;z-index:8;inset-inline:16px;bottom:16px;margin-inline:auto;max-width:560px;padding:12px 12px 12px 16px;
+    border-radius:12px;display:flex;align-items:center;gap:12px;color:var(--card-background-color,Canvas);
+    background:var(--primary-text-color);box-shadow:0 6px 24px rgb(0 0 0 / 24%)}
+  .nc-toast[hidden] {display:none}
+  .nc-toast span {flex:1;font-size:var(--nc-font-m);line-height:20px}
+  .nc-toast button {min-height:36px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:500;cursor:pointer;
+    color:var(--card-background-color,Canvas);background:color-mix(in srgb,var(--card-background-color,Canvas) 18%,transparent)}
+  /* A menu of choices in a dialog: one 48 px row per choice. */
+  .nc-menu-list {display:grid;gap:4px}
+  .nc-menu-item {min-height:48px;padding:0 16px;border:1px solid var(--divider-color);border-radius:12px;text-align:start;
+    font:inherit;font-size:var(--nc-font-m);color:var(--primary-text-color);background:transparent;cursor:pointer}
+  .nc-menu-item:hover {background:color-mix(in srgb,var(--primary-color) 8%,transparent)}
+  .nc-menu-item:focus-visible,.nc-toast button:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
+  .nc-dialog-footer {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--divider-color);
+    background:color-mix(in srgb,var(--primary-text-color) 3%,var(--card-background-color,Canvas))}
+  .nc-dialog-nav {display:flex;align-items:center;gap:8px}
+  .nc-dialog-position {display:flex;flex-direction:column;align-items:center;min-width:88px;font-size:var(--nc-font-m);
+    font-variant-numeric:tabular-nums}
+  .nc-dialog-position small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-dialog-note {flex:1;min-width:0;text-align:end;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-dialog-note[hidden] + .nc-dialog-actions {margin-inline-start:auto}
+  .nc-dialog-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .nc-button {min-height:44px;padding:0 20px;border:0;border-radius:12px;font:inherit;font-size:var(--nc-font-m);font-weight:500;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;--mdc-icon-size:18px}
+  .nc-button[data-kind=primary] {color:var(--nc-on-accent,var(--text-primary-color,#fff));background:var(--topology-accent)}
+  .nc-button[data-kind=secondary] {color:inherit;background:color-mix(in srgb,var(--primary-text-color) 9%,transparent)}
+  .nc-button[data-kind=quiet] {color:var(--lt-accent-ink,var(--topology-accent));background:transparent;padding:0 12px}
+  /* The one action that cannot be undone, filled in the critical colour. */
+  .nc-button[data-kind=destructive] {color:#fff;background:var(--topology-critical)}
+  .nc-button[data-kind=danger] {color:var(--topology-critical);background:transparent;padding:0 12px}
+  .nc-button:disabled,.nc-button[data-busy] {opacity:.5;cursor:default}
+  .nc-button:focus-visible,.nc-icon-button:focus-visible,.nc-dialog-close:focus-visible,.nc-switch:focus-visible,
+    .nc-segmented button:focus-visible,.nc-choice:focus-within {outline:2px solid var(--topology-accent);outline-offset:2px}
+  .nc-facts {margin:0;padding:16px;border-radius:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 20px;
+    background:color-mix(in srgb,var(--primary-text-color) 5%,var(--card-background-color,Canvas))}
+  .nc-facts div {display:flex;flex-direction:column;gap:2px;min-width:0}
+  .nc-facts dt {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-facts dd {margin:0;font-size:var(--nc-font-m);line-height:20px;overflow-wrap:anywhere}
+  .nc-facts .nc-fact-detail {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-facts .nc-fact-detail[data-tone=warning] {color:var(--topology-warning)}
+  .nc-field {display:flex;flex-direction:column;gap:6px}
+  .nc-field > label {font-size:var(--nc-font-m);font-weight:500;line-height:20px}
+  .nc-field :is(select,input,textarea) {box-sizing:border-box;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--divider-color);
+    border-radius:12px;font:inherit;font-size:var(--nc-font-l);color:inherit;background:var(--card-background-color,Canvas)}
+  .nc-field textarea {padding:12px 14px;min-height:120px}
+  .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
+  .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
+  .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-field-error {color:var(--topology-critical)}
+  .nc-switch-row {display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--divider-color)}
+  .nc-switch-row:last-child {border-bottom:0}
+  .nc-switch-text {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m);line-height:20px}
+  .nc-switch-text small {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-switch-row[data-unavailable] .nc-switch-text > span {color:var(--secondary-text-color)}
+  .nc-switch {flex:none;position:relative;width:44px;height:28px;border:0;border-radius:14px;cursor:pointer;
+    background:color-mix(in srgb,var(--primary-text-color) 22%,transparent)}
+  .nc-switch::after {content:"";position:absolute;top:4px;inset-inline-start:4px;width:20px;height:20px;border-radius:10px;
+    background:var(--card-background-color,Canvas);transition:inset-inline-start .15s}
+  .nc-switch[aria-checked=true] {background:var(--topology-accent)}
+  .nc-switch[aria-checked=true]::after {inset-inline-start:20px;background:var(--nc-on-accent,#fff)}
+  .nc-switch:disabled {opacity:.45;cursor:default}
+  .nc-segmented {display:grid;grid-template-columns:repeat(var(--segments,3),minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;
+    background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
+  .nc-segmented button {min-height:44px;padding:6px 8px;border:0;border-radius:10px;font:inherit;font-size:var(--nc-font-m);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:inherit;background:transparent;cursor:pointer}
+  .nc-segmented button small {font-size:var(--nc-font-s);line-height:16px;opacity:.8}
+  .nc-segmented button[aria-checked=true] {font-weight:500;color:var(--nc-on-accent,#fff);background:var(--topology-accent)}
+  .nc-segmented button[aria-checked=true] small {opacity:1;font-weight:400}
+  .nc-segmented button:disabled {opacity:.45;cursor:default}
+  .nc-choices {margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:8px}
+  .nc-choices > legend {padding:0;margin-bottom:12px;font-size:var(--nc-font-l);font-weight:500;line-height:24px}
+  .nc-choice {border:1px solid var(--divider-color);border-radius:16px}
+  .nc-choice:has(> label input:checked) {border:2px solid var(--topology-accent);
+    background:color-mix(in srgb,var(--topology-accent) 7%,var(--card-background-color,Canvas))}
+  .nc-choice > label {display:flex;align-items:flex-start;gap:12px;padding:14px 16px;cursor:pointer}
+  .nc-choice input[type=radio] {width:20px;height:20px;margin:2px 0 0;accent-color:var(--topology-accent);flex:none}
+  /* Touch: check boxes and radio buttons keep a target of at least 24 px. */
+  @media (pointer:coarse),(max-width:600px) {
+    input:is([type=checkbox]:not([role=switch]),[type=radio]) {min-width:24px;min-height:24px}
+  }
+  .nc-choice-text {display:flex;flex-direction:column;gap:2px}
+  .nc-choice-text :is(span,strong) {font-size:var(--nc-font-m);font-weight:500;line-height:20px}
+  .nc-choice-text small {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-choice-detail {padding:0 16px 16px 48px;display:flex;flex-direction:column;gap:16px}
+  .nc-subtitle {font-size:var(--nc-font-s);font-weight:500;line-height:16px;color:var(--secondary-text-color)}
+  .nc-fold {border:1px solid var(--divider-color);border-radius:12px}
+  .nc-fold > summary {min-height:48px;padding:0 16px;display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;
+    font-size:var(--nc-font-m)}
+  .nc-fold > summary::-webkit-details-marker {display:none}
+  .nc-fold > summary small {margin-inline-start:auto;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-fold > summary::after {content:"";width:8px;height:8px;border:solid var(--secondary-text-color);border-width:0 2px 2px 0;
+    transform:rotate(45deg) translateY(-2px);flex:none}
+  .nc-fold[open] > summary::after {transform:rotate(-135deg)}
+  .nc-fold > :not(summary) {margin:0 16px 16px}
+  .nc-evidence {border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
+  .nc-evidence-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nc-evidence-sides > div {padding:14px 16px;display:flex;flex-direction:column;gap:4px;
+    background:color-mix(in srgb,var(--primary-text-color) 5%,var(--card-background-color,Canvas))}
+  .nc-evidence-sides > div + div {border-inline-start:1px solid var(--divider-color)}
+  .nc-evidence-sides small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-evidence-sides strong {font-size:var(--nc-font-l);font-weight:500}
+  .nc-evidence-row {display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--divider-color);font-size:var(--nc-font-m)}
+  .nc-evidence-row span:first-of-type {flex:1}
+  .nc-evidence-row :last-child {color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+  .nc-evidence-row ha-icon {--mdc-icon-size:18px;color:var(--topology-positive)}
+  .nc-evidence-row[data-match=false] ha-icon {color:var(--secondary-text-color)}
+  .nc-consequences {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0;
+    font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-consequences strong {color:var(--primary-text-color);font-weight:500}
+  .nc-report-row {display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--divider-color)}
+  .nc-report-row:last-child {border-bottom:0}
+  .nc-report-row > span {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m)}
+  .nc-report-row small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-skeleton {display:block;height:12px;border-radius:6px;background:color-mix(in srgb,var(--primary-text-color) 10%,transparent)}
+  @media (max-width:600px) {
+    .nc-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:92dvh;border-radius:24px 24px 0 0;border-bottom:0}
+    .nc-dialog-handle {display:block;align-self:center;width:36px;height:4px;margin:10px 0 0;border-radius:2px;
+      background:color-mix(in srgb,var(--primary-text-color) 30%,transparent)}
+    .nc-dialog-header {padding:12px 8px 12px 16px;gap:12px}
+    .nc-dialog-icon {width:40px;height:40px;border-radius:12px;--mdc-icon-size:20px}
+    .nc-dialog-title {font-size:var(--nc-font-l);line-height:24px}
+    .nc-dialog-body {padding:4px 16px 16px;gap:20px}
+    .nc-dialog-banner,.nc-dialog-result {margin-inline:16px}
+    .nc-dialog-footer {padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+    .nc-dialog-note {display:none}
+    .nc-dialog-actions {flex:1}
+    .nc-dialog-actions .nc-button[data-kind=primary] {flex:1}
+    .nc-dialog-position {min-width:44px}
+    .nc-choice-detail {padding-inline-start:16px}
+    .nc-evidence-sides {grid-template-columns:minmax(0,1fr)}
+    .nc-evidence-sides > div + div {border-inline-start:0;border-top:1px solid var(--divider-color)}
+  }
+  @media (prefers-reduced-motion:reduce) {.nc-switch::after {transition:none}}
+`;

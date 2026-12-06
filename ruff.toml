@@ -1,0 +1,19 @@
+# Lint rules checked in CI. Formatting stays as written; the rules target defects.
+target-version = "py313"
+line-length = 160
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "ASYNC", "SIM", "RET", "PIE", "PL", "C901"]
+# Branch, statement and argument counters are reviewed by hand; cyclomatic complexity is
+# capped below (C901), and the cap is lowered as the largest functions are split.
+ignore = ["E501", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "PLC0415", "PLW2901", "SIM102"]
+
+[lint.mccabe]
+max-complexity = 20
+
+[lint.per-file-ignores]
+# Test harnesses run blocking file reads and polling loops on purpose.
+"scripts/*" = ["ASYNC110", "ASYNC240", "SIM117"]
+# The native smoke test is one ordered scenario against a real Home Assistant: its steps
+# read best in sequence, so the complexity cap applies to the integration, not to it.
+"scripts/smoke_ha.py" = ["ASYNC110", "ASYNC240", "SIM117", "C901"]

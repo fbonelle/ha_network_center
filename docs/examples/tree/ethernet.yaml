@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../tree.schema.json
+schema_version: 1
+nodes:
+  router:
+    name: Lab router
+    role: router
+  office-switch:
+    name: Office switch
+    role: switch
+    uplink:
+      parent: router
+      type: ethernet
+      speed_mbps: 10000
+  access-point:
+    name: Access point
+    role: access_point
+    uplink:
+      parent: office-switch
+      type: ethernet
+      confirmed: true
+    wifi:
+      broadcast_ssids: [Lab]
+      radios:
+        - bssid: "02:00:00:00:00:10"
+          band_ghz: 5

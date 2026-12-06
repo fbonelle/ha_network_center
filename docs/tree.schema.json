@@ -1,0 +1,391 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "observer": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nodes": {
+      "type": "object",
+      "maxProperties": 1000,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "role": {
+            "enum": [
+              "gateway",
+              "router",
+              "switch",
+              "access_point",
+              "server",
+              "device",
+              "observer"
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_-]{0,95}$"
+          },
+          "family": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 120
+          },
+          "root": {
+            "type": "boolean"
+          },
+          "uplink": {
+            "type": "object",
+            "properties": {
+              "parent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "ethernet",
+                  "wifi",
+                  "mesh",
+                  "unknown"
+                ]
+              },
+              "confirmed": {
+                "type": "boolean"
+              },
+              "speed_mbps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              }
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "speed_mbps"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "ethernet"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "network": {
+            "type": "object",
+            "properties": {
+              "ip": {
+                "type": "string",
+                "format": "ipv4"
+              },
+              "hostname": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253
+              },
+              "router": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"
+              },
+              "subnets": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "mac_addresses": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"
+                },
+                "uniqueItems": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "wifi": {
+            "type": "object",
+            "properties": {
+              "subnets": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "usual_ssid": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 32
+              },
+              "broadcast_ssids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              },
+              "radios": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "bssid": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$"
+                    },
+                    "band_ghz": {
+                      "enum": [
+                        2.4,
+                        5,
+                        6
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "bssid"
+                  ]
+                }
+              },
+              "reported_ap_name": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 120
+              },
+              "access_point_unknown": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "home_assistant": {
+            "type": "object",
+            "properties": {
+              "device_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "area_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "label_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "uniqueItems": true
+              },
+              "inventory_hidden": {
+                "type": "boolean"
+              },
+              "inventory_entities": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "presence",
+                    "band",
+                    "access_point"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "sources": {
+            "type": "object",
+            "properties": {
+              "router_tracker": {
+                "type": "object",
+                "properties": {
+                  "entity_id": {
+                    "type": "string",
+                    "pattern": "^(device_tracker)[.][a-z0-9_]+$"
+                  },
+                  "router": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "connectivity": {
+                "type": "object",
+                "properties": {
+                  "entity_id": {
+                    "type": "string",
+                    "pattern": "^(binary_sensor|sensor)[.][a-z0-9_]+$"
+                  },
+                  "provider": {
+                    "enum": [
+                      "ping_entity",
+                      "entity",
+                      "uptime_kuma",
+                      "mqtt"
+                    ]
+                  },
+                  "max_age": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 604800
+                  },
+                  "kuma_mode": {
+                    "enum": [
+                      "reachability",
+                      "service"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(sensor)[.][a-z0-9_]+$"
+                },
+                "uniqueItems": true
+              },
+              "ssid": {
+                "type": "string",
+                "pattern": "^(sensor)[.][a-z0-9_]+$"
+              },
+              "bssid": {
+                "type": "string",
+                "pattern": "^(sensor)[.][a-z0-9_]+$"
+              },
+              "network_max_age": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 604800
+              },
+              "power": {
+                "type": "string",
+                "pattern": "^(sensor)[.][a-z0-9_]+$"
+              },
+              "power_switch": {
+                "type": "string",
+                "pattern": "^(switch)[.][a-z0-9_]+$"
+              },
+              "traffic": {
+                "type": "string",
+                "pattern": "^(sensor)[.][a-z0-9_]+$"
+              },
+              "inventory_tracker": {
+                "type": "string",
+                "pattern": "^device_tracker\\.[a-z0-9_]+$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "supervision": {
+            "type": "object",
+            "properties": {
+              "importance": {
+                "enum": [
+                  "normal",
+                  "critical",
+                  "ignored"
+                ]
+              },
+              "strict": {
+                "type": "boolean"
+              },
+              "sleepy": {
+                "type": "boolean"
+              },
+              "absence_alert_minutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 43200
+              },
+              "absence_notify_recovery": {
+                "type": "boolean"
+              },
+              "absence_notify_target": {
+                "type": "string",
+                "pattern": "^notify\\.[a-z0-9_]+$"
+              },
+              "grace_period": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "expected_checkin_interval": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 604800
+              },
+              "checkin_tolerance": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 604800
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Network Center tree",
+  "required": [
+    "schema_version",
+    "nodes"
+  ]
+}

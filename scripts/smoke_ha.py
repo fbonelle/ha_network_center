@@ -1,0 +1,1325 @@
+"""Exercise config flow, local assets and the actual HA WebSocket server."""
+
+import asyncio
+import logging
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import time
+from unittest import TestCase
+from uuid import UUID
+from zipfile import ZipFile
+
+import aiohttp
+import probatio
+
+from homeassistant import loader
+from homeassistant.auth.const import GROUP_ID_USER
+from homeassistant.bootstrap import async_from_config_dict
+from homeassistant.components.persistent_notification import SIGNAL_PERSISTENT_NOTIFICATIONS_UPDATED
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.components.frontend import async_panel_exists
+from homeassistant.components.repairs import repairs_flow_manager
+from homeassistant.const import __version__
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.helpers import area_registry as ar, floor_registry as fr, label_registry as lr
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
+
+DOMAIN = "ha_network_center"
+
+
+# The equipment steps sit in their own submenu of the integration options.
+EQUIPMENT_STEPS = {"add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions",
+                   "choose_node", "observer", "remove_node"}
+
+
+def menu_path(step):
+    """The submenus to open before a step of the integration options."""
+    return ("equipment",) if step in EQUIPMENT_STEPS else ()
+
+
+def form_fields(form):
+    """The field markers of a form, those of its sections included."""
+    for marker, value in form["data_schema"].schema.items():
+        if hasattr(value, "options") and hasattr(getattr(value, "schema", None), "schema"):
+            yield from value.schema.schema
+        else:
+            yield marker
+
+
+class SectionedOptions:
+    """The options flow manager, answering the sectioned equipment form with flat values.
+
+    The smoke journeys write a record as it is stored; the form groups its fields by
+    section, so each value goes to the section that holds it. A value no section holds
+    is an error of the journey, not something to drop.
+    """
+
+    def __init__(self, manager):
+        self.manager = manager
+
+    def __getattr__(self, name):
+        return getattr(self.manager, name)
+
+    async def async_configure(self, flow_id, user_input=None):
+        progress = self.manager.async_get(flow_id)
+        if user_input is not None and progress.get("step_id") == "node":
+            form = self.manager._progress[flow_id].cur_step
+            sections = {str(marker): {str(field) for field in value.schema.schema}
+                        for marker, value in form["data_schema"].schema.items()}
+            nested = {name: {} for name in sections}
+            for key, value in user_input.items():
+                name = next((name for name, fields in sections.items() if key in fields), None)
+                assert name is not None, f"No section holds {key}"
+                nested[name][key] = value
+            user_input = nested
+        return await self.manager.async_configure(flow_id, user_input)
+
+
+async def verify_placements(ws, entry, device_id):
+    """Exercise the authenticated preview and apply API on a synthetic graph."""
+    sequence = 22
+
+    async def request(command, **fields):
+        nonlocal sequence
+        sequence += 1
+        await ws.send_json({"id": sequence, "type": "ha_network_center/" + command, **fields})
+        return await ws.receive_json()
+
+    original = entry.data["nodes"]
+    router = {**original[0], "node_type":"router"}
+    target = router["node_id"]
+    client = "00000000-0000-0000-0000-000000000035"
+    records = [router, {"node_id":client, "name":"Sample client", "ip":"192.0.2.35", "device_id":device_id}]
+    assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=records))["success"]
+    # Discover an equipment, associate with an existing node and materialize optional entities.
+    unbound = [router, {k: v for k, v in records[1].items() if k != "device_id"}]
+    assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=unbound))["success"]
+    inventory = (await request("network_inventory", scan=True))["result"]
+    assert inventory["scan_status"]["last"] and inventory["scan_status"]["changes"] == 0
+    report = (await request("inventory_report"))["result"]
+    assert report["changes"] is None and report["to_at"] and target in report["inventory"]
+    identity = (await request("inventory_identity", key=target))["result"]
+    assert any(f["value"] == "router" and f["source"] == "topology" for f in identity["facts"])
+    assert (await request("inventory_identity", key="gone"))["error"]["code"] == "not_found"
+    assert (await request("inventory_report", review={"id": "0"*64, "recognized": True}))["error"]["code"] == "stale"
+    change = {"key": device_id, "target": client, "policy": "observe",
+              "publish": ["presence", "access_point", "band"], "token": inventory["token"]}
+    response = await request("network_inventory", decision=change)
+    assert response["success"], response
+    runtime = entry.runtime_data
+    await runtime.node_entities.wait()
+    states = runtime.hass.states
+    registry = er.async_get(runtime.hass)
+    tracker = registry.async_get_entity_id("device_tracker", DOMAIN, f"{entry.entry_id}_{client}_presence")
+    assert tracker and states.get(tracker).state == "unknown"
+    for role in ("band", "access_point"):
+        assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{client}_{role}")
+    assert (await request("network_inventory", decision=change))["error"]["code"] == "inventory_changed"
+    for policy in ("ignore", "supervise"):
+        inventory = (await request("network_inventory"))["result"]
+        change = {"key": client, "policy": policy, "publish": [], "token": inventory["token"]}
+        response = await request("network_inventory", decision=change)
+        assert response["success"], response
+        assert next(row for row in response["result"]["rows"] if row["node"] == client)["policy"] == policy
+        await runtime.node_entities.wait()
+        assert (UUID(client) in runtime.topology.nodes) == (policy == "supervise")
+        assert not registry.async_get(tracker)
+    query = {"text":"02:00:00:00:00:01 192.0.2.35", "target":target, "mode":"network"}
+    first = (await request("place_clients", **query))["result"]
+    assert first["rows"][0]["node"] == client
+    assert (await request("place_clients", **query, selected=[target], confirmation=first["confirmation"]))["error"]["code"] == "invalid_placement"
+    assert (await request("place_clients", **query, selected=[client], confirmation=first["confirmation"]))["success"]
+    record = entry.data["nodes"][1]
+    assert record["assigned_router_id"] == target and not record.get("parent_id")
+    assert entry.runtime_data.get_snapshot()["nodes"][1]["network_router_id"] == target
+    assert (await request("place_clients", **query, selected=[client], confirmation=first["confirmation"]))["error"]["code"] == "revision_conflict"
+    assert (await request("place_clients", **query))["result"]["rows"][0]["status"] == "unchanged"
+    manual = {"node":client, "target":target, "mode":"wifi"}
+    second = (await request("place_clients", **manual))["result"]
+    assert second["rows"][0]["before_mode"] == "network"
+    assert (await request("place_clients", **manual, selected=[client], confirmation=second["confirmation"]))["success"]
+    assert entry.data["nodes"][1]["parent_id"] == target and entry.data["nodes"][1]["link"] == "wifi"
+    assert (await request("place_clients", node=target, target=client, mode="wired"))["result"]["rows"][0]["status"] == "invalid"
+    assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=original))["success"]
+    # Preview a configured-record merge and exercise the stale confirmation guard.
+    shadow = {"node_id": client, "name": "Duplicate fixture", "service_entities": ["sensor.fixture_service"]}
+    assert (await request("replace_nodes", expected_revision=runtime.revision, nodes=[*original, shadow]))["success"]
+    merge = {"keep": target, "remove": client}
+    plan = (await request("merge_equipment", **merge))["result"]
+    assert plan["ready"] and "sensor.fixture_service" in plan["services"]
+    assert not (await request("merge_equipment", **merge, confirmation="stale"))["success"]
+    await runtime.node_entities.wait()
+    plan = (await request("merge_equipment", **merge))["result"]
+    assert (await request("merge_equipment", **merge, confirmation=plan["token"]))["success"]
+    assert (await request("network_inventory"))["result"]["aliases"][client] == target
+    assert (await request("replace_nodes", expected_revision=runtime.revision, nodes=original))["success"]
+    # Independent provider switches, exercised through the real HA command schema.
+    for enabled in (False, True):
+        reply = await request("network_sources", change={"key": "arp", "enabled": enabled})
+        assert reply["success"], reply
+        rows = {r["key"]: r for r in reply["result"]}
+        assert rows["arp"]["enabled"] == enabled and rows["oui"]["enabled"]
+    assert not (await request("network_sources", change={"key": "bogus", "enabled": False}))["success"]
+    # The Administration animation switch is stored in the options and published at once.
+    assert (await request("set_display", animations=False))["result"] == {"animations": False, "appearance": "integration"}
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.options["status_animations"] is False
+    assert entry.runtime_data.get_snapshot()["display"] == {"animations": False, "appearance": "integration"}
+    assert (await request("set_display", animations=True, appearance="home_assistant"))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.runtime_data.get_snapshot()["display"] == {"animations": True, "appearance": "home_assistant"}
+    assert not (await request("set_display", appearance="neon"))["success"]
+    assert (await request("set_display", appearance="integration"))["success"]
+    # The panel and the native entities must agree even when supervision is suspended.
+    for key, enabled in (("supervision_enabled", False), ("discovery_events", True),
+                         ("discovery_events", False), ("supervision_enabled", True)):
+        previous = runtime.get_snapshot()["network_controls"]
+        assert (await request("set_network_control", key=key, enabled=enabled))["success"]
+        await runtime.hass.async_block_till_done()
+        assert runtime.get_snapshot()["network_controls"] == {**previous, key: enabled}
+        entity_id = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{key}")
+        assert states.get(entity_id).state == ("on" if enabled else "off")
+    for selected, step in ((target, "node"), ("wan", "wan"), ("observer", "observer"), ("alert_rules", "alert_rules")):
+        response = await request("open_equipment_options", target=selected)
+        assert response["success"], response
+        flow_id = response["result"]
+        form = await runtime.hass.config_entries.options.async_configure(flow_id)
+        assert form["step_id"] == step
+        if selected == "alert_rules":
+            form = await runtime.hass.config_entries.options.async_configure(flow_id, {"scope": "device:" + target})
+            assert form["step_id"] == "edit_alert_rule"
+            values = {"minutes": 12, "connected": True, "recovery": False, "digest": True}
+            form = await runtime.hass.config_entries.options.async_configure(flow_id, {**values, "quiet_start": "22:00:00"})
+            assert form["errors"]["base"] == "invalid_rule_hours"
+            result = await runtime.hass.config_entries.options.async_configure(flow_id, values)
+            assert result["type"] == "create_entry"
+            assert entry.options["alert_rules"]["device:" + target]["minutes"] == 12
+            await runtime.hass.async_block_till_done()
+            runtime.hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items()
+                if key != "alert_rules"})
+            await runtime.hass.async_block_till_done()
+            continue
+        runtime.hass.config_entries.options.async_abort(flow_id)
+    assert (await request("set_network_control", key="supervision_enabled", enabled=False))["success"]
+    states.async_set("notify.synthetic", "unknown")
+    # Configuration › Supervision and alerts: a test send is recorded as the last delivery.
+    tested = (await request("test_notification", entity_id="notify.synthetic", message="Synthetic test"))["result"]
+    assert tested["delivered"] is True and tested["last"]["outcome"] == "delivered" and tested["last"]["purpose"] == "test"
+    assert (await request("delivery_status"))["result"]["last"] == tested["last"]
+    assert (await request("test_notification", entity_id="notify.missing", message="Synthetic test"))["error"]["code"] == "not_found"
+    assert (await request("set_discovery_setting", setting="recipient", entity_id="notify.synthetic", enabled=True))["success"]
+    assert (await request("set_discovery_setting", setting="virtual_neighbors", enabled=True))["success"]
+    await runtime.hass.async_block_till_done()
+    assert runtime.get_snapshot()["discovery_settings"] == {"targets":["notify.synthetic"], "virtual_neighbors":True}
+    assert not (await request("set_discovery_setting", setting="recipient", entity_id="notify.missing", enabled=True))["success"]
+    states.async_remove("notify.synthetic")
+    assert (await request("set_discovery_setting", setting="recipient", entity_id="notify.synthetic", enabled=False))["success"]
+    assert (await request("set_discovery_setting", setting="virtual_neighbors", enabled=False))["success"]
+    assert (await request("set_network_control", key="supervision_enabled", enabled=True))["success"]
+    # Configuration › Supervision: shared settings stored in the options and published at once.
+    settings = {"failure_grace_seconds": 300, "connectivity_max_age_default": 120,
+                "incident_retention_days": 90, "incident_history_limit": 1000}
+    assert (await request("set_supervision", **settings))["result"] == settings
+    await entry.runtime_data.hass.async_block_till_done()
+    # A client that predates the to-do delay leaves it at its default.
+    assert entry.runtime_data.get_snapshot()["supervision"] == {**settings, "stale_fault_days": 3}
+    assert (await request("set_supervision", **settings, stale_fault_days=5))["result"] == {**settings, "stale_fault_days": 5}
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.runtime_data.get_snapshot()["supervision"]["stale_fault_days"] == 5
+    assert entry.runtime_data.journal.max_resolved == 1000
+
+
+async def verify_native_localization(hass):
+    names = {
+        "en": "Network Center", "fr": "Topologie réseau", "es": "Topología de red",
+        "it": "Topologia di rete", "de": "Netzwerktopologie", "ca": "Topologia de xarxa",
+        "nl": "Netwerktopologie",
+    }
+    prefix = f"component.{DOMAIN}"
+    for language, name in names.items():
+        entities = await async_get_translations(hass, language, "entity", [DOMAIN])
+        assert entities[f"{prefix}.entity.sensor.lan_status.name"] == name
+        for entity_id, key in (
+            ("sensor.ha_network_center", "lan_status"),
+            ("sensor.ha_network_center_wan", "wan_status"),
+        ):
+            state = hass.states.get(entity_id)
+            assert state.attributes["device_class"] == "enum"
+            assert er.async_get(hass).async_get(entity_id).translation_key == key
+            assert all(f"{prefix}.entity.sensor.{key}.state.{option}" in entities
+                       for option in state.attributes["options"])
+        assert entities[f"{prefix}.entity.switch.lan_maintenance.name"]
+        assert entities[f"{prefix}.entity.sensor.node_status.state_attributes.reason.state.no_response"]
+        options = await async_get_translations(hass, language, "options", [DOMAIN])
+        assert options[f"{prefix}.options.step.init.menu_options.wan"]
+        assert options[f"{prefix}.options.step.init.menu_options.sidebar"]
+        assert options[f"{prefix}.options.step.sidebar.data.show_sidebar_panel"]
+        issues = await async_get_translations(hass, language, "issues", [DOMAIN])
+        assert "{references}" in issues[f"{prefix}.issues.missing_sources.fix_flow.step.init.description"]
+        errors = await async_get_translations(hass, language, "exceptions", [DOMAIN])
+        assert errors[f"{prefix}.exceptions.invalid_stored_configuration.message"]
+    print("Home Assistant loaded native entity, options, exception and Repairs catalogs for seven locales")
+
+
+async def verify_backup_and_removal(hass, entry):
+    """Exercise the native settings flows without a sidebar or an external service."""
+    import yaml
+    manager = SectionedOptions(hass.config_entries.options)
+
+    async def open_step(name, *, backup=False):
+        result = await manager.async_init(entry.entry_id)
+        for step in (("backup", name) if backup else (*menu_path(name), name)):
+            assert step in result["menu_options"], result
+            result = await manager.async_configure(result["flow_id"], {"next_step_id": step})
+        return result
+
+    async def submit(form, fields):
+        return await manager.async_configure(form["flow_id"], fields)
+
+    async def exported(name):
+        form = await open_step(name, backup=True)
+        assert form["step_id"] == "export_document"
+        content = next(iter(form["data_schema"].schema)).default()
+        assert (await submit(form, {"yaml": content}))["type"] == FlowResultType.CREATE_ENTRY
+        return yaml.safe_load(content)
+
+    async def restore(document):
+        form = await open_step("restore_settings", backup=True)
+        preview = await submit(form, {"yaml": yaml.safe_dump(document)})
+        assert preview["step_id"] == "confirm_restore", preview
+        assert (await submit(preview, {}))["type"] == FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+    initial = await exported("export_settings")
+    assert await exported("export_graph") == initial["topology"]
+    assert (await open_step("previous_backup", backup=True))["reason"] == "no_backup"
+    root, child = [f"00000000-0000-0000-0001-{i:012d}" for i in (1, 2)]
+    graph = {**initial["topology"], "observer_node_id": root, "nodes": [
+        {"name": "Synthetic root", "node_id": root, "is_root": True},
+        {"name": "Synthetic child", "node_id": child, "parent_id": root},
+    ]}
+    form = await open_step("restore_settings", backup=True)
+    form = await submit(form, {"yaml": "broken"})
+    assert form["errors"]["base"] == "invalid_topology"
+    graph["nodes"][1]["state_entity"] = "binary_sensor.synthetic_missing"
+    form = await submit(form, {"yaml": yaml.safe_dump(graph)})
+    assert form["errors"]["base"] == "missing_references", form
+    hass.states.async_set("binary_sensor.synthetic_missing", "on", {"device_class": "motion"})
+    form = await submit(form, {"yaml": yaml.safe_dump(graph)})
+    assert form["errors"]["base"] == "incompatible_source", form
+    hass.states.async_remove("binary_sensor.synthetic_missing")
+    del graph["nodes"][1]["state_entity"]
+    form = await submit(form, {"yaml": yaml.safe_dump(graph)})
+    assert form["description_placeholders"]["added"] == "2"
+    assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
+    assert await exported("previous_backup") == initial
+    form = await submit(await open_step("remove_node"), {"node_id": root})
+    assert "Synthetic child" in form["description_placeholders"]["children"]
+    assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.data["observer_node_id"] is None and len(entry.data["nodes"]) == 1
+    assert entry.data["nodes"][0]["parent_id"] is None
+    from custom_components.ha_network_center.const import SHOW_SIDEBAR_PANEL
+    backup = await exported("export_settings")
+    backup["supervision"][SHOW_SIDEBAR_PANEL] = False
+    await restore(backup)
+    assert entry.options[SHOW_SIDEBAR_PANEL] is False
+    await restore(initial)
+    assert await exported("export_settings") == initial
+
+
+async def main():
+    with TemporaryDirectory() as config:
+        if package := os.environ.get("HA_NETWORK_CENTER_PACKAGE"):
+            with ZipFile(package) as archive:
+                archive.extractall(config)
+        else:
+            Path(config, "custom_components").symlink_to(
+                Path.cwd() / "custom_components", target_is_directory=True
+            )
+        hass = HomeAssistant(config)
+        loader.async_setup(hass)
+        # Use a dedicated container with no published port.
+        await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}}, hass)
+        await hass.async_start()
+        try:
+            result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+            assert result["type"] == FlowResultType.FORM, result
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            entry = result["result"]
+            assert entry.state.value == "loaded", entry.state
+            await verify_native_localization(hass)
+            await verify_backup_and_removal(hass, entry)
+            from custom_components.ha_network_center.const import ASSET_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
+            from custom_components.ha_network_center.coordinator import parse_nodes
+            from custom_components.ha_network_center.diagnostics import async_get_config_entry_diagnostics
+            from custom_components.ha_network_center.discovery import candidates as registry_candidates
+            from custom_components.ha_network_center.organization import organization
+
+            assert __version__ == MIN_CORE, __version__
+            if package:
+                assert Path(parse_nodes.__code__.co_filename).resolve().is_relative_to(config)
+            device = dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry.entry_id, name="Synthetic registry device",
+                connections={(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:00:01")},
+            )
+
+            manager = SectionedOptions(hass.config_entries.options)
+
+            async def open_options(step):
+                menu = await manager.async_init(entry.entry_id)
+                for group in menu_path(step):
+                    menu = await manager.async_configure(menu["flow_id"], {"next_step_id": group})
+                assert step in menu["menu_options"], menu
+                form = await manager.async_configure(menu["flow_id"], {"next_step_id": step})
+                fields = probatio.to_field_list(form["data_schema"], custom_serializer=cv.custom_serializer)
+                assert fields
+                return form
+
+            # Simulate the cache supplied by loaded Core DHCP without starting a network watcher.
+            from homeassistant.components.dhcp.models import DATA_DHCP, DHCPData, DhcpMatchers
+            original_data = dict(entry.data)
+            test_node = {"node_id": str(UUID(int=430)), "ip":"192.0.2.43", "name":"Cache fixture"}
+            hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes":[test_node]})
+            dhcp_cache = DHCPData(DhcpMatchers(set(), {}, {}))
+            dhcp_cache.address_data["020000000001"] = {"ip":"192.0.2.43", "hostname":"fixture"}
+            hass.data[DATA_DHCP] = dhcp_cache
+            hass.config.components.add("dhcp")
+            try:
+                form = await open_options("dhcp_preview")
+                assert "device_id" not in entry.data["nodes"][0]
+                applied = await manager.async_configure(form["flow_id"], {"node_id":test_node["node_id"]})
+                assert applied["type"] == FlowResultType.CREATE_ENTRY, applied
+                assert entry.data["nodes"][0] == {**test_node, "device_id":device.id, "yaml_key":"cache-fixture"}
+            finally:
+                hass.config.components.remove("dhcp")
+                hass.data.pop(DATA_DHCP)
+                hass.config_entries.async_update_entry(entry, data=original_data)
+                entry.runtime_data.update_topology(parse_nodes(original_data["nodes"]), None)
+
+            async def set_sidebar(enabled):
+                form = await open_options("sidebar")
+                runtime = entry.runtime_data
+                result = await manager.async_configure(form["flow_id"], {SHOW_SIDEBAR_PANEL: enabled})
+                assert result["type"] == FlowResultType.CREATE_ENTRY, result
+                await hass.async_block_till_done()
+                assert entry.runtime_data is runtime
+                assert async_panel_exists(hass, PANEL_PATH) is enabled
+
+            assert async_panel_exists(hass, PANEL_PATH)
+            await set_sidebar(False)
+            await hass.auth.async_create_user("Smoke test owner")
+            admin = await hass.auth.async_get_owner()
+            read_only = await hass.auth.async_create_user("Smoke test user", group_ids=[GROUP_ID_USER])
+            async with aiohttp.ClientSession() as client:
+                async with client.get(f"http://127.0.0.1:18123{ASSET_URL}") as response:
+                    assert response.status == 200, response.status
+                    bundle = await response.text()
+                    for suffix in ("-overview", "-tree", "-explorer", "-constellation", "-diagram", "-wifi", "-incidents", "-conflicts", "-summary"):
+                        assert f"network-center{suffix}-card" in bundle
+                # The quality charts module is served beside the bundle, with its licence notices.
+                async with client.get(f"http://127.0.0.1:18123{CHARTS_URL}") as response:
+                    assert response.status == 200, response.status
+                    charts = await response.text()
+                    assert "drawQualityCharts" in charts and "Apache ECharts" in charts
+
+                # Validate inventory, activation scope and retry behavior against the real Core registry.
+                wifi_registry = er.async_get(hass)
+                candidate = wifi_registry.async_get_or_create("sensor", "mobile_app", "test_bssid",
+                    suggested_object_id="test_bssid", disabled_by=er.RegistryEntryDisabler.INTEGRATION)
+                for actor, allowed_wifi in ((read_only, False), (admin, True)):
+                    wifi_refresh = await hass.auth.async_create_refresh_token(actor, "http://localhost")
+                    async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as wifi_ws:
+                        await wifi_ws.receive_json()
+                        await wifi_ws.send_json({"type":"auth","access_token":hass.auth.async_create_access_token(wifi_refresh)})
+                        assert (await wifi_ws.receive_json())["type"] == "auth_ok"
+                        for seq in (1, 2):
+                            await wifi_ws.send_json({"id":seq,"type":"ha_network_center/wifi_sources",
+                                "enable":[candidate.entity_id, "sensor.unrelated"]})
+                            response = await wifi_ws.receive_json()
+                            assert response["success"] == allowed_wifi
+                            if allowed_wifi:
+                                assert response["result"]["enabled"] == ([candidate.entity_id] if seq == 1 else [])
+                                assert "sensor.unrelated" in response["result"]["skipped"]
+                            else:
+                                assert wifi_registry.async_get(candidate.entity_id).disabled_by is not None
+                wifi_registry.async_remove(candidate.entity_id)
+
+                for user, allowed in ((admin, True), (read_only, False)):
+                    refresh = await hass.auth.async_create_refresh_token(user, "http://localhost")
+                    token = hass.auth.async_create_access_token(refresh)
+                    async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                        assert (await ws.receive_json())["type"] == "auth_required"
+                        await ws.send_json({"type": "auth", "access_token": token})
+                        assert (await ws.receive_json())["type"] == "auth_ok"
+                        await ws.send_json({"id": 1, "type": "ha_network_center/get_topology"})
+                        snapshot = await ws.receive_json()
+                        assert snapshot["success"] == allowed, snapshot
+                        if not allowed:
+                            for command_id, command in (
+                                (2, {"type": "ha_network_center/export_topology"}),
+                                (3, {"type": "ha_network_center/import_topology", "mode": "merge", "yaml": ""}),
+                                (4, {"type": "ha_network_center/set_maintenance", "enabled": True}),
+                                (5, {"type": "ha_network_center/get_node",
+                                     "node_id": "00000000-0000-0000-0000-000000000001"}),
+                                (6, {"type":"ha_network_center/place_clients","target":"00000000-0000-0000-0000-000000000001","mode":"network","text":"example"}),
+                                (7, {"type": "ha_network_center/set_switched_off",
+                                     "node_id": "00000000-0000-0000-0000-000000000001", "enabled": True}),
+                            ):
+                                await ws.send_json({"id": command_id, **command})
+                                denied = await ws.receive_json()
+                                assert denied["error"]["code"] == "unauthorized", denied
+                            continue
+                        await ws.send_json({"id": 2, "type": "ha_network_center/subscribe_topology", "incremental": True})
+                        assert (await ws.receive_json())["success"]
+                        assert (await ws.receive_json())["event"]["nodes"] == []
+                        await ws.send_json({
+                            "id": 3, "type": "ha_network_center/replace_nodes",
+                            "expected_revision": snapshot["result"]["revision"],
+                            "observer_node_id": "00000000-0000-0000-0000-000000000001",
+                            "nodes": [{
+                                "node_id": "00000000-0000-0000-0000-000000000001",
+                                "name": "Synthetic device", "is_root": True,
+                            }],
+                        })
+                        event, reply = await ws.receive_json(), await ws.receive_json()
+                        assert reply["success"], reply
+                        assert event["event"]["nodes"][0]["name"] == "Synthetic device", event
+                        assert event["event"]["observer_node_id"] == event["event"]["nodes"][0]["node_id"]
+                        initial_revision = event["event"]["revision"]
+                        entry.runtime_data.set_maintenance(True)
+                        patch = (await ws.receive_json())["event"]
+                        assert patch["base_revision"] == initial_revision and patch["changes"]["global_maintenance"]
+                        assert "nodes" not in patch and "name" not in next(iter(patch["node_changes"].values()))
+                        entry.runtime_data.set_maintenance(False)
+                        assert not (await ws.receive_json())["event"]["changes"]["global_maintenance"]
+                        await entry.runtime_data.node_entities.wait()
+                        entity_registry = er.async_get(hass)
+                        registry = dr.async_get(hass)
+                        identifier = f"{entry.entry_id}_{entry.data['nodes'][0]['node_id']}"
+                        root_device = registry.async_get_device_by_identifier(("ha_network_center", identifier), entry.entry_id)
+                        node_entities = {
+                            role: entity_registry.async_get_entity_id(domain, "ha_network_center", f"{identifier}_{role}")
+                            for domain, role in (("sensor", "status"), ("binary_sensor", "connectivity"),
+                                                 ("switch", "maintenance"))
+                        }
+                        assert all(node_entities.values())
+                        assert hass.states.get(node_entities["status"]).state == "unknown"
+                        assert hass.states.get(node_entities["connectivity"]).state == "unknown"
+                        assert hass.states.get(node_entities["maintenance"]).state == "off"
+                        await ws.send_json({
+                            "id": 4, "type": "ha_network_center/get_node", "include_network_info": True,
+                            "node_id": "00000000-0000-0000-0000-000000000001",
+                        })
+                        node_result = await ws.receive_json()
+                        detail = node_result["result"]["node"]
+                        assert detail["effective_status"] == "unknown"
+                        assert detail["network_info"]["oui"] == []
+                        assert detail["status_entity"] == node_entities["status"]
+                        assert detail["own_status"] == "unknown"
+                        assert detail["reason"] == "insufficient_evidence"
+                        assert detail["state_entity"] is None
+                        assert detail["incident_ids"] == []
+                        await ws.send_json({"id": 5, "type": "ha_network_center/get_incidents"})
+                        assert (await ws.receive_json())["result"]["incidents"] == []
+                        await ws.send_json({"id": 6, "type": "ha_network_center/get_candidates"})
+                        discovered = (await ws.receive_json())["result"]
+                        assert discovered["total"] == 1
+                        assert discovered["candidates"][0]["device_id"] == device.id
+                        await ws.send_json({"id": 7, "type": "unsubscribe_events", "subscription": 2})
+                        assert (await ws.receive_json())["success"]
+                        await ws.send_json({"id": 8, "type": "ha_network_center/export_topology"})
+                        original = (await ws.receive_json())["result"]["yaml"]
+                        update = {
+                            "type": "ha_network_center/import_topology", "mode": "replace",
+                            "yaml": original.replace("Synthetic device", "Imported device"),
+                        }
+                        await ws.send_json({"id": 9, **update})
+                        preview = (await ws.receive_json())["result"]
+                        assert preview["diff"]["updated"] == 1
+                        assert preview["diff"]["changes"] == [{"kind": "updated", "name": "Imported device", "fields": ["name"]}]
+                        assert entry.data["nodes"][0]["name"] == "Synthetic device"
+                        await ws.send_json({"id": 10, **update, "confirmation": "0" * 64})
+                        assert (await ws.receive_json())["error"]["code"] == "revision_conflict"
+                        await ws.send_json({"id": 11, **update, "confirmation": preview["confirmation"]})
+                        assert (await ws.receive_json())["result"]["applied"]
+                        assert entry.data["nodes"][0]["name"] == "Imported device"
+                        await entry.runtime_data.node_entities.wait()
+                        assert registry.async_get(root_device.id).name == "Imported device"
+                        assert hass.states.get(node_entities["status"]).state == "unknown"
+                        await ws.send_json({"id": 12, "type": "ha_network_center/export_topology", "backup": True})
+                        assert (await ws.receive_json())["result"]["yaml"] == original
+                        await ws.send_json({"id": 13, **update, "confirmation": preview["confirmation"]})
+                        assert (await ws.receive_json())["error"]["code"] == "revision_conflict"
+                        await ws.send_json({
+                            "id": 14, "type": "ha_network_center/set_maintenance", "enabled": True,
+                            "node_id": entry.data["nodes"][0]["node_id"], "duration_seconds": 900,
+                        })
+                        timed = (await ws.receive_json())["result"]["nodes"][0]
+                        assert timed["maintenance"] and timed["maintenance_until"] is not None
+                        await ws.send_json({
+                            "id": 15, "type": "ha_network_center/set_maintenance", "enabled": False,
+                            "node_id": entry.data["nodes"][0]["node_id"],
+                        })
+                        assert not (await ws.receive_json())["result"]["nodes"][0]["maintenance"]
+                        await ws.send_json({
+                            "id": 16, "type": "ha_network_center/import_topology", "mode": "merge",
+                            "yaml": "private_yaml_sentinel: [",
+                        })
+                        assert (await ws.receive_json())["error"]["code"] == "invalid_topology"
+                        # A keyed tree YAML merge adds a branch; replaying it changes nothing.
+                        branch = {
+                            "type": "ha_network_center/import_topology", "mode": "merge", "yaml": """
+schema_version: 1
+nodes:
+  synthetic-gateway:
+    name: Synthetic imported gateway
+    role: gateway
+    root: true
+  synthetic-switch:
+    name: Synthetic imported switch
+    role: switch
+    uplink: {parent: synthetic-gateway, type: ethernet}
+  synthetic-client:
+    name: Synthetic imported client
+    uplink: {parent: synthetic-switch, type: ethernet, speed_mbps: 1000}
+  synthetic-wifi:
+    name: Synthetic Wi-Fi client
+    uplink: {parent: synthetic-gateway, type: wifi}
+""",
+                        }
+                        await ws.send_json({"id": 17, **branch})
+                        preview = (await ws.receive_json())["result"]
+                        assert preview["diff"]["added"] == 4
+                        assert not preview["diff"]["observer_changed"]
+                        assert "legacy" not in preview
+                        await ws.send_json({"id": 18, **branch, "confirmation": preview["confirmation"]})
+                        assert (await ws.receive_json())["result"]["applied"]
+                        imported = {node["name"]: node for node in entry.data["nodes"]}
+                        assert imported["Synthetic imported client"]["parent_id"] == imported["Synthetic imported switch"]["node_id"]
+                        assert imported["Synthetic Wi-Fi client"]["link"] == "wifi"
+                        await ws.send_json({"id": 19, **branch})
+                        assert (await ws.receive_json())["result"]["diff"]["added"] == 0
+                        await ws.send_json({"id": 20, "type": "ha_network_center/export_topology", "backup": True})
+                        rollback = {"type": "ha_network_center/import_topology", "mode": "replace",
+                                    "yaml": (await ws.receive_json())["result"]["yaml"]}
+                        await ws.send_json({"id": 21, **rollback})
+                        recovery = (await ws.receive_json())["result"]
+                        assert recovery["diff"]["removed"] == 4
+                        await ws.send_json({"id": 22, **rollback, "confirmation": recovery["confirmation"]})
+                        assert (await ws.receive_json())["result"]["applied"]
+                        assert len(entry.data["nodes"]) == 1
+                        await verify_placements(ws, entry, device.id)
+                        # Two changes in one event loop turn must survive native Recorder with their own sources.
+                        from homeassistant.components.recorder import get_instance
+                        from custom_components.ha_network_center.event import record_change
+                        entity = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_network_changes")
+                        node_key = entry.data["nodes"][0]["node_id"]
+                        for kind in ("review_confirmed", "review_rejected"):
+                            record_change(hass, entry.entry_id, kind, key=node_key, name="Synthetic equipment",
+                                          node=node_key, sources=["manual"])
+                        await hass.async_block_till_done()
+                        await get_instance(hass).async_block_till_done()
+                        history_request = {"type": "history/history_during_period", "entity_ids": [entity],
+                                           "start_time": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+                                           "include_start_time_state": False, "significant_changes_only": False}
+                        await ws.send_json({"id": 899, **history_request})
+                        response = await ws.receive_json()
+                        entries = [r for r in response["result"][entity] if r.get("a", {}).get("equipment_name") == "Synthetic equipment"]
+                        assert [r["a"]["event_type"] for r in entries] == ["review_confirmed", "review_rejected"], entries
+                        assert len({r["a"]["change_id"] for r in entries}) == 2
+                        assert entries[0]["s"] < entries[1]["s"] and all(r["a"]["sources"] == ["manual"] for r in entries)
+                        await ws.send_json({"id": 900, "type": "ha_network_center/network_quality", "days": 1})
+                        quality = await ws.receive_json()
+                        assert quality["success"], quality
+                        for network in quality["result"]["networks"].values():
+                            assert abs(network["available"] + network["down"] + network["unknown"] - 86400) < 1
+                        # Journal: today's lines assembled from Recorder, each recorded change once.
+                        today = dt_util.now().date().isoformat()
+                        await ws.send_json({"id": 950, "type": "ha_network_center/journal_day", "date": today})
+                        day = await ws.receive_json()
+                        assert day["success"], day
+                        lines = [line for line in day["result"]["entries"] if line["name"] == "Synthetic equipment"]
+                        assert [line["kind"] for line in lines] == ["review_rejected", "review_confirmed"], lines
+                        assert all(line["family"] == "discovery" for line in lines) and day["result"]["malformed"] == 0
+                        await ws.send_json({"id": 951, "type": "ha_network_center/journal_day", "node_id": node_key})
+                        own = await ws.receive_json()
+                        assert own["success"] and {line["kind"] for line in own["result"]["entries"]} >= {"review_confirmed"}, own
+                        await ws.send_json({"id": 952, "type": "ha_network_center/journal_day", "date": "2026-02-30"})
+                        assert (await ws.receive_json())["error"]["code"] == "invalid_format"
+                        # A reload ends open subscriptions explicitly so the browser subscribes again.
+                        await ws.send_json({"id": 961, "type": "ha_network_center/subscribe_topology", "incremental": True})
+                        assert (await ws.receive_json())["success"]
+                        assert "nodes" in (await ws.receive_json())["event"]
+                        assert await hass.config_entries.async_reload(entry.entry_id)
+                        closed = await ws.receive_json()
+                        assert closed["id"] == 961 and closed["event"] == {"unloaded": True}, closed
+                        await ws.send_json({"id": 962, "type": "ha_network_center/subscribe_topology", "incremental": True})
+                        assert (await ws.receive_json())["success"]
+                        assert len((await ws.receive_json())["event"]["nodes"]) == len(entry.data["nodes"])
+                        await ws.send_json({"id": 963, "type": "unsubscribe_events", "subscription": 962})
+                        assert (await ws.receive_json())["success"]
+                        assert not entry.runtime_data.subscription_closers
+                        await ws.send_json({"id": 964, **history_request})
+                        persisted = (await ws.receive_json())["result"][entity]
+                        assert all(any(r["s"] == item["s"] and r.get("a") == item["a"] for r in persisted) for item in entries)
+                        # Import and backup: the full settings backup, restored through the options flow.
+                        await ws.send_json({"id": 965, "type": "ha_network_center/export_topology", "settings": True})
+                        settings_backup = (await ws.receive_json())["result"]["yaml"]
+                        assert "backup_version: 1" in settings_backup and "supervision:" in settings_backup
+            maintenance = "switch.ha_network_center_maintenance"
+            assert hass.states.get(maintenance).state == "off"
+            await hass.services.async_call("switch", "turn_on", {"entity_id": maintenance}, blocking=True)
+            assert hass.states.get(maintenance).state == "on"
+            assert hass.states.get("sensor.ha_network_center").state == "maintenance"
+            await hass.services.async_call("switch", "turn_off", {"entity_id": maintenance}, blocking=True)
+            assert hass.states.get(maintenance).state == "off"
+            hass.states.async_set("binary_sensor.synthetic", "off", {"device_class": "connectivity"})
+            records = [{
+                **entry.data["nodes"][0],
+                "state_entity": "binary_sensor.synthetic",
+                "grace_period": 0,
+            }]
+            hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records})
+            entry.runtime_data.update_topology(parse_nodes(records), entry.runtime_data.observer_id)
+            incident_id = next(iter(entry.runtime_data.incidents.values())).incident_id
+            snapshot = entry.runtime_data.get_snapshot()
+            assert snapshot["incidents"][0]["affected"] == [records[0]["node_id"]]
+            assert snapshot["nodes"][0]["source"] == "entity"
+            assert snapshot["configuration_revision"] > 0
+            assert hass.states.get(node_entities["status"]).state == "offline"
+            assert hass.states.get(node_entities["connectivity"]).state == "off"
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            assert not async_panel_exists(hass, PANEL_PATH)
+            assert getattr(entry, "runtime_data", None) is None
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            assert entry.options[SHOW_SIDEBAR_PANEL] is False
+            assert not async_panel_exists(hass, PANEL_PATH)
+            await set_sidebar(True)
+            diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+            assert diagnostics["active_incident_count"] == 1
+            assert "Synthetic device" not in str(diagnostics)
+            assert entry.runtime_data.snapshot["nodes"][0]["name"] == "Imported device"
+            assert entry.runtime_data.observer_id is not None
+            assert next(iter(entry.runtime_data.incidents.values())).incident_id == incident_id
+            runtime = entry.runtime_data
+            node_id = next(iter(runtime.topology.nodes))
+            await hass.services.async_call(
+                "switch", "turn_on", {"entity_id": node_entities["maintenance"]}, blocking=True,
+            )
+            assert hass.states.get(node_entities["maintenance"]).state == "on"
+            assert hass.states.get(node_entities["connectivity"]).state == "unknown"
+            assert not runtime.incidents
+            assert runtime.journal.resolved[-1].resolution == "suppressed"
+            refresh = await hass.auth.async_create_refresh_token(admin, "http://localhost")
+            async with aiohttp.ClientSession() as client:
+                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                    assert (await ws.receive_json())["type"] == "auth_required"
+                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
+                    assert (await ws.receive_json())["type"] == "auth_ok"
+                    await ws.send_json({"id": 1, "type": "ha_network_center/get_incidents", "state": "resolved", "limit": 1})
+                    history = (await ws.receive_json())["result"]
+                    assert history["total"] == 1
+                    assert history["incidents"][0]["incident_id"] == str(incident_id)
+                    assert history["incidents"][0]["resolved_at"] >= history["incidents"][0]["opened_at"]
+                    severity = history["incidents"][0]["severity"]
+                    other_severity = "normal" if severity == "critical" else "critical"
+                    await ws.send_json({
+                        "id": 2, "type": "ha_network_center/get_incidents", "state": "resolved", "offset": 1,
+                    })
+                    assert (await ws.receive_json())["result"]["incidents"] == []
+                    for command_id, condition, total in ((3, severity, 1), (4, other_severity, 0)):
+                        await ws.send_json({
+                            "id": command_id, "type": "ha_network_center/get_incidents", "state": "resolved",
+                            "severity": condition, "limit": 1,
+                        })
+                        filtered = (await ws.receive_json())["result"]
+                        assert filtered["total"] == len(filtered["incidents"]) == total
+                    for command_id, ids, expected in ((5, [], 0), (6, [history["incidents"][0]["cause"]], 1)):
+                        await ws.send_json({"id": command_id, "type": "ha_network_center/get_incidents",
+                                            "state": "resolved", "node_ids": ids, "limit": 1})
+                        assert (await ws.receive_json())["result"]["total"] == expected
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            runtime = entry.runtime_data
+            assert runtime.snapshot["nodes"][0]["maintenance"]
+            assert not runtime.incidents
+            runtime.set_maintenance(True, node_id, duration=1)
+            runtime.set_maintenance(True, duration=1)
+            deadline = runtime.global_maintenance_until
+            await hass.services.async_call("switch", "turn_on", {"entity_id": maintenance}, blocking=True)
+            assert runtime.global_maintenance_until == deadline
+            resumed = asyncio.Event()
+
+            def on_update():
+                if runtime.incidents:
+                    resumed.set()
+
+            runtime.listeners.add(on_update)
+            try:
+                async with asyncio.timeout(8):
+                    await resumed.wait()
+            finally:
+                runtime.listeners.discard(on_update)
+            assert not runtime.snapshot["global_maintenance"]
+            assert hass.states.get(maintenance).state == "off"
+            assert not runtime.snapshot["nodes"][0]["maintenance"]
+            assert next(iter(runtime.incidents.values())).incident_id != incident_id
+            with TestCase().assertNoLogs("custom_components.ha_network_center.coordinator", level="DEBUG"):
+                runtime.refresh()
+                runtime.refresh()
+            unchanged = hass.states.get(node_entities["status"]).last_reported
+            child_uuid = "00000000-0000-0000-0000-000000000002"
+            child = {"node_id": child_uuid, "parent_id": str(node_id), "name": "Synthetic child",
+                     "device_id": device.id}
+            runtime.update_topology(parse_nodes([*records, child]), runtime.observer_id)
+            await runtime.node_entities.wait()
+            # Exercise state subscription, evidence projection and manual-parent precedence.
+            radio = "02:00:00:00:00:02"
+            reported_root = {**records[0], "node_type": "router", "radio_bssids": radio}
+            mobile = {**child, "parent_id": None, "bssid_entity": "sensor.test_radio",
+                      "tracker_router_id": str(node_id), "router_tracker": "device_tracker.test_client"}
+            runtime.update_topology(parse_nodes([reported_root, mobile]), runtime.observer_id)
+            hass.states.async_set("device_tracker.test_client", "home")
+            hass.states.async_set("sensor.test_radio", radio)
+            await hass.async_block_till_done()
+            projected = runtime.snapshot["nodes"][1]
+            assert projected["network_router_id"] == projected["observed_wifi_parent_id"] == str(node_id)
+            assert projected["parent_id"] is None
+            runtime.update_topology(parse_nodes([reported_root, {**mobile, "parent_id": str(node_id)}]), runtime.observer_id)
+            assert runtime.snapshot["nodes"][1]["observed_wifi_parent_id"] is None
+            for band, expected in (("2G", 2.4), ("6G", 6), ("MLO", None)):
+                hass.states.async_set("device_tracker.test_client", "home", {"band": band})
+                await hass.async_block_till_done()
+                assert runtime.snapshot["nodes"][1]["wifi_band_ghz"] == expected
+            runtime.update_topology(parse_nodes([*records, child]), runtime.observer_id)
+            await runtime.node_entities.wait()
+            child_identifier = f"{entry.entry_id}_{child_uuid}"
+            child_device = registry.async_get_device_by_identifier(("ha_network_center", child_identifier), entry.entry_id)
+            assert child_device.via_device_id == root_device.id
+            child_status = entity_registry.async_get_entity_id("sensor", "ha_network_center", f"{child_identifier}_status")
+            assert child_status
+            branch_id = entity_registry.async_get_entity_id("sensor", "ha_network_center", f"{identifier}_branch")
+            assert branch_id
+            branch = hass.states.get(branch_id)
+            assert branch.state == "degraded"
+            assert branch.attributes["counts"]["total"] == 2
+            assert branch.attributes["counts"]["observed"] == 1
+            assert branch.attributes["primary_cause_id"] == str(node_id)
+            assert runtime.snapshot["lan"]["counts"]["unknown"] == 1
+            assert runtime.snapshot["nodes"][0]["branch"]["status"] == branch.state
+            assert hass.states.get(node_entities["status"]).last_reported == unchanged
+            entity_registry.async_update_entity(child_status, disabled_by=er.RegistryEntryDisabler.USER)
+            await hass.async_block_till_done()
+            runtime.update_topology(parse_nodes([*records, {**child, "name": "Renamed child"}]), runtime.observer_id)
+            await runtime.node_entities.wait()
+            assert entity_registry.async_get(child_status).disabled_by == er.RegistryEntryDisabler.USER
+            assert hass.states.get(child_status) is None
+            runtime.update_topology(parse_nodes(records), runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert registry.async_get(child_device.id) is None
+            assert registry.async_get(device.id) is not None
+            assert entity_registry.async_get(child_status) is None
+            assert hass.states.get(child_status) is None
+            assert entity_registry.async_get(branch_id) is None
+            assert hass.states.get(branch_id) is None
+            assert hass.states.get("sensor.ha_network_center").attributes["counts"]["total"] == 1
+            assert hass.states.get(node_entities["status"]).state == "offline"
+            hass.states.async_set("binary_sensor.synthetic", "on", {"device_class": "connectivity"})
+            hass.states.async_set("binary_sensor.synthetic_wan", "off", {"device_class": "connectivity"})
+            hass.states.async_set("sensor.synthetic_download", "20", {"unit_of_measurement": "MB/s"})
+            hass.states.async_set("sensor.synthetic_latency", "0.024", {"unit_of_measurement": "s"})
+            hass.states.async_set("sensor.synthetic_power", "0.05", {"unit_of_measurement": "kW"})
+            hass.states.async_set("sensor.synthetic_traffic", "8", {"unit_of_measurement": "MB/s"})
+            hass.states.async_set("switch.synthetic_power", "on")
+            wan_form = await open_options("wan")
+            result = await manager.async_configure(wan_form["flow_id"], {
+                "wan_connectivity_entity": "binary_sensor.synthetic_wan",
+                "wan_download_entity": "sensor.synthetic_latency",
+            })
+            assert result["errors"]["wan_download_entity"] == "incompatible_source", result
+            result = await manager.async_configure(wan_form["flow_id"], {
+                "wan_connectivity_entity": "binary_sensor.synthetic_wan",
+                "wan_download_entity": "sensor.synthetic_download",
+                "wan_latency_entity": "sensor.synthetic_latency",
+                "wan_connectivity_max_age": 120,
+            })
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            await hass.async_block_till_done()
+            assert runtime is entry.runtime_data
+            assert hass.states.get("sensor.ha_network_center").state == "ok"
+            wan = hass.states.get("sensor.ha_network_center_wan")
+            assert wan.state == "offline"
+            assert wan.attributes["metrics"]["download"]["value"] == 160
+            assert wan.attributes["metrics"]["latency"]["value"] == 24
+            assert not runtime.incidents
+
+            form = await open_options("add_node")
+            result = await manager.async_configure(form["flow_id"], {
+                "name": "Synthetic configured switch", "node_type": "switch", "parent_id": str(node_id),
+                "grace_period": 45,
+                "device_id": device.id, "state_entity": "binary_sensor.synthetic",
+                "power_switch": "switch.synthetic_power", "power_sensor": "sensor.synthetic_power",
+                "traffic_sensor": "sensor.synthetic_traffic",
+            })
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            added = entry.data["nodes"][-1]
+            assert added["device_id"] == device.id
+            assert added["parent_id"] == str(node_id)
+            assert runtime.snapshot["nodes"][-1]["power_watts"] == 50
+            assert runtime.snapshot["nodes"][-1]["traffic_mbps"] == 64
+            assert runtime.snapshot["nodes"][0]["traffic_mbps"] is None
+            revision = runtime.revision
+            hass.states.async_set("sensor.synthetic_traffic", "0", {"unit_of_measurement": "MB/s"})
+            hass.states.async_set("sensor.synthetic_power", "0.06", {"unit_of_measurement": "kW"})
+            hass.states.async_set("sensor.synthetic_latency", "0.032", {"unit_of_measurement": "s"})
+            await hass.async_block_till_done()
+            assert runtime.revision == revision + 1
+            assert runtime.snapshot["nodes"][-1]["power_watts"] == 60
+            assert runtime.snapshot["wan"]["metrics"]["latency"]["value"] == 32
+            assert runtime.snapshot["nodes"][-1]["traffic_mbps"] == 0
+            hass.states.async_set("sensor.synthetic_traffic", "unavailable", {"unit_of_measurement": "MB/s"})
+            await hass.async_block_till_done()
+            assert runtime.snapshot["nodes"][-1]["traffic_mbps"] is None
+            await runtime.node_entities.wait()
+            form = await open_options("choose_node")
+            result = await manager.async_configure(form["flow_id"], {"node_id": added["node_id"]})
+            result = await manager.async_configure(result["flow_id"], {
+                **{key: value for key, value in added.items() if key not in ("node_id","yaml_key","speed_mbps")},
+                "name": "Synthetic reconfigured switch", "link":"wired", "speed_mbps":"2500",
+            })
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            assert runtime.snapshot["nodes"][-1]["speed_mbps"] == 2500
+            assert entry.data["nodes"][-1]["node_id"] == added["node_id"]
+            form = await open_options("observer")
+            result = await manager.async_configure(form["flow_id"], {"observer_node_id": added["node_id"]})
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            assert str(runtime.observer_id) == added["node_id"]
+            form = await open_options("wan")
+            result = await manager.async_configure(form["flow_id"], {})
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            await hass.async_block_till_done()
+            assert hass.states.get("sensor.ha_network_center_wan").state == "not_configured"
+            candidate = registry.async_get_or_create(
+                config_entry_id=entry.entry_id, name="Synthetic discovery candidate",
+                connections={(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:00:02")},
+            )
+            discovered_connectivity = entity_registry.async_get_or_create(
+                "binary_sensor", "template", "synthetic_discovery_connectivity",
+                device_id=candidate.id, suggested_object_id="synthetic_discovery_connectivity",
+            )
+            discovered_power = entity_registry.async_get_or_create(
+                "sensor", "template", "synthetic_discovery_power",
+                device_id=candidate.id, suggested_object_id="synthetic_discovery_power",
+            )
+            hass.states.async_set(discovered_connectivity.entity_id, "on", {"device_class": "connectivity"})
+            hass.states.async_set(discovered_power.entity_id, "25", {
+                "device_class": "power", "unit_of_measurement": "W",
+            })
+            form = await open_options("discover")
+            draft = await manager.async_configure(form["flow_id"], {"device_id": candidate.id})
+            suggested = {
+                field.schema: (field.description or {}).get("suggested_value")
+                for field in form_fields(draft)
+            }
+            assert suggested["name"] == "Synthetic discovery candidate"
+            assert suggested["state_entity"] == discovered_connectivity.entity_id
+            assert suggested["power_sensor"] == discovered_power.entity_id
+
+            hide_form = await open_options("discovery_exclusions")
+            stale_form = await open_options("discovery_exclusions")
+            options_before = dict(entry.options)
+            result = await manager.async_configure(hide_form["flow_id"], {
+                "discovery_excluded_devices": [candidate.id],
+            })
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            assert all(entry.options[key] == value for key, value in options_before.items())
+            result = await manager.async_configure(stale_form["flow_id"], {})
+            assert result["reason"] == "configuration_changed", result
+            result = await manager.async_configure(draft["flow_id"], {
+                "name": "Synthetic adopted device", "node_type": "access_point",
+            })
+            assert result["reason"] == "configuration_changed", result
+
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            runtime = entry.runtime_data
+            assert entry.options["discovery_excluded_devices"] == [candidate.id]
+            hidden_menu = await manager.async_init(entry.entry_id)
+            assert "discover" not in hidden_menu["menu_options"], hidden_menu
+
+            refresh = await hass.auth.async_create_refresh_token(admin, "http://localhost")
+            async with aiohttp.ClientSession() as client:
+                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                    assert (await ws.receive_json())["type"] == "auth_required"
+                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
+                    assert (await ws.receive_json())["type"] == "auth_ok"
+                    await ws.send_json({"id": 1, "type": "ha_network_center/get_candidates"})
+                    assert (await ws.receive_json())["result"]["total"] == 0
+                    restore_form = await open_options("discovery_exclusions")
+                    result = await manager.async_configure(restore_form["flow_id"], {})
+                    assert result["type"] == FlowResultType.CREATE_ENTRY, result
+                    await ws.send_json({"id": 2, "type": "ha_network_center/get_candidates"})
+                    candidates = (await ws.receive_json())["result"]["candidates"]
+                    assert [item["device_id"] for item in candidates] == [candidate.id]
+
+            form = await open_options("discover")
+            draft = await manager.async_configure(form["flow_id"], {"device_id": candidate.id})
+            alternate = entity_registry.async_get_or_create(
+                "binary_sensor", "template", "synthetic_discovery_alternate",
+                device_id=candidate.id, suggested_object_id="synthetic_discovery_alternate",
+            )
+            hass.states.async_set(alternate.entity_id, "off", {"device_class": "connectivity"})
+            form = await open_options("discover")
+            other_draft = await manager.async_configure(form["flow_id"], {"device_id": candidate.id})
+            suggested = {
+                field.schema: (field.description or {}).get("suggested_value")
+                for field in form_fields(other_draft)
+            }
+            assert suggested["state_entity"] is None
+            discovery_input = {
+                "name": "Synthetic adopted device", "node_type": "access_point",
+                "parent_id": str(node_id), "state_entity": discovered_connectivity.entity_id,
+                "power_sensor": discovered_power.entity_id,
+            }
+            result = await manager.async_configure(draft["flow_id"], discovery_input)
+            assert result["type"] == FlowResultType.CREATE_ENTRY, result
+            await runtime.node_entities.wait()
+            adopted = entry.data["nodes"][-1]
+            assert adopted["device_id"] == candidate.id
+            assert adopted["parent_id"] == str(node_id)
+            assert runtime.snapshot["nodes"][-1]["power_watts"] == 25
+            result = await manager.async_configure(other_draft["flow_id"], discovery_input)
+            assert result["reason"] == "configuration_changed", result
+            menu = await manager.async_init(entry.entry_id)
+            assert "discover" not in menu["menu_options"], menu
+            duplicate_form = await open_options("add_node")
+            result = await manager.async_configure(duplicate_form["flow_id"], {
+                "name": "Synthetic duplicate registry association", "device_id": candidate.id,
+            })
+            assert result["errors"]["base"] == "duplicate_device", result
+
+            ping_device = registry.async_get_or_create(
+                config_entry_id=entry.entry_id, name="Synthetic connectivity-only device",
+                identifiers={("ping", "synthetic-connectivity-only")},
+            )
+            ping = entity_registry.async_get_or_create(
+                "binary_sensor", "ping", "synthetic_discovery_ping",
+                device_id=ping_device.id, original_device_class="connectivity",
+            )
+            disabled = entity_registry.async_get_or_create(
+                "binary_sensor", "template", "synthetic_discovery_disabled",
+                device_id=ping_device.id, original_device_class="connectivity",
+            )
+            entity_registry.async_update_entity(disabled.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+            assert hass.states.get(ping.entity_id) is None
+            from custom_components.ha_network_center.discovery import suggested_sources
+            from custom_components.ha_network_center.network_inventory import preview as inventory_preview
+            assert ping_device.id not in {r["device_id"] for r in registry_candidates(hass, runtime.topology)}
+            assert ping_device.id not in {r["device"] for r in inventory_preview(hass, entry)["rows"]}
+            assert suggested_sources(hass, ping_device.id) == {
+                "state_entity": ping.entity_id, "state_source": "ping_entity",
+            }
+
+            # A connectivity-only child is still available for manual supervision.
+            child_registry_device = registry.async_get_or_create_child(
+                config_entry_id=entry.entry_id, identifiers={(DOMAIN, "synthetic-child-device")},
+                parent_device_id=ping_device.id, name="Synthetic child device",
+            )
+            child_connectivity = entity_registry.async_get_or_create(
+                "binary_sensor", "ping", "synthetic_child_ping",
+                device_id=child_registry_device.id, original_device_class="connectivity",
+            )
+            assert child_connectivity.device_id == child_registry_device.id
+            child_node = replace(runtime.topology.nodes[node_id], device_id=child_registry_device.id)
+            with TestCase().assertNoLogs("homeassistant.helpers.frame", level="WARNING"):
+                assert child_registry_device.id not in {
+                    r["device_id"] for r in registry_candidates(hass, runtime.topology)
+                }
+                assert suggested_sources(hass, child_registry_device.id)["state_entity"] == child_connectivity.entity_id
+                child_organization = organization(hass, child_node, entry.entry_id)
+                assert child_organization["manufacturer"] is None and child_organization["model"] is None
+
+            repairs = runtime.source_repairs
+            repair_manager = repairs_flow_manager(hass)
+            issue_registry = ir.async_get(hass)
+            now = time()
+            records = [{key: value for key, value in record.items() if key != "state_entity"}
+                       for record in entry.data["nodes"][:-1]] + [adopted]
+            corrected_topology = parse_nodes(records)
+            duplicate = {**adopted, "node_id": "00000000-0000-0000-0000-000000000099"}
+            duplicated_topology = parse_nodes([*records, duplicate])
+            repairs.refresh(duplicated_topology, {}, now)
+            conflict = issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id)
+            counts = {key: value for key, value in conflict.translation_placeholders.items() if key != "references"}
+            assert counts == {"duplicate_devices": "1", "shared_sources": "1", "ambiguous_devices": "0"}, counts
+            assert discovered_connectivity.entity_id in conflict.translation_placeholders["references"]
+            assert candidate.id in conflict.translation_placeholders["references"]
+            repairs.refresh(duplicated_topology, {}, now + 31)
+            assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id) is conflict
+            unconfigured = {key: value for key, value in adopted.items() if key != "state_entity"}
+            repairs.refresh(parse_nodes([*records[:-1], unconfigured]), {}, now + 32)
+            assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id).translation_placeholders[
+                "ambiguous_devices"
+            ] == "1"
+            repairs.refresh(corrected_topology, {}, now + 33)
+            assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id) is None
+            repairs.refresh(runtime.topology, runtime.wan_settings, now + 34)
+            repair = await repair_manager.async_init(DOMAIN, context={"issue_id": repairs.association_issue_id})
+            handoff = await repair_manager.async_configure(repair["flow_id"], {"target": added["node_id"]})
+            kind, flow_id = handoff["next_flow"]
+            assert kind == "options_flow" and manager.async_get(flow_id)["step_id"] == "node"
+            assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id) is not None
+            standalone = entity_registry.async_get_or_create(
+                "binary_sensor", "ping", "synthetic_standalone_ping", original_device_class="connectivity",
+            )
+            hass.states.async_set(standalone.entity_id, "on", {"device_class": "connectivity"})
+            previous_node = next(record for record in entry.data["nodes"] if record["node_id"] == added["node_id"])
+            edited = await manager.async_configure(flow_id, {
+                **{key: value for key, value in previous_node.items() if key not in ("node_id","yaml_key","speed_mbps")},
+                "state_entity": standalone.entity_id,
+            })
+            assert edited["type"] == FlowResultType.CREATE_ENTRY
+            assert runtime.get_snapshot()["nodes"][1]["source"] == "ping_entity"
+            assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id) is None
+
+            missing_entity = "binary_sensor.synthetic_repair_missing"
+            settings = {"wan_connectivity_entity": missing_entity}
+            runtime.apply_wan_options(settings)
+            now = time()
+            repairs.refresh(runtime.topology, settings, now)
+            repairs.refresh(runtime.topology, settings, now + 29)
+            assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is None
+            repairs.refresh(runtime.topology, settings, now + 30)
+            issue = issue_registry.async_get_issue(DOMAIN, repairs.issue_id)
+            assert issue.translation_key == "missing_sources"
+            assert issue.translation_placeholders["count"] == "1"
+            assert missing_entity in issue.translation_placeholders["references"]
+            repairs.refresh(runtime.topology, settings, now + 31)
+            assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is issue
+            repair = await repair_manager.async_init(DOMAIN, context={"issue_id": repairs.issue_id})
+            handoff = await repair_manager.async_configure(repair["flow_id"], {"target": "wan"})
+            kind, flow_id = handoff["next_flow"]
+            assert kind == "options_flow" and manager.async_get(flow_id)["step_id"] == "wan"
+            assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is issue
+            hass.states.async_set(missing_entity, "unavailable", {"device_class": "connectivity"})
+            repairs.refresh(runtime.topology, settings, now + 32)
+            repairs.refresh(runtime.topology, settings, now + 65)
+            assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is None
+
+            kuma = entity_registry.async_get_or_create(
+                "sensor", "uptime_kuma", "synthetic_kuma_status",
+                translation_key="status", original_device_class="enum",
+            )
+            services = [
+                entity_registry.async_get_or_create("sensor", "uptime_kuma", unique_id,
+                    translation_key="status", original_device_class="enum")
+                for unique_id in ("synthetic_http", "synthetic_dns")
+            ]
+            for monitor, state in zip(services, ("up", "down"), strict=True):
+                hass.states.async_set(monitor.entity_id, state, {"device_class": "enum"})
+            wrong_enum = entity_registry.async_get_or_create(
+                "sensor", "uptime_kuma", "synthetic_kuma_type",
+                translation_key="type", original_device_class="enum",
+            )
+            hass.states.async_set(kuma.entity_id, "down", {"device_class": "enum"})
+            record = next(node for node in entry.data["nodes"] if node["node_id"] == added["node_id"])
+            selected = await open_options("choose_node")
+            form = await manager.async_configure(selected["flow_id"], {"node_id": added["node_id"]})
+            values = {key: value for key, value in record.items() if key not in ("node_id", "yaml_key", "state_source")}
+            with TestCase().assertRaises(InvalidData):
+                await manager.async_configure(form["flow_id"], {**values, "state_entity": wrong_enum.entity_id})
+            floor = fr.async_get(hass).async_create("Synthetic floor")
+            area = ar.async_get(hass).async_create("Synthetic room", floor_id=floor.floor_id)
+            label = lr.async_get(hass).async_create("Synthetic label")
+            values.update(area_id=area.id, label_ids=[label.label_id])
+            values.update(absence_alert_minutes=5, icon="mdi:nas", service_entities=[monitor.entity_id for monitor in services], state_entity=kuma.entity_id, connectivity_max_age=25, grace_period=0)
+            saved = await manager.async_configure(form["flow_id"], values)
+            assert saved["type"] == FlowResultType.CREATE_ENTRY
+            kuma_node_id = next(node_id for node_id in runtime.topology.nodes if str(node_id) == added["node_id"])
+            assert runtime.topology.nodes[kuma_node_id].absence_alert_minutes == 5
+            latest = runtime.detailed_nodes()[1]
+            # Evidence stays out of the published snapshot; server readers and get_node still see it.
+            assert not {"source_diagnostics", "wifi_evidence", "wifi_diagnostics"} & runtime.get_snapshot()["nodes"][1].keys()
+            assert latest["source_diagnostics"]["connectivity"] == {
+                "provider": "uptime_kuma", "quality": "service_down", "scope": "service", "max_age": 25,
+            }
+            await runtime.node_entities.wait()
+            proxy = dr.async_get(hass).async_get_device_by_identifier(
+                ("ha_network_center", f"{entry.entry_id}_{kuma_node_id}"), entry.entry_id)
+            assert proxy.area_id == area.id and label.label_id in proxy.labels
+            assert latest["organization"]["area"] == area.name and latest["organization"]["floor"] == floor.name
+            assert label.name in latest["organization"]["labels"]
+            assert latest["icon"] == "mdi:nas"
+            assert [service["quality"] for service in latest["services"]] == ["online", "service_down"]
+            revision = runtime.revision
+            hass.states.async_set(services[1].entity_id, "up", {"device_class": "enum"})
+            await hass.async_block_till_done()
+            assert runtime.revision > revision
+            assert [s["quality"] for s in runtime.get_snapshot()["nodes"][1]["services"]] == ["online", "online"]
+            assert runtime.health[kuma_node_id].own == "unknown" and kuma_node_id not in runtime.incidents
+            selected = await open_options("choose_node")
+            form = await manager.async_configure(selected["flow_id"], {"node_id": added["node_id"]})
+            saved = await manager.async_configure(form["flow_id"], {**values, "kuma_mode": "reachability"})
+            assert saved["type"] == FlowResultType.CREATE_ENTRY
+            assert runtime.health[kuma_node_id].own == "offline"
+            notifications = []
+            @callback
+            def capture_absence(_action, records):
+                notifications.extend(records.values())
+            unsubscribe_alert = async_dispatcher_connect(hass, SIGNAL_PERSISTENT_NOTIFICATIONS_UPDATED, capture_absence)
+            runtime.absences[kuma_node_id].since -= 301
+            runtime.refresh()
+            await hass.async_block_till_done()
+            runtime.refresh()
+            await hass.async_block_till_done()
+            unsubscribe_alert()
+            assert len(notifications) == 1 and "5 min" in notifications[0]["message"]
+            hass.states.async_set(kuma.entity_id, "pending", {"device_class": "enum"})
+            await hass.async_block_till_done()
+            assert runtime.topology.nodes[kuma_node_id].absence_alert_minutes == 5
+            latest = runtime.detailed_nodes()[1]
+            assert latest["source_diagnostics"]["connectivity"]["quality"] == "monitor_pending"
+            diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+            assert diagnostics["connectivity_quality_by_provider"]["uptime_kuma"]["monitor_pending"] == 1
+            assert kuma.entity_id not in str(diagnostics)
+            hass.states.async_set(kuma.entity_id, "unavailable", {"device_class": "enum"})
+            await hass.async_block_till_done()
+            assert runtime.health[kuma_node_id].own == "unknown"
+            assert runtime.detailed_nodes()[1]["source_diagnostics"]["connectivity"]["quality"] == "unavailable"
+            hass.states.async_set(kuma.entity_id, "up", {"device_class": "enum"})
+            await hass.async_block_till_done()
+            assert runtime.health[kuma_node_id].own == "online"
+            assert kuma_node_id not in runtime.incidents
+            unrelated = lr.async_get(hass).async_create("Unrelated label")
+            dr.async_get(hass).async_update_device(proxy.id, labels={label.label_id, unrelated.label_id})
+            selected = await open_options("choose_node")
+            form = await manager.async_configure(selected["flow_id"], {"node_id": added["node_id"]})
+            cleared = {key: value for key, value in values.items() if key not in ("area_id", "label_ids", "service_entities")}
+            saved = await manager.async_configure(form["flow_id"], cleared)
+            assert saved["type"] == FlowResultType.CREATE_ENTRY
+            await runtime.node_entities.wait()
+            proxy = dr.async_get(hass).async_get(proxy.id)
+            assert proxy.area_id is None and proxy.labels == {unrelated.label_id}
+            assert not runtime.get_snapshot()["nodes"][1]["services"]
+            graph = [dict(n) for n in entry.data["nodes"]]
+            graph[0]["node_type"] = "router"
+            hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": graph})
+            runtime.update_topology(parse_nodes(graph), runtime.observer_id)
+            tracked = registry.async_get_or_create(config_entry_id=entry.entry_id, name="Synthetic tracked client",
+                                                  connections={(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:11:01")})
+            registry.async_update_device(tracked.id, area_id=area.id)
+            tracker = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
+                                                          device_id=tracked.id, config_entry=entry)
+            start = await open_options("detect_trackers")
+            target = await manager.async_configure(start["flow_id"], {"router_tracker": tracker.entity_id})
+            draft = await manager.async_configure(target["flow_id"], {"tracker_router_id": graph[0]["node_id"]})
+            suggestions = {f.schema: f.description["suggested_value"] for f in form_fields(draft)
+                           if f.description and "suggested_value" in f.description}
+            assert suggestions["device_id"] == tracked.id and suggestions["area_id"] == area.id
+            assert suggestions["router_tracker"] == tracker.entity_id and "parent_id" not in suggestions
+            assert len(entry.data["nodes"]) == len(graph)
+            saved = await manager.async_configure(draft["flow_id"], suggestions)
+            assert saved["type"] == FlowResultType.CREATE_ENTRY, saved
+            assert entry.data["nodes"][-1]["router_tracker"] == tracker.entity_id
+            menu = await manager.async_init(entry.entry_id)
+            assert "detect_trackers" not in menu["menu_options"]
+            # Use real registry events to verify active and persisted source lifecycles.
+            await hass.async_block_till_done()
+            assert entry.data["source_registry_ids"][tracker.entity_id] == tracker.id
+            renamed = entity_registry.async_update_entity(tracker.entity_id, new_entity_id="device_tracker.lifecycle")
+            await hass.async_block_till_done()
+            assert entry.data["nodes"][-1]["router_tracker"] == renamed.entity_id
+            entity_registry.async_update_entity(renamed.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+            hass.states.async_set(renamed.entity_id, "unavailable")
+            await hass.async_block_till_done()
+            assert entry.data["nodes"][-1]["router_tracker"] == renamed.entity_id
+            entity_registry.async_remove(renamed.entity_id)
+            await hass.async_block_till_done()
+            assert "router_tracker" not in entry.data["nodes"][-1] and "tracker_router_id" not in entry.data["nodes"][-1]
+            assert renamed.entity_id not in entry.data["source_registry_ids"]
+            assert runtime.topology.nodes[UUID(entry.data["nodes"][-1]["node_id"])].router_tracker is None
+            # Real HA switches share the options flow and survive unloading/reloading.
+            from custom_components.ha_network_center.const import NETWORK_CONTROLS
+            control_ids = {key: entity_registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{key}")
+                           for key in NETWORK_CONTROLS}
+            for key, default in NETWORK_CONTROLS.items():
+                assert hass.states.get(control_ids[key]).state == ("on" if default else "off")
+            await hass.services.async_call("switch", "turn_off", {"entity_id": control_ids["supervision_enabled"]}, blocking=True)
+            await hass.services.async_call("switch", "turn_on", {"entity_id": control_ids["automatic_discovery"]}, blocking=True)
+            await hass.async_block_till_done()
+            assert runtime.get_snapshot()["paused_since"] and runtime.inventory_monitor.last
+            assert not runtime.unsubscribe and runtime.inventory_monitor.unsubscribe
+            paused = runtime.paused_since
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert entry.title == "Network Center"
+            assert entry.runtime_data.paused_since == paused and entry.runtime_data.inventory_monitor.last
+            await hass.services.async_call("switch", "turn_on", {"entity_id": control_ids["supervision_enabled"]}, blocking=True)
+            await hass.async_block_till_done()
+            assert entry.runtime_data.get_snapshot()["paused_since"] is None
+            await hass.config_entries.async_remove(entry.entry_id)
+            await hass.async_block_till_done()
+            assert not async_panel_exists(hass, PANEL_PATH)
+            assert not hass.config_entries.async_entries("ha_network_center")
+            form = await hass.config_entries.flow.async_init("ha_network_center", context={"source": "user"})
+            fresh = await hass.config_entries.flow.async_configure(form["flow_id"], {})
+            assert fresh["result"].entry_id != entry.entry_id
+            assert fresh["result"].title == "Network Center"
+            hass.config_entries.async_update_entry(fresh["result"], title="Custom LAN")
+            assert await hass.config_entries.async_reload(fresh["result"].entry_id)
+            assert fresh["result"].title == "Custom LAN"
+            assert async_panel_exists(hass, PANEL_PATH)
+            print(f"HA Core {__version__}: config flow, local asset, WebSocket authorization, "
+                  "YAML transfer, WAN monitoring, registry discovery and source repairs passed")
+        finally:
+            await hass.async_stop(force=True)
+
+
+class CoreDeprecations(logging.Handler):
+    """Collect Core's reports of deprecated API use attributed to this integration."""
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.reports = []
+
+    def emit(self, record):
+        if "custom integration 'ha_network_center'" in record.getMessage():
+            self.reports.append(record.getMessage())
+
+
+if __name__ == "__main__":
+    # The exact Core reports deprecated registry reads (child device hardware fields,
+    # config_entries of single-entry devices); the qualified package must cause none.
+    deprecations = CoreDeprecations()
+    logging.getLogger("homeassistant.helpers.frame").addHandler(deprecations)
+    with TestCase().assertLogs("custom_components.ha_network_center", level="DEBUG") as captured:
+        asyncio.run(main())
+    assert not deprecations.reports, deprecations.reports
+    messages = "\n".join(captured.output)
+    assert any(record.levelname == "DEBUG" for record in captured.records)
+    assert any(record.levelname == "INFO" for record in captured.records)
+    assert any(record.levelname == "WARNING" for record in captured.records)
+    for expected in ("Network Center loaded", "Observation sources changed", "Incident opened",
+                     "Maintenance windows ended", "Applied YAML import", "YAML import rejected", "Synchronized node entities", "LAN summary changed", "WAN configuration updated",
+                     "WAN status changed", "Topology configuration form applied", "Prepared discovery form", "Discovery exclusions updated", "Missing supervision sources repair updated",
+                     "Missing supervision sources repair resolved", "Source association conflicts repair resolved",
+                     "Opened settings from source repair: scope=node", "Opened settings from source repair: scope=wan",
+                     "Topology configuration form rejected: reason=duplicate_device"):
+        assert expected in messages, expected
+    for private in ("Synthetic device", "Imported device", "binary_sensor.synthetic",
+                    "02:00:00:00:00:01", "private_yaml_sentinel", "binary_sensor.synthetic_repair_missing", "sensor.synthetic_download", "Synthetic configured switch",
+                    "Synthetic discovery candidate", "binary_sensor.synthetic_discovery_connectivity",
+                    "Synthetic connectivity-only device", "binary_sensor.ping", "synthetic_discovery_ping",
+                    "synthetic_kuma_status", "synthetic_kuma_type",
+                    "00000000-0000-0000-0000-000000000001"):
+        assert private not in messages, "Private test data appeared in integration logs"
+    print("Operational logs verified: debug, info, warning, redaction and quiet steady-state polls")

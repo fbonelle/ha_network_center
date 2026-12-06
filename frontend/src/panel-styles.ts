@@ -1,0 +1,395 @@
+// Style sheet of the panel and its cards, inside their shadow root.
+const panelStyleSheet = `
+      :host([hidden]) {display:none!important}
+      /* The browser's default heading and small text sizes fall between the 12, 14, 16 and 20 px
+         steps; bring them onto the scale, below any rule that sets its own size. */
+      :where(h3) {font-size:var(--nc-font-l)}
+      :where(small) {font-size:var(--nc-font-s)}
+      /* A title that receives focus when a record opens shows its ring to keyboard users only. */
+      :where(h2,h3)[tabindex]:focus:not(:focus-visible) {outline:none}
+      :host {display:block; color:var(--primary-text-color,CanvasText);
+        --topology-surface:var(--ha-card-background,var(--card-background-color,Canvas));
+        --topology-accent:var(--accent-color,var(--primary-color,LinkText));
+        --topology-wire:var(--secondary-text-color,GrayText);
+        --topology-positive:var(--success-color,var(--state-binary_sensor-connectivity-on-color,var(--topology-accent)));
+        --topology-critical:var(--error-color,var(--state-unavailable-color,var(--topology-wire)));
+        --topology-warning:var(--warning-color,var(--topology-wire));
+        background:var(--topology-surface);
+        border-radius:12px; padding:16px; font:inherit}
+      h2 {margin:0 0 12px; font-size:var(--nc-font-l)}
+      input {box-sizing:border-box; width:100%; margin-bottom:12px; padding:8px;
+        color:inherit; background:var(--secondary-background-color); border:1px solid var(--divider-color)}
+      ul {list-style:none; margin:0; padding-inline-start:12px; border-inline-start:1px solid var(--divider-color)}
+      li {margin:6px 0; overflow-wrap:anywhere}
+      small {color:var(--secondary-text-color)}
+      nav {display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px}
+      .device-controls:not([hidden]) {display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
+      .device-controls input {flex:1 1 12rem; min-width:0; margin:0}
+      .incident-controls:not([hidden]) {display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
+      .device-controls select, .incident-controls select {margin:0; padding:5px 7px; border-radius:6px;
+        color:inherit; background:var(--topology-surface); border:1px solid var(--divider-color); max-width:100%}
+      :is(.device-controls,.incident-controls) select.filter-source {display:none}
+      /* Filter chips: a wrapped row under the search, one group per filter. */
+      .filter-chips {flex:1 1 100%; display:flex; flex-wrap:wrap; gap:6px 14px}
+      .filter-chips:empty {display:none}
+      .filter-chip-group {display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+      /* Each criterion is a labelled group; a rule separates it from the previous one. */
+      .filter-group-label {font-size:var(--nc-font-s); font-weight:600; letter-spacing:.06em; text-transform:uppercase;
+        color:var(--secondary-text-color); margin-inline-end:4px}
+      .filter-chip-group + .filter-chip-group, .incident-controls > .incident-chips {padding-inline-start:14px; border-inline-start:1px solid var(--divider-color)}
+      @container (max-width:520px) {
+        .filter-chips {flex-direction:column; gap:10px}
+        /* Chips wrap instead of scrolling out of sight at the edge of a phone screen. */
+        .filter-chip-group {flex-wrap:wrap}
+        .filter-group-label {flex:none}
+        .filter-chip-group + .filter-chip-group {padding-inline-start:0; border-inline-start:0; padding-block-start:10px; border-block-start:1px solid var(--divider-color)}
+      }
+      .inventory-page > .wifi-inventory > summary, .quality-page > details > summary {display:none}
+      .filter-chip {display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:4px 12px; border-radius:16px;
+        border:1px solid var(--divider-color); background:transparent; font-size:var(--nc-font-s); cursor:pointer}
+      .filter-chip small {color:var(--secondary-text-color); font-variant-numeric:tabular-nums}
+      .filter-chip:hover {background:var(--lt-raised)}
+      .filter-chip[aria-pressed="true"] {border-color:transparent; font-weight:500;
+        color:color-mix(in srgb,#000 80%,var(--topology-accent)); background:var(--topology-accent)}
+      .filter-chip[aria-pressed="true"] small {color:inherit}
+      .filter-chip:focus-visible {outline:2px solid var(--primary-color); outline-offset:1px}
+      /* On a phone, tighter chips keep a label and its three choices on one 360–390 px line,
+         whatever the width of the fallback font; the 30 px touch height is unchanged. */
+      @container (max-width:520px) {.filter-chip {padding-inline:9px}}
+      .incident-meta {display:block; margin-top:3px; color:var(--secondary-text-color); font-size:var(--nc-font-s)}
+      button {font:inherit; color:inherit; background:var(--secondary-background-color);
+        padding:5px 10px; border:1px solid var(--divider-color); border-radius:6px}
+      details {margin:16px 0}
+      .card-header {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+        gap:6px 14px; min-height:68px; padding:8px 12px; box-sizing:border-box; margin-block-end:12px;
+        border-bottom:2px solid var(--topology-accent); border-radius:10px 10px 0 0;
+        background:color-mix(in srgb,var(--topology-surface) 93%,var(--topology-accent))}
+      .card-header[hidden] {display:none}
+      .card-header.plain {background:var(--topology-surface);border-bottom:1px solid var(--divider-color)}
+      .card-header h2,.card-header p {margin:0}
+      .card-header > p {font-size:var(--nc-font-s);color:var(--secondary-text-color);max-width:50%;overflow-wrap:anywhere}
+      .card-title {display:flex;align-items:center;gap:8px}
+      .card-signal {display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:50%;
+        color:var(--primary-text-color);font-weight:bold;background:color-mix(in srgb,var(--topology-accent) 17%,var(--topology-surface))}
+      .card-signal {position:relative}
+      .card-signal ha-icon {--mdc-icon-size:20px}
+      .card-signal::after {content:"";position:absolute;right:0;bottom:0;width:8px;height:8px;
+        border-radius:50%;border:2px solid var(--topology-surface);
+        background:var(--status-tone,var(--topology-wire))}
+      .device-dot {display:inline-block;background:var(--status-tone,var(--secondary-text-color));
+        width:8px;height:8px;border-radius:50%;margin-inline-end:8px}
+      @container (max-width:340px) {.card-header > p {max-width:100%;padding-block-end:4px}}
+      [data-health="ok"],[data-health="online"] {--status-tone:var(--topology-positive)}
+      [data-health="offline"],[data-health="down"],[data-health="unreachable"] {--status-tone:var(--topology-critical)}
+      [data-health="degraded"] {--status-tone:var(--topology-warning)}
+      .card-tree {padding-inline-start:0;border-inline-start:0}
+      .card-tree ul {border-inline-start:1px dashed var(--divider-color);margin-inline-start:12px;padding-inline-start:10px}
+      .device-row {display:flex; align-items:center; gap:6px; min-width:0;
+        border:1px solid var(--divider-color); border-radius:8px; padding:3px 7px}
+      .device-row button.device-label {border:0;background:transparent;text-align:start;padding:3px;min-width:0;flex:1}
+      .device-label-text {display:inline-block;max-width:calc(100% - 22px);overflow:hidden;
+        text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+      .device-meta {flex-shrink:0;font-size:var(--nc-font-s)}
+      .wifi-tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px;padding:0;border:0}
+      .wifi-tile {display:grid;text-align:start;gap:5px;width:100%;min-height:76px;overflow-wrap:anywhere}
+      .wifi-tile strong {display:flex;align-items:center;gap:8px}
+      .wifi-badge {display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;border-radius:50%;
+        background:color-mix(in srgb,var(--status-tone,#167496) 24%,var(--card-background-color,Canvas))}
+      .wifi-tile .status-pill {justify-self:start}
+      .radio-band {display:inline-flex;align-items:center;flex:none;white-space:nowrap;
+        border:1px solid color-mix(in srgb,currentColor 32%,transparent);border-radius:999px;
+        padding:1px 5px;font-family:inherit;
+        font-weight:600;font-size:var(--nc-font-s);line-height:1.3;color:var(--primary-text-color);
+        background:color-mix(in srgb,var(--band-tone,var(--secondary-text-color)) 18%,var(--topology-surface));
+        font-variant-numeric:tabular-nums}
+      .radio-band > ha-icon {--mdc-icon-size:12px;display:inline-flex;width:12px;height:12px;margin-inline-end:3px}
+      .radio-band[data-band="2.4"] {--band-tone:var(--info-color,#4391bf)}
+      .radio-band[data-band="5"] {--band-tone:var(--purple-color,#a087c7)}
+      .radio-band[data-band="6"] {--band-tone:var(--teal-color,#36a49f)}
+      .diagram-kind .radio-band {position:absolute;left:70%;top:-2px;z-index:1}
+      .diagram-node.labels-hidden .radio-band {left:52%}
+      .wifi-tile strong {flex-wrap:wrap}
+      .detached-group button {display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+      @container (max-width: 340px) {.device-meta {display:none} .card-tree ul {margin-inline-start:5px;padding-inline-start:5px}}
+      :host {container-type:inline-size}
+      :host([data-embedded]) {height:auto;padding:0}
+      .panel-workspace[hidden], .administration[hidden] {display:none!important}
+      .administration:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-block-start:16px}
+      .administration > details > div:has(> label > select) {display:grid;gap:8px;max-width:48rem;padding-block:12px} .administration > details > div > label > select {max-width:100%}
+      .administration > details {padding:0 12px;border:1px solid var(--divider-color);border-radius:10px}
+      .administration > details[open] {padding-bottom:12px}
+      .inspector-views {display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+      .inspector-views[hidden] {display:none}
+      .inspector-views button {min-height:32px;padding:0 14px;border:0;border-radius:16px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
+        color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
+      .inspector-views button:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
+      .changes-area {padding:8px 16px}
+      .changes-area[hidden] {display:none}
+      .discovery-settings fieldset {margin:10px 0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;min-width:0;overflow-wrap:anywhere}
+      .discovery-settings fieldset > div {max-height:16rem;overflow:auto}
+      .display-switch {display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
+      [data-providers] .display-switch {display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px}
+      [data-providers] small {grid-column:2;color:var(--secondary-text-color);overflow-wrap:anywhere}
+      .display-switch input {width:18px;height:18px;accent-color:var(--topology-accent)}
+      /* Immediate controls are drawn as Home Assistant switches: a track with a knob. */
+      .display-switch input[role="switch"] {appearance:none;flex:none;position:relative;width:40px;height:24px;margin:0;
+        border-radius:12px;background:var(--switch-unchecked-track-color,var(--disabled-color,#7a7a7a));cursor:pointer;transition:background .15s}
+      .display-switch input[role="switch"]::after {content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+        background:var(--switch-unchecked-button-color,#fafafa);transition:transform .15s}
+      .display-switch input[role="switch"]:checked {background:var(--switch-checked-track-color,var(--topology-accent))}
+      .display-switch input[role="switch"]:checked::after {transform:translateX(16px);background:var(--switch-checked-button-color,#fff)}
+      .display-switch input[role="switch"]:disabled {opacity:.5;cursor:default}
+      .display-switch input[role="switch"]:focus-visible {outline:2px solid var(--topology-accent);outline-offset:2px}
+      @media (prefers-reduced-motion:reduce) {.display-switch input[role="switch"], .display-switch input[role="switch"]::after {transition:none}}
+      .network-switches {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:8px 16px}
+      .network-switches .display-switch {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+      .network-switches .display-switch > input {order:2}
+      .display-hint {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+      .options-link {justify-self:start;margin-top:10px;min-height:34px;padding:0 16px;border:0;border-radius:17px;font:inherit;font-weight:500;cursor:pointer;
+        color:var(--lt-accent-ink,var(--primary-color));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
+      /* Detection, then retention: one fieldset under the other, one setting per row. */
+      .supervision-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:10px}
+      .options-link:disabled {opacity:.5;cursor:default}
+      .options-link:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
+      /* Open incidents: a red count on the Incidents tab, pulsing while animations are on. */
+      nav button[data-alert] {display:inline-flex;align-items:center;gap:6px}
+      .tab-alert {min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;
+        background:var(--error-color,#b94444);color:#fff;font-size:var(--nc-font-s);font-weight:600;line-height:18px;text-align:center}
+      .tab-alert[data-severity="minor"] {background:var(--warning-color,#b26a00)}
+      @media (prefers-reduced-motion:no-preference) {
+        :host(:not([data-no-animation])) .tab-alert {animation:lt-alert 2.4s ease-out infinite}
+      }
+      .diagram-tools {display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-block:8px}
+      .diagram-viewport {overflow:auto; max-height:60vh; border:1px solid var(--divider-color); border-radius:8px}
+      .diagram-frame, .diagram-surface {position:relative; transform-origin:top left}
+      .diagram-frame {overflow:clip;margin-inline:auto}
+      .diagram-node {position:absolute; transform:translateX(-50%); width:var(--diagram-node-width,108px); min-height:38px;
+        display:grid; justify-items:center; color:inherit; gap:3px; padding:0 2px 3px;
+        background:transparent; border:1px solid transparent; z-index:2}
+      .diagram-kind {position:relative; display:grid; place-items:center; box-sizing:border-box;
+        width:42px;height:42px;border-radius:50%;color:var(--topology-accent);
+        background:color-mix(in srgb,var(--topology-surface) 86%,var(--topology-accent))}
+      .diagram-kind > ha-icon {--mdc-icon-size:22px}
+      .diagram-dot {position:absolute; right:0; bottom:0; width:9px; height:9px; border-radius:50%;
+        border:2px solid var(--topology-surface);background:var(--topology-wire)}
+      .diagram-node[data-state="online"] .diagram-dot {background:var(--topology-positive)}
+      :host([data-no-animation]) .device-dot, :host([data-no-animation]) .diagram-dot,
+      :host([data-no-animation]) .diagram-edge {animation:none!important}
+      @media (prefers-reduced-motion:reduce) {
+        .device-dot, .diagram-dot, .diagram-edge {animation:none!important}
+      }
+      .diagram-node[data-state="offline"] .diagram-dot,
+      .diagram-node[data-state="unreachable"] .diagram-dot {background:var(--topology-critical)}
+      .diagram-node.labels-hidden {width:48px}
+      /* Packed Wi-Fi clients: one-line chips with the status dot, centred on their wire row. */
+      .diagram-node.diagram-chip {display:flex; align-items:center; gap:8px; width:var(--diagram-chip-width); height:32px; min-height:0;
+        box-sizing:border-box; padding:0 12px 0 10px; border-radius:16px; border:1px solid var(--divider-color);
+        background:var(--topology-surface); transform:translate(-50%,5px)}
+      .diagram-chip .diagram-kind {position:static; width:auto; height:auto; background:none; outline:none}
+      .diagram-chip .diagram-kind > :not(.diagram-dot) {display:none}
+      .diagram-chip .diagram-dot {position:static; flex:none; width:8px; height:8px; border:0}
+      /* One line cut between words with an ellipsis; the full name stays in the chip's accessible name. */
+      .diagram-node.diagram-chip strong {display:block; font-size:.8rem; text-align:start; white-space:nowrap; overflow:hidden;
+        text-overflow:ellipsis; overflow-wrap:normal; word-break:normal; min-width:0}
+      .diagram-chip small {display:none}
+      .diagram-chip[aria-pressed="true"] {border-color:var(--topology-accent); box-shadow:0 0 0 1px var(--topology-accent)}
+      .diagram-chip.parent-highlight {border-radius:16px}
+      .diagram-node strong,.diagram-node small {max-width:100%;overflow:hidden; text-overflow:ellipsis;white-space:nowrap;
+        background:var(--topology-surface);font-size:var(--nc-font-s)}
+      .diagram-node {border:0;padding:0}
+      .diagram-node strong {white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.12}
+      .diagram-toggle {position:absolute;z-index:3;border-radius:12px;min-width:22px;min-height:22px;padding:1px 5px}
+      [data-orientation="rows"] .diagram-node {transform:none;right:5px;width:auto;height:56px;
+        display:grid;grid-template-columns:30px auto minmax(0,1fr);grid-template-rows:auto auto;gap:0 6px;
+        align-content:center;align-items:center;justify-items:start;text-align:start}
+      [data-orientation="rows"] .diagram-node.has-branch {right:44px}
+      [data-orientation="rows"] .diagram-kind {height:30px;width:30px;grid-area:1/1/3/2}
+      [data-orientation="rows"] .diagram-kind > ha-icon {--mdc-icon-size:20px}
+      [data-orientation="rows"] .diagram-node strong {grid-area:1/2/2/4;font-size:max(14px,.9rem);line-height:1.2}
+      [data-orientation="rows"] .diagram-node small {grid-area:2/3;font-size:12px;text-overflow:ellipsis}
+      [data-orientation="rows"] .diagram-node > .radio-band {grid-area:2/2;font-size:max(12px,.75rem)}
+      [data-orientation="rows"] .diagram-toggle {min-width:36px;min-height:36px}
+      .diagram-wires {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+      .diagram-wires path {fill:none;stroke:var(--topology-wire);stroke-width:2;stroke-linecap:round;opacity:1}
+      .diagram-wires [data-medium="wifi"],.diagram-wires [data-medium="mesh"] {stroke-dasharray:6 5}
+      .diagram-wires [data-medium="unknown"] {stroke-dasharray:1 5}
+      .diagram-wires path.path-active,.diagram-wires path[data-traffic="active"] {stroke:var(--topology-accent)}
+      .diagram-wires path[data-traffic="active"] {animation:diagram-flow 2s linear infinite}
+      .diagram-wires path[data-traffic="active"]:is([data-medium="wired"],[data-medium="mixed"]) {
+        animation:lt-breathe 4s ease-in-out infinite
+      }
+      @keyframes diagram-flow {to{stroke-dashoffset:-22}}
+      /* One disclosure style everywhere: the title, then a chevron at the end that turns when open. */
+      details > summary {cursor:pointer;padding:10px 0;list-style:none;display:flex;align-items:center;gap:10px;min-height:24px;font-weight:500}
+      details > summary::-webkit-details-marker {display:none}
+      details > summary::after {content:"";flex:none;margin-inline:auto 4px;width:7px;height:7px;
+        border-inline-end:2px solid var(--secondary-text-color);border-block-end:2px solid var(--secondary-text-color);
+        transform:rotate(45deg);transition:transform .15s}
+      details[open] > summary::after {transform:rotate(-135deg)}
+      @media (prefers-reduced-motion:reduce) {details > summary::after {transition:none}}
+      .wifi-badge ha-icon,.detached-group button > ha-icon {--mdc-icon-size:18px}
+      .detached-group button > ha-icon {margin-inline-end:5px}
+      .detached-group {display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+      .diagram-node[aria-pressed="true"] .diagram-kind {outline:2px solid var(--topology-accent);outline-offset:2px}
+      .diagram-node:focus-visible {outline:2px solid var(--topology-accent);outline-offset:1px}
+      .diagram-node {z-index:2}
+      :host([data-compact]) .diagram-node[data-state="online"] small {display:none}
+      :host([data-compact]) .diagram-node[data-state="offline"] small,
+      :host([data-compact]) .diagram-node[data-state="unreachable"] small {color:var(--topology-critical);font-weight:700}
+      :host([data-compact]) .diagram-node[data-kind="internet"] {opacity:1}
+      :host([data-compact]) .diagram-viewport {border:0}
+      section {margin:12px 0; padding:12px; border:1px solid var(--divider-color); border-radius:8px}
+      h3 {margin:0 0 8px}
+      dl {display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); gap:5px 12px}
+      dd {margin:0; overflow-wrap:anywhere}
+      textarea {display:block; box-sizing:border-box; width:100%; min-height:8em; margin:8px 0;
+        color:inherit; background:var(--secondary-background-color); border:1px solid var(--divider-color)}
+      select {font:inherit; margin-inline-end:8px}
+      button[aria-pressed="true"], .search-match {border-color:var(--primary-color); font-weight:bold}
+      .filter-context {color:var(--secondary-text-color)}
+      ${statusStyles}
+      :host {box-sizing:border-box;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,14px)}
+      .card-header {min-height:56px;margin:-16px -16px 12px;padding:12px 16px;border-bottom:1px solid var(--divider-color)}
+      .card-header > p:not([hidden]) {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;max-width:100%}
+      .card-header small {flex-basis:100%;text-align:end}
+      .card-signal {width:40px;height:40px}
+      nav {gap:4px}
+      nav button {background:transparent;border:0;border-radius:20px;padding:7px 12px}
+      nav button[aria-pressed="true"] {background:color-mix(in srgb,var(--topology-accent) 14%,var(--topology-surface))}
+      .device-row {border:0;border-bottom:1px solid var(--divider-color);border-radius:0;padding:4px}
+      .device-label {display:flex;align-items:center;gap:8px}
+      .device-label > ha-icon {flex:none;--mdc-icon-size:19px;border-radius:50%;padding:5px;background:color-mix(in srgb,var(--topology-accent) 12%,var(--topology-surface))}
+      .diagram-kind > ha-icon {--mdc-icon-size:29px;color:var(--primary-text-color)}
+      .diagram-node[data-state="offline"] .diagram-kind {background:color-mix(in srgb,var(--topology-critical) 13%,var(--topology-surface))}
+      .incident-row {display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;border-bottom:1px solid var(--divider-color);padding:8px}
+      .incident-row button {font-weight:600;background:transparent;border:0;padding:2px}
+      .incident-meta {flex-basis:100%}
+      .incident-actions-hint {margin:12px 4px 0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+      .incident-row .incident-action {font-weight:500;padding:6px 14px;border:1px solid color-mix(in srgb,var(--topology-accent) 55%,transparent)}
+      [data-incident-state][aria-pressed="true"] {background:color-mix(in srgb,var(--topology-accent) 14%,var(--topology-surface))}
+      .view-content {min-width:0}
+      .source-row {display:flex;align-items:center;gap:8px;padding:8px;overflow-wrap:anywhere}
+      .source-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.4rem 0}
+      .wifi-inventory input[type=checkbox] {width:1.1rem;height:1.1rem;margin:0;padding:0;flex:none;accent-color:var(--primary-color)}
+      .wifi-inventory label {display:inline-flex;align-items:center;gap:.4rem}
+      /* Touch: check boxes and radio buttons keep a target of at least 24 px. */
+      @media (pointer:coarse),(max-width:600px) {
+        input:is([type=checkbox]:not([role=switch]),[type=radio]) {min-width:24px;min-height:24px}
+      }
+      .source-toolbar p {margin:0;color:var(--secondary-text-color)}
+      .wifi-inventory table {width:100%;border-collapse:separate;border-spacing:0;font:inherit;text-align:start}
+      .wifi-inventory tr.source-row {display:table-row}
+      .wifi-inventory th,.wifi-inventory td {text-align:start;padding:.55rem .45rem;border-bottom:1px solid var(--divider-color);overflow-wrap:anywhere}
+      .wifi-inventory th {position:sticky;top:0;background:var(--card-background-color);z-index:1}
+      .wifi-inventory th button {padding:.25rem 0;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
+      .wifi-inventory small {display:block;color:var(--secondary-text-color)}
+      .wifi-inventory td details {margin:0;padding:0;border:0}
+      .wifi-inventory td summary {cursor:pointer;font-weight:600}
+      @media(max-width:540px){.wifi-inventory td,.wifi-inventory th {padding:.45rem .25rem}.wifi-inventory table {font-size:var(--nc-font-s)}}
+      .scroll-list {max-block-size:clamp(12rem,48dvh,48rem);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+      /* On a phone the overview reads as one page: its blocks follow the page scroll instead of
+         scrolling inside it. Lists of equipment keep their own scroll. */
+      @media (max-width:600px) {.scroll-list.overview-list {max-block-size:none;overflow:visible}}
+      .inspector {box-sizing:border-box;min-width:0}
+      .inspector-body {max-block-size:48dvh;overflow:auto;overscroll-behavior:contain}
+      .inspector {padding:0;border-radius:var(--ha-card-border-radius,14px);background:var(--card-background-color)}
+      .inspector-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding:14px;
+        background:color-mix(in srgb,var(--primary-color) 6%,transparent);border-radius:inherit;border-end-start-radius:0;border-end-end-radius:0}
+      .inspector-heading h3 {margin:0;line-height:1.25;font-size:var(--nc-font-m);overflow-wrap:anywhere}
+      .inspector-icon {grid-row:span 2;display:grid;place-items:center;border-radius:12px;width:40px;height:40px;
+        color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 12%,var(--card-background-color))}
+      .inspector-badges {grid-column:2/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+      .inspector-close {width:36px;height:36px;display:grid;place-content:center;align-self:start;border:0;border-radius:50%;padding:0;background:transparent;font-size:var(--nc-font-xl);color:var(--secondary-text-color)}
+      .inspector-close:hover {background:var(--secondary-background-color)}
+      .inspector-body {padding:0 14px}
+      .inspector-facts {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
+      .inspector-facts:empty {display:none}
+      .inspector-facts dt,.inspector-facts dd {padding:8px 0;border-bottom:1px solid var(--divider-color);line-height:1.35}
+      .inspector dt {font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
+      .inspector dd {font-size:var(--nc-font-m)}
+      .inspector-services {padding-block:8px;border-bottom:1px solid var(--divider-color)}
+      .inspector-services h4 {margin:0 0 3px;font-size:var(--nc-font-s);color:var(--secondary-text-color);font-weight:500}
+      .inspector-services > div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;overflow-wrap:anywhere}
+      .equipment-diagnostic {overflow-wrap:anywhere}
+      .equipment-diagnostic ol {padding-inline-start:1.3rem}
+      .equipment-diagnostic li {margin-block:.45rem}
+      .equipment-diagnostic li > :is(span,small) {display:block}
+      .equipment-diagnostic li > small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+      .equipment-diagnostic li[data-routine=true] {opacity:.8}
+      .equipment-diagnostic .diagnostic-group {border:0;border-radius:0;padding:0;margin:0;background:transparent;box-shadow:none}
+      .equipment-diagnostic ol > li > time {margin-inline-end:8px}
+      .diagnostic-group h5 {margin:10px 0 4px;font-size:var(--nc-font-s);color:var(--secondary-text-color);text-transform:none}
+      .diagnostic-group p {margin:2px 0}
+      .equipment-diagnostic time {font-variant-numeric:tabular-nums}
+      .diagnostic-fold {margin-block:6px}
+      .diagnostic-fold summary {font-size:var(--nc-font-s);font-weight:600;color:var(--secondary-text-color)}
+      .diagnostic-fold dl {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);margin:2px 0 12px;gap:7px 10px}
+      .inspector-actions:not(:empty) {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--divider-color);
+        position:sticky;bottom:0;z-index:1;background:var(--card-background-color,Canvas);border-end-start-radius:inherit;border-end-end-radius:inherit}
+      .inspector-actions a {font-size:var(--nc-font-s);color:var(--primary-color);text-decoration:none}
+      .inspector-actions a:hover {text-decoration:underline}
+      .detail-dialog {width:min(32rem,calc(100vw - 2rem));max-height:90dvh;box-sizing:border-box;
+        color:var(--primary-text-color);background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);
+        border-radius:var(--ha-card-border-radius,14px);padding:0}
+      .detail-dialog::backdrop {background:rgba(0,0,0,.45)}
+      /* On a phone the details rise from the bottom of the screen, actions kept in reach. */
+      @media (max-width:600px) {
+        .detail-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:24px 24px 0 0;border-bottom:0}
+        .detail-dialog .inspector-body {max-block-size:62dvh}
+        .detail-dialog .inspector-actions button {min-height:44px}
+      }
+      .detail-dialog .inspector {margin:0;border:0}
+      .detail-dialog .inspector-body {max-block-size:58dvh}
+      .network-group summary {cursor:pointer;color:var(--secondary-text-color);padding:6px}
+      #lan-node-details {scroll-margin-block:80px}
+      @container(max-width:739px) {.inspector[data-empty] {display:none}}
+      @container(min-width:740px) {
+        .workspace,.panel-workspace {--wide-inspector:1}
+        :is(.panel-workspace,.workspace):has(> .inspector:not([hidden])) {display:grid;
+          grid-template-columns:minmax(0,1fr) minmax(240px,32%);gap:16px;align-items:start}
+        .inspector {margin:0}
+      }
+      @container(max-width:480px) {.card-header > p:not([hidden]) {justify-content:flex-start}.card-header small {text-align:start}}
+      :host(:not(ha-network-center-panel)) {display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;overflow:auto}
+      .workspace {flex:1;min-height:0}
+      .workspace .view-content {height:100%;display:flex;flex-direction:column;min-height:0}
+      .workspace .scroll-list,.workspace .diagram-viewport {min-height:0;flex:1 1 auto}
+      :host([data-sized]) .scroll-list,:host([data-sized]) .diagram-viewport {max-block-size:none}
+      .workspace .view-content > .view-settings {flex:none;overflow:visible}
+      :host([data-embedded]) .workspace:has(.view-settings[open]) {overflow:auto}
+      :host([data-embedded]) .view-content:has(.view-settings[open]) {min-height:min-content}
+      :host([data-sized]) .workspace .inspector:not([hidden]) {max-height:100%;display:flex;flex-direction:column;overflow:auto}
+      :host([data-sized]) .workspace .inspector-body {min-height:0;max-height:none}
+      :host(ha-network-center-panel) {height:var(--panel-height,100dvh);max-height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+      :host(ha-network-center-panel) > nav,:host(ha-network-center-panel) > .card-header {flex:none}
+      :host(ha-network-center-panel) > :is(.administration,.changes-area) {flex:1;min-height:0;overflow:auto}
+      :host([data-embedded]) {height:auto;min-height:0;flex:1;border:none;padding:0;overflow:hidden}
+      :host([data-embedded]) .workspace :is(.scroll-list,.diagram-viewport) {max-block-size:none}
+      :host([data-embedded]) .workspace .inspector:not([hidden]) {max-height:100%;overflow:auto}
+      :host(network-center-conflicts-card[data-embedded]) {min-height:8rem}
+      .node-role {color:var(--secondary-text-color);font-size:var(--nc-font-s);line-height:1.35}
+      .device-row {border-bottom:0;border-radius:12px;background:color-mix(in srgb,var(--topology-wire) 5%,var(--topology-surface))}
+      nav button,.administration > details {border-radius:14px}
+      nav button:focus-visible,.explorer button:focus-visible,.constellation-tools button:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
+      .diagram-node.parent-highlight {outline:2px solid var(--topology-accent);border-radius:18px}
+      .diagram-viewport {border-radius:18px}
+      :host([data-density="compact"]) .diagram-kind{padding:2px 4px}
+      :host([data-no-badges]) :is(.explorer,.diagram-node) :is(.status-pill,.radio-band,.diagram-dot){display:none}
+      @media(prefers-reduced-motion:no-preference){
+        :host(:not([data-no-animation]):not([data-no-navigation])) .nav-enter {animation:branch-in .18s ease-out}
+      }
+      .view-settings {margin:2px 0 6px;padding:0 6px;color:var(--secondary-text-color)}
+      .view-settings summary {cursor:pointer;width:fit-content;padding:6px 10px;border-radius:16px;font-size:var(--nc-font-s)}
+      .view-settings[open] summary {background:color-mix(in srgb,var(--topology-accent) 8%,var(--topology-surface))}
+      .full-view:not([hidden]) {border-radius:24px;justify-self:end;color:var(--topology-accent)}
+      :host(:fullscreen){box-sizing:border-box;background:var(--topology-surface);padding:12px;height:100dvh;overflow:auto}
+      @keyframes port-activity {50%{box-shadow:inset 0 -3px var(--topology-accent),0 0 0 3px color-mix(in srgb,var(--topology-accent) 15%,transparent)}}
+      @keyframes branch-in {from{opacity:.65;translate:0 4px}}
+      @keyframes wire-glow {50%{stroke:var(--topology-accent);stroke-width:3}}
+      :host([data-no-status]) :is(.device-dot,.diagram-dot),:host([data-no-traffic]) .diagram-edge {animation:none!important}
+      button[data-tree-control^="branch:"] {padding-inline:7px; min-width:2em}
+      ${designStyles}
+      ${dialogShellStyles}
+      ${workshopStyles}
+      ${settingsStyles}
+`;

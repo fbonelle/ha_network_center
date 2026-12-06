@@ -1,0 +1,131 @@
+# Network inventory
+
+[Français](fr/inventaire-reseau.md) · [User guide](user-guide.md) · [Tree YAML](tree-yaml.md)
+
+Open **Network Center → Inventory** with an administrator account. Open the inventory to inspect current evidence. Choose **Run discovery** to run manual discovery. Select a device to see its sources, reported addresses and registered trackers before saving a decision.
+
+HomeKit bridge services and registry devices with only GPS trackers are hidden initially. Select **Show HomeKit bridges and GPS-only trackers** to include them. Configured equipment remains visible. When all reported MAC addresses belong to a single configured device, open **Also reported by** on its row to inspect the other names, integrations, addresses and trackers. Ambiguous records are grouped by shared MAC and remain individually selectable. This view does not change registry records.
+
+The inventory opens on five categories, each with its count: **To review**, **New**, **Configured**, **Ignored** and **Inconsistencies**. **To review** holds the matches that need a decision; **Inconsistencies** opens the network inconsistencies below the list. Certain matches, which share a MAC with a single possible equipment, stay out of **To review** on their own line: **Show** lists them, and **Confirm all** validates them after a second press. Nothing is validated automatically.
+
+Under **Also reported by**, confirm a match to retain it on that equipment, or reject it to return the report to the inventory as a separate candidate. Rejection alone creates no equipment. Select **Create** and save a supervision or observation policy to create a separate record. You can undo the rejection before creating the equipment.
+
+![Review a synthetic weather station discovered by DHCP and ARP](screenshots/inventory-en.png)
+
+## Discovery and supervision controls
+
+**Configuration → Network operation** shows four independent switches, which apply immediately: **Network supervision**, **Automatic discovery**, **Discovery events** and **Discovery notifications**. Under **Supervision**, **Save supervision settings** applies timing and incident retention fields. Closed, **Supervision** and **Discovery and notifications** state their current values, for example the grace delay or the recipients.
+
+**Configuration → Network operation** exposes all four switches. Open **Discovery and notifications** to prepare recipients even when notifications are off. Chosen recipients appear as chips; remove one with its ×, and add another from **Add a recipient**, which lists the remaining `notify.*` entities. These recipients receive new-device notifications; absence alerts use the recipient of their alert rule. An empty selection uses Home Assistant persistent notifications when notifications are enabled. Expand **Discovery scope** to include container-interface ARP neighbors in subsequent searches. From inventory, **Configure discovery** opens this section without starting a scan.
+
+![Supervision and thresholds](screenshots/network-controls-en.png)
+![Discovery, recipients and the ARP filter](screenshots/discovery-settings-en.png)
+
+Open **Settings → Devices & services → Network Center → Configure → Network inventory**. Each of these four settings also has a Home Assistant switch for use in dashboards and automations.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Automatic discovery | Off | Reads sources on startup and every five minutes, even with the panel closed. Manual discovery remains available. |
+| Discovery events | Off | Emits `ha_network_center_device_discovered` for a new candidate and `ha_network_center_source_discovered` for an additional report on configured equipment. Both include `entry_id`, `key`, `name` and `sources`. Source events also identify the owning topology node in `node_id`. |
+| New device notifications | Off | Groups newly discovered devices from each scan into one message. Choose notification entities as recipients or leave them empty for a Home Assistant persistent notification. |
+| Network supervision | On | Suspends or resumes health evaluation and incident changes. External monitors operate independently. The header shows when supervision was suspended. |
+
+The first scan silently establishes a baseline. Later scans recognize previously seen registry identities and MAC addresses across restarts. An IP change or a known device returning does not raise an alert. Ambiguous identities remain available for review. The inventory shows the last scan, change count and next scheduled automatic scan. Adding or supervising a device requires an explicit decision.
+
+### Device history in Home Assistant
+
+Use the existing presence tracker or connectivity entity in **History**, or enable the optional network presence tracker when the device has none. Network Center also exposes equipment health. Recorder stores changes according to your inclusion and retention settings. Template sensors are optional for custom summaries. The private discovery store keeps identities already seen and the latest scan summary so purging Recorder cannot generate new-device alerts. It does not duplicate the time series.
+
+## Where devices come from
+
+| Source | What can appear | Limit |
+| --- | --- | --- |
+| Home Assistant device registry | Enabled devices with a network MAC, a registered device tracker, and devices already linked to the tree | Integration-owned topology devices are excluded to avoid rediscovering themselves. |
+| Home Assistant DHCP discovery | A hostname, IPv4 address and MAC from Core's cache, including devices with no HA registry entry | A cached lease can outlive a connection. |
+| Local IPv4 neighbour table (ARP) | Completed Ethernet mappings visible in the Core process's Linux network namespace, including unnamed hosts | Read on demand without sending packets. A container may see only its bridge and gateway. Offline neighbours can remain cached; silent or routed clients may be absent. |
+| Saved topology | Equipment you created, associated or ignored | Saved decisions remain available when the original discovery source disappears. Unreviewed suggestions reflect the current sources. |
+
+Nmap Tracker can supply registered trackers for additional networks where you have configured that integration. Network Center reads its existing entities. mDNS, SSDP and OUI enrich device details separately. A radio band or serving access point requires Wi-Fi evidence.
+
+A configured router tracker or Ping entity groups its dedicated Home Assistant device under the existing topology node. Shared sources remain separate. Name and IP alone never establish an association. ARP neighbors on Supervisor and Docker container interfaces are hidden by default. To include them, open the integration options and select **Network inventory**.
+
+## Review and apply
+
+1. Choose an equipment entry. Check its MAC, source and any existing tracker. Names and IP addresses alone never merge two records. When multiple devices claim a MAC, resolve the identity in Home Assistant before associating records.
+2. Select **Create an equipment record** or choose an existing unbound record. Association preserves the selected record’s identity and wiring. For example, link a detected station to the weather station you already placed under a switch or AP.
+3. Choose a policy and any optional entities, then **Save**. If discovery or the graph changed during editing, refresh and check the new evidence before saving again.
+
+| Policy | Effect |
+| --- | --- |
+| To review | Candidate only. Opening the inventory creates no entities or absence alerts. |
+| Supervise | Adds the node to supervision. Configure a suitable connectivity source to assess failures; a discovery record alone leaves health unknown. Existing critical importance is retained. |
+| Observe only | Keeps the device in the topology and exposes available readings. Its own absence is excluded from incident generation and the supervision denominator. |
+| Ignore | Retains a reversible inventory decision. Removes the equipment from the runtime topology and its integration-owned entities. First reassign children, router references or the topology observer if the equipment is in use. |
+
+To change a decision, reopen the same equipment and save the new policy. A MAC shared by two records and two MACs claiming one IP are different situations: a shared IP alone supplies neither identity nor a safe address to copy.
+
+## Home Assistant entities
+
+Reachability, status and maintenance already belong to each active topology node. Select the additional entities individually:
+
+| Selection | Source and behavior |
+| --- | --- |
+| Network presence | An optional connection-type device tracker. A fresh positive host reachability observation or a client BSSID mapped to a known AP can establish presence. Stale data, a cached ARP/DHCP entry, a failed ping or service-only evidence leave presence unknown. An existing registered tracker is listed and prevents creation of a duplicate. |
+| Wi-Fi band | GHz reported by the selected router tracker or mapped from its fresh radio evidence. |
+| Observed access point | Name of the AP identified by current radio or router evidence. An estimated parent or an Ethernet uplink alone does not populate this sensor. |
+
+For a supervised candidate with only an ARP entry, configure an appropriate host probe under **Settings → Devices & services → Network Center → Configure → Edit a device**. A standard Ping connectivity sensor can supply reachability. If the device intentionally sleeps, use observe-only or configure its check-in window. To inspect services separately, use Uptime Kuma service monitors.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| A device is missing | Refresh after it communicates on the LAN. Check DHCP and registered trackers. For another VLAN, use a router or discovery integration that can observe that segment. |
+| A tracker is listed but silent | Check the entity in Home Assistant, its enabled state and last report. An existing disabled tracker is still listed to avoid duplicating it. |
+| The presence entity is unknown | Check the age and scope of the source. Service availability, an unanswered ping and an ARP entry cannot independently establish whether someone is away. |
+| A device cannot be ignored | Review its children, its role as a reporting router and the configured observer. Reassign them before hiding the equipment. |
+| An AP or band is unknown | Inspect the client’s BSSID and its age under technical details. Configure the AP radios under the equipment settings. |
+
+Topology YAML and backups include private addresses and registry references. Use synthetic values when sharing an example.
+
+## Complementary sources by equipment
+
+| Need | HA integration | How it fits |
+| --- | --- | --- |
+| Inventory another subnet | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Configure the ranges in HA. Registered network trackers can then appear in the inventory. |
+| Observe clients of an ASUS AP | [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) | Reuse the available trackers. Check what the model reports before identifying the AP or band. |
+| Observe Internet connectivity | [UPnP/IGD](https://www.home-assistant.io/integrations/upnp/) | Select the WAN connectivity binary sensor if provided. Convert cumulative byte counters to rates before using them as speed measurements. |
+| Read managed switch ports and speeds | [SNMP](https://www.home-assistant.io/integrations/snmp/) | HA sensors can query OIDs documented by the switch vendor. Automatic LLDP neighbour import and port mapping are possible future extensions. |
+| Reuse a network controller | [UniFi Network](https://www.home-assistant.io/integrations/unifi/) or [TP-Link Omada](https://www.home-assistant.io/integrations/tplink_omada/) | Dedicated adapters could consume the entities actually exposed by the controller. Omada requires a compatible controller and equipment. |
+
+## Network changes
+
+Open **Network Center → Journal → Network changes**. Each line gives the observation time, equipment link, change and reporting source. An IP or access-point change shows both values; a new access point radio names its network and its BSSID. Select an equipment name to open its topology details or its inventory record. If the record has disappeared, the journal retains the name and evidence recorded at the time.
+
+Use **Previous day**, **Next day** and **Refresh** to browse the history in the selected Home Assistant time zone (server or local). **Today** returns directly to the current date. **Refresh** keeps the displayed date; new changes can be shown without losing your reading position. Home Assistant **History** and **Recorder** must be enabled and the network changes event entity included in Recorder. Recorder’s retention determines how far back you can go.
+
+The initial discovery scan is silent. Later manual and automatic scans record new equipment, secondary sources and unambiguous IP changes. Supervision records confirmed access-point changes and returns after at least 24 observed hours offline. Restarting or pausing supervision resets that interval. Explicit match decisions are also recorded. You can leave discovery notifications and automation events off and still use this journal.
+
+![Network changes](screenshots/changes-en.png)
+
+## Resolve duplicate equipment
+
+Open **Inventory → To review**. Compare the configured equipment with the proposed source. The comparison shows the shared MAC and the reporting sources. Expand **Identification and technical details** for the underlying addresses and trackers. Returning to the list restores its filter and position. The record asks **Is it the same device?**: **Yes, the same** attaches the report, **No, two devices** retains a separate candidate, and **Undo** stays available for ten seconds. A new device offers three answers: add it (observed by default, with the entities you choose), associate it with a configured device, or ignore it; the decision opens the next record of the list. **Compare and merge…** on a configured record makes each difference an explicit choice; use **Choose another record** to return to the search. Opening or leaving a comparison leaves the records untouched. Either review can be reversed independently of the equipment’s supervision policy.
+
+To merge two configured topology records, open the equipment you want to keep and choose **Manage this device → Merge existing records…**. Search for the other record. Review the connections, service monitors and Network Center entities that will be retired. Adjust automations using those entities. Resolve each conflicting setting, then choose **Merge these records**. The original integrations retain their Home Assistant devices.
+
+**Configuration → Network operation** groups discovery and supervision. **Configuration → Network sources** controls which providers Network Center uses. Each switch applies only to Network Center. The same selection is available in Home Assistant integration options under **Network inventory**. Disabling a source preserves configured records and bindings.
+
+![Native features and installed integration sources](screenshots/providers-en.png)
+
+**To review** counts pending reports individually; certain matches are counted on their own line. A shared address with no proposed pair adds nothing to the count. Network sources show what each integration contributes. A network tracker included in the inventory counts as in use before its equipment is linked. Generic power or duration sensors alone do not qualify an integration.
+
+## Identity, coverage and daily comparison
+
+Under **Inventory**, open a device and expand **Identity and attachment**. The report lists each manufacturer, model, hostname or advertised service alongside its source. A MAC vendor describes the network interface. A service can suggest a role. Conflicting descriptions remain visible. Confirmed secondary reports contribute evidence to their owner; pending matches keep their review buttons. The router, access point and Wi-Fi band are independent. A known router can have an unknown access point.
+
+Open **Inventory comparison → Since yesterday**, or choose two saved dates. Discovery keeps its last successful scan per local calendar day for 31 days. The two displayed timestamps are the actual scan times. On the first day, or when discovery was off, the report identifies missing dates. Run discovery to establish today's baseline or enable automatic discovery for future days.
+
+**Network coverage** lists each configured router, declared LAN ranges, tracker timestamps and address-cache evidence. Missing observations indicate a coverage gap. Under **Changes to review**, inspect unexpected BSSIDs on a known SSID, possible shared IPs, changed network routers and changed gateway MACs observed through ARP. Recognizing a change and returning it to review only affect that finding. The two CSV downloads export the selected end-of-day inventory or the differences, including sources. They contain private network data.
+
+![Daily comparison, coverage and review with synthetic observations](screenshots/inventory-report-en.png)

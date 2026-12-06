@@ -1,0 +1,634 @@
+{
+  "title": "Netwerkcentrum",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Netwerkcentrum",
+        "description": "Stel de bewaking van de lokale netwerktopologie in."
+      }
+    },
+    "abort": {
+      "already_configured": "Netwerkcentrum is al ingesteld."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Connectiviteit"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Status",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Onbereikbaar",
+          "powered_off": "Uitgeschakeld",
+          "sleeping": "In slaapstand",
+          "maintenance": "Onderhoud",
+          "unknown": "Onbekend"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Eigen status",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Onbereikbaar",
+              "powered_off": "Uitgeschakeld",
+              "sleeping": "In slaapstand",
+              "maintenance": "Onderhoud",
+              "unknown": "Onbekend"
+            }
+          },
+          "source": {
+            "name": "Actieve bron",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Interne ping",
+              "entity": "Home Assistant-entiteit",
+              "children": "Onderliggende apparaten",
+              "device": "Apparaat",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Betrouwbaarheid",
+            "state": {
+              "confirmed": "Bevestigd",
+              "inferred": "Afgeleid",
+              "unknown": "Onbekend"
+            }
+          },
+          "reason": {
+            "name": "Reden",
+            "state": {
+              "insufficient_evidence": "Onvoldoende waarnemingen",
+              "reachable": "Bereikbaarheid bevestigd",
+              "no_response": "Geen antwoord",
+              "pending": "Wachttijd loopt",
+              "explicit_maintenance": "Onderhoud ingeschakeld",
+              "intentional_power_off": "Voeding uitgeschakeld",
+              "reachable_child": "Onderliggend apparaat bereikbaar",
+              "contradictory_observations": "Tegenstrijdige waarnemingen",
+              "power_conflict": "Tegenstrijdige voedings- en verbindingsmetingen",
+              "weak_negative_evidence": "Onvoldoende aanwijzingen voor een storing",
+              "absence_allowed": "Afwezigheid toegestaan",
+              "checkin_overdue": "Melding te laat"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Overgenomen onderhoud"
+          },
+          "power_watts": {
+            "name": "Vermogen (W)"
+          },
+          "pending_confirmation": {
+            "name": "Bevestiging in afwachting",
+            "state": {
+              "true": "Ja",
+              "false": "Nee"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Tak",
+        "state": {
+          "ok": "Operationeel",
+          "unknown": "Onbekend",
+          "degraded": "Verminderde werking",
+          "down": "Uitgevallen",
+          "maintenance": "Onderhoud"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Operationeel",
+              "unknown": "Onbekend",
+              "degraded": "Verminderde werking",
+              "down": "Uitgevallen",
+              "maintenance": "Onderhoud"
+            }
+          },
+          "counts": {
+            "name": "Bewakingstellingen"
+          },
+          "incident_count": {
+            "name": "Aantal incidenten"
+          },
+          "primary_cause_id": {
+            "name": "ID van de hoofdoorzaak"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Netwerktopologie",
+        "state": {
+          "ok": "Operationeel",
+          "unknown": "Onbekend",
+          "degraded": "Verminderde werking",
+          "down": "Uitgevallen",
+          "maintenance": "Onderhoud"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Operationeel",
+              "unknown": "Onbekend",
+              "degraded": "Verminderde werking",
+              "down": "Uitgevallen",
+              "maintenance": "Onderhoud"
+            }
+          },
+          "counts": {
+            "name": "Bewakingstellingen"
+          },
+          "incident_count": {
+            "name": "Aantal incidenten"
+          },
+          "primary_cause_id": {
+            "name": "ID van de hoofdoorzaak"
+          },
+          "wan": {
+            "name": "Internetverbinding (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Actieve netwerkincidenten"
+      },
+      "wan_status": {
+        "name": "Internetstatus (WAN)",
+        "state": {
+          "online": "Beschikbaar",
+          "offline": "Uitgevallen",
+          "unknown": "Onbekend",
+          "not_configured": "Niet ingesteld"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Meetkwaliteit"
+          },
+          "metrics": {
+            "name": "Internetmetingen"
+          }
+        }
+      },
+      "band": {
+        "name": "Wifi-band"
+      },
+      "access_point": {
+        "name": "Waargenomen toegangspunt"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Onderhoud"
+      },
+      "lan_maintenance": {
+        "name": "Netwerkonderhoud"
+      },
+      "automatic_discovery": {
+        "name": "Automatische detectie"
+      },
+      "discovery_events": {
+        "name": "Detectiegebeurtenissen"
+      },
+      "discovery_notifications": {
+        "name": "Meldingen van nieuwe apparaten"
+      },
+      "supervision_enabled": {
+        "name": "Netwerkbewaking"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Netwerkaanwezigheid"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Netwerkwijzigingen",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Nieuw apparaat",
+              "source_discovered": "Nieuwe bron",
+              "ip_changed": "IP-adres gewijzigd",
+              "infra_gateway": "Standaardgateway gewijzigd",
+              "infra_gateway_mac": "MAC-adres van gateway gewijzigd",
+              "infra_dhcp_server": "DHCP-server gewijzigd",
+              "infra_new_radio": "Nieuwe BSSID bij bekende SSID waargenomen",
+              "recurring_wan": "Terugkerende verslechteringen · Internet",
+              "recurring_lan": "Terugkerende verslechteringen · LAN",
+              "recurring_degraded": "Terugkerende verslechteringen · LAN · Verminderde werking",
+              "recurring_latency": "Terugkerende verslechteringen · Mediane latentie",
+              "ap_changed": "Toegangspunt gewijzigd",
+              "returned": "Terug na minstens 24 uur offline",
+              "review_confirmed": "Koppeling bevestigd",
+              "review_rejected": "Koppeling geweigerd",
+              "review_cleared": "Koppeling hersteld",
+              "absence_alert": "Afwezigheidsmelding geactiveerd",
+              "absence_recovered": "Weer online na afwezigheidsmelding",
+              "band_changed": "Wifi-band gewijzigd",
+              "medium_changed": "Wissel tussen kabel en wifi",
+              "ap_named_changed": "Door de router genoemd toegangspunt gewijzigd",
+              "equipment_added": "Apparaat toegevoegd",
+              "equipment_removed": "Apparaat verwijderd",
+              "equipment_moved": "Apparaat verplaatst",
+              "tracking_changed": "Bewaking gewijzigd",
+              "equipment_merged": "Kaarten samengevoegd",
+              "topology_imported": "Topologie geïmporteerd",
+              "switched_off": "Bewust uitgeschakeld",
+              "switched_off_withdrawn": "Uitschakelopgave ingetrokken",
+              "switched_off_ended": "Antwoordt weer na uitschakeling"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "De opgeslagen configuratie van de netwerktopologie is ongeldig."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Topologie configureren",
+        "menu_options": {
+          "equipment": "Apparaten",
+          "wan": "Internet (WAN) instellen",
+          "sidebar": "Weergave",
+          "supervision": "Bewaking",
+          "backup": "Opslaan en herstellen",
+          "inventory_settings": "Netwerkinventaris",
+          "alert_rules": "Meldingsregels"
+        }
+      },
+      "detect_trackers": {
+        "title": "Routertrackers ontdekken",
+        "data": {
+          "router_tracker": "Clienttracker"
+        }
+      },
+      "tracker_target": {
+        "title": "Gedetecteerde client koppelen",
+        "description": "Selecteer een bestaand apparaat of laat het veld leeg om een apparaat te maken. Controleer de instellingen voor het opslaan.",
+        "data": {
+          "tracker_router_id": "Rapporterende router",
+          "node_id": "Bestaand apparaat in de topologie"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Verborgen apparaten beheren",
+        "description": "Selecteer de apparaten die je bij ontdekking wilt verbergen. Deselecteer ze om ze weer te tonen.",
+        "data": {
+          "discovery_excluded_devices": "Te verbergen apparaten"
+        }
+      },
+      "discover": {
+        "title": "Ontdekt apparaat toevoegen",
+        "data": {
+          "device_id": "Ontdekt apparaat"
+        }
+      },
+      "choose_node": {
+        "title": "Te bewerken apparaat",
+        "data": {
+          "node_id": "Apparaat"
+        }
+      },
+      "node": {
+        "title": "Apparaat en bewakingsbronnen",
+        "sections": {
+          "identity": {
+            "name": "Identiteit",
+            "data": {
+              "name": "Naam",
+              "node_type": "Apparaattype",
+              "area_id": "Ruimte",
+              "label_ids": "Labels",
+              "icon": "Apparaatpictogram",
+              "family": "Groep",
+              "device_id": "Home Assistant-apparaat",
+              "is_root": "Fysiek hoofdapparaat"
+            }
+          },
+          "position": {
+            "name": "Plaats in het netwerk",
+            "data": {
+              "parent_id": "Bovenliggend fysiek apparaat",
+              "link": "Verbinding",
+              "speed_mbps": "Opgegeven ethernetsnelheid (Mbit/s)",
+              "link_confirmed": "Fysieke verbinding gecontroleerd"
+            }
+          },
+          "presence": {
+            "name": "Aanwezigheid",
+            "data": {
+              "state_entity": "Verbindingsbron",
+              "state_source": "Brontype",
+              "connectivity_max_age": "Maximale leeftijd van de verbindingsmeting (s)",
+              "ip": "IPv4-adres",
+              "router_tracker": "Clienttracker van de router",
+              "tracker_router_id": "Router die de client meldt",
+              "grace_period": "Wachttijd (s)",
+              "sleepy": "Apparaat met slaapstand",
+              "expected_checkin_interval": "Verwacht meldingsinterval (seconden)",
+              "checkin_tolerance": "Extra tolerantie (seconden)",
+              "strict": "Alleen de geselecteerde bron gebruiken"
+            },
+            "data_description": {
+              "state_entity": "Een MQTT-entiteit van het apparaat telt als aanwezigheid: een recent bericht betekent verbonden, een niet-beschikbare entiteit (last will) niet verbonden."
+            }
+          },
+          "services": {
+            "name": "Diensten",
+            "data": {
+              "service_entities": "Uptime Kuma-services",
+              "kuma_mode": "Bewakingsmodus voor Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Geldt voor Uptime Kuma. Officiële statussensoren bewaken standaard een dienst. Oudere binaire sensoren controleren standaard de bereikbaarheid."
+            }
+          },
+          "measurements": {
+            "name": "Metingen",
+            "data": {
+              "power_switch": "Bewaakte voedingsschakelaar",
+              "power_sensor": "Vermogenssensor",
+              "traffic_sensor": "Datadoorvoersensor voor de verbinding met het bovenliggende apparaat"
+            }
+          },
+          "alerts": {
+            "name": "Waarschuwingen",
+            "data": {
+              "importance": "Belang",
+              "absence_alert_minutes": "Afwezigheidsmelding",
+              "absence_notify_recovery": "Melden bij terugkeer online",
+              "absence_notify_target": "Ontvanger van de afwezigheidsmelding"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Wachttijd in minuten (0 = uit). Voorbeeld: NAS 5, grasmaaier 1440.",
+              "absence_notify_target": "Laat leeg voor een permanente melding in Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Wifi-client",
+            "data": {
+              "ssid_entity": "SSID-sensor",
+              "usual_ssid": "Gebruikelijke SSID",
+              "bssid_entity": "BSSID-sensor van de client",
+              "access_point_unknown": "Toegangspunt niet gemeld: niet meer vragen"
+            },
+            "data_description": {
+              "access_point_unknown": "Voor een client die alleen op het netwerk van zijn router bekend is. Inschakelen wanneer geen bron zijn toegangspunt noemt; plaatsen onder een toegangspunt schakelt dit uit."
+            }
+          },
+          "radios": {
+            "name": "Wifi-radio's",
+            "data": {
+              "broadcast_ssids": "Uitgezonden SSIDs (één per regel)",
+              "radio_bssids": "Radio-BSSID’s (gescheiden door spaties)",
+              "reported_ap_name": "Naam van het toegangspunt volgens de router",
+              "network_max_age": "Geldigheid van netwerkwaarnemingen (seconden)",
+              "wifi_subnets": "Subnetten van wifi-clients (IPv4-CIDR, gescheiden door spaties)",
+              "lan_subnets": "LAN-subnetten van deze router (IPv4-CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Home Assistant-waarnemer",
+        "data": {
+          "observer_node_id": "Waarnemerknooppunt"
+        }
+      },
+      "sidebar": {
+        "title": "Weergave",
+        "data": {
+          "show_sidebar_panel": "Netwerkcentrum in de zijbalk tonen",
+          "status_animations": "Statusindicatoren animeren",
+          "appearance": "Kleuren"
+        },
+        "data_description": {
+          "appearance": "De eigen kleuren van de integratie, of die van het actieve Home Assistant-thema."
+        }
+      },
+      "wan": {
+        "title": "Internetbewaking (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Internetverbinding",
+          "wan_download_entity": "Downloadsnelheid",
+          "wan_upload_entity": "Uploadsnelheid",
+          "wan_latency_entity": "Latentie",
+          "wan_connectivity_max_age": "Geldigheidsduur van de verbindingsmeting (s)",
+          "wan_metrics_max_age": "Geldigheidsduur van de metingen (s)",
+          "wan_line_entities": "Lijnmetingen"
+        },
+        "data_description": {
+          "wan_line_entities": "Optionele entiteiten die de toegangslijn beschrijven, zoals het ontvangen glasvezelvermogen. Ze verschijnen bij de internetdetails zoals Home Assistant ze weergeeft."
+        }
+      },
+      "remove_node": {
+        "title": "Apparaat verwijderen",
+        "data": {
+          "node_id": "Apparaat"
+        }
+      },
+      "confirm_remove": {
+        "title": "Verwijdering bevestigen",
+        "description": "Apparaat: {node}\n\nDirect onderliggende apparaten: {children}\n\nHuidige waarnemer: {observer}",
+        "data": {
+          "parent_id": "Nieuw bovenliggend apparaat"
+        }
+      },
+      "backup": {
+        "title": "Opslaan en herstellen",
+        "menu_options": {
+          "export_graph": "Topologie exporteren",
+          "export_settings": "Bewakingsconfiguratie exporteren",
+          "previous_backup": "Vorige back-up",
+          "restore_settings": "Herstellen vanuit YAML"
+        }
+      },
+      "export_document": {
+        "title": "YAML kopiëren",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Herstellen vanuit YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Vervanging controleren",
+        "description": "Toegevoegd: {added} · Verwijderd: {removed} · Gewijzigd: {updated} · Waarnemerwijzigingen: {observer} · Gewijzigde instellingen: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "DHCP-koppelingen bekijken",
+        "description": "Controleer het ingestelde IP-adres, het MAC-adres uit de cache en het apparaat in het register. Bevestig één koppeling. Dubbelzinnig: {ambiguous}. Geen overeenkomst: {unmatched}. Uitgesloten of niet beschikbaar: {unavailable}.",
+        "data": {
+          "node_id": "Te bevestigen koppeling"
+        }
+      },
+      "supervision": {
+        "title": "Bewaking",
+        "description": "Gedeelde bewakingsinstellingen. Een apparaat kan nog steeds een eigen termijn en meetleeftijd instellen.",
+        "data": {
+          "failure_grace_seconds": "Termijn voordat een apparaat afwezig is (seconden)",
+          "connectivity_max_age_default": "Standaardleeftijd van connectiviteitsmetingen (seconden)",
+          "incident_retention_days": "Bewaartijd van opgeloste incidenten (dagen)",
+          "incident_history_limit": "Maximumaantal opgeloste incidenten",
+          "stale_fault_days": "Dagen voordat een aanhoudende storing als taak verschijnt"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Tijd dat een apparaat niet mag reageren voordat het afwezig is en een incident opent.",
+          "connectivity_max_age_default": "Leeftijd waarna een connectiviteitsmeting niet meer telt, voor apparaten zonder eigen instelling.",
+          "incident_retention_days": "Oudere opgeloste incidenten verdwijnen uit de geschiedenis.",
+          "incident_history_limit": "Maximaal aantal bewaarde opgeloste incidenten.",
+          "stale_fault_days": "Een apparaat dat al zoveel dagen niet antwoordt, verschijnt onder Beheer › Te doen."
+        }
+      },
+      "inventory_settings": {
+        "title": "Netwerkinventaris",
+        "data": {
+          "disabled_network_sources": "Uitgeschakelde bronnen in Netwerkcentrum",
+          "inventory_virtual_neighbors": "ARP-buren op interne containernetwerken opnemen",
+          "automatic_discovery": "Automatische detectie",
+          "discovery_events": "Detectiegebeurtenissen",
+          "discovery_notifications": "Meldingen van nieuwe apparaten",
+          "supervision_enabled": "Netwerkbewaking",
+          "discovery_notify_targets": "Meldingsdoelen (leeg voor Home Assistant)"
+        }
+      },
+      "alert_rules": {
+        "title": "Meldingsregels",
+        "data": {
+          "scope": "Netwerk, apparaat, ruimte of label"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Meldingsregels",
+        "data": {
+          "connected": "Verbinding melden",
+          "digest": "Dagoverzicht",
+          "quiet_start": "Stil vanaf",
+          "quiet_end": "Stil tot",
+          "remove": "Deze regel verwijderen",
+          "minutes": "Afwezigheidsmelding",
+          "target": "Ontvanger van de afwezigheidsmelding",
+          "recovery": "Melden bij terugkeer online"
+        }
+      },
+      "equipment": {
+        "title": "Apparaten",
+        "description": "Apparaten toevoegen, bewerken of verwijderen en de waarnemer kiezen.",
+        "menu_options": {
+          "add_node": "Apparaat toevoegen",
+          "detect_trackers": "Routertrackers ontdekken",
+          "dhcp_preview": "DHCP-koppelingen bekijken",
+          "discover": "Ontdekt apparaat toevoegen",
+          "discovery_exclusions": "Verborgen apparaten beheren",
+          "choose_node": "Apparaat bewerken",
+          "observer": "Waarnemer selecteren",
+          "remove_node": "Apparaat verwijderen"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "De configuratie is gewijzigd. Open de opties opnieuw.",
+      "no_backup": "Geen vorige back-up beschikbaar.",
+      "backup_failed": "Back-upcontrole mislukt.",
+      "dhcp_no_matches": "Geen geschikte DHCP-koppeling. Dubbelzinnig: {ambiguous}. Geen overeenkomst: {unmatched}. Uitgesloten of niet beschikbaar: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Dit Home Assistant-apparaat of een van de MAC-adressen is al gekoppeld aan een ander knooppunt.",
+      "unknown_device": "Kies een apparaat dat in Home Assistant aanwezig is.",
+      "incompatible_source": "Kies een geschikte entiteit buiten Netwerkcentrum.",
+      "invalid_speed": "Voer een positief geheel getal (Mbit/s) in en selecteer Ethernet.",
+      "invalid_topology": "De koppeling met het bovenliggende apparaat is ongeldig of de configuratie wordt gewijzigd.",
+      "missing_references": "Ontbrekende verwijzingen. Corrigeer de YAML en probeer opnieuw.",
+      "invalid_rule_hours": "Geef het begin en einde van de stille periode op."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Gateway",
+        "router": "Router",
+        "switch": "Netwerkswitch",
+        "access_point": "Toegangspunt",
+        "server": "Server",
+        "device": "Apparaat",
+        "observer": "Waarnemer",
+        "wired": "Bedraad",
+        "wifi": "Wifi",
+        "mesh": "Mesh",
+        "unknown": "Onbekend",
+        "entity": "Entiteit",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normaal",
+        "critical": "Kritiek",
+        "ignored": "Genegeerd",
+        "service": "Dienstbewaking",
+        "reachability": "Bereikbaarheid van het apparaat",
+        "integration": "Netwerkcentrum",
+        "home_assistant": "Home Assistant-thema",
+        "mqtt": "MQTT"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Koppelingen van netwerkbronnen controleren",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Dubbele apparaatkoppelingen: {duplicate_devices}. Gedeelde verbindingssensoren: {shared_sources}. Apparaten met meerdere mogelijke verbindingsbronnen: {ambiguous_devices}. Verwijzingen (maximaal 10): {references}. Bewerk de betreffende knooppunten in de opties van Netwerkcentrum om de juiste apparaten en sensoren te selecteren.",
+            "data": {
+              "target": "Te openen instellingen"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "De betreffende instellingen zijn gewijzigd. Open het probleem opnieuw via Reparaties.",
+          "opening_settings": "Je kunt de betreffende instellingen nu bewerken."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Ontbrekende bewakingsbronnen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Er ontbreken {count} ingestelde verwijzingen in Home Assistant. Verwijzingen (maximaal 10): {references}. Herstel de bronnen of kies vervangingen in de opties van Netwerkcentrum.",
+            "data": {
+              "target": "Te openen instellingen"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "De betreffende instellingen zijn gewijzigd. Open het probleem opnieuw via Reparaties.",
+          "opening_settings": "Je kunt de betreffende instellingen nu bewerken."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Netwerkcentrum-bewaking wordt niet meer bijgewerkt",
+      "description": "Een onverwachte meting heeft het bijwerken van de bewaking onderbroken ({error} in {location}). De laatst gepubliceerde status blijft behouden en de integratie probeert het elke 5 seconden opnieuw. Schakel debuglogboek in voor Netwerkcentrum en meld het probleem als het blijft bestaan. Deze melding verdwijnt zodra een update slaagt."
+    }
+  }
+}

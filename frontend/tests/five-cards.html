@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Five-card synthetic dashboard benchmark</title>
+<style>body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font:16px system-ui}</style>
+<script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<output></output>
+<script type="module">
+  const callbacks = new Set();
+  let subscriptions = 0;
+  const nodes = Array.from({length:1000}, (_,i) => ({
+    node_id:String(i), parent_id:i ? String(Math.floor((i-1)/4)) : null,
+    name:"Device "+i, link:i%2 ? "wired" : "wifi", effective_status:"online", family:"Demo",
+  }));
+  const snapshot = {revision:1, nodes, incidents:[], global_maintenance:false};
+  const hass = {language:"en",connection:{async subscribeMessage(callback) {
+    subscriptions++;
+    callbacks.add(callback);
+    callback(snapshot);
+    return () => callbacks.delete(callback);
+  }}};
+  for (const type of ["overview-card","diagram-card","tree-card","wifi-card","incidents-card"]) {
+    const card = document.createElement("network-center-"+type);
+    document.body.append(card);
+    card.setConfig({});
+    card.hass = hass;
+  }
+  await new Promise(resolve => setTimeout(resolve,100));
+  const durations = [];
+  const bytes = new TextEncoder().encode(JSON.stringify(snapshot)).length * callbacks.size;
+  let deltaBytes = 0;
+  const sustained = new URLSearchParams(location.search).has("sustained");
+  const updates = sustained ? 3000 : 8;
+  const started = performance.now();
+  for (let i=0;i<updates;i++) {
+    if (sustained) await new Promise(resolve => setTimeout(resolve,100));
+    const delta = {base_revision:i+1, revision:i+2, changes:{},
+      node_changes:{"999":{effective_status:i%2 ? "online" : "offline"}}};
+    deltaBytes += new TextEncoder().encode(JSON.stringify(delta)).length;
+    const start = performance.now();
+    for (const callback of callbacks) callback(delta);
+    document.body.getBoundingClientRect();
+    durations.push(performance.now()-start);
+  }
+  durations.sort((a,b) => a-b);
+  const list = document.querySelector("network-center-tree-card").shadowRoot;
+  const finalHealth = list.querySelector('[data-tree-control="node:999"]').closest(".device-row").dataset.health;
+  document.querySelectorAll("body > :not(output,script)").forEach(el=>el.remove());
+  document.querySelector("output").textContent=JSON.stringify({subscriptions,bytes,updates,
+    elapsed_ms:performance.now()-started,mean_delta_bytes:deltaBytes/updates,median_ms:durations[Math.floor(updates*.5)],
+    p95_ms:durations[Math.floor(updates*.95)],finalHealth,remaining_subscriptions:callbacks.size});
+</script>

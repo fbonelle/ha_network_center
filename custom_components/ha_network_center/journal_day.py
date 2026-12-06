@@ -1,0 +1,333 @@
+"""Assemble one Journal day, or the last 24 hours of one equipment, from what is recorded.
+
+Sources, none of them written for the Journal itself: the incident journal, the Recorder
+history of the equipment status sensors, of the Internet sensor and of the maintenance
+switches, and the network changes event entity. The rules keep one line per fact:
+
+* ``unknown`` and ``unavailable`` are gaps of information, never events: X → unknown → X
+  produces nothing, and Home Assistant starts become one system line per day.
+* A fault owns the offline transition of its cause and the unreachable transitions below
+  it; a return after a long absence becomes a note on the return line, a sent absence
+  alert a note on the fault line.
+* The day opens with what was already open at its start (faults, maintenance, devices
+  switched off on purpose) and ends with a sentence when nothing else happened.
+* Routine is grouped and marked: the sleeps of intermittent equipment fit on one line per
+  device, and a device that changes state many times fits on one line.
+
+The assembly is a pure function of its inputs, so it is tested without Home Assistant;
+``read_day`` reads the Recorder in its executor.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
+GAPS = frozenset({"unknown", "unavailable"})
+# Statuses that other lines already tell: maintenance comes from its switches and an
+# intentional power off from its declaration.
+TOLD_ELSEWHERE = frozenset({"maintenance", "powered_off"})
+# A fault owns the transitions of its members from this long before it opened (the grace
+# period plus a margin) to this long after it was resolved.
+OWNERSHIP_LEAD_SECONDS = 180
+OWNERSHIP_TAIL_SECONDS = 300
+# A device that changes state this many times in the window fits on one routine line.
+FLAPPING_TRANSITIONS = 6
+# Kinds of the event entity, by Journal family.
+EVENT_FAMILIES = {
+    "device_discovered": "discovery", "source_discovered": "discovery",
+    "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
+    "ip_changed": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
+    "ap_named_changed": "wifi",
+    "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
+    "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
+    "equipment_added": "interventions", "equipment_removed": "interventions", "equipment_moved": "interventions",
+    "tracking_changed": "interventions", "equipment_merged": "interventions", "topology_imported": "interventions",
+    "switched_off": "interventions", "switched_off_withdrawn": "interventions", "switched_off_ended": "interventions",
+    "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
+}
+FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
+
+
+@dataclass
+class DayInputs:
+    """Everything one day is assembled from, already read."""
+
+    start: float
+    end: float
+    names: Mapping[str, str]
+    supervised: frozenset[str]
+    intermittent: frozenset[str]
+    status: Mapping[str, list[tuple[float, str]]]
+    wan: list[tuple[float, str]] = field(default_factory=list)
+    maintenance: Mapping[str, list[tuple[float, str]]] = field(default_factory=dict)
+    events: Sequence[tuple[float, str, Mapping[str, Any]]] = field(default_factory=list)
+    incidents: Sequence[Mapping[str, Any]] = field(default_factory=list)
+    switched_off: Mapping[str, float] = field(default_factory=dict)
+    node: str | None = None
+
+
+def _known(rows: Iterable[tuple[float, str]], start: float) -> tuple[str | None, list[tuple[float, str]]]:
+    """The state at the start and the later changes, gaps and statuses told elsewhere removed."""
+    before: str | None = None
+    changes: list[tuple[float, str]] = []
+    current: str | None = None
+    for stamp, state in rows:
+        if state in GAPS or state in TOLD_ELSEWHERE:
+            continue
+        if stamp <= start:
+            before = current = state
+            continue
+        if current is None:
+            current = state
+            continue
+        if state != current:
+            changes.append((stamp, state))
+            current = state
+    return before, changes
+
+
+def _instant(value: Any, default: float) -> float:
+    """A recorded time as seconds: the event entity writes ISO text, older payloads a number."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if isinstance(value, str) and value:
+        try:
+            return datetime.fromisoformat(value).timestamp()
+        except ValueError:
+            return default
+    return default
+
+
+def _entry(at: float, family: str, kind: str, node: str | None, name: str, **detail: Any) -> dict[str, Any]:
+    return {"id": f"{kind}:{node or '-'}:{int(at * 1000)}", "at": at, "family": family, "kind": kind,
+            "node_id": node, "name": name, "detail": {k: v for k, v in detail.items() if v is not None},
+            "routine": False}
+
+
+def _incidents(inputs: DayInputs) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[tuple[set[str], float, float]]]:
+    """Fault lines, faults open at the start, and the windows in which faults own transitions."""
+    entries: list[dict[str, Any]] = []
+    context: list[dict[str, Any]] = []
+    owned: list[tuple[set[str], float, float]] = []
+    for incident in inputs.incidents:
+        cause = str(incident["cause"])
+        members = {cause, *(str(item) for item in incident.get("affected", ()))}
+        opened, resolved = float(incident["opened_at"]), incident.get("resolved_at")
+        if opened >= inputs.end or (resolved is not None and resolved <= inputs.start):
+            continue
+        owned.append((members, opened - OWNERSHIP_LEAD_SECONDS, (resolved or inputs.end) + OWNERSHIP_TAIL_SECONDS))
+        below = sorted(inputs.names.get(item, "") for item in members - {cause} if item in inputs.names)
+        name = inputs.names.get(cause, "")
+        if opened < inputs.start:
+            if resolved is None:
+                context.append({"kind": "fault", "node_id": cause, "name": name, "since": opened,
+                                "severity": incident.get("severity"), "affected": below})
+            else:
+                entries.append(_entry(float(resolved), "faults", "fault_resolved", cause, name, since=opened,
+                                      duration=float(resolved) - opened, resolution=incident.get("resolution")))
+            continue
+        entries.append(_entry(opened, "faults", "fault", cause, name, severity=incident.get("severity"),
+                              until=resolved, duration=(float(resolved) - opened) if resolved else None,
+                              resolution=incident.get("resolution"), affected=below or None))
+    return entries, context, owned
+
+
+def _owned(owned: list[tuple[set[str], float, float]], node: str, stamp: float) -> bool:
+    return any(node in members and first <= stamp <= last for members, first, last in owned)
+
+
+def _availability(inputs: DayInputs, owned: list[tuple[set[str], float, float]]) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
+    """Status lines per equipment, and the state each one had at the start."""
+    entries: list[dict[str, Any]] = []
+    at_start: dict[str, str | None] = {}
+    for node, rows in inputs.status.items():
+        name = inputs.names.get(node, "")
+        before, changes = _known(sorted(rows), inputs.start)
+        at_start[node] = before
+        # Transitions a fault already tells are left to its line.
+        kept: list[tuple[float, str, str | None]] = []
+        previous = before
+        for stamp, state in changes:
+            if not (_owned(owned, node, stamp) and (state in ("offline", "unreachable") or previous in ("offline", "unreachable"))):
+                kept.append((stamp, state, previous))
+            previous = state
+        if not kept:
+            continue
+        sleeps = [item for item in kept if item[1] == "sleeping"]
+        if node in inputs.intermittent and sleeps:
+            line = _entry(sleeps[0][0], "availability", "sleeps", node, name, count=len(sleeps), first=sleeps[0][0],
+                          last=sleeps[-1][0])
+            line["routine"] = True
+            entries.append(line)
+            kept = [item for item in kept if item[1] != "sleeping" and item[2] != "sleeping"]
+        if len(kept) >= FLAPPING_TRANSITIONS:
+            line = _entry(kept[0][0], "availability", "flapping", node, name, count=len(kept), first=kept[0][0],
+                          last=kept[-1][0])
+            line["routine"] = True
+            entries.append(line)
+            continue
+        # A departure and its return the same day make one line with its duration.
+        index = 0
+        while index < len(kept):
+            stamp, state, previous = kept[index]
+            following = kept[index + 1] if index + 1 < len(kept) else None
+            if state in ("offline", "unreachable", "sleeping"):
+                back = following[0] if following and following[1] == "online" else None
+                entries.append(_entry(stamp, "availability", state, node, name, until=back,
+                                      duration=(back - stamp) if back else None))
+                index += 2 if back else 1
+                continue
+            if state == "online" and previous in ("offline", "unreachable", "sleeping"):
+                entries.append(_entry(stamp, "availability", "online", node, name, after=previous))
+            index += 1
+    return entries, at_start
+
+
+def _internet(inputs: DayInputs) -> tuple[list[dict[str, Any]], str | None]:
+    before, changes = _known(sorted(inputs.wan), inputs.start)
+    entries: list[dict[str, Any]] = []
+    previous = before
+    for index, (stamp, state) in enumerate(changes):
+        if state in ("offline", "degraded"):
+            back = next((when for when, later in changes[index + 1:] if later == "online"), None)
+            entries.append(_entry(stamp, "internet", "internet_down" if state == "offline" else "internet_degraded", None, "",
+                                  until=back, duration=(back - stamp) if back else None))
+        elif state == "online" and previous in ("offline", "degraded") and not entries:
+            # Back after a loss that began before the day.
+            entries.append(_entry(stamp, "internet", "internet_back", None, ""))
+        previous = state
+    return entries, before
+
+
+def _maintenance(inputs: DayInputs) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    entries: list[dict[str, Any]] = []
+    context: list[dict[str, Any]] = []
+    for node, rows in inputs.maintenance.items():
+        name = inputs.names.get(node, "") if node != "network" else ""
+        subject = None if node == "network" else node
+        before, changes = _known(sorted(rows), inputs.start)
+        if before == "on":
+            context.append({"kind": "maintenance", "node_id": subject, "name": name})
+        for index, (stamp, state) in enumerate(changes):
+            if state == "on":
+                end = next((when for when, later in changes[index + 1:] if later == "off"), None)
+                entries.append(_entry(stamp, "interventions", "maintenance", subject, name, until=end,
+                                      duration=(end - stamp) if end else None))
+            elif state == "off" and (index == 0 and before == "on"):
+                entries.append(_entry(stamp, "interventions", "maintenance_ended", subject, name))
+    return entries, context
+
+
+def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[float], int]:
+    """Recorded changes, each once, the Home Assistant starts seen in the event entity, and the malformed changes."""
+    lines: list[dict[str, Any]] = []
+    starts: list[float] = []
+    malformed = 0
+    seen: set[str] = set()
+    previous: str | None = None
+    for stamp, state, attributes in sorted(inputs.events, key=lambda row: row[0]):
+        if stamp <= inputs.start or stamp >= inputs.end:
+            previous = state
+            continue
+        # A start writes the entity again: as unknown, or, in some recorded histories, as a copy of its last change.
+        if state in GAPS or state == previous:
+            starts.append(stamp)
+            previous = state
+            continue
+        previous = state
+        kind = attributes.get("event_type")
+        # A timestamped change without its kind or subject cannot be told; the day says it is incomplete.
+        if (not isinstance(kind, str) or not kind or not attributes.get("equipment_key")
+                or not isinstance(attributes.get("equipment_name"), str)):
+            malformed += 1
+            continue
+        change = str(attributes.get("change_id") or state)
+        if kind not in EVENT_FAMILIES or change in seen:
+            continue
+        seen.add(change)
+        node = attributes.get("node_id")
+        at = _instant(attributes.get("occurred_at"), stamp)
+        if kind == "returned":
+            # The long absence (a day or more) becomes a note on the return line, when the day shows one.
+            line = next((item for item in entries if item["kind"] == "online" and item["node_id"] == node
+                         and abs(item["at"] - at) <= 600), None)
+            if line is not None:
+                line["detail"]["long_absence"] = True
+                continue
+        if kind == "absence_alert":
+            fault = next((item for item in entries if item["family"] == "faults" and item["node_id"] == node), None)
+            if fault is not None:
+                fault["detail"]["absence_alert"] = at
+                continue
+        lines.append(_entry(at, EVENT_FAMILIES[kind], kind, node, str(attributes.get("equipment_name", "")),
+                            key=attributes.get("equipment_key"), before=attributes.get("before"),
+                            after=attributes.get("after"), sources=attributes.get("sources") or None))
+    return lines, starts, malformed
+
+
+def assemble_day(inputs: DayInputs) -> dict[str, Any]:
+    """The Journal of one period: its context, its lines newest first, and its summary."""
+    faults, context, owned = _incidents(inputs)
+    availability, at_start = _availability(inputs, owned)
+    internet, wan_at_start = _internet(inputs)
+    maintenance, maintained = _maintenance(inputs)
+    entries = [*faults, *availability, *internet, *maintenance]
+    events, starts, malformed = _events(inputs, entries)
+    entries.extend(events)
+    if starts:
+        line = _entry(starts[0], "system", "ha_started", None, "", count=len(starts), first=starts[0], last=starts[-1])
+        entries.append(line)
+    context.extend(maintained)
+    context.extend({"kind": "switched_off", "node_id": node, "name": inputs.names.get(node, ""), "since": since}
+                   for node, since in inputs.switched_off.items() if since < inputs.start)
+    if inputs.node is not None:
+        def concerns(item: Mapping[str, Any]) -> bool:
+            return item.get("node_id") == inputs.node or (item.get("node_id") is None and item.get("kind") in (
+                "internet_down", "internet_degraded", "internet_back", "maintenance", "maintenance_ended", "ha_started"))
+        members = {item["id"] for item in faults if inputs.node in _fault_members(inputs, item)}
+        entries = [item for item in entries if concerns(item) or item["id"] in members]
+        context = [item for item in context if item.get("node_id") in (inputs.node, None)]
+    entries.sort(key=lambda item: item["at"], reverse=True)
+    counts = {family: sum(1 for item in entries if item["family"] == family and not item["routine"]) for family in FAMILIES}
+    counts["routine"] = sum(1 for item in entries if item["routine"])
+    quiet = None
+    if not counts["faults"] and not counts["availability"] and not counts["internet"]:
+        steady = sum(1 for node in inputs.supervised if at_start.get(node) == "online"
+                     and not any(item["node_id"] == node for item in availability))
+        quiet = {"online_all_day": steady, "supervised": len(inputs.supervised),
+                 "internet": "available" if wan_at_start == "online" else "unknown" if wan_at_start is None else "not_available"}
+    return {"start": inputs.start, "end": inputs.end, "context": context, "entries": entries, "counts": counts, "quiet": quiet,
+            "malformed": malformed}
+
+
+def _fault_members(inputs: DayInputs, line: Mapping[str, Any]) -> set[str]:
+    for incident in inputs.incidents:
+        if str(incident["cause"]) == line["node_id"]:
+            return {str(incident["cause"]), *(str(item) for item in incident.get("affected", ()))}
+    return set()
+
+
+def day_bounds(date: str, time_zone: Any) -> tuple[datetime, datetime]:
+    """Local midnight to the next local midnight, across daylight saving changes."""
+    year, month, day = (int(part) for part in date.split("-"))
+    first = datetime(year, month, day, tzinfo=time_zone)
+    following = (first.replace(tzinfo=None) + timedelta(days=1)).replace(tzinfo=time_zone)
+    return first, following
+
+
+def read_history(hass: HomeAssistant, entities: list[str], start: datetime, end: datetime) -> dict[str, list[tuple[float, str, dict[str, Any]]]]:
+    """Recorded states of the given entities, with the state at the start; run in the Recorder executor."""
+    from homeassistant.components.recorder.history import get_significant_states  # noqa: PLC0415
+
+    rows = get_significant_states(hass, start, end, entities, include_start_time_state=True, significant_changes_only=False)
+    history: dict[str, list[tuple[float, str, dict[str, Any]]]] = {}
+    for entity, states in rows.items():
+        history[entity] = [(row.last_updated.timestamp(), row.state, dict(row.attributes))
+                           for row in states if not isinstance(row, dict)]
+    return history

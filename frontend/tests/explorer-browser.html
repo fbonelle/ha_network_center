@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Center browser tests</title>
+<style>
+  :root {
+    --primary-color: #15698e;
+    --primary-text-color: #17212b;
+    --secondary-text-color: #435362;
+    --card-background-color: #fff;
+    --primary-background-color: #f4f6f8;
+    --divider-color: #d3dce3;
+  }
+  body { font: 16px system-ui, sans-serif; margin: 16px; background: var(--primary-background-color); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-light]) {
+      --primary-color: #7ac9ee;
+      --primary-text-color: #ecf3f9;
+      --secondary-text-color: #b7cbd9;
+      --card-background-color: #202a34;
+      --primary-background-color: #121922;
+      --divider-color: #46586b;
+      color-scheme: dark;
+    }
+  }
+</style>
+<script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<network-center-explorer-card></network-center-explorer-card>
+<script type="module">
+const language = new URLSearchParams(location.search).get("language") || "en";
+document.documentElement.lang = language;
+const fr = language === "fr";
+const branch = ["gateway","router","office","hall","ap"];
+const names = fr ? ["Passerelle","Routeur","Switch bureau","Switch du hall","Borne du hall"]
+                 : ["Gateway","Router","Office switch","Hall switch","Hall access point"];
+const nodes = branch.map((node_id,i) => ({node_id,is_root:i===0,name:names[i],parent_id:branch[i-1] ?? null,
+  node_type:["gateway","router","switch","switch","access_point"][i],link:"wired",speed_mbps:i===4?2500:10000,effective_status:"online"}));
+for (let i=1;i<=24;i++) nodes.push({node_id:"client"+i,name:"Client "+i,parent_id:"ap",link:"wifi",wifi_band_ghz:2.4,effective_status:"online"});
+// A wired server, and Wi-Fi clients known only from the router's network.
+nodes.push({node_id:"nas",name:"NAS",parent_id:"office",node_type:"server",link:"wired",speed_mbps:10000,effective_status:"online"});
+for (let i=1;i<=3;i++) nodes.push({node_id:"phone"+i,name:(fr?"Téléphone ":"Phone ")+i,parent_id:null,network_router_id:"router",link:"wifi",ip:"192.0.2."+(60+i),
+  effective_status:i===2?"offline":"online"});
+nodes.find(node=>node.node_id==="client5").reason="pending";
+const lastId = "client24";
+const card = document.querySelector("network-center-explorer-card");
+const check = (ok,message) => { if (!ok) throw new Error(message); };
+const settle = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+try {
+  await customElements.whenDefined(card.localName);
+  const config = {type:"custom:"+card.localName,root:branch[0],show_link_speed:true,show_wifi_band:true};
+  const snapshot = {revision:1,nodes,incidents:[],access_point_detail_missing:[{router_id:"router",cause:"option_off"}]};
+  let publish;
+  const hass = {language,connection:{subscribeMessage:async callback => {publish=callback;callback(snapshot);return ()=>{};}},
+    callWS:async msg => msg.type==="ha_network_center/get_node" ? {node:{}} : snapshot};
+  card.setConfig(config);
+  card.hass=hass;
+  const editor = card.constructor.getConfigElement();
+  editor.setConfig(config);
+  editor.hass=hass;
+  await settle();
+  const forms = [...editor.shadowRoot.querySelectorAll("ha-form")];
+  check(["root","title","density","max_neighbors","include_nodes","show_link_speed","show_wifi_band","show_header"].every(key=>forms.some(f=>f.schema.some(field=>field.name===key))),"editor fields");
+  let saved;
+  editor.addEventListener("config-changed", e=>saved=e.detail.config);
+  forms[1].dispatchEvent(new CustomEvent("value-changed",{detail:{value:{show_link_speed:false,show_wifi_band:false}}}));
+  check(saved.root===branch[0] && saved.show_wifi_band===false && saved.show_link_speed===false,"editor round trip");
+  const root=card.shadowRoot, list=root.querySelector(".explorer");
+  const tile=id=>list.querySelector('[data-explorer-node="'+CSS.escape(id)+'"]');
+  const lastColumn=()=>[...list.querySelectorAll(".explorer-column")].at(-1);
+  // The uplink reads on the branch's own row, in the column before its children.
+  const ownerBand=()=>tile("ap")?.querySelector(".explorer-meta").textContent ?? "Gbit/s";
+  const meta=id=>tile(id).querySelector(".explorer-meta").textContent;
+  // Each branch opens a new column; the path keeps every level.
+  for(const id of branch.slice(1)) {
+    tile(id).click();
+    await settle();
+    check(list.querySelector(".explorer-columns").dataset.current===id && lastColumn().dataset.explorerOwner===id,"branch navigation");
+  }
+  check(list.querySelector(".explorer-path button:last-child").textContent===names[4] && list.querySelector(".explorer-path [aria-current]") &&
+    list.querySelector(".explorer-path button:first-child").textContent===names[0],"full path");
+  const visibleColumns=()=>[...list.querySelectorAll(".explorer-column")];
+  // Up to three levels stay open; the levels above fold into rails.
+  check(visibleColumns().length<=(list.clientWidth-12<520?1:3) && list.querySelectorAll(".explorer-rail").length>=1,"open columns and rails");
+  // Selecting a branch opens its details and its column; a path step selects its
+  // device and the columns move back to it.
+  check(root.querySelector("#lan-node-details").textContent===names[4] && (tile("ap")?.getAttribute("aria-current") ?? "true")==="true","branch selection opens its details");
+  [...list.querySelectorAll(".explorer-path button")].find(b=>b.textContent===names[3]).click();await settle();
+  check(lastColumn().dataset.explorerOwner==="hall" && list.querySelector(".explorer-columns").dataset.travel==="back" &&
+    root.querySelector("#lan-node-details").textContent===names[3],"path step should select and return to the parent");
+  tile("ap").click();await settle();
+  check(lastColumn().dataset.explorerOwner==="ap" && list.querySelector(".explorer-columns").dataset.travel==="forward","branch should reopen");
+  check(!list.querySelector(".explorer-detail"),"details button removed: every row selects");
+  root.querySelector(".inspector-close").click();await settle();
+  const last=()=>tile(lastId);
+  check([...lastColumn().querySelectorAll(".explorer-row")].at(-1).dataset.explorerNode===lastId,"natural client order");
+  check(ownerBand().includes("Gbit/s"),"uplink speed");
+  check(meta(lastId).includes("GHz"),"client band");
+  last().scrollIntoView({block:"center"});last().focus({preventScroll:true});
+  const scroll=list.scrollTop, y=last().getBoundingClientRect().y;
+  last().click();await settle();
+  check(root.querySelector("#lan-node-details").textContent.includes(nodes.find(n=>n.node_id===lastId).name),"last client detail");
+  check(!!root.querySelector("dialog[open]")===(innerWidth<740),"inspector layout");
+  root.querySelector(".inspector-close").click();await settle();
+  check(list.scrollTop===scroll && Math.abs(last().getBoundingClientRect().y-y)<1 && root.activeElement===last(),"return position and focus");
+  check(list.scrollWidth<=list.clientWidth+1 && document.body.scrollWidth<=innerWidth,"horizontal overflow");
+  card.setConfig(saved);
+  check((!tile("ap") || !ownerBand().includes("Gbit/s")) && !meta(lastId).includes("GHz"),"editor settings rendered");
+  card.setConfig(config);list.scrollTop=0;window.scrollTo(0,0);
+  const home=document.createElement("network-center-summary-card");
+  document.body.append(home);
+  home.setConfig({root:"ap"});
+  home.hass={...hass,states:{}};
+  await settle();
+  check(home.shadowRoot.textContent.includes(names[4]),"summary did not follow root");
+  home.setConfig({root:"hall"});await settle();
+  check(home.shadowRoot.textContent.includes(names[3]),"summary kept previous root");
+  home.remove();
+  // Constellation focused on the access point: its 24 Wi-Fi clients share one ring, healthy
+  // ones beyond the ring's capacity fold into a bubble.
+  const rootedMap=document.createElement("network-center-constellation-card");
+  document.body.append(rootedMap);
+  rootedMap.setConfig({root:"ap",title:"Synthetic map",show_link_speed:true});rootedMap.hass=hass;await settle();
+  function checkDisclosure(element) {
+    const root=element.shadowRoot, settings=root.querySelector(".view-settings");
+    const previous=element.style.height;
+    element.style.height="360px";
+    settings.querySelector("summary").click();
+    const end=settings.getBoundingClientRect().bottom;
+    const fields=[...settings.querySelectorAll("input,select,button")].filter(el=>el.getBoundingClientRect().height);
+    check(settings.open && fields.length>0 && fields.every(el=>el.getBoundingClientRect().bottom<=end+1),
+      "expanded filters clipped inside a constrained card");
+    settings.querySelector("summary").click();
+    element.style.height=previous;
+  }
+  checkDisclosure(rootedMap);
+  const constellationRoot=rootedMap.shadowRoot;
+  check(constellationRoot.querySelector('.constellation-hub[data-map-key="ap"]'),"map start node");
+  const leaves=()=>constellationRoot.querySelectorAll(".constellation-leaf:not(.constellation-fold)");
+  const fold=()=>constellationRoot.querySelector('.constellation-fold:not(.constellation-refold)');
+  check(constellationRoot.querySelector("h2").textContent==="Synthetic map" && fold() && leaves().length+Number(fold().textContent.slice(1))===24,"map YAML options");
+  check(constellationRoot.querySelector('[data-map-key="client5"]')?.dataset.health==="pending","attention kept outside the fold");
+  check(constellationRoot.querySelector('[data-map-key="up"]').textContent.includes(names[3]),"map upstream control");
+  check(!constellationRoot.querySelector('[data-map-key="edit"]'),"map default must be read-only");
+  fold().click();
+  check(leaves().length===24 && constellationRoot.querySelector(".constellation-refold"),"full neighbourhood");
+  const chartBox=constellationRoot.querySelector(".constellation").getBoundingClientRect();
+  const bounds=[...constellationRoot.querySelectorAll(".constellation-node")].map(n=>n.getBoundingClientRect());
+  for (const [i,b] of bounds.entries()) {
+    check(b.left>=chartBox.left-1 && b.right<=chartBox.right+1 && b.top>=chartBox.top-1 && b.bottom<=chartBox.bottom+1,"map node outside card");
+    check(bounds.slice(i+1).every(c=>b.bottom<=c.top+1 || c.bottom<=b.top+1 || b.right<=c.left+1 || c.right<=b.left+1),"map nodes overlap");
+  }
+  check(constellationRoot.querySelector(".constellation-legend:not(.diagram-legend)")?.textContent.includes(fr?"En vérification":"Being checked"),"legend lists the states shown");
+  const zoomed=()=>constellationRoot.querySelector(".constellation").getBoundingClientRect().width;
+  const fitted=zoomed();
+  constellationRoot.querySelector('[data-map-key="zoom-in"]').click();
+  check(zoomed()>fitted+1 && constellationRoot.querySelector(".constellation-view").hasAttribute("data-zoomed"),"zoom in");
+  constellationRoot.querySelector('[data-map-key="fit"]').click();
+  check(Math.abs(zoomed()-fitted)<1,"fit after zoom");
+  const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const explorerClient=tile("client1"), mapClient=()=>constellationRoot.querySelector('[data-map-key="client1"]');
+  const pulseName=still?"none":"lt-breathe";
+  const dotAnimation=element=>getComputedStyle(element,"::after").animationName;
+  check(dotAnimation(mapClient())===pulseName && dotAnimation(explorerClient.querySelector(".explorer-icon"))===pulseName,
+    "online constellation and explorer dots pulse independently of traffic");
+  const hasTraffic=()=>mapClient().hasAttribute("data-active-link") && explorerClient.hasAttribute("data-active-link");
+  publish({base_revision:1,revision:2,changes:{},node_changes:{client1:{traffic_mbps:2}}});
+  check(hasTraffic() && getComputedStyle(mapClient()).animationName===(still?"none":"port-activity"),"measured traffic in map and explorer");
+  publish({base_revision:2,revision:3,changes:{},node_changes:{client1:{traffic_mbps:0}}});
+  check(!hasTraffic() && mapClient().isConnected && explorerClient.isConnected && getComputedStyle(mapClient()).animationName==="none","idle traffic must stop in place");
+  publish({base_revision:3,revision:4,changes:{},node_changes:{client2:{effective_status:"offline"}}});
+  const alert=()=>getComputedStyle(constellationRoot.querySelector('[data-map-key="client2"]'),"::after").animationName;
+  check(constellationRoot.querySelector('[data-map-key="client2"]').dataset.health==="offline" && alert()===(still?"none":"lt-alert"),"status change in place");
+  rootedMap.setConfig({root:"ap",animate_status:false});
+  check(alert()==="none" && dotAnimation(mapClient())==="none","independent pulse setting");
+  publish({base_revision:4,revision:5,changes:{},node_changes:{client2:{effective_status:"online"}}});
+  // The upstream bubble selects the parent and widens the constellation by one level; the
+  // branch it came from stays an ordinary hub that opens its own details.
+  constellationRoot.querySelector('[data-map-key="up"]').click();await settle();
+  check(constellationRoot.querySelector('.constellation-hub[data-map-key="hall"]') && constellationRoot.querySelector('[data-map-key="up"]').textContent.includes(names[2]) &&
+    constellationRoot.querySelector("#lan-node-details").textContent===names[3] &&
+    constellationRoot.querySelector('.selection-path [aria-current="page"]')?.textContent===names[3],"configured map parent");
+  constellationRoot.querySelector(".inspector-close").click();
+  constellationRoot.querySelector('.constellation-hub[data-map-key="ap"]').click();await settle();
+  check(constellationRoot.querySelector("#lan-node-details").textContent===names[4] && constellationRoot.querySelector('.constellation-hub[data-map-key="hall"]'),"previous branch is an ordinary hub");
+  constellationRoot.querySelector(".inspector-close").click();
+  let revision=5;
+  const delta=changes=>publish({base_revision:revision,revision:++revision,changes:{},node_changes:changes});
+  const find=id=>constellationRoot.querySelector('[data-map-key="'+id+'"]');
+  rootedMap.setConfig({root:"ap",max_neighbors:3});
+  check(!find("client24"),"healthy client should start folded");
+  delta({client24:{effective_status:"offline"},client1:{effective_status:"offline"}});
+  const alertsVisible=()=>["client1","client24"].every(id=>find(id)?.dataset.health==="offline");
+  check(alertsVisible() && constellationRoot.querySelector('.constellation-legend [data-health="offline"]'),"a folded client failure must surface and update the legend");
+  fold().click();
+  check(alertsVisible(),"unfold reverted a live failure");
+  constellationRoot.querySelector(".constellation-refold").click();
+  check(alertsVisible(),"refold lost current alerts");
+  delta({client24:{effective_status:"online"},client1:{effective_status:"online"}});
+  check(!find("client24") && !constellationRoot.querySelector('.constellation-legend [data-health="offline"]'),"recovery did not fold healthy clients");
+  delta({client24:{reason:"pending"}});
+  check(find("client24")?.dataset.health==="pending","pending hidden client must surface");
+  delta({client24:{reason:"positive",traffic_mbps:3}});
+  fold().click();
+  check(find("client24").hasAttribute("data-active-link"),"opening a ring lost recent traffic");
+  delta({client24:{traffic_mbps:0},ap:{parent_id:"office"}});
+  const pathNames=()=>[...list.querySelectorAll(".explorer-path button")].map(b=>b.textContent);
+  check(!pathNames().includes(names[3]) && pathNames().at(-2)===names[2] && lastColumn().dataset.explorerOwner==="ap","explorer kept the former parent");
+  delta({ap:{parent_id:"hall"}});
+  check(pathNames().at(-2)===names[3],"explorer missed restored parent");
+  rootedMap.setConfig({root:"office",show_wifi_band:true,show_link_speed:true});
+  const linkBadge=id=>find(id)?.querySelector(".radio-band");
+  check(linkBadge("nas")?.textContent.includes("10 Gbit/s") && linkBadge("client1")?.textContent.includes("GHz"),"constellation leaf speed and Wi-Fi band");
+  rootedMap.setConfig({root:"office",show_wifi_band:false,show_link_speed:false});
+  check(linkBadge("nas")?.dataset.medium==="wired" && !linkBadge("nas").textContent.includes("Gbit/s") &&
+    linkBadge("client1")?.textContent==="Wi-Fi","constellation settings did not change client captions");
+  rootedMap.setConfig({root:"office",show_badges:false});
+  check(!linkBadge("nas") && !linkBadge("client1"),"disabled constellation badges still rendered");
+  for (const link of ["unknown",null]) {
+    delta({nas:{link}});
+    check(constellationRoot.querySelector(".constellation-ring.unknown") && !constellationRoot.querySelector(".constellation-ring.wired") &&
+      constellationRoot.querySelector(".constellation-legend .line.unknown"),"unknown link classified as Ethernet");
+  }
+  delta({nas:{link:"wired"}});
+  check(constellationRoot.querySelector(".constellation-ring.wired") && !constellationRoot.querySelector(".constellation-ring.unknown"),"wired ring not restored");
+  const seven=Array.from({length:7},(_,i)=>"client"+(i+1));
+  delta(Object.fromEntries(seven.map((id,i)=>[id,{name:"Wireless room sensor "+(i+1)}])));
+  rootedMap.setConfig({root:"ap",include_nodes:seven,max_neighbors:3,show_leaf_names:true});
+  check(fold()?.textContent==="+5","seven named clients must start folded");
+  fold().click();await settle();
+  const captions=[...constellationRoot.querySelectorAll(".constellation-leaf:not(.constellation-fold) .constellation-label")];
+  check(captions.length===7 && captions.every(c=>c.querySelector(".radio-band")),"missing expanded client captions");
+  const assertSeparate=()=>{
+    const boxes=captions.map(c=>c.getBoundingClientRect());
+    check(boxes.every((a,i)=>boxes.slice(i+1).every(b=>a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top)),"expanded constellation captions overlap");
+  };
+  assertSeparate();
+  const view=constellationRoot.querySelector(".constellation-view");
+  const plane=constellationRoot.querySelector(".constellation-plane");
+  // The pointer anchor applies once the constellation is larger than its frame; until then
+  // the whole constellation stays in view.
+  for (let i=0;i<8 && (view.scrollWidth<=view.clientWidth || view.scrollHeight<=view.clientHeight);i++)
+    constellationRoot.querySelector('[data-map-key="zoom-in"]').click();
+  const boundsBefore=plane.getBoundingClientRect();
+  const pointerX=boundsBefore.left+boundsBefore.width*.31,pointerY=boundsBefore.top+boundsBefore.height*.22;
+  const origin=[scrollX,scrollY], hub=constellationRoot.querySelector(".constellation-hub").dataset.mapKey;
+  const wheel=(deltaY,metaKey)=>new WheelEvent("wheel",{bubbles:true,cancelable:true,metaKey,deltaY,clientX:pointerX,clientY:pointerY});
+  const initial=zoomed();
+  check(view.dispatchEvent(wheel(-80,false)) && zoomed()===initial,"ordinary wheel should scroll");
+  for(const delta of [-80,80]){
+    check(!view.dispatchEvent(wheel(delta,true)),"command wheel must be consumed");
+    const box=plane.getBoundingClientRect();
+    // Zooming in keeps the point under the pointer; zooming back out stops at the
+    // constellation's edges instead of adding empty margins around it.
+    const frame=view.getBoundingClientRect();
+    if(view.scrollWidth>view.clientWidth && view.scrollHeight>view.clientHeight)check(Math.abs(box.left+box.width*.31-pointerX)<2 && Math.abs(box.top+box.height*.22-pointerY)<2,"pointer anchor drifted");
+    else check(view.scrollWidth<=Math.max(view.clientWidth,Math.ceil(box.width))+1 && view.scrollHeight<=Math.max(view.clientHeight,Math.ceil(box.height))+1 &&
+      box.right>frame.left && box.left<frame.right,"zooming out left the constellation outside its frame");
+    check(scrollX===origin[0] && scrollY===origin[1] && constellationRoot.querySelector(".constellation-hub").dataset.mapKey===hub &&
+      leaves().length===7 && constellationRoot.querySelector(".constellation-refold"),"command wheel changed branch, folding or page scroll");
+    if(delta<0)check(zoomed()>initial,"command wheel must enlarge the constellation");
+  }
+  assertSeparate();
+  constellationRoot.querySelector(".constellation-refold").click();
+  check(fold()?.textContent==="+5","named ring did not refold");
+  delta(Object.fromEntries(seven.map((id,i)=>[id,{name:"Client "+(i+1)}])));
+  // Double-clicking the background no longer fits the constellation: the Fit button does.
+  constellationRoot.querySelector('[data-map-key="zoom-in"]').click();
+  const beforeDouble=zoomed();
+  constellationRoot.querySelector(".constellation-view").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+  check(Math.abs(zoomed()-beforeDouble)<1 && constellationRoot.querySelector(".constellation-view").hasAttribute("data-zoomed"),"double-click must not change the zoom");
+  constellationRoot.querySelector('[data-map-key="fit"]').click();
+  // Without a WAN connection there is no Internet node.
+  rootedMap.setConfig({});
+  publish({...snapshot,revision:++revision,nodes:snapshot.nodes.map(node=>({...node})),
+    wan:{status:"not_configured",quality:{},metrics:{},line_entities:[]}});
+  await settle();
+  check(!find("wan"),"no Internet node without a WAN connection");
+  // With a WAN connection and a single top-level gateway, the Internet node is the
+  // first hub and opens the Internet details; above the gateway it is the upstream bubble.
+  // The panel below keeps this connection, so its constellation starts at Internet too.
+  rootedMap.setConfig({root:"gateway"});
+  publish({...snapshot,revision:++revision,nodes:snapshot.nodes.map(node=>({...node})),
+    wan:{status:"online",access:"gpon",quality:{},metrics:{},line_entities:[]}});
+  await settle();
+  check(find("up")?.textContent.includes("Internet"),"Internet should be upstream of the gateway");
+  find("up").click();await settle();
+  const internet=constellationRoot.querySelector('.constellation-hub[data-map-key="wan"]');
+  check(internet && internet.dataset.health==="online" && internet.getAttribute("aria-label").includes(fr?"Disponible":"Available"),"Internet hub with the WAN state");
+  check(constellationRoot.querySelector('.constellation-wire.wired[data-link-node="gateway"]'),"gateway wired to the Internet hub");
+  check(constellationRoot.querySelector("#lan-node-details").textContent==="Internet" &&
+    constellationRoot.querySelector(".selection-path [aria-current]")?.textContent==="Internet","Internet details and path");
+  constellationRoot.querySelector(".inspector-close").click();
+  rootedMap.remove();
+  const diagram=document.createElement("network-center-diagram-card");
+  document.body.append(diagram);
+  diagram.setConfig({root:"ap",orientation:"vertical",include_nodes:["client24"],title:"Synthetic diagram",animations:false});
+  diagram.hass=hass;await settle();
+  checkDisclosure(diagram);
+  const dv=diagram.shadowRoot;
+  check(dv.querySelector("h2").textContent==="Synthetic diagram" && dv.querySelector(".diagram-parent")?.textContent.includes(names[3]),"diagram upstream");
+  check(!dv.querySelector('[data-diagram-node="client1"]'),"diagram inclusion filter");
+  dv.querySelector(".diagram-parent").click();
+  check(dv.querySelector('[data-diagram-node="hall"]') && dv.querySelector(".diagram-parent").textContent.includes(names[2]),"diagram navigate upstream");
+  const hall=dv.querySelector('[data-diagram-node="hall"]');
+  check(!(hall.querySelector("small")?.textContent ?? "").includes(" · "),"attached branch root marked unattached");
+  for(const toggle of dv.querySelectorAll(".diagram-toggle")) {
+    const icon=dv.querySelector('[data-diagram-node="'+toggle.dataset.branch+'"] .diagram-kind').getBoundingClientRect();
+    const b=toggle.getBoundingClientRect();
+    check(b.left>=icon.right || b.right<=icon.left || b.top>=icon.bottom || b.bottom<=icon.top,"counter overlaps diagram icon");
+  }
+  // The bubble selected the parent; the branch it came from is an ordinary device.
+  check(dv.querySelector("#lan-node-details")?.textContent===names[3] &&
+    dv.querySelector('.selection-path [aria-current="page"]')?.textContent===names[3],"diagram upstream selects the parent");
+  dv.querySelector('[data-diagram-node="ap"]').click();await settle();
+  check(dv.querySelector("#lan-node-details")?.textContent===names[4] && dv.querySelector('.diagram-surface .diagram-parent')?.textContent.includes(names[3]),"previous diagram branch opens its own details");
+  // Packed Wi-Fi clients of the horizontal schematic are one-line chips inside their frame.
+  if (dv.querySelector("rect.diagram-cluster")) {
+    const chips=[...dv.querySelectorAll(".diagram-chip")];
+    check(chips.length>=7 && chips.every(c=>c.getBoundingClientRect().height<=34),"packed clients drawn as chips");
+  }
+  dv.querySelector(".inspector-close").click();await settle();
+  if (new URLSearchParams(location.search).get("panel")==="diagram") {
+    diagram.setConfig({root:"ap",title:fr?"Diagramme":"Diagram",show_link_speed:true,include_nodes:["client1","client2","client3","client4"]});
+    card.remove();
+    await settle();
+    document.body.dataset.result="passed";
+  } else {
+  diagram.remove();
+  const panel=document.createElement("ha-network-center-panel");
+  document.body.prepend(panel);
+  panel.hass=hass;
+  const panelRoot=panel.shadowRoot;
+  const tab=view=>panelRoot.querySelector('nav [data-view="'+view+'"]');
+  const mode=view=>panelRoot.querySelector('.view-switch [data-view-mode="'+view+'"]');
+  const viewSwitch=panelRoot.querySelector(".view-switch");
+  // One Network tab holds the list, the explorer, the schematic and the constellation.
+  check(tab("topology").nextElementSibling===tab("wifi") && tab("wifi").nextElementSibling===tab("quality") &&
+    !tab("diagram") && !tab("explorer") && !tab("network_map"),"panel navigation order");
+  const openMode=(group,view)=>{
+    tab(group).click();
+    check(viewSwitch.getClientRects().length && mode(view).getClientRects().length,"view switch for "+group);
+    mode(view).click();
+    check(tab(group).getAttribute("aria-pressed")==="true" && mode(view).getAttribute("aria-pressed")==="true","active view for "+view);
+  };
+  const explorerTab={click:()=>openMode("topology","explorer")}, mapTab={click:()=>openMode("topology","network_map")};
+  // Typing in the overview search keeps the field focused, so the following keys
+  // never reach Home Assistant's keyboard shortcuts.
+  await settle();
+  const homeRoot=panelRoot.querySelector("network-center-home-card")?.shadowRoot;
+  const overviewSearch=homeRoot?.querySelector("input.overview-search");
+  if (overviewSearch) {
+    overviewSearch.focus();
+    for (const text of ["s","sw"]) {overviewSearch.value=text;overviewSearch.dispatchEvent(new Event("input",{bubbles:true,composed:true}));}
+    check(homeRoot.activeElement===overviewSearch && overviewSearch.value==="sw","overview search keeps the focus while typing");
+    overviewSearch.value="";overviewSearch.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
+  }
+  // "Place these clients" on a router network's tile opens Wi-Fi filtered on them.
+  // They are information, not an alert: the first tile of the access points.
+  const waitingItem=homeRoot?.querySelector('.overview-unassigned');
+  check(!!waitingItem && !homeRoot.querySelector('.overview-watch-item[data-health="unassigned"]')
+    && waitingItem===homeRoot.querySelector('.overview-tiles > :first-child'),"overview lists the clients without an access point first");
+  // The router's integration reports no access point for its clients: the tile names the option to turn on.
+  check(!!waitingItem?.querySelector('.overview-tile-hint') && waitingItem.querySelectorAll('.overview-tile-action').length===2,
+    "the network tile names the router option that reports access points");
+  // An absent client stays unplaced but is counted apart: only the answering ones are offered for placement.
+  check(waitingItem?.querySelector('.overview-tile-count')?.textContent.startsWith("2")
+    && /^1 (offline|hors ligne)/.test(waitingItem.querySelector('.overview-tile-absent')?.textContent ?? ""),"absent clients are counted apart from the clients to place");
+  const placeTile=waitingItem;
+  placeTile?.querySelector('.overview-tile-action:last-child')?.click();await settle();
+  const wifiRoot=panelRoot.querySelector("network-center-wifi-card")?.shadowRoot;
+  const waitingChip=wifiRoot?.querySelector('.filter-chip[data-filter="unassigned"]');
+  check(waitingChip?.getAttribute("aria-pressed")==="true" && wifiRoot.querySelectorAll(".wifi-tile").length===3,"View opens Wi-Fi on the waiting clients");
+  // Each criterion has its own "All": the access point group clears the placement filter.
+  waitingChip?.parentElement?.querySelector('.filter-chip[data-filter="all"]')?.click();await settle();
+  check(!!waitingChip && !wifiRoot.querySelector('.filter-chip[data-filter="unassigned"][aria-pressed="true"]'),"All clears the placement filter");
+  check(new URLSearchParams(location.search).get("view")==="wifi","panel address names the open view");
+  // Back returns to the previous view without leaving the panel; Forward comes back.
+  history.back();await new Promise(r=>setTimeout(r,80));await settle();
+  check(new URLSearchParams(location.search).get("view")==="overview" &&
+    panelRoot.querySelector('nav button[data-view="overview"]').getAttribute("aria-pressed")==="true","Back reopens the previous view");
+  history.forward();await new Promise(r=>setTimeout(r,80));await settle();
+  check(panelRoot.querySelector('nav button[data-view="wifi"]').getAttribute("aria-pressed")==="true","Forward reopens the next view");
+  explorerTab.click();await settle();
+  check(mode("topology").textContent===(fr?"Liste":"List") && mode("explorer").textContent===(fr?"Explorateur":"Explorer"),"view switch labels");
+  const embedded=panelRoot.querySelector(card.localName), tree=embedded.shadowRoot.querySelector(".explorer");
+  for(const id of branch.slice(1)) {tree.querySelector('[data-explorer-node="'+id+'"]').click();await settle();}
+  const barMove=panelRoot.querySelector(".subview-tools button");
+  check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Modifier le rattachement":"Change attachment"),"attachment action in the sub-view bar");
+  // The details offer the same device in the other graph views.
+  const links=[...embedded.shadowRoot.querySelectorAll(".inspector-views [data-view-link]")].map(b=>b.dataset.viewLink);
+  check(links.join()==="diagram,network_map","details link to the schematic and the constellation");
+  // In the panel the details column stays reserved: selecting never resizes the columns.
+  const columnWidth=()=>[...tree.querySelectorAll(".explorer-column")].at(-1).getBoundingClientRect().width;
+  const selectedWidth=columnWidth();
+  embedded.shadowRoot.querySelector(".inspector-close").click();await settle();
+  const reserved=embedded.shadowRoot.querySelector(".inspector[data-empty]");
+  if (embedded.shadowRoot.querySelector(".workspace").getBoundingClientRect().width>=740)
+    check(reserved && reserved.getClientRects().length && Math.abs(columnWidth()-selectedWidth)<1 &&
+      reserved.innerText.trim()===(fr?"Sélectionnez un appareil pour afficher sa fiche ici.":"Select a device to show its details here."),"reserved details column");
+  const client=()=>tree.querySelector('[data-explorer-node="'+lastId+'"]');
+  const treeColumn=()=>[...tree.querySelectorAll(".explorer-column")].at(-1);
+  client().scrollIntoView({block:"center"});
+  const panelRect=panel.getBoundingClientRect();
+  check(panelRect.height >= innerHeight-36 && panelRect.bottom <= innerHeight+1,"panel viewport height");
+  check(tree.getBoundingClientRect().bottom >= panelRect.bottom-28,"explorer fills panel");
+  // In the panel the path sits in the sub-view bar, beside the view switch.
+  const barPath=panelRoot.querySelector(".subview-bar .subview-path .explorer-path");
+  check(barPath && !tree.querySelector(".explorer-path") && barPath.querySelector("button:nth-last-child(2)").textContent===names[3],"immediate parent");
+  check(treeColumn().querySelector(".node-role").textContent.includes("24") && !client().querySelector(".explorer-count") &&
+    (tree.querySelector('[data-explorer-node="ap"] .explorer-count')?.textContent.includes("24") ?? tree.querySelectorAll(".explorer-column").length===1),"branch and leaf meanings");
+  check(tree.scrollWidth<=tree.clientWidth+1,"column fit");
+  const branchScroll=tree.scrollTop;
+  const offset=()=>client().getBoundingClientRect().top-tree.getBoundingClientRect().top;
+  const clientOffset=offset();
+  check(branchScroll>0,"panel fixture must scroll");
+  mapTab.click();await settle();
+  // The Network tab's switch offers its four views together.
+  check(["topology","explorer","diagram","network_map"].every(view=>mode(view).getClientRects().length) &&
+    mode("network_map").textContent===(fr?"Constellation":"Constellation"),"map switch scope");
+  const map=panelRoot.querySelector("network-center-constellation-card"), constellation=map.shadowRoot;
+  // The banner counts the clients waiting for an access point and opens one question per client.
+  const banner=constellation.querySelector(".constellation-banner button");
+  check(!!banner,"constellation banner for the waiting clients");
+  banner?.click();await settle();
+  const grouped=constellation.querySelector("dialog.waiting-placement");
+  // Only the clients that answer can be placed; the offline one is counted apart in the banner.
+  check(grouped?.querySelectorAll(".nc-waiting-client").length===2,"one question per waiting client");
+  check(/1 (hors ligne|offline)/.test(constellation.querySelector(".constellation-banner span")?.textContent ?? ""),"constellation banner counts the absent client apart");
+  grouped?.close();grouped?.remove();
+  check(!embedded.getClientRects().length && !map.shadowRoot.querySelector(".card-header").getClientRects().length,"duplicate card chrome");
+  // The whole network: one hub per equipment with attached devices, wires between
+  // hub centres, a hub to confirm for clients seen only on the router's network.
+  const hub=id=>constellation.querySelector('.constellation-hub[data-map-key="'+id+'"]');
+  check(branch.every(hub) && constellation.querySelector(".constellation-ghost") && constellation.querySelector('[data-map-key="phone2"]')?.dataset.health==="offline","whole network constellation");
+  check(constellation.querySelector('[data-map-key="nas"]') && !hub("nas"),"wired leaf on its hub");
+  const centre=element=>{const r=element.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};};
+  for (const wire of constellation.querySelectorAll("path[data-link-node]")) {
+    const end=wire.getPointAtLength(wire.getTotalLength()).matrixTransform(wire.getScreenCTM()), target=centre(hub(wire.dataset.linkNode));
+    check(Math.abs(end.x-target.x)<2 && Math.abs(end.y-target.y)<2,"wire endpoint missed its hub");
+  }
+  check([...constellation.querySelectorAll(".constellation-speed")].some(text=>/2[,.]5 Gbit\/s/.test(text.textContent)),"uplink speed on the wire");
+  const hubBoxes=[...constellation.querySelectorAll(".constellation-hub")].map(n=>n.getBoundingClientRect());
+  for (const [i,b] of hubBoxes.entries())
+    check(hubBoxes.slice(i+1).every(c=>b.bottom<=c.top+1 || c.bottom<=b.top+1 || b.right<=c.left+1 || c.right<=b.left+1),"map hubs overlap");
+  // Selecting a hub opens its details and the path to it; nothing is hidden.
+  hub("hall").click();await settle();
+  check(map.shadowRoot.querySelector("#lan-node-details").textContent===names[3] && hub("router") && !constellation.querySelector('[data-map-key="focus"]') &&
+    [...constellation.querySelectorAll(".selection-path .selection-step")].map(b=>b.textContent).join(">")===["Internet",...names.slice(0,4)].join(">"),"constellation selection and path");
+  map.shadowRoot.querySelector(".inspector-close").click();await settle();
+  constellation.querySelector('[data-map-key="zoom-in"]').click();constellation.querySelector('[data-map-key="zoom-in"]').click();
+  const mapList=constellation.querySelector(".constellation-view");
+  // Keep the short branch scrollable even when a compact header frees more space.
+  mapList.style.maxHeight="180px";
+  mapList.scrollTop=mapList.scrollHeight;
+  const mapScroll=mapList.scrollTop;
+  const neighbors=()=>[...constellation.querySelectorAll(".constellation-node")].map(el=>el.dataset.mapKey).join(",");
+  const page=neighbors();
+  // The Network tab reopens the view used last (the constellation); the switch returns to the explorer.
+  tab("topology").click();await settle();
+  check(mode("network_map").getAttribute("aria-pressed")==="true","Network tab reopens the last view");
+  explorerTab.click();await settle();
+  check(tree.querySelector(".explorer-columns").dataset.current==="ap" && tree.scrollTop===branchScroll &&
+    Math.abs(offset()-clientOffset)<1,"panel explorer lost branch or position");
+  client().click();await settle();
+  embedded.shadowRoot.querySelector(".inspector-close").click();
+  check(embedded.shadowRoot.activeElement===client() && tree.scrollTop===branchScroll,"panel inspector return");
+  tab("administration").click();check(viewSwitch.hidden,"view switch outside grouped tabs");
+  // The Network tab reopens the explorer used last; the constellation comes back from the view switch.
+  mapTab.click();await settle();
+  const restored=constellation.querySelector(".constellation-view");
+  check(neighbors()===page && mapScroll>0 && restored.scrollTop===Math.min(mapScroll,restored.scrollHeight-restored.clientHeight),`map lost hub, zoom or position: same=${neighbors()===page}, before=${mapScroll}, after=${restored.scrollTop}, range=${restored.scrollHeight-restored.clientHeight}`);
+  // The selection follows the user from one panel view to another.
+  hub("hall").click();await settle();
+  explorerTab.click();await settle();
+  check(embedded.shadowRoot.querySelector("#lan-node-details")?.textContent===names[3] && treeColumn().dataset.explorerOwner==="hall","selection shared between panel views");
+  embedded.shadowRoot.querySelector(".inspector-close").click();await settle();
+  check(tree.scrollWidth<=tree.clientWidth+1,"panel overflow");
+  if (new URLSearchParams(location.search).has("panel")) {
+    card.remove();
+    tree.scrollTop=0;
+    if (new URLSearchParams(location.search).get("panel")==="map") {
+      mapTab.click();await settle();
+      constellation.querySelector('[data-map-key="fit"]').click();
+      constellation.querySelector(".constellation-view").scrollTop=0;
+      await settle();
+    }
+  } else panel.remove();
+  window.scrollTo(0,0);
+  document.body.dataset.result="passed";
+  }
+} catch(e) {document.body.dataset.failure=e.message;}
+</script>

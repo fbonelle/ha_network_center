@@ -1,0 +1,66 @@
+"""Validate WAN and power observations without external network access."""
+
+import unittest
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+from custom_components.ha_network_center.measurements import measurement
+from custom_components.ha_network_center.wan import read_wan, wan_entities
+
+
+def state(value, *, domain="sensor", age=0, **attributes):
+    return SimpleNamespace(
+        state=value, domain=domain, attributes=attributes,
+        last_reported=datetime.fromtimestamp(1000 - age, UTC),
+    )
+
+
+class WanTests(unittest.TestCase):
+    def test_defaults_and_expiration(self):
+        report = read_wan({}, {}, 1000)
+        self.assertEqual(report["status"], "not_configured")
+        self.assertEqual(report["metrics"], {})
+        settings = {"wan_connectivity_entity": "binary_sensor.wan", "wan_connectivity_max_age": 100}
+        states = {"binary_sensor.wan": state("off", domain="binary_sensor", age=100, device_class="connectivity")}
+        self.assertEqual(read_wan(states, settings, 1000)["quality"]["connectivity"], "stale")
+        self.assertEqual(read_wan(states, settings, 999)["status"], "offline")
+
+    def test_report_keeps_valid_zero_and_converts_units(self):
+        report = read_wan({
+            "sensor.download": state("10", unit_of_measurement="MB/s"),
+            "sensor.upload": state("0", unit_of_measurement="kbit/s"),
+            "sensor.latency": state("0.023", unit_of_measurement="s"),
+        }, {
+            "wan_download_entity": "sensor.download", "wan_upload_entity": "sensor.upload",
+            "wan_latency_entity": "sensor.latency",
+        }, 1000)
+        self.assertEqual(report["metrics"]["download"], {"value": 80, "unit": "Mbit/s"})
+        self.assertEqual(report["metrics"]["upload"]["value"], 0)
+        self.assertEqual(report["metrics"]["latency"], {"value": 23, "unit": "ms"})
+
+    def test_missing_unavailable_restored_or_incompatible_are_not_zero(self):
+        for value, reason in (
+            (None, "missing"),
+            (state("unavailable"), "unavailable"),
+            (state("10", restored=True, unit_of_measurement="W"), "restored"),
+            (state("10", unit_of_measurement="kWh"), "incompatible_unit"),
+            (state("nan", unit_of_measurement="W"), "invalid_value"),
+            (state("-10", unit_of_measurement="W"), "invalid_value"),
+        ):
+            with self.subTest(reason=reason):
+                self.assertEqual(measurement(value, "power", 1000, 300), (None, reason))
+
+    def test_access_type_and_line_entities(self):
+        settings = {"wan_connectivity_entity": "binary_sensor.wan",
+                    "wan_line_entities": ["sensor.fibre_rx", "sensor.fibre_tx"]}
+        states = {"binary_sensor.wan": state("on", domain="binary_sensor", device_class="connectivity", link_type=" XGS-PON ")}
+        report = read_wan(states, settings, 1000)
+        self.assertEqual(report["access"], "xgs-pon")
+        self.assertEqual(report["line_entities"], ["sensor.fibre_rx", "sensor.fibre_tx"])
+        self.assertEqual(wan_entities(settings), {"binary_sensor.wan", "sensor.fibre_rx", "sensor.fibre_tx"})
+        for value in (None, 7, "", "   "):
+            with self.subTest(value=value):
+                states["binary_sensor.wan"] = state("on", domain="binary_sensor", device_class="connectivity", link_type=value)
+                self.assertIsNone(read_wan(states, settings, 1000)["access"])
+        self.assertIsNone(read_wan({}, {}, 1000)["access"])
+        self.assertEqual(read_wan({}, {}, 1000)["line_entities"], [])

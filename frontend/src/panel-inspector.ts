@@ -1,0 +1,341 @@
+// Inspector: the details of the selected equipment or of the Internet access, and links to the other views.
+
+interface LanTopologyView {
+  renderDetails: typeof lanTopologyRenderDetails;
+  renderInternetDetails: typeof lanTopologyRenderInternetDetails;
+  renderViewLinks: typeof lanTopologyRenderViewLinks;
+}
+
+LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
+LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetails;
+LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
+
+function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
+  this.editEquipment.textContent = this.messages.discovery.edit;
+  this.editEquipment.hidden = !this.selection || this.selection === "wan" || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
+  if (this.selection === "wan" && this.snapshot) {
+    this.renderInternetDetails();
+    return;
+  }
+  const node = this.snapshot?.nodes.find((item) => item.node_id === this.selection);
+  this.renderViewLinks(node);
+  // In the panel, the explorer and the constellation keep the details column even when nothing
+  // is selected, so opening details never resizes them; the schematic gives that width
+  // to the drawing until a device is chosen.
+  const reserved = !node && this.hasAttribute("data-embedded") && ["explorer","network_map"].includes(this.view);
+  this.detailRegion.hidden = !node && !reserved;
+  this.detailRegion.toggleAttribute("data-empty", reserved);
+  this.positionInspector();
+  if (!node) {
+    if (this.selection) this.clearDetails();
+    // The hint follows the language: Home Assistant may report it after the first draw.
+    if (reserved && this.record.renderKey !== "empty:" + this.locale.language) {
+      const hint = document.createElement("p");
+      hint.className = "inspector-empty";
+      hint.textContent = this.messages.select_device_hint;
+      this.detailContent.replaceChildren(hint);
+      this.detailTitle.textContent = "";
+      this.detailBadges.replaceChildren();
+      this.detailIdentity.replaceChildren();
+      this.diagnosticFold.hidden = true;
+      this.moveButton.hidden = true;
+      this.detailActions.querySelector("a")?.remove();
+    }
+    this.record.renderKey = reserved ? "empty:" + this.locale.language : "";
+    return;
+  }
+  this.deviceMaintenance.textContent = this.messages.maintenance;
+  this.deviceSwitchedOff.textContent = this.messages.withdraw_switched_off;
+  this.deviceSwitchedOff.hidden = !node.switched_off;
+  this.deviceSwitchedOff.disabled = this.busy;
+  this.moveButton.hidden = !!node.is_root || (!this.manage && !this.hasAttribute("data-embedded") && !this.config.editable);
+  this.moveButton.textContent = this.messages.placement.edit;
+  this.detailTitle.textContent = node.name;
+  this.detailClose.title = this.messages.close_details;
+  this.detailClose.setAttribute("aria-label", this.messages.close_details);
+  const parent = this.snapshot?.nodes.find((item) => item.node_id === node.parent_id);
+  const router = this.snapshot?.nodes.find(item => item.node_id === node.network_router_id);
+  const ap = this.snapshot?.nodes.find(item => item.node_id === (node.observed_wifi_parent_id ?? node.estimated_wifi_parent_id));
+  const activeIncidents = this.snapshot?.incidents.filter((incident) =>
+    incident.cause === node.node_id || incident.affected?.includes(node.node_id)).length;
+  const downstream = this.snapshot?.nodes.filter(item =>
+    (item.parent_id ?? item.observed_wifi_parent_id ?? item.estimated_wifi_parent_id ?? item.network_router_id) === node.node_id).length ?? 0;
+  // Evidence is served with the details, not in the snapshot: when the equipment's published
+  // row changes while its record is open, its evidence is read again.
+  if (this.record.details && this.record.row !== undefined && this.record.row !== this.rowSignature(node.node_id)) {
+    void this.refreshDetails(node.node_id);
+  }
+  this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
+  const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error]);
+  if (key === this.record.renderKey) return;
+  this.record.renderKey = key;
+  const reasons: Record<string, string> = this.messages.reasons;
+  this.detailIdentity.replaceChildren(equipmentIcon(node.node_type, node.icon));
+  this.detailBadges.replaceChildren(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));
+  if (node.link && node.link !== "unknown" || node.wifi_band_ghz) this.appendBand(this.detailBadges, node);
+  this.detailBadges.append(topologyRole(downstream,this.locale));
+  const facts = document.createElement("dl");
+  facts.className = "inspector-facts";
+  const technical = document.createElement("dl");
+  let rows = technical;
+  const add = (label: string, value: string | number | null | undefined) => {
+    if (value === null || value === undefined) return;
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = label;
+    description.textContent = String(value);
+    rows.append(term, description);
+  };
+  if (node.own_status !== node.effective_status) add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
+  add(this.messages.reason, node.reason ? reasons[node.reason] ?? node.reason : null);
+  add(this.messages.confidence, node.confidence
+    ? ({ confirmed: this.messages.confirmed, inferred: this.messages.inferred,
+         unknown: this.messages.unknown }[node.confidence] ?? node.confidence) : null);
+  const org = node.organization;
+  if (node.wifi_band_ghz != null || node.link === "wifi" || node.observed_wifi_parent_id) {
+    const band = this.bandLabel(node) || this.messages.unknown;
+    add(this.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID" : band);
+  }
+  if (node.reported_medium) add(this.messages.filter_device_link, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
+  add("SSID", node.observed_ssid);
+  add(this.messages.usual_ssid, node.usual_ssid || null);
+  add("BSSID", node.observed_bssid);
+  const sourceQuality: Record<string, string> = this.messages.source_quality;
+  for (const [kind, reading] of Object.entries(this.record.details?.wifi_diagnostics ?? {})) {
+    const accessPoint = this.snapshot?.nodes.find(item => item.node_id === reading.access_point);
+    const band = reading.band == null ? "" : reading.band.toLocaleString(this.locale.language) + " GHz";
+    const timestamp = reading.at == null ? "" : new Date(reading.at * 1000).toLocaleString(this.locale.language);
+    add(kind.toUpperCase(), [sourceQuality[reading.quality], reading.entity, reading.value, accessPoint?.name, band, timestamp]
+      .filter(Boolean).join(" · "));
+  }
+  if (node.wifi_issues?.length) {
+    add(this.messages.filter_device_link, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
+    for (const [kind, observation] of Object.entries(this.record.details?.wifi_evidence ?? {})) {
+      add(kind === "link" ? this.messages.filter_device_link : kind.toUpperCase(),
+        [observation.value, observation.entity,new Date(observation.at*1000).toLocaleString(this.locale.language)].join(" · "));
+    }
+  }
+  rows = facts;
+  add(this.messages.physical_parent, parent?.name);
+  add(this.messages.room, org?.area);
+  add(this.messages.floor_name, org?.floor);
+  add(this.messages.ha_labels, org?.labels?.join(", ") || null);
+  add(this.messages.hardware_model, [org?.manufacturer, org?.model].filter(Boolean).join(" · ") || null);
+
+  if (!node.access_point_unknown || node.parent_id) add(this.messages.network_router, router?.name);
+  if (ap) add(node.observed_wifi_parent_id ? this.messages.wifi_observed : this.messages.wifi_estimated_by_ip, ap.name);
+  // The last access point observed, with its time, while nothing current places the client.
+  const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
+  if (lastAp) add(this.messages.wifi_last_known, [lastAp.name, node.last_wifi_at == null ? ""
+    : new Date(node.last_wifi_at * 1000).toLocaleString(this.locale.language, {dateStyle: "medium", timeStyle: "short"})]
+    .filter(Boolean).join(" · "));
+  // A Wi-Fi client its router places on its network without naming the access point: the
+  // record says so and offers the same question as the clients to place.
+  if (!ap && !lastAp && !parent && router && node.link === "wifi" && !node.access_point_unknown) {
+    const waiting = this.messages.waiting_placement;
+    add(waiting.access_point_label, waiting.not_reported_by_router);
+    if (this.manage || this.config.editable) {
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "secondary-action";
+      choose.textContent = waiting.choose;
+      choose.disabled = this.busy;
+      choose.onclick = () => this.openWaitingPlacement([node.node_id]);
+      rows.lastElementChild?.append(" ", choose);
+    }
+  }
+  // An accepted unknown access point stays reversible from the record.
+  if (node.access_point_unknown && !node.parent_id) {
+    const waiting = this.messages.waiting_placement;
+    add(this.messages.network_router, [router?.name, waiting.not_reported].filter(Boolean).join(" · "));
+    if (this.manage || this.config.editable) {
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "secondary-action";
+      again.textContent = waiting.ask_again;
+      again.disabled = this.busy;
+      again.onclick = () => void this.askAccessPointAgain(node.node_id);
+      rows.lastElementChild?.append(" ", again);
+    }
+  }
+
+  add(this.messages.ip_address, node.ip);
+  add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  add(this.messages.declared_speed, this.linkSpeed(node));
+  add(this.messages.measured_link_rate,
+    node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
+  if (node.maintenance_inherited) add(this.messages.maintenance, this.messages.inherited);
+  if (node.branch) add(this.messages.branch_coverage,
+    `${node.branch.counts.observed}/${node.branch.counts.supervised}`);
+  if (activeIncidents) add(this.messages.active_incidents, activeIncidents);
+  const source = node.source ?? this.record.details?.source;
+  const sourceLabels: Record<string, string> = this.messages.source_labels;
+  add(this.messages.active_source, source ? sourceLabels[source] ?? source : null);
+  // Age of the newest positive observation, in the largest unit that fits.
+  const evidence = this.record.details?.last_evidence;
+  if (evidence != null) {
+    const age = Math.max(0, Date.now() / 1000 - evidence);
+    const [amount, unit]: [number, Intl.RelativeTimeFormatUnit] = age < 60 ? [age, "second"] : age < 3600 ? [age / 60, "minute"]
+      : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
+    add(this.messages.last_evidence, new Intl.RelativeTimeFormat(this.locale.language, {numeric:"auto"}).format(-Math.floor(amount), unit));
+  }
+  rows = technical;
+  add(this.messages.oui_vendor, this.record.details?.network_info?.oui?.join(", "));
+  add("SSDP / UPnP", this.record.details?.network_info?.ssdp?.join(", "));
+  add("mDNS / DNS-SD", this.record.details?.network_info?.mdns?.join(", "));
+  add(this.messages.connectivity_source, this.record.details?.state_entity);
+  const qualities: Record<string, string> = this.messages.source_quality;
+  const scopes: Record<string, string> = this.messages.source_scope;
+  if (node.last_checkin != null && node.checkin_due != null) {
+    add(this.messages.last_checkin, new Date(node.last_checkin * 1000).toLocaleString(this.locale.language));
+    add(this.messages.checkin_due, new Date(node.checkin_due * 1000).toLocaleString(this.locale.language));
+    if (node.reason === "checkin_overdue") add(this.messages.reasons.checkin_overdue,
+      Math.max(0, Math.floor(Date.now()/1000-node.checkin_due)).toLocaleString(this.locale.language, {style:"unit",unit:"second"}));
+  }
+  const services = document.createElement("div");
+  services.className = "inspector-services";
+  if (node.services?.length) {
+    const heading = document.createElement("h4");
+    heading.textContent = this.messages.service_monitors;
+    services.append(heading);
+  }
+  for (const service of node.services ?? []) {
+    const status = service.quality === "online" ? this.messages.wan_status.online : qualities[service.quality];
+    const serviceRow = document.createElement("div");
+    serviceRow.textContent = service.name;
+    serviceRow.append(statusPill(service.quality === "service_down" ? "offline" : service.quality, status ?? this.messages.unknown));
+    services.append(serviceRow);
+  }
+  rows = technical;
+  const diagnostics = this.record.details?.source_diagnostics;
+  if (diagnostics) {
+    const connectivity = diagnostics.connectivity;
+    add(this.messages.connectivity_measurement, [
+      connectivity.provider && sourceLabels[connectivity.provider],
+      qualities[connectivity.quality],
+      connectivity.scope && scopes[connectivity.scope],
+    ].filter(Boolean).join(" · "));
+    if (connectivity.max_age) add(this.messages.connectivity_max_age,
+      connectivity.max_age.toLocaleString(this.locale.language, { style: "unit", unit: "second" }));
+  }
+  for (const [label, entity, quality] of [
+    [this.messages.power_sensor, this.record.details?.power_sensor, diagnostics?.power],
+    [this.messages.traffic_rate_sensor, this.record.details?.traffic_sensor, diagnostics?.traffic],
+    [this.messages.observed_switch, this.record.details?.power_switch, diagnostics?.power_switch],
+  ] as const) {
+    const description = [entity, quality && qualities[quality]].filter(Boolean).join(" · ");
+    if (description) add(label, description);
+  }
+  this.detailContent.replaceChildren(facts);
+  this.diagnosticLabel.textContent = this.messages.technical_details;
+  this.diagnosticRows.replaceChildren(...Array.from(technical.children));
+  this.diagnosticFold.hidden = !this.diagnosticRows.childElementCount;
+  if (services.childElementCount) this.detailContent.append(services);
+  this.equipmentDiagnostic.element.append(this.diagnosticFold);
+  this.detailContent.append(this.equipmentDiagnostic.element);
+  this.detailActions.querySelector("a")?.remove();
+  if (node.wifi_issues?.length) {
+    const issueLabels: Record<string,string> = this.messages.wifi_issue;
+    const issues = document.createElement("ul");
+    const issueHints: Record<string,string> = this.messages.wifi_issue_hints;
+    for (const key of node.wifi_issues) {
+      const li = document.createElement("li");
+      li.textContent = issueLabels[key] ?? key;
+      // What to do about it, when the issue has a usual remedy.
+      if (issueHints[key]) {
+        const hint = document.createElement("small");
+        hint.className = "issue-hint";
+        hint.textContent = issueHints[key];
+        li.append(hint);
+      }
+      issues.append(li);
+    }
+    const settings = document.createElement("a");
+    settings.href = "/config/integrations/integration/ha_network_center";
+    settings.textContent = this.messages.integration_options;
+    this.detailContent.prepend(issues,settings);
+  }
+  if (!this.record.details) {
+    const message = document.createElement("p");
+    message.setAttribute("role", "status");
+    message.textContent = this.record.error
+      ? this.messages.monitoring_sources_unavailable
+      : this.messages.loading_monitoring_sources;
+    this.detailContent.append(message);
+  }
+  if (this.record.details?.source_device_id && /^[a-z0-9_-]+$/i.test(this.record.details.source_device_id)) {
+    const link = document.createElement("a");
+    link.href = `/config/devices/device/${encodeURIComponent(this.record.details.source_device_id)}`;
+    link.textContent = this.messages.open_original_device;
+    this.detailActions.prepend(link);
+  }
+}
+
+// The Internet has no topology record: its details come from the WAN report and
+// from the line entities, formatted as Home Assistant formats them.
+function lanTopologyRenderInternetDetails(this: LanTopologyView) {
+  const wan = this.snapshot?.wan ?? {status:"unknown", quality:{}, metrics:{}};
+  const states = this.current?.states ?? {};
+  const lines = (wan.line_entities ?? []).map(id => [id, states[id]] as const);
+  const key = JSON.stringify(["wan", this.locale.language, wan, lines.map(([id,state]) => [id, state?.state, state?.attributes])]);
+  this.detailRegion.hidden = false;
+  this.detailRegion.removeAttribute("data-empty");
+  this.positionInspector();
+  if (key === this.record.renderKey) return;
+  this.record.renderKey = key;
+  const wanStatus: Record<string, string> = this.messages.wan_status;
+  const metricLabels: Record<string, string> = this.messages.metric_labels;
+  this.moveButton.hidden = true;
+  this.detailTitle.textContent = "Internet";
+  this.detailClose.title = this.messages.close_details;
+  this.detailClose.setAttribute("aria-label", this.messages.close_details);
+  this.detailIdentity.replaceChildren(equipmentIcon("internet"));
+  this.detailBadges.replaceChildren(statusPill(wan.status, wanStatus[wan.status] ?? this.messages.unknown));
+  const facts = document.createElement("dl");
+  facts.className = "inspector-facts";
+  const add = (label: string, value: string | null | undefined) => {
+    if (value == null || value === "") return;
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = label;
+    description.textContent = value;
+    facts.append(term, description);
+  };
+  add(this.messages.access_type, this.accessLabel(wan.access));
+  for (const [role, label] of Object.entries(metricLabels)) {
+    if (!wan.quality[role] || wan.quality[role] === "not_configured") continue;
+    const metric = wan.metrics[role];
+    add(label, metric ? metric.value.toLocaleString(this.locale.language) + " " + metric.unit : this.messages.no_measurement);
+  }
+  for (const [id, state] of lines) {
+    const name = typeof state?.attributes?.friendly_name === "string" ? state.attributes.friendly_name : id;
+    const unit = typeof state?.attributes?.unit_of_measurement === "string" ? " " + state.attributes.unit_of_measurement : "";
+    add(name, state ? this.current?.formatEntityState?.(state) ?? state.state + unit : this.messages.unknown);
+  }
+  this.detailContent.replaceChildren(facts);
+  this.diagnosticFold.hidden = true;
+  this.detailActions.querySelector("a")?.remove();
+  console.debug("[ha_network_center] Internet details rendered: line_entities=%d", lines.length);
+}
+
+function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | undefined) {
+  const targets: [TopologyView, string][] = [
+    ["explorer", this.messages.view_in_explorer],
+    ["diagram", this.messages.view_on_diagram],
+    ["network_map", this.messages.view_in_constellation],
+  ];
+  const navigate = this.navigateTo;
+  const links = node && navigate ? targets.filter(([view]) => view !== this.view).map(([view, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.viewLink = view;
+    button.textContent = label;
+    button.onclick = () => {
+      console.debug("[ha_network_center] Opened the selection in another view", view);
+      navigate(view, node.node_id);
+    };
+    return button;
+  }) : [];
+  this.viewLinks.replaceChildren(...links);
+  this.viewLinks.hidden = !links.length;
+}

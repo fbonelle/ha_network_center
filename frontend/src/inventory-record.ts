@@ -1,0 +1,619 @@
+// The record of one inventory row, opened from a review list. A new device is a triage
+// question with three answers; a pending report is the question "is it the same device?"
+// with its evidence side by side; a configured device shows its tracking and entities.
+// Each record keeps one way to commit: the primary action of its footer. The queue is the
+// filtered list as it stood when the dialog opened, so a decision that moves a row to
+// another category never breaks Previous and Next.
+
+type RecordKind = "triage" | "review" | "configured" | "ignored";
+type RecordFate = "add" | "associate" | "ignore";
+
+interface StagedRecord {
+  fate: RecordFate;
+  policy: Exclude<InventoryPolicy, "review">;
+  target: string;
+  publish: Set<InventoryRole>;
+}
+
+interface InventoryRecordHost {
+  rows(): InventoryRow[];
+  messages(): TopologyMessages | undefined;
+  hass(): TopologyHass | undefined;
+  /** Sends one decision; resolves with the error code when it was refused. */
+  decide(decision: Record<string, unknown>): Promise<string | undefined>;
+  sourceNames(row: InventoryRow): string[];
+  providerName(key: string): string;
+  compare(row: InventoryRow): void;
+  identity(key: string): HTMLElement | undefined;
+  /** The row's own line in the list, to focus once the dialog closes. */
+  closed(key: string): void;
+}
+
+/** A name that is only a MAC address says nothing to the reader. */
+function macLike(name: string) {
+  return /^([0-9a-f]{2}[-:]){5}[0-9a-f]{2}$/i.test(name.trim());
+}
+
+class InventoryRecordDialog {
+  private shell?: DialogShell;
+  private queue: string[] = [];
+  private handled = new Set<string>();
+  private key = "";
+  private category: InventoryCategory = "known";
+  private staged = new Map<string, StagedRecord>();
+  private unignoring = new Set<string>();
+  private warnedClose = false;
+  constructor(private host: InventoryRecordHost, private parent: () => Node) {}
+
+  get isOpen() { return !!this.shell?.open; }
+  get current() { return this.key; }
+
+  open(queue: string[], key: string, category: InventoryCategory) {
+    const m = this.host.messages();
+    if (!m) return;
+    this.queue = queue.length ? queue : [key];
+    this.handled.clear();
+    this.staged.clear();
+    this.unignoring.clear();
+    this.category = category;
+    this.key = key;
+    this.warnedClose = false;
+    const shell = this.ensureShell(m);
+    this.render();
+    shell.show(this.parent());
+    shell.focusTitle();
+    console.debug("[ha_network_center] Opened an inventory record: kind=%s, queue=%d", this.kind(this.row()!), this.queue.length);
+  }
+
+  close() { if (this.shell?.open) this.shell.dialog.close(); }
+
+  private ensureShell(m: TopologyMessages) {
+    if (!this.shell) {
+      this.shell = new DialogShell("inventory-record", m.record.close);
+      this.shell.onClosed = () => {
+        const key = this.key;
+        this.staged.clear();
+        this.shell?.clearBanner();
+        this.host.closed(key);
+      };
+      // Closing with unsaved changes asks once; a second close abandons them.
+      this.shell.beforeClose = () => {
+        const messages = this.host.messages();
+        if (!messages || !this.dirty() || this.warnedClose) return true;
+        this.warnedClose = true;
+        this.shell!.showBanner("warning", messages.record.unsaved_title, messages.record.unsaved_text);
+        return false;
+      };
+    }
+    return this.shell;
+  }
+
+  private row(key = this.key) { return this.host.rows().find(item => item.key === key); }
+
+  private kind(row: InventoryRow): RecordKind {
+    if ((this.category === "duplicates" || this.category === "certain") && this.pendingReports(row).length) return "review";
+    if (!row.node && row.policy === "review") return "triage";
+    if (row.policy === "ignore" && !this.unignoring.has(row.key)) return "ignored";
+    return "configured";
+  }
+
+  private pendingReports(row: InventoryRow) {
+    const pending = pendingReports(row);
+    if (this.category === "certain") return pending.filter(report => certainMatch(row, report));
+    if (this.category === "duplicates") return pending.filter(report => !certainMatch(row, report));
+    return pending;
+  }
+
+  private stage(row: InventoryRow): StagedRecord {
+    let staged = this.staged.get(row.key);
+    if (!staged) {
+      // Observe is the default of a new device: it never opens an incident.
+      const policy = row.policy === "review" ? "observe" : row.policy;
+      staged = {fate: "add", policy: this.unignoring.has(row.key) ? "observe" : policy, target: "", publish: new Set(row.publish)};
+      this.staged.set(row.key, staged);
+    }
+    return staged;
+  }
+
+  private dirty() {
+    const row = this.row();
+    if (!row) return false;
+    const staged = this.staged.get(row.key);
+    if (!staged || this.kind(row) !== "configured") return false;
+    return this.changes(row, staged) > 0;
+  }
+
+  private changes(row: InventoryRow, staged: StagedRecord) {
+    const original = new Set(row.publish);
+    let count = staged.policy !== (row.policy === "review" ? "observe" : row.policy) ? 1 : 0;
+    for (const role of ["presence", "band", "access_point"] as const) if (staged.publish.has(role) !== original.has(role)) count++;
+    return count;
+  }
+
+  private plural(count: number, one: string, other: string) {
+    const language = this.host.hass()?.language;
+    return (new Intl.PluralRules(language).select(count) === "one" ? one : other)
+      .replace("{count}", count.toLocaleString(language));
+  }
+
+  /** The keys of the queue that still exist, so a removed row is skipped. */
+  private live() {
+    const keys = new Set(this.host.rows().map(row => row.key));
+    return this.queue.filter(key => keys.has(key));
+  }
+
+  private move(offset: number) {
+    const live = this.live();
+    const target = live[live.indexOf(this.key) + offset];
+    if (!target) return;
+    this.key = target;
+    this.warnedClose = false;
+    this.shell?.clearBanner();
+    this.render();
+    this.shell?.focusTitle();
+  }
+
+  /** Called by the list after each refresh, so an open record follows the new data. */
+  refresh() { if (this.shell?.open) this.render(); }
+
+  private render() {
+    const m = this.host.messages();
+    const shell = this.shell;
+    if (!m || !shell) return;
+    const r = m.record;
+    const row = this.row();
+    if (!row) {
+      shell.setHeader({icon: "mdi:help-network-outline", title: r.removed});
+      shell.body.replaceChildren();
+      shell.setActions([]);
+      shell.setNavigation(this.navigation(m));
+      return;
+    }
+    const kind = this.kind(row);
+    const identity = (field: string) => (row.identity ?? []).find(fact => fact.field === field)?.value;
+    const type = identity("type");
+    const maker = identity("manufacturer");
+    const chip = {triage: {text: r.chip_new, tone: "info"}, review: {text: r.chip_review, tone: "warning"},
+      configured: {text: r.chip_configured, tone: "positive"}, ignored: {text: r.chip_ignored, tone: "neutral"}}[kind] as ShellChip;
+    shell.setHeader({
+      icon: {triage: "mdi:devices", review: "mdi:help-network-outline", configured: "mdi:lan-connect", ignored: "mdi:eye-off-outline"}[kind],
+      tone: kind === "review" ? "warning" : "info",
+      title: macLike(row.name) ? r.unidentified : row.name,
+      subtitle: [type ? r.probable.replace("{type}", type) : "", maker ?? "", row.ips[0] ?? ""].filter(Boolean).join(" · "),
+      chips: [chip],
+    });
+    shell.setNavigation(this.navigation(m));
+    if (kind === "review") this.renderReview(row, m);
+    else if (kind === "triage") this.renderTriage(row, m);
+    else if (kind === "ignored") this.renderIgnored(row, m);
+    else this.renderConfigured(row, m);
+  }
+
+  private navigation(m: TopologyMessages): ShellNavigation | undefined {
+    const live = this.live();
+    if (live.length < 2) return undefined;
+    const index = live.indexOf(this.key);
+    const language = this.host.hass()?.language;
+    return {
+      position: m.record.position.replace("{position}", (index + 1).toLocaleString(language))
+        .replace("{total}", live.length.toLocaleString(language)),
+      detail: this.handled.size ? this.plural(this.handled.size, m.record.handled_one, m.record.handled_other) : "",
+      previousLabel: m.record.previous, nextLabel: m.record.next,
+      onPrevious: index > 0 ? () => this.move(-1) : undefined,
+      onNext: index >= 0 && index < live.length - 1 ? () => this.move(1) : undefined,
+    };
+  }
+
+  private facts(row: InventoryRow, m: TopologyMessages) {
+    const r = m.record;
+    const facts: {label: string; value: string; detail?: string; tone?: ShellTone}[] = [];
+    if (row.ips.length) facts.push({label: r.fact_address, value: row.ips.join(", ")});
+    if (row.macs.length) facts.push({label: r.fact_mac, value: row.macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", "),
+      detail: privateAddresses(row) ? r.private_mac : undefined, tone: "warning"});
+    facts.push({label: r.fact_sources, value: this.host.sourceNames(row).join(", ") || r.none});
+    return shellFacts(facts);
+  }
+
+  private details(row: InventoryRow, m: TopologyMessages) {
+    const fold = document.createElement("details");
+    fold.className = "nc-fold";
+    const summary = document.createElement("summary");
+    const title = document.createElement("span");
+    title.textContent = m.record.details;
+    const hint = document.createElement("small");
+    hint.textContent = m.record.details_hint;
+    summary.append(title, hint);
+    const evidence = document.createElement("p");
+    evidence.className = "nc-field-help";
+    evidence.textContent = [...row.ips, ...row.macs, ...row.trackers,
+      ...(row.conflict ? [m.inventory.conflict] : []), ...(row.ip_conflict ? [m.inventory.shared_ip] : [])].join(" · ");
+    fold.append(summary, evidence);
+    const identity = this.host.identity(row.key);
+    if (identity) fold.append(identity);
+    return fold;
+  }
+
+  private async send(decision: Record<string, unknown>, success: () => void) {
+    const m = this.host.messages();
+    const shell = this.shell;
+    if (!m || !shell) return;
+    shell.clearBanner();
+    shell.setBusy(true);
+    const code = await this.host.decide(decision);
+    shell.setBusy(false);
+    if (code === undefined) { success(); return; }
+    const r = m.record;
+    console.info("[ha_network_center] Inventory decision refused: code=%s", code);
+    if (code === "inventory_changed") shell.showBanner("warning", r.conflict_title, r.conflict_text);
+    else if (code === "inventory_in_use") shell.showBanner("warning", r.in_use_title, r.in_use_text);
+    else if (code === "existing_tracker") shell.showBanner("warning", r.conflict_title, r.existing_tracker_text);
+    else if (code === "invalid_association") shell.showBanner("warning", r.conflict_title, r.invalid_association_text);
+    else shell.showBanner("critical", r.failed_title, r.failed_text, {label: r.retry, onClick: () => void this.send(decision, success)});
+    this.render();
+  }
+
+  /** After a triage or review decision the next record of the queue opens. */
+  private advance(key: string) {
+    this.handled.add(key);
+    const live = this.live();
+    const next = live.slice(live.indexOf(key) + 1).find(candidate => !this.handled.has(candidate));
+    if (next) {
+      this.key = next;
+      this.render();
+      this.shell?.focusTitle();
+    } else this.render();
+  }
+
+  private renderTriage(row: InventoryRow, m: TopologyMessages) {
+    const r = m.record;
+    const shell = this.shell!;
+    const staged = this.stage(row);
+    const candidates = this.host.rows().filter(other => other.node && !other.device && other.key !== row.key
+      && other.key !== row.report_review?.owner && (!other.macs.length || other.macs.some(mac => row.macs.includes(mac))));
+    const choices = document.createElement("fieldset");
+    choices.className = "nc-choices";
+    const legend = document.createElement("legend");
+    legend.textContent = r.question_new;
+    choices.append(legend);
+    const name = "fate-" + row.key.replace(/[^\w-]/g, "");
+    const choice = (fate: RecordFate, title: string, hint: string, detail?: HTMLElement, unavailable = false) => {
+      const box = document.createElement("div");
+      box.className = "nc-choice";
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = name;
+      input.checked = staged.fate === fate;
+      input.disabled = unavailable;
+      input.onchange = () => { staged.fate = fate; this.render(); };
+      const text = document.createElement("span");
+      text.className = "nc-choice-text";
+      const heading = document.createElement("span");
+      heading.textContent = title;
+      const line = document.createElement("small");
+      line.textContent = hint;
+      text.append(heading, line);
+      label.append(input, text);
+      box.append(label);
+      if (detail && staged.fate === fate) box.append(detail);
+      choices.append(box);
+    };
+    // Adding: the tracking choice and the entities to publish.
+    const addDetail = document.createElement("div");
+    addDetail.className = "nc-choice-detail";
+    const tracking = document.createElement("div");
+    tracking.className = "nc-field";
+    const trackingLabel = document.createElement("span");
+    trackingLabel.className = "nc-subtitle";
+    trackingLabel.textContent = r.tracking;
+    tracking.append(trackingLabel, shellSegmented(r.tracking, [
+      {value: "supervise", label: m.inventory.supervise, effect: r.supervise_effect},
+      {value: "observe", label: r.observe_short, effect: r.observe_effect},
+    ], staged.policy === "supervise" ? "supervise" : "observe", value => { staged.policy = value as StagedRecord["policy"]; }));
+    addDetail.append(tracking, this.entities(row, staged, m));
+    choice("add", r.fate_add, r.fate_add_hint, addDetail);
+    // Associating: the configured equipment this device belongs to.
+    const associateDetail = document.createElement("div");
+    associateDetail.className = "nc-choice-detail";
+    const select = document.createElement("select");
+    select.add(new Option(r.choose, ""));
+    for (const other of candidates) select.add(new Option(other.name, other.key));
+    select.value = staged.target;
+    select.onchange = () => { staged.target = select.value; this.render(); };
+    associateDetail.append(shellField(r.associate_with, select));
+    choice("associate", r.fate_associate, candidates.length ? r.fate_associate_hint : r.fate_associate_none,
+      associateDetail, !candidates.length);
+    choice("ignore", r.fate_ignore, r.fate_ignore_hint);
+    shell.body.replaceChildren(this.facts(row, m), choices, this.details(row, m));
+    const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
+    const label = staged.fate === "add" ? (last ? r.add : r.add_next)
+      : staged.fate === "associate" ? (last ? r.associate : r.associate_next) : (last ? r.ignore : r.ignore_next);
+    const target = candidates.find(other => other.key === staged.target);
+    shell.setActions([{
+      label, kind: "primary", trailingIcon: last ? undefined : "mdi:chevron-right",
+      disabled: staged.fate === "associate" && !target,
+      onClick: () => {
+        const decision: Record<string, unknown> = {key: row.key, publish: [...staged.publish]};
+        if (staged.fate === "ignore") decision.policy = "ignore";
+        else if (staged.fate === "associate" && target) {
+          // The device joins the equipment, which keeps its own tracking.
+          decision.target = target.key;
+          decision.policy = target.policy === "review" ? "observe" : target.policy;
+          decision.publish = [];
+        } else decision.policy = staged.policy;
+        const display = macLike(row.name) ? r.unidentified : row.name;
+        void this.send(decision, () => {
+          const text = staged.fate === "ignore" ? r.ignored_done.replace("{name}", display)
+            : staged.fate === "associate" ? r.associated.replace("{name}", display).replace("{target}", target!.name)
+            : r.added.replace("{name}", display);
+          console.info("[ha_network_center] Triaged an inventory device: fate=%s", staged.fate);
+          this.staged.delete(row.key);
+          this.advance(row.key);
+          this.shell?.showResult(text);
+        });
+      },
+    }]);
+  }
+
+  private entities(row: InventoryRow, staged: StagedRecord, m: TopologyMessages) {
+    const r = m.record;
+    const list = document.createElement("div");
+    const title = document.createElement("span");
+    title.className = "nc-subtitle";
+    title.textContent = r.entities;
+    list.append(title);
+    const effects: Record<InventoryRole, string> = {presence: r.presence_effect, band: r.band_effect, access_point: r.ap_effect};
+    for (const role of ["band", "access_point", "presence"] as const) {
+      const existing = role === "presence" && row.trackers.length > 0;
+      list.append(shellSwitchRow(m.inventory[role], effects[role], staged.publish.has(role), value => {
+        if (value) staged.publish.add(role); else staged.publish.delete(role);
+        this.updateFooter();
+      }, existing ? r.presence_existing : ""));
+    }
+    return list;
+  }
+
+  private renderReview(row: InventoryRow, m: TopologyMessages) {
+    const r = m.record;
+    const shell = this.shell!;
+    const report = this.pendingReports(row)[0];
+    if (!report) { this.renderConfigured(row, m); return; }
+    const title = document.createElement("h3");
+    title.className = "nc-section-title";
+    title.textContent = r.review_question;
+    const evidence = document.createElement("div");
+    evidence.className = "nc-evidence";
+    const sides = document.createElement("div");
+    sides.className = "nc-evidence-sides";
+    const side = (caption: string, name: string, line: string) => {
+      const box = document.createElement("div");
+      const small = document.createElement("small");
+      small.textContent = caption;
+      const strong = document.createElement("strong");
+      strong.textContent = name;
+      const detail = document.createElement("small");
+      detail.textContent = line;
+      box.append(small, strong, detail);
+      return box;
+    };
+    const providers = (report.providers ?? []).map(key => this.host.providerName(key));
+    sides.append(side(r.review_configured, row.name, this.host.sourceNames(row).join(", ")),
+      side(r.review_reported.replace("{source}", providers.join(", ") || this.host.sourceNames(report).join(", ")),
+        report.name, this.host.sourceNames({...report, providers: []}).join(", ")));
+    evidence.append(sides);
+    const fact = (match: boolean, text: string, value: string) => {
+      const line = document.createElement("div");
+      line.className = "nc-evidence-row";
+      line.dataset.match = String(match);
+      const label = document.createElement("span");
+      label.textContent = text;
+      const detail = document.createElement("span");
+      detail.textContent = value;
+      line.append(shellIcon(match ? "mdi:check" : "mdi:circle-outline"), label, detail);
+      return line;
+    };
+    const macs = report.macs.filter(mac => row.macs.includes(mac));
+    const ips = report.ips.filter(ip => row.ips.includes(ip));
+    if (macs.length) evidence.append(fact(true, r.same_mac, macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", ")));
+    if (ips.length) evidence.append(fact(true, r.same_ip, ips.join(", ")));
+    evidence.append(fact(!report.mac_group, r.other_claim, report.mac_group ? r.yes : r.no));
+    const consequences = document.createElement("div");
+    consequences.className = "nc-consequences";
+    const consequence = (word: string, text: string) => {
+      const p = document.createElement("p");
+      p.style.margin = "0";
+      // The answer leads in bold; the punctuation around it follows the reader's language.
+      const [before, after] = r.consequence.replace("{effect}", text).split("{answer}");
+      const strong = document.createElement("strong");
+      strong.textContent = word;
+      p.append(before, strong, after ?? "");
+      return p;
+    };
+    consequences.append(consequence(r.yes, r.yes_effect), consequence(r.no, r.no_effect));
+    const others = this.pendingReports(row).length - 1;
+    const parts: HTMLElement[] = [title, evidence, consequences];
+    if (others > 0) {
+      const more = document.createElement("p");
+      more.className = "nc-field-help";
+      more.textContent = this.plural(others, r.more_reports_one, r.more_reports_other);
+      parts.push(more);
+    }
+    parts.push(this.details(row, m));
+    shell.body.replaceChildren(...parts);
+    const answer = (action: "confirm" | "reject") => {
+      void this.send({report_action: action, key: report.key, owner: row.key}, () => {
+        console.info("[ha_network_center] Answered an inventory report: action=%s", action);
+        const text = (action === "confirm" ? r.confirmed_done : r.rejected_done).replace("{name}", row.name);
+        const undo = () => void this.send({report_action: "clear", key: report.key, owner: row.key}, () => {
+          this.handled.delete(row.key);
+          this.key = row.key;
+          this.render();
+        });
+        // Another report of the same owner keeps the record open on it.
+        if (this.pendingReports(this.row(row.key) ?? row).length) this.render();
+        else this.advance(row.key);
+        this.shell?.showResult(text, {label: r.undo, onClick: undo});
+      });
+    };
+    shell.setActions([
+      {label: r.answer_distinct, kind: "secondary", onClick: () => answer("reject")},
+      {label: r.answer_same, kind: "primary", onClick: () => answer("confirm")},
+    ]);
+  }
+
+  private renderIgnored(row: InventoryRow, m: TopologyMessages) {
+    const r = m.record;
+    const shell = this.shell!;
+    const text = document.createElement("p");
+    text.className = "nc-field-help";
+    text.style.fontSize = "var(--nc-font-m)";
+    text.textContent = r.ignored_text;
+    shell.body.replaceChildren(this.facts(row, m), text, ...this.rejection(row, m), this.details(row, m));
+    shell.setActions([{label: r.unignore, kind: "secondary", onClick: () => {
+      this.unignoring.add(row.key);
+      this.staged.delete(row.key);
+      this.render();
+    }}]);
+  }
+
+  /** A record kept apart from an owner, with the way back. */
+  private rejection(row: InventoryRow, m: TopologyMessages) {
+    const review = row.report_review;
+    if (review?.status !== "rejected") return [];
+    const r = m.record;
+    const owner = this.host.rows().find(item => item.key === review.owner);
+    const box = document.createElement("div");
+    box.className = "nc-fold";
+    box.style.padding = "14px 16px";
+    const title = document.createElement("p");
+    title.style.margin = "0";
+    title.textContent = r.rejected_from.replace("{name}", owner?.name ?? m.unknown);
+    const hint = document.createElement("p");
+    hint.className = "nc-field-help";
+    hint.style.margin = "4px 0 0";
+    hint.textContent = r.rejected_hint;
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "nc-button";
+    back.dataset.kind = "quiet";
+    back.style.paddingInline = "0";
+    back.textContent = r.revisit;
+    back.onclick = () => void this.send({report_action: "clear", key: row.key, owner: review.owner}, () => this.render());
+    box.append(title, hint, back);
+    return [box];
+  }
+
+  private renderConfigured(row: InventoryRow, m: TopologyMessages) {
+    const r = m.record;
+    const shell = this.shell!;
+    const staged = this.stage(row);
+    const parts: HTMLElement[] = [this.facts(row, m)];
+    const tracking = document.createElement("div");
+    tracking.className = "nc-field";
+    const title = document.createElement("span");
+    title.className = "nc-section-title";
+    title.textContent = r.tracking;
+    const effect = document.createElement("p");
+    effect.className = "nc-field-help";
+    const effects = {supervise: r.supervise_effect, observe: r.observe_effect, ignore: r.ignore_effect};
+    effect.textContent = effects[staged.policy];
+    tracking.append(title, shellSegmented(r.tracking, [
+      {value: "supervise", label: m.inventory.supervise},
+      {value: "observe", label: r.observe_short},
+      {value: "ignore", label: m.inventory.ignore},
+    ], staged.policy, value => {
+      staged.policy = value as StagedRecord["policy"];
+      effect.textContent = effects[staged.policy];
+      this.updateFooter();
+    }), effect);
+    parts.push(tracking);
+    if (row.node) parts.push(this.entities(row, staged, m));
+    const reports = row.reports ?? [];
+    if (reports.length) {
+      const list = document.createElement("div");
+      const heading = document.createElement("span");
+      heading.className = "nc-section-title";
+      heading.textContent = r.reports;
+      list.append(heading);
+      for (const report of reports) {
+        const line = document.createElement("div");
+        line.className = "nc-report-row";
+        const text = document.createElement("span");
+        const name = document.createElement("span");
+        const providers = (report.providers ?? []).map(key => this.host.providerName(key));
+        name.textContent = [report.name, ...providers].join(" · ");
+        const status = document.createElement("small");
+        const confirmed = report.report_review?.status === "confirmed";
+        const shared = report.macs.some(mac => row.macs.includes(mac));
+        status.textContent = [confirmed ? r.confirmed : r.pending, shared ? r.same_mac_short : ""].filter(Boolean).join(" · ");
+        text.append(name, status);
+        line.append(text);
+        const button = (label: string, kind: ShellAction["kind"], action: string) => {
+          const element = document.createElement("button");
+          element.type = "button";
+          element.className = "nc-button";
+          element.dataset.kind = kind;
+          element.textContent = label;
+          element.onclick = () => void this.send({report_action: action, key: report.key, owner: row.key}, () => {
+            this.render();
+            this.shell?.showResult(action === "reject" ? r.rejected_done.replace("{name}", row.name)
+              : r.confirmed_done.replace("{name}", row.name), {label: r.undo, onClick: () =>
+              void this.send({report_action: "clear", key: report.key, owner: row.key}, () => this.render())});
+          });
+          return element;
+        };
+        if (confirmed) line.append(button(r.dissociate, "quiet", "reject"));
+        else line.append(button(r.no, "quiet", "reject"), button(r.answer_same, "secondary", "confirm"));
+        list.append(line);
+      }
+      parts.push(list);
+    }
+    parts.push(...this.rejection(row, m));
+    if (row.node) {
+      const compare = document.createElement("button");
+      compare.type = "button";
+      compare.className = "nc-button";
+      compare.dataset.kind = "secondary";
+      compare.style.alignSelf = "flex-start";
+      compare.textContent = r.compare;
+      compare.onclick = () => this.host.compare(row);
+      parts.push(compare);
+    }
+    parts.push(this.details(row, m));
+    shell.body.replaceChildren(...parts);
+    this.updateFooter();
+  }
+
+  /** The footer of a configured record follows its staged changes. */
+  private updateFooter() {
+    const m = this.host.messages();
+    const row = this.row();
+    const shell = this.shell;
+    if (!m || !row || !shell) return;
+    const kind = this.kind(row);
+    if (kind === "triage") return;
+    const r = m.record;
+    const staged = this.stage(row);
+    const count = this.changes(row, staged);
+    if (!count) this.warnedClose = false;
+    shell.setActions([
+      ...(count ? [{label: r.discard, kind: "quiet" as const, onClick: () => {
+        this.staged.delete(row.key);
+        this.unignoring.delete(row.key);
+        this.warnedClose = false;
+        shell.clearBanner();
+        this.render();
+      }}] : []),
+      {label: r.save, kind: "primary", disabled: !count, onClick: () => {
+        void this.send({key: row.key, policy: staged.policy, publish: [...staged.publish]}, () => {
+          console.info("[ha_network_center] Saved an inventory record: changes=%d", count);
+          this.staged.delete(row.key);
+          this.unignoring.delete(row.key);
+          this.warnedClose = false;
+          this.render();
+          this.shell?.showResult(r.saved);
+        });
+      }},
+    ], count ? this.plural(count, r.changes_one, r.changes_other) : "");
+  }
+}

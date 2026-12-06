@@ -1,0 +1,107 @@
+"""Declared topology and provider observation contract."""
+
+from dataclasses import dataclass
+from enum import StrEnum
+from ipaddress import IPv4Address
+from uuid import UUID
+
+DEFAULT_CONNECTIVITY_MAX_AGE = 300
+MAX_CONNECTIVITY_MAX_AGE = 604800
+
+
+class Status(StrEnum):
+    """Health status of one equipment."""
+    ONLINE = "online"
+    OFFLINE = "offline"
+    POWERED_OFF = "powered_off"
+    SLEEPING = "sleeping"
+    MAINTENANCE = "maintenance"
+    UNKNOWN = "unknown"
+    UNREACHABLE = "unreachable"
+
+
+class Source(StrEnum):
+    """Kind of integration providing a connectivity reading."""
+    KUMA = "uptime_kuma"
+    PING_ENTITY = "ping_entity"
+    CONNECTIVITY_ENTITY = "entity"
+    INTERNAL_PING = "internal_ping"
+    DEVICE = "device"
+    CHILDREN = "children"
+    MQTT = "mqtt"
+
+
+@dataclass(frozen=True, slots=True)
+class Node:
+    """One configured equipment with its place in the tree and its source entities."""
+    node_id: UUID
+    name: str
+    node_type: str = "device"
+    parent_id: UUID | None = None
+    is_root: bool = False
+    link: str = "unknown"
+    link_confirmed: bool = False
+    family: str | None = None
+    ip: IPv4Address | None = None
+    wifi_subnets: str = ""
+    lan_subnets: str = ""
+    hostname: str | None = None
+    inventory_tracker: str | None = None
+    inventory_hidden: bool = False
+    inventory_entities: tuple[str, ...] = ()
+    mac_addresses: tuple[str, ...] = ()
+    device_id: str | None = None
+    state_source: Source | None = None
+    state_entity: str | None = None
+    # None follows the integration-wide default set in Configuration › Supervision.
+    connectivity_max_age: int | None = None
+    kuma_mode: str | None = None
+    strict: bool = False
+    power_switch: str | None = None
+    power_sensor: str | None = None
+    traffic_sensor: str | None = None
+    sleepy: bool = False
+    expected_checkin_interval: int | None = None
+    checkin_tolerance: int = 0
+    importance: str = "normal"
+    icon: str | None = None
+    individual_delay: bool = False
+    absence_alert_minutes: int = 0
+    absence_notify_recovery: bool = False
+    absence_notify_target: str | None = None
+    grace_period: int | None = None
+    notes: str | None = None
+    area_id: str | None = None
+    label_ids: tuple[str, ...] = ()
+    service_entities: tuple[str, ...] = ()
+    router_tracker: str | None = None
+    assigned_router_id: UUID | None = None
+    tracker_router_id: UUID | None = None
+    ssid_entity: str | None = None
+    usual_ssid: str = ""
+    broadcast_ssids: str = ""
+    bssid_entity: str | None = None
+    radio_bssids: str = ""
+    reported_ap_name: str = ""
+    # The administrator accepts that no source names this client's access point: it stays
+    # on its router's network without being offered for placement again.
+    access_point_unknown: bool = False
+    network_max_age: int = DEFAULT_CONNECTIVITY_MAX_AGE
+    yaml_key: str | None = None
+    speed_mbps: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    """One connectivity reading used by the health evaluation."""
+    observation_id: str
+    provider_id: str
+    node_id: UUID
+    source: Source
+    observed_at: float
+    expires_at: float
+    reachable: bool | None
+    observer_node_id: UUID | None = None
+    entity_id: str | None = None
+    service: bool = False
+    reason: str | None = None
