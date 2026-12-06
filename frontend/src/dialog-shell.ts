@@ -354,6 +354,7 @@ function shellFacts(facts: {label: string; value: string; detail?: string; tone?
 }
 
 const dialogShellStyles = `
+  .nc-record-links {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .nc-dialog {box-sizing:border-box;width:min(45rem,calc(100vw - 2rem));max-height:min(92dvh,56rem);padding:0;display:none;
     flex-direction:column;overflow:hidden;color:var(--primary-text-color);background:var(--card-background-color,Canvas);
     border:1px solid var(--divider-color);border-radius:24px;box-shadow:0 24px 64px rgba(0,0,0,.35)}

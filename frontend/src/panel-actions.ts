@@ -132,7 +132,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
   more.textContent = a.maintenance_more;
   more.onclick = () => { menu.dialog.close(); this.openAdministration(nodeId); };
   menu.clearBanner();
-  menu.body.replaceChildren(list, more);
+  menu.body.replaceChildren(list, ...(this.view === "administration" ? [] : [more]));
   menu.setActions([{label: m.placement.close, kind: "secondary", onClick: () => menu.dialog.close()}]);
   menu.show(this.shadowRoot!);
 }

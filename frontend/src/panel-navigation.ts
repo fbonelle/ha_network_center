@@ -213,15 +213,19 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       const child = card;
       card.detailActions.append(inventoryButton(this.messages.workflow.match,()=>{
         if (!child.selection || child.selection === "wan") return;
-        // Match the selected device from the Inventory tab, with the comparison open.
+        // Match the selected device from the Inventory tab, with the comparison open. Opening
+        // the inventory clears the selection, so the device is read first.
+        const key = child.selection;
         this.openInventory();
-        void this.networkInventory.openEquipment(child.selection,true);
+        void this.networkInventory.openEquipment(key,true);
       }),card.deviceMaintenance);
       if (embedded.view === "explorer") card.explorerPathHost = this.subviewPath;
       // Maintenance opens its choice of durations over the card; the toast lands on the panel.
       card.deviceMaintenance.onclick = () => {
         if (child.selection && child.selection !== "wan") this.quickMaintenance(child.selection);
       };
+      card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
+      card.trackSelection = nodeId => this.adminWorkshop.track([nodeId]);
       card.setAttribute("data-embedded","");
       card.navigateTo = (view, nodeId, placement) => {
         if (nodeId) child.selection = nodeId;

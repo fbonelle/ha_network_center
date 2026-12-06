@@ -118,7 +118,12 @@ const panelStyleSheet = `
       .administration > details > div:has(> label > select) {display:grid;gap:8px;max-width:48rem;padding-block:12px} .administration > details > div > label > select {max-width:100%}
       .administration > details {padding:0 12px;border:1px solid var(--divider-color);border-radius:10px}
       .administration > details[open] {padding-bottom:12px}
-      .inspector-views {display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+      /* The links to the other views read as one quiet line, so the facts keep the room. */
+      .inspector-views {display:flex;flex-wrap:wrap;gap:0 4px;flex-basis:100%}
+      @container(min-width:740px) {
+        .inspector-views button {min-height:24px;padding:0 6px;background:none;text-decoration:underline;text-underline-offset:3px}
+        .inspector-actions:not(:empty) {gap:4px 8px;padding-block:6px}
+      }
       .inspector-views[hidden] {display:none}
       .inspector-views button {min-height:32px;padding:0 14px;border:0;border-radius:16px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
         color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
@@ -205,7 +210,7 @@ const panelStyleSheet = `
       [data-orientation="rows"] .diagram-node.has-branch {right:44px}
       [data-orientation="rows"] .diagram-kind {height:30px;width:30px;grid-area:1/1/3/2}
       [data-orientation="rows"] .diagram-kind > ha-icon {--mdc-icon-size:20px}
-      [data-orientation="rows"] .diagram-node strong {grid-area:1/2/2/4;font-size:max(14px,.9rem);line-height:1.2}
+      [data-orientation="rows"] .diagram-node strong {grid-area:1/2/2/4;font-size:var(--nc-font-m);line-height:1.2}
       [data-orientation="rows"] .diagram-node small {grid-area:2/3;font-size:12px;text-overflow:ellipsis}
       [data-orientation="rows"] .diagram-node > .radio-band {grid-area:2/2;font-size:max(12px,.75rem)}
       [data-orientation="rows"] .diagram-toggle {min-width:36px;min-height:36px}
@@ -248,7 +253,11 @@ const panelStyleSheet = `
       button[aria-pressed="true"], .search-match {border-color:var(--primary-color); font-weight:bold}
       .filter-context {color:var(--secondary-text-color)}
       ${statusStyles}
-      :host {box-sizing:border-box;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,14px)}
+      /* The card follows the theme's card variables, like a native ha-card. */
+      :host {box-sizing:border-box;border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color));
+        border-radius:var(--ha-card-border-radius,14px);box-shadow:var(--ha-card-box-shadow,none)}
+      .card-header.sober {min-height:0}
+      .card-header.sober .card-signal {display:none}
       .card-header {min-height:56px;margin:-16px -16px 12px;padding:12px 16px;border-bottom:1px solid var(--divider-color)}
       .card-header > p:not([hidden]) {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;max-width:100%}
       .card-header small {flex-basis:100%;text-align:end}
@@ -366,6 +375,15 @@ const panelStyleSheet = `
       :host([data-embedded]) {height:auto;min-height:0;flex:1;border:none;padding:0;overflow:hidden}
       :host([data-embedded]) .workspace :is(.scroll-list,.diagram-viewport) {max-block-size:none}
       :host([data-embedded]) .workspace .inspector:not([hidden]) {max-height:100%;overflow:auto}
+      /* In the panel a drawing keeps a useful height on a short window: the view then
+         scrolls as a whole instead of squeezing the drawing into what is left. */
+      :host([data-embedded]) .workspace:has(.constellation-view,.diagram-viewport:not([hidden])) {overflow:auto}
+      :host([data-embedded]) .workspace :is(.constellation-view,.diagram-viewport) {flex:1 0 min(30rem,62dvh)}
+      :host([data-embedded]) .workspace :is(.scroll-list:has(> .constellation-frame),.constellation-frame,.diagram-stage) {flex:1 0 auto}
+      /* The overview is a stack of blocks, not one long list: a card without a set height
+         grows with it, as Lovelace cards do, and scrolls inside only once its rows are
+         fixed. Lists and drawings keep their own scrolling under a fixed header. */
+      :host(:not(ha-network-center-panel):not([data-embedded]):not([data-sized])) .scroll-list.overview-list {max-block-size:none;overflow:visible}
       :host(network-center-conflicts-card[data-embedded]) {min-height:8rem}
       .node-role {color:var(--secondary-text-color);font-size:var(--nc-font-s);line-height:1.35}
       .device-row {border-bottom:0;border-radius:12px;background:color-mix(in srgb,var(--topology-wire) 5%,var(--topology-surface))}

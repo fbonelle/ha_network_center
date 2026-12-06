@@ -38,14 +38,12 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
   text.placeholder = labels.hint;
   const destination = document.createElement("div");
   destination.className = "nc-placement-target";
-  const destinationTitle = document.createElement("span");
-  destinationTitle.className = "nc-subtitle";
-  destinationTitle.textContent = labels.target;
+  // Each list carries its own name: the kind of link, then where the clients go.
   const selects = document.createElement("div");
   selects.className = "nc-placement-selects";
-  selects.append(mode, target);
+  selects.append(shellField(m.filter_device_link, mode), shellField(labels.target, target));
   target.setAttribute("aria-label", labels.target);
-  destination.append(destinationTitle, selects);
+  destination.append(selects);
   const results = document.createElement("div");
   results.className = "placement-rows";
   results.setAttribute("aria-live", "polite");

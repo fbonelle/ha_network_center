@@ -1,5 +1,24 @@
 // Card editor and the household summary card.
 
+/** The first option a card cannot read, or nothing when the configuration is usable. */
+function cardConfigError(config: unknown): string | undefined {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return "type";
+  const options = config as Record<string, unknown>;
+  const kinds: Record<string, (value: unknown) => boolean> = {
+    root: value => typeof value === "string", wan_gateway: value => typeof value === "string",
+    title: value => typeof value === "string", max_neighbors: value => typeof value === "number",
+    include_nodes: Array.isArray, exclude_nodes: Array.isArray, areas: Array.isArray, ha_labels: Array.isArray,
+  };
+  return Object.keys(kinds).find(name => options[name] !== undefined && options[name] !== null && !kinds[name](options[name]));
+}
+
+type EditorField = {name: string; selector?: object; type?: string; title?: string; flatten?: boolean; schema?: EditorField[]};
+
+/** The option names of a form, those inside its folded sections included. */
+function editorLeaves(schema: EditorField[]): string[] {
+  return schema.flatMap(field => field.schema ? editorLeaves(field.schema) : [field.name]);
+}
+
 class TopologyCardEditor extends HTMLElement {
   private config: CardOptions = {};
   private current?: TopologyHass;
@@ -19,20 +38,28 @@ class TopologyCardEditor extends HTMLElement {
       root.append(group);
       form.addEventListener("value-changed", event => {
         const config = {...this.config};
-        for (const field of (form as HTMLElement & {schema:{name:keyof CardOptions}[]}).schema) delete config[field.name];
+        for (const name of editorLeaves((form as HTMLElement & {schema:EditorField[]}).schema)) delete config[name as keyof CardOptions];
         this.config = {...config, ...(event as CustomEvent).detail.value, type:this.config.type};
         this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:this.config}, bubbles:true, composed:true}));
       });
     }
   }
 
-  private group(form: HTMLElement, title: string, schema: {name:string}[], values: Record<string,unknown>,
+  private group(form: HTMLElement, title: string, schema: EditorField[], values: Record<string,unknown>,
                 labels: Record<string,string>) {
     const group = form.parentElement!;
     group.hidden = !schema.length;
     group.querySelector("legend")!.textContent = title;
-    const data = Object.fromEntries(schema.filter(field => field.name in values).map(field => [field.name, values[field.name]]));
-    Object.assign(form, {hass:this.current, data, schema, computeLabel:(field:{name:string})=>labels[field.name]});
+    const data = Object.fromEntries(editorLeaves(schema).filter(name => name in values).map(name => [name, values[name]]));
+    const help: Record<string,string> = this.current ? topologyLocale(this.current.language).messages.card_help : {};
+    Object.assign(form, {hass:this.current, data, schema,
+      computeLabel:(field:EditorField)=>field.title ?? labels[field.name], computeHelper:(field:EditorField)=>help[field.name]});
+  }
+
+  /** A folded section of the form; its options stay at the top level of the configuration. */
+  private section(name: string, title: string, names: string[], selectors: Record<string, object> = {}): EditorField {
+    return {type:"expandable", name, title, flatten:true,
+      schema:names.map(option => ({name:option, selector:selectors[option] ?? {boolean:{}}}))};
   }
   connectedCallback() {
     void loadTopologyForm().catch(() => console.debug("[ha_network_center] Native form controls unavailable"));
@@ -96,17 +123,26 @@ class TopologyCardEditor extends HTMLElement {
         select("status",Object.entries(m.statuses).map(([value,label])=>({value,label}))));
       this.group(this.scopeForm,m.scope,scope,{...this.config},labels);
       const named = (name:string,keys:(keyof typeof m.card_controls)[]) => select(name,keys.map(value=>({value,label:m.card_controls[value]})));
-      const switches = ["show_header","show_network_status","illustration","show_badges","show_wifi_band","show_link_speed","animations","animate_status","animate_navigation"];
-      switches.push("animate_traffic","fullscreen","remember_navigation");
-      if (map) switches.push("show_legend","show_leaf_names","editable");
-      if (diagram) switches.push("compact");
-      const appearance:{name:string;selector:object}[] = [{name:"title",selector:{text:{}}},{name:"accent_color",selector:{ui_color:{}}},
+      // Everyday options stay in view; the header, the animations and the interactions
+      // each fold into a section, so the form reads in one screen.
+      const shown = ["show_badges","show_wifi_band","show_link_speed"];
+      if (map) shown.push("show_legend","show_leaf_names");
+      if (diagram) shown.push("compact");
+      const header = ["show_header","show_network_status","illustration"];
+      const motion = ["animations","animate_status","animate_navigation","animate_traffic"];
+      const behaviour = ["tap_action","share_selection","fullscreen","remember_navigation"];
+      if (map) behaviour.push("editable");
+      const appearance:EditorField[] = [{name:"title",selector:{text:{}}},{name:"accent_color",selector:{ui_color:{}}},
         named("status_labels",["attention_only","all_devices"]),named("density",["auto","compact"]),named("sort_by",["name","status"])];
       if (diagram) appearance.push(named("orientation",["auto","horizontal","vertical"]),select("labels",[{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
       else appearance.push({name:"max_neighbors",selector:{number:{min:1,max:100,step:1,mode:"box"}}});
       if (map) appearance.push(select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
-      appearance.push(...switches.map(name=>({name,selector:{boolean:{}}})), ...interactions);
-      this.group(this.appearanceForm,m.appearance,appearance,{...Object.fromEntries(switches.map(k=>[k,true])),editable:false,show_leaf_names:false,fullscreen:false,compact:false,show_link_speed:!diagram,density:"auto",sort_by:"name",orientation:"auto",status_labels:"attention_only",...this.config},labels);
+      appearance.push(...shown.map(name=>({name,selector:{boolean:{}}})),
+        this.section("header_section", m.card_sections.header, header),
+        this.section("motion_section", m.animations, motion),
+        this.section("interaction_section", m.card_sections.interactions, behaviour, {tap_action:interactions[0].selector}));
+      const on = [...shown, ...motion, "show_header", "remember_navigation"];
+      this.group(this.appearanceForm,m.appearance,appearance,{...Object.fromEntries(on.map(k=>[k,true])),show_network_status:false,illustration:false,share_selection:false,editable:false,show_leaf_names:false,fullscreen:false,compact:false,show_link_speed:!diagram,density:"auto",sort_by:"name",orientation:"auto",status_labels:"attention_only",...this.config},labels);
       return;
     }
     const schema: {name:string;selector:object}[] = [select("root",choices)];
@@ -118,16 +154,21 @@ class TopologyCardEditor extends HTMLElement {
       select("wan_gateway", this.nodes.filter(node => !node.parent_id).map(node => ({value: node.node_id, label: node.name}))),
       {name:"compact",selector:{boolean:{}}});
     if (!incidentOnly && !type.includes("-conflicts-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
-    schema.push({name:"show_header",selector:{boolean:{}}},{name:"show_network_status",selector:{boolean:{}}},{name:"animations",selector:{boolean:{}}},{name:"illustration",selector:{boolean:{}}},
-      {name:"accent_color",selector:{ui_color:{}}});
-    if (!incidentOnly) schema.push(...interactions);
+    const fields: EditorField[] = schema;
+    fields.push({name:"accent_color",selector:{ui_color:{}}},{name:"animations",selector:{boolean:{}}},
+      this.section("header_section", m.card_sections.header, ["show_header","show_network_status","illustration"]));
+    if (!incidentOnly) fields.push(this.section("interaction_section", m.card_sections.interactions,
+      ["tap_action","share_selection"], {tap_action:interactions[0].selector}));
     if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("status_labels",
       (["attention_only","all_devices"] as const).map(value=>({value,label:m.card_controls[value]}))));
     const labels: Record<string,string> = {root:m.branch_root, family:m.family_filter, status:m.effective_status,
       severity:m.filter_incident_severity, labels:m.diagram_labels, compact:m.compact_layout,
       show_link_speed:m.show_link_speed, show_header:m.show_header, show_network_status:m.network_status_badges, wan_gateway:m.wan_gateway, animations:m.animations, illustration:m.illustrated_header,
       accent_color:m.accent_color, status_labels:m.card_controls.status_labels, ...interactionLabels};
-    const values = {show_header:true,show_network_status:true,animations:true,illustration:true,status_labels:"attention_only",...this.config};
+    // The tabbed overview carries the illustrated header and the network status; the other
+    // cards open with their title alone.
+    const full = overview || type === "custom:network-center-home-card";
+    const values = {show_header:true,show_network_status:full,animations:true,illustration:full,share_selection:false,status_labels:"attention_only",...this.config};
     this.group(this.scopeForm, m.scope, scope, values, labels);
     this.group(this.appearanceForm, m.appearance, schema, values, labels);
   }
@@ -156,6 +197,8 @@ class HouseholdSummary extends HTMLElement {
       .card-content {padding:4px 16px 12px}
       .card-content > div {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
       .card-content > div + div {border-top:1px solid var(--divider-color)}
+      .card-content > div[role=button] {cursor:pointer}
+      .card-content > div[role=button]:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
       :host([hidden]) {display:none!important}
       :host {display:block;height:100%;min-width:0} ha-card {height:100%;box-sizing:border-box;overflow:auto}
     `;
@@ -231,7 +274,15 @@ class HouseholdSummary extends HTMLElement {
         name.textContent = this.rootNode?.name ?? m.branch_root;
         const statuses:Record<string,string> = {...m.statuses,...m.lan_status};
         row.append(name,statusPill(state,statuses[state] ?? m.unknown));
-      } else row.append(name, statusPill(this.current?.states[key]?.state ?? "unknown", value(key, labels)));
+      } else {
+        row.append(name, statusPill(this.current?.states[key]?.state ?? "unknown", value(key, labels)));
+        // The row opens the entity it reads, as a native entity row does.
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        const open = () => row.dispatchEvent(new CustomEvent("hass-more-info", {detail: {entityId: key}, bubbles: true, composed: true}));
+        row.onclick = open;
+        row.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } };
+      }
       return row;
     });
     this.readings.replaceChildren(...elements);
@@ -240,10 +291,12 @@ class HouseholdSummary extends HTMLElement {
 if (!customElements.get("network-center-summary-card")) {
   customElements.define("network-center-summary-card", HouseholdSummary);
   if (typeof window !== "undefined") {
-    const registry = window as Window & {customCards?: Array<{type:string;name:string}>};
+    const registry = window as Window & {customCards?: Array<{type:string;name:string;description?:string;preview?:boolean;documentationURL?:string}>};
     (registry.customCards ??= []).push({type:"network-center-summary-card", get name() {
       const m = topologyLocale(document.documentElement.lang || navigator.language).messages;
       return `${m.ha_network_center} · ${m.household_summary}`;
-    }});
+    }, get description() {
+      return topologyLocale(document.documentElement.lang || navigator.language).messages.card_descriptions.summary;
+    }, preview: true, documentationURL: "https://github.com/fbonelle/ha_network_center/blob/main/docs/cards.md"});
   }
 }

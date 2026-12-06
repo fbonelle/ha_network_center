@@ -76,7 +76,7 @@ const topologyMessagesFr = {
       "long_absence": "après plus d’une journée hors ligne",
       "between": "de {first} à {last}",
       "critical": "critique",
-      "by": "signalé par {sources}"
+      "by": "source : {sources}"
     },
     "groups": {
       "state": "État",
@@ -174,8 +174,6 @@ const topologyMessagesFr = {
     "fresh_other": "{count} nouveaux appareils attendent un tri",
     "review_one": "{count} correspondance à examiner",
     "review_other": "{count} correspondances à examiner",
-    "certain_one": "{count} correspondance certaine",
-    "certain_other": "{count} correspondances certaines",
     "inventory_action": "Trier dans l'inventaire",
     "equipment_title": "Équipements configurés",
     "search": "Nom, pièce, adresse…",
@@ -331,6 +329,9 @@ const topologyMessagesFr = {
     "switched_off_done": "« {name} » compte comme éteint volontairement jusqu'à ce qu'il réponde de nouveau."
   },
   "record": {
+    "interface_title": "Probablement une autre interface de {name}",
+    "interface_text": "Son adresse MAC suit celle de cet équipement.",
+    "interface_action": "La rattacher",
     "close": "Fermer",
     "unidentified": "Appareil non identifié",
     "chip_new": "Nouveau",
@@ -475,16 +476,11 @@ const topologyMessagesFr = {
     "private_addresses": "{count} adresses privées",
     "private_address": "Adresse privée",
     "proposal_line": "Proposition : {names}",
+    "interface_line": "Peut-être une autre interface de {name}",
     "manufacturer_line": "Fabricant : {name}",
     "sources_line": "Sources : {names}",
     "previous_record": "Précédent",
     "next_record": "Suivant",
-    "certain_one": "{count} correspondance certaine : même MAC et un seul équipement possible.",
-    "certain": "{count} correspondances certaines : même MAC et un seul équipement possible.",
-    "confirm_all": "Tout valider ({count})",
-    "confirm_all_again_one": "Appuyez à nouveau pour valider {count} correspondance",
-    "confirm_all_again": "Appuyez à nouveau pour valider {count} correspondances",
-    "confirmed_count": "{count} correspondances validées",
     "merging": "Fiche qui sera fusionnée",
     "same_mac": "Même adresse MAC",
     "off": "Désactivé",
@@ -532,7 +528,6 @@ const topologyMessagesFr = {
     "configured": "Configurés",
     "ignored": "Ignorés",
     "inconsistencies": "Incohérences",
-    "show_certain": "Afficher",
     "source_selection": "Intégrations et protocoles réseau",
     "native": "Fonctions réseau natives",
     "integrations": "Intégrations Home Assistant",
@@ -650,6 +645,8 @@ const topologyMessagesFr = {
       "review_cleared": "Rapprochement réinitialisé"
     },
     "origins": {
+      "panel": "Panneau",
+      "options": "Options de l’intégration",
       "oui": "base OUI",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesFr = {
     "conflict": "Adresse MAC partagée",
     "in_use": "Cet équipement est référencé. Réaffectez ses dépendances avant de l’ignorer.",
     "failed": "Décision impossible. Actualisez et vérifiez l’équipement et le rattachement."
+  },
+  "card_config_invalid": "Configuration de carte invalide : {option}",
+  "card_sections": {"header": "En-tête", "interactions": "Interactions"},
+  "card_help": {
+    "root": "Affiche cet équipement et ce qui en dépend.",
+    "include_nodes": "Ajoute des équipements que les autres filtres écarteraient.",
+    "max_neighbors": "Au-delà de ce nombre, les appareils d’un équipement se replient dans un groupe +N.",
+    "remember_navigation": "Rouvre la branche et la position que vous avez quittées.",
+    "share_selection": "Un appareil sélectionné ici l’est aussi dans les autres cartes Centre réseau de la page.",
+    "tap_action": "Par défaut, un appui ouvre la fiche propre à la carte.",
+    "editable": "Permet à un administrateur de changer les rattachements depuis la carte.",
+    "status_labels": "Nomme l’état de chaque appareil, ou seulement de ceux qui demandent l’attention.",
+    "show_network_status": "Affiche la santé du réseau et l’état d’Internet dans l’en-tête.",
+    "illustration": "Dessine l’en-tête teinté et illustré."
+  },
+  "card_descriptions": {
+    "overview": "Synthèse du réseau, avec ses vues en onglets",
+    "explorer": "Suivre une branche, colonne par colonne",
+    "network_map": "Tout le réseau d’un coup d’œil, équipement par équipement",
+    "topology": "Les équipements dans leur arbre physique",
+    "diagram": "Schéma des liaisons et des états",
+    "wifi": "Clients Wi-Fi par borne et par bande",
+    "incidents": "Pannes en cours et résolues",
+    "conflicts": "Preuves qui contredisent la configuration",
+    "summary": "État du réseau local et d’Internet pour le foyer"
   },
   "card_interactions": {
     "tap_action": "Au toucher d’un équipement",

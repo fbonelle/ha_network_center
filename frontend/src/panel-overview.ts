@@ -24,7 +24,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
   const wan = this.snapshot?.wan;
   const wanStatus: Record<string, string> = this.messages.wan_status;
   const metricLabels: Record<string, string> = this.messages.metric_labels;
-  const shown = this.config.show_network_status !== false;
+  const shown = this.config.show_network_status ?? !this.soberHeader;
   this.headerSummary.hidden = !shown || !lan;
   if (lan && shown) {
     // Online equipment out of every supervised one, intended states included, so that the

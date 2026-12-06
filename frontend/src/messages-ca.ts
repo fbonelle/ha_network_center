@@ -76,7 +76,7 @@ const topologyMessagesCa = {
       "long_absence": "després de més d’un dia fora de línia",
       "between": "de {first} a {last}",
       "critical": "crítica",
-      "by": "indicat per {sources}"
+      "by": "origen: {sources}"
     },
     "groups": {
       "state": "Estat",
@@ -174,8 +174,6 @@ const topologyMessagesCa = {
     "fresh_other": "{count} dispositius nous esperen classificació",
     "review_one": "{count} coincidència per revisar",
     "review_other": "{count} coincidències per revisar",
-    "certain_one": "{count} coincidència segura",
-    "certain_other": "{count} coincidències segures",
     "inventory_action": "Classifica a l'inventari",
     "equipment_title": "Equips configurats",
     "search": "Nom, estança, adreça…",
@@ -331,6 +329,9 @@ const topologyMessagesCa = {
     "switched_off_done": "«{name}» compta com a apagat expressament fins que torni a respondre."
   },
   "record": {
+    "interface_title": "Probablement una altra interfície de {name}",
+    "interface_text": "La seva adreça MAC segueix una d’aquest equip.",
+    "interface_action": "Vincular-la",
     "close": "Tanca",
     "unidentified": "Dispositiu sense identificar",
     "chip_new": "Nou",
@@ -475,16 +476,11 @@ const topologyMessagesCa = {
     "private_addresses": "{count} adreces privades",
     "private_address": "Adreça privada",
     "proposal_line": "Suggeriment: {names}",
+    "interface_line": "Potser una altra interfície de {name}",
     "manufacturer_line": "Fabricant: {name}",
     "sources_line": "Fonts: {names}",
     "previous_record": "Anterior",
     "next_record": "Següent",
-    "certain_one": "{count} coincidència segura: mateixa MAC i un sol equip possible.",
-    "certain": "{count} coincidències segures: mateixa MAC i un sol equip possible.",
-    "confirm_all": "Validar-ho tot ({count})",
-    "confirm_all_again_one": "Premeu de nou per validar {count} coincidència",
-    "confirm_all_again": "Premeu de nou per validar {count} coincidències",
-    "confirmed_count": "{count} coincidències validades",
     "merging": "Fitxa que es fusionarà",
     "same_mac": "Mateixa adreça MAC",
     "off": "Desactivat",
@@ -532,7 +528,6 @@ const topologyMessagesCa = {
     "configured": "Configurats",
     "ignored": "Ignorats",
     "inconsistencies": "Incoherències",
-    "show_certain": "Mostra",
     "source_selection": "Integracions i protocols de xarxa",
     "native": "Funcions de xarxa natives",
     "integrations": "Integracions de Home Assistant",
@@ -650,6 +645,8 @@ const topologyMessagesCa = {
       "review_cleared": "Associació restablerta"
     },
     "origins": {
+      "panel": "Tauler",
+      "options": "Opcions de la integració",
       "oui": "base OUI",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesCa = {
     "conflict": "Adreça MAC compartida",
     "in_use": "Reassigneu les dependències abans d’ignorar aquest equip.",
     "failed": "Actualitzeu i comproveu l’equip i l’associació."
+  },
+  "card_config_invalid": "Configuració de targeta no vàlida: {option}",
+  "card_sections": {"header": "Capçalera", "interactions": "Interaccions"},
+  "card_help": {
+    "root": "Mostra aquest equip i el que en depèn.",
+    "include_nodes": "Afegeix equips que els altres filtres deixarien fora.",
+    "max_neighbors": "Per sobre d’aquest nombre, els dispositius d’un equip es pleguen en un grup +N.",
+    "remember_navigation": "Torna a obrir la branca i la posició que vau deixar.",
+    "share_selection": "Un dispositiu seleccionat aquí queda seleccionat a les altres targetes de Network Center de la pàgina.",
+    "tap_action": "Per defecte, un toc obre el detall propi de la targeta.",
+    "editable": "Permet a un administrador canviar les connexions des de la targeta.",
+    "status_labels": "Anomena l’estat de cada dispositiu, o només dels que demanen atenció.",
+    "show_network_status": "Mostra la salut de la xarxa i l’estat d’Internet a la capçalera.",
+    "illustration": "Dibuixa la capçalera tenyida i il·lustrada."
+  },
+  "card_descriptions": {
+    "overview": "Resum de la xarxa amb les seves vistes en pestanyes",
+    "explorer": "Seguir una branca, columna a columna",
+    "network_map": "Tota la xarxa d’un cop d’ull, equip a equip",
+    "topology": "Els equips en el seu arbre físic",
+    "diagram": "Esquema d’enllaços i estats",
+    "wifi": "Clients Wi-Fi per punt d’accés i banda",
+    "incidents": "Avaries obertes i resoltes",
+    "conflicts": "Proves que contradiuen la configuració",
+    "summary": "Estat de la xarxa local i d’Internet per a la llar"
   },
   "card_interactions": {
     "tap_action": "En tocar un equip",

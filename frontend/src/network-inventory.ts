@@ -2,7 +2,9 @@ type InventoryPolicy = "review" | "supervise" | "observe" | "ignore";
 type InventoryRole = "presence" | "access_point" | "band";
 interface InventoryRow {
   key: string; name: string; policy: InventoryPolicy; node: string | null; device: string | null;
-  report_review?: {owner:string; status:"confirmed" | "rejected"};
+  report_review?: {owner:string; status:"confirmed" | "rejected"; auto?:boolean};
+  // A configured router, switch or access point whose address is next to this new device's.
+  suggested_owner?: string;
   reports?: InventoryRow[]; providers?: string[]; mac_group?: string;
   sources: string[]; ip_conflict?: boolean; ips: string[]; macs: string[]; trackers: string[]; conflict: boolean; publish: InventoryRole[];
   // Reported identity facts (manufacturer, model, type) with the source of each.
@@ -12,15 +14,27 @@ interface InventoryRow {
 }
 interface NetworkInventoryResult {aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
 
-type InventoryCategory = "duplicates"|"certain"|"new_devices"|"known"|"ignored";
+type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
 
-// A certain match: the report shares a MAC with its proposed owner and no other equipment claims it.
-function certainMatch(owner: InventoryRow, report: InventoryRow): boolean {
-  return !report.mac_group && report.macs.some(mac => owner.macs.includes(mac));
-}
-
+// A report still waiting for an answer. A report that shares its address with a single
+// configured equipment is accepted by the backend and never waits.
 function pendingReports(item:InventoryRow) {
   return (item.reports ?? []).filter(report=>!report.report_review);
+}
+
+// What asks for a decision: an owner with a waiting report, or a new device whose address
+// is next to one of a configured equipment and may be another interface of it.
+function awaitsReview(item:InventoryRow) {
+  return pendingReports(item).length > 0 || Boolean(item.suggested_owner);
+}
+
+// Decisions one record asks for: one per waiting report, one for an interface proposal.
+function reviewCount(item:InventoryRow) {
+  return pendingReports(item).length + (item.suggested_owner ? 1 : 0);
+}
+
+function newDevice(item:InventoryRow) {
+  return !item.node && item.policy === "review" && !item.suggested_owner;
 }
 
 /**
@@ -60,11 +74,13 @@ class NetworkInventory {
   private visible: string[] = [];
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
-              private inconsistencies: () => {count:number; open:() => void} = () => ({count:0, open:() => {}})) {
+              private inconsistencies: () => {count:number; open:() => void} = () => ({count:0, open:() => {}}),
+              private openNode: (nodeId: string) => void = () => {}) {
     this.element.className = "wifi-inventory";
     this.status.setAttribute("role","status");
     this.record = new InventoryRecordDialog({
       rows: () => this.data?.rows ?? [],
+      openNode: nodeId => this.openNode(nodeId),
       messages: () => this.messages,
       hass: this.hass,
       decide: async decision => {
@@ -143,15 +159,14 @@ class NetworkInventory {
     if (this.data) this.draw();
   }
   /**
-   * What waits in the inventory, for Administration › To do: reports to review, certain
-   * matches and new devices. Reads the inventory once when it was not read yet.
+   * What waits in the inventory, for Administration › To do: decisions to take and new
+   * devices. Reads the inventory once when it was not read yet.
    */
-  async counts(): Promise<{review: number; certain: number; fresh: number} | undefined> {
+  async counts(): Promise<{review: number; fresh: number} | undefined> {
     const data = this.data ?? await this.load();
     if (!data) return undefined;
-    const pending = data.rows.flatMap(owner => pendingReports(owner).map(report => certainMatch(owner, report)));
-    return {review: pending.filter(sure => !sure).length, certain: pending.filter(Boolean).length,
-      fresh: data.rows.filter(item => !item.node && item.policy === "review").length};
+    return {review: data.rows.reduce((count, item) => count + reviewCount(item), 0),
+      fresh: data.rows.filter(newDevice).length};
   }
   reset() {
     this.closeDialog();
@@ -195,8 +210,7 @@ class NetworkInventory {
       const result = await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory", scan, include_optional:includeOptional, ...(decision ? {decision} : {})});
       if (generation !== this.generation) return this.superseding(generation);
       if (!this.data && !this.category) {
-        this.category = result.rows.some(item=>pendingReports(item).some(report=>!certainMatch(item,report)))
-          ? "duplicates" : result.rows.some(item=>!item.node && item.policy === "review") ? "new_devices" : "known";
+        this.category = result.rows.some(awaitsReview) ? "duplicates" : result.rows.some(newDevice) ? "new_devices" : "known";
       }
       this.data = result;
       this.lastError = "";
@@ -215,19 +229,6 @@ class NetworkInventory {
     } finally {
       if (generation === this.generation) { this.body.inert = false; this.draw(); }
     }
-  }
-  // Confirms each certain match in turn, each with the token of the previous answer, and
-  // stops at the first refusal so nothing is applied to a record that changed meanwhile.
-  private async confirmAll(matches:{report:InventoryRow; owner:InventoryRow}[]) {
-    let applied = 0;
-    for (const {report, owner} of matches) {
-      if (!this.data) break;
-      const result = await this.load({report_action:"confirm", key:report.key, owner:owner.key, token:this.data.token});
-      if (!result) break;
-      applied++;
-    }
-    console.info("[ha_network_center] Confirmed certain inventory matches: applied=%d, requested=%d", applied, matches.length);
-    if (this.messages) this.status.textContent = this.messages.panel_tasks.confirmed_count.replace("{count}", String(applied));
   }
   private review(action:string, report:InventoryRow, owner:InventoryRow) {
     if (this.data) void this.load({report_action:action,key:report.key,owner:owner.key,token:this.data.token});
@@ -307,25 +308,17 @@ class NetworkInventory {
     const sourceNames = (item:InventoryRow) => this.sourceNames(item);
     const actions = document.createElement("div");
     actions.className = "inventory-groups";
-    // Certain matches (the report shares a MAC with its proposed owner and no other equipment
-    // claims it) are kept apart from the matches that need a decision.
-    const doubtful = (item:InventoryRow) => pendingReports(item).filter(report=>!certainMatch(item,report));
-    const sure = (item:InventoryRow) => pendingReports(item).filter(report=>certainMatch(item,report));
     const categories: Record<InventoryCategory, InventoryRow[]> = {
-      duplicates:this.data.rows.filter(item=>doubtful(item).length > 0),
-      certain:this.data.rows.filter(item=>sure(item).length > 0),
-      new_devices:this.data.rows.filter(item=>!item.node && item.policy === "review"),
+      duplicates:this.data.rows.filter(awaitsReview),
+      new_devices:this.data.rows.filter(newDevice),
       known:this.data.rows.filter(item=>item.policy !== "ignore" && (item.node || item.policy !== "review")),
       ignored:this.data.rows.filter(item=>item.policy === "ignore")
     };
-    const certain = categories.certain.flatMap(owner => sure(owner).map(report => ({report, owner})));
-    // Once every certain match is validated, their list closes and the review queue takes its place.
-    if (this.category === "certain" && !certain.length) this.category = "duplicates";
-    const names: Record<Exclude<InventoryCategory,"certain">, string> = {duplicates:labels.workflow.to_review,
+    const names: Record<InventoryCategory, string> = {duplicates:labels.workflow.to_review,
       new_devices:labels.workflow.new_short, known:labels.workflow.configured, ignored:labels.workflow.ignored};
     const number = (count:number) => count.toLocaleString(this.hass()?.language);
     for (const key of ["duplicates","new_devices","known","ignored"] as const) {
-      const count = key === "duplicates" ? categories.duplicates.reduce((n,item)=>n + doubtful(item).length,0) : categories[key].length;
+      const count = key === "duplicates" ? categories.duplicates.reduce((n,item)=>n + reviewCount(item),0) : categories[key].length;
       const button = inventoryButton(names[key] + " · " + number(count),()=>{
         this.closeDialog();
         this.category = key;
@@ -342,38 +335,6 @@ class NetworkInventory {
     actions.append(conflicts);
     main.prepend(actions);
     const category = this.category;
-    if (certain.length) {
-      const banner = document.createElement("div");
-      banner.className = "inventory-bulk";
-      const text = document.createElement("p");
-      // Plural forms follow the reader's language: one form for a single match, another otherwise.
-      const single = new Intl.PluralRules(this.hass()?.language).select(certain.length) === "one";
-      text.textContent = (single ? labels.panel_tasks.certain_one : labels.panel_tasks.certain).replace("{count}", number(certain.length));
-      const show = inventoryButton(labels.workflow.show_certain,()=>{
-        this.closeDialog();
-        this.category = "certain";
-        this.query = "";
-        this.draw();
-      });
-      show.setAttribute("aria-pressed",String(category === "certain"));
-      text.append(" ", show);
-      const confirm = document.createElement("button");
-      confirm.type = "button";
-      confirm.className = "primary-action";
-      confirm.textContent = labels.panel_tasks.confirm_all.replace("{count}", number(certain.length));
-      let armed = false;
-      confirm.onclick = () => {
-        if (!armed) {
-          armed = true;
-          confirm.textContent = (single ? labels.panel_tasks.confirm_all_again_one : labels.panel_tasks.confirm_all_again)
-            .replace("{count}", number(certain.length));
-          return;
-        }
-        void this.confirmAll(certain);
-      };
-      banner.append(text, confirm);
-      actions.after(banner);
-    }
     if (category) {
       const search = document.createElement("input"), list = document.createElement("div");
       search.type = "search";
@@ -409,14 +370,15 @@ class NetworkInventory {
           line.append(first);
           const info = document.createElement("small");
           info.className = "inventory-facts";
-          // Each category proposes only its own matches: certain ones, or those that need a decision.
-          const pending = category === "certain" ? sure(item) : category === "duplicates" ? doubtful(item) : pendingReports(item);
+          const pending = pendingReports(item);
+          const near = item.suggested_owner ? this.data!.rows.find(other => other.key === item.suggested_owner) : undefined;
           // A reported manufacturer, or else the vendor of the interface's MAC prefix.
           const maker = (item.identity ?? []).find(fact=>fact.field==="manufacturer")?.value ?? item.vendor;
           info.textContent = [
             privateAddresses(item) ? labels.panel_tasks.private_address : "",
-            (category==="duplicates" || category==="certain") && pending.length ? labels.panel_tasks.proposal_line.replace("{names}", pending.map(r=>
+            category==="duplicates" && pending.length ? labels.panel_tasks.proposal_line.replace("{names}", pending.map(r=>
               r.name + ((r.providers ?? []).length ? " (" + (r.providers ?? []).map(providerName).join(", ") + ")" : "")).join(", ")) : "",
+            category==="duplicates" && near ? labels.panel_tasks.interface_line.replace("{name}", near.name) : "",
             (category==="known" || category==="ignored") && item.policy!=="review" ? m[item.policy] : "",
             maker ? labels.panel_tasks.manufacturer_line.replace("{name}", maker) : "",
             labels.panel_tasks.sources_line.replace("{names}", sourceNames(item).join(", ")),
@@ -451,7 +413,7 @@ class NetworkInventory {
           list.append(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
             search.value="";populate();search.focus();
           }));
-        } else if (!matches.length) list.textContent=category==="duplicates" || category==="certain"?labels.panel_tasks.none_pending:labels.workflow.empty;
+        } else if (!matches.length) list.textContent=category==="duplicates"?labels.panel_tasks.none_pending:labels.workflow.empty;
       };
       list.className = "inventory-results";
       search.oninput = populate;

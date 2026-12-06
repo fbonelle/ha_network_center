@@ -76,7 +76,7 @@ const topologyMessagesNl = {
       "long_absence": "na meer dan een dag offline",
       "between": "van {first} tot {last}",
       "critical": "kritiek",
-      "by": "gemeld door {sources}"
+      "by": "bron: {sources}"
     },
     "groups": {
       "state": "Toestand",
@@ -174,8 +174,6 @@ const topologyMessagesNl = {
     "fresh_other": "{count} nieuwe apparaten wachten op sortering",
     "review_one": "{count} overeenkomst te controleren",
     "review_other": "{count} overeenkomsten te controleren",
-    "certain_one": "{count} zekere overeenkomst",
-    "certain_other": "{count} zekere overeenkomsten",
     "inventory_action": "Sorteren in de inventaris",
     "equipment_title": "Geconfigureerde apparaten",
     "search": "Naam, ruimte, adres…",
@@ -331,6 +329,9 @@ const topologyMessagesNl = {
     "switched_off_done": "“{name}” telt als bewust uitgeschakeld tot het weer antwoordt."
   },
   "record": {
+    "interface_title": "Waarschijnlijk een andere interface van {name}",
+    "interface_text": "Het MAC-adres volgt op een van dat apparaat.",
+    "interface_action": "Koppelen",
     "close": "Sluiten",
     "unidentified": "Niet herkend apparaat",
     "chip_new": "Nieuw",
@@ -475,16 +476,11 @@ const topologyMessagesNl = {
     "private_addresses": "{count} privéadressen",
     "private_address": "Privéadres",
     "proposal_line": "Voorstel: {names}",
+    "interface_line": "Mogelijk een andere interface van {name}",
     "manufacturer_line": "Fabrikant: {name}",
     "sources_line": "Bronnen: {names}",
     "previous_record": "Vorige",
     "next_record": "Volgende",
-    "certain_one": "{count} zekere overeenkomst: zelfde MAC en één mogelijk apparaat.",
-    "certain": "{count} zekere overeenkomsten: zelfde MAC en één mogelijk apparaat.",
-    "confirm_all": "Alles bevestigen ({count})",
-    "confirm_all_again_one": "Druk opnieuw om {count} overeenkomst te bevestigen",
-    "confirm_all_again": "Druk opnieuw om {count} overeenkomsten te bevestigen",
-    "confirmed_count": "{count} overeenkomsten bevestigd",
     "merging": "Samen te voegen record",
     "same_mac": "Hetzelfde MAC-adres",
     "off": "Uitgeschakeld",
@@ -532,7 +528,6 @@ const topologyMessagesNl = {
     "configured": "Geconfigureerd",
     "ignored": "Genegeerd",
     "inconsistencies": "Inconsistenties",
-    "show_certain": "Tonen",
     "source_selection": "Integraties en netwerkprotocollen",
     "native": "Ingebouwde netwerkfuncties",
     "integrations": "Home Assistant-integraties",
@@ -650,6 +645,8 @@ const topologyMessagesNl = {
       "review_cleared": "Koppeling hersteld"
     },
     "origins": {
+      "panel": "Paneel",
+      "options": "Opties van de integratie",
       "oui": "OUI-database",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesNl = {
     "conflict": "Gedeeld MAC-adres",
     "in_use": "Wijs afhankelijke apparaten opnieuw toe voordat je dit apparaat negeert.",
     "failed": "Vernieuw en controleer het apparaat en de koppeling."
+  },
+  "card_config_invalid": "Ongeldige kaartconfiguratie: {option}",
+  "card_sections": {"header": "Koptekst", "interactions": "Interacties"},
+  "card_help": {
+    "root": "Toont dit apparaat en wat eraan hangt.",
+    "include_nodes": "Voegt apparaten toe die de andere filters zouden weglaten.",
+    "max_neighbors": "Boven dit aantal worden de apparaten van één knooppunt samengevouwen in een +N-groep.",
+    "remember_navigation": "Opent opnieuw de tak en de positie die je verliet.",
+    "share_selection": "Een hier geselecteerd apparaat is ook geselecteerd in de andere Network Center-kaarten van de pagina.",
+    "tap_action": "Standaard opent een tik de eigen details van de kaart.",
+    "editable": "Laat een beheerder koppelingen wijzigen vanuit de kaart.",
+    "status_labels": "Benoemt de status van elk apparaat, of alleen van wie aandacht vraagt.",
+    "show_network_status": "Toont de netwerkgezondheid en de internetstatus in de koptekst.",
+    "illustration": "Tekent de getinte, geïllustreerde koptekst."
+  },
+  "card_descriptions": {
+    "overview": "Netwerkoverzicht met de weergaven in tabbladen",
+    "explorer": "Een tak volgen, kolom voor kolom",
+    "network_map": "Het hele netwerk in één oogopslag, knooppunt per knooppunt",
+    "topology": "Apparaten in hun fysieke boom",
+    "diagram": "Schema van verbindingen en statussen",
+    "wifi": "Wifi-clients per accesspoint en band",
+    "incidents": "Open en opgeloste storingen",
+    "conflicts": "Bewijs dat de configuratie tegenspreekt",
+    "summary": "Status van lokaal netwerk en internet voor het huishouden"
   },
   "card_interactions": {
     "tap_action": "Bij tikken op een apparaat",

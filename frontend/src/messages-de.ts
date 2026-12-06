@@ -76,7 +76,7 @@ const topologyMessagesDe = {
       "long_absence": "nach mehr als einem Tag offline",
       "between": "von {first} bis {last}",
       "critical": "kritisch",
-      "by": "gemeldet von {sources}"
+      "by": "Quelle: {sources}"
     },
     "groups": {
       "state": "Zustand",
@@ -174,8 +174,6 @@ const topologyMessagesDe = {
     "fresh_other": "{count} neue Geräte warten auf Einordnung",
     "review_one": "{count} Zuordnung zu prüfen",
     "review_other": "{count} Zuordnungen zu prüfen",
-    "certain_one": "{count} sichere Zuordnung",
-    "certain_other": "{count} sichere Zuordnungen",
     "inventory_action": "Im Inventar einordnen",
     "equipment_title": "Konfigurierte Geräte",
     "search": "Name, Raum, Adresse…",
@@ -331,6 +329,9 @@ const topologyMessagesDe = {
     "switched_off_done": "„{name}“ gilt als absichtlich ausgeschaltet, bis es wieder antwortet."
   },
   "record": {
+    "interface_title": "Wahrscheinlich eine weitere Schnittstelle von {name}",
+    "interface_text": "Ihre MAC-Adresse folgt auf eine dieses Geräts.",
+    "interface_action": "Zuordnen",
     "close": "Schließen",
     "unidentified": "Nicht erkanntes Gerät",
     "chip_new": "Neu",
@@ -475,16 +476,11 @@ const topologyMessagesDe = {
     "private_addresses": "{count} private Adressen",
     "private_address": "Private Adresse",
     "proposal_line": "Vorschlag: {names}",
+    "interface_line": "Vielleicht eine weitere Schnittstelle von {name}",
     "manufacturer_line": "Hersteller: {name}",
     "sources_line": "Quellen: {names}",
     "previous_record": "Zurück",
     "next_record": "Weiter",
-    "certain_one": "{count} sichere Zuordnung: gleiche MAC und nur ein mögliches Gerät.",
-    "certain": "{count} sichere Zuordnungen: gleiche MAC und nur ein mögliches Gerät.",
-    "confirm_all": "Alle bestätigen ({count})",
-    "confirm_all_again_one": "Erneut drücken, um {count} Zuordnung zu bestätigen",
-    "confirm_all_again": "Erneut drücken, um {count} Zuordnungen zu bestätigen",
-    "confirmed_count": "{count} Zuordnungen bestätigt",
     "merging": "Zusammenzuführender Eintrag",
     "same_mac": "Gleiche MAC-Adresse",
     "off": "Deaktiviert",
@@ -532,7 +528,6 @@ const topologyMessagesDe = {
     "configured": "Konfiguriert",
     "ignored": "Ignoriert",
     "inconsistencies": "Unstimmigkeiten",
-    "show_certain": "Anzeigen",
     "source_selection": "Integrationen und Netzwerkprotokolle",
     "native": "Native Netzwerkfunktionen",
     "integrations": "Home-Assistant-Integrationen",
@@ -650,6 +645,8 @@ const topologyMessagesDe = {
       "review_cleared": "Zuordnung zurückgesetzt"
     },
     "origins": {
+      "panel": "Panel",
+      "options": "Optionen der Integration",
       "oui": "OUI-Datenbank",
       "mdns": "mDNS",
       "ssdp": "SSDP",
@@ -697,6 +694,31 @@ const topologyMessagesDe = {
     "conflict": "Gemeinsame MAC-Adresse",
     "in_use": "Vor dem Ignorieren die abhängigen Geräte neu zuordnen.",
     "failed": "Bitte aktualisieren und die Zuordnung prüfen."
+  },
+  "card_config_invalid": "Ungültige Kartenkonfiguration: {option}",
+  "card_sections": {"header": "Kopfzeile", "interactions": "Interaktionen"},
+  "card_help": {
+    "root": "Zeigt dieses Gerät und alles, was daran hängt.",
+    "include_nodes": "Fügt Geräte hinzu, die die anderen Filter ausschließen würden.",
+    "max_neighbors": "Über dieser Zahl werden die Geräte eines Knotens zu einer +N-Gruppe zusammengefasst.",
+    "remember_navigation": "Öffnet wieder den Zweig und die Position, die du verlassen hast.",
+    "share_selection": "Ein hier ausgewähltes Gerät ist auch in den anderen Network-Center-Karten der Seite ausgewählt.",
+    "tap_action": "Standardmäßig öffnet ein Tippen die eigenen Details der Karte.",
+    "editable": "Erlaubt einem Administrator, Zuordnungen in der Karte zu ändern.",
+    "status_labels": "Nennt den Status jedes Geräts oder nur derer, die Aufmerksamkeit brauchen.",
+    "show_network_status": "Zeigt den Netzwerkzustand und den Internetstatus in der Kopfzeile.",
+    "illustration": "Zeichnet die getönte, illustrierte Kopfzeile."
+  },
+  "card_descriptions": {
+    "overview": "Netzwerkübersicht mit ihren Ansichten in Tabs",
+    "explorer": "Einem Zweig Spalte für Spalte folgen",
+    "network_map": "Das ganze Netzwerk auf einen Blick, Knoten für Knoten",
+    "topology": "Geräte in ihrem physischen Baum",
+    "diagram": "Schema der Verbindungen und Zustände",
+    "wifi": "WLAN-Clients nach Access Point und Band",
+    "incidents": "Offene und behobene Störungen",
+    "conflicts": "Belege, die der Konfiguration widersprechen",
+    "summary": "Status von lokalem Netz und Internet für den Haushalt"
   },
   "card_interactions": {
     "tap_action": "Beim Antippen eines Geräts",
