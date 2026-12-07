@@ -1,6 +1,6 @@
 {
   "name": "Network Center",
-  "homeassistant": "2026.12.0",
+  "homeassistant": "2026.12.1",
   "zip_release": true,
   "filename": "ha_network_center.zip"
 }

@@ -1,6 +1,6 @@
 # Network Center
 
-[![Home Assistant Core 2026.12.0](https://img.shields.io/badge/Home_Assistant_Core-2026.12.0-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
+[![Home Assistant Core 2026.12.1](https://img.shields.io/badge/Home_Assistant_Core-2026.12.1-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
 
 <p align="center"><img src="docs/assets/ha_network_center.svg" alt="Network Center" width="120"></p>
 
@@ -68,7 +68,7 @@ Open **Network Center** in the sidebar using an administrator account. Use the d
 
 ## Prerequisites
 
-- **Home Assistant Core 2026.12.0** or later. Each release is tested on the Core version named by its first three numbers.
+- **Home Assistant Core 2026.12.1** or later. Each release is tested on the Core version named by its first three numbers.
 - An administrator account.
 
 ## Installation
@@ -164,7 +164,7 @@ A router may see the Ethernet uplink of an access point. For a client behind it,
 
 [![Synthetic network inventory](docs/screenshots/inventory-en.png)](docs/network-inventory.md)
 
-The screenshots and animations show Network Center on Home Assistant Core 2026.12.0 with synthetic equipment. Select an image to open it at full size.
+The screenshots and animations show Network Center on Home Assistant Core 2026.12.1 with synthetic equipment. Select an image to open it at full size.
 
 | Overview and physical branches | Narrow layout in dark theme |
 | --- | --- |
