@@ -328,20 +328,18 @@ Open a device in the topology and expand its technical details. **mDNS / DNS-SD*
 
 ## Network quality and alert rules
 
-Open the **Quality** tab and select **24 hours**, **7 days** or **30 days**.
-One strip per network shows each hour (over 24 hours) or each day: green when the network
-answered throughout, orange when the local network was degraded for five minutes or more, red when an outage started
-or lasted in it, and grey without a recorded measurement. Under the strips, lines draw the
-median latency and the mean download and upload rates of each period; a dashed line is the
-upload. Hover or touch the charts to read a period, zoom with the wheel or a pinch, or use
-the slider below them over 7 or 30 days. Select a period to read its figures as a short list, and to shade it on the charts: availability,
-outages, measurements and their sample counts; time without a measurement comes from Home Assistant being stopped or restarting, or from an incomplete Recorder record; a run of Home Assistant that ended abruptly counts up to its last recorded state. Over 7 and 30 days the traffic rates come from Home Assistant's hourly statistics when their sensor has them. A period read a moment ago reopens at once. A latency reading above 10 seconds is treated
-as a failed measurement (a probe timeout, for instance): it is left out of the median, the
-charts and the recurring patterns, and counted as discarded. Choose an equipment to see how long it was online, offline or unobserved during each
-of the ten most recent Internet outages. **Diagnostics** opens the selected equipment.
-Availability uses the observed duration. Recorder retention limits the historical range.
-Latency is the median of the retained samples in milliseconds. Download and upload rates are arithmetic means.
-Each availability figure includes observed time and the full window. Each metric shows its sample count. Select the source to open the corresponding Home Assistant entity.
+Open the **Quality** tab and select **24 hr**, **7 days** or **30 days**. The header says which period is shown and when the report was read; a period read a moment ago reopens at once.
+
+- **Key figures.** The availability of the Internet access and of the local network over the observed time, with the number of outages, their total duration and, for the local network, the degraded time, which counts as available. A percentage is never rounded up: 100 % means that no outage was recorded. Then the median latency and the mean traffic of the period, each with its number of readings and a small curve. Over 7 and 30 days the traffic rates come from Home Assistant's hourly statistics when their sensor has them, and their count reads as hourly means.
+- **What the figures rest on.** One sentence gives the observed time out of the period and, when a single stretch has no measurement, its dates. Time without a measurement comes from Home Assistant being stopped or restarting, or from an incomplete Recorder record; a run of Home Assistant that ended abruptly counts up to its last recorded state. Percentages cover the observed time, and Recorder retention limits the historical range.
+- **Availability.** One strip per network, one cell per hour (over 24 hours) or per day: green when the network answered throughout, orange when the local network was degraded for five minutes or more, red when an outage started or lasted in it, hatched without a recorded measurement.
+- **Measurements.** Under the strips and on the same columns, the median latency and the mean download and upload traffic of each period; the dashed line is the upload. Hover or touch the plots to read a period; over 7 or 30 days, zoom with the wheel or a pinch, or use the slider below them.
+- **Selected period.** Select a cell, a column of a plot or an outage to read that period beside the charts: availability, outages, measurements and their counts. It is shaded on the plots. **‹** and **›** move to the previous and the next period, and **Open this day in the Journal** shows what happened that day. The report opens on the most recent period with an outage.
+- **Outages.** The ten most recent outages of each network, newest first, with their start and duration. Choose equipment in **Compare with equipment** to see how long it was online, offline or unobserved during each Internet outage; **Diagnostics** then opens that equipment.
+- **Recurring degradation** lists the patterns described [below](#recurring-degradation-and-infrastructure-changes).
+- **Sources** names the entity behind each measurement; select one to open it in Home Assistant.
+
+A latency reading above 10 seconds is treated as a failed measurement (a probe timeout, for instance): it is left out of the median, the plots and the recurring patterns, and counted as discarded. Latency is the median of the retained samples in milliseconds; traffic rates are arithmetic means.
 
 ![Network quality report with a synthetic equipment](screenshots/network-quality-en.png)
 
@@ -366,7 +364,7 @@ Open **Inventory → equipment → Identity and attachment** for assisted identi
 
 ## Recurring degradation and infrastructure changes
 
-Open **Overview → Network quality** and select **7 days** or **30 days**. A four-hour
+Open the **Quality** tab (in the tabbed card, **Overview → Network quality**) and select **7 days** or **30 days**. A four-hour
 period must recur on three different local dates. A LAN degradation or LAN/Internet outage
 must last at least one minute with an observed onset. For latency, at least three samples
 inside and three outside the period on the same day must support a median increase of

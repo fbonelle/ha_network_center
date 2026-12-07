@@ -45,6 +45,10 @@ const panelStyleSheet = `
         .filter-chip-group + .filter-chip-group {padding-inline-start:0; border-inline-start:0; padding-block-start:10px; border-block-start:1px solid var(--divider-color)}
       }
       .inventory-page > .wifi-inventory > summary, .quality-page > details > summary {display:none}
+      /* The Quality tab is a page of its own: its title heads it, and its cards stand on the page. */
+      .administration.quality-page > details.quality {padding:0;background:none}
+      .administration.quality-page > details.quality > summary {display:none}
+      .quality-page .quality-title {display:block}
       .filter-chip {display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:4px 12px; border-radius:16px;
         border:1px solid var(--divider-color); background:transparent; font-size:var(--nc-font-s); cursor:pointer}
       .filter-chip small {color:var(--secondary-text-color); font-variant-numeric:tabular-nums}

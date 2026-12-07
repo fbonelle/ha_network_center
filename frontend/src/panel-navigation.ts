@@ -280,6 +280,10 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     this.networkQuality.update(this.locale, this.snapshot.nodes, id => {
       this.openPanelView?.("explorer");
       this.embeddedCards.get("explorer")?.adoptSelection(id);
+    }, day => {
+      // A period of the report opens its calendar day in the Journal tab.
+      this.networkChanges.showDay(day);
+      this.openJournal();
     });
     if (!this.networkQuality.element.open) this.networkQuality.element.open = true;
   }

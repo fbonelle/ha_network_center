@@ -329,22 +329,18 @@ Ouvrez un équipement dans la topologie et dépliez ses détails techniques. **m
 
 ## Qualité du réseau et règles d’alerte
 
-Dans l’onglet **Qualité**, sélectionnez **24 heures**, **7 jours** ou **30 jours**.
-Une bande par réseau montre chaque heure (sur 24 heures) ou chaque jour : verte quand le
-réseau a répondu tout du long, orange quand le réseau local a été dégradé cinq minutes ou plus, rouge quand une
-coupure y a commencé ou duré, grise sans mesure enregistrée. Sous les bandes, des courbes
-tracent la latence médiane et les débits moyens en réception et en émission de chaque
-période ; la courbe en pointillé est l’émission. Survolez ou touchez les graphiques pour
-lire une période, zoomez à la molette ou en pinçant, ou utilisez le curseur placé dessous
-sur 7 ou 30 jours. Sélectionnez une période pour lire ses chiffres sous forme de courte liste et l’ombrer sur les graphiques : disponibilité, coupures,
-mesures et leur nombre d’échantillons ; le temps sans mesure vient d’un arrêt ou d’un redémarrage de Home Assistant, ou d’un enregistrement incomplet de Recorder ; une exécution de Home Assistant interrompue brutalement compte jusqu’à son dernier état enregistré. Sur 7 et 30 jours, les débits de trafic viennent des statistiques horaires de Home Assistant quand leur capteur en a. Une période lue il y a un instant se rouvre aussitôt. Une latence de plus de 10 secondes est traitée comme
-une mesure en échec (une sonde arrivée à expiration, par exemple) : elle est exclue de la
-médiane, des graphiques et des créneaux récurrents, et comptée comme écartée.
-Choisissez un équipement pour voir combien de temps il est resté
-joignable, absent ou sans mesure pendant chacune des dix dernières coupures Internet.
-**Diagnostic** ouvre sa fiche. La disponibilité est calculée sur la durée observée.
-La profondeur d’historique dépend de Recorder. La latence affichée est la médiane des mesures conservées, en millisecondes. Les débits en réception et en émission sont des moyennes arithmétiques.
-Chaque taux de disponibilité indique la durée observée et la période totale. Chaque mesure affiche son nombre d’échantillons. Sélectionnez sa source pour ouvrir la fiche de l’entité Home Assistant.
+Dans l’onglet **Qualité**, sélectionnez **24 h**, **7 jours** ou **30 jours**. L’en-tête rappelle la période affichée et l’heure de lecture du rapport ; une période lue il y a un instant se rouvre aussitôt.
+
+- **Chiffres clés.** La disponibilité de l’accès Internet et du réseau local sur le temps observé, avec le nombre de coupures, leur durée totale et, pour le réseau local, le temps dégradé, compté comme disponible. Un pourcentage n’est jamais arrondi vers le haut : 100 % veut dire qu’aucune coupure n’a été enregistrée. Viennent ensuite la latence médiane et le trafic moyen de la période, chacun avec son nombre de mesures et une petite courbe. Sur 7 et 30 jours, les débits de trafic viennent des statistiques horaires de Home Assistant quand leur capteur en a, et leur nombre se lit en moyennes horaires.
+- **Ce sur quoi reposent les chiffres.** Une phrase donne le temps observé sur la période et, quand une seule plage est sans mesure, ses dates. Le temps sans mesure vient d’un arrêt ou d’un redémarrage de Home Assistant, ou d’un enregistrement incomplet de Recorder ; une exécution de Home Assistant interrompue brutalement compte jusqu’à son dernier état enregistré. Les pourcentages portent sur le temps observé, et la profondeur d’historique dépend de Recorder.
+- **Disponibilité.** Une bande par réseau, une case par heure (sur 24 heures) ou par jour : verte quand le réseau a répondu tout du long, orange quand le réseau local a été dégradé cinq minutes ou plus, rouge quand une coupure y a commencé ou duré, hachurée sans mesure enregistrée.
+- **Mesures.** Sous les bandes et sur les mêmes colonnes, la latence médiane et le trafic moyen en réception et en émission de chaque période ; la courbe en tirets est l’émission. Survolez ou touchez les courbes pour lire une période ; sur 7 ou 30 jours, zoomez à la molette ou en pinçant, ou utilisez le curseur placé dessous.
+- **Période sélectionnée.** Sélectionnez une case, une colonne d’une courbe ou une coupure pour lire cette période à côté des graphiques : disponibilité, coupures, mesures et leur nombre. Elle est ombrée sur les courbes. **‹** et **›** passent à la période précédente et à la suivante, et **Ouvrir ce jour dans le Journal** montre ce qui s’est passé ce jour-là. Le rapport s’ouvre sur la période la plus récente qui a connu une coupure.
+- **Coupures.** Les dix dernières coupures de chaque réseau, la plus récente en premier, avec leur début et leur durée. Choisissez un équipement dans **Comparer à un équipement** pour voir combien de temps il est resté en ligne, hors ligne ou sans mesure pendant chaque coupure Internet ; **Diagnostic** ouvre alors sa fiche.
+- **Dégradations récurrentes** liste les phénomènes décrits [plus bas](#dégradations-récurrentes-et-changements-dinfrastructure).
+- **Sources** nomme l’entité derrière chaque mesure ; sélectionnez-en une pour l’ouvrir dans Home Assistant.
+
+Une latence de plus de 10 secondes est traitée comme une mesure en échec (une sonde arrivée à expiration, par exemple) : elle est exclue de la médiane, des courbes et des créneaux récurrents, et comptée comme écartée. La latence affichée est la médiane des mesures conservées, en millisecondes ; les débits de trafic sont des moyennes arithmétiques.
 
 ![Qualité du réseau avec un équipement de démonstration](../screenshots/network-quality-fr.png)
 
@@ -372,7 +368,7 @@ Ouvrez **Inventaire → équipement → Identité et rattachement**. Choisissez 
 
 ## Dégradations récurrentes et changements d’infrastructure
 
-Dans **Vue d’ensemble → Qualité du réseau**, sélectionnez **7 jours** ou **30 jours**.
+Dans l’onglet **Qualité** (dans la carte à onglets, **Vue d’ensemble → Qualité du réseau**), sélectionnez **7 jours** ou **30 jours**.
 Un phénomène doit revenir sur trois dates distinctes dans la même tranche de quatre heures
 locales. Une dégradation du LAN ou une coupure du LAN ou d’Internet doit durer au moins
 une minute et avoir un début observé. Pour la latence, il faut au moins trois mesures dans

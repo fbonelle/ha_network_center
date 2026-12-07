@@ -279,41 +279,74 @@
     // The tabbed card opens on the overview: infrastructure, devices to watch and access points.
     assert(tab(/^(Overview|Vue d’ensemble)$/)?.getAttribute("aria-pressed") === "true", "The card did not open on the overview");
     if (!screenshot || screenshot === "quality") {
-      const quality = root.querySelector("details.overview-block");
+      const quality = root.querySelector("details.quality");
       quality.open = true;
       await settle();
-      const periods = quality.querySelector("select");
+      const period = days => quality.querySelector(`.quality-period [data-value="${days}"]`);
       for (const days of ["7","30","1"]) {
         const before = window.qualityRequests ?? 0;
-        periods.value = days;
-        periods.dispatchEvent(new Event("change"));
+        period(days).click();
         await settle();
         if(days!=="1") assert(quality.textContent.includes("20:00–24:00") && quality.textContent.includes("15 ms"),"Missing recurring period and reference");
         // A period read a moment ago comes from the session's copy, without a new Recorder read.
         assert((days==="1" ? window.qualityRequests===before : window.qualityDays===Number(days)) && quality.textContent.includes("12 ms") && !quality.textContent.includes("300012"),"Quality period or units lost");
       }
-      assert(/6 (samples|mesures)/.test(quality.textContent) && /Observed|Observation/.test(quality.textContent),"Missing sample count or coverage");
-      // Charts: one cell per period and network, a measurement line, figures on selection.
+      assert(period("1").getAttribute("aria-checked")==="true" && period("1").tabIndex===0 && period("7").tabIndex===-1
+        && quality.querySelector(".quality-period").getAttribute("role")==="radiogroup","The period must be a group of radio buttons");
+      assert(/6 (samples|mesures)/.test(quality.textContent) && /Observed|Observation/.test(quality.querySelector(".quality-coverage strong").textContent),"Missing sample count or coverage");
+      // Key figures: availability never rounded up, the outages beside it, then the measurements.
+      const tiles = [...quality.querySelectorAll(".quality-tile")];
+      assert(tiles.length===4 && tiles[0].dataset.tone==="ok" && /99[.,]25\s%/.test(tiles[0].querySelector(".quality-figure").textContent)
+        && /1 (outage|coupure)/.test(tiles[0].textContent) && tiles[0].textContent.startsWith("Internet")
+        && tiles[2].querySelector(".quality-figure").textContent==="12 ms" && tiles[2].querySelector("svg.quality-spark")
+        && tiles[3].querySelector(".quality-figure").textContent==="—","Key figures are wrong: "+tiles.map(tile=>tile.textContent).join(" | "));
+      assert(/Recorder/.test(quality.querySelector(".quality-coverage").textContent) && /read at|lu à/.test(quality.querySelector(".quality-read").textContent),
+        "The coverage must say where unmeasured time comes from, and the header when the report was read");
+      // Availability: one cell per period and network, hatched without a measurement, with the legend in words.
       const cells = [...quality.querySelectorAll(".quality-strip")].map(strip=>[...strip.children].map(cell=>cell.dataset.state).join());
       assert(cells[0]==="unknown,down,available" && cells[1]==="available,available,degraded","Quality strips must show each period's state, a degradation shorter than five minutes as available");
+      assert(getComputedStyle(quality.querySelector('.quality-strip button[data-state="unknown"]')).backgroundImage.includes("gradient")
+        && quality.querySelectorAll(".quality-legend span").length===4 && quality.querySelectorAll(".quality-axis span").length===3,
+        "Unmeasured time must be hatched and the strips must have a legend and a time axis");
       assert(quality.querySelector(".quality-line")?.getAttribute("d")?.startsWith("M"),"The latency line is missing");
-      quality.querySelectorAll(".quality-strip button")[1].click();
-      assert(quality.querySelector(".quality-bucket").textContent.includes("11 ms") && /1 (outage|coupure)/.test(quality.querySelector(".quality-bucket").textContent),
-        "Selecting a period must show its figures");
-      // The figures read as a list under the period's date; unmeasured time says where it comes from.
-      assert(quality.querySelectorAll(".quality-bucket li").length>=3 && !quality.querySelector(".quality-bucket small"),"Period figures must read as a list");
+      // The report opens on the most recent period with an outage, pressed on each strip.
+      const pressed = () => [...quality.querySelectorAll('.quality-strip button[aria-pressed="true"]')].map(cell=>cell.dataset.index).join();
+      const selectedCard = quality.querySelector(".quality-selected");
+      assert(pressed()==="1,1" && selectedCard.querySelector(".quality-facts").textContent.includes("11 ms")
+        && /1 (outage|coupure)/.test(selectedCard.querySelector(".quality-facts").textContent),"The report must open on the last period with an outage");
+      // Its figures read as terms and values; unmeasured time says where it comes from.
+      assert(selectedCard.querySelectorAll(".quality-facts dt").length>=3 && selectedCard.querySelector(".quality-reason").hidden,"Period figures must read as a list");
       quality.querySelectorAll(".quality-strip button")[0].click();
-      assert(/Recorder/.test(quality.querySelector(".quality-bucket small")?.textContent ?? ""),"Unmeasured time must be explained");
-      quality.querySelectorAll(".quality-strip button")[1].click();
+      assert(pressed()==="0,0" && !selectedCard.querySelector(".quality-reason").hidden && /Recorder/.test(selectedCard.querySelector(".quality-reason").textContent),
+        "Unmeasured time must be explained");
+      // Previous and Next give the same choice as the narrow cells, with full-size targets.
+      const [earlier, later] = selectedCard.querySelectorAll(".quality-steps button");
+      assert(earlier.disabled && !later.disabled && later.getBoundingClientRect().width>=24 && later.getAttribute("aria-label"),"The first period has no previous one");
+      later.click();
+      assert(pressed()==="1,1" && !earlier.disabled && selectedCard.querySelector(".quality-reason").hidden,"Next must select the following period");
+      // One stop per strip in the tab order; the arrow keys move along it.
+      const strip = quality.querySelector(".quality-strip"), last = strip.lastElementChild;
+      assert([...strip.children].filter(cell=>cell.tabIndex===0).length===1 && last.tabIndex===0 && strip.getAttribute("role")==="group","A strip is one tab stop");
+      last.focus();
+      last.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));
+      assert(root.activeElement===strip.children[1] && strip.children[1].tabIndex===0 && last.tabIndex===-1,"Arrow keys must move along a strip");
+      strip.children[1].dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
+      assert(root.activeElement===strip.children[0],"Home must reach the first period");
+      // Outages of both networks, each opening its period; the Journal is offered where the page has one.
+      const outages = [...quality.querySelectorAll("button.quality-outage")];
+      assert(outages.length===2 && /10\smin/.test(outages[0].textContent) && outages[0].querySelector(".quality-chip[data-role]"),"Outages must be listed with their network and duration");
+      outages[0].click();
+      assert(pressed()==="0,0" && selectedCard.querySelector(".quality-journal").hidden,"An outage must open its period");
       let source;
       quality.addEventListener("hass-more-info",e=>{source=e.detail.entityId;},{once:true});
       quality.querySelector('button[title="sensor.synthetic_latency"]').click();
       assert(source==="sensor.synthetic_latency","Incorrect quality source link");
-      const equipment = quality.querySelectorAll("select")[1];
+      const equipment = quality.querySelector("select");
       equipment.value = "3";
       equipment.dispatchEvent(new Event("change"));
       await settle();
-      assert(!quality.querySelector("button").hidden && quality.textContent.includes(devices[3]),"Missing quality equipment selector");
+      assert(!quality.querySelector(".quality-tools > button").hidden && quality.querySelector(".quality-list small")?.textContent.includes(devices[3])
+        && equipment.options[0].textContent===equipment.getAttribute("aria-label"),"Missing quality equipment selector");
       if (screenshot) {
         quality.scrollIntoView();
         document.body.dataset.result="passed";

@@ -770,29 +770,117 @@ const designStyles = `
     .overview-access-points {order:3}
   }
   .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}
-  /* Quality charts: one cell per hour or per day, then the measurements as lines. */
-  .quality-charts {display:grid;gap:6px;margin-block:12px}
-  .quality-caption {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .quality-strip {display:grid;grid-template-columns:repeat(var(--buckets),minmax(0,1fr));gap:2px}
-  .quality-strip button {min-width:0;height:22px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--disabled-color,#9e9e9e)}
-  .quality-strip button[data-state=available] {background:var(--success-color,#43a047)}
-  .quality-strip button[data-state=degraded] {background:var(--warning-color,#ffa600)}
-  .quality-strip button[data-state=down] {background:var(--error-color,#db4437)}
+  /* Quality report: key figures, what they rest on, then the availability strips and the measurement
+     plots on one time axis, with the selected period, the outages and the recurring patterns beside. */
+  .quality {container:quality / inline-size;padding:0;background:none}
+  .quality > summary {margin-block-end:12px;font-weight:500;cursor:pointer}
+  .quality-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-block-end:16px}
+  .quality-heading {flex:1 1 200px;min-width:0;display:grid;gap:2px}
+  .quality-title {display:none;margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:1.4}
+  .quality-read {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .quality-tools select {max-width:16rem;min-height:36px}
+  .quality-period.nc-segmented {display:inline-grid;border-radius:20px;padding:3px;gap:2px}
+  .quality-period.nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
+  .quality-output {display:grid;gap:16px;transition:opacity .15s}
+  .quality-output[aria-busy=true] {opacity:.6}
+  .quality-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .quality-tile {display:flex;flex-direction:column;gap:4px;min-width:0;padding:16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .quality-tile-name,.quality-tile small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-tile small {display:block}
+  /* The key figures are the one text size above the interface scale. */
+  .quality-figure {margin:0;font-size:28px;line-height:1.25;font-weight:500;font-variant-numeric:tabular-nums}
+  .quality-figure small {display:inline;font-size:var(--nc-font-m);font-weight:400}
+  .quality-tile[data-tone=ok] .quality-figure > span {color:var(--success-color,#43a047)}
+  .quality-tile[data-tone=warn] .quality-figure > span {color:var(--warning-color,#ffa600)}
+  .quality-tile[data-tone=down] .quality-figure > span {color:var(--error-color,#db4437)}
+  .quality-spark {flex:none;width:100%;height:28px;margin-block-start:auto;padding-block-start:4px;overflow:visible}
+  .quality-spark path {fill:none;stroke:var(--info-color,#039be5);stroke-width:1.5}
+  .quality-coverage {margin:0;padding:10px 14px;border-radius:12px;background:var(--lt-raised);font-size:var(--nc-font-s);
+    line-height:1.5;color:var(--secondary-text-color)}
+  .quality-coverage strong {font-weight:500;color:var(--primary-text-color)}
+  .quality-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);gap:16px;align-items:start}
+  .quality-main,.quality-side {display:grid;gap:16px;min-width:0}
+  .quality-card {display:grid;gap:12px;min-width:0;margin:0;padding:16px;border:0;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .quality-card h3 {margin:0;font-size:var(--nc-font-l);font-weight:500;line-height:1.5}
+  .quality-card h3::first-letter {text-transform:uppercase}
+  .quality-card > header {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}
+  .quality-selected > header {flex-wrap:nowrap;align-items:start}
+  .quality-selected > header > div {display:grid;gap:2px;min-width:0}
+  .quality-card small,.quality-empty {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-rows {--quality-gutter:104px;display:grid;grid-template-columns:var(--quality-gutter) minmax(0,1fr);align-items:center;row-gap:8px}
+  .quality-row-label {padding-inline-end:12px;font-size:var(--nc-font-s);line-height:1.2;color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .quality-strip,.quality-axis {grid-column:2;display:grid;grid-template-columns:repeat(var(--buckets),minmax(0,1fr));margin-inline-end:4px}
+  .quality-strip {gap:2px}
+  .quality-strip button {min-width:0;height:26px;padding:0;border:0;border-radius:4px;cursor:pointer}
+  .quality-strip button:focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
   .quality-strip button[aria-pressed=true] {outline:2px solid var(--primary-text-color,CanvasText);outline-offset:1px}
+  :is(.quality-strip button,.quality-legend i)[data-state=available] {background:var(--success-color,#43a047)}
+  :is(.quality-strip button,.quality-legend i)[data-state=degraded] {background:var(--warning-color,#ffa600)}
+  :is(.quality-strip button,.quality-legend i)[data-state=down] {background:var(--error-color,#db4437)}
+  /* Time without a measurement is hatched: it is neither available nor down. */
+  :is(.quality-strip button,.quality-legend i)[data-state=unknown] {background:repeating-linear-gradient(135deg,
+    color-mix(in srgb,var(--primary-text-color,CanvasText) 26%,transparent) 0 3px,
+    color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent) 3px 6px)}
+  .quality-axis {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-axis span {white-space:nowrap}
+  .quality-legend {display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-legend i {display:inline-block;width:12px;height:12px;margin-inline-end:6px;border-radius:3px;vertical-align:-1px}
+  .quality-charts {display:grid;gap:6px;min-width:0}
+  .quality-caption {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .quality-charts svg {width:100%;height:64px;overflow:visible}
   .quality-line {fill:none;stroke-width:2;stroke:var(--info-color,#039be5)}
   .quality-line-1 {stroke:var(--accent-color,#ff9800);stroke-dasharray:5 3}
-  .quality-bounds {text-align:end}
-  .quality-bucket {margin:4px 0 0;min-height:1.4em}
-  .quality-bucket-items {margin:4px 0;padding-inline-start:20px;display:grid;gap:2px}
-  .quality-bucket-items li {margin:0}
-  .quality-bucket small {display:block;color:var(--secondary-text-color)}
-  /* With the ECharts drawing, the simple one leaves the screen; its period buttons stay
-     reachable from the keyboard and reappear while one of them has the focus. */
+  /* With the ECharts plots, the simple lines leave the page. */
   .quality-echarts {width:100%;min-width:0}
-  .quality-charts-enhanced > svg,.quality-charts-enhanced > .quality-caption:not(.quality-bounds) {display:none}
-  .quality-charts-enhanced > .quality-bounds {display:none}
-  .quality-charts-enhanced > .quality-strip:not(:focus-within) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .quality-charts-enhanced > svg,.quality-charts-enhanced > .quality-caption {display:none}
+  .quality-steps {flex:none;display:flex;gap:4px}
+  .quality-steps button {width:32px;height:32px;padding:0;border:1px solid var(--divider-color);border-radius:50%;font:inherit;font-size:var(--nc-font-l);
+    line-height:1;color:inherit;background:none;cursor:pointer}
+  .quality-steps button:disabled {opacity:.4;cursor:default}
+  .quality-facts {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;margin:0;font-size:var(--nc-font-m)}
+  .quality-facts dt {color:var(--secondary-text-color)}
+  .quality-facts dd {margin:0}
+  .quality-journal {justify-self:start;min-height:36px;padding:6px 14px;border:1px solid var(--divider-color);border-radius:18px;font:inherit;
+    font-size:var(--nc-font-m);color:var(--topology-accent,var(--primary-color));background:none;cursor:pointer}
+  .quality-list {display:grid;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .quality-list li {display:grid;gap:2px;min-width:0;margin:0}
+  .quality-outage {display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:2px 0;border:0;font:inherit;font-size:var(--nc-font-m);
+    color:inherit;text-align:start;background:none}
+  button.quality-outage {cursor:pointer;border-radius:8px}
+  button.quality-outage:hover {background:var(--lt-raised-hover)}
+  .quality-outage-when {flex:1 1 auto;min-width:0}
+  .quality-outage strong {font-weight:500;white-space:nowrap}
+  .quality-chip {padding:2px 8px;border-radius:10px;font-size:var(--nc-font-s);white-space:nowrap;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent)}
+  .quality-chip[data-role]::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:6px;border-radius:50%;
+    background:var(--error-color,#db4437)}
+  .quality-pattern-head {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--nc-font-m)}
+  .quality-pattern-head strong {font-weight:500}
+  .quality-sources {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-source {min-height:28px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:14px;font:inherit;font-size:var(--nc-font-s);
+    color:var(--primary-text-color);background:none;cursor:pointer}
+  .quality-source span {color:var(--secondary-text-color)}
+  :is(.quality-steps button,.quality-journal,.quality-source,button.quality-outage):focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
+  /* In one column the selected period follows the strips it is chosen from, and the strips are named above them. */
+  @container quality (max-width:880px) {
+    .quality-tiles {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .quality-layout {grid-template-columns:minmax(0,1fr)}
+    .quality-main,.quality-side {display:contents}
+    .quality-selected {order:1}
+    .quality-main > .quality-card:nth-child(n+2),.quality-side > .quality-card:not(.quality-selected) {order:2}
+  }
+  @container quality (max-width:560px) {
+    .quality-tile,.quality-card {padding:12px}
+    .quality-figure {font-size:var(--nc-font-xl)}
+    .quality-rows {--quality-gutter:44px}
+    .quality-row-label {grid-column:1 / -1;padding:0}
+    .quality-row-label:not(:first-child) {margin-block-start:4px}
+    .quality-strip {gap:1px}
+    .quality-strip button {border-radius:2px}
+    .quality-period.nc-segmented {display:grid;flex:1 1 100%}
+    .quality-tools select {flex:1 1 auto;max-width:none}
+  }
   .overview-block h3 {margin:0 0 12px;font-size:var(--nc-font-m);font-weight:500}
   .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
   .overview-head h3 {margin:0;flex:1}
