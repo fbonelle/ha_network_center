@@ -1,4 +1,6 @@
 const topologyMessagesEs = {
+  "infrastructure": "Infraestructura",
+  "addresses": {"no_address": "sin dirección", "equipment_one": "{count} equipo de red", "equipment_other": "{count} equipos de red", "mac": "Dirección MAC", "ip": "Dirección IP", "unknown": "desconocida", "never_seen": "nunca observada", "none_expected": "sin dirección (switch no gestionable)", "last_known": "última conocida {when}", "source": "fuente: {source}", "sources": {"dhcp": "DHCP", "arp": "ARP", "device": "el propio dispositivo", "uptime_kuma": "Uptime Kuma", "configuration_url": "página de configuración del dispositivo", "router": "router", "manual": "escrita a mano", "registry": "dispositivo de Home Assistant", "oui": "prefijo de la dirección MAC"}, "missing_ip": "IP desconocida", "missing_mac": "MAC desconocida", "missing_both": "MAC e IP desconocidas", "missing_hint": "Este equipo responde, pero ninguna fuente da esta dirección.", "enter": "Escribir la dirección…", "hardware_auto": "rellenado automáticamente · {source}", "hardware_manual": "escrito a mano", "hostname": "Nombre de host señalado", "rename": "Renombrar como «{name}»", "rename_failed": "No se pudo cambiar el nombre.", "equipment": "Equipo", "uplink": "Enlace ascendente", "carries": "Debajo", "nothing_below": "nada", "search": "Buscar por nombre, dirección MAC o IP", "search_placeholder": "Nombre, MAC o IP", "filter": "Direcciones", "all": "Todo", "missing": "Dirección desconocida", "watch_filter": "Mostrar", "watch_all": "Todo", "watch_down": "No responde", "watch_todo": "Por hacer", "watch_intended": "Previsto", "todo_name": "Nombre de host señalado: {name}", "todo_address_title": "Direcciones que faltan", "todo_address_one": "{count} equipo responde sin dirección MAC o IP conocida.", "todo_address_other": "{count} equipos responden sin dirección MAC o IP conocida.", "todo_address_hint": "Active el barrido de direcciones en Configuración, o escriba la dirección en la ficha.", "todo_names_title": "Nombres por dar", "todo_names_one": "{count} equipo sigue llevando su dirección MAC como nombre aunque una fuente da su nombre de host.", "todo_names_other": "{count} equipos siguen llevando su dirección MAC como nombre aunque una fuente da su nombre de host.", "sweep_ok_one": "Barrido: {count} dirección resuelta en cada lectura", "sweep_ok_other": "Barrido: {count} direcciones resueltas en cada lectura", "sweep_too_large": "Barrido: red de más de 510 direcciones, no barrida", "sweep_no_network": "Barrido: ninguna red privada que barrer", "sweep_unavailable": "Barrido: imposible mientras la fuente ARP esté desactivada"},
   "journal": {
     "summary": "El día de un vistazo",
     "families": {
@@ -85,7 +87,7 @@ const topologyMessagesEs = {
     }
   },
   "settings": {
-    "help": {
+    "help": {"address_sweep_minutes": "Frecuencia con la que se vuelven a leer las direcciones, y con la que se barre la red cuando el barrido está activado.", 
       "failure_grace_seconds": "Un equipo debe permanecer sin respuesta este tiempo. Más corto: más reactivo, más falsas alarmas.",
       "connectivity_max_age_default": "Pasado este tiempo una lectura ya no prueba nada; un equipo puede fijar la suya.",
       "stale_fault_days": "Un equipo aún sin respuesta tras estos días aparece en Administración › Pendiente.",
@@ -585,9 +587,9 @@ const topologyMessagesEs = {
   "mark_switched_off": "Marcar como apagado a propósito",
   "withdraw_switched_off": "Ya no está apagado a propósito",
   "switched_off_failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
-  "network_control_hints": {"supervision_enabled": "Vigila los equipos y abre incidencias", "automatic_discovery": "Cada cinco minutos, incluso con el panel cerrado", "discovery_events": "Para sus automatizaciones", "discovery_notifications": "Una notificación por descubrimiento que encuentra un dispositivo nuevo"},
+  "network_control_hints": {"address_sweep": "Resuelve cada dirección de las redes privadas de Home Assistant, para encontrar la IP de los equipos que ninguna fuente señala", "supervision_enabled": "Vigila los equipos y abre incidencias", "automatic_discovery": "Cada cinco minutos, incluso con el panel cerrado", "discovery_events": "Para sus automatizaciones", "discovery_notifications": "Una notificación por descubrimiento que encuentra un dispositivo nuevo"},
   "admin_summary": {"configured_other": "{count} equipos configurados", "configured_one": "{count} equipo configurado", "sources_stopped": "{router}: recogida de puntos de acceso detenida", "sources_option_off": "{router}: puntos de acceso de los clientes no indicados", "sources_ok": "Ningún problema señalado", "last_export": "Última exportación: {date}", "never_exported": "Última exportación: nunca", "waiting_one": "{count} cliente Wi-Fi sin punto de acceso", "waiting_other": "{count} clientes Wi-Fi sin punto de acceso", "all_placed": "Todos los clientes tienen su punto de acceso", "network_maintenance": "Toda la red en mantenimiento", "maintained_one": "{count} equipo en mantenimiento", "maintained_other": "{count} equipos en mantenimiento", "no_maintenance": "Ningún mantenimiento en curso"},
-  "network_controls": {
+  "network_controls": {"address_sweep": "Barrido de direcciones", 
     "supervision_enabled": "Supervisión de la red",
     "automatic_discovery": "Descubrimiento automático",
     "discovery_events": "Eventos de descubrimiento",
@@ -636,7 +638,7 @@ const topologyMessagesEs = {
     "title": "Cambios de la red",
     "older": "Día anterior",
     "newer": "Día siguiente",
-    "kinds": {
+    "kinds": {"identity_updated": "Fabricante o modelo actualizado", 
       "device_discovered": "Nuevo dispositivo",
       "source_discovered": "Nueva fuente",
       "ip_changed": "Cambio de IP",
@@ -656,7 +658,7 @@ const topologyMessagesEs = {
       "review_rejected": "Asociación rechazada",
       "review_cleared": "Asociación restablecida"
     },
-    "origins": {
+    "origins": {"device": "el propio dispositivo", "uptime_kuma": "Uptime Kuma", "configuration_url": "Página de configuración", 
       "panel": "Panel",
       "options": "Opciones de la integración",
       "oui": "base OUI",
@@ -721,7 +723,7 @@ const topologyMessagesEs = {
     "show_network_status": "Muestra la salud de la red y el estado de Internet en el encabezado.",
     "illustration": "Dibuja el encabezado teñido e ilustrado."
   },
-  "card_descriptions": {
+  "card_descriptions": {"infrastructure": "El armazón de la red: routers, switches y puntos de acceso con sus direcciones", 
     "overview": "Resumen de la red con sus vistas en pestañas",
     "home": "Resumen de la red solo, sin las vistas en pestañas",
     "explorer": "Seguir una rama, columna a columna",
@@ -1124,7 +1126,7 @@ const topologyMessagesEs = {
   "status_animations_hint": "Cada burbuja de estado late con su propio ritmo, y los enlaces cableados activos llevan un destello más rápido cuanto más rápido es el enlace.",
   "supervision_settings": "Supervisión",
   "supervision_hint": "Comunes a todos los equipos; un equipo aún puede fijar su propio plazo y su propia antigüedad de medida.",
-  "supervision_fields": {
+  "supervision_fields": {"address_sweep_minutes": "Volver a leer las direcciones cada", 
     "stale_fault_days": "Listar una avería persistente tras",
     "failure_grace_seconds": "Plazo antes de abrir una incidencia",
     "connectivity_max_age_default": "Validez de una lectura de presencia",

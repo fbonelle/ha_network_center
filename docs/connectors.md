@@ -13,7 +13,9 @@ Network Center never talks to network equipment and never stores credentials. An
 Assistant integration owns the session with the box, the router or the supervision server;
 Network Center reads the entities and registry records that integration creates. The only
 traffic Network Center sends itself is one ICMP probe to a configured host during an on-demand
-check, and the DNS and TLS check documented in the specification.
+check, the DNS and TLS check documented in the specification and, when an administrator
+turns the address sweep on, one empty datagram to each address of the private networks
+Home Assistant is directly attached to, so that the host resolves it (ARP).
 
 A connector is therefore one of three things, from the cheapest to the most involved:
 

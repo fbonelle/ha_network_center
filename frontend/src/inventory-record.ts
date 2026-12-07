@@ -217,7 +217,9 @@ class InventoryRecordDialog {
       tone: kind === "review" ? "warning" : "info",
       eyebrow: kind === "configured" && row.node ? m.record_tabs.tracking : undefined,
       title: macLike(row.name) ? r.unidentified : row.name,
-      subtitle: [type ? r.probable.replace("{type}", type) : "", maker ?? "", row.ips[0] ?? ""].filter(Boolean).join(" · "),
+      // The addresses first, MAC then IP, then what the equipment probably is.
+      subtitle: [(row.macs[0] ?? "").replaceAll("-", ":").toUpperCase(), row.ips[0] ?? "",
+        type ? r.probable.replace("{type}", type) : "", maker ?? ""].filter(Boolean).join(" · "),
       chips: [chip],
     });
     shell.setNavigation(this.navigation(m));
@@ -245,9 +247,13 @@ class InventoryRecordDialog {
   private facts(row: InventoryRow, m: TopologyMessages) {
     const r = m.record;
     const facts: {label: string; value: string; detail?: string; tone?: ShellTone}[] = [];
-    if (row.ips.length) facts.push({label: r.fact_address, value: row.ips.join(", ")});
-    if (row.macs.length) facts.push({label: r.fact_mac, value: row.macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", "),
-      detail: privateAddresses(row) ? r.private_mac : undefined, tone: "warning"});
+    // The MAC address identifies the equipment and comes first; a record lacking either says so.
+    const a = m.addresses;
+    facts.push(row.macs.length
+      ? {label: r.fact_mac, value: row.macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", "),
+        detail: privateAddresses(row) ? r.private_mac : undefined, tone: "warning"}
+      : {label: r.fact_mac, value: a.unknown});
+    facts.push({label: r.fact_address, value: row.ips.join(", ") || a.never_seen});
     facts.push({label: r.fact_sources, value: this.host.sourceNames(row).join(", ") || r.none});
     return shellFacts(facts);
   }

@@ -4,9 +4,9 @@ Cards use `custom:network-center-…-card`. The hierarchical list, explorer and 
 
 **English** · [Français](fr/cartes.md)
 
-The eight topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed.
+The nine topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed.
 
-**[Copy YAML for any of the nine cards](#card-yaml)** · [Option reference](#options-and-defaults)
+**[Copy YAML for any of the ten cards](#card-yaml)** · [Option reference](#options-and-defaults)
 
 The card picker offers two overviews: **Overview** (`custom:network-center-overview-card`), with the views in tabs, and **Overview without tabs** (`custom:network-center-home-card`), the summary alone, which the sidebar also uses.
 
@@ -20,13 +20,23 @@ Each Wi-Fi client shows its reported radio band in a small badge on the diagram,
 
 [Français](fr/cartes.md#vue-densemble)
 
-Switch between five views in one card: **Overview**, **Topology**, **Diagram**, **Wi-Fi** and **Incidents**. The card opens on **Overview**: the Wi-Fi access points with their client count and bands, the devices to watch beside them (absent or unreachable, then asleep or in maintenance), and below, the infrastructure tree (every device except Wi-Fi clients) with its own search. Selecting a device shows its record to the right of the infrastructure, in the card as in the sidebar panel: the view does not change. In a narrow card the blocks stack, the devices to watch first, and the record opens as a sheet.
+Switch between six views in one card: **Overview**, **Infrastructure**, **Topology**, **Diagram**, **Wi-Fi** and **Incidents**. The card opens on **Overview**: the Wi-Fi access points on one line, each with its client count, and below, what needs attention in three groups: the equipment that does not answer, the most serious first; what is to do on an equipment (an address it lacks, a name it could take); then the intended states (asleep, in maintenance, switched off on purpose). A filter keeps one group, and every line gives the IP address of the equipment, or its MAC address when no IP is known. Selecting a device shows its record on the right, in the card as in the sidebar panel: the view does not change. In a narrow card the blocks stack, what needs attention first, and the record opens as a sheet. The backbone has its own view, [Infrastructure](#infrastructure).
 
 The Overview card carries the full header: **Network**, the network health with how many supervised devices respond, then the Internet state and access type and, when configured, the download, upload and latency measurements. `show_network_status: false` hides this information; `compact` keeps only the Internet state. The other cards open with their title alone, so a dashboard does not repeat the same status on every card: `show_network_status: true` brings the status back and `illustration: true` the tinted, illustrated header. Every card follows the border and shadow your theme gives its cards.
 
 | Card | Visual editor |
 | --- | --- |
 | ![Overview](screenshots/card-en.jpg) | ![Overview · editor](screenshots/editor-overview-en.jpg) |
+
+<a id="infrastructure"></a>
+
+## Infrastructure
+
+[Français](fr/cartes.md#infrastructure)
+
+The backbone of the network as one table: gateways, routers, switches, access points and any equipment others hang from, indented under their parent. Each row gives the **MAC address**, the **IP address**, the uplink (parent, medium and declared speed) and what the equipment carries. The search finds any equipment, end devices included, by name, MAC or IP address. An equipment that answers without a known address says so in orange, and a filter keeps those rows; an unmanaged switch reads **no address**. Selecting a row shows its record beside the table, starting with the MAC address, then the IP address and its source. In a narrow card the addresses fold under the name and the record opens as a sheet.
+
+![Infrastructure](screenshots/panel-infrastructure-en.png)
 
 <a id="list"></a>
 
@@ -131,9 +141,9 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 
 | Option | Cards | Default | Values and behavior |
 | --- | --- | --- | --- |
-| `type` | All nine | Required | Exact Lovelace identifier shown in each example below. |
-| `show_header` | All eight topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
-| `root` | Overview, Device tree, Diagram, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
+| `type` | All ten | Required | Exact Lovelace identifier shown in each example below. |
+| `show_header` | All nine topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
+| `root` | Overview, Infrastructure, Device tree, Diagram, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
 | `root` | Network explorer, Network constellation | — | Start at this device. The explorer opens its column with the path to its ancestors; the constellation shows its branch with its upstream device as a bubble that widens the view. |
 | `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. |
 | `show_wifi_band` | Network explorer | `true` | Display the observed Wi-Fi band. |
@@ -208,6 +218,17 @@ Keep the classic header and show IP addresses when switching to the diagram.
 type: custom:network-center-overview-card
 illustration: false
 labels: ip
+```
+
+<a id="yaml-infrastructure"></a>
+
+### Infrastructure · YAML
+
+Show the backbone of one branch, with its record beside the table.
+
+```yaml
+type: custom:network-center-infrastructure-card
+root: 00000000-0000-4000-8000-000000000001
 ```
 
 <a id="yaml-network-explorer"></a>

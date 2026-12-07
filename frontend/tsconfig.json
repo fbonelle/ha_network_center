@@ -34,7 +34,7 @@
     "src/graph-gestures.ts",
     "src/network-map.ts",
     "src/network-explorer.ts",
-    "src/network-quality.ts", "src/network-overview.ts",
+    "src/network-quality.ts", "src/network-overview.ts", "src/network-infrastructure.ts",
     "src/placement.ts",
     "src/waiting-placement.ts",
     "src/topology-model.ts",

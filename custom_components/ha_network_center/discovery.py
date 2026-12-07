@@ -103,6 +103,51 @@ def published_macs(hass: HomeAssistant, device: Any, disabled: Collection[str] |
     return macs
 
 
+# The last name tokens of a sensor that carries the device's own IPv4 address, and the words
+# that name another host's address instead (a router's WAN side, its gateway, a server).
+_INTERFACE_IP_NAMES = {("ip", "address"), ("adresse", "ip"), ("ip", "adresse"), ("ip", "adress"), ("ipv4", "address"),
+                       ("local", "ip"), ("lan", "ip"), ("wifi", "ip"), ("ipaddress",), ("ipadresse",), ("ip",), ("ipv4",)}
+_OTHER_HOST_WORDS = frozenset({"wan", "external", "externe", "public", "publique", "gateway", "passerelle", "dns",
+                               "server", "serveur", "router", "routeur", "remote", "broker", "peer", "client"})
+
+
+def interface_ip_sensor(entry: Any) -> bool:
+    """Identify a sensor stating the device's own IPv4 address by its field names."""
+    if entry.domain != "sensor":
+        return False
+    for field in (entry.translation_key, entry.original_name, entry.entity_id.split(".", 1)[1], entry.unique_id):
+        tokens = tuple(re.findall(r"[^\W_]+", (field or "").casefold()))
+        if (tokens[-2:] in _INTERFACE_IP_NAMES or tokens[-1:] in _INTERFACE_IP_NAMES) and _OTHER_HOST_WORDS.isdisjoint(tokens):
+            return True
+    return False
+
+
+def declared_addresses(hass: HomeAssistant, device: Any, members: Collection[Any]) -> list[tuple[str, str]]:
+    """Addresses a registry device states about itself: its address sensor, then its configuration page.
+
+    A sensor counts only while it is available, and only when every such sensor of the device
+    agrees; the configuration page counts when its host is a literal private IPv4 address.
+    """
+    from .network_inventory import private_ipv4
+
+    found: list[tuple[str, str]] = []
+    stated = set()
+    for entry in members:
+        if entry.platform == DOMAIN or getattr(entry, "disabled_by", None) or not interface_ip_sensor(entry):
+            continue
+        state = hass.states.get(entry.entity_id)
+        if state is not None and (ip := private_ipv4(state.state)):
+            stated.add(ip)
+    if len(stated) == 1:
+        found.append((next(iter(stated)), "device"))
+    url = getattr(device, "configuration_url", None)
+    if isinstance(url, str):
+        host = re.match(r"^https?://(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:/|$)", url)
+        if host and (ip := private_ipv4(host[1])):
+            found.append((ip, "configuration_url"))
+    return found
+
+
 def registered_trackers(entries: Any) -> list[Any]:
     """List external tracker entities attached to this registry device."""
     return sorted(entry.entity_id for entry in entries if entry.domain == "device_tracker" and entry.platform != DOMAIN)

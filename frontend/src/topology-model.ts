@@ -38,6 +38,18 @@ interface TopologyNode {
   node_type?: string;
   icon?: string | null;
   ip: string | null;
+  // The MAC addresses that identify the equipment; the IP address follows what the sources
+  // report for them. `ip_source` names the source of the address, `manual` when it was typed.
+  mac_addresses?: string[];
+  ip_source?: string | null;
+  // Declared without an address of its own (an unmanaged switch): never reported as lacking one.
+  unmanaged?: boolean;
+  // What an equipment that answers still lacks.
+  address_missing?: ("mac" | "ip")[];
+  // Manufacturer and model, each with its source: `manual`, or the source that reported it.
+  identity?: {manufacturer?: string; manufacturer_source?: string; model?: string; model_source?: string};
+  // Host name reported for an equipment that still carries its MAC address as a name.
+  suggested_name?: string;
   family: string | null;
   effective_status: string;
   own_status?: string;
@@ -89,6 +101,8 @@ interface NodeDetails {
   status_entity?: string | null;
   network_info?: { oui?: string[]; ssdp?: string[]; mdns?: string[] };
   source_device_id: string | null;
+  // When the address the record carries was last observed; null for a typed address.
+  ip_at?: number | null;
   state_entity?: string | null;
   power_sensor?: string | null;
   traffic_sensor?: string | null;
@@ -130,6 +144,8 @@ interface Snapshot {
   // Supervision settings shared by every equipment (Configuration › Supervision).
   discovery_settings?: {targets: string[]; virtual_neighbors: boolean};
   network_controls?: Record<NetworkControlKey,boolean>;
+  // What the address sweep covers: its state and how many addresses one sweep resolves.
+  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number};
   // Routers whose TP-Link wireless clients report no serving access point: their
   // EasyMesh client collection is off, so the panel names that option.
   access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
@@ -163,10 +179,34 @@ interface TopologyHass {
   };
 }
 
-type TopologyView = "overview" | "explorer" | "network_map" | "conflicts" | "topology" | "incidents" | "diagram" | "wifi";
+type TopologyView = "overview" | "infrastructure" | "explorer" | "network_map" | "conflicts" | "topology" | "incidents" | "diagram" | "wifi";
 
 function topologyViewLabel(view: TopologyView, messages: TopologyMessages): string {
   return messages[view === "topology" ? "list" : view];
+}
+
+/** The MAC addresses of an equipment as they are written on a label: upper case, comma separated. */
+function macText(node: {mac_addresses?: string[]}): string {
+  return (node.mac_addresses ?? []).map(mac => mac.toUpperCase()).join(", ");
+}
+
+/** The name of an address or identity source: a known one in words, any other as the router that reports it. */
+function addressSourceLabel(messages: TopologyMessages, source: string | null | undefined): string {
+  const names: Record<string, string> = messages.addresses.sources;
+  return source ? names[source] ?? names.router : "";
+}
+
+/** What an equipment that answers lacks, in words; empty when it lacks nothing. */
+function missingAddressLabel(messages: TopologyMessages, node: {address_missing?: string[]}): string {
+  const missing = node.address_missing ?? [];
+  const a = messages.addresses;
+  return missing.length > 1 ? a.missing_both : missing[0] === "mac" ? a.missing_mac : missing[0] === "ip" ? a.missing_ip : "";
+}
+
+/** Whether an equipment belongs to the backbone: network equipment, or anything others hang from. */
+function isInfrastructure(node: TopologyNode, children: Map<string | null, TopologyNode[]>): boolean {
+  return ["gateway", "router", "switch", "access_point"].includes(node.node_type ?? "device")
+    || !!children.get(node.node_id)?.length;
 }
 
 /* The panel's Network tab shows the same tree four ways: the list, the explorer,
@@ -310,11 +350,12 @@ function unplacedSummary(home: TopologyMessages["home"], language: string, count
 // Supervision settings of Configuration, with the accepted range of each, as the
 // integration validates them.
 type SupervisionSetting = "failure_grace_seconds" | "connectivity_max_age_default" | "stale_fault_days"
-  | "incident_retention_days" | "incident_history_limit";
+  | "address_sweep_minutes" | "incident_retention_days" | "incident_history_limit";
 const supervisionRanges: Record<SupervisionSetting, [number, number]> = {
   failure_grace_seconds: [0, 3600],
   connectivity_max_age_default: [10, 604800],
   stale_fault_days: [1, 30],
+  address_sweep_minutes: [1, 1440],
   incident_retention_days: [1, 365],
   incident_history_limit: [50, 5000],
 };
@@ -393,6 +434,9 @@ interface SharedFeed {
 }
 
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
+// The switches of Configuration › Operation, in the order they are listed.
+const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automatic_discovery", "discovery_events",
+  "discovery_notifications", "address_sweep"];
 
 // What the panel holds for the open record: its details, a failed reading, the number of the
 // selection they belong to, the published row they were read with (a new row reads them

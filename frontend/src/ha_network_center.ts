@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.1.1";
+  static readonly integrationVersion = "2026.12.1.2";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -61,6 +61,8 @@ class LanTopologyView extends HTMLElement {
   homeButton = document.createElement("button");
   networkQuality = new NetworkQuality(()=>this.current);
   networkOverview = new NetworkOverview();
+  networkInfrastructure = new NetworkInfrastructure();
+  infrastructureButton = document.createElement("button");
   // Set by the sidebar panel on its embedded views: opens another panel view,
   // carrying the device to select there.
   navigateTo?: (view: TopologyView, nodeId?: string, placement?: string) => void;
@@ -104,6 +106,7 @@ class LanTopologyView extends HTMLElement {
 
   readonly navigationCards = [
     {view:"overview", type:"network-center-home-card"},
+    {view:"infrastructure", type:"network-center-infrastructure-card"},
     {view:"topology", type:"network-center-tree-card"},
     {view:"diagram", type:"network-center-diagram-card"},
     {view:"explorer", type:"network-center-explorer-card"},

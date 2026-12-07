@@ -42,6 +42,9 @@ nodes.push({node_id:"nas",name:"NAS",parent_id:"office",node_type:"server",link:
 for (let i=1;i<=3;i++) nodes.push({node_id:"phone"+i,name:(fr?"Téléphone ":"Phone ")+i,parent_id:null,network_router_id:"router",link:"wifi",ip:"192.0.2."+(60+i),
   effective_status:i===2?"offline":"online"});
 nodes.find(node=>node.node_id==="client5").reason="pending";
+// Addresses: one client answers without a known IP address, another is offered the host name a source reports.
+Object.assign(nodes.find(node=>node.node_id==="client3"),{mac_addresses:["02:00:5e:10:00:03"],address_missing:["ip"]});
+Object.assign(nodes.find(node=>node.node_id==="client4"),{mac_addresses:["02:00:5e:10:00:04"],ip:"192.0.2.44",ip_source:"dhcp",suggested_name:"kitchen-speaker"});
 const lastId = "client24";
 const card = document.querySelector("network-center-explorer-card");
 const check = (ok,message) => { if (!ok) throw new Error(message); };
@@ -422,7 +425,9 @@ try {
   const mode=view=>panelRoot.querySelector('.view-switch [data-view-mode="'+view+'"]');
   const viewSwitch=panelRoot.querySelector(".view-switch");
   // One Network tab holds the list, the explorer, the schematic and the constellation.
-  check(tab("topology").nextElementSibling===tab("wifi") && tab("wifi").nextElementSibling===tab("quality") &&
+  // Infrastructure is the second tab, between the overview and the network.
+  check(tab("overview").nextElementSibling===tab("infrastructure") && tab("infrastructure").nextElementSibling===tab("topology") &&
+    tab("topology").nextElementSibling===tab("wifi") && tab("wifi").nextElementSibling===tab("quality") &&
     !tab("diagram") && !tab("explorer") && !tab("network_map"),"panel navigation order");
   const openMode=(group,view)=>{
     tab(group).click();
@@ -431,39 +436,46 @@ try {
     check(tab(group).getAttribute("aria-pressed")==="true" && mode(view).getAttribute("aria-pressed")==="true","active view for "+view);
   };
   const explorerTab={click:()=>openMode("topology","explorer")}, mapTab={click:()=>openMode("topology","network_map")};
-  // Typing in the overview search keeps the field focused, so the following keys
-  // never reach Home Assistant's keyboard shortcuts.
   await settle();
   const homeRoot=panelRoot.querySelector("network-center-home-card")?.shadowRoot;
-  const overviewSearch=homeRoot?.querySelector("input.overview-search");
-  if (overviewSearch) {
-    overviewSearch.focus();
-    for (const text of ["s","sw"]) {overviewSearch.value=text;overviewSearch.dispatchEvent(new Event("input",{bubbles:true,composed:true}));}
-    check(homeRoot.activeElement===overviewSearch && overviewSearch.value==="sw","overview search keeps the focus while typing");
-    overviewSearch.value="";overviewSearch.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
-  }
-  // The overview on a wide view: the access points on top with what needs attention beside
-  // them, the infrastructure below, and the place of the record beside the infrastructure.
+  // The overview on a wide view: the access points on one line, what needs attention under
+  // them, and the place of the record on the right over the whole height. It holds no
+  // infrastructure: the backbone has its own tab.
   const box=selector=>homeRoot.querySelector(selector).getBoundingClientRect();
   const wideOverview=homeRoot.host.getBoundingClientRect().width>=740;
+  check(!homeRoot.querySelector(".infrastructure-table,.overview-infrastructure,.overview-search"),"the overview holds no infrastructure");
   if (wideOverview) {
-    const points=box(".overview-access-points"), watching=box(".overview-watch"), infra=box(".overview-infrastructure"), place=box(".inspector");
-    check(Math.abs(points.top-watching.top)<1 && points.right<=watching.left && Math.abs(points.bottom-watching.bottom)<1
-      && infra.top>=points.bottom && Math.abs(infra.left-points.left)<1 && Math.abs(infra.right-points.right)<1,"overview puts the access points and what needs attention above the infrastructure");
-    check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && Math.abs(place.top-infra.top)<1 && Math.abs(place.left-watching.left)<1
-      && /^(Select a device|Sélectionnez un appareil)/.test(homeRoot.querySelector(".inspector-empty")?.textContent ?? ""),"overview keeps the place of the record beside the infrastructure");
+    const points=box(".overview-access-points"), watching=box(".overview-watch"), place=box(".inspector");
+    check(watching.top>=points.bottom && Math.abs(watching.left-points.left)<1 && Math.abs(watching.right-points.right)<1
+      && points.height<watching.height,"overview puts the access points on one line above what needs attention");
+    check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && Math.abs(place.top-points.top)<1 && place.left>=points.right
+      && Math.abs(place.bottom-watching.bottom)<2
+      && /^(Select a device|Sélectionnez un appareil)/.test(homeRoot.querySelector(".inspector-empty")?.textContent ?? ""),"overview keeps the place of the record on the right");
   } else {
-    const points=box(".overview-access-points"), watching=box(".overview-watch"), infra=box(".overview-infrastructure");
-    check(watching.bottom<=points.top && points.bottom<=infra.top && !homeRoot.querySelector(".inspector").getClientRects().length,
-      "a narrow overview reads what needs attention, the access points, then the infrastructure");
+    const points=box(".overview-access-points"), watching=box(".overview-watch");
+    check(watching.bottom<=points.top && !homeRoot.querySelector(".inspector").getClientRects().length,
+      "a narrow overview reads what needs attention, then the access points");
   }
+  // What needs attention reads in groups, each line with its address; a filter keeps one group.
+  const watchLines=group=>[...homeRoot.querySelectorAll('.overview-watch-item'+(group?'[data-group="'+group+'"]':""))];
+  const watchChip=group=>homeRoot.querySelector('.overview-watch-chips [data-group="'+group+'"]');
+  check(watchLines("down").length>0 && watchLines("todo").length===2
+    && watchLines("down").every(item=>/192\.0\.2\.\d+|02:00:5E/.test(item.textContent))
+    && watchLines("todo").some(item=>/(IP unknown|IP inconnue)/.test(item.textContent))
+    && watchLines("todo").some(item=>/(Reported host name|Nom d’hôte signalé)/.test(item.textContent)),
+    "what needs attention reads in groups, with the address on each line");
+  watchChip("todo").click();await settle();
+  check(watchLines().length===2 && watchLines("todo").length===2 && watchChip("todo").getAttribute("aria-pressed")==="true","the filter keeps one group");
+  watchChip("all").click();await settle();
+  check(watchLines().length>2 && watchChip("all").getAttribute("aria-pressed")==="true","the filter shows every group again");
   // The clients a router places on its network without a known access point are asked for in
-  // a strip above the access points: information with its action, not a tile and not an alert.
+  // a strip under the line of access points: information with its action, not an alert.
   // A click inside a tab never leaves it: the question opens over the overview.
   const waitingItem=homeRoot?.querySelector('.overview-unplaced');
   check(!!waitingItem && !homeRoot.querySelector('.overview-watch-item[data-health="unassigned"]') && !homeRoot.querySelector(".overview-unassigned")
-    && waitingItem.nextElementSibling===homeRoot.querySelector('.overview-tiles')
-    && !/(borne non identifiée|unidentified access point)/i.test(homeRoot.querySelector(".overview-access-points").textContent),"overview asks for the clients without an access point above the access points");
+    && waitingItem.previousElementSibling===homeRoot.querySelector('.overview-points')
+    && homeRoot.querySelectorAll(".overview-point").length>=1 && !homeRoot.querySelector('.overview-tile')
+    && !/(borne non identifiée|unidentified access point)/i.test(homeRoot.querySelector(".overview-access-points").textContent),"overview asks for the clients without an access point under the access points");
   // The router's integration reports no access point for its clients: the strip names the option to turn on.
   const stripActions=[...(waitingItem?.querySelectorAll('.overview-unplaced-action') ?? [])];
   check(!!waitingItem?.querySelector('.overview-unplaced-hint') && stripActions.length===2 && "primary" in stripActions[0].dataset
@@ -477,16 +489,19 @@ try {
     && new URLSearchParams(location.search).get("view")==="overview","placing clients keeps the overview in view");
   placing?.querySelector(".nc-dialog-close")?.click();await settle();
   if (wideOverview) {
-    // A device opens its record beside the infrastructure, under what needs attention; the
-    // blocks above do not move, and the device is marked where the overview names it.
-    const before=box(".overview-access-points");
-    homeRoot.querySelector(".overview-row").click();await settle();await settle();
+    // A device opens its record on the right; the blocks do not move, and the device is
+    // marked where the overview names it. The record starts with the MAC then the IP address.
+    const before=box(".overview-access-points"), beforeWatch=box(".overview-watch");
+    watchLines("down")[0].click();await settle();await settle();
     const record=homeRoot.querySelector(".inspector"), shown=record.getBoundingClientRect();
-    const infra=box(".overview-infrastructure"), watching=box(".overview-watch"), after=box(".overview-access-points");
-    check(!!homeRoot.querySelector('.overview-row[aria-current="true"]') && !record.hasAttribute("data-empty") && tab("overview").getAttribute("aria-pressed")==="true"
-      && Math.abs(shown.top-infra.top)<1 && Math.abs(shown.left-watching.left)<1 && shown.top>=watching.bottom
-      && Math.abs(after.top-before.top)<1 && Math.abs(after.height-before.height)<1 && Math.abs(after.width-before.width)<1,
-      "a device opens its record beside the infrastructure without moving the blocks above");
+    const after=box(".overview-access-points"), afterWatch=box(".overview-watch");
+    const terms=[...record.querySelectorAll(".inspector-facts dt")].map(term=>term.textContent);
+    check(!!homeRoot.querySelector('.overview-watch-item[aria-current="true"]') && !record.hasAttribute("data-empty") && tab("overview").getAttribute("aria-pressed")==="true"
+      && Math.abs(shown.top-after.top)<1 && shown.left>=after.right
+      && Math.abs(after.top-before.top)<1 && Math.abs(after.height-before.height)<1 && Math.abs(after.width-before.width)<1
+      && Math.abs(afterWatch.top-beforeWatch.top)<1 && Math.abs(afterWatch.width-beforeWatch.width)<1,
+      "a device opens its record on the right without moving the blocks");
+    check(/^(MAC address|Adresse MAC)$/.test(terms[0]) && /^(IP address|Adresse IP)$/.test(terms[1]),"a record starts with the MAC address, then the IP address: "+terms.slice(0,2));
     homeRoot.querySelector(".inspector-close").click();await settle();
     check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && !homeRoot.querySelector('.overview [aria-current="true"]'),"closing the record gives its place back");
   }
@@ -495,7 +510,7 @@ try {
   delta({phone1:{effective_status:"offline"},phone3:{effective_status:"sleeping"}});await settle();
   const quietLine=homeRoot.querySelector(".overview-unplaced-quiet");
   check(!!quietLine && !homeRoot.querySelector(".overview-unplaced [data-primary]")
-    && !!(quietLine.compareDocumentPosition(homeRoot.querySelector(".overview-tiles")) & Node.DOCUMENT_POSITION_PRECEDING)
+    && !!(quietLine.compareDocumentPosition(homeRoot.querySelector(".overview-points")) & Node.DOCUMENT_POSITION_PRECEDING)
     && /(no client to place|aucun client à placer)/i.test(quietLine.textContent)
     && /3 (absent clients \(2 offline, 1 sleeping or in maintenance\)|clients absents \(2 hors ligne, 1 en veille ou en maintenance\))/.test(quietLine.textContent),
     "with no client to place the overview says so in one quiet line: "+quietLine?.textContent);

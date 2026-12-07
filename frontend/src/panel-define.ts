@@ -3,6 +3,7 @@
 const topologyElements: ReadonlyArray<{ type: string; view?: TopologyView; panel?: true; alone?: true }> = [
   { type: "network-center-overview-card" },
   { type: "network-center-home-card", view:"overview", alone: true },
+  { type: "network-center-infrastructure-card", view:"infrastructure" },
   { type: "network-center-explorer-card", view:"explorer" },
   { type: "network-center-constellation-card", view:"network_map" },
   { type: "network-center-tree-card", view: "topology" },

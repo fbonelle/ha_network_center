@@ -12,7 +12,7 @@ const output = process.argv[2] ?? new URL("../../docs/screenshots/", import.meta
 // Panel view, screenshot name, image format and, when not the default, viewport width, file
 // suffix and viewport height.
 const only = process.env.SHOTS?.split(",");
-const allShots = [["overview", "panel-overview", "png"], ["quality", "network-quality", "png", 1280, "", 1180],
+const allShots = [["overview", "panel-overview", "png"], ["infrastructure", "panel-infrastructure", "png"], ["quality", "network-quality", "png", 1280, "", 1180],
   ["inventory", "inventory", "png"], ["configuration", "configuration", "jpeg"], ["administration", "administration", "jpeg"],
   ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"],
   ["controls", "network-controls", "png"], ["placement", "waiting-placement", "png"], ["discovery", "discovery-settings", "png"], ["providers", "providers", "png"],

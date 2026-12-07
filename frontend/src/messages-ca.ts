@@ -1,4 +1,6 @@
 const topologyMessagesCa = {
+  "infrastructure": "Infraestructura",
+  "addresses": {"no_address": "sense adreça", "equipment_one": "{count} equip de xarxa", "equipment_other": "{count} equips de xarxa", "mac": "Adreça MAC", "ip": "Adreça IP", "unknown": "desconeguda", "never_seen": "mai observada", "none_expected": "sense adreça (commutador no gestionable)", "last_known": "darrera coneguda {when}", "source": "font: {source}", "sources": {"dhcp": "DHCP", "arp": "ARP", "device": "el dispositiu mateix", "uptime_kuma": "Uptime Kuma", "configuration_url": "pàgina de configuració del dispositiu", "router": "encaminador", "manual": "escrita a mà", "registry": "dispositiu de Home Assistant", "oui": "prefix de l’adreça MAC"}, "missing_ip": "IP desconeguda", "missing_mac": "MAC desconeguda", "missing_both": "MAC i IP desconegudes", "missing_hint": "Aquest equip respon, però cap font no dona aquesta adreça.", "enter": "Escriure l’adreça…", "hardware_auto": "omplert automàticament · {source}", "hardware_manual": "escrit a mà", "hostname": "Nom d’amfitrió assenyalat", "rename": "Canviar el nom a «{name}»", "rename_failed": "No s’ha pogut canviar el nom.", "equipment": "Equip", "uplink": "Enllaç ascendent", "carries": "A sota", "nothing_below": "res", "search": "Cercar per nom, adreça MAC o IP", "search_placeholder": "Nom, MAC o IP", "filter": "Adreces", "all": "Tot", "missing": "Adreça desconeguda", "watch_filter": "Mostrar", "watch_all": "Tot", "watch_down": "No respon", "watch_todo": "Per fer", "watch_intended": "Previst", "todo_name": "Nom d’amfitrió assenyalat: {name}", "todo_address_title": "Adreces que falten", "todo_address_one": "{count} equip respon sense adreça MAC o IP coneguda.", "todo_address_other": "{count} equips responen sense adreça MAC o IP coneguda.", "todo_address_hint": "Activeu l’escombratge d’adreces a Configuració, o escriviu l’adreça a la fitxa.", "todo_names_title": "Noms per donar", "todo_names_one": "{count} equip encara porta la seva adreça MAC com a nom tot i que una font en dona el nom d’amfitrió.", "todo_names_other": "{count} equips encara porten la seva adreça MAC com a nom tot i que una font en dona el nom d’amfitrió.", "sweep_ok_one": "Escombratge: {count} adreça resolta a cada lectura", "sweep_ok_other": "Escombratge: {count} adreces resoltes a cada lectura", "sweep_too_large": "Escombratge: xarxa de més de 510 adreces, no escombrada", "sweep_no_network": "Escombratge: cap xarxa privada per escombrar", "sweep_unavailable": "Escombratge: impossible mentre la font ARP estigui desactivada"},
   "journal": {
     "summary": "El dia en resum",
     "families": {
@@ -85,7 +87,7 @@ const topologyMessagesCa = {
     }
   },
   "settings": {
-    "help": {
+    "help": {"address_sweep_minutes": "Freqüència amb què es tornen a llegir les adreces, i amb què s’escombra la xarxa quan l’escombratge està activat.", 
       "failure_grace_seconds": "Un equip ha d’estar sense resposta aquest temps. Més curt: més reactiu, més falses alarmes.",
       "connectivity_max_age_default": "Passat aquest temps una lectura ja no prova res; un equip pot fixar la seva.",
       "stale_fault_days": "Un equip encara mut després d’aquests dies apareix a Administració › Per fer.",
@@ -585,9 +587,9 @@ const topologyMessagesCa = {
   "mark_switched_off": "Marcar com a apagat expressament",
   "withdraw_switched_off": "Ja no està apagat expressament",
   "switched_off_failed": "No s’ha pogut desar el canvi. Torneu-ho a provar.",
-  "network_control_hints": {"supervision_enabled": "Vigila els equips i obre incidències", "automatic_discovery": "Cada cinc minuts, fins i tot amb el tauler tancat", "discovery_events": "Per a les vostres automatitzacions", "discovery_notifications": "Una notificació per descobriment que troba un dispositiu nou"},
+  "network_control_hints": {"address_sweep": "Resol cada adreça de les xarxes privades de Home Assistant, per trobar la IP dels equips que cap font no assenyala", "supervision_enabled": "Vigila els equips i obre incidències", "automatic_discovery": "Cada cinc minuts, fins i tot amb el tauler tancat", "discovery_events": "Per a les vostres automatitzacions", "discovery_notifications": "Una notificació per descobriment que troba un dispositiu nou"},
   "admin_summary": {"configured_other": "{count} equips configurats", "configured_one": "{count} equip configurat", "sources_stopped": "{router}: recollida de punts d’accés aturada", "sources_option_off": "{router}: punts d’accés dels clients no indicats", "sources_ok": "Cap problema indicat", "last_export": "Darrera exportació: {date}", "never_exported": "Darrera exportació: mai", "waiting_one": "{count} client Wi-Fi sense punt d’accés", "waiting_other": "{count} clients Wi-Fi sense punt d’accés", "all_placed": "Tots els clients tenen el seu punt d’accés", "network_maintenance": "Tota la xarxa en manteniment", "maintained_one": "{count} equip en manteniment", "maintained_other": "{count} equips en manteniment", "no_maintenance": "Cap manteniment en curs"},
-  "network_controls": {
+  "network_controls": {"address_sweep": "Escombratge d’adreces", 
     "supervision_enabled": "Supervisió de la xarxa",
     "automatic_discovery": "Descobriment automàtic",
     "discovery_events": "Esdeveniments de descobriment",
@@ -636,7 +638,7 @@ const topologyMessagesCa = {
     "title": "Canvis de la xarxa",
     "older": "Dia anterior",
     "newer": "Dia següent",
-    "kinds": {
+    "kinds": {"identity_updated": "Fabricant o model actualitzat", 
       "device_discovered": "Dispositiu nou",
       "source_discovered": "Font nova",
       "ip_changed": "Canvi d’IP",
@@ -656,7 +658,7 @@ const topologyMessagesCa = {
       "review_rejected": "Associació rebutjada",
       "review_cleared": "Associació restablerta"
     },
-    "origins": {
+    "origins": {"device": "el dispositiu mateix", "uptime_kuma": "Uptime Kuma", "configuration_url": "Pàgina de configuració", 
       "panel": "Tauler",
       "options": "Opcions de la integració",
       "oui": "base OUI",
@@ -721,7 +723,7 @@ const topologyMessagesCa = {
     "show_network_status": "Mostra la salut de la xarxa i l’estat d’Internet a la capçalera.",
     "illustration": "Dibuixa la capçalera tenyida i il·lustrada."
   },
-  "card_descriptions": {
+  "card_descriptions": {"infrastructure": "L’ossada de la xarxa: encaminadors, commutadors i punts d’accés amb les seves adreces", 
     "overview": "Resum de la xarxa amb les seves vistes en pestanyes",
     "home": "Resum de la xarxa sol, sense les vistes en pestanyes",
     "explorer": "Seguir una branca, columna a columna",
@@ -1124,7 +1126,7 @@ const topologyMessagesCa = {
   "status_animations_hint": "Cada bombolla d’estat batega amb el seu propi ritme, i els enllaços amb cable actius porten un resplendor més ràpid com més ràpid és l’enllaç.",
   "supervision_settings": "Supervisió",
   "supervision_hint": "Comuns a tots els equips; un equip encara pot fixar el seu propi termini i la seva pròpia antiguitat de mesura.",
-  "supervision_fields": {
+  "supervision_fields": {"address_sweep_minutes": "Tornar a llegir les adreces cada", 
     "stale_fault_days": "Llistar una avaria persistent després de",
     "failure_grace_seconds": "Termini abans d’obrir una incidència",
     "connectivity_max_age_default": "Validesa d’una lectura de presència",

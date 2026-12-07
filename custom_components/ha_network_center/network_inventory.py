@@ -15,9 +15,10 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, REPORT_REVIEWS
-from .discovery import EXCLUDED_DEVICES, device_macs, registered_trackers, suggested_sources, tracker_router
+from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, registered_trackers, suggested_sources, tracker_router
 from .equipment_edits import edited_record, still_referenced, tracking
 from .provider_settings import DISABLED_SOURCES, device_enabled
+from .sources import is_kuma_status
 from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
 from .wifi import tracker_medium
@@ -78,6 +79,65 @@ def readable(text: str) -> str:
         return text
 
 
+def private_ipv4(value: Any) -> str | None:
+    """A usable private IPv4 host address, or None: no network, broadcast, loopback or public address."""
+    try:
+        ip = IPv4Address(str(value).strip())
+    except ValueError:
+        return None
+    usable = ip.is_private and not (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast)
+    return str(ip) if usable else None
+
+
+# How directly an address reading describes the equipment now, the most direct first: a
+# reading from the network (a present router client, a DHCP lease, an ARP neighbour), the
+# device's own address sensor, the last address a router gave for an absent client, the host
+# an Uptime Kuma monitor pings, the device's configuration page.
+NETWORK, DEVICE, LAST_KNOWN, MONITOR, PAGE = range(5)
+
+
+def _note_address(item: dict[str, Any], ip: str, source: str, rank: int = NETWORK) -> None:
+    """Add one address reading to a row, with the source that gave it and how direct it is."""
+    if ip not in item["ips"]:
+        item["ips"].append(ip)
+    sources = item["ip_sources"].setdefault(ip, [])
+    if source not in sources:
+        sources.append(source)
+    item["ip_rank"][ip] = min(rank, item["ip_rank"].get(ip, rank))
+
+
+def _settle_declared(item: dict[str, Any]) -> None:
+    """Without a reading from the network, keep the most direct statement of the address."""
+    declared = item.pop("declared")
+    if item["ips"] or not declared:
+        return
+    best = min(rank for rank, _, _ in declared)
+    for rank, ip, source in sorted(declared):
+        if rank == best:
+            _note_address(item, ip, source, rank)
+
+
+def network_addresses(item: Mapping[str, Any]) -> list[str]:
+    """The addresses of a row that a network reading gave: only those can conflict with another row."""
+    ranks = item.get("ip_rank", {})
+    return [ip for ip in item["ips"] if ranks.get(ip, NETWORK) == NETWORK]
+
+
+def _monitored_hosts(hass: HomeAssistant, record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> list[str]:
+    """The address an Uptime Kuma host monitor bound to this record pings, when it is a literal one."""
+    if not (entity_id := record.get("state_entity")) or "uptime_kuma" in disabled or record.get("kuma_mode") == "service":
+        return []
+    entry = entities.async_get(entity_id)
+    if entry is None or not is_kuma_status(entry) or not entry.device_id:
+        return []
+    types = {e.translation_key: hass.states.get(e.entity_id)
+             for e in er.async_entries_for_device(entities, entry.device_id) if e.platform == "uptime_kuma"}
+    kind, host = types.get("type"), types.get("hostname")
+    if kind is None or kind.state != "ping" or host is None:
+        return []
+    return [ip] if (ip := private_ipv4(host.state)) else []
+
+
 def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, members: list[Any], trackers: list[str]) -> None:
     """Add a registry device's identity facts, tracker reports and providers to its row."""
     # Child devices carry no hardware identity: reading it would only return defaults
@@ -94,12 +154,22 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
         state = hass.states.get(tracker)
         entity = next((e for e in members if e.entity_id == tracker), None)
         if entity and state and state.state not in {"unknown", "unavailable"} and not state.attributes.get("restored") and getattr(state, "last_reported", None):
-            for field in ("manufacturer", "model", "hostname"):
-                value = state.attributes.get(field)
+            # Router integrations name the client's host under either spelling.
+            for field, attribute in (("manufacturer", "manufacturer"), ("model", "model"),
+                                     ("hostname", "hostname"), ("hostname", "host_name")):
+                value = state.attributes.get(attribute)
                 if isinstance(value, str) and value.strip():
                     item["identity"].append({"field":field, "value":readable(value)[:160], "source":entity.platform,
                                              "report":tracker, "at":state.last_reported.timestamp()})
+            if state.attributes.get("source_type") == "router" and (ip := private_ipv4(state.attributes.get("ip"))):
+                if state.state == "home":
+                    _note_address(item, ip, entity.platform)
+                else:
+                    item["declared"].append((LAST_KNOWN, ip, entity.platform))
             item["observations"][entity.platform] = max(item["observations"].get(entity.platform, 0), state.last_reported.timestamp())
+    if not isinstance(dev, dr.ChildDeviceEntry):
+        for ip, source in declared_addresses(hass, dev, members):
+            item["declared"].append((DEVICE if source == "device" else PAGE, ip, source))
     item["providers"] = sorted(set(item["providers"]) | {e.platform for e in members if e.platform != DOMAIN})
     if not item["node"] and getattr(dev, "entry_type", None) == "service" and any(
         identifier and identifier[0] == "homekit" for identifier in getattr(dev, "identifiers", ())
@@ -179,7 +249,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
         item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
-                    device=device, macs=sorted(macs), ips=[], trackers=[], conflict=False,
+                    device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False,
                     publish=[], providers=[], identity=[], observations={})
         rows[key] = item
         for mac in macs:
@@ -197,6 +267,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         if r.get("node_type"):
             item["identity"].append({"field": "type", "value": r["node_type"], "source": "topology"})
         item["publish"] = list(r.get("inventory_entities", ()))
+        item["declared"].extend((MONITOR, host, "uptime_kuma") for host in _monitored_hosts(hass, r, entities, disabled))
 
     registry_mac_counts = Counter(m for dev in devices.devices if not dev.disabled_by for m in device_macs(dev, hass, disabled))
     for dev in [*devices.devices, *devices.child_devices]:
@@ -230,8 +301,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
                     item["identity"].append(fact)
             if source not in item["sources"]:
                 item["sources"].append(source)
-            if ip not in item["ips"]:
-                item["ips"].append(ip)
+            _note_address(item, ip, source)
 
     for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
         observe(mac, ip, name, source)
@@ -240,15 +310,17 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
 
 def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]]) -> None:
-    """Flag GPS-only trackers, shared IP addresses and MACs claimed by several rows."""
-    ip_counts = Counter(ip for item in rows.values() for ip in item["ips"])
+    """Settle each row's addresses, then flag GPS-only trackers, shared IP addresses and MACs claimed by several rows."""
+    for item in rows.values():
+        _settle_declared(item)
+    ip_counts = Counter(ip for item in rows.values() for ip in network_addresses(item))
     for item in rows.values():
         if (not item["node"] and not item["macs"] and not item["ips"] and item["trackers"]
                 and all((state := hass.states.get(t)) and state.attributes.get("source_type") == "gps"
                         for t in item["trackers"])):
             item["optional_kind"] = "gps"
         item["ips"].sort()
-        item["ip_conflict"] = any(ip_counts[ip] > 1 for ip in item["ips"])
+        item["ip_conflict"] = any(ip_counts[ip] > 1 for ip in network_addresses(item))
     for keys in owners.values():
         if len(keys) > 1:
             for key in keys:
@@ -264,7 +336,7 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
             rows[key]["report_review"] = review
     return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
             "arp_available": neighbors is not None,
-            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity"}}
+            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank"}}
                                            for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
 
 
@@ -298,11 +370,11 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
                 continue
         rows.append(r)
     mac_counts = Counter(m for r in rows for m in r["macs"])
-    ip_counts = Counter(ip for r in rows for ip in {ip for source in [r, *r["reports"]] for ip in source["ips"]})
+    ip_counts = Counter(ip for r in rows for ip in {ip for source in [r, *r["reports"]] for ip in network_addresses(source)})
     for r in rows:
         r["shared_macs"] = [m for m in r["macs"] if mac_counts[m] > 1]
         r["conflict"] = bool(r["shared_macs"])
-        r["ip_conflict"] = any(ip_counts[ip] > 1 for source in [r, *r["reports"]] for ip in source["ips"])
+        r["ip_conflict"] = any(ip_counts[ip] > 1 for source in [r, *r["reports"]] for ip in network_addresses(source))
     # Multi-interface devices can link several shared addresses. List each record once.
     members = defaultdict(list)
     for r in rows:

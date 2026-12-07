@@ -204,6 +204,9 @@
       },
       "supervision_enabled": {
         "name": "Netwerkbewaking"
+      },
+      "address_sweep": {
+        "name": "Adressweep"
       }
     },
     "device_tracker": {
@@ -220,6 +223,7 @@
               "device_discovered": "Nieuw apparaat",
               "source_discovered": "Nieuwe bron",
               "ip_changed": "IP-adres gewijzigd",
+              "identity_updated": "Fabrikant of model bijgewerkt",
               "infra_gateway": "Standaardgateway gewijzigd",
               "infra_gateway_mac": "MAC-adres van gateway gewijzigd",
               "infra_dhcp_server": "DHCP-server gewijzigd",
@@ -336,7 +340,9 @@
               "state_entity": "Verbindingsbron",
               "state_source": "Brontype",
               "connectivity_max_age": "Maximale leeftijd van de verbindingsmeting (s)",
+              "mac_addresses": "MAC-adressen",
               "ip": "IPv4-adres",
+              "unmanaged": "Zonder netwerkadres (onbeheerde switch)",
               "router_tracker": "Clienttracker van de router",
               "tracker_router_id": "Router die de client meldt",
               "grace_period": "Wachttijd (s)",
@@ -346,7 +352,10 @@
               "strict": "Alleen de geselecteerde bron gebruiken"
             },
             "data_description": {
-              "state_entity": "Een MQTT-entiteit van het apparaat telt als aanwezigheid: een recent bericht betekent verbonden, een niet-beschikbare entiteit (last will) niet verbonden."
+              "state_entity": "Een MQTT-entiteit van het apparaat telt als aanwezigheid: een recent bericht betekent verbonden, een niet-beschikbare entiteit (last will) niet verbonden.",
+              "mac_addresses": "Het MAC-adres identificeert het apparaat. De bronnen vullen het in; typ er alleen een voor een apparaat dat geen bron meldt.",
+              "ip": "Volgt het adres dat de bronnen voor het MAC-adres melden. Een getypt adres wordt vervangen zodra een bron er een meldt.",
+              "unmanaged": "Voor een apparaat zonder eigen MAC- of IP-adres: het wordt nooit vermeld als apparaat zonder adres."
             }
           },
           "services": {
@@ -491,14 +500,16 @@
           "connectivity_max_age_default": "Standaardleeftijd van connectiviteitsmetingen (seconden)",
           "incident_retention_days": "Bewaartijd van opgeloste incidenten (dagen)",
           "incident_history_limit": "Maximumaantal opgeloste incidenten",
-          "stale_fault_days": "Dagen voordat een aanhoudende storing als taak verschijnt"
+          "stale_fault_days": "Dagen voordat een aanhoudende storing als taak verschijnt",
+          "address_sweep_minutes": "Minuten tussen twee adreslezingen"
         },
         "data_description": {
           "failure_grace_seconds": "Tijd dat een apparaat niet mag reageren voordat het afwezig is en een incident opent.",
           "connectivity_max_age_default": "Leeftijd waarna een connectiviteitsmeting niet meer telt, voor apparaten zonder eigen instelling.",
           "incident_retention_days": "Oudere opgeloste incidenten verdwijnen uit de geschiedenis.",
           "incident_history_limit": "Maximaal aantal bewaarde opgeloste incidenten.",
-          "stale_fault_days": "Een apparaat dat al zoveel dagen niet antwoordt, verschijnt onder Beheer › Te doen."
+          "stale_fault_days": "Een apparaat dat al zoveel dagen niet antwoordt, verschijnt onder Beheer › Te doen.",
+          "address_sweep_minutes": "Hoe vaak de adressen opnieuw worden gelezen en, met de adressweep aan, hoe vaak het netwerk wordt doorlopen."
         }
       },
       "inventory_settings": {
@@ -510,7 +521,8 @@
           "discovery_events": "Detectiegebeurtenissen",
           "discovery_notifications": "Meldingen van nieuwe apparaten",
           "supervision_enabled": "Netwerkbewaking",
-          "discovery_notify_targets": "Meldingsdoelen (leeg voor Home Assistant)"
+          "discovery_notify_targets": "Meldingsdoelen (leeg voor Home Assistant)",
+          "address_sweep": "Adressweep (zoekt elk adres van de eigen netwerken van Home Assistant op)"
         }
       },
       "alert_rules": {
@@ -562,7 +574,8 @@
       "missing_references": "Ontbrekende verwijzingen. Corrigeer de YAML en probeer opnieuw.",
       "invalid_rule_hours": "Geef het begin en einde van de stille periode op.",
       "router_required": "Kies de router die deze tracker meldt.",
-      "tracker_presence_lost": "De aanwezigheid van deze apparatuur komt van een routertracker die bij het vorige apparaat hoort. Kies die tracker onder Aanwezigheid om ze te behouden, of verzend opnieuw om zonder verder te gaan."
+      "tracker_presence_lost": "De aanwezigheid van deze apparatuur komt van een routertracker die bij het vorige apparaat hoort. Kies die tracker onder Aanwezigheid om ze te behouden, of verzend opnieuw om zonder verder te gaan.",
+      "invalid_mac": "Typ MAC-adressen als zes paren hexadecimale cijfers, bijvoorbeeld 3c:52:a1:0b:7e:f4."
     }
   },
   "selector": {

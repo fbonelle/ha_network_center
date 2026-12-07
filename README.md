@@ -8,7 +8,7 @@
 
 **See how your home network fits together in Home Assistant.** Trace the path to a device, see which access point serves it when the radio is known, and find the devices affected by an outage.
 
-Choose the devices and entities you want to monitor. Explore them in the optional sidebar panel or assemble your own dashboard with **nine independent Lovelace cards**.
+Choose the devices and entities you want to monitor. Explore them in the optional sidebar panel or assemble your own dashboard with **ten independent Lovelace cards**.
 
 [![Open the Network Center repository in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fbonelle&repository=ha_network_center&category=integration)
 
@@ -46,7 +46,8 @@ Administrators can [review and apply client placements](docs/user-guide.md#clien
 
 | Preview | Card and guide | Use | YAML type | Access |
 | --- | --- | --- | --- | --- |
-| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview" width="145"></a> | [Overview](docs/cards.md#overview) | Network health, infrastructure, devices to watch and access points, with four more views in tabs. | [`custom:network-center-overview-card`](docs/cards.md#yaml-overview) | Admin |
+| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview" width="145"></a> | [Overview](docs/cards.md#overview) | Network health, access points and what needs attention, with five more views in tabs. | [`custom:network-center-overview-card`](docs/cards.md#yaml-overview) | Admin |
+| <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure" width="145"></a> | [Infrastructure](docs/cards.md#infrastructure) | Read the backbone with its MAC and IP addresses. | [`custom:network-center-infrastructure-card`](docs/cards.md#yaml-infrastructure) | Admin |
 | <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device tree" width="145"></a> | [Device tree](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
 | <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Diagram" width="145"></a> | [Diagram](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
 | <a href="docs/screenshots/network-map-en.png"><img src="docs/screenshots/network-map-en.png" alt="Network constellation" width="145"></a> | [Network constellation](docs/cards.md#network-map) | See the whole network, each device around its hub. | [`custom:network-center-constellation-card`](docs/cards.md#yaml-network-map) | Admin |
@@ -56,7 +57,7 @@ Administrators can [review and apply client placements](docs/user-guide.md#clien
 | <a href="docs/screenshots/conflicts-en.jpg"><img src="docs/screenshots/conflicts-en.jpg" alt="Network inconsistencies" width="145"></a> | [Network inconsistencies](docs/cards.md#network-inconsistencies-and-wi-fi-sources) | Compare configured and observed network evidence. | [`custom:network-center-conflicts-card`](docs/cards.md#yaml-conflicts) | Admin |
 | <a href="docs/screenshots/summary-en.jpg"><img src="docs/screenshots/summary-en.jpg" alt="Household summary" width="145"></a> | [Household summary](docs/cards.md#summary) | Check LAN and Internet with a household account. | [`custom:network-center-summary-card`](docs/cards.md#yaml-summary) | Household |
 
-The eight topology views require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for all nine cards](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
+The nine topology views require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for all nine cards](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
 
 ## Sidebar panel
 
@@ -109,11 +110,13 @@ To add support for another box, router, supervision tool or test, see [Adding a 
 
 The optional **NetworkManager** reader reports the host’s active IPv4 gateway and DHCP server identifier via read-only system D-Bus. Configure its use in **Configuration → Network sources**. [Recurring degradation and infrastructure changes](docs/user-guide.md#recurring-degradation-and-infrastructure-changes)
 
-The inventory brings together topology records, the HA registry, the DHCP cache and the local ARP table. A unique MAC can link observations across sources. You decide which equipment to supervise, observe or ignore. [Walkthrough and limits](docs/network-inventory.md).
+The inventory brings together topology records, the HA registry, the DHCP cache and the local ARP table. A unique MAC can link observations across sources: the MAC address identifies an equipment and its IP address follows what the sources report for it. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep). You decide which equipment to supervise, observe or ignore. [Walkthrough and limits](docs/network-inventory.md).
 
 | Source | Contribution | Setup |
 | --- | --- | --- |
 | Local ARP table | Resolved IPv4 neighbours visible to Core, including unnamed devices | Read automatically when available on Linux |
+| Address sweep | The IP address of equipment no source reports: Home Assistant resolves every address of its own private networks (ARP), then reads the table above | Off by default. **Configuration → Operation → Address sweep** |
+| Address sensors of your devices | The IPv4 address a device states in one of its sensors (an **IP address** sensor of an MQTT or ESPHome device, for example), and the address of its configuration page | Read from the Home Assistant device linked to the equipment, while no network source gives an address |
 | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Existing HA network trackers for the ranges you configured | [![Add Nmap Tracker](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nmap_tracker) |
 
 [Home Assistant DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) supplies optional, on-demand suggestions for linking existing nodes to registry devices. Review and confirm each match under **Configure → Review DHCP associations**. [Matching rules](docs/network-discovery.md).
@@ -125,7 +128,7 @@ Open a device in the topology and expand its technical details. **mDNS / DNS-SD*
 | Integration | What Network Center uses | What it tells you | Set up |
 | --- | --- | --- | --- |
 | [Orange Livebox](https://github.com/cyr-ius/hass-livebox-component) | Tracked clients, WAN connectivity and the access type from its `link_type` attribute. Optional line measurements such as the received fibre power. Enable wired tracking when needed. | Is the client present? Is the WAN reachable? Fibre or DSL, and how is the line? | [![Install Orange Livebox through HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cyr-ius&repository=hass-livebox-component&category=integration) · [![Add Orange Livebox in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=livebox) |
-| [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Install via HACS and enable device trackers. Depending on firmware, they report client presence, radio band and access point name; on an EasyMesh network, the access point name needs the integration's “Collect ap_name/signal of EasyMesh clients” option. | Which clients does the router see? Which band or access point does it report? | [![Add TP-Link Router in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
+| [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Install via HACS and enable device trackers. Depending on firmware, they report client presence, IPv4 address, host name, radio band and access point name; on an EasyMesh network, the access point name needs the integration's “Collect ap_name/signal of EasyMesh clients” option. | Which clients does the router see? Which band or access point does it report? | [![Add TP-Link Router in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
 
 ### Wi-Fi association and radio band
 
@@ -141,8 +144,8 @@ A compatible router tracker, such as one from [ASUSWRT](https://www.home-assista
 | Integration | What Network Center uses | What it tells you | Set up |
 | --- | --- | --- | --- |
 | [Ping (ICMP)](https://www.home-assistant.io/integrations/ping/) | Connectivity binary sensor for host reachability. | Does this host answer ICMP? | [![Add Ping in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ping) |
-| [Uptime Kuma](https://www.home-assistant.io/integrations/uptime_kuma/) | Status sensor from a monitor on an [existing Uptime Kuma server](https://github.com/louislam/uptime-kuma). | Which service on this device is down? | [![Add Uptime Kuma in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=uptime_kuma) |
-| [MQTT](https://www.home-assistant.io/integrations/mqtt/) | An entity of an MQTT device (a Wi-Fi signal sensor, for example) chosen as its presence source: a recent message means connected, an entity made unavailable by its last will means disconnected. The interface address the device publishes in a “MAC address” sensor links it to its router tracker in the inventory. Zigbee2MQTT devices stay behind their bridge. | Is this MQTT device still connected? Which router client is it? | [![Add MQTT in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt) |
+| [Uptime Kuma](https://www.home-assistant.io/integrations/uptime_kuma/) | Status sensor from a monitor on an [existing Uptime Kuma server](https://github.com/louislam/uptime-kuma). The address a ping monitor bound to an equipment pings completes its IP address when no network source gives one. | Which service on this device is down? | [![Add Uptime Kuma in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=uptime_kuma) |
+| [MQTT](https://www.home-assistant.io/integrations/mqtt/) | An entity of an MQTT device (a Wi-Fi signal sensor, for example) chosen as its presence source: a recent message means connected, an entity made unavailable by its last will means disconnected. The interface address the device publishes in a “MAC address” sensor links it to its router tracker in the inventory, and the one in its “IP address” sensor gives its IP address when the router does not. Zigbee2MQTT devices stay behind their bridge. | Is this MQTT device still connected? Which router client is it? | [![Add MQTT in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt) |
 
 ### Equipment measurements
 

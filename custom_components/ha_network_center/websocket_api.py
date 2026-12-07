@@ -24,10 +24,10 @@ from .const import (
     DOMAIN,
     MERGED_NODES,
     NETWORK_CONTROLS,
+    OPTIONAL_SUPERVISION,
     REPORT_REVIEWS,
     SCHEMA_VERSION,
     STATUS_ANIMATIONS,
-    STALE_FAULT_DAYS,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
     set_network_control,
@@ -300,6 +300,8 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
             **runtime.node_evidence.get(msg["node_id"], {}),
             **extra,
             "source_device_id": node.device_id,
+            # When the address the record carries was last observed; None for a typed address.
+            "ip_at": _address_time(runtime, msg["node_id"], summary.get("ip")),
             "diagnostic_sources": _diagnostic_sources(hass, runtime, node),
             "hop_times": hops,
             "absence_alert_minutes": (node.absence_alert_minutes if node.individual_delay else
@@ -322,6 +324,12 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
             ],
         },
     })
+
+
+def _address_time(runtime: Any, node_id: str, ip: str | None) -> float | None:
+    """The last time a source gave the address an equipment carries."""
+    seen = runtime.address_monitor.nodes.get(node_id, {}) if runtime.address_monitor else {}
+    return seen.get("ip_at") if ip and seen.get("ip") == ip else None
 
 
 @websocket_api.websocket_command({
@@ -556,8 +564,8 @@ def set_display(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
 
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/set_supervision",
-    # The to-do delay came later: a client that predates it leaves it unchanged.
-    **{(vol.Optional(key) if key == STALE_FAULT_DAYS else vol.Required(key)): vol.All(int, vol.Range(min=low, max=high))
+    # Settings that came later are optional: a client that predates them leaves them unchanged.
+    **{(vol.Optional(key) if key in OPTIONAL_SUPERVISION else vol.Required(key)): vol.All(int, vol.Range(min=low, max=high))
        for key, (low, high) in SUPERVISION_RANGES.items()},
 })
 @websocket_api.require_admin
@@ -717,6 +725,7 @@ async def test_notification(hass: HomeAssistant, connection: ActiveConnection, m
     vol.Optional("link"): vol.In(("wired", "wifi", "mesh", "unknown")),
     vol.Optional("tracking"): vol.In(("supervise", "observe", "ignore")),
     vol.Optional("access_point_unknown"): bool,
+    vol.Optional("name"): vol.All(str, vol.Length(min=1, max=120)),
 })
 @websocket_api.require_admin
 @callback
@@ -725,13 +734,14 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 
     The Administration equipment table sends the selected records; the placement dialog
     also uses it to stop or resume asking for the access point of clients that no source
-    names (`access_point_unknown`). Ignoring a record that
+    names (`access_point_unknown`), and one record takes the host name its sources report as
+    its name (`name`). Ignoring a record that
     other records hang from, or that is the observer, is refused as `in_use`; a move that
     would create a loop is refused as `invalid_topology`. Nothing is written on refusal.
     """
     if not (entry := _entry(hass, connection, msg)):
         return
-    if not (CHANGE_FIELDS & msg.keys()):
+    if not (CHANGE_FIELDS & msg.keys()) or ("name" in msg and len(msg["node_ids"]) != 1):
         connection.send_error(msg["id"], "invalid_format", "Choose a change")
         return
     current = configuration(entry.data)

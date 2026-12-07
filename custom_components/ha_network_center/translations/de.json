@@ -204,6 +204,9 @@
       },
       "supervision_enabled": {
         "name": "Netzwerküberwachung"
+      },
+      "address_sweep": {
+        "name": "Adress-Sweep"
       }
     },
     "device_tracker": {
@@ -220,6 +223,7 @@
               "device_discovered": "Neues Gerät",
               "source_discovered": "Neue Quelle",
               "ip_changed": "IP-Adresse geändert",
+              "identity_updated": "Hersteller oder Modell aktualisiert",
               "infra_gateway": "Standardgateway geändert",
               "infra_gateway_mac": "Gateway-MAC geändert",
               "infra_dhcp_server": "DHCP-Server geändert",
@@ -336,7 +340,9 @@
               "state_entity": "Verbindungsquelle",
               "state_source": "Quellentyp",
               "connectivity_max_age": "Höchstalter der Verbindungsmessung (s)",
+              "mac_addresses": "MAC-Adressen",
               "ip": "IPv4-Adresse",
+              "unmanaged": "Ohne Netzwerkadresse (nicht verwaltbarer Switch)",
               "router_tracker": "Client-Tracker des Routers",
               "tracker_router_id": "Meldender Router",
               "grace_period": "Karenzzeit (s)",
@@ -346,7 +352,10 @@
               "strict": "Nur die ausgewählte Quelle verwenden"
             },
             "data_description": {
-              "state_entity": "Eine MQTT-Entität des Geräts dient als Anwesenheit: Eine aktuelle Nachricht bedeutet verbunden, eine nicht verfügbare Entität (Last Will) getrennt."
+              "state_entity": "Eine MQTT-Entität des Geräts dient als Anwesenheit: Eine aktuelle Nachricht bedeutet verbunden, eine nicht verfügbare Entität (Last Will) getrennt.",
+              "mac_addresses": "Die MAC-Adresse identifiziert das Gerät. Die Quellen tragen sie ein; geben Sie nur für ein Gerät eine ein, das keine Quelle meldet.",
+              "ip": "Folgt der Adresse, die die Quellen für die MAC-Adresse melden. Eine eingegebene Adresse wird ersetzt, sobald eine Quelle eine meldet.",
+              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt."
             }
           },
           "services": {
@@ -491,14 +500,16 @@
           "connectivity_max_age_default": "Standardalter von Konnektivitätsmessungen (Sekunden)",
           "incident_retention_days": "Aufbewahrung gelöster Vorfälle (Tage)",
           "incident_history_limit": "Höchstzahl gelöster Vorfälle",
-          "stale_fault_days": "Tage, bis eine anhaltende Störung als Aufgabe erscheint"
+          "stale_fault_days": "Tage, bis eine anhaltende Störung als Aufgabe erscheint",
+          "address_sweep_minutes": "Minuten zwischen zwei Adresslesungen"
         },
         "data_description": {
           "failure_grace_seconds": "Zeit, die ein Gerät nicht antworten darf, bevor es abwesend ist und ein Vorfall eröffnet wird.",
           "connectivity_max_age_default": "Alter, ab dem eine Konnektivitätsmessung nicht mehr zählt, für Geräte ohne eigene Einstellung.",
           "incident_retention_days": "Ältere gelöste Vorfälle verlassen den Verlauf.",
           "incident_history_limit": "Höchstzahl der aufbewahrten gelösten Vorfälle.",
-          "stale_fault_days": "Ein Gerät, das seit so vielen Tagen nicht antwortet, erscheint unter Verwaltung › Zu erledigen."
+          "stale_fault_days": "Ein Gerät, das seit so vielen Tagen nicht antwortet, erscheint unter Verwaltung › Zu erledigen.",
+          "address_sweep_minutes": "Wie oft die Adressen neu gelesen werden und, bei eingeschaltetem Adress-Sweep, wie oft das Netz durchlaufen wird."
         }
       },
       "inventory_settings": {
@@ -510,7 +521,8 @@
           "discovery_events": "Erkennungsereignisse",
           "discovery_notifications": "Benachrichtigungen zu neuen Geräten",
           "supervision_enabled": "Netzwerküberwachung",
-          "discovery_notify_targets": "Benachrichtigungsziele (leer für Home Assistant)"
+          "discovery_notify_targets": "Benachrichtigungsziele (leer für Home Assistant)",
+          "address_sweep": "Adress-Sweep (löst jede Adresse der eigenen Netze von Home Assistant auf)"
         }
       },
       "alert_rules": {
@@ -562,7 +574,8 @@
       "missing_references": "Fehlende Verweise. YAML korrigieren und erneut prüfen.",
       "invalid_rule_hours": "Beginn und Ende der Ruhezeit angeben.",
       "router_required": "Wähle den Router, der diesen Tracker meldet.",
-      "tracker_presence_lost": "Die Anwesenheit dieses Geräts stammt von einem Router-Tracker, der zum vorherigen Gerät gehört. Wähle diesen Tracker unter Anwesenheit, um sie zu behalten, oder sende erneut, um ohne sie fortzufahren."
+      "tracker_presence_lost": "Die Anwesenheit dieses Geräts stammt von einem Router-Tracker, der zum vorherigen Gerät gehört. Wähle diesen Tracker unter Anwesenheit, um sie zu behalten, oder sende erneut, um ohne sie fortzufahren.",
+      "invalid_mac": "Geben Sie MAC-Adressen als sechs Paare hexadezimaler Ziffern ein, zum Beispiel 3c:52:a1:0b:7e:f4."
     }
   },
   "selector": {

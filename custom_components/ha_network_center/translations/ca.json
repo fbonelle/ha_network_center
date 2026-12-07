@@ -204,6 +204,9 @@
       },
       "supervision_enabled": {
         "name": "Supervisió de la xarxa"
+      },
+      "address_sweep": {
+        "name": "Escombratge d’adreces"
       }
     },
     "device_tracker": {
@@ -220,6 +223,7 @@
               "device_discovered": "Dispositiu nou",
               "source_discovered": "Font nova",
               "ip_changed": "Canvi d’IP",
+              "identity_updated": "Fabricant o model actualitzat",
               "infra_gateway": "Canvi de passarel·la",
               "infra_gateway_mac": "Canvi de MAC de la passarel·la",
               "infra_dhcp_server": "Canvi de servidor DHCP",
@@ -336,7 +340,9 @@
               "state_entity": "Font de connectivitat",
               "state_source": "Tipus de font",
               "connectivity_max_age": "Antiguitat màxima de la mesura de connectivitat (s)",
+              "mac_addresses": "Adreces MAC",
               "ip": "Adreça IPv4",
+              "unmanaged": "Sense adreça de xarxa (commutador no gestionable)",
               "router_tracker": "Rastrejador del client a l’encaminador",
               "tracker_router_id": "Encaminador que informa del client",
               "grace_period": "Període de gràcia (s)",
@@ -346,7 +352,10 @@
               "strict": "Utilitza només la font seleccionada"
             },
             "data_description": {
-              "state_entity": "Una entitat MQTT del dispositiu serveix de presència: un missatge recent indica que està connectat i una entitat no disponible (última voluntat), que està desconnectat."
+              "state_entity": "Una entitat MQTT del dispositiu serveix de presència: un missatge recent indica que està connectat i una entitat no disponible (última voluntat), que està desconnectat.",
+              "mac_addresses": "L’adreça MAC identifica l’equip. L’omplen les fonts; escriviu-ne una només per a un equip que cap font no assenyala.",
+              "ip": "Segueix l’adreça que les fonts donen per a l’adreça MAC. Una adreça escrita se substitueix tan bon punt una font n’assenyala una.",
+              "unmanaged": "Per a un equip que no té adreça MAC ni IP pròpia: mai no s’assenyala que li’n falti."
             }
           },
           "services": {
@@ -491,14 +500,16 @@
           "connectivity_max_age_default": "Antiguitat màxima per defecte de les mesures de connectivitat (segons)",
           "incident_retention_days": "Conservació de les incidències resoltes (dies)",
           "incident_history_limit": "Nombre màxim d’incidències resoltes",
-          "stale_fault_days": "Dies abans que una avaria persistent aparegui com a pendent"
+          "stale_fault_days": "Dies abans que una avaria persistent aparegui com a pendent",
+          "address_sweep_minutes": "Minuts entre dues lectures de les adreces"
         },
         "data_description": {
           "failure_grace_seconds": "Temps que un equip pot deixar de respondre abans de quedar absent i obrir una incidència.",
           "connectivity_max_age_default": "Antiguitat a partir de la qual una mesura de connectivitat deixa de comptar, per als equips sense paràmetre propi.",
           "incident_retention_days": "Les incidències resoltes més antigues surten de l’historial.",
           "incident_history_limit": "Nombre d’incidències resoltes conservades com a màxim.",
-          "stale_fault_days": "Un equip que no respon des de fa aquests dies apareix a Administració › Per fer."
+          "stale_fault_days": "Un equip que no respon des de fa aquests dies apareix a Administració › Per fer.",
+          "address_sweep_minutes": "Freqüència amb què es tornen a llegir les adreces i, amb l’escombratge d’adreces activat, amb què s’escombra la xarxa."
         }
       },
       "inventory_settings": {
@@ -510,7 +521,8 @@
           "discovery_events": "Esdeveniments de detecció",
           "discovery_notifications": "Notificacions de dispositius nous",
           "supervision_enabled": "Supervisió de la xarxa",
-          "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)"
+          "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)",
+          "address_sweep": "Escombratge d’adreces (resol cada adreça de les xarxes de Home Assistant)"
         }
       },
       "alert_rules": {
@@ -562,7 +574,8 @@
       "missing_references": "Referències desconegudes. Corregeix el YAML i torna-ho a provar.",
       "invalid_rule_hours": "Indica l’inici i el final del període de silenci.",
       "router_required": "Trieu l’encaminador que informa d’aquest rastrejador.",
-      "tracker_presence_lost": "La presència d’aquest equip prové d’un rastrejador de l’encaminador que pertany al dispositiu anterior. Trieu aquest rastrejador a Presència per conservar-la, o envieu de nou per continuar sense."
+      "tracker_presence_lost": "La presència d’aquest equip prové d’un rastrejador de l’encaminador que pertany al dispositiu anterior. Trieu aquest rastrejador a Presència per conservar-la, o envieu de nou per continuar sense.",
+      "invalid_mac": "Escriviu les adreces MAC com sis parells de dígits hexadecimals, per exemple 3c:52:a1:0b:7e:f4."
     }
   },
   "selector": {

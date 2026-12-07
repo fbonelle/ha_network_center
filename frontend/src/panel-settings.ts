@@ -13,6 +13,7 @@ interface LanTopologyView {
   renderDisplaySettings: typeof lanTopologyRenderDisplaySettings;
   setSwitchedOff: typeof lanTopologySetSwitchedOff;
   askAccessPointAgain: typeof lanTopologyAskAccessPointAgain;
+  takeReportedName: typeof lanTopologyTakeReportedName;
   renderMaintenance: typeof lanTopologyRenderMaintenance;
 }
 
@@ -28,6 +29,7 @@ LanTopologyView.prototype.renderSupervisionSettings = lanTopologyRenderSupervisi
 LanTopologyView.prototype.renderDisplaySettings = lanTopologyRenderDisplaySettings;
 LanTopologyView.prototype.setSwitchedOff = lanTopologySetSwitchedOff;
 LanTopologyView.prototype.askAccessPointAgain = lanTopologyAskAccessPointAgain;
+LanTopologyView.prototype.takeReportedName = lanTopologyTakeReportedName;
 LanTopologyView.prototype.renderMaintenance = lanTopologyRenderMaintenance;
 
 // Status bubbles move unless this card turns animations off or Administration
@@ -183,6 +185,14 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
     // The switch shows the state; the caption names the control and the hint says what it does.
     caption.textContent = this.messages.network_controls[key];
     hint.textContent = this.messages.network_control_hints[key];
+    // The sweep says what it covers, or why it covers nothing, once it has run.
+    if (key === "address_sweep" && state) {
+      const sweep = this.snapshot?.address_sweep, a = this.messages.addresses;
+      const covered = sweep?.state === "ok" ? this.plural(a.sweep_ok_one, a.sweep_ok_other, sweep.addresses)
+        : sweep?.state === "too_large" ? a.sweep_too_large : sweep?.state === "no_network" ? a.sweep_no_network
+        : sweep?.state === "unavailable" ? a.sweep_unavailable : "";
+      if (covered) hint.textContent += " · " + covered;
+    }
     input.disabled = input.dataset.pending === "true" || state === undefined;
     input.indeterminate = state === undefined;
     input.checked = state === true;
@@ -260,6 +270,24 @@ async function lanTopologyAskAccessPointAgain(this: LanTopologyView, nodeId: str
     console.info("[ha_network_center] Asked again for an access point: clients=1");
   } catch (error) {
     console.warn("[ha_network_center] Asking again for an access point failed: code=%s", requestErrorCode(error));
+  } finally {
+    this.busy = false;
+    this.render();
+  }
+}
+
+// An equipment still named by its MAC address takes the host name its sources report.
+async function lanTopologyTakeReportedName(this: LanTopologyView, nodeId: string, name: string) {
+  const hass = this.current;
+  if (!hass || this.busy) return;
+  this.busy = true;
+  this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [nodeId], name});
+    console.info("[ha_network_center] Equipment took its reported host name");
+  } catch (error) {
+    console.warn("[ha_network_center] Renaming an equipment failed: code=%s", requestErrorCode(error));
+    this.showToast(this.messages.addresses.rename_failed);
   } finally {
     this.busy = false;
     this.render();

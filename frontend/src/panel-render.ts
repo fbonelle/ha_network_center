@@ -10,6 +10,8 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.hidden) return;
   // On a phone the overview follows the page scroll; the other views keep their own list scroll.
   this.list.classList.toggle("overview-list", this.view === "overview");
+  // The backbone table keeps its record beside it, like the overview.
+  this.list.classList.toggle("infrastructure-list", this.view === "infrastructure");
   if (this.manage && (this.view === "inventory" || this.view === "conflicts")) {
     const next = this.conflictSection.open ? "conflicts" : "inventory";
     if (next !== this.view) this.clearDetails();
@@ -42,7 +44,7 @@ function lanTopologyRender(this: LanTopologyView) {
   const searchLabel = this.messages.find_a_device;
   this.search.placeholder = searchLabel;
   this.search.setAttribute("aria-label", searchLabel);
-  this.deviceControls.hidden = this.view === "overview" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
+  this.deviceControls.hidden = this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
   this.linkFilter.hidden = this.view === "wifi";
   const statuses: Record<string, string> = this.messages.statuses;
   const links: Record<string, string> = this.messages.link_options;
@@ -73,7 +75,7 @@ function lanTopologyRender(this: LanTopologyView) {
       (!placementFilter || isUnassigned(node)) &&
       (!statusFilter || node.effective_status === statusFilter) &&
       (!linkFilter || this.linkMedium(node) === linkFilter) &&
-      (!query || this.normalized([node.name, node.ip, node.family, node.organization?.area, node.organization?.floor,
+      (!query || this.normalized([node.name, node.ip, macText(node), node.family, node.organization?.area, node.organization?.floor,
         ...(node.organization?.labels ?? []), node.organization?.manufacturer, node.organization?.model].join(" ")).includes(query)),
     ).map((node) => node.node_id)) : null;
   const visible = matching && this.view !== "wifi" ? topologyContext(nodes, matching) : null;
@@ -97,6 +99,8 @@ function lanTopologyRender(this: LanTopologyView) {
   this.topologyButton.setAttribute("aria-pressed", String(this.view === "topology"));
   this.homeButton.textContent = this.messages.overview;
   this.homeButton.setAttribute("aria-pressed", String(this.view === "overview"));
+  this.infrastructureButton.textContent = this.messages.infrastructure;
+  this.infrastructureButton.setAttribute("aria-pressed", String(this.view === "infrastructure"));
   this.incidentsButton.setAttribute("aria-pressed", String(this.view === "incidents"));
   this.wifiButton.setAttribute("aria-pressed", String(this.view === "wifi"));
 
@@ -132,6 +136,14 @@ function lanTopologyRender(this: LanTopologyView) {
       this.networkQuality.update(this.locale,nodes,inspect);
       this.list.append(this.networkQuality.element);
     }
+    return;
+  }
+  if (this.view === "infrastructure") {
+    this.networkInfrastructure.draw(this.list, nodes, this.locale, {
+      inspect: id => void this.selectNode(id),
+      link: node => this.linkLabel(node),
+      selected: this.selection,
+    });
     return;
   }
   if (this.view === "explorer") {

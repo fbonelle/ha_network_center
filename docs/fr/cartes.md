@@ -4,9 +4,9 @@ Les cartes utilisent `custom:network-center-…-card`. La liste hiérarchique, l
 
 [English](../cards.md) · **Français**
 
-Les huit cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
+Les neuf cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
 
-**[Copier le YAML de chacune des neuf cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
+**[Copier le YAML de chacune des dix cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
 
 Le sélecteur de cartes propose deux vues d’ensemble : **Vue d’ensemble** (`custom:network-center-overview-card`), avec les vues en onglets, et **Vue d’ensemble sans onglets** (`custom:network-center-home-card`), la synthèse seule, que le panneau utilise aussi.
 
@@ -20,13 +20,23 @@ Chaque client Wi-Fi affiche sa bande radio dans une pastille sur le diagramme, d
 
 [English](../cards.md#overview)
 
-Passer d’une vue à l’autre dans une même carte : **Vue d’ensemble**, **Topologie**, **Diagramme**, **Wi-Fi** et **Incidents**. La carte s’ouvre sur la **Vue d’ensemble** : les bornes Wi-Fi avec leur nombre de clients et leurs bandes, à leur droite les équipements à surveiller (absents ou injoignables, puis en veille ou en maintenance), et en dessous l’arbre de l’infrastructure (tous les équipements sauf les clients Wi-Fi) avec sa propre recherche. Sélectionner un équipement affiche sa fiche à droite de l’infrastructure, dans la carte comme dans le panneau latéral : la vue ne change pas. Dans une carte étroite, les pavés s’empilent, les équipements à surveiller d’abord, et la fiche s’ouvre en feuille.
+Passer d’une vue à l’autre dans une même carte : **Vue d’ensemble**, **Infrastructure**, **Topologie**, **Diagramme**, **Wi-Fi** et **Incidents**. La carte s’ouvre sur la **Vue d’ensemble** : les bornes Wi-Fi sur une ligne, chacune avec son nombre de clients, et dessous, ce qui est à surveiller en trois groupes : les équipements qui ne répondent pas, les plus graves d’abord ; ce qui est à faire sur un équipement (une adresse qui lui manque, un nom qu’il pourrait prendre) ; puis les états voulus (en veille, en maintenance, éteint exprès). Un filtre garde un seul groupe, et chaque ligne donne l’adresse IP de l’équipement, ou son adresse MAC quand aucune IP n’est connue. Sélectionner un équipement affiche sa fiche à droite, dans la carte comme dans le panneau latéral : la vue ne change pas. Dans une carte étroite, les pavés s’empilent, ce qui est à surveiller d’abord, et la fiche s’ouvre en feuille. L’ossature du réseau a sa propre vue, [Infrastructure](#infrastructure).
 
 La carte Vue d’ensemble porte l’en-tête complet : **Réseau**, l’état du réseau avec le nombre d’équipements supervisés qui répondent, puis l’état et le type d’accès Internet et, s’ils sont configurés, la réception, l’émission et la latence. `show_network_status: false` masque ces informations ; `compact` ne garde que l’état d’Internet. Les autres cartes s’ouvrent avec leur seul titre, pour qu’un tableau de bord ne répète pas le même état sur chaque carte : `show_network_status: true` ramène l’état et `illustration: true` l’en-tête illustré et teinté. Chaque carte suit la bordure et l’ombre que votre thème donne à ses cartes.
 
 | Carte | Éditeur visuel |
 | --- | --- |
 | ![Vue d’ensemble](../screenshots/card-fr.jpg) | ![Vue d’ensemble · éditeur](../screenshots/editor-overview-fr.jpg) |
+
+<a id="infrastructure"></a>
+
+## Infrastructure
+
+[English](../cards.md#infrastructure)
+
+L’ossature du réseau en un tableau : passerelles, routeurs, switchs, bornes et tout équipement dont d’autres dépendent, indentés sous leur parent. Chaque ligne donne l’**adresse MAC**, l’**adresse IP**, le lien montant (parent, support et vitesse déclarée) et ce que l’équipement porte. La recherche trouve n’importe quel équipement, appareils terminaux compris, par nom, adresse MAC ou IP. Un équipement qui répond sans adresse connue le dit en orange, et un filtre garde ces lignes ; un switch non manageable se lit **sans adresse**. Sélectionner une ligne affiche sa fiche à côté du tableau, qui commence par l’adresse MAC, puis l’adresse IP et sa source. Dans une carte étroite, les adresses se replient sous le nom et la fiche s’ouvre en feuille.
+
+![Infrastructure](../screenshots/panel-infrastructure-fr.png)
 
 <a id="list"></a>
 
@@ -131,9 +141,9 @@ L’éditeur affiche les noms des équipements et enregistre les UUID de la topo
 
 | Option | Cartes | Défaut | Valeurs et effet |
 | --- | --- | --- | --- |
-| `type` | Les neuf cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
-| `show_header` | Les huit cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
-| `root` | Vue d’ensemble, Arbre des équipements, Diagramme, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
+| `type` | Les dix cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
+| `show_header` | Les neuf cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
+| `root` | Vue d’ensemble, Infrastructure, Arbre des équipements, Diagramme, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
 | `root` | Explorateur réseau, Constellation du réseau | — | Ouvre cet équipement. L’explorateur affiche sa colonne avec le chemin de ses ancêtres ; la constellation affiche sa branche et son équipement amont sous forme de bulle qui élargit la vue. |
 | `root` | Résumé du foyer | — | Affiche l’état de la branche (ou de l’équipement terminal) et celui de la connexion Internet du foyer. |
 | `show_wifi_band` | Explorateur réseau | `true` | Afficher la bande Wi-Fi observée. |
@@ -208,6 +218,17 @@ Gardez un en-tête classique et affichez les adresses IP lorsque vous passez au 
 type: custom:network-center-overview-card
 illustration: false
 labels: ip
+```
+
+<a id="yaml-infrastructure"></a>
+
+### Infrastructure · YAML
+
+Affichez l’ossature d’une branche, avec sa fiche à côté du tableau.
+
+```yaml
+type: custom:network-center-infrastructure-card
+root: 00000000-0000-4000-8000-000000000001
 ```
 
 <a id="yaml-network-explorer"></a>

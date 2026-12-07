@@ -59,8 +59,9 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
-      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, incident_retention_days: 30, incident_history_limit: 500 } };
+    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+      address_sweep: {state: "ok", addresses: 253},
+      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 } };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
       language,
@@ -615,19 +616,22 @@
     }
     if (!screenshot) {
       const overview = root.querySelector(".overview");
+      assert(overview.querySelectorAll('.overview-watch-item[data-group="down"]').length === 2, "Both offline devices must be listed to watch");
+      assert(overview.querySelector(".overview-point .overview-point-count")?.textContent === "1", "Access point client count");
+      // The overview holds no way to another tab, and no infrastructure: the backbone has its own tab.
+      assert(!overview.querySelector(".overview-link") && !root.querySelector(".infrastructure-table"), "The overview must not lead to another tab");
+      tab(/^Infrastructure$/).click();
+      await settle();
       // Infrastructure only: end devices are counted on their parent's row, and found by the search.
-      assert(overview?.querySelectorAll(".overview-row").length === 2 && /1 (wired device|appareil filaire)/.test(overview.querySelector(".overview-row").textContent),
+      const backbone = () => [...root.querySelectorAll(".infrastructure-table tbody tr")];
+      assert(backbone().length === 2 && /1 (wired device|appareil filaire)/.test(backbone()[0].textContent),
         "Infrastructure must leave end devices out and count them on their parent");
-      const overviewSearch = overview.querySelector(".overview-search");
-      overviewSearch.value = devices[3].slice(0,5);
-      overviewSearch.dispatchEvent(new Event("input"));
-      assert([...overview.querySelectorAll(".overview-row")].some(row=>row.textContent.includes(devices[3])),"Searching must find end devices");
-      overviewSearch.value = "";
-      overviewSearch.dispatchEvent(new Event("input"));
-      assert(overview.querySelectorAll(".overview-watch-item").length === 2, "Both offline devices must be listed to watch");
-      assert(overview.querySelector(".overview-tile .overview-tile-count")?.textContent.startsWith("1"), "Access point client count");
-      // The overview holds no way to another tab: the list of all equipment is the Network tab.
-      assert(!overview.querySelector(".overview-link"), "The overview must not lead to another tab");
+      const backboneSearch = root.querySelector(".infrastructure-search");
+      backboneSearch.value = devices[3].slice(0,5);
+      backboneSearch.dispatchEvent(new Event("input"));
+      assert(backbone().some(row=>row.textContent.includes(devices[3])),"Searching must find end devices");
+      backboneSearch.value = "";
+      backboneSearch.dispatchEvent(new Event("input"));
     }
     tab(/^(Topology|Topologie)$/).click();
     await settle();
@@ -1549,7 +1553,9 @@
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
         const switches = [...configPage.querySelectorAll('input[data-control]')];
-        assert(configPage.querySelectorAll(".network-switches [data-control]").length === 4,"Wrong control grouping");
+        // Five switches, the address sweep last; it is off until an administrator turns it on.
+        const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
+        assert(controlKeys.length === 5 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep","Wrong control grouping: "+controlKeys);
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -1583,13 +1589,16 @@
         flowDialog.querySelector("footer button:last-child").click();
         await settle();
         assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
-        assert(switches.length === 4 && switches.map(el=>el.checked).join() === "true,false,false,false","Network defaults");
+        assert(switches.length === 5 && switches.map(el=>el.checked).join() === "true,false,false,false,false","Network defaults");
         for (const control of switches) {
           control.click();
           await settle();
           assert(!control.disabled && control.checked === (control.dataset.control !== "supervision_enabled"), "Control state was not confirmed");
         }
-        assert(window.controlWrites === 4, "Expected four independent writes");
+        assert(window.controlWrites === 5, "Expected five independent writes");
+        // Once on, the sweep says what it covers beside its switch.
+        assert(/253/.test(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent),
+          "The address sweep must say what it covers");
         // Durations take a number and a unit, shown in the most readable unit; edits wait for the save bar.
         const grace = supervision.querySelector('input[data-setting="failure_grace_seconds"]');
         const graceUnit = supervision.querySelector('select[data-unit="failure_grace_seconds"]');

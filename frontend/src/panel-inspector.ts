@@ -23,9 +23,9 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.renderViewLinks(node);
   // In the panel, the explorer and the constellation keep the details column even when nothing
   // is selected, so opening details never resizes them; the schematic gives that width
-  // to the drawing until a device is chosen. The overview keeps the place of the record
-  // beside the infrastructure, in the panel and in a card, on a wide view.
-  const reserved = !node && (this.view === "overview"
+  // to the drawing until a device is chosen. The overview and the infrastructure keep the
+  // place of the record beside their blocks, in the panel and in a card, on a wide view.
+  const reserved = !node && (this.view === "overview" || this.view === "infrastructure"
     || (this.hasAttribute("data-embedded") && ["explorer","network_map"].includes(this.view)));
   this.detailRegion.hidden = !node && !reserved;
   this.detailRegion.toggleAttribute("data-empty", reserved);
@@ -127,6 +127,46 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     }
   }
   rows = facts;
+  // The addresses come first: the MAC address identifies the equipment, its IP address follows it.
+  const a = this.messages.addresses;
+  const lacks = new Set(node.address_missing ?? []);
+  const editable = this.manage || this.hasAttribute("data-embedded") || !!this.config.editable;
+  const flag = (missing: boolean) => {
+    if (!missing) return;
+    const value = rows.lastElementChild as HTMLElement;
+    value.dataset.missing = "";
+    value.title = a.missing_hint;
+    if (!editable) return;
+    const enter = document.createElement("button");
+    enter.type = "button";
+    enter.className = "secondary-action";
+    enter.textContent = a.enter;
+    enter.onclick = () => this.editEquipment.click();
+    value.append(" ", enter);
+  };
+  add(a.mac, macText(node) || (node.unmanaged ? a.none_expected : a.unknown));
+  flag(lacks.has("mac"));
+  // An equipment that does not answer keeps its last address, with the time it was last observed.
+  const seenAt = this.record.details?.ip_at;
+  const origin = !node.ip ? "" : node.ip_source === "manual" ? a.sources.manual
+    : node.ip_source ? this.format(a.source, {source: addressSourceLabel(this.messages, node.ip_source)}) : "";
+  const lastKnown = node.ip && node.effective_status !== "online" && seenAt
+    ? this.format(a.last_known, {when: formatTopologyMoment(this.locale.language, seenAt * 1000)}) : "";
+  add(this.messages.ip_address, node.ip ? [node.ip, lastKnown, origin].filter(Boolean).join(" · ")
+    : node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen);
+  flag(lacks.has("ip"));
+  if (node.suggested_name) {
+    add(a.hostname, node.suggested_name);
+    if (editable) {
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.className = "secondary-action";
+      rename.textContent = this.format(a.rename, {name: node.suggested_name});
+      rename.disabled = this.busy;
+      rename.onclick = () => void this.takeReportedName(node.node_id, node.suggested_name!);
+      rows.lastElementChild?.append(" ", rename);
+    }
+  }
   add(this.messages.physical_parent, parent?.name);
   // Outside the views of the Network tab nothing shows where the equipment stands: the
   // record names the path from the root down to its parent.
@@ -142,7 +182,14 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   add(this.messages.room, org?.area);
   add(this.messages.floor_name, org?.floor);
   add(this.messages.ha_labels, org?.labels?.join(", ") || null);
-  add(this.messages.hardware_model, [org?.manufacturer, org?.model].filter(Boolean).join(" · ") || null);
+  // Manufacturer and model: what an administrator typed, else what the most precise source reports.
+  const identity = node.identity;
+  const hardware = [identity?.manufacturer ?? org?.manufacturer, identity?.model ?? org?.model].filter(Boolean).join(" · ");
+  const origins = [...new Set([identity?.manufacturer_source, identity?.model_source].filter((value): value is string => !!value))];
+  const reported = origins.filter(value => value !== "manual");
+  const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
+    : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
+  add(this.messages.hardware_model, hardware ? [hardware, filled].filter(Boolean).join(" · ") : null);
 
   if (!node.access_point_unknown || node.parent_id) add(this.messages.network_router, router?.name);
   if (ap) add(node.observed_wifi_parent_id ? this.messages.wifi_observed : this.messages.wifi_estimated_by_ip, ap.name);
@@ -196,7 +243,6 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     }
   }
 
-  add(this.messages.ip_address, node.ip);
   add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
   add(this.messages.declared_speed, this.linkSpeed(node));
   add(this.messages.measured_link_rate,

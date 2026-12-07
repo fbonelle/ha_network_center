@@ -75,7 +75,7 @@ def valid_output(item: dict[str, Any]) -> bool:
 
 
 def address_moves(rows: Iterable[Mapping[str, Any]], known: Mapping[str, str]) -> tuple[dict[str, str], list[tuple[Mapping[str, Any], str, str]]]:
-    """The last unambiguous IP of each record, and the records whose single address changed."""
+    """The last unambiguous IP of each record, and the unconfigured records whose single address changed."""
     addresses = dict(known)
     moves = []
     for row in rows:
@@ -83,7 +83,8 @@ def address_moves(rows: Iterable[Mapping[str, Any]], known: Mapping[str, str]) -
         if row["policy"] == "ignore" or row.get("conflict") or row.get("ip_conflict") or len(ips) != 1:
             continue
         old = addresses.get(row["key"])
-        if old and old != ips[0]:
+        # A configured equipment's record follows its address: that change is told once, there.
+        if old and old != ips[0] and not row["node"]:
             moves.append((row, old, ips[0]))
         addresses[row["key"]] = ips[0]
     return addresses, moves
@@ -263,7 +264,8 @@ class InventoryMonitor:
             for row, old, new in moves:
                 stage("ip_changed", key=row["key"], name=row["name"],
                               node=row["node"], device=row["device"], before=old, after=new,
-                              sources=[source for source in row["sources"] if source in ("arp", "dhcp")])
+                              sources=list(row.get("ip_sources", {}).get(new)
+                                           or (source for source in row["sources"] if source in ("arp", "dhcp"))))
             for kind, row, owner in changes:
                 equipment = next((r for r in rows if r["key"] == owner), row)
                 stage(kind, key=equipment["key"], name=equipment["name"],

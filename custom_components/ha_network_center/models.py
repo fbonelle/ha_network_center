@@ -1,5 +1,6 @@
 """Declared topology and provider observation contract."""
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 from ipaddress import IPv4Address
@@ -7,6 +8,12 @@ from uuid import UUID
 
 DEFAULT_CONNECTIVITY_MAX_AGE = 300
 MAX_CONNECTIVITY_MAX_AGE = 604800
+_MAC_NAME = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
+
+
+def named_by_mac(name: str) -> bool:
+    """Whether a name is a MAC address: an equipment added before any source named it."""
+    return bool(_MAC_NAME.fullmatch(name.strip()))
 
 
 class Status(StrEnum):
@@ -50,6 +57,9 @@ class Node:
     inventory_hidden: bool = False
     inventory_entities: tuple[str, ...] = ()
     mac_addresses: tuple[str, ...] = ()
+    # An equipment that has no address of its own, such as an unmanaged switch: it is never
+    # reported as lacking a MAC or an IP address.
+    unmanaged: bool = False
     device_id: str | None = None
     state_source: Source | None = None
     state_entity: str | None = None

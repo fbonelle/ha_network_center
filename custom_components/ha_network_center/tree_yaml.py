@@ -25,7 +25,7 @@ PATHS = {
     "access_point_unknown": "wifi.access_point_unknown",
     "inventory_tracker": "sources.inventory_tracker",
     "inventory_hidden": "home_assistant.inventory_hidden", "inventory_entities": "home_assistant.inventory_entities",
-    "mac_addresses": "network.mac_addresses",
+    "mac_addresses": "network.mac_addresses", "unmanaged": "network.unmanaged",
     "device_id": "home_assistant.device_id", "area_id": "home_assistant.area_id",
     "label_ids": "home_assistant.label_ids", "router_tracker": "sources.router_tracker.entity_id",
     "tracker_router_id": "sources.router_tracker.router", "ssid_entity": "sources.ssid",

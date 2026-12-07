@@ -204,6 +204,9 @@
       },
       "supervision_enabled": {
         "name": "Supervision du réseau"
+      },
+      "address_sweep": {
+        "name": "Balayage des adresses"
       }
     },
     "device_tracker": {
@@ -220,6 +223,7 @@
               "device_discovered": "Nouvel équipement",
               "source_discovered": "Nouvelle source",
               "ip_changed": "Adresse IP modifiée",
+              "identity_updated": "Fabricant ou modèle mis à jour",
               "infra_gateway": "Changement de passerelle par défaut",
               "infra_gateway_mac": "Changement de MAC de la passerelle",
               "infra_dhcp_server": "Changement de serveur DHCP",
@@ -336,7 +340,9 @@
               "state_entity": "Source de connectivité",
               "state_source": "Type de source",
               "connectivity_max_age": "Âge maximal de la mesure de connectivité (s)",
+              "mac_addresses": "Adresses MAC",
               "ip": "Adresse IPv4",
+              "unmanaged": "Sans adresse réseau (switch non manageable)",
               "router_tracker": "Entité de suivi du client sur le routeur",
               "tracker_router_id": "Routeur fournissant ce suivi",
               "grace_period": "Délai de grâce (s)",
@@ -346,7 +352,10 @@
               "strict": "Source stricte"
             },
             "data_description": {
-              "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté."
+              "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
+              "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
+              "ip": "Suit l’adresse que les sources donnent pour l’adresse MAC. Une adresse saisie est remplacée dès qu’une source en signale une.",
+              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant."
             }
           },
           "services": {
@@ -491,14 +500,16 @@
           "connectivity_max_age_default": "Âge maximal par défaut des mesures de connectivité (secondes)",
           "incident_retention_days": "Conservation des incidents résolus (jours)",
           "incident_history_limit": "Nombre maximal d’incidents résolus",
-          "stale_fault_days": "Jours avant qu’une panne durable soit listée à faire"
+          "stale_fault_days": "Jours avant qu’une panne durable soit listée à faire",
+          "address_sweep_minutes": "Minutes entre deux lectures des adresses"
         },
         "data_description": {
           "failure_grace_seconds": "Temps pendant lequel un équipement peut ne plus répondre avant d’être absent et d’ouvrir un incident.",
           "connectivity_max_age_default": "Âge au-delà duquel une mesure de connectivité ne compte plus, pour les équipements sans réglage propre.",
           "incident_retention_days": "Les incidents résolus plus anciens quittent l’historique.",
           "incident_history_limit": "Nombre d’incidents résolus conservés au plus.",
-          "stale_fault_days": "Un équipement qui ne répond plus depuis ce nombre de jours apparaît dans Administration › À faire."
+          "stale_fault_days": "Un équipement qui ne répond plus depuis ce nombre de jours apparaît dans Administration › À faire.",
+          "address_sweep_minutes": "Fréquence à laquelle les adresses sont relues et, quand le balayage des adresses est activé, à laquelle le réseau est balayé."
         }
       },
       "inventory_settings": {
@@ -510,7 +521,8 @@
           "discovery_events": "Événements de découverte",
           "discovery_notifications": "Notifications de nouveaux équipements",
           "supervision_enabled": "Supervision du réseau",
-          "discovery_notify_targets": "Destinataires des notifications (vide pour notifier dans Home Assistant)"
+          "discovery_notify_targets": "Destinataires des notifications (vide pour notifier dans Home Assistant)",
+          "address_sweep": "Balayage des adresses (résout chaque adresse des réseaux de Home Assistant)"
         }
       },
       "alert_rules": {
@@ -562,7 +574,8 @@
       "missing_references": "Références absentes ou inconnues. Corrigez le YAML et relancez l’aperçu.",
       "invalid_rule_hours": "Renseigne le début et la fin de la plage silencieuse.",
       "router_required": "Choisissez le routeur qui signale ce traceur.",
-      "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle."
+      "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle.",
+      "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4."
     }
   },
   "selector": {

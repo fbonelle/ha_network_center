@@ -1,4 +1,6 @@
 const topologyMessagesDe = {
+  "infrastructure": "Infrastruktur",
+  "addresses": {"no_address": "ohne Adresse", "equipment_one": "{count} Netzwerkgerät", "equipment_other": "{count} Netzwerkgeräte", "mac": "MAC-Adresse", "ip": "IP-Adresse", "unknown": "unbekannt", "never_seen": "nie beobachtet", "none_expected": "ohne Adresse (nicht verwaltbarer Switch)", "last_known": "zuletzt bekannt {when}", "source": "Quelle: {source}", "sources": {"dhcp": "DHCP", "arp": "ARP", "device": "das Gerät selbst", "uptime_kuma": "Uptime Kuma", "configuration_url": "Konfigurationsseite des Geräts", "router": "Router", "manual": "von Hand eingegeben", "registry": "Home-Assistant-Gerät", "oui": "Präfix der MAC-Adresse"}, "missing_ip": "IP unbekannt", "missing_mac": "MAC unbekannt", "missing_both": "MAC und IP unbekannt", "missing_hint": "Dieses Gerät antwortet, aber keine Quelle nennt diese Adresse.", "enter": "Adresse eingeben…", "hardware_auto": "automatisch ausgefüllt · {source}", "hardware_manual": "von Hand eingegeben", "hostname": "Gemeldeter Hostname", "rename": "In „{name}“ umbenennen", "rename_failed": "Der Name konnte nicht geändert werden.", "equipment": "Gerät", "uplink": "Uplink", "carries": "Darunter", "nothing_below": "nichts", "search": "Nach Name, MAC- oder IP-Adresse suchen", "search_placeholder": "Name, MAC oder IP", "filter": "Adressen", "all": "Alle", "missing": "Adresse unbekannt", "watch_filter": "Anzeigen", "watch_all": "Alle", "watch_down": "Antwortet nicht", "watch_todo": "Zu erledigen", "watch_intended": "Gewollt", "todo_name": "Gemeldeter Hostname: {name}", "todo_address_title": "Fehlende Adressen", "todo_address_one": "{count} Gerät antwortet ohne bekannte MAC- oder IP-Adresse.", "todo_address_other": "{count} Geräte antworten ohne bekannte MAC- oder IP-Adresse.", "todo_address_hint": "Schalten Sie den Adress-Sweep in der Konfiguration ein, oder geben Sie die Adresse im Datenblatt ein.", "todo_names_title": "Namen vergeben", "todo_names_one": "{count} Gerät trägt noch seine MAC-Adresse als Namen, obwohl eine Quelle seinen Hostnamen nennt.", "todo_names_other": "{count} Geräte tragen noch ihre MAC-Adresse als Namen, obwohl eine Quelle ihren Hostnamen nennt.", "sweep_ok_one": "Sweep: {count} Adresse bei jeder Lesung aufgelöst", "sweep_ok_other": "Sweep: {count} Adressen bei jeder Lesung aufgelöst", "sweep_too_large": "Sweep: Netz mit mehr als 510 Adressen, nicht durchlaufen", "sweep_no_network": "Sweep: kein privates Netz zum Durchlaufen", "sweep_unavailable": "Sweep: nicht möglich, solange die ARP-Quelle ausgeschaltet ist"},
   "journal": {
     "summary": "Der Tag im Überblick",
     "families": {
@@ -85,7 +87,7 @@ const topologyMessagesDe = {
     }
   },
   "settings": {
-    "help": {
+    "help": {"address_sweep_minutes": "Wie oft die Adressen neu gelesen werden und wie oft das Netz durchlaufen wird, wenn der Sweep eingeschaltet ist.", 
       "failure_grace_seconds": "So lange muss ein Gerät schweigen, bevor ein Vorfall öffnet. Kürzer reagiert schneller, mit mehr Fehlalarmen.",
       "connectivity_max_age_default": "Danach beweist ein Messwert nichts mehr; ein Gerät kann seinen eigenen Wert haben.",
       "stale_fault_days": "Ein Gerät, das nach so vielen Tagen noch schweigt, erscheint unter Verwaltung › Zu erledigen.",
@@ -585,9 +587,9 @@ const topologyMessagesDe = {
   "mark_switched_off": "Als absichtlich ausgeschaltet markieren",
   "withdraw_switched_off": "Nicht mehr absichtlich ausgeschaltet",
   "switched_off_failed": "Die Änderung konnte nicht gespeichert werden. Bitte erneut versuchen.",
-  "network_control_hints": {"supervision_enabled": "Überwacht die Geräte und öffnet Vorfälle", "automatic_discovery": "Alle fünf Minuten, auch bei geschlossenem Panel", "discovery_events": "Für Ihre Automatisierungen", "discovery_notifications": "Eine Benachrichtigung pro Erkennung, die ein neues Gerät findet"},
+  "network_control_hints": {"address_sweep": "Löst jede Adresse der eigenen privaten Netze von Home Assistant auf, um die IP der Geräte zu finden, die keine Quelle meldet", "supervision_enabled": "Überwacht die Geräte und öffnet Vorfälle", "automatic_discovery": "Alle fünf Minuten, auch bei geschlossenem Panel", "discovery_events": "Für Ihre Automatisierungen", "discovery_notifications": "Eine Benachrichtigung pro Erkennung, die ein neues Gerät findet"},
   "admin_summary": {"configured_other": "{count} konfigurierte Geräte", "configured_one": "{count} konfiguriertes Gerät", "sources_stopped": "{router}: Erfassung der Access Points gestoppt", "sources_option_off": "{router}: Access Points der Clients nicht gemeldet", "sources_ok": "Kein Problem gemeldet", "last_export": "Letzter Export: {date}", "never_exported": "Letzter Export: nie", "waiting_one": "{count} WLAN-Client ohne Access Point", "waiting_other": "{count} WLAN-Clients ohne Access Point", "all_placed": "Jeder Client hat seinen Access Point", "network_maintenance": "Ganzes Netzwerk in Wartung", "maintained_one": "{count} Gerät in Wartung", "maintained_other": "{count} Geräte in Wartung", "no_maintenance": "Keine laufende Wartung"},
-  "network_controls": {
+  "network_controls": {"address_sweep": "Adress-Sweep", 
     "supervision_enabled": "Netzwerküberwachung",
     "automatic_discovery": "Automatische Erkennung",
     "discovery_events": "Erkennungsereignisse",
@@ -636,7 +638,7 @@ const topologyMessagesDe = {
     "title": "Netzwerkänderungen",
     "older": "Vorheriger Tag",
     "newer": "Nächster Tag",
-    "kinds": {
+    "kinds": {"identity_updated": "Hersteller oder Modell aktualisiert", 
       "device_discovered": "Neues Gerät",
       "source_discovered": "Neue Quelle",
       "ip_changed": "IP-Adresse geändert",
@@ -656,7 +658,7 @@ const topologyMessagesDe = {
       "review_rejected": "Zuordnung abgelehnt",
       "review_cleared": "Zuordnung zurückgesetzt"
     },
-    "origins": {
+    "origins": {"device": "das Gerät selbst", "uptime_kuma": "Uptime Kuma", "configuration_url": "Konfigurationsseite", 
       "panel": "Panel",
       "options": "Optionen der Integration",
       "oui": "OUI-Datenbank",
@@ -721,7 +723,7 @@ const topologyMessagesDe = {
     "show_network_status": "Zeigt den Netzwerkzustand und den Internetstatus in der Kopfzeile.",
     "illustration": "Zeichnet die getönte, illustrierte Kopfzeile."
   },
-  "card_descriptions": {
+  "card_descriptions": {"infrastructure": "Das Rückgrat: Router, Switches und Access Points mit ihren Adressen", 
     "overview": "Netzwerkübersicht mit ihren Ansichten in Tabs",
     "home": "Netzwerkübersicht allein, ohne die Ansichten in Tabs",
     "explorer": "Einem Zweig Spalte für Spalte folgen",
@@ -1124,7 +1126,7 @@ const topologyMessagesDe = {
   "status_animations_hint": "Jede Statusblase pulsiert in ihrem eigenen Rhythmus, und aktive kabelgebundene Verbindungen tragen einen Lichtpuls, der bei schnelleren Verbindungen schneller läuft.",
   "supervision_settings": "Überwachung",
   "supervision_hint": "Für alle Geräte gemeinsam; ein Gerät kann weiterhin eigene Werte für Frist und Messalter festlegen.",
-  "supervision_fields": {
+  "supervision_fields": {"address_sweep_minutes": "Adressen neu lesen alle", 
     "stale_fault_days": "Anhaltende Störung als Aufgabe nach",
     "failure_grace_seconds": "Verzögerung bis ein Vorfall öffnet",
     "connectivity_max_age_default": "Gültigkeit eines Anwesenheitswerts",

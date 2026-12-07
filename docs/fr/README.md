@@ -8,7 +8,7 @@
 
 **Visualisez votre réseau domestique dans Home Assistant.** Suivez le chemin jusqu’à un équipement, identifiez sa borne Wi-Fi lorsque la radio est connue et repérez les appareils touchés par une panne.
 
-Choisissez les appareils et les entités à superviser. Explorez votre réseau dans le panneau latéral facultatif ou composez votre tableau de bord avec **neuf cartes Lovelace indépendantes**.
+Choisissez les appareils et les entités à superviser. Explorez votre réseau dans le panneau latéral facultatif ou composez votre tableau de bord avec **dix cartes Lovelace indépendantes**.
 
 [![Ouvrir le dépôt du Centre réseau dans le Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fbonelle&repository=ha_network_center&category=integration)
 
@@ -24,7 +24,7 @@ Choisissez les appareils et les entités à superviser. Explorez votre réseau d
 | Retrouver un changement d’équipement, d’adresse ou de borne Wi-Fi | [Changements du réseau](inventaire-reseau.md#changements-du-réseau) |
 | Régler la découverte, les événements, les notifications et la supervision | [Commandes réseau](inventaire-reseau.md#découverte-et-supervision) |
 | Décrire le câblage, les bornes et les vitesses | [Arbre YAML et exemples testés](arbre-yaml.md) |
-| Construire mon tableau de bord | [Catalogue, options et YAML des neuf cartes](cartes.md) |
+| Construire mon tableau de bord | [Catalogue, options et YAML des dix cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
 
@@ -46,7 +46,8 @@ Les administrateurs peuvent [vérifier et appliquer les rattachements de clients
 
 | Aperçu | Carte et guide | Usage | Type YAML | Accès |
 | --- | --- | --- | --- | --- |
-| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Vue d’ensemble" width="145"></a> | [Vue d’ensemble](cartes.md#overview) | État du réseau, infrastructure, équipements à surveiller et bornes, avec quatre autres vues en onglets. | [`custom:network-center-overview-card`](cartes.md#yaml-overview) | Admin |
+| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Vue d’ensemble" width="145"></a> | [Vue d’ensemble](cartes.md#overview) | État du réseau, bornes et ce qui est à surveiller, avec cinq autres vues en onglets. | [`custom:network-center-overview-card`](cartes.md#yaml-overview) | Admin |
+| <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Infrastructure" width="145"></a> | [Infrastructure](cartes.md#infrastructure) | Lire l’ossature du réseau avec ses adresses MAC et IP. | [`custom:network-center-infrastructure-card`](cartes.md#yaml-infrastructure) | Admin |
 | <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Arbre des équipements" width="145"></a> | [Arbre des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
 | <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Diagramme" width="145"></a> | [Diagramme](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
 | <a href="../screenshots/network-map-fr.png"><img src="../screenshots/network-map-fr.png" alt="Constellation du réseau" width="145"></a> | [Constellation du réseau](cartes.md#network-map) | Voir tout le réseau, chaque appareil autour de son concentrateur. | [`custom:network-center-constellation-card`](cartes.md#yaml-network-map) | Admin |
@@ -56,7 +57,7 @@ Les administrateurs peuvent [vérifier et appliquer les rattachements de clients
 | <a href="../screenshots/conflicts-fr.jpg"><img src="../screenshots/conflicts-fr.jpg" alt="Incohérences réseau" width="145"></a> | [Incohérences réseau](cartes.md#incohérences-et-sources-wi-fi) | Examiner les écarts entre configuration et observations. | [`custom:network-center-conflicts-card`](cartes.md#yaml-conflicts) | Admin |
 | <a href="../screenshots/summary-fr.jpg"><img src="../screenshots/summary-fr.jpg" alt="Synthèse du foyer" width="145"></a> | [Synthèse du foyer](cartes.md#summary) | Vérifier le réseau local et Internet avec un compte du foyer. | [`custom:network-center-summary-card`](cartes.md#yaml-summary) | Foyer |
 
-Les huit vues de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML des neuf cartes](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
+Les neuf vues de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML des dix cartes](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
 
 ## Panneau latéral
 
@@ -109,11 +110,13 @@ Pour prendre en charge une autre box, un autre routeur, un outil de supervision 
 
 La source facultative **NetworkManager** lit la passerelle IPv4 active et le serveur DHCP de l’hôte via D-Bus en lecture seule. Elle est réglable dans **Configuration → Sources réseau**. [Dégradations récurrentes et changements d’infrastructure](user-guide.md#dégradations-récurrentes-et-changements-dinfrastructure)
 
-L’inventaire réunit fiches de topologie, registre HA, cache DHCP et table ARP locale. Une MAC unique permet de rapprocher deux sources. La décision de superviser, d’observer ou d’ignorer reste explicite. [Parcours complet et limites](inventaire-reseau.md).
+L’inventaire réunit fiches de topologie, registre HA, cache DHCP et table ARP locale. Une MAC unique permet de rapprocher deux sources : l’adresse MAC identifie un équipement et son adresse IP suit ce que les sources donnent pour elle. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage). La décision de superviser, d’observer ou d’ignorer reste explicite. [Parcours complet et limites](inventaire-reseau.md).
 
 | Source | Apport | Configuration |
 | --- | --- | --- |
 | Table ARP locale | Voisins IPv4 résolus visibles par Core, même sans nom | Lecture automatique si disponible sous Linux |
+| Balayage des adresses | L’adresse IP des équipements qu’aucune source ne signale : Home Assistant résout chaque adresse de ses propres réseaux privés (ARP), puis lit la table ci-dessus | Désactivé par défaut. **Configuration → Fonctionnement → Balayage des adresses** |
+| Capteurs d’adresse de vos appareils | L’adresse IPv4 qu’un appareil indique dans l’un de ses capteurs (le capteur **Adresse IP** d’un appareil MQTT ou ESPHome, par exemple), et l’adresse de sa page de configuration | Lus sur l’appareil Home Assistant lié à l’équipement, tant qu’aucune source réseau ne donne d’adresse |
 | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Trackers réseau déjà enregistrés par HA pour les plages que vous avez configurées | [![Ajouter Nmap Tracker](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nmap_tracker) |
 
 [DHCP Discovery de Home Assistant](https://www.home-assistant.io/integrations/dhcp/) permet de rapprocher à la demande des équipements existants du registre. Vérifiez chaque proposition sous **Configurer → Examiner les associations DHCP**. [Règles de rapprochement, en anglais](../network-discovery.md).
@@ -125,7 +128,7 @@ Ouvrez un équipement dans la topologie et dépliez ses détails techniques. **m
 | Intégration | Ce que Centre réseau utilise | Ce que la source indique | Configuration |
 | --- | --- | --- | --- |
 | [Orange Livebox](https://github.com/cyr-ius/hass-livebox-component) | Présence des clients suivis, connectivité WAN et type d’accès lu dans l’attribut `link_type`. Mesures facultatives de la ligne, comme la puissance fibre reçue. Activez le suivi filaire si nécessaire. | Le client est-il présent ? Le WAN est-il joignable ? Fibre ou DSL, et dans quel état est la ligne ? | [![Installer Orange Livebox via HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cyr-ius&repository=hass-livebox-component&category=integration) · [![Ajouter Orange Livebox dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=livebox) |
-| [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Activez les traceurs après installation via HACS. Selon le modèle, ils fournissent la présence, la bande et le nom de la borne ; sur un réseau EasyMesh, le nom de la borne demande l’option « Collecter ap_name/signal des clients EasyMesh » de l’intégration. | Quels clients le routeur voit-il ? Quelle bande ou borne indique-t-il ? | [![Ajouter TP-Link Router dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
+| [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Activez les traceurs après installation via HACS. Selon le modèle, ils fournissent la présence, l’adresse IPv4, le nom d’hôte, la bande et le nom de la borne ; sur un réseau EasyMesh, le nom de la borne demande l’option « Collecter ap_name/signal des clients EasyMesh » de l’intégration. | Quels clients le routeur voit-il ? Quelle bande ou borne indique-t-il ? | [![Ajouter TP-Link Router dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
 
 ### Association Wi-Fi et bande radio
 
@@ -141,8 +144,8 @@ Un traceur de routeur compatible, par exemple celui d’[ASUSWRT](https://www.ho
 | Intégration | Ce que Centre réseau utilise | Ce que la source indique | Configuration |
 | --- | --- | --- | --- |
 | [Ping (ICMP)](https://www.home-assistant.io/integrations/ping/) | Capteur binaire de connectivité pour vérifier la joignabilité d’un hôte. | Cet équipement répond-il au ping ? | [![Ajouter Ping dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ping) |
-| [Uptime Kuma](https://www.home-assistant.io/integrations/uptime_kuma/) | Capteur d’état d’un moniteur sur un [serveur Uptime Kuma existant](https://github.com/louislam/uptime-kuma). | Quel service de cet équipement est indisponible ? | [![Ajouter Uptime Kuma dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=uptime_kuma) |
-| [MQTT](https://www.home-assistant.io/integrations/mqtt/) | Une entité d’un appareil MQTT (un capteur de signal Wi-Fi, par exemple) choisie comme source de présence : un message récent indique qu’il est connecté, une entité rendue indisponible par sa dernière volonté qu’il est déconnecté. L’adresse d’interface que l’appareil publie dans un capteur « adresse MAC » le relie à son traceur de routeur dans l’inventaire. Les appareils Zigbee2MQTT restent derrière leur pont. | Cet appareil MQTT est-il encore connecté ? Quel client du routeur est-il ? | [![Ajouter MQTT dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt) |
+| [Uptime Kuma](https://www.home-assistant.io/integrations/uptime_kuma/) | Capteur d’état d’un moniteur sur un [serveur Uptime Kuma existant](https://github.com/louislam/uptime-kuma). L’adresse que surveille une sonde ping liée à un équipement complète son adresse IP quand aucune source réseau n’en donne. | Quel service de cet équipement est indisponible ? | [![Ajouter Uptime Kuma dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=uptime_kuma) |
+| [MQTT](https://www.home-assistant.io/integrations/mqtt/) | Une entité d’un appareil MQTT (un capteur de signal Wi-Fi, par exemple) choisie comme source de présence : un message récent indique qu’il est connecté, une entité rendue indisponible par sa dernière volonté qu’il est déconnecté. L’adresse d’interface que l’appareil publie dans un capteur « adresse MAC » le relie à son traceur de routeur dans l’inventaire, et celle de son capteur « adresse IP » donne son adresse IP quand le routeur ne la donne pas. Les appareils Zigbee2MQTT restent derrière leur pont. | Cet appareil MQTT est-il encore connecté ? Quel client du routeur est-il ? | [![Ajouter MQTT dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt) |
 
 ### Mesures des équipements
 

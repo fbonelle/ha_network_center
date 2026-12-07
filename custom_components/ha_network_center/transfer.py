@@ -82,6 +82,7 @@ NODE = vol.Schema({
     vol.Optional("inventory_entities"): vol.All([vol.In(("presence", "band", "access_point"))], vol.Unique()),
     vol.Optional("mac_addresses"): vol.All([vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")], vol.Unique()),
     vol.Optional("hostname"): vol.All(str, vol.Length(min=1, max=253)),
+    vol.Optional("unmanaged"): bool,
     vol.Optional("speed_mbps"): _speed,
     vol.Optional("link_confirmed"): bool,
     vol.Optional("family"): vol.All(str, vol.Length(max=120)),
