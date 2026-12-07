@@ -239,6 +239,7 @@
           return {rows:[{line:1,node:"2",evidence:"IP",status:"matched",before:"1",before_mode:"wifi"}],confirmation:"preview"};
         }
         if (type === "ha_network_center/network_inventory") {
+          if (window.inventoryUnreadable) throw {code:"failed"};
           window.inventoryDecision = message.decision ?? window.inventoryDecision;
           const sample = {key:"sample", name:language==="fr"?"Station météo":"Weather station",
             node:"sample", device:"station", macs:["02:00:00:00:00:10"], ips:["192.0.2.10"], sources:["dhcp","arp"],
@@ -395,7 +396,7 @@
         report.scrollIntoView({block:"start"});
       } else {
       inventory.querySelector("[data-item]").click();
-      const reviewRecord = inventory.querySelector("dialog.inventory-record");
+      const reviewRecord = inventory.getRootNode().querySelector("dialog.inventory-record");
       assert(reviewRecord?.open && reviewRecord.textContent.includes("192.0.2.10"), "Missing ARP evidence");
       }
       document.body.dataset.result = "passed";
@@ -448,7 +449,7 @@
       search.dispatchEvent(new Event("input"));
       inv.querySelector("[data-item]").click();
       // The record opens in the shared dialog shell: title, facts, then its technical details.
-      const record = inv.querySelector("dialog.inventory-record");
+      const record = inv.getRootNode().querySelector("dialog.inventory-record");
       assert(record?.open && record.matches(":modal") && record.querySelector(".nc-dialog-title").textContent === name &&
         record.querySelector(".nc-facts").textContent.includes("02:00:00:00:00:10"),"Missing identity evidence");
       const technical = record.querySelector("details.nc-fold");
@@ -467,7 +468,7 @@
       assert(body.scrollWidth <= body.clientWidth+1,"The record overflows on mobile");
       const action = (parent,text) => [...parent.querySelectorAll("button")].find(button=>button.textContent===text);
       action(record,"Comparer et fusionner…").click();
-      const dialog = inv.querySelector("dialog.inventory-compare");
+      const dialog = inv.getRootNode().querySelector("dialog.inventory-compare");
       action(dialog,"Second fixture").click();
       await settle();
       assert(dialog.open && dialog.textContent.includes("sensor.demo_status"),"Missing merge preview");
@@ -651,11 +652,11 @@
       assert(/Incompatible unit|Unité incompatible/.test(details.textContent), "Power quality was absent");
       if (!screenshot) {
         const diagnosis=details.querySelector(".equipment-diagnostic");
-        // The record reads in tabs; a card has no tracking tab. Diagnostics are read when
+        // The record reads in tabs; a card names no tracking, which belongs to the panel. Diagnostics are read when
         // their tab is first shown, and each tab shows its own parts.
         const recordTab = name => details.querySelector('.record-tabs [data-tab="'+name+'"]');
         assert(details.querySelectorAll('.record-tabs [role="tab"]').length===3 && recordTab("overview").getAttribute("aria-selected")==="true" &&
-          !diagnosis.getClientRects().length, "A record must open on its overview, diagnostics apart");
+          !diagnosis.getClientRects().length && !details.querySelector(".record-tracking-summary"), "A record must open on its overview, diagnostics apart");
         recordTab("diagnostic").click();
         await settle();
         assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
@@ -993,7 +994,7 @@
           /Peut-être une autre interface de (Station météo|Weather station)/.test(line.textContent)), "An interface proposal must name its equipment");
         assert(!inventoryAction(/^Nouveaux · /)?.textContent.endsWith(" 2"), "A proposal waits in the review queue, not among the new devices");
         networkInventory.querySelector('.inventory-results [data-item="iface"]').click();
-        const proposalDialog = networkInventory.querySelector("dialog.inventory-record");
+        const proposalDialog = panelRoot.querySelector("dialog.inventory-record");
         assert(proposalDialog.open && /Probablement une autre interface de (Station météo|Weather station)/.test(proposalDialog.textContent),
           "A proposal must open on its equipment");
         [...proposalDialog.querySelectorAll("button")].find(b=>b.textContent==="La rattacher").click();
@@ -1019,7 +1020,7 @@
         await settle();
         assert(networkInventory.querySelector(".inventory-results").textContent.includes("ESP32"), "Missing secondary report");
         networkInventory.querySelector("[data-item]").click();
-        const recordDialog = networkInventory.querySelector("dialog.inventory-record");
+        const recordDialog = panelRoot.querySelector("dialog.inventory-record");
         const recordAction = pattern => [...recordDialog.querySelectorAll("button")].find(b=>pattern.test(b.textContent));
         assert(recordDialog.open && recordDialog.matches(":modal") && networkInventory.querySelector(".inventory-results [data-item]"),
           "A record opened from the review list must open in a modal dialog above the list");
@@ -1053,7 +1054,7 @@
         await settle();
         networkInventory.querySelector("[data-item]").click();
         recordAction(/^Comparer et fusionner…$/).click();
-        const mergeDialog = networkInventory.querySelector("dialog.inventory-compare");
+        const mergeDialog = panelRoot.querySelector("dialog.inventory-compare");
         const search = mergeDialog.querySelector('input[type="search"]');
         search.value="Second";
         search.dispatchEvent(new Event("input"));
@@ -1071,74 +1072,100 @@
         window.wiredRecord=true;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
-        // A configured equipment of the topology has one record: from the inventory it opens
-        // on its Tracking and reports tab, in the Network list.
+        // A configured equipment has one window for its tracking and its reports. From the
+        // inventory it opens over the list: the reader stays in the Inventory tab.
         [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
         await settle();
-        await settle();
-        const recordCard = panelRoot.querySelector("network-center-tree-card").shadowRoot;
-        const trackingPane = recordCard.querySelector(".record-tracking-host .record-tracking");
-        assert(!recordDialog.open && recordCard.querySelector('.record-tabs [data-tab="tracking"]')?.getAttribute("aria-selected")==="true" &&
-          trackingPane && !recordCard.querySelector(".record-tracking-host").hidden && recordCard.querySelector(".inspector-body").hidden &&
-          recordCard.querySelectorAll('.record-tabs [role="tab"]').length===4,
-          "A configured equipment must open its record on the Tracking and reports tab");
-        const wiredSwitches=[...trackingPane.querySelectorAll(".nc-switch")].map(toggle=>toggle.getAttribute("aria-label"));
+        const recordCardHost = panelRoot.querySelector("network-center-tree-card");
+        assert(recordDialog.open && recordDialog.matches(":modal") && !inventoryPage.hidden &&
+          recordDialog.parentNode===panelRoot &&
+          recordDialog.querySelector(".nc-dialog-eyebrow").textContent==="Suivi et signalements" && !recordDialog.querySelector(".nc-dialog-eyebrow").hidden &&
+          recordAction(/^Ouvrir la fiche$/) && recordAction(/^Comparer et fusionner…$/),
+          "A configured row must open the tracking window over the inventory list");
+        const wiredSwitches=[...recordDialog.querySelectorAll(".nc-switch")].map(toggle=>toggle.getAttribute("aria-label"));
         assert(wiredSwitches.join()==="Bande Wi-Fi,Présence réseau" &&
-          trackingPane.querySelector(".nc-switch-row small").textContent.startsWith("Rien à mesurer") &&
-          !trackingPane.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
+          recordDialog.querySelector(".nc-switch-row small").textContent.startsWith("Rien à mesurer") &&
+          !recordDialog.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
           "A wired equipment must only keep the Wi-Fi entity it already publishes, to withdraw it");
+        // An equipment that carries others cannot be ignored, and the window says so before the choice.
+        const carriesOthers = snapshot.nodes.some(node=>node.parent_id==="3");
+        assert(recordDialog.querySelector('.nc-segmented [data-value="ignore"]').disabled===carriesOthers &&
+          recordDialog.textContent.includes("D’autres équipements en dépendent")===carriesOthers,
+          "Ignore must be unavailable, with its reason, exactly when records are declared under the equipment");
         // Tracking and entities are staged until Save, which sends the equipment's inventory decision.
-        const trackingBar = trackingPane.querySelector(".record-tracking-bar");
-        assert(trackingBar.hidden, "Nothing is staged when the tab opens");
-        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
-        assert(!trackingBar.hidden && trackingBar.textContent.includes("1 modification"), "A staged choice must show the bar with its count");
-        [...trackingBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        const saveButton = () => recordAction(/^Enregistrer$/);
+        assert(saveButton().disabled, "Nothing is staged when the window opens");
+        recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        assert(!saveButton().disabled && recordDialog.querySelector(".nc-dialog-note").textContent.includes("1 modification"),
+          "A staged choice must enable Save with its count");
+        saveButton().click();
         await settle();
         await settle();
         assert(window.inventoryDecision?.key==="wired" && window.inventoryDecision.policy==="supervise" &&
           window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
-          "Saving the tab must send the tracking and the entities of that equipment");
-        // Each tab names the panel it shows; Home and End reach the first and the last tab.
+          "Saving the window must send the tracking and the entities of that equipment");
+        // The window offers the equipment's record, in the Network list: three tabs and no tracking tab.
+        recordAction(/^Ouvrir la fiche$/).click();
+        await settle();
+        await settle();
+        const recordCard = recordCardHost.shadowRoot;
         const recordTab = name => recordCard.querySelector('.record-tabs [data-tab="'+name+'"]');
-        assert(recordTab("tracking").getAttribute("aria-controls")==="lan-record-tracking-panel" &&
-          recordCard.querySelector("#lan-record-tracking-panel").getAttribute("role")==="tabpanel" &&
-          recordCard.querySelector("#lan-record-tracking-panel").getAttribute("aria-labelledby")===recordTab("tracking").id &&
-          recordTab("overview").getAttribute("aria-controls")==="lan-record-panel", "Each record tab must name its panel");
-        recordTab("tracking").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
-        assert(recordTab("overview").getAttribute("aria-selected")==="true" &&
-          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("overview").id, "Home must reach the first tab");
+        assert(!recordDialog.open && recordCardHost.selection==="3" && inventoryPage.hidden &&
+          [...recordCard.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
+          recordTab("overview").getAttribute("aria-selected")==="true",
+          "The record of a configured equipment must open on its overview, with three tabs");
+        // Each tab names the panel it shows; Home and End reach the first and the last tab.
+        assert(recordTab("history").getAttribute("aria-controls")==="lan-record-panel" &&
+          recordCard.querySelector("#lan-record-panel").getAttribute("role")==="tabpanel" &&
+          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("overview").id, "Each record tab must name its panel");
         recordTab("overview").dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));
-        assert(recordTab("tracking").getAttribute("aria-selected")==="true", "End must reach the last tab");
-        // The tracking has one path in the record: its tab.
-        assert(![...recordCard.querySelectorAll(".inspector-actions button")].some(b=>b.textContent==="Suivi…"),
-          "The record must not repeat the tracking tab as a button");
-        // Leaving the record with a staged choice waits once, with a warning; the same gesture again leaves.
-        const treeCard = panelRoot.querySelector("network-center-tree-card"), held = treeCard.selection;
-        const otherNode = snapshot.nodes.find(node => node.node_id !== held).node_id;
-        // The tab draws its bar again with each of its renderings.
-        const liveBar = () => trackingPane.querySelector(".record-tracking-bar");
-        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        assert(recordTab("history").getAttribute("aria-selected")==="true" &&
+          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("history").id, "End must reach the last tab");
+        recordTab("history").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
+        assert(recordTab("overview").getAttribute("aria-selected")==="true", "Home must reach the first tab");
+        // The record names its tracking and what the inventory holds for it, and opens the same
+        // window over the view in use: no change of tab.
+        const trackingBlock = () => recordCard.querySelector(".record-tracking-summary");
+        assert(trackingBlock() && trackingBlock().querySelector("strong").textContent==="Supervisé" &&
+          /1 entité optionnelle publiée/.test(trackingBlock().textContent) &&
+          trackingBlock().querySelector(".record-tracking-open").textContent==="Suivi et signalements…" &&
+          trackingBlock().querySelector(".record-tracking-open").getAttribute("aria-haspopup")==="dialog" &&
+          ![...recordCard.querySelectorAll(".inspector-actions button")].some(b=>/^(Suivi…|Rapprocher d’un appareil…)$/.test(b.textContent)),
+          "The record must name its tracking and offer its window once: "+trackingBlock()?.textContent);
+        trackingBlock().querySelector(".record-tracking-open").click();
+        await settle();
+        await settle();
+        assert(recordDialog.open && recordDialog.matches(":modal") && inventoryPage.hidden && recordCardHost.selection==="3" &&
+          !recordCardHost.hidden && recordCardHost.getClientRects().length>0 &&
+          recordDialog.querySelector(".nc-dialog-eyebrow").textContent==="Suivi et signalements" &&
+          !recordAction(/^Ouvrir la fiche$/) && recordAction(/^Comparer et fusionner…$/) && !recordDialog.querySelector(".nc-dialog-nav button"),
+          "The record must open the same window over the Network view, without the way back to itself");
+        // A choice staged in the window warns once at its close; closing again abandons it.
+        recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        recordDialog.querySelector(".nc-dialog-close").click();
+        assert(recordDialog.open && !recordDialog.querySelector(".nc-dialog-banner").hidden, "Closing with a staged choice must warn once");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!recordDialog.open && recordCard.activeElement===trackingBlock().querySelector(".record-tracking-open"),
+          "Closing the window must give the focus back to the record's button");
+        // The other tabs show their own parts; the tracking block belongs to the overview.
+        recordTab("diagnostic").click();
+        assert(getComputedStyle(trackingBlock()).display==="none", "The tracking block must stay in the overview");
         recordTab("overview").click();
-        await treeCard.selectNode(otherNode);
-        assert(treeCard.selection===held && recordTab("tracking").getAttribute("aria-selected")==="true" &&
-          liveBar().textContent.includes("Modifications non enregistrées") &&
-          liveBar().querySelector("[role=status]").dataset.tone==="warning", "Staged tracking choices must hold the record once");
-        [...liveBar().querySelectorAll("button")].find(b=>b.textContent==="Abandonner").click();
-        assert(liveBar().hidden, "Discarding must clear the bar");
-        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
-        recordCard.querySelector(".inspector-close").click();
-        assert(treeCard.selection===held, "A new staged choice must hold the record again, closing included");
-        await treeCard.selectNode(otherNode);
-        assert(treeCard.selection===otherNode, "Leaving again must go through and abandon the choices");
-        await treeCard.selectNode(held);
+        // When the inventory cannot be read, the record says so and the button reads it again.
+        window.inventoryUnreadable = true;
+        trackingBlock().querySelector(".record-tracking-open").click();
         await settle();
-        recordTab("tracking").click();
         await settle();
-        assert(liveBar().hidden, "Choices abandoned on the way out must not come back");
-        // The record's other tabs show their own parts, and the overview comes back.
-        recordCard.querySelector('.record-tabs [data-tab="overview"]').click();
-        assert(recordCard.querySelector(".record-tracking-host").hidden && !recordCard.querySelector(".inspector-body").hidden &&
-          recordCard.querySelector(".inspector-body").dataset.tab==="overview", "The overview tab must bring the record's body back");
+        assert(!recordDialog.open && /L’inventaire n’a pas pu être lu/.test(trackingBlock().querySelector(".record-tracking-unreadable")?.textContent ?? ""),
+          "An unreadable inventory must be said in the record");
+        window.inventoryUnreadable = false;
+        trackingBlock().querySelector(".record-tracking-open").click();
+        await settle();
+        await settle();
+        assert(recordDialog.open && !trackingBlock().querySelector(".record-tracking-unreadable"), "Reading again must open the window");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
         window.inventoryDecision = undefined;
         panelRoot.querySelector('nav button[data-view="inventory"]').click();
         await settle();

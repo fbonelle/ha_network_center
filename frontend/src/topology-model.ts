@@ -397,11 +397,12 @@ interface RecordState {
   row?: string;
   reading: number;
   renderKey: string;
-  // The tab of the record in view; a tab asked for the next record opened takes effect with it.
+  // The tab of the record in view.
   tab: RecordTab;
-  nextTab?: RecordTab;
+  // The tracking window could not open because the inventory cannot be read.
+  trackingUnreadable?: boolean;
 }
-type RecordTab = "overview" | "diagnostic" | "history" | "tracking";
+type RecordTab = "overview" | "diagnostic" | "history";
 
 // The incidents view: active or resolved incidents, and the page of resolved history held.
 interface IncidentPaging {

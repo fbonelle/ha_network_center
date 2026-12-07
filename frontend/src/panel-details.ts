@@ -3,7 +3,6 @@
 interface LanTopologyView {
   clearDetails: typeof lanTopologyClearDetails;
   adoptSelection: typeof lanTopologyAdoptSelection;
-  heldByRecord: typeof lanTopologyHeldByRecord;
   selectNode: typeof lanTopologySelectNode;
   rowSignature: typeof lanTopologyRowSignature;
   refreshDetails: typeof lanTopologyRefreshDetails;
@@ -22,7 +21,6 @@ interface LanTopologyView {
 
 LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
 LanTopologyView.prototype.adoptSelection = lanTopologyAdoptSelection;
-LanTopologyView.prototype.heldByRecord = lanTopologyHeldByRecord;
 LanTopologyView.prototype.selectNode = lanTopologySelectNode;
 LanTopologyView.prototype.rowSignature = lanTopologyRowSignature;
 LanTopologyView.prototype.refreshDetails = lanTopologyRefreshDetails;
@@ -38,26 +36,15 @@ LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
 LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
 
-// Leaving the open record waits once while its tracking tab holds choices that were not
-// saved: the tab is shown with its warning, and the same gesture again leaves.
-function lanTopologyHeldByRecord(this: LanTopologyView) {
-  if (!this.selection || !this.holdRecord?.(this.selection)) return false;
-  if (this.record.tab !== "tracking") {
-    this.record.tab = "tracking";
-    this.render();
-  }
-  return true;
-}
-
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
   this.diagnosticFold.open = false;
   this.record.request++;
   this.selection = this.record.details = this.record.row = undefined;
   this.record.error = false;
-  // A record opens on its overview, unless a tab was asked for it.
-  this.record.tab = this.record.nextTab ?? "overview";
-  this.record.nextTab = undefined;
+  // A record opens on its overview.
+  this.record.tab = "overview";
+  this.record.trackingUnreadable = false;
 }
 
 // Carry a selection made in another panel view into this one.
@@ -71,7 +58,6 @@ function lanTopologyAdoptSelection(this: LanTopologyView, nodeId?: string) {
 async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focus = true, reveal = focus) {
   const hass = this.current;
   if (!hass) return;
-  if (this.selection && this.selection !== nodeId && this.heldByRecord()) return;
   this.clearDetails();
   this.selection = nodeId;
   if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;

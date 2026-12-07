@@ -1,6 +1,9 @@
 // The record of one inventory row, opened from a review list. A new device is a triage
 // question with three answers; a pending report is the question "is it the same device?"
-// with its evidence side by side; a configured device shows its tracking and entities.
+// with its evidence side by side; a configured device shows its tracking, its entities and its
+// reports. That last record is the one window for the tracking of configured equipment: a
+// configured row of the inventory and the record of an equipment both open it, over the view
+// in use.
 // Each record keeps one way to commit: the primary action of its footer. The queue is the
 // filtered list as it stood when the dialog opened, so a decision that moves a row to
 // another category never breaks Previous and Next.
@@ -26,6 +29,8 @@ interface InventoryRecordHost {
   compare(row: InventoryRow): void;
   /** Opens the device record of a configured equipment, in the Network tab. */
   openNode(nodeId: string): void;
+  /** How many records are declared under this equipment. */
+  carried(nodeId: string): number;
   /** The published row of a configured equipment, when the topology holds it. */
   node(nodeId: string): TopologyNode | undefined;
   identity(key: string): HTMLElement | undefined;
@@ -70,12 +75,14 @@ class InventoryRecordDialog {
   private staged = new Map<string, StagedRecord>();
   private unignoring = new Set<string>();
   private warnedClose = false;
+  // Opened from the record of an equipment: the window does not offer to open that record again.
+  private fromRecord = false;
   constructor(private host: InventoryRecordHost, private parent: () => Node) {}
 
   get isOpen() { return !!this.shell?.open; }
   get current() { return this.key; }
 
-  open(queue: string[], key: string, category: InventoryCategory, unignore = false) {
+  open(queue: string[], key: string, category: InventoryCategory, unignore = false, fromRecord = false) {
     const m = this.host.messages();
     if (!m) return;
     this.queue = queue.length ? queue : [key];
@@ -85,6 +92,7 @@ class InventoryRecordDialog {
     // Asked from the list of ignored devices, the record opens on the way back.
     if (unignore) this.unignoring.add(key);
     this.category = category;
+    this.fromRecord = fromRecord;
     this.key = key;
     this.warnedClose = false;
     const shell = this.ensureShell(m);
@@ -197,11 +205,17 @@ class InventoryRecordDialog {
     const identity = (field: string) => (row.identity ?? []).find(fact => fact.field === field)?.value;
     const type = identity("type");
     const maker = identity("manufacturer");
-    const chip = {triage: {text: r.chip_new, tone: "info"}, review: {text: r.chip_review, tone: "warning"},
-      configured: {text: r.chip_configured, tone: "positive"}, ignored: {text: r.chip_ignored, tone: "neutral"}}[kind] as ShellChip;
+    // A configured equipment the topology holds shows its state, as its record does.
+    const node = kind === "configured" && row.node ? this.host.node(row.node) : undefined;
+    const state = node && (m.statuses as Record<string, string>)[node.effective_status];
+    const chip = state ? {text: state, tone: node.effective_status === "online" ? "positive"
+        : node.effective_status === "offline" || node.effective_status === "unreachable" ? "critical" : "neutral"} as ShellChip
+      : {triage: {text: r.chip_new, tone: "info"}, review: {text: r.chip_review, tone: "warning"},
+        configured: {text: r.chip_configured, tone: "positive"}, ignored: {text: r.chip_ignored, tone: "neutral"}}[kind] as ShellChip;
     shell.setHeader({
       icon: {triage: "mdi:devices", review: "mdi:help-network-outline", configured: "mdi:lan-connect", ignored: "mdi:eye-off-outline"}[kind],
       tone: kind === "review" ? "warning" : "info",
+      eyebrow: kind === "configured" && row.node ? m.record_tabs.tracking : undefined,
       title: macLike(row.name) ? r.unidentified : row.name,
       subtitle: [type ? r.probable.replace("{type}", type) : "", maker ?? "", row.ips[0] ?? ""].filter(Boolean).join(" · "),
       chips: [chip],
@@ -542,14 +556,18 @@ class InventoryRecordDialog {
     const effect = document.createElement("p");
     effect.className = "nc-field-help";
     const effects = {supervise: r.supervise_effect, observe: r.observe_effect, ignore: r.ignore_effect};
-    effect.textContent = effects[staged.policy];
+    // An equipment that carries others cannot be ignored, and the window says so before the
+    // choice is made.
+    const carried = row.node ? this.host.carried(row.node) : 0;
+    const describe = () => { effect.textContent = effects[staged.policy] + (carried ? " · " + r.in_use_text : ""); };
+    describe();
     tracking.append(title, shellSegmented(r.tracking, [
       {value: "supervise", label: m.inventory.supervise},
       {value: "observe", label: r.observe_short},
-      {value: "ignore", label: m.inventory.ignore},
+      {value: "ignore", label: m.inventory.ignore, unavailable: carried > 0 && row.policy !== "ignore"},
     ], staged.policy, value => {
       staged.policy = value as StagedRecord["policy"];
-      effect.textContent = effects[staged.policy];
+      describe();
       this.updateFooter();
     }), effect);
     parts.push(tracking);
@@ -613,7 +631,8 @@ class InventoryRecordDialog {
       open.onclick = () => { this.close(); this.host.openNode(nodeId); };
       const links = document.createElement("div");
       links.className = "nc-record-links";
-      links.append(compare, open);
+      // Opened from the record itself, the window has no record to send the reader to.
+      links.append(compare, ...(this.fromRecord ? [] : [open]));
       parts.push(links);
     }
     parts.push(this.details(row, m));

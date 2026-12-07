@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.0.5";
+  static readonly integrationVersion = "2026.12.0.6";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -27,10 +27,12 @@ class LanTopologyView extends HTMLElement {
   record: RecordState = {error: false, request: 0, reading: 0, renderKey: "", tab: "overview"};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
-  // Where the tracking tab stands, beside the body it replaces while it is shown.
-  recordTrackingHost = document.createElement("div");
-  // In the panel, the tracking tab of a record: its element for this equipment.
-  trackingPane?: (nodeId: string) => HTMLElement;
+  /**
+   * Set by the panel on its embedded views: the window of the tracking and the reports of a
+   * configured equipment. `facts` says what the inventory holds for it, once it was read;
+   * `open` resolves false when the inventory cannot be read.
+   */
+  trackingWindow?: {facts(nodeId: string): {entities: number; reports: number} | undefined; open(nodeId: string): Promise<boolean>};
   detailDialog = document.createElement("dialog");
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
@@ -157,32 +159,12 @@ class LanTopologyView extends HTMLElement {
       // Out of the list's place, the review waits on the page, hidden.
       if (!visible) this.inventoryPage.append(this.conflictSection);
     },
-  }), (nodeId, tab) => {
-    // A configured device's record, opened from the inventory: the Network list, on the tab asked.
+  }), nodeId => {
+    // A configured device's record, asked from its tracking window in the inventory: the Network list.
     this.openPanelView?.("topology");
-    const card = this.embeddedCards.get("topology");
-    if (!card) return;
-    if (tab) card.record.nextTab = tab;
-    card.adoptSelection(nodeId);
-    if (tab && card.selection === nodeId && card.record.tab !== tab) {
-      card.record.nextTab = undefined;
-      card.record.tab = tab;
-      card.record.renderKey = "";
-      card.render();
-    }
-  }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId));
-  // The tracking tab of the open record reads and writes the equipment's inventory row.
-  recordTracking = new RecordTracking({
-    messages: () => this.messages,
-    language: () => this.locale.language,
-    row: nodeId => this.networkInventory.rowOf(nodeId),
-    read: () => this.networkInventory.ensureRead(),
-    decide: decision => this.networkInventory.decide(decision),
-    providerName: key => this.networkInventory.providerName(key),
-    node: nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
-    carried: nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
-    merge: row => { this.openInventory(); void this.networkInventory.openEquipment(row.key, true); },
-  });
+    this.embeddedCards.get("topology")?.adoptSelection(nodeId);
+  }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
+  nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
   wifiInventory = new WifiInventory(() => this.current);
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
@@ -232,8 +214,6 @@ class LanTopologyView extends HTMLElement {
   moveButton = document.createElement("button");
   /** Set by the panel on its embedded views: the attachment dialog it shares with the equipment table. */
   attachSelection?: (nodeId: string) => void;
-  /** Set by the panel on its embedded views: true when the open record must wait for its staged tracking choices. */
-  holdRecord?: (nodeId: string) => boolean;
   explorer = new NetworkExplorer();
   networkMap = new NetworkMap();
   sizing?: ResizeObserver;

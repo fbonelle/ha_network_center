@@ -77,14 +77,16 @@ class NetworkInventory {
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
               private inconsistencies: () => {count:number; element?:HTMLElement; show:(visible:boolean) => void} = () => ({count:0, show:() => {}}),
-              private openNode: (nodeId: string, tab?: RecordTab) => void = () => {},
-              private node: (nodeId: string) => TopologyNode | undefined = () => undefined) {
+              private openNode: (nodeId: string) => void = () => {},
+              private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
+              private carried: (nodeId: string) => number = () => 0) {
     this.element.className = "wifi-inventory";
     this.status.setAttribute("role","status");
     this.record = new InventoryRecordDialog({
       rows: () => this.data?.rows ?? [],
       openNode: nodeId => this.openNode(nodeId),
       node: nodeId => this.node(nodeId),
+      carried: nodeId => this.carried(nodeId),
       messages: () => this.messages,
       hass: this.hass,
       decide: decision => this.decide(decision),
@@ -94,11 +96,15 @@ class NetworkInventory {
       identity: key => { const hass = this.hass(); return hass && this.messages ? inventoryIdentity(hass, this.messages, key) : undefined; },
       closed: key => {
         console.debug("[ha_network_center] Closed an inventory record dialog");
+        // Opened from the record of an equipment, the window gives the focus back to that record.
+        const returned = this.recordReturn;
+        this.recordReturn = undefined;
+        if (returned) { returned(); return; }
         this.selected = key;
         this.draw();
         this.body.querySelector<HTMLElement>('.inventory-results [data-item="' + CSS.escape(key) + '"]')?.focus({preventScroll:true});
       },
-    }, () => this.element);
+    }, () => this.dialogHost());
     this.element.append(this.title, this.body, this.status);
     this.element.ontoggle = () => {
       if (this.element.open) void this.load();
@@ -131,13 +137,32 @@ class NetworkInventory {
     if (compare) this.compare(row);
     return true;
   }
+  // Windows stand on the page, not in the Inventory tab, which is hidden while another tab
+  // shows: the same window opens over the inventory list and over a view of the network.
+  private dialogHost(): Node {
+    const root = this.element.getRootNode();
+    return root instanceof ShadowRoot ? root : root instanceof Document ? root.body : this.element;
+  }
+  private recordReturn?: () => void;
+  /**
+   * Opens the tracking and reports of a configured equipment over the view in use, from the
+   * record of that equipment. The inventory is read again first, so the window shows what a
+   * decision would be checked against; false when the equipment's row cannot be read.
+   * `returned` runs when the window closes.
+   */
+  async openTracking(nodeId: string, returned: () => void) {
+    // A read that fails leaves the previous one in place: the window does not open on it.
+    if (!await this.load()) return false;
+    const row = this.rowOf(nodeId);
+    if (!row) return false;
+    console.debug("[ha_network_center] Opened the tracking window from an equipment record");
+    this.recordReturn = returned;
+    this.record.open([row.key], row.key, "known", false, true);
+    return true;
+  }
   /** The inventory row of a configured equipment, once the inventory was read. */
   rowOf(nodeId: string) {
     return this.data?.rows.find(row => row.node === nodeId);
-  }
-  /** Reads the inventory when it was not read yet; false when it could not be read. */
-  async ensureRead() {
-    return Boolean(this.data ?? await this.load());
   }
   /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
   async decide(decision: Record<string, unknown>) {
@@ -155,7 +180,7 @@ class NetworkInventory {
   }
   private compare(row:InventoryRow) {
     const hass = this.hass();
-    if (hass && this.messages && this.data) compareInventoryEquipment(this.element,hass,this.messages,row,this.data.rows,this.data.token,()=>void this.load());
+    if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,this.data.rows,this.data.token,()=>void this.load());
   }
   private closeDialog() {
     this.record.close();
@@ -390,13 +415,6 @@ class NetworkInventory {
         const renderLine = (item: InventoryRow, parent: HTMLElement) => {
           const line = document.createElement("section");
           const open=inventoryButton(item.name,()=>{
-            // A configured equipment has one record: its tracking, entities and reports are a
-            // tab of it, opened from here.
-            if (category === "known" && item.node && this.node(item.node)) {
-              console.debug("[ha_network_center] Opened an equipment record on its tracking from the inventory");
-              this.openNode(item.node, "tracking");
-              return;
-            }
             console.debug("[ha_network_center] Opened an inventory record from", category);
             this.returnScroll = list.scrollTop;
             this.selected = item.key;
