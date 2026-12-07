@@ -32,10 +32,10 @@ class DiscoverySettings {
 
 
 
-  show() {
-    this.element.open = true;
-    this.title.focus();
-    this.element.scrollIntoView({block:"nearest"});
+  /** In a window the recipients and the scope are both in view. */
+  expand() {
+    this.advanced.open = true;
+    this.updateChoices();
   }
 
   update(messages: TopologyMessages, settings: Snapshot["discovery_settings"]) {

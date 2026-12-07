@@ -117,6 +117,9 @@ const panelStyleSheet = `
       @container (max-width: 340px) {.device-meta {display:none} .card-tree ul {margin-inline-start:5px;padding-inline-start:5px}}
       :host {container-type:inline-size}
       :host([data-embedded]) {height:auto;padding:0}
+      /* The view that shows a record as a window takes no room: its record is a dialog. */
+      :host([data-record-window]) {position:fixed!important;inset:0 auto auto 0;width:0!important;height:0!important;min-height:0!important;flex:none!important;overflow:hidden}
+      :host([data-record-window]) :is(.card-header,.workspace) {display:none}
       .panel-workspace[hidden], .administration[hidden] {display:none!important}
       .administration:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-block-start:16px}
       .administration > details > div:has(> label > select) {display:grid;gap:8px;max-width:48rem;padding-block:12px} .administration > details > div > label > select {max-width:100%}
@@ -331,6 +334,17 @@ const panelStyleSheet = `
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic > summary {display:none}
       .inspector-body[data-tab=diagnostic] > .equipment-diagnostic > :is(h4,ol,p) {display:none}
       .inspector-body[data-tab=history] > .equipment-diagnostic > :is(button,div,details) {display:none}
+      /* Settings and reviews shown as a window over the tab that asked for them. */
+      .settings-window .nc-dialog-body {display:grid;gap:16px}
+      .settings-window .nc-dialog-body > details > summary {display:none}
+      .settings-window .nc-dialog-body > details {padding:0;border:0;background:none}
+      .settings-window .nc-dialog-body > details > button {margin:12px 8px 0 0}
+      .nc-issue-list {display:grid;gap:8px}
+      .nc-issue-row {display:grid;gap:2px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:var(--lt-radius);font:inherit;
+        color:inherit;text-align:start;background:none;cursor:pointer}
+      .nc-issue-row:hover {background:var(--lt-raised)}
+      .nc-issue-row strong {font-weight:500}
+      .nc-issue-row small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
       /* The record names its tracking and opens the window that changes it. */
       .record-tracking-summary {display:grid;justify-items:start;gap:8px;margin-block:12px;padding:12px 14px;border-radius:var(--lt-radius);background:var(--lt-raised)}
       .record-tracking-name {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
@@ -361,8 +375,9 @@ const panelStyleSheet = `
       .diagnostic-fold dl {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);margin:2px 0 12px;gap:7px 10px}
       .inspector-actions:not(:empty) {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--divider-color);
         position:sticky;bottom:0;z-index:1;background:var(--card-background-color,Canvas);border-end-start-radius:inherit;border-end-end-radius:inherit}
-      .inspector-actions a {font-size:var(--nc-font-s);color:var(--primary-color);text-decoration:none}
-      .inspector-actions a:hover {text-decoration:underline}
+      :is(.inspector-actions a,a.issue-settings) {font-size:var(--nc-font-s);color:var(--primary-color);text-decoration:none}
+      :is(.inspector-actions a,a.issue-settings):hover {text-decoration:underline}
+      a.issue-settings {display:inline-block;margin:0 0 8px}
       .detail-dialog {width:min(32rem,calc(100vw - 2rem));max-height:90dvh;box-sizing:border-box;
         color:var(--primary-text-color);background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);
         border-radius:var(--ha-card-border-radius,14px);padding:0}

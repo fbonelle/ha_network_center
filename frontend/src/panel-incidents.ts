@@ -61,11 +61,8 @@ function lanTopologyRenderIncidentList(this: LanTopologyView, snapshot: Snapshot
     const causeNode = incident.cause ? snapshot.nodes.find(node => node.node_id === incident.cause) : undefined;
     // An open incident whose cause does not answer says so in its title.
     const silent = !resolved && causeNode?.effective_status === "offline";
-    // In the panel the cause opens in the explorer, with its details beside it.
-    const openCause = () => {
-      if (this.navigateTo) this.navigateTo("explorer", incident.cause);
-      else void this.selectNode(incident.cause);
-    };
+    // The cause opens its record beside the incidents: a click never leaves the view.
+    const openCause = () => void this.selectNode(incident.cause);
     if (name) {
       const cause = document.createElement("button");
       cause.type = "button";

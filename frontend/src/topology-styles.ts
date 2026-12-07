@@ -770,6 +770,9 @@ const designStyles = `
     .overview-access-points {order:3}
   }
   .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}
+  /* A link that leaves Network Center for a page of Home Assistant says so with a mark. */
+  [data-external]::after {content:"";display:inline-block;flex:none;width:1em;height:1em;margin-inline-start:.4em;vertical-align:-.12em;background:currentColor;
+    -webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z'/%3E%3C/svg%3E\") center / contain no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z'/%3E%3C/svg%3E\") center / contain no-repeat}
   /* Quality report: key figures, what they rest on, then the availability strips and the measurement
      plots on one time axis, with the selected period, the outages and the recurring patterns beside. */
   .quality {container:quality / inline-size;padding:0;background:none}
@@ -841,8 +844,6 @@ const designStyles = `
   .quality-facts {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;margin:0;font-size:var(--nc-font-m)}
   .quality-facts dt {color:var(--secondary-text-color)}
   .quality-facts dd {margin:0}
-  .quality-journal {justify-self:start;min-height:36px;padding:6px 14px;border:1px solid var(--divider-color);border-radius:18px;font:inherit;
-    font-size:var(--nc-font-m);color:var(--topology-accent,var(--primary-color));background:none;cursor:pointer}
   .quality-list {display:grid;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .quality-list li {display:grid;gap:2px;min-width:0;margin:0}
   .quality-outage {display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:2px 0;border:0;font:inherit;font-size:var(--nc-font-m);
@@ -861,7 +862,7 @@ const designStyles = `
   .quality-source {min-height:28px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:14px;font:inherit;font-size:var(--nc-font-s);
     color:var(--primary-text-color);background:none;cursor:pointer}
   .quality-source span {color:var(--secondary-text-color)}
-  :is(.quality-steps button,.quality-journal,.quality-source,button.quality-outage):focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
+  :is(.quality-steps button,.quality-source,button.quality-outage):focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
   /* In one column the selected period follows the strips it is chosen from, and the strips are named above them. */
   @container quality (max-width:880px) {
     .quality-tiles {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -884,8 +885,6 @@ const designStyles = `
   .overview-block h3 {margin:0 0 12px;font-size:var(--nc-font-m);font-weight:500}
   .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
   .overview-head h3 {margin:0;flex:1}
-  .overview-link {border:0;background:transparent;padding:6px 4px;font:inherit;font-weight:500;color:var(--lt-accent-ink);cursor:pointer}
-  .overview-link:hover {text-decoration:underline}
   .overview-search {flex:0 1 220px;min-width:0;border-radius:20px!important;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--topology-surface))!important}
   .overview-rows {display:flex;flex-direction:column}
   :is(.overview-row,.overview-watch-item,.overview-tile) {--lt-tone:var(--lt-tone-device)}

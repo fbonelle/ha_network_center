@@ -32,6 +32,7 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     this.adminWorkshop.mount();
     this.optionsLink.type = "button";
     this.optionsLink.className = "options-link";
+    this.optionsLink.dataset.external = "";
     this.optionsLink.onclick = () => {
       // Home Assistant's own navigation: the integration page holds "Configure".
       history.pushState(null, "", "/config/integrations/integration/ha_network_center");
@@ -45,22 +46,9 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     const switches = document.createElement("div");
     switches.className="network-switches";
     for (const key of Object.keys(this.messages.network_controls) as NetworkControlKey[]) {
-      const label = document.createElement("label");
-      label.className = "display-switch";
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.setAttribute("role", "switch");
-      input.dataset.control = key;
-      input.onchange = () => void this.setNetworkControl(key, input);
-      // One switch per line: its name and what it does on the left, the switch on the right.
-      const text = document.createElement("span");
-      text.className = "network-switch-text";
-      const caption = document.createElement("span");
-      const hint = document.createElement("small");
-      text.append(caption, hint);
-      this.networkControls.set(key, {input, caption, hint});
-      label.append(text, input);
-      switches.append(label);
+      const row = networkControlRow(key, input => void this.setNetworkControl(key, input));
+      this.networkControls.set(key, row);
+      switches.append(row.label);
     }
     this.wanSettingsButton.onclick = () => this.openNativeOptions("wan",this.messages.discovery.wan);
     this.observerButton.onclick = () => this.openNativeOptions("observer",this.messages.observer);
@@ -86,7 +74,7 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
       sources: [this.sourcesSection],
       display: [this.displaySection],
     });
-    root.append(this.operationShortcut,this.journalReturn);
+    root.append(this.operationShortcut);
     root.append(this.administration, this.configuration, this.changesArea, this.qualityPage, this.inventoryPage);
   }
 }

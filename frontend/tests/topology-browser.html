@@ -333,11 +333,11 @@
       assert(root.activeElement===strip.children[1] && strip.children[1].tabIndex===0 && last.tabIndex===-1,"Arrow keys must move along a strip");
       strip.children[1].dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
       assert(root.activeElement===strip.children[0],"Home must reach the first period");
-      // Outages of both networks, each opening its period; the Journal is offered where the page has one.
+      // Outages of both networks, each opening its period; the report holds no way to another tab.
       const outages = [...quality.querySelectorAll("button.quality-outage")];
       assert(outages.length===2 && /10\smin/.test(outages[0].textContent) && outages[0].querySelector(".quality-chip[data-role]"),"Outages must be listed with their network and duration");
       outages[0].click();
-      assert(pressed()==="0,0" && selectedCard.querySelector(".quality-journal").hidden,"An outage must open its period");
+      assert(pressed()==="0,0" && !quality.querySelector(".quality-journal"),"An outage must open its period");
       let source;
       quality.addEventListener("hass-more-info",e=>{source=e.detail.entityId;},{once:true});
       quality.querySelector('button[title="sensor.synthetic_latency"]').click();
@@ -598,12 +598,15 @@
       assert(offset>0 && controls.getBoundingClientRect().top>=0,"Sticky day controls lost at the last entry");
       last.click();
       await settle();
-      const back=action(page,"‹ Journal");
-      assert(back && !back.hidden,"Missing return to journal");
-      back.click();
+      // The record opens as a window over the Journal, which stays the tab in view; closing
+      // the window gives the focus back to the entry, where the reader was.
+      const opened=page.querySelector("dialog[open]") ?? [...page.querySelectorAll("*")].map(element=>element.shadowRoot?.querySelector("dialog[open]")).find(Boolean);
+      assert(opened && page.querySelector('nav [data-view="journal"]').getAttribute("aria-pressed")==="true"
+        && new URLSearchParams(location.search).get("view")==="journal","A journal record must open over the Journal");
+      (opened.querySelector(".nc-dialog-close") ?? opened.querySelector(".inspector-close")).click();
       await settle();
       await new Promise(resolve=>requestAnimationFrame(resolve));
-      assert(page.activeElement===last && Math.abs(journal.parentElement.scrollTop-offset)<=1,"Journal lost the selected event or scroll");
+      assert(!opened.open && page.activeElement===last && Math.abs(journal.parentElement.scrollTop-offset)<=1,"Journal lost the selected event or scroll");
       const stamp=new Date().toISOString();
       panel.hass={...hass,states:{...hass.states,"event.test_changes":{state:stamp,attributes:{}}}};
       assert(!action(journal,"Nouveaux changements · Afficher").hidden && page.activeElement===last,"New event moved the reader or no notice");
@@ -623,9 +626,8 @@
       overviewSearch.dispatchEvent(new Event("input"));
       assert(overview.querySelectorAll(".overview-watch-item").length === 2, "Both offline devices must be listed to watch");
       assert(overview.querySelector(".overview-tile .overview-tile-count")?.textContent.startsWith("1"), "Access point client count");
-      overview.querySelector(".overview-link").click();
-      await settle();
-      assert(tab(/^(Topology|Topologie)$/).getAttribute("aria-pressed") === "true", "All devices must open the topology list");
+      // The overview holds no way to another tab: the list of all equipment is the Network tab.
+      assert(!overview.querySelector(".overview-link"), "The overview must not lead to another tab");
     }
     tab(/^(Topology|Topologie)$/).click();
     await settle();
@@ -964,7 +966,13 @@
         assert(equipmentLink.href.includes("equipment=2"),"Missing direct equipment link");
         equipmentLink.click();
         await settle();
-        assert(adminPage.hidden && panelRoot.querySelector("network-center-tree-card").shadowRoot.querySelector("#lan-node-details").textContent === devices[2],"Journal navigation failed");
+        // The record opens as a window over the Journal: the tab in view does not change.
+        const recordWindow = panelRoot.querySelector("network-center-tree-card[data-record-window]").shadowRoot;
+        assert(journalTab.getAttribute("aria-pressed") === "true" && journal.getClientRects().length && recordWindow.querySelector("dialog.detail-dialog").open
+          && recordWindow.querySelector("#lan-node-details").textContent === devices[2],"A journal entry must open its record over the Journal");
+        recordWindow.querySelector(".inspector-close").click();
+        await settle();
+        assert(!recordWindow.querySelector("dialog.detail-dialog").open,"The record window did not close");
         const inventoryTab = panelRoot.querySelector('nav [data-view="inventory"]');
         inventoryTab.click();
         const inventoryPage = panelRoot.querySelector(".inventory-page");
@@ -973,10 +981,16 @@
         await settle();
         assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.textContent.includes("TP-Link Router"),"Reports must stay on the configured equipment");
         assert(!window.didScan,"Opening the inventory triggered discovery");
-        [...networkInventory.querySelectorAll("button")].find(b=>b.textContent==="Régler la découverte").click();
-        assert(panelRoot.querySelector(".discovery-settings").open && inventoryPage.hidden && !window.didScan,"Inventory shortcut must open settings without scanning");
-        inventoryTab.click();
+        [...networkInventory.querySelectorAll("button")].find(b=>b.textContent==="Régler la découverte…").click();
         await settle();
+        // The discovery settings open as a window over the inventory, with the three discovery switches.
+        const discoveryWindow = panelRoot.querySelector("dialog.settings-window");
+        assert(discoveryWindow?.open && !inventoryPage.hidden && inventoryTab.getAttribute("aria-pressed") === "true" && !window.didScan
+          && discoveryWindow.querySelectorAll('input[type="checkbox"][role="switch"], .nc-switch-row input').length >= 3
+          && discoveryWindow.querySelector(".discovery-settings"),"Inventory shortcut must open the settings over the inventory without scanning");
+        discoveryWindow.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!panelRoot.querySelector("dialog.settings-window"),"The settings window must be removed once closed");
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
         assert(window.didScan,"Manual discovery was not requested");
@@ -1076,7 +1090,6 @@
         // inventory it opens over the list: the reader stays in the Inventory tab.
         [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
         await settle();
-        const recordCardHost = panelRoot.querySelector("network-center-tree-card");
         assert(recordDialog.open && recordDialog.matches(":modal") && !inventoryPage.hidden &&
           recordDialog.parentNode===panelRoot &&
           recordDialog.querySelector(".nc-dialog-eyebrow").textContent==="Suivi et signalements" && !recordDialog.querySelector(".nc-dialog-eyebrow").hidden &&
@@ -1104,8 +1117,38 @@
         assert(window.inventoryDecision?.key==="wired" && window.inventoryDecision.policy==="supervise" &&
           window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
           "Saving the window must send the tracking and the entities of that equipment");
-        // The window offers the equipment's record, in the Network list: three tabs and no tracking tab.
+        // The window offers the equipment's record over the inventory: a window above this one,
+        // which stays open under it, with three tabs and without the button back to the tracking.
         recordAction(/^Ouvrir la fiche$/).click();
+        await settle();
+        await settle();
+        const overInventory = panelRoot.querySelector("network-center-tree-card[data-record-window]");
+        assert(recordDialog.open && !inventoryPage.hidden && panelRoot.querySelector('nav [data-view="inventory"]').getAttribute("aria-pressed")==="true" &&
+          overInventory?.selection==="3" && overInventory.shadowRoot.querySelector("dialog.detail-dialog").open &&
+          [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
+          overInventory.shadowRoot.querySelector(".record-tracking-summary strong").textContent==="Supervisé" &&
+          !overInventory.shadowRoot.querySelector(".record-tracking-open") && !overInventory.shadowRoot.querySelector("[data-view-link]"),
+          "The record of a configured equipment must open over the inventory, above its tracking window");
+        // Outside the views of the Network tab the record names the path down to the equipment's
+        // parent, when that parent is not the top of the network itself.
+        const pathOf = () => { const terms=[...overInventory.shadowRoot.querySelectorAll(".inspector-facts dt")];
+          return terms.find(term=>term.textContent==="Chemin en amont")?.nextElementSibling.textContent; };
+        assert(pathOf()===undefined,"An equipment under the top of the network needs no path");
+        panel.showRecord("2", true);
+        await settle();
+        await settle();
+        assert(pathOf()===devices[0]+" › "+devices[1],"The record window must name the path of an equipment: "+pathOf());
+        overInventory.shadowRoot.querySelector(".inspector-close").click();
+        await settle();
+        assert(!overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && recordDialog.open,
+          "Closing the record must return to the tracking window");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // The same record in the Network tab, reached through the tab bar: three tabs.
+        panelRoot.querySelector('nav [data-view="topology"]').click();
+        await settle();
+        const recordCardHost = panelRoot.querySelector("network-center-tree-card:not([data-record-window])");
+        await recordCardHost.selectNode("3");
         await settle();
         await settle();
         const recordCard = recordCardHost.shadowRoot;
@@ -1208,7 +1251,7 @@
         // The panel opens on the overview; its first tab leads back there, the second to the topology.
         assert(panelRoot.querySelector("nav button").dataset.view === "overview", "Overview must be the first panel tab");
         panelRoot.querySelector('nav button[data-view="topology"]').click();
-        const listView=panelRoot.querySelector("network-center-tree-card").shadowRoot;
+        const listView=panelRoot.querySelector("network-center-tree-card:not([data-record-window])").shadowRoot;
         listView.querySelector('[data-tree-control="node:2"]').click();
         await settle();
         [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Modifier l’équipement").click();
@@ -1458,7 +1501,7 @@
           "The file chooser must not repeat when the section is drawn again");
         panelRoot.querySelector('nav button[data-view="topology"]').click();
         await settle();
-        const rootList = panelRoot.querySelector("network-center-tree-card").shadowRoot;
+        const rootList = panelRoot.querySelector("network-center-tree-card:not([data-record-window])").shadowRoot;
         // The link filter's hidden menu always lists "Liaison inconnue"; the Internet access label only comes from the root.
         assert(rootList.textContent.includes("Accès Internet"), "A root reported with an unknown link must read as the Internet access");
         publishAll({...snapshot, revision: 91});

@@ -68,6 +68,12 @@ const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "pr
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
   lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, observed: 22, supervised: 22}},
   wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};
+// The no-exit check offers every finding that used to lead to another tab: a declaration the
+// router contradicts, and a router whose integration does not name the serving access point.
+if (params.get("check") === "noexit") {
+  nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference"];
+  snapshot.access_point_detail_missing = [{router_id: "router", cause: "option_off"}];
+}
 const latency = [12, 13, 12, 41, 12, 11, 13, 12];
 const isoDay = seconds => new Date(seconds * 1000).toISOString().slice(0, 10);
 const quality = {patterns: [{kind: "latency", hour: 20, dates: [2, 3, 5].map(i => isoDay(start + i * day)), count: 9, median: 38, baseline: 12}],
@@ -137,6 +143,12 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
         {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
         {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
         {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"}];
+      // The Wi-Fi entities Home Assistant offers as attachment evidence.
+      case "ha_network_center/wifi_sources": return {rows: [
+        {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",
+         radio: null, mapped: ["phone1"], disabled: null, value: "Demo-IoT"},
+        {entity: "sensor.demo_phone_bssid", name: fr ? "Téléphone de démo BSSID" : "Demo phone BSSID", kind: "bssid", source: "demo_router",
+         radio: null, mapped: [], disabled: "integration", value: null}]};
       default: return snapshot;
     }
   }};
@@ -326,13 +338,107 @@ if (cardViews[view]) {
         throw new Error("The plots are not aligned with the strips: " + [strip.left, host.left, gutter, strip.right, host.right].join());
       if (root.querySelector(".quality-card header small").hidden) throw new Error("The zoom hint is missing over several days");
       if (!root.querySelector(".quality-title").offsetHeight) throw new Error("The page has no title");
-      // A period opens its calendar day in the Journal tab.
-      const journal = root.querySelector(".quality-journal");
-      if (journal.hidden) throw new Error("The Journal is not offered");
-      journal.click();
-      await settle(200);
-      if (!/view=journal/.test(location.search) && root.querySelector(".quality-page").hidden === false) throw new Error("The Journal did not open");
+      // The report holds no way to another tab: the day of a period is read in the Journal tab.
+      if (root.querySelector(".quality-journal")) throw new Error("The quality report must not lead to the Journal");
     }
+  }
+  if (params.get("check") === "noexit") {
+    // A click inside a tab never leaves it: tabs change through the tab bar only. Every
+    // command of the tab is clicked, with the commands of the windows it opens, in each place
+    // the tab can show (a view of the network, a section, a category). A link to a page of
+    // Home Assistant is the one way out: it carries its mark and is not clicked.
+    const deep = (scope, selector, found = []) => {
+      for (const element of scope.querySelectorAll("*")) {
+        if (element.matches(selector)) found.push(element);
+        if (element.shadowRoot) deep(element.shadowRoot, selector, found);
+      }
+      return found;
+    };
+    const commands = scope => deep(scope, 'button, a, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"]')
+      .filter(element => !element.closest("nav") && !element.disabled && !("external" in element.dataset)
+        && element.getAttribute("aria-disabled") !== "true" && element.getClientRects().length);
+    const label = element => element.textContent.trim().replace(/\s+/g, " ").slice(0, 48) || element.getAttribute("aria-label") || element.title || "";
+    const signature = element => [element.localName, typeof element.className === "string" ? element.className : "", label(element)].join("|");
+    // A switch chooses what the tab shows: each one is a place whose commands are clicked.
+    const isSwitch = element => element.hasAttribute("aria-pressed") || element.hasAttribute("aria-selected") || element.getAttribute("role") === "tab"
+      || "viewMode" in element.dataset || "section" in element.dataset;
+    const windows = () => deep(root, "dialog").filter(dialog => dialog.open);
+    const closeWindows = async () => {
+      for (let attempt = 0; attempt < 6 && windows().length; attempt++) {
+        const top = windows().at(-1);
+        (top.querySelector(".nc-dialog-close") ?? top.querySelector(".inspector-close"))?.click();
+        await settle(40);
+        if (top.open) top.close();
+        await settle(40);
+      }
+    };
+    const home = root.querySelector('nav [aria-pressed="true"]').dataset.view, path = location.pathname;
+    const exits = [], clicked = new Set();
+    let clicks = 0;
+    const press = async (element, trail) => {
+      clicked.add(signature(element));
+      element.click();
+      clicks++;
+      await settle(90);
+      const shown = root.querySelector('nav [aria-pressed="true"]')?.dataset.view;
+      if (shown === home && location.pathname === path) return true;
+      exits.push(trail + " → " + (shown === home ? location.pathname : shown));
+      history.replaceState(history.state, "", path + location.search);
+      await closeWindows();
+      root.querySelector('nav [data-view="' + home + '"]').click();
+      await settle(300);
+      return false;
+    };
+    // The commands of a place, then those of each window they open, innermost first.
+    const explore = async place => {
+      for (let step = 0; step < 400; step++) {
+        // A record shown beside the list keeps its commands in view until they are all clicked:
+        // what closes it comes last.
+        const pending = commands(root).filter(element => !isSwitch(element) && !clicked.has(signature(element)));
+        const next = pending.find(element => !element.matches(".nc-dialog-close, .inspector-close")) ?? pending[0];
+        if (!next) break;
+        const trail = place + " › " + label(next);
+        if (!await press(next, trail)) continue;
+        const inside = new Set();
+        for (let depth = 0; depth < 60 && windows().length; depth++) {
+          const top = windows().at(-1);
+          const inner = commands(top).find(element => !inside.has(signature(element)) && !element.matches(".nc-dialog-close, .inspector-close"));
+          if (!inner) break;
+          inside.add(signature(inner));
+          if (!await press(inner, trail + " › " + label(inner))) break;
+        }
+        await closeWindows();
+      }
+    };
+    await explore(home);
+    const places = new Set();
+    // Every switch in view becomes a place, with the commands it brings.
+    const visit = async () => {
+      let found = false;
+      for (let round = 0; round < 120; round++) {
+        const place = commands(root).find(element => isSwitch(element) && !places.has(signature(element)));
+        if (!place) break;
+        found = true;
+        places.add(signature(place));
+        if (await press(place, home + " › " + label(place))) await explore(home + " › " + label(place));
+        await closeWindows();
+      }
+      return found;
+    };
+    await visit();
+    // A switch can hide others (a filter, a section): each place is shown again until none appears.
+    for (let pass = 0, more = true; pass < 3 && more; pass++) {
+      more = false;
+      for (const shown of [...places]) {
+        const place = commands(root).find(element => signature(element) === shown);
+        if (!place || !await press(place, home + " › " + label(place))) continue;
+        if (await visit()) more = true;
+        await closeWindows();
+      }
+    }
+    document.body.dataset.clicks = String(clicks);
+    if (exits.length) throw new Error("A click left the " + home + " tab: " + exits.slice(0, 6).join(" ; "));
+    if (clicks < 5) throw new Error("The " + home + " tab offered no command to click");
   }
   await settle(200);
   document.body.dataset.result = "passed";

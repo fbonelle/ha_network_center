@@ -442,7 +442,8 @@ try {
     check(homeRoot.activeElement===overviewSearch && overviewSearch.value==="sw","overview search keeps the focus while typing");
     overviewSearch.value="";overviewSearch.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
   }
-  // "Place these clients" on a router network's tile opens Wi-Fi filtered on them.
+  // "Place these clients" on a router network's tile asks its question over the overview:
+  // a click inside a tab never leaves it.
   // They are information, not an alert: the first tile of the access points.
   const waitingItem=homeRoot?.querySelector('.overview-unassigned');
   check(!!waitingItem && !homeRoot.querySelector('.overview-watch-item[data-health="unassigned"]')
@@ -455,11 +456,20 @@ try {
     && /^1 (offline|hors ligne)/.test(waitingItem.querySelector('.overview-tile-absent')?.textContent ?? ""),"absent clients are counted apart from the clients to place");
   const placeTile=waitingItem;
   placeTile?.querySelector('.overview-tile-action:last-child')?.click();await settle();
+  const placing=[panelRoot,homeRoot].map(scope=>scope.querySelector("dialog.waiting-placement")).find(dialog=>dialog?.open);
+  check(!!placing && tab("overview").getAttribute("aria-pressed")==="true"
+    && new URLSearchParams(location.search).get("view")==="overview","placing clients keeps the overview in view");
+  placing?.querySelector(".nc-dialog-close")?.click();await settle();
+  // The Wi-Fi tab, reached through the tab bar, keeps its own filter on the same clients.
+  tab("wifi").click();await settle();
   const wifiRoot=panelRoot.querySelector("network-center-wifi-card")?.shadowRoot;
   const waitingChip=wifiRoot?.querySelector('.filter-chip[data-filter="unassigned"]');
-  check(waitingChip?.getAttribute("aria-pressed")==="true" && wifiRoot.querySelectorAll(".wifi-tile").length===3,"View opens Wi-Fi on the waiting clients");
+  check(waitingChip?.getAttribute("aria-pressed")==="false","the Wi-Fi tab opens without a filter carried from another tab");
+  waitingChip?.click();await settle();
+  check(wifiRoot.querySelector('.filter-chip[data-filter="unassigned"]')?.getAttribute("aria-pressed")==="true"
+    && wifiRoot.querySelectorAll(".wifi-tile").length===3,"Wi-Fi filters on the waiting clients");
   // Each criterion has its own "All": the access point group clears the placement filter.
-  waitingChip?.parentElement?.querySelector('.filter-chip[data-filter="all"]')?.click();await settle();
+  wifiRoot.querySelector('.filter-chip[data-filter="unassigned"]')?.parentElement?.querySelector('.filter-chip[data-filter="all"]')?.click();await settle();
   check(!!waitingChip && !wifiRoot.querySelector('.filter-chip[data-filter="unassigned"][aria-pressed="true"]'),"All clears the placement filter");
   check(new URLSearchParams(location.search).get("view")==="wifi","panel address names the open view");
   // Back returns to the previous view without leaving the panel; Forward comes back.

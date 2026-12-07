@@ -43,14 +43,15 @@ function lanTopologyConnect(this: LanTopologyView) {
     const configurationChanged = snapshot.configuration_revision !== this.snapshot?.configuration_revision;
     this.retryDelay = 1000;
     this.snapshot = snapshot;
-    if (this.view === "configuration" && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
+    if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
     this.failed = false;
     this.applyMotion();
     if (!previous && this.manage) {
       const key = new URLSearchParams(location.search).get("equipment");
-      if (key && this.view === "administration") void this.networkInventory.openEquipment(key);
-      if (key && this.view === "topology" && !snapshot.nodes.some(n=>n.node_id===key)) {
-        void this.networkInventory.openEquipment(key).then(found=>{ if (found) this.openInventory(); });
+      // An address that names a record of the inventory opens it over the view the address names.
+      if (key && (this.view === "administration" || !snapshot.nodes.some(n => n.node_id === key))) {
+        this.networkInventory.localize(this.messages);
+        void this.networkInventory.openEquipment(key);
       }
       if (key && this.view === "topology" && snapshot.nodes.some(n => n.node_id === key)) {
         this.render();

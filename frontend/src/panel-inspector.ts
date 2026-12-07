@@ -126,6 +126,17 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
   rows = facts;
   add(this.messages.physical_parent, parent?.name);
+  // Outside the views of the Network tab nothing shows where the equipment stands: the
+  // record names the path from the root down to its parent.
+  if (this.recordWindow || !panelViewGroup(this.view)) {
+    const byId = new Map((this.snapshot?.nodes ?? []).map(item => [item.node_id, item]));
+    const chain: string[] = [], seen = new Set<string>();
+    for (let above = parent; above && !seen.has(above.node_id); above = above.parent_id ? byId.get(above.parent_id) : undefined) {
+      seen.add(above.node_id);
+      chain.unshift(above.name);
+    }
+    if (chain.length > 1) add(this.messages.diagnosis.path, chain.join(" › "));
+  }
   add(this.messages.room, org?.area);
   add(this.messages.floor_name, org?.floor);
   add(this.messages.ha_labels, org?.labels?.join(", ") || null);
@@ -288,7 +299,9 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       if (!opened) console.warn("[ha_network_center] Tracking window unavailable: inventory not read");
       this.render();
     };
-    block.append(name, line, open);
+    // Asked from the tracking window, the record names its tracking without the way back
+    // to that window, which stays open under it.
+    block.append(name, line, ...(this.recordFromTracking ? [] : [open]));
     if (this.record.trackingUnreadable) {
       const unreadable = document.createElement("p");
       unreadable.className = "record-tracking-unreadable";
@@ -323,6 +336,9 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     const settings = document.createElement("a");
     settings.href = "/config/integrations/integration/ha_network_center";
     settings.textContent = this.messages.integration_options;
+    settings.className = "issue-settings";
+    settings.dataset.external = "";
+    settings.title = this.messages.opens_in_home_assistant;
     this.detailContent.prepend(issues,settings);
   }
   if (!this.record.details) {
@@ -337,6 +353,9 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     const link = document.createElement("a");
     link.href = `/config/devices/device/${encodeURIComponent(this.record.details.source_device_id)}`;
     link.textContent = this.messages.open_original_device;
+    // This link leaves Network Center for a page of Home Assistant, and says so.
+    link.dataset.external = "";
+    link.title = this.messages.opens_in_home_assistant;
     this.detailActions.prepend(link);
   }
 }
@@ -457,7 +476,9 @@ function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | 
     ["diagram", this.messages.view_on_diagram],
     ["network_map", this.messages.view_in_constellation],
   ];
-  const navigate = this.navigateTo;
+  // Offered between the views of the Network tab only: from another tab or from a record
+  // shown as a window, such a link would leave the tab in view.
+  const navigate = !this.recordWindow && panelViewGroup(this.view) ? this.navigateTo : undefined;
   const links = node && navigate ? targets.filter(([view]) => view !== this.view).map(([view, label]) => {
     const button = document.createElement("button");
     button.type = "button";

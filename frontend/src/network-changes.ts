@@ -63,10 +63,7 @@ class NetworkChanges {
   private lastEvent?:string;
   private watchingEvents=false;
   private midnight?:number;
-  private returnTo?:HTMLAnchorElement;
-  private scroll = 0;
   private result?:JournalDay;
-  get hasReturn() {return !!this.returnTo;}
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private entity: () => string | null | undefined,
               private inTopology: (id?:string|null) => boolean,
@@ -100,14 +97,6 @@ class NetworkChanges {
 
   private currentDay() {
     return new Intl.DateTimeFormat("sv-SE",{timeZone:this.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  }
-  /** Opens a calendar day (YYYY-MM-DD) asked from another tab; the current day keeps following midnight. */
-  showDay(day:string) {
-    const zone=this.zone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-    this.day = day>=today ? undefined : day;
-    this.returnTo = undefined;
-    if (this.visible) void this.load();
   }
   private move(offset:number) {
     const next = shiftJournalDay(this.displayed,offset);
@@ -146,16 +135,7 @@ class NetworkChanges {
     this.equipment.setAttribute("aria-label",messages.journal.equipment_label);
     this.summary.setAttribute("aria-label",messages.journal.summary);
     this.observe();
-    if (this.returnTo?.isConnected && !changed && (this.day || this.displayed===this.currentDay())) {
-      const link=this.returnTo;
-      requestAnimationFrame(()=>{
-        if (!this.visible) return;
-        if (this.element.parentElement) this.element.parentElement.scrollTop=this.scroll;
-        link.focus({preventScroll:true});
-      });
-      this.returnTo=undefined;
-      this.scheduleMidnight();
-    } else void this.load();
+    void this.load();
   }
   private scheduleMidnight() {
     clearTimeout(this.midnight);
@@ -168,7 +148,7 @@ class NetworkChanges {
     this.visible=false;
     this.request++;
     clearTimeout(this.midnight);
-    this.day=this.returnTo=this.lastEvent=this.result=undefined;
+    this.day=this.lastEvent=this.result=undefined;
     this.watchingEvents=false;
     this.list.replaceChildren();
   }
@@ -292,15 +272,11 @@ class NetworkChanges {
     const query=new URLSearchParams({view:topology ? "topology" : "administration",
       equipment:topology ? subject.node_id! : subject.key ?? ""});
     link.href="/ha_network_center?"+query;
-    link.title=label+" · "+(topology ? m.topology : m.inventory.title);
     link.textContent=label;
     link.onclick=async event=>{
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      this.returnTo=link;
-      this.scroll=this.element.parentElement?.scrollTop ?? 0;
       if (!await this.open(subject)) {
-        this.returnTo=undefined;
         link.replaceWith(document.createTextNode(label+" · "+m.panel_tasks.removed));
       }
     };
@@ -311,7 +287,6 @@ class NetworkChanges {
     const hass = this.hass(), entity = this.entity(), m = this.messages;
     if (!m || !hass) return;
     const generation = ++this.request;
-    this.returnTo=undefined;
     this.displayed=this.day ?? this.currentDay();
     const [start]=journalDayBounds(this.displayed,this.zone);
     this.scheduleMidnight();

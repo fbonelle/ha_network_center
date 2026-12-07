@@ -60,7 +60,9 @@ function lanTopologyFilterGroup(this: LanTopologyView, label: string, all: strin
 }
 
 function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<string, string>, links: Record<string, string>) {
-  const nodes = (this.snapshot?.nodes ?? []).filter(node => this.view !== "wifi" || node.link === "wifi");
+  // The chips count the equipment as the views place it: a client its router alone places
+  // counts among those without a known access point.
+  const nodes = (this.snapshot?.nodes ?? []).map(displayNode).filter(node => this.view !== "wifi" || node.link === "wifi");
   const key = JSON.stringify([this.locale.language, this.view, this.statusFilter.value, this.linkFilter.value,
     this.placementFilter, nodes.map(node => [node.effective_status, node.link, node.mapAssociation])]);
   if (key === this.filterChipsKey) return;
@@ -100,6 +102,8 @@ function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<st
         this.placementFilter = this.placementFilter ? "" : "unassigned";
         changed();
       }));
+      // Two chips, and a real choice: the clients to place against all the others.
+      placement.dataset.choice = "";
       rendered.push(placement);
     }
   } else {
@@ -116,7 +120,7 @@ function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<st
   }
   // A group with nothing to choose besides "All" is left out.
   this.filterChips.replaceChildren(...rendered.filter(group => group.querySelectorAll(".filter-chip").length > 2
-    || group.querySelector(".filter-chip[aria-pressed=true]:not([data-filter=all])")));
+    || "choice" in group.dataset || group.querySelector(".filter-chip[aria-pressed=true]:not([data-filter=all])")));
 }
 
 // Severity chips of the Incidents view, bound to the severity select. Active incidents
