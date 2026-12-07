@@ -77,7 +77,7 @@ class NetworkInventory {
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
               private inconsistencies: () => {count:number; element?:HTMLElement; show:(visible:boolean) => void} = () => ({count:0, show:() => {}}),
-              private openNode: (nodeId: string) => void = () => {},
+              private openNode: (nodeId: string, tab?: RecordTab) => void = () => {},
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined) {
     this.element.className = "wifi-inventory";
     this.status.setAttribute("role","status");
@@ -87,10 +87,7 @@ class NetworkInventory {
       node: nodeId => this.node(nodeId),
       messages: () => this.messages,
       hass: this.hass,
-      decide: async decision => {
-        const result = await this.load({...decision, token: this.data?.token ?? ""});
-        return result ? undefined : this.lastError || "failed";
-      },
+      decide: decision => this.decide(decision),
       sourceNames: row => this.sourceNames(row),
       providerName: key => this.providerName(key),
       compare: row => this.compare(row),
@@ -134,7 +131,20 @@ class NetworkInventory {
     if (compare) this.compare(row);
     return true;
   }
-  private providerName(key:string) {
+  /** The inventory row of a configured equipment, once the inventory was read. */
+  rowOf(nodeId: string) {
+    return this.data?.rows.find(row => row.node === nodeId);
+  }
+  /** Reads the inventory when it was not read yet; false when it could not be read. */
+  async ensureRead() {
+    return Boolean(this.data ?? await this.load());
+  }
+  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
+  async decide(decision: Record<string, unknown>) {
+    const result = await this.load({...decision, token: this.data?.token ?? ""});
+    return result ? undefined : this.lastError || "failed";
+  }
+  providerName(key:string) {
     return this.hass()?.localize?.("component."+key+".title")
       || ({tplink_router:"TP-Link Router",nmap_tracker:"Nmap Tracker",dlna_dmr:"DLNA Digital Media Renderer"} as Record<string,string>)[key] || key.replaceAll("_"," ");
   }
@@ -377,6 +387,13 @@ class NetworkInventory {
         const renderLine = (item: InventoryRow, parent: HTMLElement) => {
           const line = document.createElement("section");
           const open=inventoryButton(item.name,()=>{
+            // A configured equipment has one record: its tracking, entities and reports are a
+            // tab of it, opened from here.
+            if (category === "known" && item.node && this.node(item.node)) {
+              console.debug("[ha_network_center] Opened an equipment record on its tracking from the inventory");
+              this.openNode(item.node, "tracking");
+              return;
+            }
             console.debug("[ha_network_center] Opened an inventory record from", category);
             this.returnScroll = list.scrollTop;
             this.selected = item.key;

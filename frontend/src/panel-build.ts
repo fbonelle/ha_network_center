@@ -303,7 +303,11 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailActions.className = "inspector-actions";
   this.diagnosticFold.className = "diagnostic-fold";
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);
-  this.detailRegion.append(header, this.detailContent, this.detailActions);
+  this.recordTabs.className = "record-tabs";
+  this.recordTabs.setAttribute("role", "tablist");
+  this.recordTrackingHost.className = "inspector-body record-tracking-host";
+  this.recordTrackingHost.hidden = true;
+  this.detailRegion.append(header, this.recordTabs, this.detailContent, this.recordTrackingHost, this.detailActions);
 }
 
 function lanTopologyBuildHeader(this: LanTopologyView, root: ShadowRoot, style: HTMLStyleElement, heading: HTMLHeadingElement, nav: HTMLElement) : void {

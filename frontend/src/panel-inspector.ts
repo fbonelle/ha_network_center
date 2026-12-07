@@ -4,11 +4,13 @@ interface LanTopologyView {
   renderDetails: typeof lanTopologyRenderDetails;
   renderInternetDetails: typeof lanTopologyRenderInternetDetails;
   renderViewLinks: typeof lanTopologyRenderViewLinks;
+  renderRecordTabs: typeof lanTopologyRenderRecordTabs;
 }
 
 LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
 LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetails;
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
+LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
   this.editEquipment.textContent = this.messages.discovery.edit;
@@ -27,6 +29,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.detailRegion.toggleAttribute("data-empty", reserved);
   this.positionInspector();
   if (!node) {
+    this.renderRecordTabs(undefined);
     if (this.selection) this.clearDetails();
     // The hint follows the language: Home Assistant may report it after the first draw.
     if (reserved && this.record.renderKey !== "empty:" + this.locale.language) {
@@ -71,6 +74,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     void this.refreshDetails(node.node_id);
   }
   this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
+  this.renderRecordTabs(node);
   const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error]);
   if (key === this.record.renderKey) return;
   this.record.renderKey = key;
@@ -291,9 +295,70 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
 }
 
+// The record reads in tabs: its overview, its diagnostics, its last 24 hours and, in the
+// panel, its tracking and reports. The tab list stands between the header and the body; the
+// body shows the parts of the tab in view, and the tracking tab takes the body's place.
+function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode | undefined) {
+  if (!node) {
+    this.recordTabs.hidden = true;
+    this.recordTrackingHost.hidden = true;
+    this.detailContent.hidden = false;
+    delete this.detailContent.dataset.tab;
+    return;
+  }
+  const labels = this.messages.record_tabs;
+  const tabs: RecordTab[] = ["overview", "diagnostic", "history", ...(this.trackingPane ? ["tracking" as const] : [])];
+  if (!tabs.includes(this.record.tab)) this.record.tab = "overview";
+  const tab = this.record.tab;
+  const signature = this.locale.language + "|" + tabs.join();
+  if (this.recordTabs.dataset.signature !== signature) {
+    this.recordTabs.dataset.signature = signature;
+    this.recordTabs.setAttribute("aria-label", labels.label);
+    this.recordTabs.replaceChildren(...tabs.map(name => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.dataset.tab = name;
+      button.textContent = labels[name];
+      button.onclick = () => {
+        if (this.record.tab === name) return;
+        this.record.tab = name;
+        console.debug("[ha_network_center] Record tab shown: tab=%s", name);
+        this.render();
+      };
+      // The arrow keys move along the tabs, as in a tab list.
+      button.onkeydown = event => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        const buttons = [...this.recordTabs.querySelectorAll<HTMLButtonElement>("button")];
+        const next = buttons[(buttons.indexOf(button) + (event.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length];
+        next.focus();
+        next.click();
+      };
+      return button;
+    }));
+  }
+  for (const button of this.recordTabs.querySelectorAll<HTMLButtonElement>("button")) {
+    const selected = button.dataset.tab === tab;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+  this.recordTabs.hidden = false;
+  this.detailContent.dataset.tab = tab;
+  // Diagnostics and the last 24 hours are read when their tab is first shown.
+  if ((tab === "diagnostic" || tab === "history") && !this.equipmentDiagnostic.element.open) this.equipmentDiagnostic.element.open = true;
+  const tracking = tab === "tracking" && !!this.trackingPane;
+  this.detailContent.hidden = tracking;
+  this.recordTrackingHost.hidden = !tracking;
+  if (tracking) {
+    const pane = this.trackingPane!(node.node_id);
+    if (pane.parentElement !== this.recordTrackingHost) this.recordTrackingHost.replaceChildren(pane);
+  }
+}
+
 // The Internet has no topology record: its details come from the WAN report and
 // from the line entities, formatted as Home Assistant formats them.
 function lanTopologyRenderInternetDetails(this: LanTopologyView) {
+  this.renderRecordTabs(undefined);
   const wan = this.snapshot?.wan ?? {status:"unknown", quality:{}, metrics:{}};
   const states = this.current?.states ?? {};
   const lines = (wan.line_entities ?? []).map(id => [id, states[id]] as const);

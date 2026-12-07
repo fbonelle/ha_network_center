@@ -819,6 +819,13 @@ const topologyMessagesIt = {
     "inventory": "Inventario"
   },
   "network_title": "Rete",
+  "record_tabs": {
+    "label": "Sezioni della scheda",
+    "overview": "Panoramica",
+    "diagnostic": "Diagnostica",
+    "history": "Ultime 24 ore",
+    "tracking": "Monitoraggio e segnalazioni"
+  },
   "waiting_placement": {
     "title": "Client senza access point noto",
     "subtitle_one": "{count} client risponde senza che alcuna fonte indichi il suo access point.",

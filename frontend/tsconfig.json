@@ -19,7 +19,7 @@
     "src/dialog-shell.ts",
     "src/diagram-layout.ts",
     "src/wifi-inventory.ts",
-    "src/inventory-report.ts", "src/inventory-merge.ts", "src/inventory-record.ts", "src/network-inventory.ts",
+    "src/inventory-report.ts", "src/inventory-merge.ts", "src/inventory-record.ts", "src/record-tracking.ts", "src/network-inventory.ts",
     "src/discovery-settings.ts",
     "src/yaml-transfer.ts",
     "src/admin-workshop.ts",

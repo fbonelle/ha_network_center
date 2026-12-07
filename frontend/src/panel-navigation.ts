@@ -226,6 +226,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       };
       card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
       card.trackSelection = nodeId => this.adminWorkshop.track([nodeId]);
+      card.trackingPane = nodeId => { this.recordTracking.show(nodeId); return this.recordTracking.element; };
       card.setAttribute("data-embedded","");
       card.navigateTo = (view, nodeId, placement) => {
         if (nodeId) child.selection = nodeId;

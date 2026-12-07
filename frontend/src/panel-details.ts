@@ -42,6 +42,9 @@ function lanTopologyClearDetails(this: LanTopologyView) {
   this.record.request++;
   this.selection = this.record.details = this.record.row = undefined;
   this.record.error = false;
+  // A record opens on its overview, unless a tab was asked for it.
+  this.record.tab = this.record.nextTab ?? "overview";
+  this.record.nextTab = undefined;
 }
 
 // Carry a selection made in another panel view into this one.

@@ -33,6 +33,29 @@ interface InventoryRecordHost {
   closed(key: string): void;
 }
 
+/**
+ * The switches of the entities a record may publish. The band and the access point belong to
+ * equipment that can be on Wi-Fi; one of them already published for other equipment keeps its
+ * switch, so that it can be withdrawn.
+ */
+function recordEntitySwitches(row: InventoryRow, publish: Set<InventoryRole>, m: TopologyMessages,
+                              node: TopologyNode | undefined, changed: () => void): HTMLElement[] {
+  const r = m.record;
+  const effects: Record<InventoryRole, string> = {presence: r.presence_effect, band: r.band_effect, access_point: r.ap_effect};
+  const wireless = mayUseWifi(node);
+  const rows: HTMLElement[] = [];
+  for (const role of ["band", "access_point", "presence"] as const) {
+    const existing = role === "presence" && row.trackers.length > 0;
+    const idle = role !== "presence" && !wireless;
+    if (idle && !row.publish.includes(role)) continue;
+    rows.push(shellSwitchRow(m.inventory[role], idle ? r.wifi_entity_idle : effects[role], publish.has(role), value => {
+      if (value) publish.add(role); else publish.delete(role);
+      changed();
+    }, existing ? r.presence_existing : ""));
+  }
+  return rows;
+}
+
 /** A name that is only a MAC address says nothing to the reader. */
 function macLike(name: string) {
   return /^([0-9a-f]{2}[-:]){5}[0-9a-f]{2}$/i.test(name.trim());
@@ -371,19 +394,8 @@ class InventoryRecordDialog {
     title.className = "nc-subtitle";
     title.textContent = r.entities;
     list.append(title);
-    const effects: Record<InventoryRole, string> = {presence: r.presence_effect, band: r.band_effect, access_point: r.ap_effect};
-    // The band and the access point belong to equipment that can be on Wi-Fi. One of them
-    // already published for another equipment keeps its switch, so that it can be withdrawn.
-    const wireless = mayUseWifi(row.node ? this.host.node(row.node) : undefined);
-    for (const role of ["band", "access_point", "presence"] as const) {
-      const existing = role === "presence" && row.trackers.length > 0;
-      const idle = role !== "presence" && !wireless;
-      if (idle && !row.publish.includes(role)) continue;
-      list.append(shellSwitchRow(m.inventory[role], idle ? r.wifi_entity_idle : effects[role], staged.publish.has(role), value => {
-        if (value) staged.publish.add(role); else staged.publish.delete(role);
-        this.updateFooter();
-      }, existing ? r.presence_existing : ""));
-    }
+    list.append(...recordEntitySwitches(row, staged.publish, m, row.node ? this.host.node(row.node) : undefined,
+      () => this.updateFooter()));
     return list;
   }
 

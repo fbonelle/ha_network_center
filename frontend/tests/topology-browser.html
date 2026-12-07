@@ -618,8 +618,19 @@
       assert(/Incompatible unit|Unité incompatible/.test(details.textContent), "Power quality was absent");
       if (!screenshot) {
         const diagnosis=details.querySelector(".equipment-diagnostic");
-        diagnosis.querySelector("summary").click();
+        // The record reads in tabs; a card has no tracking tab. Diagnostics are read when
+        // their tab is first shown, and each tab shows its own parts.
+        const recordTab = name => details.querySelector('.record-tabs [data-tab="'+name+'"]');
+        assert(details.querySelectorAll('.record-tabs [role="tab"]').length===3 && recordTab("overview").getAttribute("aria-selected")==="true" &&
+          !diagnosis.getClientRects().length, "A record must open on its overview, diagnostics apart");
+        recordTab("diagnostic").click();
         await settle();
+        assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
+          !details.querySelector(".inspector-body > dl").getClientRects().length, "The diagnostics tab must show the diagnostics alone");
+        recordTab("history").click();
+        assert(diagnosis.querySelector("ol").getClientRects().length && !diagnosis.querySelector("button").getClientRects().length,
+          "The last 24 hours tab must show the history alone");
+        recordTab("diagnostic").click();
         diagnosis.querySelector("button").click();
         await settle();
         assert(diagnosis.textContent.includes("192.0.2.1") && /Home Assistant Core/.test(diagnosis.textContent),"Missing live diagnostic result");
@@ -666,9 +677,8 @@
       } else {
         if (screenshot === "diagnosis") {
           const fold=details.querySelector(".equipment-diagnostic");
-          fold.querySelector("summary").click();
+          details.querySelector('.record-tabs [data-tab="diagnostic"]').click();
           await settle();
-          fold.scrollIntoView({block:"start"});
           assert(fold.open && fold.querySelectorAll("li").length===4,"Missing equipment history");
         }
         document.body.dataset.result = "passed";
@@ -1028,13 +1038,40 @@
         window.wiredRecord=true;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
+        // A configured equipment of the topology has one record: from the inventory it opens
+        // on its Tracking and reports tab, in the Network list.
         [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
-        const wiredSwitches=[...recordDialog.querySelectorAll(".nc-switch")].map(toggle=>toggle.getAttribute("aria-label"));
+        await settle();
+        await settle();
+        const recordCard = panelRoot.querySelector("network-center-tree-card").shadowRoot;
+        const trackingPane = recordCard.querySelector(".record-tracking-host .record-tracking");
+        assert(!recordDialog.open && recordCard.querySelector('.record-tabs [data-tab="tracking"]')?.getAttribute("aria-selected")==="true" &&
+          trackingPane && !recordCard.querySelector(".record-tracking-host").hidden && recordCard.querySelector(".inspector-body").hidden &&
+          recordCard.querySelectorAll('.record-tabs [role="tab"]').length===4,
+          "A configured equipment must open its record on the Tracking and reports tab");
+        const wiredSwitches=[...trackingPane.querySelectorAll(".nc-switch")].map(toggle=>toggle.getAttribute("aria-label"));
         assert(wiredSwitches.join()==="Bande Wi-Fi,Présence réseau" &&
-          recordDialog.querySelector(".nc-switch-row small").textContent.startsWith("Rien à mesurer") &&
-          !recordDialog.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
+          trackingPane.querySelector(".nc-switch-row small").textContent.startsWith("Rien à mesurer") &&
+          !trackingPane.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
           "A wired equipment must only keep the Wi-Fi entity it already publishes, to withdraw it");
-        recordDialog.querySelector(".nc-dialog-close").click();
+        // Tracking and entities are staged until Save, which sends the equipment's inventory decision.
+        const trackingBar = trackingPane.querySelector(".record-tracking-bar");
+        assert(trackingBar.hidden, "Nothing is staged when the tab opens");
+        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        assert(!trackingBar.hidden && trackingBar.textContent.includes("1 modification"), "A staged choice must show the bar with its count");
+        [...trackingBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        await settle();
+        assert(window.inventoryDecision?.key==="wired" && window.inventoryDecision.policy==="supervise" &&
+          window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
+          "Saving the tab must send the tracking and the entities of that equipment");
+        // The record's other tabs show their own parts, and the overview comes back.
+        recordCard.querySelector('.record-tabs [data-tab="overview"]').click();
+        assert(recordCard.querySelector(".record-tracking-host").hidden && !recordCard.querySelector(".inspector-body").hidden &&
+          recordCard.querySelector(".inspector-body").dataset.tab==="overview", "The overview tab must bring the record's body back");
+        window.inventoryDecision = undefined;
+        panelRoot.querySelector('nav button[data-view="inventory"]').click();
+        await settle();
         await settle();
         // One list of ignored devices: a device excluded from discovery in an earlier version
         // says so, and comes back from its own line.

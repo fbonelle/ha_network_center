@@ -819,6 +819,13 @@ const topologyMessagesCa = {
     "inventory": "Inventari"
   },
   "network_title": "Xarxa",
+  "record_tabs": {
+    "label": "Seccions de la fitxa",
+    "overview": "Resum",
+    "diagnostic": "Diagnòstic",
+    "history": "Últimes 24 h",
+    "tracking": "Seguiment i informes"
+  },
   "waiting_placement": {
     "title": "Clients sense punt d’accés conegut",
     "subtitle_one": "{count} client respon sense que cap font indiqui el seu punt d’accés.",

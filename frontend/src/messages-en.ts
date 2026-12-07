@@ -819,6 +819,13 @@ const topologyMessagesEn = {
     "inventory": "Inventory"
   },
   "network_title": "Network",
+  "record_tabs": {
+    "label": "Sections of the record",
+    "overview": "Overview",
+    "diagnostic": "Diagnostics",
+    "history": "Last 24 hours",
+    "tracking": "Tracking and reports"
+  },
   "waiting_placement": {
     "title": "Clients without a known access point",
     "subtitle_one": "{count} client answers while no source names its access point.",

@@ -819,6 +819,13 @@ const topologyMessagesNl = {
     "inventory": "Inventaris"
   },
   "network_title": "Netwerk",
+  "record_tabs": {
+    "label": "Onderdelen van het record",
+    "overview": "Overzicht",
+    "diagnostic": "Diagnose",
+    "history": "Laatste 24 uur",
+    "tracking": "Volgen en meldingen"
+  },
   "waiting_placement": {
     "title": "Clients zonder bekend toegangspunt",
     "subtitle_one": "{count} client antwoordt zonder dat een bron zijn toegangspunt noemt.",

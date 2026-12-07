@@ -392,7 +392,11 @@ interface RecordState {
   row?: string;
   reading: number;
   renderKey: string;
+  // The tab of the record in view; a tab asked for the next record opened takes effect with it.
+  tab: RecordTab;
+  nextTab?: RecordTab;
 }
+type RecordTab = "overview" | "diagnostic" | "history" | "tracking";
 
 // The incidents view: active or resolved incidents, and the page of resolved history held.
 interface IncidentPaging {

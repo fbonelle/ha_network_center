@@ -819,6 +819,13 @@ const topologyMessagesDe = {
     "inventory": "Inventar"
   },
   "network_title": "Netzwerk",
+  "record_tabs": {
+    "label": "Abschnitte des Datensatzes",
+    "overview": "Übersicht",
+    "diagnostic": "Diagnose",
+    "history": "Letzte 24 Std.",
+    "tracking": "Verfolgung und Meldungen"
+  },
   "waiting_placement": {
     "title": "Clients ohne bekannten Zugangspunkt",
     "subtitle_one": "{count} Client antwortet, ohne dass eine Quelle seinen Zugangspunkt nennt.",

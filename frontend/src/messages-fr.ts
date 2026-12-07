@@ -819,6 +819,13 @@ const topologyMessagesFr = {
     "inventory": "Inventaire"
   },
   "network_title": "Réseau",
+  "record_tabs": {
+    "label": "Sections de la fiche",
+    "overview": "Aperçu",
+    "diagnostic": "Diagnostic",
+    "history": "Dernières 24 h",
+    "tracking": "Suivi et signalements"
+  },
   "waiting_placement": {
     "title": "Clients sans borne connue",
     "subtitle_one": "{count} client répond sans qu’aucune source ne donne sa borne.",

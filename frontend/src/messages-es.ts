@@ -819,6 +819,13 @@ const topologyMessagesEs = {
     "inventory": "Inventario"
   },
   "network_title": "Red",
+  "record_tabs": {
+    "label": "Secciones de la ficha",
+    "overview": "Resumen",
+    "diagnostic": "Diagnóstico",
+    "history": "Últimas 24 h",
+    "tracking": "Seguimiento e informes"
+  },
   "waiting_placement": {
     "title": "Clientes sin punto de acceso conocido",
     "subtitle_one": "{count} cliente responde sin que ninguna fuente indique su punto de acceso.",

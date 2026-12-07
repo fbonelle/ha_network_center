@@ -24,7 +24,13 @@ class LanTopologyView extends HTMLElement {
   collapsedBranches = new Set<string>();
   selection?: string;
   // The open record: its details and the readings that produced them.
-  record: RecordState = {error: false, request: 0, reading: 0, renderKey: ""};
+  record: RecordState = {error: false, request: 0, reading: 0, renderKey: "", tab: "overview"};
+  // The tabs of the record, between its header and its body.
+  recordTabs = document.createElement("div");
+  // Where the tracking tab stands, beside the body it replaces while it is shown.
+  recordTrackingHost = document.createElement("div");
+  // In the panel, the tracking tab of a record: its element for this equipment.
+  trackingPane?: (nodeId: string) => HTMLElement;
   detailDialog = document.createElement("dialog");
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
@@ -149,11 +155,32 @@ class LanTopologyView extends HTMLElement {
       // Out of the list's place, the review waits on the page, hidden.
       if (!visible) this.inventoryPage.append(this.conflictSection);
     },
-  }), nodeId => {
-    // A configured device's record, opened from its inventory record: the Network list.
+  }), (nodeId, tab) => {
+    // A configured device's record, opened from the inventory: the Network list, on the tab asked.
     this.openPanelView?.("topology");
-    this.embeddedCards.get("topology")?.adoptSelection(nodeId);
+    const card = this.embeddedCards.get("topology");
+    if (!card) return;
+    if (tab) card.record.nextTab = tab;
+    card.adoptSelection(nodeId);
+    if (tab && card.selection === nodeId && card.record.tab !== tab) {
+      card.record.nextTab = undefined;
+      card.record.tab = tab;
+      card.record.renderKey = "";
+      card.render();
+    }
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId));
+  // The tracking tab of the open record reads and writes the equipment's inventory row.
+  recordTracking = new RecordTracking({
+    messages: () => this.messages,
+    language: () => this.locale.language,
+    row: nodeId => this.networkInventory.rowOf(nodeId),
+    read: () => this.networkInventory.ensureRead(),
+    decide: decision => this.networkInventory.decide(decision),
+    providerName: key => this.networkInventory.providerName(key),
+    node: nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
+    carried: nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
+    merge: row => { this.openInventory(); void this.networkInventory.openEquipment(row.key, true); },
+  });
   wifiInventory = new WifiInventory(() => this.current);
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
