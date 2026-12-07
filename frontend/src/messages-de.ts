@@ -230,6 +230,7 @@ const topologyMessagesDe = {
     "move_link": "Verbindung",
     "keep_link": "Beibehalten",
     "move_hint": "Die gewählten Geräte und die darunter werden nicht als übergeordnet angeboten.",
+    "remove_selected": "Entfernen…",
     "move_wired_only": "Unter einem Netzwerk-Switch ist die Verbindung kabelgebunden.",
     "move_action": "Verschieben",
     "moved_one": "{count} Gerät verschoben.",

@@ -230,6 +230,7 @@ const topologyMessagesFr = {
     "move_link": "Liaison",
     "keep_link": "Garder",
     "move_hint": "Les équipements choisis et ceux qu'ils portent ne sont pas proposés comme parent.",
+    "remove_selected": "Retirer…",
     "move_wired_only": "Sous un commutateur, la liaison est filaire.",
     "move_action": "Déplacer",
     "moved_one": "{count} équipement déplacé.",

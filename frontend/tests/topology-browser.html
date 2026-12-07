@@ -73,6 +73,10 @@
               schema:[{name:"name",description:{suggested_value:"Demo"}}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
+        if (data?.node_id) {
+          window.removalFirst = data.node_id;
+          return {type:"form",step_id:"confirm_remove",data_schema:[]};
+        }
         if (data?.scope) {
           window.firstRuleAnswer = data.scope;
           return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
@@ -1131,6 +1135,18 @@
         equipmentRow(3).click();
         equipmentRow(2).click();
         assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
+        // One selected record can be removed from the bar: the native removal opens on it.
+        equipmentRow(3).click();
+        assert(!barActions().some(b=>b.textContent==="Retirer…"), "Removal from the bar is for a single record");
+        equipmentRow(3).click();
+        barActions().find(b=>b.textContent==="Retirer…").click();
+        await settle();
+        const removal = panelRoot.querySelector("dialog.panel-options");
+        assert(removal?.open && window.optionsTarget==="remove_node" && window.removalFirst==="2",
+          "Removing the selected record must open the native removal on that record");
+        removal.querySelector("footer button").click();
+        await settle();
+        assert(!removal.open, "The removal must close when cancelled");
         barActions().find(b=>b.textContent==="Déplacer sous…").click();
         const moveDialog = panelRoot.querySelector("dialog.workshop-dialog");
         const moveParent = moveDialog.querySelector("select");

@@ -230,6 +230,7 @@ const topologyMessagesEn = {
     "move_link": "Link",
     "keep_link": "Keep",
     "move_hint": "The selected devices and those below them are not offered as a parent.",
+    "remove_selected": "Remove…",
     "move_wired_only": "Under a switch, the link is wired.",
     "move_action": "Move",
     "moved_one": "{count} device moved.",

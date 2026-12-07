@@ -14,7 +14,8 @@ interface AdminWorkshopHost {
   timeZone(): string | undefined;
   plural(one: string, other: string, count: number): string;
   /** Opens a native options form in the panel: an equipment UUID or a panel step. */
-  openOptions(target: string, title: string, saved?: () => void): void;
+  /** Opens a native step; `first` answers its first form, as a choice already made here. */
+  openOptions(target: string, title: string, saved?: () => void, first?: Record<string, unknown>): void;
   /** Opens one equipment in the Network tab. */
   openNode(nodeId: string): void;
   quickMaintenance(nodeIds: string[]): void;
@@ -440,6 +441,9 @@ class AdminWorkshop {
       this.button(w.move, "secondary", () => this.openMove()),
       this.button(w.tracking, "secondary", () => this.openTracking()),
       ...(pausable.length ? [this.button(w.maintenance, "secondary", () => this.host.quickMaintenance(pausable))] : []),
+      // One selected record can be removed from here: the native removal opens on it.
+      ...(this.selected.size === 1 ? [this.button(w.remove_selected, "secondary",
+        () => this.host.openOptions("remove_node", w.remove, undefined, {node_id: [...this.selected][0]}))] : []),
       this.button(w.clear, "quiet", () => { this.selected.clear(); this.renderEquipment(); }));
     // The table: one row per record, selection first; the name opens the editor.
     const table = document.createElement("div");

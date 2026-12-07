@@ -105,7 +105,7 @@ def flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
 
 
 # Option steps the panel may open directly from Administration (see open_equipment_options).
-PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "restore_settings")
+PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "remove_node", "restore_settings")
 
 
 class TopologyOptions(config_entries.OptionsFlow):

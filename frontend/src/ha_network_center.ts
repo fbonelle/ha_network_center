@@ -279,7 +279,7 @@ class LanTopologyView extends HTMLElement {
     language: () => this.locale.language,
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     plural: (one, other, count) => this.plural(one, other, count),
-    openOptions: (target, title, saved) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, undefined, saved); },
+    openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
     openNode: nodeId => { this.openPanelView?.("explorer"); this.embeddedCards.get("explorer")?.adoptSelection(nodeId); },
     quickMaintenance: ids => this.quickMaintenance(ids),
     setSwitchedOff: async (nodeId, enabled) => { await this.setSwitchedOff(nodeId, enabled); return !this.switchedOffError; },

@@ -12,6 +12,7 @@ const reportDir = args.find((argument) => !argument.startsWith("--")) ?? "dist/b
 const updateBaselines = args.includes("--update-visual-baselines");
 const baselineFile = new URL("visual-baselines.json", import.meta.url);
 const baselines = JSON.parse(await readFile(baselineFile, "utf8"));
+const redrawGuard = await readFile(new URL("redraw-guard.js", import.meta.url), "utf8");
 const platformBaselines = baselines[process.platform] ?? {};
 const profile = await mkdtemp(join(tmpdir(), "ha-network-center-chrome-"));
 const browser = spawn(process.env.CHROME_BIN ?? "google-chrome", [
@@ -170,6 +171,19 @@ try {
       expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
       returnByValue:true})).result.value,"administration, configuration and journal");
     assert.equal(result,"passed",`Panel tasks at ${width}px: ${result}`);
+    if (width === 1050) {
+      // The guard walks every tab of the panel and takes longer than one command may: it
+      // runs in the page and leaves its answer there.
+      await command("Runtime.evaluate",{expression:`window.redrawGrowth = undefined;\n${redrawGuard}
+        .then(grown => { window.redrawGrowth = JSON.stringify(grown); }, error => { window.redrawGrowth = JSON.stringify([String(error)]); }); true`});
+      let redrawn;
+      for (let attempt = 0; attempt < 480 && redrawn === undefined; attempt++) {
+        await delay(250);
+        redrawn = (await command("Runtime.evaluate",{expression:"window.redrawGrowth",returnByValue:true})).result.value;
+      }
+      assert.equal(redrawn,"[]",`Elements pile up when the panel is drawn again: ${redrawn}`);
+      console.log("Panel views keep their element count when drawn again");
+    }
     for (const view of ["inventory","discovery","changes"]) {
       url.search = `?language=fr&screenshot=${view}&width=${width}`;
       await command("Page.navigate",{url:url.href});

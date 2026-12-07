@@ -8,7 +8,7 @@ from uuid import UUID
 
 from custom_components.ha_network_center.coordinator import parse_nodes
 from custom_components.ha_network_center.network_inventory import (
-    adopt_router_tracker, arp_neighbors, decision, presentation, preview,
+    adopt_router_tracker, arp_neighbors, decision, presentation, preview, readable,
 )
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.sources import inventory_observation
@@ -26,6 +26,12 @@ class InventoryTests(TestCase):
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.dr.async_get", return_value=devices))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get", return_value=Obj()))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device", return_value=[]))
+
+    def test_names_decoded_twice_are_read_again(self):
+        doubled = "Example Co.\uff0cLtd".encode().decode("latin-1")
+        self.assertEqual(readable(doubled), "Example Co.\uff0cLtd", "a UTF-8 name read as Latin-1 is read again")
+        for name in ("Synthetic printer", "Société d’exemple", "Büro-Drucker", "示例设备"):
+            self.assertEqual(readable(name), name, "a name that was read correctly stays as it is")
 
     def test_passive_arp_ignores_unresolved_invalid_and_multicast(self):
         with TemporaryDirectory() as temp:

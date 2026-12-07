@@ -230,6 +230,7 @@ const topologyMessagesEs = {
     "move_link": "Enlace",
     "keep_link": "Mantener",
     "move_hint": "Los equipos elegidos y los que dependen de ellos no se ofrecen como padre.",
+    "remove_selected": "Quitar…",
     "move_wired_only": "Bajo un conmutador de red, el enlace es por cable.",
     "move_action": "Mover",
     "moved_one": "{count} equipo movido.",

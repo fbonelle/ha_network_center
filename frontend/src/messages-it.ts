@@ -230,6 +230,7 @@ const topologyMessagesIt = {
     "move_link": "Collegamento",
     "keep_link": "Mantieni",
     "move_hint": "I dispositivi scelti e quelli sotto di essi non sono proposti come padre.",
+    "remove_selected": "Rimuovi…",
     "move_wired_only": "Sotto uno switch di rete, il collegamento è cablato.",
     "move_action": "Sposta",
     "moved_one": "{count} dispositivo spostato.",

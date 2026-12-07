@@ -230,6 +230,7 @@ const topologyMessagesCa = {
     "move_link": "Enllaç",
     "keep_link": "Manté",
     "move_hint": "Els equips triats i els que en depenen no s'ofereixen com a pare.",
+    "remove_selected": "Treu…",
     "move_wired_only": "Sota un commutador de xarxa, l'enllaç és per cable.",
     "move_action": "Mou",
     "moved_one": "{count} equip mogut.",

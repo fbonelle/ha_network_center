@@ -230,6 +230,7 @@ const topologyMessagesNl = {
     "move_link": "Verbinding",
     "keep_link": "Behouden",
     "move_hint": "De gekozen apparaten en wat eronder hangt, worden niet als ouder aangeboden.",
+    "remove_selected": "Verwijderen…",
     "move_wired_only": "Onder een netwerkswitch is de verbinding bekabeld.",
     "move_action": "Verplaatsen",
     "moved_one": "{count} apparaat verplaatst.",
