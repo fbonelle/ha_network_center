@@ -265,6 +265,8 @@ Below 500 px of diagram width, the initial view shows network infrastructure and
 
 On narrow cards, the diagram keeps a top-to-bottom layout when it fits. For a broad tree, it places siblings on separate rows when this reduces horizontal scrolling. Zoom and scrolling remain available.
 
+On a wide card, a left-to-right diagram taller than the card folds the end devices of each parent into groups that name their count and the devices that do not answer; a group unfolds its devices beside it, and **Expand all** unfolds every group.
+
 ```yaml
 type: custom:network-center-diagram-card
 orientation: auto

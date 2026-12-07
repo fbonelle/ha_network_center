@@ -287,6 +287,11 @@ class LanTopologyView extends HTMLElement {
   detachedOpen = false;
   mobileDiagramExpanded = new Set<string>();
   diagramCollapsed = new Set<string>();
+  // Groups of end devices the reader unfolded in a drawing too tall for its stage.
+  diagramUnfolded = new Set<string>();
+  diagramUnfoldAll = false;
+  diagramBar = document.createElement("div");
+  diagramFoldAll = document.createElement("button");
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;

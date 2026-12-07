@@ -62,7 +62,58 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   for (const siblings of families.values()) siblings.sort(compareNodes);
   nodes = [...(families.get(null) ?? [])];
   for (const node of nodes) nodes.push(...(families.get(node.node_id) ?? []));
-  const base = layoutTopology(nodes, wide);
+  // The height of the stage comes from the layout, never from the drawing itself: the
+  // viewport's maximum on a card, or its stretched height in the panel or a sized card.
+  const stageHeight = () => {
+    const ceiling = parseFloat(getComputedStyle(this.diagramViewport).maxHeight);
+    return Number.isFinite(ceiling) ? ceiling : this.diagramViewport.clientHeight;
+  };
+  const drawnDevices = nodes;
+  let base = layoutTopology(nodes, wide);
+  // A left-to-right drawing taller than its stage folds the end devices of each parent into
+  // groups: the infrastructure then shows whole, and each group says how many devices it
+  // holds and how many do not answer. A group unfolds on demand, for a search or a filter,
+  // and around the selection.
+  const stage = wide && !mobileBranches ? stageHeight() : 0;
+  const grouped = stage > 0
+    && base.height * Math.max(diagramMinimumScale, Math.min(1, available / Math.max(1, base.width))) > stage;
+  const groupInfo = new Map<string, {group: DiagramGroup; members: TopologyNode[]; silent: number; label: string}>();
+  let grouping: {slots: ReadonlyMap<string, number>; packed: ReadonlySet<string>} | undefined;
+  if (grouped) {
+    const groups = diagramEndGroups(nodes);
+    const m = this.messages;
+    const unfolded = (group: DiagramGroup) => !!matching || this.diagramUnfoldAll || this.diagramUnfolded.has(group.id)
+      || (!!this.selection && group.members.includes(this.selection));
+    const silent = (node: TopologyNode) => node.effective_status === "offline" || node.effective_status === "unreachable";
+    const result = diagramWithGroups(nodes, groups, unfolded, (group, members) => {
+      const [one, other] = group.medium === "wifi" ? [m.home.wifi_clients_one, m.home.wifi_clients_other]
+        : group.medium === "wired" ? [m.group_wired_one, m.group_wired_other] : [m.group_devices_one, m.group_devices_other];
+      const label = this.plural(one, other, members.length);
+      const down = members.filter(silent).length;
+      groupInfo.set(group.id, {group, members, silent: down, label});
+      // The handle stands in the tree as a device would: its wire lives while one member answers.
+      const handle: TopologyNode = {node_id: group.id, name: label, node_type: "group", parent_id: group.parent,
+        link: group.medium === "mixed" ? "unknown" : group.medium, ip: null, family: null, maintenance: false, maintenance_until: null,
+        effective_status: members.some(member => member.effective_status === "online") ? "online" : members[0].effective_status,
+        speed_mbps: Math.max(0, ...members.map(member => member.speed_mbps ?? 0)) || undefined};
+      return handle;
+    // The devices that do not answer come first in an unfolded group.
+    }, members => [...members.filter(silent), ...members.filter(member => !silent(member))]);
+    nodes = result.nodes;
+    grouping = {slots: result.slots, packed: result.packed};
+    base = layoutTopology(nodes, wide, 120, 145, grouping);
+  }
+  const foldable = [...groupInfo.keys()];
+  const allUnfolded = foldable.length > 0 && foldable.every(id => grouping!.packed.has(id));
+  this.diagramFoldAll.hidden = !foldable.length || !!matching;
+  this.diagramFoldAll.textContent = allUnfolded ? this.messages.collapse_all_groups : this.messages.expand_all_groups;
+  this.diagramFoldAll.onclick = () => {
+    this.diagramUnfoldAll = !allUnfolded;
+    this.diagramUnfolded.clear();
+    console.debug("[ha_network_center] Diagram groups all unfolded: %s, groups=%d", !allUnfolded, foldable.length);
+    this.render();
+    this.diagramFoldAll.focus({preventScroll: true});
+  };
   const columns = base.width / 120;
   let compactWidth = !wide && !this.manage && columns && available
     ? Math.min(120, Math.max(86, Math.floor(available / columns))) : 120;
@@ -98,6 +149,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   this.diagramQuery = query;
   const labels = this.diagramLabels.value;
   const key = JSON.stringify([this.locale.language, query, this.statusFilter.value, this.linkFilter.value,
+    grouped, [...grouping?.packed ?? []], [...groupInfo.values()].map(info => [info.silent, info.members.length]),
     this.selection, upstream?.node_id, snapshot.observer_node_id, this.showObserverPath, labels, mobileBranches, orientation, rows ? available : 0, compactWidth, [...branches.descendants], nodes.map((node) => [
     node.node_id, node.parent_id, node.network_router_id, node.observed_wifi_parent_id, node.wifi_band_ghz, node.estimated_wifi_parent_id, node.last_wifi_parent_id, node.name, node.link, node.speed_mbps, this.config.show_link_speed, node.wifi_issues, node.effective_status, node.ip, node.family, node.is_root, node.node_type, node.icon, (node.traffic_mbps ?? 0) > 0,
   ])]);
@@ -105,12 +157,8 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   const positionFrame = (): number => {
     const fit = folded && this.diagramContentWidth > available ? available / this.diagramContentWidth : 1;
     // Fitted: the whole drawing in the stage, never enlarged beyond its natural size.
-    // The height to fill comes from the layout, never from the drawing itself: the
-    // viewport's maximum on a card, or its stretched height in the panel or a sized card.
-    const ceiling = parseFloat(getComputedStyle(this.diagramViewport).maxHeight);
-    // The room kept above the drawing for the floating zoom is not available to it.
     const reserved = parseFloat(getComputedStyle(this.diagramFrame).marginTop) || 0;
-    const stageHeight = Math.max(0, (Number.isFinite(ceiling) ? ceiling : this.diagramViewport.clientHeight) - reserved);
+    const room = Math.max(0, stageHeight() - reserved);
     // Fitting never shrinks the labels below a readable size: a drawing still larger
     // than the stage at that floor scrolls instead.
     const widthFit = available / Math.max(1, this.diagramContentWidth);
@@ -123,7 +171,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     this.diagramFrame.style.width = `${this.diagramContentWidth * scale}px`;
     this.diagramFrame.style.height = `${height * scale}px`;
     const focusKey = JSON.stringify([rows ? "rows" : anchor, available, horizontal, scale]);
-    const fitsWhole = this.diagramContentWidth * scale <= available + 1 && height * scale <= stageHeight + 1;
+    const fitsWhole = this.diagramContentWidth * scale <= available + 1 && height * scale <= room + 1;
     if (this.diagramFit && !rows && fitsWhole) {
       // The whole drawing is in view: nothing to scroll to.
       this.diagramViewport.scrollTo(0, 0);
@@ -135,7 +183,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
       // as far as the root chain stays in view with room below it (96 px).
       const viewport = this.diagramViewport;
       const centred = (viewport.scrollHeight - viewport.clientHeight) / 2;
-      // Drawing coordinates start below the room kept for the floating zoom: scroll
+      // Drawing coordinates start below any margin kept above the drawing: scroll
       // positions add it, or a device just under the top edge would be taken as whole.
       const rootRow = point ? (point.y + 21) * scale + reserved : 0;
       let top = horizontal && !this.selection ? Math.min(Math.max(centred, rootRow - viewport.clientHeight + 96), Math.max(0, rootRow - 96))
@@ -312,6 +360,61 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   for (const node of nodes) {
     const point = positions.get(node.node_id);
     if (!point) continue;
+    const info = groupInfo.get(node.node_id);
+    if (info) {
+      // The handle of a group of end devices: its count, how many do not answer, and
+      // whether it is unfolded. It starts where the wire of a device would end.
+      const open = grouping!.packed.has(node.node_id);
+      const handle = document.createElement("button");
+      handle.type = "button";
+      handle.className = "diagram-node diagram-group";
+      handle.dataset.diagramNode = node.node_id;
+      handle.dataset.medium = info.group.medium;
+      handle.toggleAttribute("data-attention", info.silent > 0);
+      handle.style.left = `${point.x - 21}px`;
+      handle.style.top = `${point.y + 1}px`;
+      handle.setAttribute("aria-expanded", String(open));
+      const parentName = drawnDevices.find(item => item.node_id === info.group.parent)?.name ?? "";
+      const silentText = info.silent ? this.plural(this.messages.group_offline_one, this.messages.group_offline_other, info.silent) : "";
+      handle.setAttribute("aria-label", [this.format(open ? this.messages.group_collapse : this.messages.group_expand,
+        {group: info.label, name: parentName}), silentText].filter(Boolean).join(" · "));
+      handle.title = [info.label, silentText].filter(Boolean).join(" · ");
+      const count = document.createElement("strong");
+      // Unfolded, the packed devices stand beside the handle: it keeps the count alone.
+      count.textContent = open ? info.members.length.toLocaleString(this.locale.language) : info.label;
+      handle.append(equipmentIcon("device", info.group.medium === "wifi" ? "mdi:wifi" : "mdi:ethernet-cable"), count);
+      if (info.silent && !open) {
+        const down = document.createElement("small");
+        down.textContent = silentText;
+        handle.append(down);
+      }
+      const turn = equipmentIcon("device", open ? "mdi:minus" : "mdi:chevron-right");
+      turn.classList.add("diagram-group-turn");
+      handle.append(turn);
+      handle.onclick = () => {
+        const before = handle.getBoundingClientRect();
+        if (open) {
+          // Folding one group after "unfold all" keeps the others unfolded.
+          if (this.diagramUnfoldAll) for (const id of foldable) this.diagramUnfolded.add(id);
+          this.diagramUnfoldAll = false;
+          this.diagramUnfolded.delete(node.node_id);
+          // A group unfolded around the selection folds once the selection leaves it.
+          if (this.selection && info.group.members.includes(this.selection)) this.clearDetails();
+        } else this.diagramUnfolded.add(node.node_id);
+        console.debug("[ha_network_center] Diagram group unfolded: %s, devices=%d", !open, info.members.length);
+        this.render();
+        const next = this.diagramSurface.querySelector<HTMLButtonElement>(`[data-diagram-node="${CSS.escape(node.node_id)}"]`);
+        if (next) {
+          // The handle stays under the pointer while the drawing grows or shrinks around it.
+          const after = next.getBoundingClientRect();
+          this.diagramViewport.scrollBy(after.left - before.left, after.top - before.top);
+          next.focus({preventScroll: true});
+        }
+      };
+      if (node.node_id === focused) restoreFocus = handle;
+      fragment.append(handle);
+      continue;
+    }
     const button = document.createElement("button");
     button.type = "button";
     button.className = chips.has(node.node_id) ? "diagram-node diagram-chip" : "diagram-node";
@@ -427,9 +530,11 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     }
   }
   this.diagramSurface.replaceChildren(fragment);
-  this.renderDiagramLegend(nodes);
+  // The legend covers every drawn device, those of folded groups included.
+  this.renderDiagramLegend(drawnDevices);
   // Badges can extend beyond the last column, depending on language and theme.
-  this.diagramContentWidth = this.diagramSurface.scrollWidth + (rows ? 0 : 4);
+  // The frame of a packed block extends 8 px beyond its last chips.
+  this.diagramContentWidth = this.diagramSurface.scrollWidth + (rows ? 0 : clusterFrames.size ? 12 : 4);
   const scale = positionFrame();
   if (restoreFocus) restoreFocus.focus({ preventScroll: true });
   if (queryChanged && firstMatch) {

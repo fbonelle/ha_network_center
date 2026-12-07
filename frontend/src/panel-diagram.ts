@@ -140,6 +140,8 @@ function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot
     }, node.node_id === this.selection, outside);
   }
   this.diagramTrail.hidden = this.diagramViewport.hidden || !this.diagramTrail.childElementCount;
+  // A path longer than its row scrolls sideways; it opens on its last step, the selection.
+  this.diagramTrail.scrollLeft = this.diagramTrail.scrollWidth;
 }
 
 // Legend under the schematic: the kinds of link drawn, then the states present.

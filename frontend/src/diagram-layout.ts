@@ -28,7 +28,20 @@ const diagramLeafClusterMinimum = 7;
 // across the page, instead of a full node slot.
 const diagramChipPitch = 44;
 
-function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn = 120, horizontalRow = 145) {
+// A group of end devices keeps, folded, a slot this share of a regular one: it is a
+// one-line handle, not a device with its name under it.
+const diagramGroupSlot = 0.52;
+// Alone under its parent, it shares its row with that parent, which needs the room of a
+// device with its name: a little less than a regular slot.
+const diagramLoneGroupSlot = 0.8;
+
+/**
+ * Lays the tree out. `grouping` carries the end-device groups of a drawing too tall for its
+ * stage: `slots` gives the leaves that take less than a regular slot, and `packed` the
+ * parents whose leaves are always packed, in at most three columns.
+ */
+function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn = 120, horizontalRow = 145,
+                        grouping?: {slots: ReadonlyMap<string, number>; packed: ReadonlySet<string>}) {
   const column = horizontal ? 100 : verticalColumn;
   const row = horizontal ? horizontalRow : 108;
   const byId = new Map(nodes.map((node) => [node.node_id, node]));
@@ -49,7 +62,9 @@ function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn
     for (const [parent, ids] of children) {
       const leaves = ids.filter((id) => !children.has(id));
       const wireless = leaves.filter((id) => ["wifi", "mesh"].includes(byId.get(id)?.link ?? ""));
-      if (leaves.length >= diagramLeafClusterMinimum) clusters.set(parent, leaves);
+      if (grouping?.packed.has(parent)) {
+        if (leaves.length) clusters.set(parent, leaves);
+      } else if (leaves.length >= diagramLeafClusterMinimum) clusters.set(parent, leaves);
       else if (wireless.length >= diagramClusterMinimum) clusters.set(parent, wireless);
     }
   }
@@ -66,7 +81,7 @@ function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn
       const { id, depth, block } = pending.pop()!;
       if (block) {
         const leaves = clusters.get(id)!;
-        const columns = Math.min(4, Math.max(2, Math.ceil(leaves.length / 8)));
+        const columns = grouping?.packed.has(id) ? Math.min(3, leaves.length) : Math.min(4, Math.max(2, Math.ceil(leaves.length / 8)));
         const rows = Math.ceil(leaves.length / columns);
         leaves.forEach((leaf, index) => {
           const depthOffset = Math.floor(index / rows);
@@ -82,7 +97,8 @@ function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn
       maxDepth = Math.max(maxDepth, depth);
       const packed = new Set(clusters.get(id));
       const descendants = (children.get(id) ?? []).filter((child) => !packed.has(child));
-      positions.set(id, { x: children.has(id) ? 0 : (++cursor - 0.5) * column, y: 20 + depth * row });
+      const slot = grouping?.slots.get(id) ?? 1;
+      positions.set(id, { x: children.has(id) ? 0 : ((cursor += slot) - slot / 2) * column, y: 20 + depth * row });
       if (packed.size) pending.push({ id, depth, block: true });
       for (let index = descendants.length - 1; index >= 0; index--) {
         pending.push({ id: descendants[index], depth: depth + 1 });
@@ -104,7 +120,11 @@ function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn
     for (const point of positions.values()) {
       [point.x, point.y] = [point.y + 43, point.x - column / 2 + 14];
     }
-    return { positions, width: 126 + maxDepth * row, height: cursor * column, clusters, row };
+    // A first leaf smaller than a regular slot would start above the drawing: the whole
+    // drawing moves down so that it starts where a regular first leaf does.
+    const rise = Math.max(0, 14 - Math.min(14, ...[...positions.values()].map(point => point.y)));
+    if (rise) for (const point of positions.values()) point.y += rise;
+    return { positions, width: 126 + maxDepth * row, height: cursor * column + rise, clusters, row };
   }
   return { positions, width: cursor * column, height: 108 + maxDepth * row, clusters, row };
 }
@@ -154,6 +174,74 @@ function diagramBranches(nodes: DiagramNode[], collapsed: ReadonlySet<string>) {
 }
 
 const diagramInfrastructure = new Set(["internet", "gateway", "router", "switch", "access_point"]);
+
+interface DiagramGroup {
+  /** The identifier of the handle drawn for the group. */
+  id: string;
+  parent: string;
+  /** How its members are linked: all on Wi-Fi, all on a cable, or neither told for all. */
+  medium: "wifi" | "wired" | "mixed";
+  members: string[];
+}
+
+// The end devices of each parent, by the kind of their link: the clients on Wi-Fi, and the
+// others. Two devices or more make a group; a single one stays a device of its own.
+function diagramEndGroups(nodes: (DiagramNode & {node_type?: string})[]): DiagramGroup[] {
+  const ids = new Set(nodes.map(node => node.node_id));
+  const parents = new Set(nodes.map(node => node.parent_id));
+  const byParent = new Map<string, {wifi: string[]; other: string[]; wired: boolean}>();
+  for (const node of nodes) {
+    const parent = node.parent_id;
+    if (!parent || !ids.has(parent) || parents.has(node.node_id) || diagramInfrastructure.has(node.node_type ?? "")) continue;
+    const entry = byParent.get(parent) ?? {wifi: [], other: [], wired: true};
+    if (node.link === "wifi" || node.link === "mesh") entry.wifi.push(node.node_id);
+    else {
+      entry.other.push(node.node_id);
+      entry.wired &&= node.link === "wired";
+    }
+    byParent.set(parent, entry);
+  }
+  const groups: DiagramGroup[] = [];
+  for (const [parent, entry] of byParent) {
+    if (entry.wifi.length > 1) groups.push({id: `group:${parent}:wifi`, parent, medium: "wifi", members: entry.wifi});
+    if (entry.other.length > 1) groups.push({id: `group:${parent}:other`, parent, medium: entry.wired ? "wired" : "mixed", members: entry.other});
+  }
+  return groups;
+}
+
+// The drawn tree with its groups: each group has a handle where its first member stood;
+// a folded group hides its members, an unfolded one carries them, packed, under its handle.
+function diagramWithGroups<T extends DiagramNode>(nodes: T[], groups: DiagramGroup[], unfolded: (group: DiagramGroup) => boolean,
+                                                   handle: (group: DiagramGroup, members: T[]) => T, order: (members: T[]) => T[]) {
+  const groupOf = new Map<string, DiagramGroup>();
+  for (const group of groups) for (const member of group.members) groupOf.set(member, group);
+  const members = new Map<string, T[]>();
+  for (const node of nodes) {
+    const group = groupOf.get(node.node_id);
+    if (group) members.set(group.id, [...members.get(group.id) ?? [], node]);
+  }
+  const drawn: T[] = [], carried: T[] = [];
+  const slots = new Map<string, number>(), packed = new Set<string>(), handled = new Set<string>();
+  for (const node of nodes) {
+    const group = groupOf.get(node.node_id);
+    if (!group) { drawn.push(node); continue; }
+    if (handled.has(group.id)) continue;
+    handled.add(group.id);
+    const own = members.get(group.id)!;
+    drawn.push(handle(group, own));
+    if (unfolded(group)) {
+      packed.add(group.id);
+      carried.push(...order(own).map(member => ({...member, parent_id: group.id})));
+    }
+  }
+  const siblings = new Map<string | null, number>();
+  for (const node of drawn) siblings.set(node.parent_id, (siblings.get(node.parent_id) ?? 0) + 1);
+  for (const group of groups) {
+    if (handled.has(group.id) && !packed.has(group.id))
+      slots.set(group.id, (siblings.get(group.parent) ?? 0) > 1 ? diagramGroupSlot : diagramLoneGroupSlot);
+  }
+  return {nodes: [...drawn, ...carried], slots, packed};
+}
 
 function mobileDiagramBranches(nodes: (DiagramNode & {node_type?: string})[], expanded: ReadonlySet<string>) {
   const ids = new Set(nodes.map(node => node.node_id));

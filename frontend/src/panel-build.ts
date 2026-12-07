@@ -230,9 +230,14 @@ function lanTopologyBuildDiagram(this: LanTopologyView) : void {
     this.render();
   });
   this.diagramPathStatus.setAttribute("role", "status");
-  // Zoom stays over the schematic, as in the constellation; the other settings live in the tools.
+  // The path to the selection, the folding of the groups and the zoom share one row above
+  // the schematic, as in the constellation; the other settings live in the tools.
   this.diagramZoom.className = "diagram-zoom";
   this.diagramZoom.append(this.diagramLess, this.diagramReset, this.diagramMore);
+  this.diagramBar.className = "diagram-bar";
+  this.diagramFoldAll.type = "button";
+  this.diagramFoldAll.className = "diagram-fold-all";
+  this.diagramFoldAll.hidden = true;
   this.diagramTools.append(this.diagramScale, this.diagramLabels, this.diagramPath, this.diagramPathStatus);
   this.diagramFrame.append(this.diagramSurface);
   this.diagramViewport.append(this.diagramFrame);
@@ -263,6 +268,8 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
       this.diagramBranch = undefined;
       this.mobileDiagramExpanded.clear();
       this.diagramCollapsed.clear();
+      this.diagramUnfolded.clear();
+      this.diagramUnfoldAll = false;
     }
     this.render();
     const incidentFocus = this.fixedView ? (this.incidentPaging.state === "active" ? this.activeIncidents : this.resolvedIncidents) : this.incidentsButton;
@@ -351,8 +358,9 @@ function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : vo
   this.diagramTrail.setAttribute("role","navigation");
   this.diagramStage.className = "diagram-stage";
   this.diagramLegend.className = "constellation-legend diagram-legend";
-  this.diagramStage.append(this.diagramViewport, this.diagramZoom, this.diagramLegend);
-  content.append(this.diagramTrail,this.diagramStage,this.detached,this.incidentControls,this.list);
+  this.diagramBar.append(this.diagramTrail, this.diagramFoldAll, this.diagramZoom);
+  this.diagramStage.append(this.diagramBar, this.diagramViewport, this.diagramLegend);
+  content.append(this.diagramStage,this.detached,this.incidentControls,this.list);
   workspace.append(content, this.detailRegion);
   root.append(workspace, this.detailDialog, this.panelOptions.dialog);
 }

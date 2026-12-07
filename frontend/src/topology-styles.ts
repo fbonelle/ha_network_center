@@ -406,10 +406,10 @@ const designStyles = `
   .selection-path .selection-step[data-outside] {border:1px dashed color-mix(in srgb,var(--topology-wire) 55%,transparent)}
   .selection-path .selection-step[aria-current] {font-weight:500;color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   .selection-path .selection-step:hover {background:var(--lt-raised-hover)}
-  /* The path to the selection and the zoom share the tools row, above the drawing. */
-  .constellation-tools > .selection-path {flex:1 1 10rem;min-width:0;padding-block:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  .constellation-tools > .selection-path::-webkit-scrollbar {display:none}
-  .constellation-tools > .selection-path .selection-step {flex:none}
+  /* The path to the selection and the zoom share one row above the drawing, in both graph views. */
+  :is(.constellation-tools,.diagram-bar) > .selection-path {flex:1 1 10rem;min-width:0;padding-block:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  :is(.constellation-tools,.diagram-bar) > .selection-path::-webkit-scrollbar {display:none}
+  :is(.constellation-tools,.diagram-bar) > .selection-path .selection-step {flex:none}
   .constellation-tools > .constellation-zoom {align-items:center;margin-block:0;padding:3px;border-radius:18px}
   .constellation-tools > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
   .constellation-tools > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
@@ -841,21 +841,35 @@ const designStyles = `
   .overview-tile-bands {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:pre-wrap}
   .overview-tile-absent {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .overview-empty {margin:0;color:var(--secondary-text-color)}
-  /* Schematic: zoom floats over the drawing; links read from the wires, so the
+  /* Schematic: the path to the selection, the folding of the groups and the zoom share a row
+     above the drawing, so no control covers a device; links read from the wires, so the
      medium badge only shows when link speeds are asked for. */
   .diagram-stage {position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
   .diagram-stage > .diagram-viewport {flex:1 1 auto;min-height:0}
   .diagram-stage:has(> .diagram-viewport[hidden]) {display:none}
-  .diagram-zoom {position:absolute;top:10px;inset-inline-end:10px;z-index:3;display:flex;align-items:center;gap:2px;padding:3px;border-radius:20px;
-    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--topology-surface));box-shadow:0 1px 3px rgb(0 0 0 / 18%)}
+  .diagram-bar {display:flex;align-items:center;gap:6px;flex:none;margin-bottom:6px}
+  .diagram-fold-all {flex:none;min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
+    color:var(--primary-text-color);background:var(--lt-raised)}
+  .diagram-fold-all:hover {background:var(--lt-raised-hover)}
+  .diagram-zoom {flex:none;margin-inline-start:auto;display:flex;align-items:center;gap:2px;padding:3px;border-radius:20px;background:var(--lt-raised)}
   .diagram-zoom button {width:36px;height:36px;padding:0;display:grid;place-items:center;border:0;border-radius:18px;background:transparent;
     color:inherit;font:inherit;font-size:var(--nc-font-l);cursor:pointer;--mdc-icon-size:18px}
   .diagram-zoom button:hover:not(:disabled) {background:var(--lt-raised-hover)}
   /* « − Ajuster + »: the middle button names the fitted view and shows when it is on. */
   .diagram-zoom button:nth-child(2) {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
   .diagram-zoom button[aria-pressed="true"] {color:var(--topology-accent)}
-  /* The drawing starts below the floating zoom so the controls never cover the top device. */
-  .diagram-stage .diagram-frame {margin-top:52px}
+  /* A group of end devices: a one-line handle with its count, in the place of a device. */
+  .diagram-node.diagram-group {transform:none;width:max-content;min-height:0;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:8px;
+    padding:0 8px 0 12px;border:1px solid color-mix(in srgb,var(--topology-wire) 55%,transparent);border-radius:20px;
+    background:var(--topology-surface);color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);white-space:nowrap;cursor:pointer;
+    --mdc-icon-size:16px}
+  .diagram-node.diagram-group:is([data-medium="wifi"],[data-medium="mixed"]) {border-style:dashed}
+  .diagram-node.diagram-group[data-attention] {border-color:var(--error-color,#db4437)}
+  .diagram-node.diagram-group strong {display:inline;width:auto;overflow:visible;font-weight:500;font-size:inherit}
+  .diagram-node.diagram-group small {color:var(--error-color,#db4437);font-size:inherit}
+  .diagram-node.diagram-group > ha-icon:first-child {color:var(--secondary-text-color)}
+  .diagram-node.diagram-group .diagram-group-turn {color:var(--topology-accent)}
+  .diagram-node.diagram-group:hover {background:var(--lt-raised-hover)}
   .diagram-kind .radio-band:not([data-speed]) {display:none}
   /* Clients to place per router network: a group with its own actions, not a single button. */
   .overview-unassigned {cursor:default}

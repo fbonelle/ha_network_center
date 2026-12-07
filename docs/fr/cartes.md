@@ -265,6 +265,8 @@ Quand le diagramme dispose de moins de 500 px, il affiche d’abord les routeurs
 
 Sur une carte étroite, le diagramme garde une orientation de haut en bas quand il tient en largeur. Pour un arbre très ramifié, il place les équipements de même niveau sur des lignes distinctes si cela réduit le défilement horizontal. Le zoom et le défilement restent disponibles.
 
+Sur une carte large, un diagramme de gauche à droite plus haut que la carte replie les appareils d’extrémité de chaque parent en groupes qui donnent leur nombre et ceux qui ne répondent pas ; un groupe déplie ses appareils à côté de lui, et **Tout déplier** ouvre tous les groupes.
+
 ```yaml
 type: custom:network-center-diagram-card
 orientation: auto
