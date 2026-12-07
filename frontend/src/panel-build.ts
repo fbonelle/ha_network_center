@@ -165,6 +165,8 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.conflictSection.hidden = true;
     this.conflictSection.ontoggle = () => {
       this.conflictSection.hidden = !this.conflictSection.open;
+      // Folded by hand, the review gives its place back to the list.
+      if (!this.conflictSection.open) this.networkInventory.leaveInconsistencies();
       if (this.view !== "inventory" && this.view !== "conflicts") return;
       console.debug("[ha_network_center] Network inconsistencies disclosure", this.conflictSection.open);
       this.render();

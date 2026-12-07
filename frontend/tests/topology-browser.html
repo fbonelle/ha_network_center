@@ -248,7 +248,8 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]}]:[])]};
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]},
+            {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources") return {
           rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
@@ -959,9 +960,17 @@
         proposalDialog.close();
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
-        // The inconsistencies category opens their review below the list.
+        // The inconsistencies category shows their review in place of the list, and another
+        // category brings the list back.
         inventoryAction(/^Incohérences · /).click();
-        assert(inventoryPage.querySelector(".inventory-conflicts")?.open,"Inconsistencies must open their review");
+        assert(networkInventory.querySelector(".inventory-main > .inventory-conflicts")?.open &&
+          !networkInventory.querySelector(".inventory-results") &&
+          inventoryAction(/^Incohérences · /).getAttribute("aria-pressed")==="true",
+          "Inconsistencies must show their review in place of the list");
+        inventoryAction(/^À examiner · /).click();
+        await settle();
+        assert(networkInventory.querySelector(".inventory-results") && inventoryPage.querySelector(":scope > .inventory-conflicts")?.hidden,
+          "Another category must bring the list back and put the review away");
         window.testMultiple=false;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
@@ -1026,6 +1035,22 @@
           !recordDialog.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
           "A wired equipment must only keep the Wi-Fi entity it already publishes, to withdraw it");
         recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // One list of ignored devices: a device excluded from discovery in an earlier version
+        // says so, and comes back from its own line.
+        inventoryAction(/^Ignorés · 1$/).click();
+        await settle();
+        const ignoredList = networkInventory.querySelector(".inventory-results");
+        assert(ignoredList.textContent.includes("Exclu de la découverte avant la 2026.12.0.4") &&
+          networkInventory.querySelector(".inventory-note")?.textContent.includes("autrefois exclus de la découverte"),
+          "The ignored list must name the devices that were excluded from discovery");
+        [...ignoredList.querySelectorAll("button")].find(b=>b.textContent==="Ne plus l'ignorer…").click();
+        await settle();
+        assert(recordDialog.open && recordDialog.querySelector(".nc-segmented") && !recordAction(/^Ne plus l'ignorer…$/),
+          "The way back of an ignored device must open its record on the question");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        [...recordDialog.querySelectorAll("button")].find(b=>/^(Quitter|Abandonner)/.test(b.textContent))?.click();
         window.wiredRecord=false;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();

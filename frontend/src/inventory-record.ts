@@ -52,13 +52,15 @@ class InventoryRecordDialog {
   get isOpen() { return !!this.shell?.open; }
   get current() { return this.key; }
 
-  open(queue: string[], key: string, category: InventoryCategory) {
+  open(queue: string[], key: string, category: InventoryCategory, unignore = false) {
     const m = this.host.messages();
     if (!m) return;
     this.queue = queue.length ? queue : [key];
     this.handled.clear();
     this.staged.clear();
     this.unignoring.clear();
+    // Asked from the list of ignored devices, the record opens on the way back.
+    if (unignore) this.unignoring.add(key);
     this.category = category;
     this.key = key;
     this.warnedClose = false;

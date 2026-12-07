@@ -63,6 +63,8 @@ class NetworkInventory {
   private generation = 0;
   private selected = "";
   private category: InventoryCategory|undefined;
+  // The network inconsistencies are a category too: their review then takes the place of the list.
+  private inconsistent = false;
   private query = "";
   private filtersExpanded = false;
   private returnScroll = 0;
@@ -74,7 +76,7 @@ class NetworkInventory {
   private visible: string[] = [];
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
-              private inconsistencies: () => {count:number; open:() => void} = () => ({count:0, open:() => {}}),
+              private inconsistencies: () => {count:number; element?:HTMLElement; show:(visible:boolean) => void} = () => ({count:0, show:() => {}}),
               private openNode: (nodeId: string) => void = () => {},
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined) {
     this.element.className = "wifi-inventory";
@@ -155,10 +157,26 @@ class NetworkInventory {
   // Administration › To do opens the category its card counts.
   showCategory(category: InventoryCategory) {
     this.closeDialog();
+    this.leaveInconsistencies(false);
     this.category = category;
     this.query = "";
     this.element.open = true;
     if (this.data) this.draw();
+  }
+  /** Shows the network inconsistencies in place of the list, as their category does. */
+  showInconsistencies() {
+    this.closeDialog();
+    this.inconsistent = true;
+    this.element.open = true;
+    if (this.data) this.draw();
+    this.inconsistencies().show(true);
+  }
+  /** Leaves the inconsistencies for the list of a category; `redraw` when the list must come back at once. */
+  leaveInconsistencies(redraw = true) {
+    if (!this.inconsistent) return;
+    this.inconsistent = false;
+    this.inconsistencies().show(false);
+    if (redraw && this.data) this.draw();
   }
   /**
    * What waits in the inventory, for Administration › To do: decisions to take and new
@@ -172,6 +190,7 @@ class NetworkInventory {
   }
   reset() {
     this.closeDialog();
+    this.inconsistent = false;
     this.category = undefined;
     this.query = "";
     this.generation++;
@@ -323,21 +342,25 @@ class NetworkInventory {
       const count = key === "duplicates" ? categories.duplicates.reduce((n,item)=>n + reviewCount(item),0) : categories[key].length;
       const button = inventoryButton(names[key] + " · " + number(count),()=>{
         this.closeDialog();
+        this.leaveInconsistencies(false);
         this.category = key;
         this.query = "";
         this.draw();
       });
-      button.setAttribute("aria-pressed",String(this.category === key));
+      button.setAttribute("aria-pressed",String(!this.inconsistent && this.category === key));
       actions.append(button);
     }
-    // The network inconsistencies are a category of their own; they open their review below.
+    // The network inconsistencies are a category of their own: their review takes the place
+    // of the list, above discovery and the comparison.
     const inconsistencies = this.inconsistencies();
-    const conflicts = inventoryButton(labels.workflow.inconsistencies + " · " + number(inconsistencies.count),()=>inconsistencies.open());
-    conflicts.setAttribute("aria-pressed","false");
+    const conflicts = inventoryButton(labels.workflow.inconsistencies + " · " + number(inconsistencies.count),()=>this.showInconsistencies());
+    conflicts.setAttribute("aria-pressed",String(this.inconsistent));
     actions.append(conflicts);
     main.prepend(actions);
     const category = this.category;
-    if (category) {
+    if (this.inconsistent) {
+      if (inconsistencies.element) main.append(inconsistencies.element);
+    } else if (category) {
       const search = document.createElement("input"), list = document.createElement("div");
       search.type = "search";
       search.placeholder = labels.panel_tasks.filter_inventory;
@@ -369,6 +392,12 @@ class NetworkInventory {
           address.className = "inventory-address";
           address.textContent = inventoryAddress(item);
           first.append(open, address);
+          // An ignored device comes back from its line: the record opens on that question.
+          if (category === "ignored") first.append(inventoryButton(labels.record.unignore, () => {
+            this.returnScroll = list.scrollTop;
+            this.selected = item.key;
+            this.record.open(this.visible.slice(), item.key, category, true);
+          }));
           line.append(first);
           const info = document.createElement("small");
           info.className = "inventory-facts";
@@ -381,7 +410,8 @@ class NetworkInventory {
             category==="duplicates" && pending.length ? labels.panel_tasks.proposal_line.replace("{names}", pending.map(r=>
               r.name + ((r.providers ?? []).length ? " (" + (r.providers ?? []).map(providerName).join(", ") + ")" : "")).join(", ")) : "",
             category==="duplicates" && near ? labels.panel_tasks.interface_line.replace("{name}", near.name) : "",
-            (category==="known" || category==="ignored") && item.policy!=="review" ? m[item.policy] : "",
+            category==="ignored" && !item.node ? labels.panel_tasks.excluded_line
+              : (category==="known" || category==="ignored") && item.policy!=="review" ? m[item.policy] : "",
             maker ? labels.panel_tasks.manufacturer_line.replace("{name}", maker) : "",
             labels.panel_tasks.sources_line.replace("{names}", sourceNames(item).join(", ")),
           ].filter(Boolean).join(" · ");
@@ -423,6 +453,14 @@ class NetworkInventory {
       const master = document.createElement("div");
       // The list filters sit with the search, above the records they act on.
       master.append(search,filters,list);
+      if (category === "ignored" && categories.ignored.length) {
+        // One list of ignored devices: those excluded from discovery in earlier versions are in it.
+        const note = document.createElement("p");
+        note.className = "inventory-note";
+        note.textContent = [labels.panel_tasks.ignored_note,
+          categories.ignored.some(item => !item.node) ? labels.panel_tasks.excluded_note : ""].filter(Boolean).join(" ");
+        master.append(note);
+      }
       main.append(master);
       list.scrollTop = this.returnScroll;
     }

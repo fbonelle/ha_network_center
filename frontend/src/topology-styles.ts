@@ -875,6 +875,9 @@ const designStyles = `
   .inventory-line {display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
   .inventory-address {flex:none;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .inventory-results .inventory-facts {margin-block:.15rem 0}
+  /* The way back of an ignored device sits at the end of its first line, after the address. */
+  .inventory-line > .inventory-name {flex:1 1 auto;min-width:0}
+  .inventory-note {margin:.5rem 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   /* Records of one device with changing private addresses, gathered under one line. */
   .inventory-private-group > summary {padding:8px 0;font-weight:500}
   .inventory-private-group > section {margin-inline-start:16px}

@@ -141,11 +141,13 @@ class LanTopologyView extends HTMLElement {
     this.discoverySettings.show();
   }, () => ({
     count: (this.snapshot?.nodes ?? []).reduce((n, node) => n + (node.wifi_issues?.length ?? 0), 0),
-    // The inconsistencies category opens their review, below the inventory list.
-    open: () => {
-      this.conflictSection.hidden = false;
-      this.conflictSection.open = true;
-      this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"});
+    // The inconsistencies category shows their review in place of the inventory list.
+    element: this.conflictSection,
+    show: visible => {
+      this.conflictSection.hidden = !visible;
+      this.conflictSection.open = visible;
+      // Out of the list's place, the review waits on the page, hidden.
+      if (!visible) this.inventoryPage.append(this.conflictSection);
     },
   }), nodeId => {
     // A configured device's record, opened from its inventory record: the Network list.
@@ -288,8 +290,7 @@ class LanTopologyView extends HTMLElement {
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
     openPlacement: () => this.openPlacement(),
     openInventory: category => { this.openInventory(); this.networkInventory.showCategory(category); },
-    openInconsistencies: () => { this.openInventory(); this.conflictSection.hidden = false; this.conflictSection.open = true;
-      this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"}); },
+    openInconsistencies: () => { this.openInventory(); this.networkInventory.showInconsistencies(); },
     inventoryCounts: () => this.networkInventory.counts(),
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
