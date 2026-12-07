@@ -331,13 +331,12 @@ const panelStyleSheet = `
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic > summary {display:none}
       .inspector-body[data-tab=diagnostic] > .equipment-diagnostic > :is(h4,ol,p) {display:none}
       .inspector-body[data-tab=history] > .equipment-diagnostic > :is(button,div,details) {display:none}
-      .record-tracking {display:grid;gap:10px;padding-block:12px}
-      .record-tracking h4 {margin:6px 0 0}
-      .record-tracking-bar {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;position:sticky;bottom:0;
-        padding:8px 0;background:var(--card-background-color)}
-      .record-tracking-bar[hidden] {display:none}
-      .record-tracking-bar > [role=status] {flex:1 1 8rem;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-      .record-tracking-bar > [role=status][data-tone=warning] {color:var(--topology-warning,var(--warning-color))}
+      /* The record names its tracking and opens the window that changes it. */
+      .record-tracking-summary {display:grid;justify-items:start;gap:8px;margin-block:12px;padding:12px 14px;border-radius:var(--lt-radius);background:var(--lt-raised)}
+      .record-tracking-name {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .record-tracking-summary p {margin:0;font-size:var(--nc-font-m);line-height:1.4}
+      .record-tracking-summary strong {font-weight:500}
+      .record-tracking-unreadable {color:var(--topology-warning,var(--warning-color))}
       .inspector-facts {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
       .inspector-facts:empty {display:none}
       .inspector-facts dt,.inspector-facts dd {padding:8px 0;border-bottom:1px solid var(--divider-color);line-height:1.35}

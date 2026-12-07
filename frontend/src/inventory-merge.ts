@@ -45,7 +45,7 @@ function inventoryButton(label:string, action:()=>void) {
  * is carried over without a choice is listed before the button. A device that is not yet
  * configured is attached as a report instead of being merged.
  */
-function compareInventoryEquipment(host:HTMLElement, hass:TopologyHass, m:TopologyMessages,
+function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessages,
     kept:InventoryRow, rows:InventoryRow[], token:string, onComplete:()=>void) {
   const labels=mergePresentation(hass.language,m);
   const g=m.merge_dialog;

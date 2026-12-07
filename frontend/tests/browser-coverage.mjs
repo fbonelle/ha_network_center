@@ -268,6 +268,18 @@ try {
         returnByValue:true})).result.value,"quality charts");
       assert.equal(result,"passed",`Quality charts (${language}): ${result}`);
     }
+    // The record of an equipment opens the tracking window over the Network view.
+    for (const language of ["en","fr"]) {
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot","explorer");
+      url.searchParams.set("check","tracking");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
+        returnByValue:true})).result.value,"tracking window");
+      assert.equal(result,"passed",`Tracking window from a record (${language}): ${result}`);
+    }
   } finally {
     await served.close();
   }

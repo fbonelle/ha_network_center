@@ -287,6 +287,24 @@ if (cardViews[view]) {
     root.querySelector('.nc-settings-list [data-section="supervision"]').click();
     await settle(200);
   }
+  if (view === "explorer" && params.get("check") === "tracking") {
+    // The record of an equipment opens the tracking window over the Network view, in the
+    // reader's language, although the Inventory tab was never shown.
+    const card = [...root.querySelectorAll("*")].find(element => element.shadowRoot?.querySelector(".record-tracking-open"));
+    if (!card) throw new Error("The record does not offer its tracking window");
+    await card.selectNode("nas");
+    await settle(300);
+    card.shadowRoot.querySelector(".record-tracking-open").click();
+    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
+    const dialog = root.querySelector("dialog.inventory-record[open]");
+    if (!dialog) throw new Error("The tracking window did not open from the record");
+    const expected = fr ? ["Suivi et signalements", "Enregistrer"] : ["Tracking and reports", "Save"];
+    const shown = [dialog.querySelector(".nc-dialog-eyebrow").textContent, [...dialog.querySelectorAll(".nc-dialog-actions button")].at(-1).textContent];
+    if (shown.join() !== expected.join()) throw new Error("The tracking window is not in the reader's language: " + shown.join());
+    if (root.querySelector(".inventory-page").hidden !== true || card.selection !== "nas") throw new Error("The window must open over the Network view");
+    if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
+      throw new Error("The record does not name what the inventory holds");
+  }
   if (view === "quality") {
     root.querySelector('.quality-page .quality-period [data-value="7"]').click();
     await settle(300);

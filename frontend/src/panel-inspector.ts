@@ -72,7 +72,10 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
   this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
   this.renderRecordTabs(node);
-  const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error]);
+  // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
+  const trackingFacts = this.trackingWindow?.facts(node.node_id);
+  const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
+    trackingFacts, this.record.trackingUnreadable]);
   if (key === this.record.renderKey) return;
   this.record.renderKey = key;
   const reasons: Record<string, string> = this.messages.reasons;
@@ -249,7 +252,52 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     if (description) add(label, description);
   }
   this.detailContent.replaceChildren(facts);
-  this.diagnosticLabel.textContent = this.messages.technical_details;
+  // In the panel the record says how the equipment is tracked and opens the window that
+  // changes it: the one a configured row of the inventory opens, over the view in use.
+  const trackingWindow = this.trackingWindow;
+  if (trackingWindow) {
+    const language = this.locale.language, r = this.messages.record, w = this.messages.workshop;
+    const counted = (count: number, one: string, other: string) =>
+      formatTopologyMessage(new Intl.PluralRules(language).select(count) === "one" ? one : other, language, {count});
+    const block = document.createElement("div");
+    block.className = "record-tracking-summary";
+    const name = document.createElement("span");
+    name.className = "record-tracking-name";
+    name.textContent = this.messages.record_tabs.tracking;
+    const state = document.createElement("strong");
+    state.textContent = {supervise: w.tracking_supervise, observe: w.tracking_observe, ignore: w.tracking_ignore}[node.setup?.tracking ?? "supervise"];
+    const line = document.createElement("p");
+    line.append(state, [
+      trackingFacts?.entities ? counted(trackingFacts.entities, r.entities_optional_one, r.entities_optional_other) : "",
+      trackingFacts?.reports ? counted(trackingFacts.reports, r.reports_attached_one, r.reports_attached_other) : "",
+    ].filter(Boolean).map(text => " · " + text).join(""));
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "secondary-action record-tracking-open";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.textContent = this.messages.record_tabs.tracking + "…";
+    open.onclick = async () => {
+      const nodeId = node.node_id;
+      open.disabled = true;
+      const opened = await trackingWindow.open(nodeId);
+      open.disabled = false;
+      if (this.selection !== nodeId) return;
+      // The inventory was read for the window: the record shows what it holds, or says that
+      // it cannot be read, in which case the button reads it again.
+      this.record.trackingUnreadable = !opened;
+      if (!opened) console.warn("[ha_network_center] Tracking window unavailable: inventory not read");
+      this.render();
+    };
+    block.append(name, line, open);
+    if (this.record.trackingUnreadable) {
+      const unreadable = document.createElement("p");
+      unreadable.className = "record-tracking-unreadable";
+      unreadable.setAttribute("role", "status");
+      unreadable.textContent = r.unreadable_text;
+      block.append(unreadable);
+    }
+    this.detailContent.append(block);
+  }
   this.diagnosticRows.replaceChildren(...Array.from(technical.children));
   this.diagnosticFold.hidden = !this.diagnosticRows.childElementCount;
   if (services.childElementCount) this.detailContent.append(services);
@@ -293,14 +341,11 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
 }
 
-// The record reads in tabs: its overview, its diagnostics, its last 24 hours and, in the
-// panel, its tracking and reports. The tab list stands between the header and the body; the
-// body shows the parts of the tab in view, and the tracking tab takes the body's place.
+// The record reads in tabs: its overview, its diagnostics and its last 24 hours. The tab list
+// stands between the header and the body, which shows the parts of the tab in view.
 function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode | undefined) {
   if (!node) {
     this.recordTabs.hidden = true;
-    this.recordTrackingHost.hidden = true;
-    this.detailContent.hidden = false;
     delete this.detailContent.dataset.tab;
     // Without tabs the body is no tab panel.
     this.detailContent.removeAttribute("role");
@@ -308,22 +353,21 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
     return;
   }
   const labels = this.messages.record_tabs;
-  const tabs: RecordTab[] = ["overview", "diagnostic", "history", ...(this.trackingPane ? ["tracking" as const] : [])];
+  const tabs: RecordTab[] = ["overview", "diagnostic", "history"];
   if (!tabs.includes(this.record.tab)) this.record.tab = "overview";
   const tab = this.record.tab;
   const signature = this.locale.language + "|" + tabs.join();
   if (this.recordTabs.dataset.signature !== signature) {
     this.recordTabs.dataset.signature = signature;
     this.recordTabs.setAttribute("aria-label", labels.label);
-    // Each tab names the panel it shows, and each panel the tab that labels it.
+    // Each tab names the panel it shows, and the panel the tab that labels it.
     this.detailContent.id = "lan-record-panel";
-    this.recordTrackingHost.id = "lan-record-tracking-panel";
     this.recordTabs.replaceChildren(...tabs.map(name => {
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("role", "tab");
       button.id = "lan-record-tab-" + name;
-      button.setAttribute("aria-controls", name === "tracking" ? this.recordTrackingHost.id : this.detailContent.id);
+      button.setAttribute("aria-controls", this.detailContent.id);
       button.dataset.tab = name;
       button.textContent = labels[name];
       button.onclick = () => {
@@ -352,18 +396,10 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
   }
   this.recordTabs.hidden = false;
   this.detailContent.dataset.tab = tab;
-  for (const panel of [this.detailContent, this.recordTrackingHost]) panel.setAttribute("role", "tabpanel");
-  this.detailContent.setAttribute("aria-labelledby", "lan-record-tab-" + (tab === "tracking" ? "overview" : tab));
-  this.recordTrackingHost.setAttribute("aria-labelledby", "lan-record-tab-tracking");
+  this.detailContent.setAttribute("role", "tabpanel");
+  this.detailContent.setAttribute("aria-labelledby", "lan-record-tab-" + tab);
   // Diagnostics and the last 24 hours are read when their tab is first shown.
   if ((tab === "diagnostic" || tab === "history") && !this.equipmentDiagnostic.element.open) this.equipmentDiagnostic.element.open = true;
-  const tracking = tab === "tracking" && !!this.trackingPane;
-  this.detailContent.hidden = tracking;
-  this.recordTrackingHost.hidden = !tracking;
-  if (tracking) {
-    const pane = this.trackingPane!(node.node_id);
-    if (pane.parentElement !== this.recordTrackingHost) this.recordTrackingHost.replaceChildren(pane);
-  }
 }
 
 // The Internet has no topology record: its details come from the WAN report and

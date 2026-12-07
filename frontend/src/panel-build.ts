@@ -258,7 +258,6 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailRegion.setAttribute("aria-labelledby", this.detailTitle.id);
   this.detailClose.type = "button";
   this.detailClose.addEventListener("click", () => {
-    if (this.heldByRecord()) return;
     const selected = this.selection;
     this.clearDetails();
     if (this.config.remember_navigation === false) {
@@ -310,9 +309,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);
   this.recordTabs.className = "record-tabs";
   this.recordTabs.setAttribute("role", "tablist");
-  this.recordTrackingHost.className = "inspector-body record-tracking-host";
-  this.recordTrackingHost.hidden = true;
-  this.detailRegion.append(header, this.recordTabs, this.detailContent, this.recordTrackingHost, this.detailActions);
+  this.detailRegion.append(header, this.recordTabs, this.detailContent, this.detailActions);
 }
 
 function lanTopologyBuildHeader(this: LanTopologyView, root: ShadowRoot, style: HTMLStyleElement, heading: HTMLHeadingElement, nav: HTMLElement) : void {

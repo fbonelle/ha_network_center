@@ -211,22 +211,27 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     if (!card) {
       card = document.createElement(embedded.type) as LanTopologyView;
       const child = card;
-      card.detailActions.append(inventoryButton(this.messages.workflow.match,()=>{
-        if (!child.selection || child.selection === "wan") return;
-        // Match the selected device from the Inventory tab, with the comparison open. Opening
-        // the inventory clears the selection, so the device is read first.
-        const key = child.selection;
-        this.openInventory();
-        void this.networkInventory.openEquipment(key,true);
-      }),card.deviceMaintenance);
+      card.detailActions.append(card.deviceMaintenance);
       if (embedded.view === "explorer") card.explorerPathHost = this.subviewPath;
       // Maintenance opens its choice of durations over the card; the toast lands on the panel.
       card.deviceMaintenance.onclick = () => {
         if (child.selection && child.selection !== "wan") this.quickMaintenance(child.selection);
       };
       card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
-      card.holdRecord = nodeId => this.recordTracking.hold(nodeId);
-      card.trackingPane = nodeId => { this.recordTracking.show(nodeId); return this.recordTracking.element; };
+      // The tracking and the reports of an equipment open in the window the inventory uses,
+      // over this view; closing it gives the focus back to the record's button.
+      card.trackingWindow = {
+        facts: nodeId => {
+          const row = this.networkInventory.rowOf(nodeId);
+          return row && {entities: row.publish.length, reports: (row.reports ?? []).length};
+        },
+        open: nodeId => {
+          // The window speaks the reader's language even when the Inventory tab was never shown.
+          this.networkInventory.localize(this.messages);
+          return this.networkInventory.openTracking(nodeId, () =>
+            child.shadowRoot?.querySelector<HTMLElement>(".record-tracking-open")?.focus({preventScroll: true}));
+        },
+      };
       card.setAttribute("data-embedded","");
       card.navigateTo = (view, nodeId, placement) => {
         if (nodeId) child.selection = nodeId;

@@ -33,6 +33,7 @@ class DialogShell {
   readonly body = document.createElement("div");
   private readonly header = document.createElement("header");
   private readonly icon = document.createElement("span");
+  private readonly eyebrow = document.createElement("span");
   private readonly title = document.createElement("h2");
   private readonly subtitle = document.createElement("p");
   private readonly chips = document.createElement("span");
@@ -67,7 +68,9 @@ class DialogShell {
     const line = document.createElement("div");
     line.className = "nc-dialog-title-line";
     line.append(this.title, this.chips);
-    heading.append(line, this.subtitle);
+    this.eyebrow.className = "nc-dialog-eyebrow";
+    this.eyebrow.hidden = true;
+    heading.append(this.eyebrow, line, this.subtitle);
     this.close.type = "button";
     this.close.className = "nc-dialog-close";
     this.close.setAttribute("aria-label", closeLabel);
@@ -102,7 +105,10 @@ class DialogShell {
 
   get open() { return this.dialog.open; }
 
-  setHeader(header: {icon?: string; title: string; subtitle?: string; chips?: ShellChip[]; tone?: ShellTone}) {
+  /** `eyebrow` is a short line above the title: what the window is about, when the title is a name. */
+  setHeader(header: {icon?: string; title: string; subtitle?: string; chips?: ShellChip[]; tone?: ShellTone; eyebrow?: string}) {
+    this.eyebrow.textContent = header.eyebrow ?? "";
+    this.eyebrow.hidden = !header.eyebrow;
     this.icon.replaceChildren(shellIcon(header.icon || "mdi:lan"));
     this.icon.dataset.tone = header.tone ?? "info";
     this.title.textContent = header.title;
@@ -370,6 +376,7 @@ const dialogShellStyles = `
   .nc-dialog-icon[data-tone=critical] {color:var(--topology-critical);background:color-mix(in srgb,var(--topology-critical) 16%,var(--card-background-color,Canvas))}
   .nc-dialog-heading {flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
   .nc-dialog-title-line {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .nc-dialog-eyebrow {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-dialog-title {margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:28px;overflow-wrap:anywhere;outline:none}
   .nc-dialog-subtitle {margin:0;font-size:var(--nc-font-m);line-height:20px;color:var(--secondary-text-color);overflow-wrap:anywhere}
   .nc-dialog-chips {display:inline-flex;gap:6px;flex-wrap:wrap}
