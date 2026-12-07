@@ -241,7 +241,8 @@ class HouseholdSummary extends HTMLElement {
       this.rootId = config.root;
       this.syncFeed();
     }
-    this.config = {lan_entity:config.lan_entity ?? "sensor.ha_network_center",wan_entity:config.wan_entity ?? "sensor.ha_network_center_wan"};
+    // The whole configuration is kept: card-mod reads its own key from the card.
+    this.config = {...config,lan_entity:config.lan_entity ?? "sensor.ha_network_center",wan_entity:config.wan_entity ?? "sensor.ha_network_center_wan"};
     this.render();
   }
   set hass(hass: SummaryHass) {

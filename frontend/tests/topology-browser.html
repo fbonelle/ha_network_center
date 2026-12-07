@@ -1881,6 +1881,59 @@
         assert(household.shadowRoot.textContent.includes("Opérationnel") && household.shadowRoot.textContent.includes("Inconnu"),
           "Household summary failed with partial read access");
         assert(window.customCards.find(c=>c.type==="network-center-summary-card").name, "Missing summary picker entry");
+        // card-mod reads its own key from the card's configuration.
+        household.setConfig({lan_entity:"sensor.synthetic",card_mod:{style:"ha-card {}"}});
+        assert(household.config.card_mod?.style === "ha-card {}" && household.config.wan_entity === "sensor.ha_network_center_wan",
+          "The summary card must keep the keys other tools read from its configuration");
+        // A Lovelace card draws its surface in one ha-card, so that themes and card-mod reach it.
+        for (const {type} of window.customCards.filter(c => c.type.startsWith("network-center-") && c.type !== "network-center-summary-card")) {
+          const cell = document.createElement("div");
+          cell.style.cssText = "width:480px;height:260px";
+          const surfaced = document.createElement(type);
+          surfaced.setConfig({type:"custom:"+type,grid_options:{rows:4},card_mod:{style:"ha-card {}"}});
+          assert(!surfaced.shadowRoot.querySelector("ha-card"), "A card must not hold its surface before Lovelace places it: "+type);
+          cell.append(surfaced);
+          document.body.append(cell);
+          surfaced.hass = statusHass;
+          await settle();
+          const root = surfaced.shadowRoot, surfaces = root.querySelectorAll("ha-card"), frame = root.querySelector("ha-card > .card-frame");
+          assert(surfaces.length === 1 && surfaced.hasAttribute("data-card") && frame?.contains(root.querySelector(".card-header"))
+            && frame.contains(root.querySelector(".workspace")) && [...root.children].every(child => !child.matches(".card-header,.workspace,nav")),
+            "A card must draw itself in one ha-card: "+type);
+          assert(surfaced.config.card_mod?.style === "ha-card {}", "A card must keep the card-mod key of its configuration: "+type);
+          const hostStyle = getComputedStyle(surfaced), hostBox = surfaced.getBoundingClientRect(), surfaceBox = surfaces[0].getBoundingClientRect();
+          assert(hostStyle.overflow === "visible" && hostStyle.borderTopWidth === "0px" && hostStyle.paddingTop === "0px" && hostStyle.boxShadow === "none"
+            && hostStyle.backgroundColor === "rgba(0, 0, 0, 0)", "The card element must leave its surface to the ha-card: "+type);
+          assert(Math.abs(hostBox.height - 260) < 1 && Math.abs(surfaceBox.height - hostBox.height) < 1 && Math.abs(surfaceBox.width - hostBox.width) < 1,
+            "The ha-card must fill the place Lovelace gives the card: "+type);
+          // The frame scrolls, never the ha-card: a layer a theme paints on the card stays in place.
+          assert(getComputedStyle(surfaces[0]).overflow === "visible" && getComputedStyle(frame).overflowY === "auto"
+            && frame.clientHeight <= surfaceBox.height, "The content must scroll inside the ha-card: "+type);
+          // A theme rule on ha-card, added to the card as card-mod does, wins over the card's own rules.
+          const themed = document.createElement("style");
+          themed.textContent = "ha-card {background:rgb(1, 2, 3);border-radius:21px} ha-card::before {content:'';position:absolute;inset:0;z-index:-1}";
+          root.append(themed);
+          assert(getComputedStyle(surfaces[0]).backgroundColor === "rgb(1, 2, 3)" && getComputedStyle(surfaces[0]).borderTopLeftRadius === "21px"
+            && getComputedStyle(frame).borderTopLeftRadius === "21px", "A theme rule on ha-card must reach the card: "+type);
+          // Placed again (a dashboard edit moves the element), the card keeps its one surface.
+          cell.remove();
+          document.body.append(cell);
+          await settle();
+          assert(root.querySelectorAll("ha-card").length === 1 && root.querySelectorAll(".card-frame").length === 1, "A card placed again must keep one ha-card: "+type);
+          cell.remove();
+        }
+        // The sidebar panel and the views it embeds are not cards: no ha-card there.
+        const plainPanel = document.createElement("ha-network-center-panel");
+        document.body.append(plainPanel);
+        plainPanel.hass = hass;
+        await settle();
+        plainPanel.shadowRoot.querySelector('[data-view="topology"]').click();
+        await settle();
+        const embeddedViews = [...plainPanel.shadowRoot.querySelectorAll("[data-embedded]")];
+        assert(embeddedViews.length && !plainPanel.shadowRoot.querySelector("ha-card") && !plainPanel.hasAttribute("data-card")
+          && embeddedViews.every(view => !view.shadowRoot.querySelector("ha-card") && !view.hasAttribute("data-card")),
+          "The panel and its embedded views must keep their own surface");
+        plainPanel.remove();
         dedicatedCards.forEach((dedicated) => dedicated.remove());
       }
       document.body.dataset.result = "passed";

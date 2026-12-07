@@ -253,7 +253,7 @@ const panelStyleSheet = `
       button[aria-pressed="true"], .search-match {border-color:var(--primary-color); font-weight:bold}
       .filter-context {color:var(--secondary-text-color)}
       ${statusStyles}
-      /* The card follows the theme's card variables, like a native ha-card. */
+      /* The panel and its embedded views follow the theme's card variables on their own element. */
       :host {box-sizing:border-box;border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color));
         border-radius:var(--ha-card-border-radius,14px);box-shadow:var(--ha-card-box-shadow,none)}
       .card-header.sober {min-height:0}
@@ -408,6 +408,19 @@ const panelStyleSheet = `
          fixed. Lists and drawings keep their own scrolling under a fixed header. */
       :host(:not(ha-network-center-panel):not([data-embedded]):not([data-sized])) .scroll-list.overview-list {max-block-size:none;overflow:visible}
       :host(network-center-conflicts-card[data-embedded]) {min-height:8rem}
+      /* A Lovelace card leaves its surface to the ha-card it holds: the element only keeps the
+         place and the size Lovelace gives it, and lets the card's shadow show around it. */
+      :host([data-card]) {padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:visible}
+      ha-card {display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;box-sizing:border-box}
+      /* Where Home Assistant's ha-card is not defined, the same theme variables draw the surface;
+         the rule carries no weight, so any rule a theme adds for ha-card comes first. */
+      :where(ha-card:not(:defined)) {background:var(--topology-surface);box-shadow:var(--ha-card-box-shadow,none);
+        border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color));
+        border-radius:var(--lt-radius)}
+      /* The frame scrolls in place of the card, so that a layer a theme paints on the card
+         (a tint, a blur) stays where it is while the content moves. */
+      .card-frame {display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;box-sizing:border-box;
+        padding:16px;overflow:auto;border-radius:inherit}
       .node-role {color:var(--secondary-text-color);font-size:var(--nc-font-s);line-height:1.35}
       .device-row {border-bottom:0;border-radius:12px;background:color-mix(in srgb,var(--topology-wire) 5%,var(--topology-surface))}
       nav button,.administration > details {border-radius:14px}
@@ -423,7 +436,9 @@ const panelStyleSheet = `
       .view-settings summary {cursor:pointer;width:fit-content;padding:6px 10px;border-radius:16px;font-size:var(--nc-font-s)}
       .view-settings[open] summary {background:color-mix(in srgb,var(--topology-accent) 8%,var(--topology-surface))}
       .full-view:not([hidden]) {border-radius:24px;justify-self:end;color:var(--topology-accent)}
-      :host(:fullscreen){box-sizing:border-box;background:var(--topology-surface);padding:12px;height:100dvh;overflow:auto}
+      /* Full screen has nothing behind the card: the dashboard background takes that place,
+         so a theme with translucent cards stays readable. */
+      :host(:fullscreen){box-sizing:border-box;background:var(--lovelace-background,var(--primary-background-color,Canvas));padding:12px;height:100dvh;overflow:auto}
       @keyframes port-activity {50%{box-shadow:inset 0 -3px var(--topology-accent),0 0 0 3px color-mix(in srgb,var(--topology-accent) 15%,transparent)}}
       @keyframes branch-in {from{opacity:.65;translate:0 4px}}
       @keyframes wire-glow {50%{stroke:var(--topology-accent);stroke-width:3}}

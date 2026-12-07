@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.0.4";
+  static readonly integrationVersion = "2026.12.0.5";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -44,6 +44,8 @@ class LanTopologyView extends HTMLElement {
   detailContent = document.createElement("div");
   detailClose = document.createElement("button");
   cardHeader = document.createElement("header");
+  // The native ha-card a Lovelace card draws itself in; absent in the panel and its embedded views.
+  cardSurface?: HTMLElement;
   cardSignal = document.createElement("span");
   overview = document.createElement("p");
   headerSummary = document.createElement("p");
@@ -440,7 +442,27 @@ class LanTopologyView extends HTMLElement {
     this.style.setProperty("--panel-height", Math.max(1,Math.floor((viewport?.height ?? innerHeight)-top))+"px");
   };
 
+  /**
+   * A Lovelace card draws its surface in Home Assistant's own ha-card, so that themes,
+   * card-mod and the other tools that style cards reach it like any native card. The
+   * sidebar panel and the views it embeds are not cards: they keep their own surface.
+   * The frame inside the card scrolls, so a layer a theme paints on the card stays in place.
+   */
+  wrapInCard() {
+    const root = this.shadowRoot!;
+    const surface = document.createElement("ha-card");
+    const frame = document.createElement("div");
+    frame.className = "card-frame";
+    frame.append(...[...root.children].filter(child => child === this.cardHeader || child.localName === "nav" || child === this.workspace));
+    surface.append(frame);
+    root.querySelector("style")!.after(surface);
+    this.cardSurface = surface;
+    this.toggleAttribute("data-card", true);
+    console.debug("[ha_network_center] Drew the card in a native card surface");
+  }
+
   connectedCallback() {
+    if (!this.manage && !this.cardSurface && !this.hasAttribute("data-embedded")) this.wrapInCard();
     if (this.manage) {
       // An address naming a view (a bookmark, a reload, Back after leaving the panel)
       // opens that view instead of the overview.

@@ -155,13 +155,17 @@ if (!customElements.get("ha-icon")) customElements.define("ha-icon", class exten
       (path ? `<svg viewBox="0 0 24 24"><path d="${path}"></path></svg>` : "");
   }
 });
-// Home Assistant's ha-card, reduced to what the gallery shows: a surface with an optional header.
+// Home Assistant's ha-card, with the surface rules of its own definition: a theme reaches
+// the background, border, radius, shadow and backdrop filter through the same variables.
 if (!customElements.get("ha-card")) customElements.define("ha-card", class extends HTMLElement {
   static get observedAttributes() { return ["header"]; }
   constructor() {
     super();
-    this.attachShadow({mode: "open"}).innerHTML = '<style>:host{display:block;background:var(--card-background-color);border-radius:12px;' +
-      'border:1px solid var(--divider-color);color:var(--primary-text-color);overflow:hidden}h1{margin:0;padding:24px 16px 16px;font-size:24px;font-weight:400}' +
+    this.attachShadow({mode: "open"}).innerHTML = '<style>:host{background:var(--ha-card-background,var(--card-background-color,white));' +
+      'backdrop-filter:var(--ha-card-backdrop-filter,none);box-shadow:var(--ha-card-box-shadow,none);box-sizing:border-box;' +
+      'border-radius:var(--ha-card-border-radius,var(--ha-border-radius-lg,12px));border-width:var(--ha-card-border-width,1px);' +
+      'border-style:solid;border-color:var(--ha-card-border-color,var(--divider-color,#e0e0e0));color:var(--primary-text-color);' +
+      'display:block;position:relative}h1{margin:0;padding:24px 16px 16px;font-size:24px;font-weight:400}' +
       'h1:empty{display:none}</style><h1></h1><slot></slot>';
   }
   attributeChangedCallback(_name, _old, value) { this.shadowRoot.querySelector("h1").textContent = value ?? ""; }

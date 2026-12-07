@@ -176,6 +176,19 @@ Sur la Constellation et le Diagramme, **Affichage et filtres** regroupe la reche
 
 Les cartes et le panneau latéral suivent le thème Home Assistant actif. Ils utilisent une seule couleur d’accent, sarcelle par défaut, pour le bandeau d’en-tête, l’onglet sélectionné et les boutons d’action. Le vert, l’orange et le rouge restent réservés aux statuts. Pour choisir un autre accent, définissez `network-center-accent` dans votre thème, par exemple `network-center-accent: "#3f51b5"`, ou choisissez **Thème Home Assistant** dans **Configuration → Affichage → Couleurs** pour reprendre la couleur principale du thème ; l’`accent_color` d’une carte l’emporte sur les deux, et le texte posé sur l’accent passe en sombre ou en blanc, selon ce qui se lit le mieux. Un équipement n’affiche un libellé de statut que s’il demande votre attention : hors ligne, injoignable, en veille, éteint ou en maintenance.
 
+Chaque carte se dessine dans une carte native de Home Assistant (`ha-card`). Un thème qui restyle les cartes, un thème translucide ou « verre » par exemple, s’applique donc à ces cartes comme aux autres, tout comme Material You Utilities et les règles de carte qu’un thème pose avec [card-mod](https://github.com/thomasloven/lovelace-card-mod). Pour styler vous-même une carte, ajoutez `card_mod` à son YAML :
+
+```yaml
+type: custom:network-center-diagram-card
+card_mod:
+  style: |
+    ha-card {
+      --ha-card-border-radius: 24px;
+    }
+```
+
+Le panneau latéral est une page, pas une carte : il suit les couleurs du thème et garde sa propre mise en page.
+
 <a id="exemples-yaml"></a>
 <a id="card-yaml"></a>
 

@@ -176,6 +176,19 @@ On Constellation and Diagram, open **View settings and filters** to find search,
 
 Cards and the sidebar panel follow the active Home Assistant theme. They use a single accent colour, teal by default, for the header band, the selected tab and the action buttons. Green, amber and red remain reserved for status. To choose another accent, set `network-center-accent` in your theme, for example `network-center-accent: "#3f51b5"`, or choose **Home Assistant theme** under **Configuration → Display → Colours** to use the theme's primary colour; a card's `accent_color` wins over both, and the text on the accent turns dark or white, whichever reads better. A device shows a status word only when it needs attention: offline, unreachable, asleep, powered off or under maintenance.
 
+Each card draws itself in a native Home Assistant card (`ha-card`). A theme that restyles cards, a translucent or glass theme for example, therefore applies to these cards as to the others, and so do Material You Utilities and the card rules a theme sets through [card-mod](https://github.com/thomasloven/lovelace-card-mod). To style one card yourself, add `card_mod` to its YAML:
+
+```yaml
+type: custom:network-center-diagram-card
+card_mod:
+  style: |
+    ha-card {
+      --ha-card-border-radius: 24px;
+    }
+```
+
+The sidebar panel is a page, not a card: it follows the theme's colours and keeps its own layout.
+
 <a id="yaml-examples"></a>
 <a id="card-yaml"></a>
 
