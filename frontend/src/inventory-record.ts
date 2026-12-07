@@ -26,6 +26,8 @@ interface InventoryRecordHost {
   compare(row: InventoryRow): void;
   /** Opens the device record of a configured equipment, in the Network tab. */
   openNode(nodeId: string): void;
+  /** The published row of a configured equipment, when the topology holds it. */
+  node(nodeId: string): TopologyNode | undefined;
   identity(key: string): HTMLElement | undefined;
   /** The row's own line in the list, to focus once the dialog closes. */
   closed(key: string): void;
@@ -368,9 +370,14 @@ class InventoryRecordDialog {
     title.textContent = r.entities;
     list.append(title);
     const effects: Record<InventoryRole, string> = {presence: r.presence_effect, band: r.band_effect, access_point: r.ap_effect};
+    // The band and the access point belong to equipment that can be on Wi-Fi. One of them
+    // already published for another equipment keeps its switch, so that it can be withdrawn.
+    const wireless = mayUseWifi(row.node ? this.host.node(row.node) : undefined);
     for (const role of ["band", "access_point", "presence"] as const) {
       const existing = role === "presence" && row.trackers.length > 0;
-      list.append(shellSwitchRow(m.inventory[role], effects[role], staged.publish.has(role), value => {
+      const idle = role !== "presence" && !wireless;
+      if (idle && !row.publish.includes(role)) continue;
+      list.append(shellSwitchRow(m.inventory[role], idle ? r.wifi_entity_idle : effects[role], staged.publish.has(role), value => {
         if (value) staged.publish.add(role); else staged.publish.delete(role);
         this.updateFooter();
       }, existing ? r.presence_existing : ""));

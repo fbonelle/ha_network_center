@@ -433,10 +433,13 @@ class AdminWorkshop {
     bar.hidden = !this.selected.size;
     const count = document.createElement("span");
     count.textContent = this.host.plural(w.selected_one, w.selected_other, this.selected.size);
+    // Maintenance covers the selected records it pauses something for: observed equipment
+    // alone opens no incident, so the action leaves the bar when no other record is selected.
+    const pausable = [...this.selected].filter(id => maintenancePauses(snapshot.nodes, id));
     bar.append(count,
       this.button(w.move, "secondary", () => this.openMove()),
       this.button(w.tracking, "secondary", () => this.openTracking()),
-      this.button(w.maintenance, "secondary", () => this.host.quickMaintenance([...this.selected])),
+      ...(pausable.length ? [this.button(w.maintenance, "secondary", () => this.host.quickMaintenance(pausable))] : []),
       this.button(w.clear, "quiet", () => { this.selected.clear(); this.renderEquipment(); }));
     // The table: one row per record, selection first; the name opens the editor.
     const table = document.createElement("div");
@@ -599,14 +602,24 @@ class AdminWorkshop {
     if (parents.size === 1) parent.value = [...parents][0];
     let link = "keep";
     const links: Record<string, string> = m.link_options;
-    const segments = shellSegmented(w.move_link, [
-      {value: "keep", label: w.keep_link}, {value: "wired", label: links.wired}, {value: "wifi", label: links.wifi},
-    ], link, value => { link = value; });
+    const types = new Map(snapshot.nodes.map(node => [node.node_id, node.node_type]));
+    const linkChoice = document.createElement("div");
     const hint = document.createElement("p");
     hint.className = "nc-field-help";
-    hint.textContent = w.move_hint;
+    // A switch has no radio: under one, the Wi-Fi link is not offered, and the dialog says so.
+    const drawLinks = () => {
+      const wiredOnly = types.get(parent.value) === "switch";
+      if (wiredOnly && link === "wifi") link = "wired";
+      linkChoice.replaceChildren(shellSegmented(w.move_link, [
+        {value: "keep", label: w.keep_link}, {value: "wired", label: links.wired},
+        {value: "wifi", label: links.wifi, unavailable: wiredOnly},
+      ], link, value => { link = value; }));
+      hint.textContent = wiredOnly ? w.move_hint + " " + w.move_wired_only : w.move_hint;
+    };
+    parent.onchange = drawLinks;
+    drawLinks();
     shell.clearBanner();
-    shell.body.replaceChildren(shellField(w.move_parent, parent), shellField(w.move_link, segments), hint);
+    shell.body.replaceChildren(shellField(w.move_parent, parent), shellField(w.move_link, linkChoice), hint);
     shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell,
@@ -785,10 +798,11 @@ class AdminWorkshop {
     scope.append(legend);
     const select = document.createElement("select");
     select.add(new Option(w.choose_device, ""));
+    // Observed equipment with nothing supervised below it has nothing to pause: it is left out.
     for (const {node, depth} of treeOrder(snapshot.nodes, language)) {
-      select.add(new Option(" ".repeat(Math.min(depth, 6)) + node.name, node.node_id));
+      if (maintenancePauses(snapshot.nodes, node.node_id)) select.add(new Option(" ".repeat(Math.min(depth, 6)) + node.name, node.node_id));
     }
-    select.value = snapshot.nodes.some(node => node.node_id === this.maintenanceNode) ? this.maintenanceNode : "";
+    select.value = [...select.options].some(option => option.value === this.maintenanceNode) ? this.maintenanceNode : "";
     const covered = this.maintenanceNode ? below(this.maintenanceNode) : [];
     const names = new Map(snapshot.nodes.map(node => [node.node_id, node.name]));
     const coverage = document.createElement("small");

@@ -75,12 +75,14 @@ class NetworkInventory {
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
               private inconsistencies: () => {count:number; open:() => void} = () => ({count:0, open:() => {}}),
-              private openNode: (nodeId: string) => void = () => {}) {
+              private openNode: (nodeId: string) => void = () => {},
+              private node: (nodeId: string) => TopologyNode | undefined = () => undefined) {
     this.element.className = "wifi-inventory";
     this.status.setAttribute("role","status");
     this.record = new InventoryRecordDialog({
       rows: () => this.data?.rows ?? [],
       openNode: nodeId => this.openNode(nodeId),
+      node: nodeId => this.node(nodeId),
       messages: () => this.messages,
       hass: this.hass,
       decide: async decision => {

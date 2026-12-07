@@ -46,6 +46,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     return;
   }
   this.deviceMaintenance.textContent = this.messages.maintenance;
+  // Maintenance is offered where it pauses something: not on observed equipment alone.
+  this.deviceMaintenance.hidden = !maintenancePauses(this.snapshot?.nodes ?? [], node.node_id);
   this.deviceSwitchedOff.textContent = this.messages.withdraw_switched_off;
   this.deviceSwitchedOff.hidden = !node.switched_off;
   this.deviceSwitchedOff.disabled = this.busy;

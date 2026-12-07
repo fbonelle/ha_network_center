@@ -334,7 +334,7 @@ Dans le panneau latéral, ouvrez **Configuration → Sources réseau → Sources
 
 Dans les options de l’équipement, associez son capteur SSID et indiquez éventuellement son SSID habituel. Sur un routeur ou une borne, saisissez un SSID diffusé par ligne ou associez le capteur SSID de sa radio. Un SSID commun à plusieurs bornes peut identifier leur routeur commun. La borne précise exige une autre observation.
 
-La vitesse Ethernet déclarée apparaît dans les pastilles de la liste, de l’explorateur et de la carte ; le Diagramme la masque par défaut. Réglez `show_link_speed` pour imposer l’un ou l’autre comportement. La fiche affiche aussi la vitesse déclarée lorsqu’elle est configurée.
+La vitesse Ethernet déclarée apparaît dans les pastilles de la liste, de l’explorateur et de la carte ; le Diagramme la masque par défaut. Réglez `show_link_speed` pour imposer l’un ou l’autre comportement. La carte Wi-Fi liste des clients sans fil et n’a pas de vitesse à afficher : son éditeur ne propose pas ce réglage. La fiche affiche aussi la vitesse déclarée lorsqu’elle est configurée.
 
 ### Fiche dans un pop-up
 

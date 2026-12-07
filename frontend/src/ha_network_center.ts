@@ -151,7 +151,7 @@ class LanTopologyView extends HTMLElement {
     // A configured device's record, opened from its inventory record: the Network list.
     this.openPanelView?.("topology");
     this.embeddedCards.get("topology")?.adoptSelection(nodeId);
-  });
+  }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId));
   wifiInventory = new WifiInventory(() => this.current);
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.

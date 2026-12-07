@@ -207,6 +207,33 @@ function wireIsAlive(health: string): boolean {
   return health === "online" || health === "pending";
 }
 
+// Whether Wi-Fi facts (a band, a serving access point) can exist for this equipment: not for a
+// switch nor behind a wired link, unless a source sees the equipment on Wi-Fi. An equipment
+// the topology does not hold yet may be anything.
+function mayUseWifi(node?: TopologyNode): boolean {
+  if (!node) return true;
+  if (node.reported_medium === "wifi" || node.wifi_band_ghz != null || node.observed_wifi_parent_id) return true;
+  return node.node_type !== "switch" && node.link !== "wired";
+}
+
+// Whether a maintenance of this equipment pauses anything. The absence of an observed
+// equipment opens no incident: its maintenance matters only for supervised equipment
+// declared below it.
+function maintenancePauses(nodes: TopologyNode[], nodeId: string): boolean {
+  const children = new Map<string, TopologyNode[]>();
+  for (const node of nodes) if (node.parent_id) children.set(node.parent_id, [...children.get(node.parent_id) ?? [], node]);
+  const seen = new Set<string>();
+  const pending = nodes.filter(node => node.node_id === nodeId);
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (seen.has(node.node_id)) continue;
+    seen.add(node.node_id);
+    if ((node.setup?.tracking ?? "supervise") === "supervise") return true;
+    pending.push(...children.get(node.node_id) ?? []);
+  }
+  return false;
+}
+
 // A Wi-Fi client known only on its router's network, unless the administrator accepted that
 // no source names its access point: that one is no longer offered for placement.
 function isUnassigned(node: TopologyNode): boolean {

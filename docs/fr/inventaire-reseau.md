@@ -74,6 +74,8 @@ La connectivité, le statut et la maintenance existent déjà pour chaque nœud 
 | Bande Wi-Fi | Bande en GHz fournie par le tracker réseau ou déduite d’une observation radio récente associée à une bande configurée. |
 | Borne observée | Nom de la borne identifiée par la source Wi-Fi ou le routeur. Un parent estimé ou un câble Ethernet déclaré ne renseigne pas ce capteur. |
 
+La bande Wi-Fi et la borne observée sont proposées aux équipements qui peuvent être en Wi-Fi : ni à un switch, ni derrière une liaison déclarée filaire, sauf si une source voit l’équipement en Wi-Fi. Une de ces entités déjà publiée pour un équipement filaire garde son interrupteur, pour que vous puissiez la retirer.
+
 Pour superviser un équipement découvert uniquement par ARP, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Modifier un équipement** et choisissez une source adaptée, par exemple un capteur de connectivité Ping. Pour un équipement qui dort normalement, choisissez l’observation seule ou configurez son délai de pointage. La surveillance d’un service particulier peut être confiée à Uptime Kuma.
 
 ## Dépannage

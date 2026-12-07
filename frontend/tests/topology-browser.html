@@ -244,7 +244,7 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[])]};
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources") return {
           rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
@@ -1010,6 +1010,21 @@
         window.showMergeTarget=false;
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // A wired equipment is not offered the Wi-Fi entities; one it already publishes keeps
+        // its switch, with a line saying it has nothing to measure, so that it can be withdrawn.
+        window.wiredRecord=true;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
+        [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
+        const wiredSwitches=[...recordDialog.querySelectorAll(".nc-switch")].map(toggle=>toggle.getAttribute("aria-label"));
+        assert(wiredSwitches.join()==="Bande Wi-Fi,Présence réseau" &&
+          recordDialog.querySelector(".nc-switch-row small").textContent.startsWith("Rien à mesurer") &&
+          !recordDialog.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
+          "A wired equipment must only keep the Wi-Fi entity it already publishes, to withdraw it");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        window.wiredRecord=false;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
         // A new device: three answers, Add by default, observed and with the chosen entities.
         networkInventory.querySelector(".inventory-filters input").click();
         await settle();
@@ -1048,8 +1063,16 @@
         equipmentEditor.querySelector("footer button").click();
         await settle();
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
+        // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
+        const recordMaintenance = [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance");
+        publishAll({...snapshot, revision: 80, nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"observe"}} : node)});
+        await settle();
+        assert(recordMaintenance.hidden, "Maintenance must leave the record of observed equipment that carries nothing supervised");
+        publishAll({...snapshot, revision: 81, nodes});
+        await settle();
+        assert(!recordMaintenance.hidden, "Maintenance must come back with supervision");
         // Maintenance offers its durations at once; the other settings stay in Administration.
-        [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance").click();
+        recordMaintenance.click();
         const maintenanceMenu = panelRoot.querySelector("dialog.maintenance-menu");
         assert(maintenanceMenu?.open && maintenanceMenu.querySelector(".nc-dialog-title").textContent.includes(devices[2]) &&
           maintenanceMenu.querySelectorAll(".nc-menu-item").length===5,"Maintenance must offer its durations");
@@ -1095,6 +1118,36 @@
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
           "The tracking of the selection was not sent");
+        // The selection bar offers maintenance where it pauses something, and attaching under
+        // a switch leaves no Wi-Fi link to choose.
+        publishAll({...snapshot, revision: 85, nodes: nodes.map(node => node.node_id==="3" ? {...node, node_type:"switch", setup:{tracking:"observe"}} : node)});
+        await settle();
+        const equipmentRow = index => [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head)')][index].querySelector("input");
+        const barActions = () => [...equipmentPanel.querySelectorAll(".nc-selection-bar button")];
+        for (const index of [0, 1, 2, 3]) if (equipmentRow(index).checked) equipmentRow(index).click();
+        equipmentRow(3).click();
+        assert(barActions().length && !barActions().some(b=>b.textContent==="Maintenance…"),
+          "Maintenance must leave the bar for observed equipment that carries nothing supervised");
+        equipmentRow(3).click();
+        equipmentRow(2).click();
+        assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
+        barActions().find(b=>b.textContent==="Déplacer sous…").click();
+        const moveDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        const moveParent = moveDialog.querySelector("select");
+        const wifiLink = () => moveDialog.querySelector('.nc-segmented [data-value="wifi"]');
+        moveParent.value = "1";
+        moveParent.dispatchEvent(new Event("change"));
+        wifiLink().click();
+        assert(!wifiLink().disabled && wifiLink().getAttribute("aria-checked")==="true", "Wi-Fi must be offered under an access point");
+        moveParent.value = "3";
+        moveParent.dispatchEvent(new Event("change"));
+        assert(wifiLink().disabled && moveDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="wired" &&
+          moveDialog.textContent.includes("Sous un commutateur, la liaison est filaire."),
+          "Under a switch the link must be wired, and the dialog must say so");
+        moveDialog.close();
+        equipmentRow(2).click();
+        publishAll({...snapshot, revision: 86, nodes});
+        await settle();
         // Adding starts from the inventory or from a blank record; removal sits beside it.
         [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
         const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
