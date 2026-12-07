@@ -1,12 +1,14 @@
 // The overview answers "is my network fine?" at a glance. It shows three blocks:
+// - the Wi-Fi access points, each with its client count and bands, with the clients a
+//   router places on its network without a known access point: asked for above the access
+//   points while some answer, said in one quiet line under them when none does;
+// - what needs attention: absent devices, then sleeping or maintained devices;
 // - the infrastructure: gateways, routers, switches, access points and any device that
 //   others hang from, indented under its parent, each with its client counts;
-//   end devices are reached through the search or the full list;
-// - what needs attention: absent devices, sleeping or maintained devices, and
-//   Wi-Fi clients whose access point is not identified yet;
-// - the Wi-Fi access points: clients still to place per router network first, then
-//   each access point with its client count and bands.
-// Selecting a device hands it to the host, which opens it where details live.
+//   end devices are reached through the search.
+// On a wide view the access points and what needs attention stand on top, the infrastructure
+// below, and the host shows the record of the selected device beside the infrastructure.
+// Selecting a device hands it to the host; the selected device is marked wherever it shows.
 
 interface OverviewHandlers {
   // Opens a device's record beside the overview.
@@ -19,6 +21,8 @@ interface OverviewHandlers {
   accessPointDetail: {router_id: string; cause: "option_off" | "collection_stopped"}[];
   // Opens a Home Assistant integration page.
   openIntegration(domain: string): void;
+  // The device whose record the host shows, marked in the blocks.
+  selected?: string;
 }
 
 // Statuses that need attention, most urgent first.
@@ -114,8 +118,10 @@ class NetworkOverview {
     for (const node of flagged) {
       const explanation = node.effective_status === "sleeping" ? home.sleep_allowed
         : [statuses[node.effective_status] ?? m.unknown, handlers.link(node)].filter(Boolean).join(" · ");
-      watch.append(this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explanation,
-        () => handlers.inspect(node.node_id)));
+      const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explanation,
+        () => handlers.inspect(node.node_id));
+      if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
+      watch.append(item);
     }
     // Intended states: a quiet line of names, each still opening its device.
     const intended = nodes.filter(node => overviewIntended.includes(node.effective_status)).sort(order);
@@ -161,68 +167,76 @@ class NetworkOverview {
     }
     const grid = document.createElement("div");
     grid.className = "overview-tiles";
+    // Clients that answer are asked for in a strip above the access points, with the action
+    // that places them. When none answers there is nothing to do: one quiet line under the
+    // access points says so, with the absent ones.
+    const asked: HTMLElement[] = [], quiet: HTMLElement[] = [];
     for (const [router, members] of unplacedByRouter) {
       const counts = countUnplaced(members);
-      const waiting = counts.waiting;
-      const tile = document.createElement("div");
-      tile.className = "overview-tile overview-unassigned";
-      tile.setAttribute("role", "group");
-      const network = formatTopologyMessage(home.network_tile, locale.language, {router: names.get(router) ?? m.unknown});
-      const name = document.createElement("span");
-      name.className = "overview-tile-name";
-      name.textContent = network;
-      const state = document.createElement("span");
-      state.className = "overview-tile-bands";
-      state.textContent = home.access_point_unknown;
-      // The figure is the number of clients to place; with none to place, the tile says so
-      // in words rather than drawing a large zero.
-      const total = document.createElement("span");
-      total.className = "overview-tile-count";
-      if (waiting) {
-        const unit = document.createElement("small");
-        unit.textContent = plural.select(waiting) === "one" ? home.to_place_one : home.to_place_other;
-        total.append(waiting.toLocaleString(locale.language), " ", unit);
+      const absent = counts.offline + counts.resting;
+      const breakdown = absentUnplacedParts(home, locale.language, counts);
+      const routerName = names.get(router) ?? m.unknown;
+      const group = document.createElement("div");
+      group.className = "overview-unplaced";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", [formatTopologyMessage(home.network_tile, locale.language, {router: routerName}),
+        unplacedSummary(home, locale.language, counts)].join(" · "));
+      const text = document.createElement("div");
+      text.className = "overview-unplaced-text";
+      if (counts.waiting) {
+        const title = document.createElement("strong");
+        title.textContent = count(home.unplaced_title_one, home.unplaced_title_other, counts.waiting);
+        const network = document.createElement("span");
+        network.className = "overview-unplaced-network";
+        network.textContent = " · " + formatTopologyMessage(home.unplaced_network, locale.language, {router: routerName});
+        const head = document.createElement("span");
+        head.append(title, network);
+        const explained = document.createElement("small");
+        explained.textContent = [plural.select(counts.waiting) === "one" ? home.unplaced_explained_one : home.unplaced_explained_other,
+          absent ? formatTopologyMessage(plural.select(absent) === "one" ? home.unplaced_others_absent_one : home.unplaced_others_absent_other,
+            locale.language, {count: absent, absent: breakdown}) : ""].filter(Boolean).join(" ");
+        text.append(head, explained);
       } else {
-        total.classList.add("overview-tile-none");
-        total.textContent = home.unplaced_none;
+        group.classList.add("overview-unplaced-quiet");
+        const line = document.createElement("small");
+        line.textContent = [formatTopologyMessage(home.unplaced_quiet_none, locale.language, {router: routerName}),
+          absent ? formatTopologyMessage(plural.select(absent) === "one" ? home.unplaced_quiet_absent_one : home.unplaced_quiet_absent_other,
+            locale.language, {count: absent, absent: breakdown}) : ""].filter(Boolean).join(" ");
+        text.append(line);
       }
+      group.append(text);
       const actions = document.createElement("div");
-      actions.className = "overview-tile-actions";
-      // The router integration may not say which access point serves each client:
-      // name the option that makes it say so, next to placing the clients by hand.
-      // With the option off, name it; with the option on, the collection has stopped.
+      actions.className = "overview-unplaced-actions";
+      if (counts.waiting) {
+        const place = document.createElement("button");
+        place.type = "button";
+        place.className = "overview-unplaced-action";
+        place.dataset.primary = "";
+        place.textContent = home.place_clients;
+        place.onclick = () => handlers.place(members.filter(isWaitingPlacement).map(node => node.node_id));
+        actions.append(place);
+      }
+      // The router integration may not say which access point serves each client: name the
+      // option that makes it say so. With the option on, the collection has stopped.
       const cause = handlers.accessPointDetail.find(item => item.router_id === router)?.cause;
-      const missing = !!cause;
-      const hint = document.createElement("p");
-      hint.className = "overview-tile-hint";
-      hint.textContent = cause === "collection_stopped" ? home.mesh_collection_stopped : home.mesh_detail_hint;
-      if (missing) {
+      if (cause) {
+        const hint = document.createElement("p");
+        hint.className = "overview-unplaced-hint";
+        hint.textContent = cause === "collection_stopped" ? home.mesh_collection_stopped : home.mesh_detail_hint;
+        text.append(hint);
         const integration = document.createElement("button");
         integration.type = "button";
-        integration.className = "overview-tile-action";
+        integration.className = "overview-unplaced-action";
         integration.textContent = home.open_router_integration;
         integration.dataset.external = "";
         integration.title = m.opens_in_home_assistant;
         integration.onclick = () => handlers.openIntegration("tplink_router");
         actions.append(integration);
       }
-      const place = document.createElement("button");
-      place.type = "button";
-      place.className = "overview-tile-action";
-      place.textContent = home.place_clients;
-      place.onclick = () => handlers.place(members.filter(isWaitingPlacement).map(node => node.node_id));
-      if (waiting) actions.append(place);
-      const away = document.createElement("small");
-      away.className = "overview-tile-absent";
-      away.textContent = absentUnplacedText(home, locale.language, counts);
-      tile.setAttribute("aria-label", [network, home.access_point_unknown,
-        unplacedSummary(home, locale.language, counts)].join(" · "));
-      tile.append(name, state, total);
-      if (away.textContent) tile.append(away);
-      if (missing) tile.append(hint);
-      tile.append(actions);
-      grid.append(tile);
+      if (actions.childElementCount) group.append(actions);
+      (counts.waiting ? asked : quiet).push(group);
     }
+    points.append(...asked);
     const radios = nodes
       .map(node => ({node, clients: (children.get(node.node_id) ?? []).filter(child => child.link === "wifi" && !isUnassigned(child))}))
       .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0
@@ -235,6 +249,7 @@ class NetworkOverview {
       tile.className = "overview-tile";
       tile.dataset.health = node.effective_status;
       tile.dataset.liveNode = node.node_id;
+      if (node.node_id === handlers.selected) tile.setAttribute("aria-current", "true");
       tile.onclick = () => handlers.inspect(node.node_id);
       const name = document.createElement("span");
       name.className = "overview-tile-name";
@@ -281,18 +296,17 @@ class NetworkOverview {
       }
       points.append(quiet);
     }
-    if (!grid.childElementCount && !idle.length) {
+    if (!grid.childElementCount && !idle.length && !asked.length && !quiet.length) {
       const none = document.createElement("p");
       none.className = "overview-empty";
       none.textContent = home.no_access_points;
       points.append(none);
     }
-    // The tree and the access points share the wide column; on a narrow one what needs
-    // attention comes between them (see the overview styles).
-    const main = document.createElement("div");
-    main.className = "overview-main";
-    main.append(infrastructure, points);
-    page.append(main, watch);
+    points.append(...quiet);
+    // Reading order of the wide view: the access points, what needs attention beside them,
+    // then the infrastructure. The styles place them, and put what needs attention first
+    // on a narrow view.
+    page.append(points, watch, infrastructure);
 
     // A redraw with fresh data keeps the search field focused while someone is typing.
     host.replaceChildren(page);
@@ -309,6 +323,7 @@ class NetworkOverview {
     row.className = "overview-row";
     row.setAttribute("role", "listitem");
     row.dataset.liveNode = node.node_id;
+    if (node.node_id === handlers.selected) row.setAttribute("aria-current", "true");
     row.dataset.health = node.effective_status;
     row.dataset.kind = node.node_type ?? "device";
     row.style.setProperty("--depth", String(depth));

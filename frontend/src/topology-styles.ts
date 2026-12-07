@@ -757,18 +757,12 @@ const designStyles = `
   .card-header:is([data-health="down"]) {--status-tone:var(--error-color,#b94444)}
   .card-header:is([data-health="ok"]) {--status-tone:var(--success-color,#34815b)}
 
-  /* Overview: the infrastructure tree with the access points under it, what needs attention
-     beside them, so that both columns fill; one column (tree, attention, access points) below. */
-  .overview {display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
-  .overview-main {flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
-  .overview-watch {flex:1 1 300px;min-width:0}
-  @container (max-width:839px) {
-    .overview {flex-direction:column;align-items:stretch}
-    .overview-main {display:contents}
-    .overview-infrastructure {order:1}
-    .overview-watch {order:2;flex:0 0 auto}
-    .overview-access-points {order:3}
-  }
+  /* Overview, one column: what needs attention first, then the access points and the
+     infrastructure. A wide view places the blocks, with the record, in the grid of its
+     workspace (see the panel styles). */
+  .overview {display:flex;flex-direction:column;gap:16px;align-items:stretch}
+  .overview > * {min-width:0}
+  .overview-watch {order:-1}
   .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}
   /* A link that leaves Network Center for a page of Home Assistant says so with a mark. */
   [data-external]::after {content:"";display:inline-block;flex:none;width:1em;height:1em;margin-inline-start:.4em;vertical-align:-.12em;background:currentColor;
@@ -893,7 +887,6 @@ const designStyles = `
   .overview-intended h4 {flex-basis:100%;margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
   .overview-intended-item {min-height:32px;padding:4px 12px;border-radius:16px;border:1px solid var(--divider-color);
     background:transparent;color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
-  .overview-unassigned {border:1px dashed var(--divider-color)}
   :is(.overview-row,.overview-watch-item):is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
   :is(.overview-row,.overview-watch-item):is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
   .overview-row {display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:4px 8px;
@@ -922,11 +915,9 @@ const designStyles = `
   .overview-tile:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
   .overview-tile-count {font-size:var(--nc-font-xl);font-weight:500}
   .overview-tile-count small {font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
-  .overview-tile-count.overview-tile-none {font-size:var(--nc-font-l);font-weight:500}
   .overview-load {display:block;height:6px;border-radius:3px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent);overflow:hidden}
   .overview-load::before {content:"";display:block;height:100%;width:calc(var(--load,0) * 100%);border-radius:3px;background:var(--topology-accent)}
   .overview-tile-bands {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:pre-wrap}
-  .overview-tile-absent {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .overview-empty {margin:0;color:var(--secondary-text-color)}
   /* Schematic: the path to the selection, the folding of the groups and the zoom share a row
      above the drawing, so no control covers a device; links read from the wires, so the
@@ -958,18 +949,23 @@ const designStyles = `
   .diagram-node.diagram-group .diagram-group-turn {color:var(--topology-accent)}
   .diagram-node.diagram-group:hover {background:var(--lt-raised-hover)}
   .diagram-kind .radio-band:not([data-speed]) {display:none}
-  /* Clients to place per router network: a group with its own actions, not a single button. */
-  .overview-unassigned {cursor:default}
-  .overview-unassigned .overview-tile-name::before {display:none}
-  .overview-unassigned:hover {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
-  .overview-tile-hint {margin:0;padding:8px 10px;border-radius:8px;font-size:var(--nc-font-s);line-height:1.35;
+  /* Clients a router places on its network without a known access point: a strip that asks
+     for them, with its action, or one quiet line when none answers. */
+  .overview-unplaced {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-block-end:8px;padding:10px 12px;border-radius:12px;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+  .overview-unplaced-text {flex:1 1 16rem;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .overview-unplaced strong {font-weight:500}
+  .overview-unplaced :is(small,.overview-unplaced-network) {font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+  .overview-unplaced-quiet {margin-block:8px 0;padding:2px 4px;background:none}
+  .overview-unplaced-hint {margin:6px 0 0;padding:8px 10px;border-radius:8px;font-size:var(--nc-font-s);line-height:1.35;
     background:color-mix(in srgb,var(--warning-color,#b17822) 14%,var(--topology-surface))}
-  .overview-tile-actions {display:flex;flex-wrap:wrap;gap:6px}
+  .overview-unplaced-actions {display:flex;flex-wrap:wrap;gap:6px}
   .issue-hint {display:block;margin-block-start:2px;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-  .overview-tile-action {min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--lt-accent-ink);background:transparent;
+  .overview-unplaced-action {min-height:36px;padding:6px 14px;border-radius:18px;border:1px solid var(--lt-accent-ink);background:transparent;
     color:var(--lt-accent-ink);font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer}
-  .overview-tile-action:first-child {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--text-primary-color,#fff)}
-  .overview-access-points .overview-unassigned {grid-column:1 / -1}
+  .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--text-primary-color,#fff)}
+  /* The device whose record is shown is marked wherever the overview names it. */
+  :is(.overview-row,.overview-watch-item,.overview-tile)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   .overview-idle {margin-block-start:10px}
   /* Inventory: the review list first, then discovery and the day comparison in their own blocks. */
   .inventory-block {margin-block-start:12px;padding:10px 12px;border-radius:12px;background:var(--lt-raised)}

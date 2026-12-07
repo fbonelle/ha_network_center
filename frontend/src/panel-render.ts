@@ -120,6 +120,7 @@ function lanTopologyRender(this: LanTopologyView) {
       place: ids => this.openWaitingPlacement(ids),
       link: node => this.linkLabel(node),
       accessPointDetail: this.snapshot.access_point_detail_missing ?? [],
+      selected: this.selection,
       openIntegration: domain => {
         history.pushState(null, "", "/config/integrations/integration/" + domain);
         window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));

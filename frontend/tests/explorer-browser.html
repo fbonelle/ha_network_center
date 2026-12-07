@@ -442,24 +442,65 @@ try {
     check(homeRoot.activeElement===overviewSearch && overviewSearch.value==="sw","overview search keeps the focus while typing");
     overviewSearch.value="";overviewSearch.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
   }
-  // "Place these clients" on a router network's tile asks its question over the overview:
-  // a click inside a tab never leaves it.
-  // They are information, not an alert: the first tile of the access points.
-  const waitingItem=homeRoot?.querySelector('.overview-unassigned');
-  check(!!waitingItem && !homeRoot.querySelector('.overview-watch-item[data-health="unassigned"]')
-    && waitingItem===homeRoot.querySelector('.overview-tiles > :first-child'),"overview lists the clients without an access point first");
-  // The router's integration reports no access point for its clients: the tile names the option to turn on.
-  check(!!waitingItem?.querySelector('.overview-tile-hint') && waitingItem.querySelectorAll('.overview-tile-action').length===2,
-    "the network tile names the router option that reports access points");
+  // The overview on a wide view: the access points on top with what needs attention beside
+  // them, the infrastructure below, and the place of the record beside the infrastructure.
+  const box=selector=>homeRoot.querySelector(selector).getBoundingClientRect();
+  const wideOverview=homeRoot.host.getBoundingClientRect().width>=740;
+  if (wideOverview) {
+    const points=box(".overview-access-points"), watching=box(".overview-watch"), infra=box(".overview-infrastructure"), place=box(".inspector");
+    check(Math.abs(points.top-watching.top)<1 && points.right<=watching.left && Math.abs(points.bottom-watching.bottom)<1
+      && infra.top>=points.bottom && Math.abs(infra.left-points.left)<1 && Math.abs(infra.right-points.right)<1,"overview puts the access points and what needs attention above the infrastructure");
+    check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && Math.abs(place.top-infra.top)<1 && Math.abs(place.left-watching.left)<1
+      && /^(Select a device|Sélectionnez un appareil)/.test(homeRoot.querySelector(".inspector-empty")?.textContent ?? ""),"overview keeps the place of the record beside the infrastructure");
+  } else {
+    const points=box(".overview-access-points"), watching=box(".overview-watch"), infra=box(".overview-infrastructure");
+    check(watching.bottom<=points.top && points.bottom<=infra.top && !homeRoot.querySelector(".inspector").getClientRects().length,
+      "a narrow overview reads what needs attention, the access points, then the infrastructure");
+  }
+  // The clients a router places on its network without a known access point are asked for in
+  // a strip above the access points: information with its action, not a tile and not an alert.
+  // A click inside a tab never leaves it: the question opens over the overview.
+  const waitingItem=homeRoot?.querySelector('.overview-unplaced');
+  check(!!waitingItem && !homeRoot.querySelector('.overview-watch-item[data-health="unassigned"]') && !homeRoot.querySelector(".overview-unassigned")
+    && waitingItem.nextElementSibling===homeRoot.querySelector('.overview-tiles')
+    && !/(borne non identifiée|unidentified access point)/i.test(homeRoot.querySelector(".overview-access-points").textContent),"overview asks for the clients without an access point above the access points");
+  // The router's integration reports no access point for its clients: the strip names the option to turn on.
+  const stripActions=[...(waitingItem?.querySelectorAll('.overview-unplaced-action') ?? [])];
+  check(!!waitingItem?.querySelector('.overview-unplaced-hint') && stripActions.length===2 && "primary" in stripActions[0].dataset
+    && "external" in stripActions[1].dataset,"the strip names the router option that reports access points");
   // An absent client stays unplaced but is counted apart: only the answering ones are offered for placement.
-  check(waitingItem?.querySelector('.overview-tile-count')?.textContent.startsWith("2")
-    && /^1 (offline|hors ligne)/.test(waitingItem.querySelector('.overview-tile-absent')?.textContent ?? ""),"absent clients are counted apart from the clients to place");
-  const placeTile=waitingItem;
-  placeTile?.querySelector('.overview-tile-action:last-child')?.click();await settle();
+  check(waitingItem?.querySelector('strong')?.textContent.startsWith("2")
+    && /1 (other is absent \(1 offline\)|autre est absent \(1 hors ligne\))/.test(waitingItem.querySelector('small')?.textContent ?? ""),"absent clients are counted apart from the clients to place");
+  stripActions[0]?.click();await settle();
   const placing=[panelRoot,homeRoot].map(scope=>scope.querySelector("dialog.waiting-placement")).find(dialog=>dialog?.open);
   check(!!placing && tab("overview").getAttribute("aria-pressed")==="true"
     && new URLSearchParams(location.search).get("view")==="overview","placing clients keeps the overview in view");
   placing?.querySelector(".nc-dialog-close")?.click();await settle();
+  if (wideOverview) {
+    // A device opens its record beside the infrastructure, under what needs attention; the
+    // blocks above do not move, and the device is marked where the overview names it.
+    const before=box(".overview-access-points");
+    homeRoot.querySelector(".overview-row").click();await settle();await settle();
+    const record=homeRoot.querySelector(".inspector"), shown=record.getBoundingClientRect();
+    const infra=box(".overview-infrastructure"), watching=box(".overview-watch"), after=box(".overview-access-points");
+    check(!!homeRoot.querySelector('.overview-row[aria-current="true"]') && !record.hasAttribute("data-empty") && tab("overview").getAttribute("aria-pressed")==="true"
+      && Math.abs(shown.top-infra.top)<1 && Math.abs(shown.left-watching.left)<1 && shown.top>=watching.bottom
+      && Math.abs(after.top-before.top)<1 && Math.abs(after.height-before.height)<1 && Math.abs(after.width-before.width)<1,
+      "a device opens its record beside the infrastructure without moving the blocks above");
+    homeRoot.querySelector(".inspector-close").click();await settle();
+    check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && !homeRoot.querySelector('.overview [aria-current="true"]'),"closing the record gives its place back");
+  }
+  // When none of these clients answers there is nothing to do: one quiet line under the
+  // access points says so, with the absent ones, and offers no placement.
+  delta({phone1:{effective_status:"offline"},phone3:{effective_status:"sleeping"}});await settle();
+  const quietLine=homeRoot.querySelector(".overview-unplaced-quiet");
+  check(!!quietLine && !homeRoot.querySelector(".overview-unplaced [data-primary]")
+    && !!(quietLine.compareDocumentPosition(homeRoot.querySelector(".overview-tiles")) & Node.DOCUMENT_POSITION_PRECEDING)
+    && /(no client to place|aucun client à placer)/i.test(quietLine.textContent)
+    && /3 (absent clients \(2 offline, 1 sleeping or in maintenance\)|clients absents \(2 hors ligne, 1 en veille ou en maintenance\))/.test(quietLine.textContent),
+    "with no client to place the overview says so in one quiet line: "+quietLine?.textContent);
+  delta({phone1:{effective_status:"online"},phone3:{effective_status:"online"}});await settle();
+  check(!homeRoot.querySelector(".overview-unplaced-quiet") && !!homeRoot.querySelector(".overview-unplaced [data-primary]"),"clients that answer again are asked for again");
   // The Wi-Fi tab, reached through the tab bar, keeps its own filter on the same clients.
   tab("wifi").click();await settle();
   const wifiRoot=panelRoot.querySelector("network-center-wifi-card")?.shadowRoot;
