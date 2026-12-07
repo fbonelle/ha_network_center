@@ -1,4 +1,6 @@
 const topologyMessagesFr = {
+  "infrastructure": "Infrastructure",
+  "addresses": {"no_address": "sans adresse", "equipment_one": "{count} équipement réseau", "equipment_other": "{count} équipements réseau", "mac": "Adresse MAC", "ip": "Adresse IP", "unknown": "inconnue", "never_seen": "jamais observée", "none_expected": "sans adresse (switch non manageable)", "last_known": "dernière connue {when}", "source": "source : {source}", "sources": {"dhcp": "DHCP", "arp": "ARP", "device": "l’appareil lui-même", "uptime_kuma": "Uptime Kuma", "configuration_url": "page de configuration de l’appareil", "router": "routeur", "manual": "saisie à la main", "registry": "appareil Home Assistant", "oui": "préfixe de l’adresse MAC"}, "missing_ip": "IP inconnue", "missing_mac": "MAC inconnue", "missing_both": "MAC et IP inconnues", "missing_hint": "Cet équipement répond, mais aucune source ne donne cette adresse.", "enter": "Saisir l’adresse…", "hardware_auto": "rempli automatiquement · {source}", "hardware_manual": "saisi à la main", "hostname": "Nom d’hôte signalé", "rename": "Renommer en « {name} »", "rename_failed": "Le nom n’a pas pu être modifié.", "equipment": "Équipement", "uplink": "Lien montant", "carries": "Sous lui", "nothing_below": "rien", "search": "Rechercher par nom, adresse MAC ou IP", "search_placeholder": "Nom, MAC ou IP", "filter": "Adresses", "all": "Tout", "missing": "Adresse inconnue", "watch_filter": "Afficher", "watch_all": "Tout", "watch_down": "Ne répond pas", "watch_todo": "À faire", "watch_intended": "Voulu", "todo_name": "Nom d’hôte signalé : {name}", "todo_address_title": "Adresses manquantes", "todo_address_one": "{count} équipement répond sans adresse MAC ou IP connue.", "todo_address_other": "{count} équipements répondent sans adresse MAC ou IP connue.", "todo_address_hint": "Activez le balayage des adresses dans Configuration, ou saisissez l’adresse dans la fiche.", "todo_names_title": "Noms à donner", "todo_names_one": "{count} équipement porte encore son adresse MAC comme nom alors qu’une source donne son nom d’hôte.", "todo_names_other": "{count} équipements portent encore leur adresse MAC comme nom alors qu’une source donne leur nom d’hôte.", "sweep_ok_one": "Balayage : {count} adresse résolue à chaque lecture", "sweep_ok_other": "Balayage : {count} adresses résolues à chaque lecture", "sweep_too_large": "Balayage : réseau de plus de 510 adresses, non balayé", "sweep_no_network": "Balayage : aucun réseau privé à balayer", "sweep_unavailable": "Balayage : impossible tant que la source ARP est désactivée"},
   "journal": {
     "summary": "La journée en bref",
     "families": {
@@ -85,7 +87,7 @@ const topologyMessagesFr = {
     }
   },
   "settings": {
-    "help": {
+    "help": {"address_sweep_minutes": "Fréquence de relecture des adresses, et du balayage du réseau quand il est activé.", 
       "failure_grace_seconds": "Un équipement doit rester sans réponse aussi longtemps. Plus court : plus réactif, plus de fausses alertes.",
       "connectivity_max_age_default": "Au-delà, une mesure ne prouve plus rien ; un équipement peut fixer la sienne.",
       "stale_fault_days": "Un équipement toujours muet après autant de jours apparaît dans Administration › À faire.",
@@ -585,9 +587,9 @@ const topologyMessagesFr = {
   "mark_switched_off": "Marquer comme éteint exprès",
   "withdraw_switched_off": "N’est plus éteint exprès",
   "switched_off_failed": "Le changement n’a pas pu être enregistré. Réessayez.",
-  "network_control_hints": {"supervision_enabled": "Surveille les équipements et ouvre les incidents", "automatic_discovery": "Toutes les cinq minutes, même panneau fermé", "discovery_events": "Pour vos automatisations", "discovery_notifications": "Une notification par découverte qui trouve un nouvel appareil"},
+  "network_control_hints": {"address_sweep": "Résout chaque adresse des réseaux privés de Home Assistant, pour trouver l’IP des équipements qu’aucune source ne signale", "supervision_enabled": "Surveille les équipements et ouvre les incidents", "automatic_discovery": "Toutes les cinq minutes, même panneau fermé", "discovery_events": "Pour vos automatisations", "discovery_notifications": "Une notification par découverte qui trouve un nouvel appareil"},
   "admin_summary": {"configured_other": "{count} équipements configurés", "configured_one": "{count} équipement configuré", "sources_stopped": "{router} : collecte des bornes arrêtée", "sources_option_off": "{router} : bornes des clients non fournies", "sources_ok": "Aucun problème signalé", "last_export": "Dernier export : {date}", "never_exported": "Dernier export : jamais", "waiting_one": "{count} client Wi-Fi sans borne", "waiting_other": "{count} clients Wi-Fi sans borne", "all_placed": "Tous les clients ont leur borne", "network_maintenance": "Tout le réseau en maintenance", "maintained_one": "{count} équipement en maintenance", "maintained_other": "{count} équipements en maintenance", "no_maintenance": "Aucune maintenance en cours"},
-  "network_controls": {
+  "network_controls": {"address_sweep": "Balayage des adresses", 
     "supervision_enabled": "Supervision du réseau",
     "automatic_discovery": "Découverte automatique",
     "discovery_events": "Événements de découverte",
@@ -636,7 +638,7 @@ const topologyMessagesFr = {
     "title": "Changements du réseau",
     "older": "Jour précédent",
     "newer": "Jour suivant",
-    "kinds": {
+    "kinds": {"identity_updated": "Fabricant ou modèle mis à jour", 
       "device_discovered": "Nouvel équipement",
       "source_discovered": "Nouvelle source",
       "ip_changed": "Adresse IP modifiée",
@@ -656,7 +658,7 @@ const topologyMessagesFr = {
       "review_rejected": "Rapprochement refusé",
       "review_cleared": "Rapprochement réinitialisé"
     },
-    "origins": {
+    "origins": {"device": "l’appareil lui-même", "uptime_kuma": "Uptime Kuma", "configuration_url": "Page de configuration", 
       "panel": "Panneau",
       "options": "Options de l’intégration",
       "oui": "base OUI",
@@ -721,7 +723,7 @@ const topologyMessagesFr = {
     "show_network_status": "Affiche la santé du réseau et l’état d’Internet dans l’en-tête.",
     "illustration": "Dessine l’en-tête teinté et illustré."
   },
-  "card_descriptions": {
+  "card_descriptions": {"infrastructure": "L’ossature du réseau : routeurs, switchs et bornes avec leurs adresses", 
     "overview": "Synthèse du réseau, avec ses vues en onglets",
     "home": "Synthèse du réseau seule, sans les vues en onglets",
     "explorer": "Suivre une branche, colonne par colonne",
@@ -1124,7 +1126,7 @@ const topologyMessagesFr = {
   "status_animations_hint": "Chaque bulle d’état pulse à un rythme propre à son état, et les liaisons filaires vivantes portent une lueur d’autant plus rapide que la liaison est rapide.",
   "supervision_settings": "Supervision",
   "supervision_hint": "Communs à tous les équipements ; un équipement peut toujours fixer son propre délai et son propre âge de mesure.",
-  "supervision_fields": {
+  "supervision_fields": {"address_sweep_minutes": "Relire les adresses toutes les", 
     "stale_fault_days": "Lister une panne durable à faire après",
     "failure_grace_seconds": "Délai avant d’ouvrir un incident",
     "connectivity_max_age_default": "Durée de validité d’une mesure de présence",

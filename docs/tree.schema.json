@@ -140,6 +140,9 @@
                   "pattern": "^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"
                 },
                 "uniqueItems": true
+              },
+              "unmanaged": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false

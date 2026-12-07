@@ -20,6 +20,7 @@ from homeassistant.helpers.start import async_at_started
 
 from . import websocket_api
 from .absence_alerts import absence_store
+from .addresses import AddressMonitor, address_store
 from .alert_rules import digest_store
 from .branding import async_display_name
 from .const import ASSET_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
@@ -81,6 +82,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data.apply_supervision_options(entry.options, refresh=False)
     monitor = InventoryMonitor(hass, entry)
     entry.runtime_data.inventory_monitor = monitor
+    addresses = AddressMonitor(hass, entry)
+    entry.runtime_data.address_monitor = addresses
     try:
         await entry.runtime_data.restore()
     except (OSError, HomeAssistantError) as err:
@@ -124,6 +127,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # was already silent before the integration kept one, and MQTT presence starts counting.
     entry.async_on_unload(async_at_started(hass, date_silent_equipment))
     monitor.configure()
+    entry.async_on_unload(addresses.stop)
+    addresses.configure()
     entry.async_on_unload(schedule_quality(hass, entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     frontend.add_extra_js_url(hass, ASSET_URL)
@@ -135,6 +140,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     if entry.state is ConfigEntryState.LOADED:
         entry.runtime_data.registry_lifecycle.schedule()
         entry.runtime_data.inventory_monitor.configure()
+        entry.runtime_data.address_monitor.configure()
         entry.runtime_data.apply_wan_options(entry.options)
         entry.runtime_data.apply_display_options(entry.options)
         entry.runtime_data.apply_supervision_options(entry.options)
@@ -162,6 +168,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.warning("Network Center could not unload all entity platforms")
         return False
     await runtime.inventory_monitor.close()
+    if runtime.address_monitor:
+        await runtime.address_monitor.close()
     runtime.stop()
     if runtime.delivery_task:
         await runtime.delivery_task
@@ -197,6 +205,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await digest_store(hass, entry.entry_id).async_remove()
     await absence_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()
+    await address_store(hass, entry.entry_id).async_remove()
     await journal.store.async_remove()
     await journal.recovery_store.async_remove()
     await import_backup(hass, entry.entry_id).async_remove()

@@ -15,13 +15,14 @@ const supervisionUnits: Record<SupervisionSetting, {unit: "second" | "minute" | 
   connectivity_max_age_default: [{unit: "second", factor: 1}, {unit: "minute", factor: 60}, {unit: "hour", factor: 3600},
     {unit: "day", factor: 86400}],
   stale_fault_days: [{unit: "day", factor: 1}],
+  address_sweep_minutes: [{unit: "minute", factor: 1}, {unit: "hour", factor: 60}],
   incident_retention_days: [{unit: "day", factor: 1}],
   incident_history_limit: [{unit: "count", factor: 1}],
 };
 
 /** The integration's defaults, as the backend applies them when a value is missing. */
 const supervisionDefaults: Record<SupervisionSetting, number> = {
-  failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3,
+  failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
   incident_retention_days: 30, incident_history_limit: 500,
 };
 

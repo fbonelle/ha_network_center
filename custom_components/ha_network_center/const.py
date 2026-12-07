@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.1"
-VERSION = "2026.12.1.1"
+VERSION = "2026.12.1.2"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -37,10 +37,15 @@ INCIDENT_LIMIT = "incident_history_limit"
 # Days after which an equipment that still does not answer is listed under Administration ›
 # To do, with the offer to declare it switched off on purpose.
 STALE_FAULT_DAYS = "stale_fault_days"
+# Minutes between two address readings, and between two sweeps when the sweep is on.
+ADDRESS_SWEEP_MINUTES = "address_sweep_minutes"
 SUPERVISION_DEFAULTS = {FAILURE_GRACE: 120, CONNECTIVITY_DEFAULT_AGE: 300, INCIDENT_RETENTION: 30, INCIDENT_LIMIT: 500,
-                        STALE_FAULT_DAYS: 3}
+                        STALE_FAULT_DAYS: 3, ADDRESS_SWEEP_MINUTES: 5}
 SUPERVISION_RANGES = {FAILURE_GRACE: (0, 3600), CONNECTIVITY_DEFAULT_AGE: (10, 604800),
-                      INCIDENT_RETENTION: (1, 365), INCIDENT_LIMIT: (50, 5000), STALE_FAULT_DAYS: (1, 30)}
+                      INCIDENT_RETENTION: (1, 365), INCIDENT_LIMIT: (50, 5000), STALE_FAULT_DAYS: (1, 30),
+                      ADDRESS_SWEEP_MINUTES: (1, 1440)}
+# Settings added after the first release of the panel: a client that does not send them keeps the stored value.
+OPTIONAL_SUPERVISION = frozenset({STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES})
 ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
 # The quality charts and their drawing library, loaded only when the Quality tab opens.
 CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"
@@ -49,8 +54,11 @@ AUTO_DISCOVERY = "automatic_discovery"
 DISCOVERY_EVENTS = "discovery_events"
 DISCOVERY_NOTIFICATIONS = "discovery_notifications"
 SUPERVISION_ENABLED = "supervision_enabled"
+# Address sweep: resolve every address of the host's own private IPv4 networks, so that
+# equipment no source reports still shows its address. Off unless an administrator turns it on.
+ADDRESS_SWEEP = "address_sweep"
 NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
-                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True}
+                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False}
 
 VIRTUAL_NEIGHBORS = "inventory_virtual_neighbors"
 DISCOVERY_NOTIFY_TARGETS = "discovery_notify_targets"

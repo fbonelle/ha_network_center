@@ -4,6 +4,7 @@
   "after_dependencies": [
     "dhcp",
     "mqtt",
+    "network",
     "recorder",
     "ssdp",
     "zeroconf"
@@ -28,5 +29,5 @@
     "aiooui>=0.1.9",
     "dbus-fast>=5.0.22,<6"
   ],
-  "version": "2026.12.1.1"
+  "version": "2026.12.1.2"
 }

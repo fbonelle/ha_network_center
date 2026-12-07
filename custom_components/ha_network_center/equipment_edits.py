@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 # The fields of a bulk change, as the update_nodes command accepts them.
-CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown"})
+CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown", "name"})
 
 
 def tracking(record: Mapping[str, Any]) -> str:
@@ -54,6 +54,8 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
         result["access_point_unknown"] = True
     elif "access_point_unknown" in change:
         result.pop("access_point_unknown", None)
+    if "name" in change:
+        result["name"] = change["name"].strip() or result["name"]
     _apply_tracking(result, change.get("tracking"))
     return result
 

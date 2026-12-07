@@ -12,7 +12,7 @@ The frontend is a set of global TypeScript scripts assembled in the order of `fr
 | --- | --- |
 | `messages-*.ts`, `localization.ts` | Locale catalogs and plural rules. |
 | `diagram-layout.ts`, `network-map.ts`, `graph-gestures.ts` | Schematic and map layout, drawing and gestures. |
-| `wifi-inventory.ts`, `tree-navigation.ts`, `network-explorer.ts`, `network-overview.ts`, `placement.ts` | Wi-Fi review, tree, column explorer, overview and client placement. |
+| `wifi-inventory.ts`, `tree-navigation.ts`, `network-explorer.ts`, `network-overview.ts`, `network-infrastructure.ts`, `placement.ts` | Wi-Fi review, tree, column explorer, overview, backbone table and client placement. |
 | `topology-model.ts`, `topology-feed.ts`, `topology-styles.ts` | Snapshot types, the shared WebSocket feed and the shared stylesheet. |
 | `ha_network_center.ts` | The card and sidebar element: its state, constructor and lifecycle. |
 | `panel-styles.ts`, `panel-build.ts`, `panel-pages.ts` | The element's style sheet, the construction of its shadow DOM and its tab pages. |

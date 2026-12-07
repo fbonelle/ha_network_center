@@ -57,14 +57,29 @@ if (view === "placement") {
 const setup = (presence, extra = {}) => ({tracking: "supervise", presence, services: 0, critical: false, absence_alert_minutes: null,
   intermittent: false, grace_period: null, area_id: null, ...extra});
 for (const node of nodes) node.setup = node.mapAssociation ? setup("tracker", {tracking: "observe"}) : setup("internal_ping");
+// Addresses: each equipment is identified by an invented MAC address and carries the IP its
+// sources report. The hall switch is unmanaged and has none; one client answers without a
+// known IP; one phone still carries its MAC address as a name although a host name is reported.
+nodes.forEach((node, i) => Object.assign(node, {mac_addresses: ["02:00:5e:10:00:" + (i + 1).toString(16).padStart(2, "0")],
+  ip_source: i % 4 ? "dhcp" : "tplink_router"}));
+Object.assign(nodes.find(node => node.node_id === "hall"), {unmanaged: true, ip: null, mac_addresses: [], ip_source: null});
+Object.assign(nodes.find(node => node.node_id === "client9"), {ip: null, ip_source: null, address_missing: ["ip"]});
+const unnamed = nodes.find(node => node.node_id === "phone2");
+Object.assign(unnamed, {name: unnamed.mac_addresses[0].toUpperCase(), suggested_name: fr ? "telephone-cuisine" : "kitchen-phone"});
+Object.assign(nodes.find(node => node.node_id === "nas"), {identity: {manufacturer: "Example Storage", manufacturer_source: "registry",
+  model: "DS-4", model_source: "registry"}});
+Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufacturer: "Example Print", manufacturer_source: "oui"}});
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
-  network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true},
-  supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, incident_retention_days: 30, incident_history_limit: 500},
+  network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
+    address_sweep: true},
+  address_sweep: {state: "ok", addresses: 253},
+  supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
+    incident_retention_days: 30, incident_history_limit: 500},
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
   lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, observed: 22, supervised: 22}},
   wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};

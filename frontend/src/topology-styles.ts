@@ -38,18 +38,18 @@ function headerIllustration() {
   return svg;
 }
 
-// Every status bubble of every view, for one health value: list rows, explorer and
-// overview rows, Wi-Fi tiles, constellation and schematic nodes, status pills, overview
-// tiles and the Internet tile of the header.
+// Every status bubble of every view, for one health value: list rows, explorer, overview
+// and infrastructure rows, Wi-Fi tiles, constellation and schematic nodes, status pills, the
+// access points of the overview and the Internet tile of the header.
 function statusBubbles(health: string) {
   return [
     `.device-row[data-health="${health}"] .device-label::after`,
-    `:is(.explorer-row,.overview-row,.overview-watch-item,.explorer-rail)[data-health="${health}"] .explorer-icon::after`,
+    `:is(.explorer-row,.infrastructure-table tr,.overview-watch-item,.explorer-rail)[data-health="${health}"] .explorer-icon::after`,
     `.wifi-tile[data-health="${health}"] > .wifi-badge::after`,
     `.constellation-node[data-health="${health}"]:not(.constellation-fold,.constellation-ghost)::after`,
     `.diagram-node[data-state="${health}"] .diagram-dot`,
     `.status-pill[data-health="${health}"]::before`,
-    `.overview-tile[data-health="${health}"] .overview-tile-name::before`,
+    `.overview-point[data-health="${health}"] .overview-point-name::before`,
     `.header-tile[data-health="${health}"] > strong::before`,
   ];
 }
@@ -757,9 +757,8 @@ const designStyles = `
   .card-header:is([data-health="down"]) {--status-tone:var(--error-color,#b94444)}
   .card-header:is([data-health="ok"]) {--status-tone:var(--success-color,#34815b)}
 
-  /* Overview, one column: what needs attention first, then the access points and the
-     infrastructure. A wide view places the blocks, with the record, in the grid of its
-     workspace (see the panel styles). */
+  /* Overview, one column: what needs attention first, then the access points. A wide view
+     places the blocks, with the record, in the grid of its workspace (see the panel styles). */
   .overview {display:flex;flex-direction:column;gap:16px;align-items:stretch}
   .overview > * {min-width:0}
   .overview-watch {order:-1}
@@ -880,21 +879,11 @@ const designStyles = `
   .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
   .overview-head h3 {margin:0;flex:1}
   .overview-search {flex:0 1 220px;min-width:0;border-radius:20px!important;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--topology-surface))!important}
-  .overview-rows {display:flex;flex-direction:column}
-  :is(.overview-row,.overview-watch-item,.overview-tile) {--lt-tone:var(--lt-tone-device)}
-  /* Intended states sit under the alerts as a quiet list of names. */
-  .overview-intended {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block-start:10px}
-  .overview-intended h4 {flex-basis:100%;margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
-  .overview-intended-item {min-height:32px;padding:4px 12px;border-radius:16px;border:1px solid var(--divider-color);
-    background:transparent;color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
-  :is(.overview-row,.overview-watch-item):is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
-  :is(.overview-row,.overview-watch-item):is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
-  .overview-row {display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:4px 8px;
-    padding-inline-start:calc(8px + var(--depth,0) * 24px);box-sizing:border-box;border:0;border-radius:10px;
-    background:transparent;color:var(--primary-text-color);font:inherit;text-align:start;cursor:pointer}
-  .overview-row:hover,.overview-watch-item:hover,.overview-tile:hover {background:var(--lt-raised-hover)}
+  .overview-watch-item {--lt-tone:var(--lt-tone-device)}
+  .overview-watch-item:is([data-kind="internet"],[data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
+  .overview-watch-item:is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
+  .overview-watch-item:hover {background:var(--lt-raised-hover)}
   .overview-meta {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .overview-link-label {flex:none;min-width:6rem;text-align:end;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .overview-watch,.overview-watch-item {display:flex;flex-direction:column;gap:8px}
   .overview-watch-item {flex-direction:row;align-items:center;gap:12px;width:100%;padding:10px 12px;box-sizing:border-box;border:0;
     border-radius:12px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface));
@@ -906,19 +895,69 @@ const designStyles = `
   .overview-watch-action {flex:none;font-weight:500;color:var(--lt-accent-ink)}
   .overview-watch-action:empty {display:none}
   /* Two tiles per row in the side column; long names wrap instead of being cut. */
-  .overview-tiles {display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-  .overview-tile {display:flex;flex-direction:column;gap:6px;padding:12px;border:0;border-radius:12px;text-align:start;font:inherit;cursor:pointer;
-    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
-  .overview-tile-name {display:flex;align-items:flex-start;gap:8px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
-  .overview-tile-name::before {content:"";flex:none;width:8px;height:8px;margin-top:.35em;border-radius:50%;background:var(--status-tone,var(--disabled-text-color,#8a8f95))}
-  .overview-tile[data-health="online"] {--status-tone:var(--success-color,#34815b)}
-  .overview-tile:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
-  .overview-tile-count {font-size:var(--nc-font-xl);font-weight:500}
-  .overview-tile-count small {font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
-  .overview-load {display:block;height:6px;border-radius:3px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent);overflow:hidden}
-  .overview-load::before {content:"";display:block;height:100%;width:calc(var(--load,0) * 100%);border-radius:3px;background:var(--topology-accent)}
-  .overview-tile-bands {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:pre-wrap}
   .overview-empty {margin:0;color:var(--secondary-text-color)}
+  /* Access points on one line: a name and a client count each; the line wraps when it must. */
+  .overview-access-points {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+  .overview-access-points h3 {margin:0}
+  .overview-access-points > :not(h3,.overview-points) {flex-basis:100%;margin-block:0}
+  .overview-points {flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+  .overview-point {display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 12px;border:0;border-radius:16px;font:inherit;
+    font-size:var(--nc-font-s);cursor:pointer;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
+  .overview-point:hover {background:var(--lt-raised-hover)}
+  .overview-point-name::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:8px;border-radius:50%;
+    background:var(--status-tone,var(--disabled-text-color,#8a8f95))}
+  .overview-point[data-health="online"] {--status-tone:var(--success-color,#34815b)}
+  .overview-point:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
+  .overview-point-count {font-weight:500}
+  .overview-point[data-idle] .overview-point-count {font-weight:400;color:var(--secondary-text-color)}
+  /* What needs attention, in groups; the filter sits beside the title. */
+  .overview-watch .overview-head {margin-bottom:4px}
+  .overview-watch-chips {flex:0 1 auto}
+  .overview-watch-lines {display:flex;flex-direction:column;gap:14px}
+  .overview-watch-group {display:flex;flex-direction:column;gap:6px}
+  .overview-watch-group h4 {margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
+  .overview-watch-item:is([data-group="todo"],[data-group="intended"]) {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+  .overview-watch-item[data-group="todo"] {box-shadow:inset 3px 0 0 var(--warning-color,#b17822)}
+  /* Infrastructure: one table, the name column indented under its parent. */
+  .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
+  .infrastructure-search {flex:0 1 260px}
+  .infrastructure-chips {margin-block-end:8px}
+  .infrastructure-chips[hidden] {display:none}
+  .infrastructure-table {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
+  .infrastructure-table th {padding:6px 8px;text-align:start;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color);
+    border-bottom:1px solid var(--divider-color);white-space:nowrap}
+  .infrastructure-table td {padding:4px 8px;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent)}
+  .infrastructure-table tbody tr {cursor:pointer;--lt-tone:var(--lt-tone-device)}
+  .infrastructure-table tbody tr:is([data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
+  .infrastructure-table tbody tr:is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
+  .infrastructure-table tbody tr:hover {background:var(--lt-raised-hover)}
+  .infrastructure-table tr[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
+  .infrastructure-first {display:flex;align-items:center;gap:8px;padding-inline-start:calc(min(var(--depth,0),6) * 18px)}
+  .infrastructure-name {display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+  .infrastructure-name .explorer-text {min-width:0}
+  .infrastructure-folded {display:none}
+  .infrastructure-address {font-variant-numeric:tabular-nums;white-space:nowrap}
+  :is(.infrastructure-address,.inspector-facts dd)[data-missing] {color:var(--warning-color,#b17822);font-weight:500}
+  .infrastructure-uplink,.infrastructure-carries {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .infrastructure-address {font-size:var(--nc-font-s)}
+  /* The table adapts to its own width, which is what is left beside the record: the uplink
+     goes first, then the addresses fold under the name, then what the equipment carries.
+     Nothing scrolls sideways. */
+  .infrastructure {container-type:inline-size;container-name:backbone}
+  @container backbone (max-width:680px) {
+    .infrastructure-table :is(th,td):nth-child(4) {display:none}
+  }
+  @container backbone (max-width:520px) {
+    .infrastructure-table :is(th,td):is(:nth-child(2),:nth-child(3)) {display:none}
+    .infrastructure-folded {display:block}
+    .infrastructure-carries {text-align:end}
+  }
+  @container backbone (max-width:380px) {
+    .infrastructure-table :is(th,td):nth-child(5) {display:none}
+  }
+  @container(max-width:479px) {
+    .infrastructure .overview-head {margin:-12px -8px 8px;padding:12px 8px 8px}
+  }
   /* Schematic: the path to the selection, the folding of the groups and the zoom share a row
      above the drawing, so no control covers a device; links read from the wires, so the
      medium badge only shows when link speeds are asked for. */
@@ -965,8 +1004,7 @@ const designStyles = `
     color:var(--lt-accent-ink);font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer}
   .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--text-primary-color,#fff)}
   /* The device whose record is shown is marked wherever the overview names it. */
-  :is(.overview-row,.overview-watch-item,.overview-tile)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
-  .overview-idle {margin-block-start:10px}
+  :is(.overview-watch-item,.overview-point)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   /* Inventory: the review list first, then discovery and the day comparison in their own blocks. */
   .inventory-block {margin-block-start:12px;padding:10px 12px;border-radius:12px;background:var(--lt-raised)}
   .inventory-block h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
@@ -1023,7 +1061,6 @@ const designStyles = `
   }
   @container (max-width:560px) {
     .overview-block {padding:12px 8px}
-    .overview-row {gap:10px;padding-inline-start:calc(4px + min(var(--depth,0),4) * 12px)}
-    .overview-link-label {display:none}
+    .infrastructure-first {padding-inline-start:calc(min(var(--depth,0),4) * 12px)}
   }
 `;

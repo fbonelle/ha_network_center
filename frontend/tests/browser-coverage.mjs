@@ -282,7 +282,7 @@ try {
     }
     // A click inside a tab never leaves it: every command of each tab is clicked, with the
     // commands of the windows it opens, at desktop and at phone width.
-    const tabs = ["overview","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];
+    const tabs = ["overview","infrastructure","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];
     for (const [width,language] of [[1050,"fr"],[390,"en"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       for (const tab of tabs) {

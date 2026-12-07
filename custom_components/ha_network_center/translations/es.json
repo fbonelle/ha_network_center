@@ -204,6 +204,9 @@
       },
       "supervision_enabled": {
         "name": "Supervisión de la red"
+      },
+      "address_sweep": {
+        "name": "Barrido de direcciones"
       }
     },
     "device_tracker": {
@@ -220,6 +223,7 @@
               "device_discovered": "Nuevo dispositivo",
               "source_discovered": "Nueva fuente",
               "ip_changed": "Cambio de IP",
+              "identity_updated": "Fabricante o modelo actualizado",
               "infra_gateway": "Cambio de puerta de enlace",
               "infra_gateway_mac": "Cambio de MAC de la puerta de enlace",
               "infra_dhcp_server": "Cambio de servidor DHCP",
@@ -336,7 +340,9 @@
               "state_entity": "Fuente de conectividad",
               "state_source": "Tipo de fuente",
               "connectivity_max_age": "Antigüedad máxima de la medición de conectividad (s)",
+              "mac_addresses": "Direcciones MAC",
               "ip": "Dirección IPv4",
+              "unmanaged": "Sin dirección de red (switch no gestionable)",
               "router_tracker": "Rastreador del cliente en el router",
               "tracker_router_id": "Router que informa del cliente",
               "grace_period": "Período de gracia (s)",
@@ -346,7 +352,10 @@
               "strict": "Usar solo la fuente seleccionada"
             },
             "data_description": {
-              "state_entity": "Una entidad MQTT del dispositivo sirve como presencia: un mensaje reciente indica que está conectado y una entidad no disponible (última voluntad), que está desconectado."
+              "state_entity": "Una entidad MQTT del dispositivo sirve como presencia: un mensaje reciente indica que está conectado y una entidad no disponible (última voluntad), que está desconectado.",
+              "mac_addresses": "La dirección MAC identifica el equipo. La rellenan las fuentes; escriba una solo para un equipo que ninguna fuente señala.",
+              "ip": "Sigue la dirección que las fuentes dan para la dirección MAC. Una dirección escrita se sustituye en cuanto una fuente señala una.",
+              "unmanaged": "Para un equipo que no tiene dirección MAC ni IP propia: nunca se señala que le falte."
             }
           },
           "services": {
@@ -491,14 +500,16 @@
           "connectivity_max_age_default": "Antigüedad máxima predeterminada de las medidas de conectividad (segundos)",
           "incident_retention_days": "Conservación de incidencias resueltas (días)",
           "incident_history_limit": "Número máximo de incidencias resueltas",
-          "stale_fault_days": "Días antes de que una avería persistente aparezca como pendiente"
+          "stale_fault_days": "Días antes de que una avería persistente aparezca como pendiente",
+          "address_sweep_minutes": "Minutos entre dos lecturas de las direcciones"
         },
         "data_description": {
           "failure_grace_seconds": "Tiempo que un equipo puede dejar de responder antes de quedar ausente y abrir una incidencia.",
           "connectivity_max_age_default": "Antigüedad a partir de la cual una medida de conectividad deja de contar, para equipos sin ajuste propio.",
           "incident_retention_days": "Las incidencias resueltas más antiguas salen del historial.",
           "incident_history_limit": "Número de incidencias resueltas conservadas como máximo.",
-          "stale_fault_days": "Un equipo que no responde desde hace estos días aparece en Administración › Pendiente."
+          "stale_fault_days": "Un equipo que no responde desde hace estos días aparece en Administración › Pendiente.",
+          "address_sweep_minutes": "Frecuencia con la que se vuelven a leer las direcciones y, con el barrido de direcciones activado, con la que se barre la red."
         }
       },
       "inventory_settings": {
@@ -510,7 +521,8 @@
           "discovery_events": "Eventos de detección",
           "discovery_notifications": "Notificaciones de dispositivos nuevos",
           "supervision_enabled": "Supervisión de la red",
-          "discovery_notify_targets": "Destinos de notificación (vacío para Home Assistant)"
+          "discovery_notify_targets": "Destinos de notificación (vacío para Home Assistant)",
+          "address_sweep": "Barrido de direcciones (resuelve cada dirección de las redes de Home Assistant)"
         }
       },
       "alert_rules": {
@@ -562,7 +574,8 @@
       "missing_references": "Referencias desconocidas. Corrige el YAML y vuelve a revisarlo.",
       "invalid_rule_hours": "Indica el inicio y el fin del período de silencio.",
       "router_required": "Elija el router que informa de este rastreador.",
-      "tracker_presence_lost": "La presencia de este equipo procede de un rastreador del router que pertenece al dispositivo anterior. Elija ese rastreador en Presencia para conservarla, o envíe de nuevo para continuar sin ella."
+      "tracker_presence_lost": "La presencia de este equipo procede de un rastreador del router que pertenece al dispositivo anterior. Elija ese rastreador en Presencia para conservarla, o envíe de nuevo para continuar sin ella.",
+      "invalid_mac": "Escriba las direcciones MAC como seis pares de dígitos hexadecimales, por ejemplo 3c:52:a1:0b:7e:f4."
     }
   },
   "selector": {

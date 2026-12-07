@@ -145,10 +145,15 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
       }
     }
   }
-  else nav.append(this.homeButton, this.topologyButton, this.diagramButton, this.wifiButton, this.incidentsButton);
+  else nav.append(this.homeButton, this.infrastructureButton, this.topologyButton, this.diagramButton, this.wifiButton, this.incidentsButton);
   this.homeButton.type = "button";
   this.homeButton.addEventListener("click", () => {
     this.view = "overview";
+    this.render();
+  });
+  this.infrastructureButton.type = "button";
+  this.infrastructureButton.addEventListener("click", () => {
+    this.view = "infrastructure";
     this.render();
   });
   this.wifiButton.type = "button";
@@ -185,7 +190,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.qualityButton.onclick = () => this.openQuality();
     this.inventoryTab.dataset.view = "inventory";
     this.inventoryTab.onclick = () => this.openInventory();
-    // Tab order: overview, network, Wi-Fi, quality, incidents, journal, inventory, administration, configuration.
+    // Tab order: overview, infrastructure, network, Wi-Fi, quality, incidents, journal, inventory, administration, configuration.
     nav.insertBefore(this.qualityButton, this.navigationButtons.get("incidents") ?? null);
     nav.append(this.journalButton, this.inventoryTab, this.adminButton, this.configButton);
     this.deviceMaintenance.type = "button";

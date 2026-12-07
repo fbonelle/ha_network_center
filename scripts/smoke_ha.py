@@ -236,12 +236,51 @@ async def verify_placements(ws, entry, device_id):
     assert (await request("set_supervision", **settings))["result"] == settings
     await entry.runtime_data.hass.async_block_till_done()
     # A client that predates the to-do delay leaves it at its default.
-    assert entry.runtime_data.get_snapshot()["supervision"] == {**settings, "stale_fault_days": 3}
+    assert entry.runtime_data.get_snapshot()["supervision"] == {**settings, "stale_fault_days": 3, "address_sweep_minutes": 5}
     assert (await request("set_supervision", **settings, stale_fault_days=5))["result"] == {**settings, "stale_fault_days": 5}
     await entry.runtime_data.hass.async_block_till_done()
     assert entry.runtime_data.get_snapshot()["supervision"]["stale_fault_days"] == 5
     assert entry.runtime_data.journal.max_resolved == 1000
+    await verify_addresses(request, entry, client)
 
+
+async def verify_addresses(request, entry, client):
+    """Read the addresses on the real registries, with the sweep off then on, and rename a record."""
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.ha_network_center import addresses
+
+    runtime = entry.runtime_data
+    hass = runtime.hass
+    monitor = runtime.address_monitor
+    saved = (await request("set_supervision", failure_grace_seconds=300, connectivity_max_age_default=120,
+                           incident_retention_days=90, incident_history_limit=1000, address_sweep_minutes=15))["result"]
+    assert saved["address_sweep_minutes"] == 15
+    await hass.async_block_till_done()
+    assert runtime.get_snapshot()["supervision"]["address_sweep_minutes"] == 15 and monitor.minutes == 15
+    assert runtime.get_snapshot()["network_controls"]["address_sweep"] is False
+    # The datagrams themselves stay out of this test: only the choice of what to sweep is exercised.
+    with patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)) as sent:
+        await monitor.run()
+        sent.assert_not_awaited()
+        assert runtime.get_snapshot()["address_sweep"] == {"state": "off", "addresses": 0}
+        assert (await request("set_network_control", key="address_sweep", enabled=True))["success"]
+        await hass.async_block_till_done()
+        await monitor.run()
+        swept = runtime.get_snapshot()["address_sweep"]
+        assert swept["state"] in ("ok", "no_network", "too_large") and (swept["state"] == "ok") == bool(sent.await_count)
+        assert (await request("set_network_control", key="address_sweep", enabled=False))["success"]
+        await hass.async_block_till_done()
+    assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
+    # The remaining record has no address and no source reports one: nothing is invented.
+    node_id = entry.data["nodes"][0]["node_id"]
+    row = next(node for node in runtime.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["ip"] is None and "ip_source" not in row and "mac_addresses" not in row
+    name = entry.data["nodes"][0]["name"]
+    assert (await request("update_nodes", node_ids=[node_id], name="Renamed equipment"))["success"]
+    assert entry.data["nodes"][0]["name"] == "Renamed equipment"
+    assert (await request("update_nodes", node_ids=[node_id, client], name="Both"))["error"]["code"] == "invalid_format"
+    assert (await request("update_nodes", node_ids=[node_id], name=name))["success"]
 
 async def verify_native_localization(hass):
     names = {

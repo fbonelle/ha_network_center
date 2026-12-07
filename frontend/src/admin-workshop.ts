@@ -71,6 +71,8 @@ class AdminWorkshop {
   private panels = new Map<WorkshopTab, HTMLElement>();
   private buttons = new Map<WorkshopTab, HTMLButtonElement>();
   private tab: WorkshopTab = "todo";
+  // The To do lists an administrator unfolded: the equipment lacking an address, the names to give.
+  private expandedLists = new Set<string>();
   private selected = new Set<string>();
   private query = "";
   private expandedStale = false;
@@ -202,7 +204,9 @@ class AdminWorkshop {
   private todoCount(snapshot: Snapshot) {
     const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
     return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
-      + (this.contradictions(snapshot) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0);
+      + (this.contradictions(snapshot) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
+      + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
+      + (snapshot.nodes.some(node => node.suggested_name) ? 1 : 0);
   }
 
   private card(tone: ShellTone, title: string, text: string, actions: HTMLElement[], extra?: HTMLElement) {
@@ -295,6 +299,45 @@ class AdminWorkshop {
         this.inventory = counts;
         if (counts) this.update();
       });
+    }
+    // Equipment that answers without a known address, and equipment still named by its MAC
+    // address: each line opens the record, where the address is typed or the name taken.
+    const a = m.addresses;
+    const listed = (key: "addresses" | "names", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
+      const list = document.createElement("ul");
+      list.className = "nc-todo-list";
+      list.hidden = !this.expandedLists.has(key);
+      for (const node of nodes) {
+        const item = document.createElement("li");
+        const name = document.createElement("button");
+        name.type = "button";
+        name.className = "nc-link";
+        name.textContent = node.name;
+        name.onclick = () => this.host.openNode(node.node_id);
+        const detail = document.createElement("small");
+        detail.textContent = note(node);
+        item.append(name, detail);
+        list.append(item);
+      }
+      const toggle = this.button(this.expandedLists.has(key) ? w.hide_list
+        : w.show_list.replace("{count}", nodes.length.toLocaleString(language)), "secondary", () => {
+        if (!this.expandedLists.delete(key)) this.expandedLists.add(key);
+        this.renderTodo();
+      });
+      return {list, toggle};
+    };
+    const lacking = snapshot.nodes.filter(node => node.address_missing?.length);
+    if (lacking.length) {
+      const {list, toggle} = listed("addresses", lacking, node => [missingAddressLabel(m, node), node.ip ?? macText(node)]
+        .filter(Boolean).join(" · "));
+      cards.push(this.card("warning", a.todo_address_title,
+        this.host.plural(a.todo_address_one, a.todo_address_other, lacking.length) + " " + a.todo_address_hint, [toggle], list));
+    }
+    const unnamed = snapshot.nodes.filter(node => node.suggested_name);
+    if (unnamed.length) {
+      const {list, toggle} = listed("names", unnamed, node => node.suggested_name ?? "");
+      cards.push(this.card("info", a.todo_names_title, this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length),
+        [toggle], list));
     }
     if (this.host.sourcesNeedAttention()) {
       cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),
@@ -431,7 +474,7 @@ class AdminWorkshop {
     for (const id of [...this.selected]) if (!names.has(id)) this.selected.delete(id);
     const ordered = treeOrder(snapshot.nodes, language);
     const term = this.query.trim().toLocaleLowerCase(language);
-    const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, nativeValue(language, node.node_type)]
+    const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, macText(node), nativeValue(language, node.node_type)]
       .some(value => value?.toLocaleLowerCase(language).includes(term))) : ordered;
     // Header: title, search and the Add menu.
     const header = document.createElement("div");
@@ -507,7 +550,9 @@ class AdminWorkshop {
       name.textContent = node.name;
       name.onclick = () => this.host.openOptions(node.node_id, node.name);
       const kind = document.createElement("small");
-      kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area].filter(Boolean).join(" · ");
+      // Role and room, then the IP address, or the MAC address when no IP is known.
+      kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area, node.ip ?? macText(node)]
+        .filter(Boolean).join(" · ");
       const device = cell(name, "cell", "nc-cell-name");
       device.style.setProperty("--depth", String(Math.min(depth, 6)));
       device.append(kind);

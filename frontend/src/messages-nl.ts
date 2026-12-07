@@ -1,4 +1,6 @@
 const topologyMessagesNl = {
+  "infrastructure": "Infrastructuur",
+  "addresses": {"no_address": "zonder adres", "equipment_one": "{count} netwerkapparaat", "equipment_other": "{count} netwerkapparaten", "mac": "MAC-adres", "ip": "IP-adres", "unknown": "onbekend", "never_seen": "nooit waargenomen", "none_expected": "zonder adres (onbeheerde switch)", "last_known": "laatst bekend {when}", "source": "bron: {source}", "sources": {"dhcp": "DHCP", "arp": "ARP", "device": "het apparaat zelf", "uptime_kuma": "Uptime Kuma", "configuration_url": "configuratiepagina van het apparaat", "router": "router", "manual": "met de hand getypt", "registry": "Home Assistant-apparaat", "oui": "voorvoegsel van het MAC-adres"}, "missing_ip": "IP onbekend", "missing_mac": "MAC onbekend", "missing_both": "MAC en IP onbekend", "missing_hint": "Dit apparaat antwoordt, maar geen bron geeft dit adres.", "enter": "Adres typen…", "hardware_auto": "automatisch ingevuld · {source}", "hardware_manual": "met de hand getypt", "hostname": "Gemelde hostnaam", "rename": "Hernoemen naar “{name}”", "rename_failed": "De naam kon niet worden gewijzigd.", "equipment": "Apparaat", "uplink": "Uplink", "carries": "Eronder", "nothing_below": "niets", "search": "Zoeken op naam, MAC- of IP-adres", "search_placeholder": "Naam, MAC of IP", "filter": "Adressen", "all": "Alles", "missing": "Adres onbekend", "watch_filter": "Tonen", "watch_all": "Alles", "watch_down": "Antwoordt niet", "watch_todo": "Te doen", "watch_intended": "Gewild", "todo_name": "Gemelde hostnaam: {name}", "todo_address_title": "Ontbrekende adressen", "todo_address_one": "{count} apparaat antwoordt zonder bekend MAC- of IP-adres.", "todo_address_other": "{count} apparaten antwoorden zonder bekend MAC- of IP-adres.", "todo_address_hint": "Zet de adressweep aan in Configuratie, of typ het adres in het blad.", "todo_names_title": "Namen te geven", "todo_names_one": "{count} apparaat draagt nog zijn MAC-adres als naam terwijl een bron zijn hostnaam geeft.", "todo_names_other": "{count} apparaten dragen nog hun MAC-adres als naam terwijl een bron hun hostnaam geeft.", "sweep_ok_one": "Sweep: {count} adres opgezocht bij elke lezing", "sweep_ok_other": "Sweep: {count} adressen opgezocht bij elke lezing", "sweep_too_large": "Sweep: netwerk van meer dan 510 adressen, niet doorlopen", "sweep_no_network": "Sweep: geen privénetwerk om te doorlopen", "sweep_unavailable": "Sweep: niet mogelijk zolang de ARP-bron uit staat"},
   "journal": {
     "summary": "De dag in het kort",
     "families": {
@@ -85,7 +87,7 @@ const topologyMessagesNl = {
     }
   },
   "settings": {
-    "help": {
+    "help": {"address_sweep_minutes": "Hoe vaak de adressen opnieuw worden gelezen, en hoe vaak het netwerk wordt doorlopen als de sweep aan staat.", 
       "failure_grace_seconds": "Zo lang moet een apparaat stil blijven voordat een incident opent. Korter reageert sneller, met meer valse meldingen.",
       "connectivity_max_age_default": "Daarna bewijst een meting niets meer; een apparaat kan een eigen waarde hebben.",
       "stale_fault_days": "Een apparaat dat na zoveel dagen nog stil is, verschijnt onder Beheer › Te doen.",
@@ -585,9 +587,9 @@ const topologyMessagesNl = {
   "mark_switched_off": "Markeren als bewust uitgeschakeld",
   "withdraw_switched_off": "Niet meer bewust uitgeschakeld",
   "switched_off_failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
-  "network_control_hints": {"supervision_enabled": "Bewaakt de apparaten en opent incidenten", "automatic_discovery": "Elke vijf minuten, ook met het paneel gesloten", "discovery_events": "Voor je automatiseringen", "discovery_notifications": "Eén melding per detectie die een nieuw apparaat vindt"},
+  "network_control_hints": {"address_sweep": "Zoekt elk adres van de eigen privénetwerken van Home Assistant op, om het IP te vinden van apparaten die geen bron meldt", "supervision_enabled": "Bewaakt de apparaten en opent incidenten", "automatic_discovery": "Elke vijf minuten, ook met het paneel gesloten", "discovery_events": "Voor je automatiseringen", "discovery_notifications": "Eén melding per detectie die een nieuw apparaat vindt"},
   "admin_summary": {"configured_other": "{count} geconfigureerde apparaten", "configured_one": "{count} geconfigureerd apparaat", "sources_stopped": "{router}: verzameling van toegangspunten gestopt", "sources_option_off": "{router}: toegangspunten van clients niet gemeld", "sources_ok": "Geen probleem gemeld", "last_export": "Laatste export: {date}", "never_exported": "Laatste export: nooit", "waiting_one": "{count} wifi-client zonder access point", "waiting_other": "{count} wifi-clients zonder access point", "all_placed": "Elke client heeft zijn access point", "network_maintenance": "Hele netwerk in onderhoud", "maintained_one": "{count} apparaat in onderhoud", "maintained_other": "{count} apparaten in onderhoud", "no_maintenance": "Geen onderhoud bezig"},
-  "network_controls": {
+  "network_controls": {"address_sweep": "Adressweep", 
     "supervision_enabled": "Netwerkbewaking",
     "automatic_discovery": "Automatische detectie",
     "discovery_events": "Detectiegebeurtenissen",
@@ -636,7 +638,7 @@ const topologyMessagesNl = {
     "title": "Netwerkwijzigingen",
     "older": "Vorige dag",
     "newer": "Volgende dag",
-    "kinds": {
+    "kinds": {"identity_updated": "Fabrikant of model bijgewerkt", 
       "device_discovered": "Nieuw apparaat",
       "source_discovered": "Nieuwe bron",
       "ip_changed": "IP-adres gewijzigd",
@@ -656,7 +658,7 @@ const topologyMessagesNl = {
       "review_rejected": "Koppeling geweigerd",
       "review_cleared": "Koppeling hersteld"
     },
-    "origins": {
+    "origins": {"device": "het apparaat zelf", "uptime_kuma": "Uptime Kuma", "configuration_url": "Configuratiepagina", 
       "panel": "Paneel",
       "options": "Opties van de integratie",
       "oui": "OUI-database",
@@ -721,7 +723,7 @@ const topologyMessagesNl = {
     "show_network_status": "Toont de netwerkgezondheid en de internetstatus in de koptekst.",
     "illustration": "Tekent de getinte, geïllustreerde koptekst."
   },
-  "card_descriptions": {
+  "card_descriptions": {"infrastructure": "De ruggengraat: routers, switches en access points met hun adressen", 
     "overview": "Netwerkoverzicht met de weergaven in tabbladen",
     "home": "Alleen het netwerkoverzicht, zonder de weergaven in tabbladen",
     "explorer": "Een tak volgen, kolom voor kolom",
@@ -1124,7 +1126,7 @@ const topologyMessagesNl = {
   "status_animations_hint": "Elke statusbel pulseert in een eigen ritme, en actieve bekabelde verbindingen dragen een gloed die sneller loopt bij een snellere verbinding.",
   "supervision_settings": "Bewaking",
   "supervision_hint": "Gedeeld door alle apparaten; een apparaat kan nog steeds een eigen termijn en meetleeftijd instellen.",
-  "supervision_fields": {
+  "supervision_fields": {"address_sweep_minutes": "Adressen opnieuw lezen elke", 
     "stale_fault_days": "Aanhoudende storing als taak na",
     "failure_grace_seconds": "Vertraging voordat een incident opent",
     "connectivity_max_age_default": "Geldigheid van een aanwezigheidsmeting",

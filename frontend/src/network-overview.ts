@@ -1,21 +1,21 @@
-// The overview answers "is my network fine?" at a glance. It shows three blocks:
-// - the Wi-Fi access points, each with its client count and bands, with the clients a
-//   router places on its network without a known access point: asked for above the access
-//   points while some answer, said in one quiet line under them when none does;
-// - what needs attention: absent devices, then sleeping or maintained devices;
-// - the infrastructure: gateways, routers, switches, access points and any device that
-//   others hang from, indented under its parent, each with its client counts;
-//   end devices are reached through the search.
-// On a wide view the access points and what needs attention stand on top, the infrastructure
-// below, and the host shows the record of the selected device beside the infrastructure.
-// Selecting a device hands it to the host; the selected device is marked wherever it shows.
+// The overview answers "is my network fine?" at a glance. It shows two blocks:
+// - the Wi-Fi access points on one line, each with its client count, and the clients a
+//   router places on its network without a known access point: asked for under that line
+//   while some answer, said in one quiet line when none does;
+// - what needs attention, in groups: the equipment that does not answer, the most serious
+//   first; what is to do on an equipment (an address or a name it lacks); then the intended
+//   states (sleeping, maintenance, switched off on purpose). A filter keeps one group.
+// Each line names the equipment's IP address, or its MAC address when no IP is known.
+// The backbone has its own view (see network-infrastructure.ts).
+// Selecting a device hands it to the host, which shows its record beside the blocks; the
+// selected device is marked wherever it shows.
 
 interface OverviewHandlers {
   // Opens a device's record beside the overview.
   inspect(id: string): void;
   // Opens the access point question for these clients, over the overview.
   place(ids: string[]): void;
-  // Link label shown on the right of an infrastructure row (medium and speed).
+  // Link label of an equipment's uplink (medium and speed).
   link(node: TopologyNode): string;
   // Routers whose integration does not report each client's access point, and why.
   accessPointDetail: {router_id: string; cause: "option_off" | "collection_stopped"}[];
@@ -31,127 +31,109 @@ interface OverviewHandlers {
 const overviewAttention = ["offline", "unreachable", "unknown"];
 const overviewIntended = ["sleeping", "maintenance", "powered_off"];
 
-class NetworkOverview {
-  private query = "";
-  private readonly search = document.createElement("input");
+type OverviewGroup = "all" | "down" | "todo" | "intended";
 
-  constructor() {
-    this.search.type = "search";
-    this.search.className = "overview-search";
-  }
+class NetworkOverview {
+  private group: OverviewGroup = "all";
 
   draw(host: HTMLElement, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: OverviewHandlers) {
-    // Read the focus before the field moves into the new page: moving it drops the focus.
-    const typing = (host.getRootNode() as ShadowRoot).activeElement === this.search;
     const m = locale.messages;
-    const home = m.home;
+    const home = m.home, a = m.addresses;
     const plural = new Intl.PluralRules(locale.language);
     const count = (one: string, other: string, value: number) =>
       formatTopologyMessage(plural.select(value) === "one" ? one : other, locale.language, {count: value});
     const statuses: Record<string, string> = m.statuses;
     const children = topologyChildren(nodes);
     const order = topologyOrder(children, locale.language, "name");
-    // Infrastructure is what other devices hang from; end devices stay in the full list.
-    const infrastructureKinds = new Set(["gateway", "router", "switch", "access_point"]);
-    const endDevice = (node: TopologyNode) => !children.get(node.node_id)?.length && !infrastructureKinds.has(node.node_type ?? "device");
+    // The address a line names: the IP, else the MAC address.
+    const address = (node: TopologyNode) => node.ip ?? macText(node);
 
     const page = document.createElement("div");
     page.className = "overview";
 
-    // Infrastructure: depth-first walk of the tree, end devices left out unless searched.
-    const infrastructure = document.createElement("section");
-    infrastructure.className = "overview-block overview-infrastructure";
-    const head = document.createElement("div");
-    head.className = "overview-head";
-    const title = document.createElement("h3");
-    title.textContent = home.infrastructure;
-    this.search.placeholder = home.search_placeholder;
-    this.search.setAttribute("aria-label", home.search);
-    head.append(title, this.search);
-    infrastructure.append(head);
-    const matches = (node: TopologyNode) => !this.query ||
-      [node.name, node.ip ?? ""].join(" ").toLocaleLowerCase(locale.language).includes(this.query);
-    const buildRows = () => {
-      const list = document.createElement("div");
-      list.className = "overview-rows";
-      list.setAttribute("role", "list");
-      const walk = (parent: string | null, depth: number, seen: Set<string>) => {
-        for (const node of [...children.get(parent) ?? []].sort(order)) {
-          if (seen.has(node.node_id)) continue;
-          seen.add(node.node_id);
-          if (this.query ? matches(node) : !endDevice(node)) list.append(this.row(node, this.query ? 0 : depth, children, locale, handlers, count));
-          walk(node.node_id, depth + 1, seen);
-        }
-      };
-      walk(null, 0, new Set());
-      if (!list.childElementCount) {
-        const empty = document.createElement("p");
-        empty.className = "overview-empty";
-        empty.textContent = m.no_devices_to_display;
-        list.append(empty);
-      }
-      return list;
-    };
-    let rows = buildRows();
-    // Typing only rebuilds the list: the field stays in place and keeps the focus,
-    // so the following keys never reach Home Assistant's keyboard shortcuts.
-    this.search.oninput = () => {
-      this.query = this.search.value.trim().toLocaleLowerCase(locale.language);
-      const fresh = buildRows();
-      rows.replaceWith(fresh);
-      rows = fresh;
-    };
-    infrastructure.append(rows);
-
-    // Attention: absent or held devices.
+    // Attention, in three groups.
     const watch = document.createElement("section");
     watch.className = "overview-block overview-watch";
+    const watchHead = document.createElement("div");
+    watchHead.className = "overview-head";
     const watchTitle = document.createElement("h3");
     watchTitle.textContent = home.watch;
-    watch.append(watchTitle);
+    watchHead.append(watchTitle);
+    watch.append(watchHead);
     // An equipment that is only observed and has no known state asks for nothing: its
     // absence opens no incident, so it stays out of what needs attention.
-    const flagged = nodes.filter(node => overviewAttention.includes(node.effective_status)
+    const weight = (node: TopologyNode) => (node.setup?.critical ? 0 : 2) + (isInfrastructure(node, children) ? 0 : 1);
+    const down = nodes.filter(node => overviewAttention.includes(node.effective_status)
         && !(node.setup?.tracking === "observe" && node.effective_status === "unknown"))
-      .sort((a, b) => overviewAttention.indexOf(a.effective_status) - overviewAttention.indexOf(b.effective_status)
-        || order(a, b));
-    for (const node of flagged) {
-      const explanation = node.effective_status === "sleeping" ? home.sleep_allowed
-        : [statuses[node.effective_status] ?? m.unknown, handlers.link(node)].filter(Boolean).join(" · ");
-      const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explanation,
-        () => handlers.inspect(node.node_id));
-      if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
-      watch.append(item);
-    }
-    // Intended states: a quiet line of names, each still opening its device.
+      .sort((x, y) => weight(x) - weight(y)
+        || overviewAttention.indexOf(x.effective_status) - overviewAttention.indexOf(y.effective_status) || order(x, y));
+    // To do on an equipment: an address it lacks while it answers, a name a source now gives.
+    const todo = nodes.filter(node => node.address_missing?.length || node.suggested_name).sort(order);
     const intended = nodes.filter(node => overviewIntended.includes(node.effective_status)).sort(order);
-    if (intended.length) {
-      const quiet = document.createElement("div");
-      quiet.className = "overview-intended";
-      const heading = document.createElement("h4");
-      heading.textContent = home.intended;
-      quiet.append(heading);
-      for (const node of intended) {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "overview-intended-item";
-        item.textContent = node.name + " · " + (statuses[node.effective_status] ?? m.unknown);
-        item.onclick = () => handlers.inspect(node.node_id);
-        quiet.append(item);
+    const groups: [OverviewGroup, string, string, TopologyNode[]][] = [
+      ["down", a.watch_down, a.watch_down, down], ["todo", a.watch_todo, a.watch_todo, todo],
+      ["intended", a.watch_intended, home.intended, intended]];
+    if (this.group !== "all" && !groups.find(([key]) => key === this.group)?.[3].length) this.group = "all";
+    const filled = groups.filter(([, , , members]) => members.length);
+    // The filter is offered once two groups have something to show.
+    if (filled.length > 1) {
+      const chips = document.createElement("div");
+      chips.className = "filter-chip-group overview-watch-chips";
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", a.watch_filter);
+      for (const [key, label, , members] of [["all", a.watch_all, "", []] as typeof groups[number], ...filled]) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "filter-chip";
+        chip.dataset.group = key;
+        chip.textContent = key === "all" ? label : label + " (" + members.length.toLocaleString(locale.language) + ")";
+        chip.setAttribute("aria-pressed", String(this.group === key));
+        chip.onclick = () => {
+          this.group = key;
+          this.draw(host, nodes, locale, handlers);
+        };
+        chips.append(chip);
       }
-      watch.append(quiet);
+      watchHead.append(chips);
     }
-    if (!flagged.length) {
+    const lines = document.createElement("div");
+    lines.className = "overview-watch-lines";
+    const explain: Record<Exclude<OverviewGroup, "all">, (node: TopologyNode) => string> = {
+      down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
+      todo: node => [missingAddressLabel(m, node),
+        node.suggested_name ? formatTopologyMessage(a.todo_name, locale.language, {name: node.suggested_name}) : "",
+        address(node)].filter(Boolean).join(" · "),
+      intended: node => [node.effective_status === "sleeping" ? home.sleep_allowed : statuses[node.effective_status] ?? m.unknown,
+        address(node)].filter(Boolean).join(" · "),
+    };
+    for (const [key, , heading, members] of filled) {
+      if (this.group !== "all" && this.group !== key) continue;
+      const section = document.createElement("div");
+      section.className = "overview-watch-group";
+      section.dataset.group = key;
+      const title = document.createElement("h4");
+      title.textContent = heading + " · " + members.length.toLocaleString(locale.language);
+      section.append(title);
+      for (const node of members) {
+        // What is to do is not a fault: its line keeps the equipment's own state.
+        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name,
+          explain[key as Exclude<OverviewGroup, "all">](node), () => handlers.inspect(node.node_id));
+        item.dataset.group = key;
+        if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
+        section.append(item);
+      }
+      lines.append(section);
+    }
+    if (!filled.length) {
       const calm = document.createElement("p");
       calm.className = "overview-empty";
       calm.textContent = home.nothing_to_watch;
-      watch.append(calm);
+      lines.append(calm);
     }
+    watch.append(lines);
 
-    // Access points. Clients known only as members of a router's network come first,
-    // one tile per router, because they are the ones that need placing; then the access
-    // points that serve known clients, the busiest drawn full; access points without a
-    // client close the block on a single line.
+    // Access points, on one line. The clients known only as members of a router's network
+    // follow: they are the ones that may need placing.
     const points = document.createElement("section");
     points.className = "overview-block overview-access-points";
     const pointsTitle = document.createElement("h3");
@@ -165,11 +147,9 @@ class NetworkOverview {
       const router = node.network_router_id ?? "";
       unplacedByRouter.set(router, [...unplacedByRouter.get(router) ?? [], node]);
     }
-    const grid = document.createElement("div");
-    grid.className = "overview-tiles";
-    // Clients that answer are asked for in a strip above the access points, with the action
-    // that places them. When none answers there is nothing to do: one quiet line under the
-    // access points says so, with the absent ones.
+    // Clients that answer are asked for in a strip under the access points, with the action
+    // that places them. When none answers there is nothing to do: one quiet line says so,
+    // with the absent ones.
     const asked: HTMLElement[] = [], quiet: HTMLElement[] = [];
     for (const [router, members] of unplacedByRouter) {
       const counts = countUnplaced(members);
@@ -241,126 +221,52 @@ class NetworkOverview {
       .map(node => ({node, clients: (children.get(node.node_id) ?? []).filter(child => child.link === "wifi" && !isUnassigned(child))}))
       .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0
         || (node.node_type === "router" && nodes.some(other => other.observed_wifi_parent_id === node.node_id)))
-      .sort((a, b) => b.clients.length - a.clients.length || order(a.node, b.node));
-    const busiest = Math.max(1, ...radios.map(({clients}) => clients.length));
-    for (const {node, clients} of radios.filter(({clients}) => clients.length)) {
-      const tile = document.createElement("button");
-      tile.type = "button";
-      tile.className = "overview-tile";
-      tile.dataset.health = node.effective_status;
-      tile.dataset.liveNode = node.node_id;
-      if (node.node_id === handlers.selected) tile.setAttribute("aria-current", "true");
-      tile.onclick = () => handlers.inspect(node.node_id);
+      .sort((x, y) => y.clients.length - x.clients.length || order(x.node, y.node));
+    // One line: each access point with its client count; its bands are read with its name.
+    const line = document.createElement("div");
+    line.className = "overview-points";
+    line.setAttribute("role", "list");
+    for (const {node, clients} of radios) {
+      const point = document.createElement("button");
+      point.type = "button";
+      point.className = "overview-point";
+      point.setAttribute("role", "listitem");
+      point.dataset.health = node.effective_status;
+      point.dataset.liveNode = node.node_id;
+      point.toggleAttribute("data-idle", !clients.length);
+      if (node.node_id === handlers.selected) point.setAttribute("aria-current", "true");
+      point.onclick = () => handlers.inspect(node.node_id);
       const name = document.createElement("span");
-      name.className = "overview-tile-name";
+      name.className = "overview-point-name";
       name.textContent = node.name;
       const total = document.createElement("span");
-      total.className = "overview-tile-count";
-      const unit = document.createElement("small");
-      unit.textContent = plural.select(clients.length) === "one" ? home.clients_one : home.clients_other;
-      total.append(clients.length.toLocaleString(locale.language), " ", unit);
-      const load = document.createElement("span");
-      load.className = "overview-load";
-      load.style.setProperty("--load", String(clients.length / busiest));
-      load.setAttribute("aria-hidden", "true");
+      total.className = "overview-point-count";
+      total.textContent = clients.length.toLocaleString(locale.language);
       // Bands as measured; a client whose band no source reports reads as such.
       const bands = new Map<string, number>();
       for (const client of clients) {
         const band = client.wifi_band_ghz == null ? m.band_unknown : client.wifi_band_ghz.toLocaleString(locale.language) + " GHz";
         bands.set(band, (bands.get(band) ?? 0) + 1);
       }
-      const detail = document.createElement("span");
-      detail.className = "overview-tile-bands";
-      detail.textContent = [...bands].map(([band, value]) => band + " · " + value.toLocaleString(locale.language)).join("  ");
-      tile.setAttribute("aria-label", [node.name, statuses[node.effective_status] ?? m.unknown,
-        count(home.wifi_clients_one, home.wifi_clients_other, clients.length), detail.textContent].filter(Boolean).join(" · "));
-      tile.append(name, total, load, detail);
-      grid.append(tile);
+      const detail = [...bands].map(([band, value]) => band + " · " + value.toLocaleString(locale.language)).join(", ");
+      point.title = detail;
+      point.setAttribute("aria-label", [node.name, statuses[node.effective_status] ?? m.unknown,
+        count(home.wifi_clients_one, home.wifi_clients_other, clients.length), detail].filter(Boolean).join(" · "));
+      point.append(name, total);
+      line.append(point);
     }
-    if (grid.childElementCount) points.append(grid);
-    // Access points without a known client: one quiet line of names, each still opening its device.
-    const idle = radios.filter(({clients}) => !clients.length).map(({node}) => node);
-    if (idle.length) {
-      const quiet = document.createElement("div");
-      quiet.className = "overview-intended overview-idle";
-      const heading = document.createElement("h4");
-      heading.textContent = home.idle_access_points;
-      quiet.append(heading);
-      for (const node of idle) {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "overview-intended-item";
-        item.textContent = node.name;
-        item.onclick = () => handlers.inspect(node.node_id);
-        quiet.append(item);
-      }
-      points.append(quiet);
-    }
-    if (!grid.childElementCount && !idle.length && !asked.length && !quiet.length) {
+    if (radios.length) points.insertBefore(line, points.children[1] ?? null);
+    if (!radios.length && !asked.length && !quiet.length) {
       const none = document.createElement("p");
       none.className = "overview-empty";
       none.textContent = home.no_access_points;
       points.append(none);
     }
     points.append(...quiet);
-    // Reading order of the wide view: the access points, what needs attention beside them,
-    // then the infrastructure. The styles place them, and put what needs attention first
-    // on a narrow view.
-    page.append(points, watch, infrastructure);
-
-    // A redraw with fresh data keeps the search field focused while someone is typing.
+    // The access points, then what needs attention. On a narrow view what needs attention
+    // comes first (see the styles).
+    page.append(points, watch);
     host.replaceChildren(page);
-    if (typing) this.search.focus({preventScroll: true});
-  }
-
-  private row(node: TopologyNode, depth: number, children: Map<string | null, TopologyNode[]>,
-              locale: ReturnType<typeof topologyLocale>, handlers: OverviewHandlers,
-              count: (one: string, other: string, value: number) => string) {
-    const m = locale.messages;
-    const statuses: Record<string, string> = m.statuses;
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "overview-row";
-    row.setAttribute("role", "listitem");
-    row.dataset.liveNode = node.node_id;
-    if (node.node_id === handlers.selected) row.setAttribute("aria-current", "true");
-    row.dataset.health = node.effective_status;
-    row.dataset.kind = node.node_type ?? "device";
-    row.style.setProperty("--depth", String(depth));
-    const icon = document.createElement("span");
-    icon.className = "explorer-icon";
-    icon.append(equipmentIcon(node.node_type ?? "device", node.icon));
-    const text = document.createElement("span");
-    text.className = "explorer-text";
-    const name = document.createElement("span");
-    name.className = "explorer-name";
-    name.textContent = node.name;
-    const meta = document.createElement("span");
-    meta.className = "overview-meta";
-    const attached = children.get(node.node_id) ?? [];
-    // A router's Wi-Fi clients whose access point is unknown are counted apart, as on the
-    // access point tiles: they are on its network, not necessarily on its own radio.
-    const wireless = attached.filter(child => child.link === "wifi" && child.mapAssociation !== "network").length;
-    const unknownAp = attached.filter(child => child.link === "wifi" && child.mapAssociation === "network").length;
-    // End devices are counted on their parent's row instead of listed one by one.
-    const wired = attached.filter(child => child.link !== "wifi" && !children.get(child.node_id)?.length
-      && !["gateway", "router", "switch", "access_point"].includes(child.node_type ?? "device")).length;
-    meta.textContent = [node.ip, wireless ? count(m.home.wifi_clients_one, m.home.wifi_clients_other, wireless) : "",
-      unknownAp ? count(m.home.unknown_ap_clients_one, m.home.unknown_ap_clients_other, unknownAp) : "",
-      wired ? count(m.home.wired_clients_one, m.home.wired_clients_other, wired) : ""]
-      .filter(Boolean).join(" · ");
-    text.append(name, meta);
-    row.append(icon, text);
-    const status = statuses[node.effective_status] ?? m.unknown;
-    // Online is the norm: only other states get a visible word.
-    if (node.effective_status !== "online") row.append(statusPill(node.effective_status, status));
-    const link = document.createElement("span");
-    link.className = "overview-link-label";
-    link.textContent = handlers.link(node);
-    row.append(link);
-    row.setAttribute("aria-label", [node.name, status, meta.textContent, link.textContent].filter(Boolean).join(" · "));
-    row.onclick = () => handlers.inspect(node.node_id);
-    return row;
   }
 
   private watchItem(kind: string, icon: string | null | undefined, health: string, title: string, text: string,

@@ -93,9 +93,10 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       const line = document.createElement("span");
       line.className = "wifi-line";
       line.append(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));
-      if (node.ip) {
+      // The IP address, or the MAC address when no IP is known.
+      if (node.ip || node.mac_addresses?.length) {
         const address = document.createElement("small");
-        address.textContent = node.ip;
+        address.textContent = node.ip ?? macText(node);
         line.append(address);
       }
       this.appendBand(line, node);

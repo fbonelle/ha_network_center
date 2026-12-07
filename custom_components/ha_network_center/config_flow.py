@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
@@ -81,7 +82,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 NODE_SECTIONS: dict[str, tuple[str, ...]] = {
     "identity": ("name", "node_type", "area_id", "label_ids", "icon", "family", "device_id", "is_root"),
     "position": ("parent_id", "link", "speed_mbps", "link_confirmed"),
-    "presence": ("state_entity", "state_source", "connectivity_max_age", "ip", "router_tracker", "tracker_router_id",
+    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "unmanaged",
+                 "router_tracker", "tracker_router_id",
                  "grace_period", "sleepy", "expected_checkin_interval", "checkin_tolerance", "strict"),
     "services": ("service_entities", "kuma_mode"),
     "measurements": ("power_switch", "power_sensor", "traffic_sensor"),
@@ -626,6 +628,8 @@ class TopologyOptions(config_entries.OptionsFlow):
             vol.Optional("link_confirmed", default=False): selector.BooleanSelector(),
             vol.Optional("family"): selector.TextSelector(),
             vol.Optional("ip"): selector.TextSelector(),
+            vol.Optional("mac_addresses"): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
+            vol.Optional("unmanaged", default=False): selector.BooleanSelector(),
             vol.Optional("router_tracker"): _entity("device_tracker"),
             vol.Optional("tracker_router_id"): _select([p for p in parents if p["value"] in router_ids]),
             vol.Optional("ssid_entity"): _entity("sensor"),
@@ -694,6 +698,7 @@ class TopologyOptions(config_entries.OptionsFlow):
             proposed = {key: value for key, value in self.original.items() if key not in fields_names}
             proposed.update(user_input)
             errors.update(_whole_numbers(proposed))
+            errors.update(_normalized_macs(proposed))
             proposed["node_id"] = node_id
             if error := self._device_error(proposed, records, node_id):
                 errors["base"] = error
@@ -965,6 +970,22 @@ class TopologyOptions(config_entries.OptionsFlow):
         })
         if runtime is not None:
             runtime.update_topology(topology, observer)
+
+
+def _normalized_macs(proposed: dict[str, Any]) -> dict[str, str]:
+    """Write typed MAC addresses the way records hold them (lower case, colons); name the field on a bad one."""
+    typed = [value.strip() for value in proposed.get("mac_addresses") or () if value.strip()]
+    if not typed:
+        proposed.pop("mac_addresses", None)
+        return {}
+    macs = []
+    for value in typed:
+        digits = re.sub(r"[:.\-\s]", "", value).lower()
+        if not re.fullmatch(r"[0-9a-f]{12}", digits) or int(digits[:2], 16) & 1 or digits == "0" * 12:
+            return {"mac_addresses": "invalid_mac"}
+        macs.append(":".join(digits[i:i + 2] for i in range(0, 12, 2)))
+    proposed["mac_addresses"] = sorted(dict.fromkeys(macs))
+    return {}
 
 
 def _whole_numbers(proposed: dict[str, Any]) -> dict[str, str]:

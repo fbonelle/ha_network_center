@@ -58,7 +58,7 @@ from .icons import equipment_icon
 from .incidents import reconcile
 from .measurements import measurement
 from .attachment import access_point_candidates, serving_router
-from .models import Node, Source, Status
+from .models import Node, Source, Status, named_by_mac
 from .network_sources import NetworkSources, client_band
 from .node_entities import NodeEntities
 from .organization import organization
@@ -260,6 +260,12 @@ class Runtime(AlertQueue):
         self._wired_without_candidate = 0
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)
+        # Set by the integration setup: follows the addresses and the hardware identity.
+        self.address_monitor: Any = None
+        # Manufacturer, model and type an administrator typed, per inventory key: they win over reported ones.
+        self.identity_profiles: Mapping[str, Mapping[str, str]] = {}
+        # What the address sweep covered last, shown in Configuration.
+        self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
 
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
@@ -287,6 +293,8 @@ class Runtime(AlertQueue):
         if saved:
             _LOGGER.debug("Restored equipment absence timers: count=%d", len(self.absences))
         await self.inventory_monitor.restore()
+        if self.address_monitor:
+            await self.address_monitor.restore()
         await self.journal.load(dt_util.utcnow().timestamp())
         self.incidents = self.journal.active
         # The cause of an incident still open across the restart was not answering: it stays
@@ -748,6 +756,7 @@ class Runtime(AlertQueue):
             "last_export": self.last_export,
             "discovery_settings": self.discovery_settings,
             "network_controls": self.network_controls,
+            "address_sweep": self.address_sweep,
             "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
             "supervision": dict(self.supervision),
@@ -863,6 +872,7 @@ class Runtime(AlertQueue):
             "organization": self._organization(node),
             "is_root": node.is_root, "icon": equipment_icon(node, entities),
             "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,
+            **self._address_payload(node, health.own == "online"),
             "last_checkin": health.last_checkin,
             "checkin_due": (health.last_checkin + node.expected_checkin_interval + node.checkin_tolerance
                             if health.last_checkin is not None else None),
@@ -885,6 +895,46 @@ class Runtime(AlertQueue):
             "branch": self.branches[node.node_id].payload() if node.node_id in self.branches else None,
             "setup": node_setup(node),
         }
+
+    def _address_payload(self, node: Node, online: bool) -> dict[str, Any]:
+        """The addresses and hardware identity of one equipment, as the panel shows them.
+
+        `ip_source` names where the address comes from: a source that observed it, or
+        `manual` for an address no source has given. `address_missing` lists what an
+        equipment that answers still lacks (`mac`, `ip`), unless it is declared without
+        an address. A manufacturer or model typed by an administrator wins over the
+        reported one.
+        """
+        key = str(node.node_id)
+        seen = self.address_monitor.nodes.get(key, {}) if self.address_monitor else {}
+        ip = str(node.ip) if node.ip else None
+        typed = self.identity_profiles.get(key, {})
+        identity = {}
+        for name in ("manufacturer", "model"):
+            reported = seen.get(name) if isinstance(seen.get(name), dict) else None
+            if typed.get(name):
+                identity[name], identity[name + "_source"] = typed[name], "manual"
+            elif reported:
+                identity[name], identity[name + "_source"] = reported["value"], reported["source"]
+        missing = [] if node.unmanaged or not online else [
+            field for field, value in (("mac", node.mac_addresses), ("ip", ip)) if not value]
+        hostname = seen.get("hostname")
+        return compact({
+            "mac_addresses": list(node.mac_addresses),
+            "ip_source": (seen.get("ip_source") if seen.get("ip") == ip else "manual") if ip else None,
+            "unmanaged": node.unmanaged,
+            "address_missing": missing,
+            "identity": identity or None,
+            # Offered as a name while the equipment still carries its MAC address as one.
+            "suggested_name": hostname if hostname and named_by_mac(node.name) and hostname != node.name else None,
+        })
+
+    @callback
+    def publish_address_sweep(self, status: dict[str, Any]) -> None:
+        """Publish what the address sweep covers when it changes."""
+        self.address_sweep = status
+        if self.snapshot and self.snapshot.get("address_sweep") != status:
+            self._publish({**self.snapshot, "address_sweep": status}, False)
 
     def _organization(self, node: Node) -> dict[str, Any]:
         """The equipment's organisation for the snapshot, without the fields left empty."""
@@ -1077,6 +1127,11 @@ class Runtime(AlertQueue):
         never stops supervision.
         """
         self.alert_rules = options.get("alert_rules", {})
+        profiles = options.get("identity_profiles", {})
+        if profiles != self.identity_profiles:
+            self.identity_profiles = profiles
+            if refresh:
+                self.request_refresh(None)
         disabled = set(options.get(DISABLED_SOURCES, ()))
         if self.source_states.disabled != disabled:
             self.source_states.disabled = disabled
@@ -1151,9 +1206,11 @@ class Runtime(AlertQueue):
         self.stop()
         for key, node in topology.nodes.items():
             previous = self.topology.nodes.get(key)
+            # A followed address, like a label or an icon, leaves the equipment's health as it is.
             if previous is None or replace(previous, service_entities=node.service_entities, icon=node.icon,
                                            area_id=node.area_id, label_ids=node.label_ids, absence_notify_recovery=node.absence_notify_recovery,
-                                           absence_notify_target=node.absence_notify_target) != node:
+                                           absence_notify_target=node.absence_notify_target, ip=node.ip,
+                                           mac_addresses=node.mac_addresses, unmanaged=node.unmanaged) != node:
                 self.health.pop(key, None)
                 self.absences.pop(key, None)
         self.ssid_history = {key: value for key, value in self.ssid_history.items() if key in topology.nodes}

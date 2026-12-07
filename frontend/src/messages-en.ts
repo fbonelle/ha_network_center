@@ -1,4 +1,6 @@
 const topologyMessagesEn = {
+  "infrastructure": "Infrastructure",
+  "addresses": {"no_address": "no address", "equipment_one": "{count} network equipment", "equipment_other": "{count} network equipment", "mac": "MAC address", "ip": "IP address", "unknown": "unknown", "never_seen": "never observed", "none_expected": "no address (unmanaged switch)", "last_known": "last known {when}", "source": "source: {source}", "sources": {"dhcp": "DHCP", "arp": "ARP", "device": "the device itself", "uptime_kuma": "Uptime Kuma", "configuration_url": "the device’s configuration page", "router": "router", "manual": "typed by hand", "registry": "Home Assistant device", "oui": "MAC address prefix"}, "missing_ip": "IP unknown", "missing_mac": "MAC unknown", "missing_both": "MAC and IP unknown", "missing_hint": "This equipment answers, but no source gives this address.", "enter": "Type the address…", "hardware_auto": "filled in automatically · {source}", "hardware_manual": "typed by hand", "hostname": "Reported host name", "rename": "Rename to “{name}”", "rename_failed": "The name could not be changed.", "equipment": "Equipment", "uplink": "Uplink", "carries": "Below it", "nothing_below": "nothing", "search": "Search by name, MAC or IP address", "search_placeholder": "Name, MAC or IP", "filter": "Addresses", "all": "All", "missing": "Address unknown", "watch_filter": "Show", "watch_all": "All", "watch_down": "Not answering", "watch_todo": "To do", "watch_intended": "Intended", "todo_name": "Reported host name: {name}", "todo_address_title": "Missing addresses", "todo_address_one": "{count} equipment answers without a known MAC or IP address.", "todo_address_other": "{count} equipment answer without a known MAC or IP address.", "todo_address_hint": "Turn on the address sweep in Configuration, or type the address in the record.", "todo_names_title": "Names to give", "todo_names_one": "{count} equipment still carries its MAC address as a name although a source gives its host name.", "todo_names_other": "{count} equipment still carry their MAC address as a name although a source gives their host name.", "sweep_ok_one": "Sweep: {count} address resolved at each reading", "sweep_ok_other": "Sweep: {count} addresses resolved at each reading", "sweep_too_large": "Sweep: network of more than 510 addresses, not swept", "sweep_no_network": "Sweep: no private network to sweep", "sweep_unavailable": "Sweep: unavailable while the ARP source is turned off"},
   "journal": {
     "summary": "Day at a glance",
     "families": {
@@ -85,7 +87,7 @@ const topologyMessagesEn = {
     }
   },
   "settings": {
-    "help": {
+    "help": {"address_sweep_minutes": "How often the addresses are read again, and how often the network is swept when the sweep is on.", 
       "failure_grace_seconds": "A device must stay silent this long before an incident opens. Shorter reacts faster, with more false alarms.",
       "connectivity_max_age_default": "Past this age a reading proves nothing; a device can set its own.",
       "stale_fault_days": "A device still silent after this many days appears under Administration › To do.",
@@ -585,9 +587,9 @@ const topologyMessagesEn = {
   "mark_switched_off": "Mark as switched off on purpose",
   "withdraw_switched_off": "No longer switched off on purpose",
   "switched_off_failed": "The change could not be saved. Try again.",
-  "network_control_hints": {"supervision_enabled": "Watches the equipment and opens incidents", "automatic_discovery": "Every five minutes, even with the panel closed", "discovery_events": "For your automations", "discovery_notifications": "One notification per discovery that finds a new device"},
+  "network_control_hints": {"address_sweep": "Resolves every address of Home Assistant’s own private networks, to find the IP of equipment no source reports", "supervision_enabled": "Watches the equipment and opens incidents", "automatic_discovery": "Every five minutes, even with the panel closed", "discovery_events": "For your automations", "discovery_notifications": "One notification per discovery that finds a new device"},
   "admin_summary": {"configured_other": "{count} configured devices", "configured_one": "{count} configured device", "sources_stopped": "{router}: access point collection stopped", "sources_option_off": "{router}: client access points not reported", "sources_ok": "No issue reported", "last_export": "Last export: {date}", "never_exported": "Last export: never", "waiting_one": "{count} Wi-Fi client without an access point", "waiting_other": "{count} Wi-Fi clients without an access point", "all_placed": "Every client has its access point", "network_maintenance": "Whole network in maintenance", "maintained_one": "{count} device in maintenance", "maintained_other": "{count} devices in maintenance", "no_maintenance": "No maintenance in progress"},
-  "network_controls": {
+  "network_controls": {"address_sweep": "Address sweep", 
     "supervision_enabled": "Network supervision",
     "automatic_discovery": "Automatic discovery",
     "discovery_events": "Discovery events",
@@ -636,7 +638,7 @@ const topologyMessagesEn = {
     "title": "Network changes",
     "older": "Previous day",
     "newer": "Next day",
-    "kinds": {
+    "kinds": {"identity_updated": "Manufacturer or model updated", 
       "device_discovered": "New equipment",
       "source_discovered": "New source",
       "ip_changed": "IP address changed",
@@ -656,7 +658,7 @@ const topologyMessagesEn = {
       "review_rejected": "Match rejected",
       "review_cleared": "Match reset"
     },
-    "origins": {
+    "origins": {"device": "the device itself", "uptime_kuma": "Uptime Kuma", "configuration_url": "Configuration page", 
       "panel": "Panel",
       "options": "Integration options",
       "oui": "OUI database",
@@ -721,7 +723,7 @@ const topologyMessagesEn = {
     "show_network_status": "Shows the network health and the Internet state in the header.",
     "illustration": "Draws the tinted, illustrated header."
   },
-  "card_descriptions": {
+  "card_descriptions": {"infrastructure": "The backbone: routers, switches and access points with their addresses", 
     "overview": "Network summary with its views in tabs",
     "home": "Network summary alone, without the views in tabs",
     "explorer": "Follow a branch, column by column",
@@ -1124,7 +1126,7 @@ const topologyMessagesEn = {
   "status_animations_hint": "Every status bubble pulses with a rhythm of its own, and living wired links carry a glow that runs faster on a faster link.",
   "supervision_settings": "Supervision",
   "supervision_hint": "Shared by every equipment; an equipment can still set its own grace period and connectivity age.",
-  "supervision_fields": {
+  "supervision_fields": {"address_sweep_minutes": "Read the addresses again every", 
     "stale_fault_days": "List a persistent fault to do after",
     "failure_grace_seconds": "Delay before an incident opens",
     "connectivity_max_age_default": "Validity of a presence reading",

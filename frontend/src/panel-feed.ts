@@ -95,14 +95,14 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   const updates = Object.entries(delta.node_changes);
   const searchesMetadata = !!this.search.value.trim();
   const full = (this.view === "conflicts" && updates.some(([, fields]) => "wifi_issues" in fields || "name" in fields)) || updates.some(([, fields]) =>
-    ["name", "parent_id", "speed_mbps", "wifi_issues", "reported_medium", "observed_wifi_parent_id", "wifi_band_ghz", "wifi_band_source", "estimated_wifi_parent_id", "last_wifi_parent_id", "access_point_unknown", "access_point_candidates", "network_router_id", "is_root", "link", "node_type", "icon", "ip", "family"].some(key => key in fields) ||
+    ["name", "parent_id", "speed_mbps", "wifi_issues", "reported_medium", "observed_wifi_parent_id", "wifi_band_ghz", "wifi_band_source", "estimated_wifi_parent_id", "last_wifi_parent_id", "access_point_unknown", "access_point_candidates", "network_router_id", "is_root", "link", "node_type", "icon", "ip", "family", "mac_addresses", "ip_source", "address_missing", "identity", "suggested_name", "unmanaged"].some(key => key in fields) ||
     ("organization" in fields && (searchesMetadata || this.config.areas?.length || this.config.ha_labels?.length)) ||
     ("effective_status" in fields && (!!this.statusFilter.value || this.config.sort_by==="status")));
   // A changed health state can promote a folded client and change the legend.
   const constellationHealthChanged = this.view === "network_map" && updates.some(([,fields]) =>
     "effective_status" in fields || "reason" in fields);
   if (constellationHealthChanged) console.debug("[ha_network_center] Updating constellation health and ring membership");
-  const overviewChanged = this.view === "overview" && updates.some(([,fields]) =>
+  const overviewChanged = (this.view === "overview" || this.view === "infrastructure") && updates.some(([,fields]) =>
     "effective_status" in fields || "mapAssociation" in fields);
   if (full || constellationHealthChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
       ((this.view === "diagram" || this.view === "network_map") && previous.wan?.status !== snapshot.wan?.status)) {

@@ -45,7 +45,7 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     this.configuration.hidden = true;
     const switches = document.createElement("div");
     switches.className="network-switches";
-    for (const key of Object.keys(this.messages.network_controls) as NetworkControlKey[]) {
+    for (const key of networkControlOrder) {
       const row = networkControlRow(key, input => void this.setNetworkControl(key, input));
       this.networkControls.set(key, row);
       switches.append(row.label);
