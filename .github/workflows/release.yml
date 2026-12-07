@@ -19,6 +19,9 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,6 +29,7 @@ jobs:
           fetch-depth: 0
       - name: Verify requested version and exact Core reference
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
           manifest=$(jq -er .version custom_components/ha_network_center/manifest.json)
@@ -53,6 +57,24 @@ jobs:
             }
           fi
           [[ "$image" =~ ^ghcr\.io/home-assistant/home-assistant:"$core"@sha256:[0-9a-f]{64}$ ]]
+          # The first version of a new Core series waits for what Home Assistant and the imported
+          # libraries report as deprecated: the issue the Track deprecations workflow keeps must
+          # be closed. A later revision of a series already released is not held back.
+          series=0
+          for commit in $(git rev-list HEAD -- custom_components/ha_network_center/manifest.json); do
+            earlier=$(git show "$commit:custom_components/ha_network_center/manifest.json" | jq -r .version)
+            if [ "$earlier" != "$VERSION" ] && [ "${earlier%.*}" = "$core" ]; then
+              series=1
+              break
+            fi
+          done
+          if (( ! series )); then
+            pending=$(gh issue list --repo "$GITHUB_REPOSITORY" --label deprecation --state open --json number --jq length)
+            if (( pending > 0 )); then
+              echo "Deprecations are still reported: handle them and let their issue close before the first version for Core $core."
+              exit 1
+            fi
+          fi
           # A release tells its users what it fixes and improves: the notes are part of it.
           test -s "docs/releases/$VERSION.md" || {
             echo "docs/releases/$VERSION.md is missing: summarise the fixes and improvements of this version."

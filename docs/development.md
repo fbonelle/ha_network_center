@@ -64,6 +64,19 @@ The Chrome runner checks visual baselines in wide light and narrow dark layouts 
 
 The build writes two archives with the same entries: `ha_network_center-<version>.zip` keeps the `custom_components/ha_network_center/` path for a manual installation, and `ha_network_center.zip` holds them at its root for the Marketplace, which `hacs.json` points to with `zip_release` and `filename`. Write `docs/releases/<version>.md` before qualifying: a summary of the fixes and improvements of the version for its users, in English then in French, under the headings of the earlier files. Qualification refuses a version without it, and publication opens the GitHub release with it, followed by GitHub's generated list of merged changes. By default the workflow only qualifies and stores the bundle. **Publish the verified bundle as a GitHub release** creates the version tag and uploads the verified ZIPs, checksums, frontend dependency inventory, and coverage reports. A failed check gates bundle qualification and release publication.
 
+## Deprecations
+
+The **Track deprecations** workflow runs each day on the stable Home Assistant Core, whether or not it is the pinned one. `scripts/deprecations.py` runs the unit tests and the Home Assistant test on that Core and keeps two kinds of report, and nothing else:
+
+- what Home Assistant attributes to this integration: its log lines that name `ha_network_center` and say that a use is deprecated or will stop working;
+- what a library the integration imports itself reports: a Python `DeprecationWarning`, `PendingDeprecationWarning` or `FutureWarning` raised at a line of `custom_components/ha_network_center`, and a package named in `frontend/package.json` that the npm registry marks as deprecated.
+
+A warning raised inside Home Assistant or inside a library on its own account, a package that is only out of date and a dependency of a dependency are not listed: Dependabot follows the versions, and the security gate follows the advisories.
+
+The workflow keeps one issue labelled `deprecation`. It opens or rewrites it while something is reported, closes it once nothing is, and reopens it if something comes back, so closing it by hand does not last: handle what it lists. When a check does not finish on the new Core, the issue says that its list may be incomplete. **Qualify release** refuses the first version of a new Core series while that issue is open; a later revision of a series already released is not held back, so a fix can still ship on the Core in use.
+
+Run the inventory on a workstation with `PYTHONPATH=. python scripts/deprecations.py collect-python --out reports/deprecations-python.json`, then `collect-npm` and `render`; `--help` describes each command.
+
 ## Add a language
 
 Add the native Home Assistant locale to `custom_components/ha_network_center/translations/`. Add the matching frontend catalog under `frontend/src/`, register it in `localization.ts`, and list it in `frontend/tsconfig.json`. Use the English catalogs as templates and preserve named placeholders. Provide the locale's plural forms and include `other` as the fallback. Run the build and localization tests before committing the generated frontend bundle.
