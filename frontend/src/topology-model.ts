@@ -276,16 +276,23 @@ function countUnplaced(nodes: TopologyNode[]): UnplacedCounts {
   return counts;
 }
 
-// "3 offline, 1 sleeping or in maintenance, access point unknown"; empty when every
-// unplaced client answers.
-function absentUnplacedText(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
+// "3 offline, 1 sleeping or in maintenance": the absent unplaced clients by state; empty
+// when every unplaced client answers.
+function absentUnplacedParts(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
   const plural = new Intl.PluralRules(language);
   const parts: string[] = [];
   if (counts.offline) parts.push(formatTopologyMessage(plural.select(counts.offline) === "one"
     ? home.unplaced_offline_one : home.unplaced_offline_other, language, {count: counts.offline}));
   if (counts.resting) parts.push(formatTopologyMessage(plural.select(counts.resting) === "one"
     ? home.unplaced_resting_one : home.unplaced_resting_other, language, {count: counts.resting}));
-  return parts.length ? formatTopologyMessage(home.absent_unplaced, language, {absent: parts.join(", ")}) : "";
+  return parts.join(", ");
+}
+
+// "3 offline, 1 sleeping or in maintenance, access point unknown"; empty when every
+// unplaced client answers.
+function absentUnplacedText(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
+  const parts = absentUnplacedParts(home, language, counts);
+  return parts ? formatTopologyMessage(home.absent_unplaced, language, {absent: parts}) : "";
 }
 
 // The one sentence about unplaced clients that the overview, Administration and the constellation share:

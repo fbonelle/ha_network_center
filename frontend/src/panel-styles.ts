@@ -399,6 +399,33 @@ const panelStyleSheet = `
           grid-template-columns:minmax(0,1fr) minmax(240px,32%);gap:16px;align-items:start}
         .inspector {margin:0}
       }
+      /* Overview on a wide view: the access points and what needs attention on top, the
+         infrastructure below with the record beside it. The blocks and the record are the
+         cells of one grid, so the record stands under what needs attention without moving
+         the blocks above. Where the view has a height of its own, the lower row takes what
+         is left of it: the infrastructure scrolls under its title and the record under its
+         tabs; on a short window the row keeps a useful height and the view scrolls as a whole. */
+      @container(min-width:740px) {
+        .workspace:has(> .view-content > .overview-list) {display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,32%);
+          grid-template-rows:auto minmax(22rem,1fr);gap:16px;align-items:start;overflow:auto;overscroll-behavior:contain}
+        .workspace:has(> .view-content > .overview-list) :is(.view-content,.overview-list,.overview) {display:contents}
+        .workspace:has(> .view-content > .overview-list) .overview-list > :not(.overview) {grid-column:1 / -1}
+        .workspace .overview-access-points {grid-area:1 / 1;align-self:stretch}
+        .workspace .overview-watch {grid-area:1 / 2;align-self:stretch}
+        .workspace .overview-infrastructure {grid-area:2 / 1}
+        .workspace:has(> .view-content > .overview-list) > .inspector:not([hidden]) {grid-area:2 / 2}
+        /* A view with a height of its own: each cell of the lower row scrolls inside it. */
+        :host(:is([data-embedded],[data-sized])) .workspace .overview-infrastructure {max-height:100%;display:flex;flex-direction:column;min-height:0}
+        :host(:is([data-embedded],[data-sized])) .workspace .overview-infrastructure .overview-rows {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+        :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > .overview-list) > .inspector:not([hidden]) {max-height:100%;
+          display:flex;flex-direction:column;overflow:hidden}
+        :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > .overview-list) > .inspector .inspector-body {flex:1 1 auto;min-height:0;max-block-size:none}
+        /* The place of the record, kept while nothing is selected. */
+        :host .workspace:has(> .view-content > .overview-list) > .inspector[data-empty] {align-self:stretch;display:flex;flex-direction:column;
+          justify-content:center;background:none;border:1px dashed var(--divider-color)}
+        .workspace:has(> .view-content > .overview-list) > .inspector[data-empty] > :not(.inspector-body) {display:none}
+        :host .workspace:has(> .view-content > .overview-list) > .inspector[data-empty] .inspector-body {flex:none}
+      }
       @container(max-width:480px) {.card-header > p:not([hidden]) {justify-content:flex-start}.card-header small {text-align:start}}
       :host(:not(ha-network-center-panel)) {display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;overflow:auto}
       .workspace {flex:1;min-height:0}

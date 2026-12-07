@@ -23,8 +23,10 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.renderViewLinks(node);
   // In the panel, the explorer and the constellation keep the details column even when nothing
   // is selected, so opening details never resizes them; the schematic gives that width
-  // to the drawing until a device is chosen.
-  const reserved = !node && this.hasAttribute("data-embedded") && ["explorer","network_map"].includes(this.view);
+  // to the drawing until a device is chosen. The overview keeps the place of the record
+  // beside the infrastructure, in the panel and in a card, on a wide view.
+  const reserved = !node && (this.view === "overview"
+    || (this.hasAttribute("data-embedded") && ["explorer","network_map"].includes(this.view)));
   this.detailRegion.hidden = !node && !reserved;
   this.detailRegion.toggleAttribute("data-empty", reserved);
   this.positionInspector();
