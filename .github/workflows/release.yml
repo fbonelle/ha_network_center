@@ -53,6 +53,11 @@ jobs:
             }
           fi
           [[ "$image" =~ ^ghcr\.io/home-assistant/home-assistant:"$core"@sha256:[0-9a-f]{64}$ ]]
+          # A release tells its users what it fixes and improves: the notes are part of it.
+          test -s "docs/releases/$VERSION.md" || {
+            echo "docs/releases/$VERSION.md is missing: summarise the fixes and improvements of this version."
+            exit 1
+          }
           printf 'Qualifying %s on Home Assistant Core %s at %s.\n' "$VERSION" "$core" "$GITHUB_SHA" \
             >> "$GITHUB_STEP_SUMMARY"
   tests:
@@ -138,6 +143,12 @@ jobs:
           jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
             '.version == $version and .commit == $commit and .qualification_run == $run' qualification.json
 
+          # The summary written for this version opens the release, read at the qualified commit before
+          # anything is created; the generated list of merged changes follows it.
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GITHUB_REPOSITORY/contents/docs/releases/$VERSION.md?ref=$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+
           # Never publish a release for a tag that points at a different commit.
           ref="refs/tags/$VERSION"
           matching=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION")
@@ -146,7 +157,8 @@ jobs:
           fi
           tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)
           test "$tagged_commit" = "$GITHUB_SHA"
-          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes \
             "ha_network_center-$VERSION.zip" "ha_network_center-$VERSION.zip.sha256" \
             ha_network_center.zip ha_network_center.zip.sha256 \
             frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml qualification.json SHA256SUMS
