@@ -22,7 +22,9 @@ const allShots = [["overview", "panel-overview", "png"], ["quality", "network-qu
   ["constellation", "network-map", "png", 1280, "", 1000], ["explorer-card", "explorer", "png"], ["tree-card", "list", "jpeg"], ["tree-detail", "tree-detail", "jpeg", 1100],
   ["wifi-card", "wifi", "jpeg"], ["conflicts-card", "conflicts", "jpeg"]];
 // Card screenshots come from the synthetic card fixture, cropped to the card.
-const cardShots = [["filters", "filters"], ["incidents", "incidents"], ["sources", "sources"]];
+// Fixture view and screenshot name; a third value names the part of the card to crop to, as PNG.
+const cardShots = [["filters", "filters"], ["incidents", "incidents"], ["sources", "sources"],
+  ["diagnosis", "equipment-diagnostic", "[aria-labelledby='lan-node-details']"]];
 // SHOTS=view,view renders only those views.
 const shots = only ? allShots.filter(([view]) => only.includes(view)) : allShots;
 const profile = await mkdtemp(join(tmpdir(), "ha-network-center-docs-"));
@@ -84,8 +86,8 @@ try {
       await writeFile(file, Buffer.from(shot.data, "base64"));
       console.log(`Wrote ${file}`);
     }
-    for (const [fixture, name] of cardShots.filter(([view]) => !only || only.includes(view))) {
-      await command("Emulation.setDeviceMetricsOverride", { width: 948, height: 834, deviceScaleFactor: 1, mobile: false });
+    for (const [fixture, name, part] of cardShots.filter(([view]) => !only || only.includes(view))) {
+      await command("Emulation.setDeviceMetricsOverride", { width: 948, height: part ? 1400 : 834, deviceScaleFactor: 1, mobile: false });
       const url = new URL("/frontend/tests/topology-browser.html", served.origin);
       url.searchParams.set("language", language);
       url.searchParams.set("screenshot", fixture);
@@ -99,6 +101,17 @@ try {
             (document.body?.dataset.result === "passed" && document.querySelector("network-center-overview-card").getBoundingClientRect().toJSON()))` })).result.value;
       }
       if (!card || typeof card === "string") throw new Error(`${language} ${fixture} card: ${card || "timed out"}`);
+      if (part) {
+        // One part of the card, such as the record of the selected equipment.
+        const box = (await command("Runtime.evaluate", { returnByValue: true,
+          expression: `document.querySelector("network-center-overview-card").shadowRoot.querySelector(${JSON.stringify(part)}).getBoundingClientRect().toJSON()` })).result.value;
+        const partShot = await command("Page.captureScreenshot", { format: "png",
+          clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
+        const partFile = join(output, `${name}-${language}.png`);
+        await writeFile(partFile, Buffer.from(partShot.data, "base64"));
+        console.log(`Wrote ${partFile}`);
+        continue;
+      }
       const shot = await command("Page.captureScreenshot", { format: "jpeg", quality: 86,
         clip: { x: card.x, y: card.y, width: card.width, height: Math.min(card.height, 834 - card.y), scale: 1 } });
       const file = join(output, `${name}-${language}.jpg`);
