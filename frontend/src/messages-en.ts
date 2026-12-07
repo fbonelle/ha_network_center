@@ -823,7 +823,7 @@ const topologyMessagesEn = {
     "label": "Sections of the record",
     "overview": "Overview",
     "diagnostic": "Diagnostics",
-    "history": "Last 24 hours",
+    "history": "Last 24 h",
     "tracking": "Tracking and reports"
   },
   "waiting_placement": {
