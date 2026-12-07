@@ -842,7 +842,14 @@ const topologyMessagesNl = {
     "access_point_label": "Toegangspunt",
     "not_reported_by_router": "niet gemeld door de router",
     "choose": "Toegangspunt kiezen",
-    "ask_again": "Opnieuw vragen"
+    "ask_again": "Opnieuw vragen",
+    "known_wired": "De router ziet het bekabeld: de vraag gaat over een switch of de router, nooit over een wifi-toegangspunt.",
+    "wired_group": "Aansluiting van {name}",
+    "other_wired": "Een ander apparaat…",
+    "other_wired_label": "Ander apparaat voor {name}",
+    "wired_label": "Aansluiting",
+    "wired_seen": "bekabeld, volgens de router",
+    "choose_wired": "Kies waar het is aangesloten"
   },
   "placement": {
     "row_target": "Bestemming van {name}",
@@ -1239,6 +1246,7 @@ const topologyMessagesNl = {
   "network_status_badges": "Netwerkstatus tonen",
   "network_router": "Netwerkrouter",
   "network_only": "Routernetwerk · toegangspunt onbekend",
+  "wired_to_place": "Netwerk van de router · onder een switch te plaatsen",
   "wifi_band": "Wifi-frequentieband",
   "wifi_observed": "Waargenomen wifi-verbinding",
   "wifi_estimated_by_ip": "Wifi geschat op basis van IP",

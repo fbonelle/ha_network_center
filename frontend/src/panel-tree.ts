@@ -34,7 +34,7 @@ function lanTopologyRenderTreeList(this: LanTopologyView, snapshot: Snapshot, st
     if (node.observed_wifi_parent_id || diagramInfrastructure.has(node.node_type ?? "")) continue;
     const label = node.estimated_wifi_parent_id ? this.messages.wifi_estimated_by_ip
       : node.last_wifi_parent_id && node.link !== "wired" ? this.messages.wifi_last_known
-      : node.network_router_id ? (node.link === "wifi" ? this.messages.network_only : "")
+      : node.network_router_id ? (node.link === "wifi" ? this.messages.network_only : seenWired(node) ? this.messages.wired_to_place : "")
       : node.is_root === false ? this.messages.unattached : "";
     if (label) groups.set(node.node_id,label);
   }

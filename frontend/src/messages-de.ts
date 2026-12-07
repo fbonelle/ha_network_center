@@ -842,7 +842,14 @@ const topologyMessagesDe = {
     "access_point_label": "Access Point",
     "not_reported_by_router": "vom Router nicht gemeldet",
     "choose": "Access Point wählen",
-    "ask_again": "Erneut fragen"
+    "ask_again": "Erneut fragen",
+    "known_wired": "Der Router sieht es am Kabel: Die Frage betrifft einen Switch oder den Router, nie einen WLAN-Access-Point.",
+    "wired_group": "Anschluss von {name}",
+    "other_wired": "Ein anderes Gerät…",
+    "other_wired_label": "Anderes Gerät für {name}",
+    "wired_label": "Anschluss",
+    "wired_seen": "kabelgebunden, laut Router",
+    "choose_wired": "Anschluss wählen"
   },
   "placement": {
     "row_target": "Ziel von {name}",
@@ -1239,6 +1246,7 @@ const topologyMessagesDe = {
   "network_status_badges": "Netzwerkstatus anzeigen",
   "network_router": "Netzwerkrouter",
   "network_only": "Routernetz · Zugangspunkt unbekannt",
+  "wired_to_place": "Netz des Routers · unter einem Switch einzuordnen",
   "wifi_band": "WLAN-Frequenzband",
   "wifi_observed": "Beobachtete WLAN-Verbindung",
   "wifi_estimated_by_ip": "WLAN anhand der IP geschätzt",

@@ -842,7 +842,14 @@ const topologyMessagesCa = {
     "access_point_label": "Punt d'accés",
     "not_reported_by_router": "no comunicat pel router",
     "choose": "Triar el punt d'accés",
-    "ask_again": "Torna a preguntar"
+    "ask_again": "Torna a preguntar",
+    "known_wired": "L'encaminador el veu per cable: la pregunta és sobre un commutador o l'encaminador, mai sobre un punt d'accés Wi-Fi.",
+    "wired_group": "Connexió de {name}",
+    "other_wired": "Un altre equip…",
+    "other_wired_label": "Un altre equip per a {name}",
+    "wired_label": "Connexió",
+    "wired_seen": "per cable, segons l'encaminador",
+    "choose_wired": "Tria on està connectat"
   },
   "placement": {
     "row_target": "Destinació de {name}",
@@ -1239,6 +1246,7 @@ const topologyMessagesCa = {
   "network_status_badges": "Mostra l’estat de la xarxa",
   "network_router": "Encaminador de la xarxa",
   "network_only": "Xarxa de l’encaminador · punt d’accés desconegut",
+  "wired_to_place": "Xarxa de l'encaminador · per col·locar sota un commutador",
   "wifi_band": "Banda Wi-Fi",
   "wifi_observed": "Associació Wi-Fi observada",
   "wifi_estimated_by_ip": "Wi-Fi estimada per IP",

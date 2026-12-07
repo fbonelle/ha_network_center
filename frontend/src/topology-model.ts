@@ -237,7 +237,15 @@ function maintenancePauses(nodes: TopologyNode[], nodeId: string): boolean {
 // A Wi-Fi client known only on its router's network, unless the administrator accepted that
 // no source names its access point: that one is no longer offered for placement.
 function isUnassigned(node: TopologyNode): boolean {
-  return node.link === "wifi" && node.mapAssociation === "network" && !node.access_point_unknown;
+  return (node.link === "wifi" || seenWired(node)) && node.mapAssociation === "network" && !node.access_point_unknown;
+}
+
+// A client without a declared link that its router reports on a cable: it is to place under
+// a switch or the router, and no access point is asked for it. A client declared on Wi-Fi
+// keeps the access point question, since a router sees the clients of an access point
+// outside its mesh as wired.
+function seenWired(node: TopologyNode): boolean {
+  return (!node.link || node.link === "unknown") && node.reported_medium === "wired";
 }
 
 // Only a client that answers can be placed with evidence: one that is offline, asleep or unknown

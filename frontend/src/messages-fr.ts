@@ -842,7 +842,14 @@ const topologyMessagesFr = {
     "access_point_label": "Borne",
     "not_reported_by_router": "non communiquée par le routeur",
     "choose": "Choisir la borne",
-    "ask_again": "Demander de nouveau"
+    "ask_again": "Demander de nouveau",
+    "known_wired": "Le routeur le voit en filaire : la question porte sur un switch ou sur le routeur, jamais sur une borne Wi-Fi.",
+    "wired_group": "Branchement de {name}",
+    "other_wired": "Un autre équipement…",
+    "other_wired_label": "Autre équipement pour {name}",
+    "wired_label": "Branchement",
+    "wired_seen": "filaire, d’après le routeur",
+    "choose_wired": "Choisir où il est branché"
   },
   "placement": {
     "row_target": "Destination de {name}",
@@ -1239,6 +1246,7 @@ const topologyMessagesFr = {
   "network_status_badges": "Afficher l’état du réseau",
   "network_router": "Routeur du réseau",
   "network_only": "Réseau du routeur · borne inconnue",
+  "wired_to_place": "Réseau du routeur · à placer sous un switch",
   "wifi_band": "Bande Wi-Fi",
   "wifi_observed": "Association Wi-Fi observée",
   "wifi_estimated_by_ip": "Wi-Fi estimé par IP",

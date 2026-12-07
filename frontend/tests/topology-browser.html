@@ -1207,11 +1207,12 @@
           [...workshopPanel("attachments").querySelectorAll("button")].some(b=>/^Choisir parmi les 1 /.test(b.textContent)),
           "Administration ignored the client waiting for its access point");
         // Clients without a known access point: what is known, the candidates, and "stop asking".
-        publishAll({...snapshot, revision: 91, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+        const waitingSnapshot = {...snapshot, revision: 91, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
           {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online",
            wifi_band_ghz:2.4, observed_ssid:"Demo-IoT", access_point_candidates:["0"], access_point_excluded:[nodes[1].node_id]},
           {node_id:"waiting-2", name:"Second waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online",
-           access_point_candidates:["0"], access_point_excluded:[]}]});
+           access_point_candidates:["0"], access_point_excluded:[]}]};
+        publishAll(waitingSnapshot);
         await settle();
         [...workshopPanel("attachments").querySelectorAll("button")].find(b=>/^Choisir parmi les 2 /.test(b.textContent)).click();
         const waitingDialog = panelRoot.querySelector("dialog.waiting-placement");
@@ -1240,6 +1241,28 @@
           window.bulkUpdate.node_ids.join() === "waiting-2", "Waiting placement choices were not applied");
         assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Choix enregistrés"), "The choices were not confirmed");
         waitingDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // A client without a declared link that the router sees on a cable is asked for its
+        // switch or router, never for an access point, and is attached with a wired link.
+        publishAll({...snapshot, revision: 92, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+          {node_id:"sw", name:"Demo switch", node_type:"switch", parent_id:"0", link:"wired", effective_status:"online"},
+          {node_id:"cabled", name:"Cabled gateway", parent_id:null, link:"unknown", network_router_id:"0", reported_medium:"wired", effective_status:"online"}]});
+        await settle();
+        [...workshopPanel("attachments").querySelectorAll("button")].find(b=>/^Choisir parmi les 1 /.test(b.textContent)).click();
+        const cableDialog = panelRoot.querySelector("dialog.waiting-placement");
+        const cableChoices = [...cableDialog.querySelectorAll(".nc-waiting-choice strong")].map(choice=>choice.textContent);
+        assert(cableDialog.open && cableDialog.querySelector(".nc-dialog-title").textContent==="Choisir où il est branché" &&
+          cableChoices.includes("Demo switch") && !cableChoices.includes(nodes[1].name) && !cableDialog.querySelector(".nc-waiting-all") &&
+          cableDialog.querySelector(".nc-waiting-known").textContent.includes("jamais sur une borne Wi-Fi"),
+          "A client seen on a cable must be asked for a switch or the router, never for an access point");
+        cableDialog.querySelector('.nc-waiting-choice input[value="sw"]').click();
+        [...cableDialog.querySelectorAll("button")].find(b=>/^Enregistrer 1 choix$/.test(b.textContent)).click();
+        await settle();
+        await settle();
+        assert(window.bulkUpdate?.node_ids.join()==="cabled" && window.bulkUpdate.parent_id==="sw" && window.bulkUpdate.link==="wired",
+          "The cable must be declared under the chosen switch");
+        cableDialog.querySelector(".nc-dialog-close").click();
+        publishAll({...waitingSnapshot, revision: 93});
         await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
         workshopTab("import").click();

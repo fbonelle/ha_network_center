@@ -149,6 +149,21 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       rows.lastElementChild?.append(" ", choose);
     }
   }
+  // A client without a declared link that the router sees on a cable: the record says so and
+  // asks where it is plugged in, never for an access point.
+  if (!parent && router && seenWired(node) && !node.access_point_unknown) {
+    const waiting = this.messages.waiting_placement;
+    add(waiting.wired_label, waiting.wired_seen);
+    if (this.manage || this.config.editable) {
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "secondary-action";
+      choose.textContent = waiting.choose_wired;
+      choose.disabled = this.busy;
+      choose.onclick = () => this.openWaitingPlacement([node.node_id]);
+      rows.lastElementChild?.append(" ", choose);
+    }
+  }
   // An accepted unknown access point stays reversible from the record.
   if (node.access_point_unknown && !node.parent_id) {
     const waiting = this.messages.waiting_placement;
