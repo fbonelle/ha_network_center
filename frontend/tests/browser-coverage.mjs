@@ -29,9 +29,9 @@ let stderr = "";
 let closeBrowser;
 browser.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-3000); });
 
-async function untilReady(read, description) {
-  // About ten seconds: the interactions fixture includes timed reconnection scenarios.
-  for (let attempt = 0; attempt < 200; attempt++) {
+async function untilReady(read, description, limit = 10_000) {
+  // About ten seconds by default: the interactions fixture includes timed reconnection scenarios.
+  for (let attempt = 0; attempt < limit / 50; attempt++) {
     const result = await read();
     if (result) return result;
     await delay(50);
@@ -280,10 +280,27 @@ try {
         returnByValue:true})).result.value,"tracking window");
       assert.equal(result,"passed",`Tracking window from a record (${language}): ${result}`);
     }
+    // A click inside a tab never leaves it: every command of each tab is clicked, with the
+    // commands of the windows it opens, at desktop and at phone width.
+    const tabs = ["overview","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];
+    for (const [width,language] of [[1050,"fr"],[390,"en"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      for (const tab of tabs) {
+        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+        url.searchParams.set("language",language);
+        url.searchParams.set("shot",tab);
+        url.searchParams.set("check","noexit");
+        await command("Page.navigate",{url:url.href});
+        const result = await untilReady(async () => (await command("Runtime.evaluate",{
+          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + tab)} && (document.body.dataset.failure || document.body.dataset.result)`,
+          returnByValue:true})).result.value,"tab exits",120_000);
+        assert.equal(result,"passed",`Commands of the ${tab} tab (${language}, ${width} px): ${result}`);
+      }
+    }
   } finally {
     await served.close();
   }
-  console.log("Quality charts drawn with their module");
+  console.log("Quality charts drawn with their module; no command leaves its tab");
 
   const functions = new Map();
   for (const report of reports) {

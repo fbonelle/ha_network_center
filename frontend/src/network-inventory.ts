@@ -126,14 +126,18 @@ class NetworkInventory {
     }
     if (!row) return false;
     this.closeDialog();
-    // A record opened from elsewhere (the Journal, a device record) opens alone, over the
-    // configured devices or the category it belongs to.
-    this.category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
-    this.selected = row.key;
-    this.element.open = true;
-    this.draw();
-    this.element.scrollIntoView({block:"nearest"});
-    this.record.open([row.key], row.key, this.category);
+    // A record opened from elsewhere (the Journal, an address) opens alone, in the category it
+    // belongs to. Over another tab the list of the Inventory tab keeps its category and its
+    // selection: the reader finds the inventory as it was left.
+    const category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
+    if (this.element.getClientRects().length) {
+      this.category = category;
+      this.selected = row.key;
+      this.element.open = true;
+      this.draw();
+      this.element.scrollIntoView({block:"nearest"});
+    }
+    this.record.open([row.key], row.key, category);
     if (compare) this.compare(row);
     return true;
   }
@@ -158,6 +162,24 @@ class NetworkInventory {
     console.debug("[ha_network_center] Opened the tracking window from an equipment record");
     this.recordReturn = returned;
     this.record.open([row.key], row.key, "known", false, true);
+    return true;
+  }
+  /**
+   * Opens the records of a category one after the other, over the page in view: the review of
+   * the inventory asked from another tab. The inventory is read again first; false when the
+   * category is empty or the inventory cannot be read. `returned` runs when the window closes.
+   */
+  async openQueue(category: InventoryCategory, returned: () => void) {
+    const data = await this.load();
+    if (!data) return false;
+    const rows = category === "duplicates" ? data.rows.filter(awaitsReview)
+      : category === "new_devices" ? data.rows.filter(newDevice)
+      : category === "ignored" ? data.rows.filter(item => item.policy === "ignore")
+      : data.rows.filter(item => item.policy !== "ignore" && (item.node || item.policy !== "review"));
+    if (!rows.length) return false;
+    console.debug("[ha_network_center] Opened an inventory queue over another page: records=%d", rows.length);
+    this.recordReturn = returned;
+    this.record.open(rows.map(row => row.key), rows[0].key, category);
     return true;
   }
   /** The inventory row of a configured equipment, once the inventory was read. */

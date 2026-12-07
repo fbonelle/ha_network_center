@@ -152,13 +152,33 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
   finally { this.sourceControlsBody.inert = false; }
 }
 
+// One switch per line: its name and what it does on the left, the switch on the right.
+function networkControlRow(key: NetworkControlKey, changed: (input: HTMLInputElement) => void) {
+  const label = document.createElement("label");
+  label.className = "display-switch";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("role", "switch");
+  input.dataset.control = key;
+  input.onchange = () => changed(input);
+  const text = document.createElement("span");
+  text.className = "network-switch-text";
+  const caption = document.createElement("span");
+  const hint = document.createElement("small");
+  text.append(caption, hint);
+  label.append(text, input);
+  return {label, input, caption, hint};
+}
+
 function lanTopologyRenderNetworkControls(this: LanTopologyView) {
   // The block's title says that its switches take effect at once; thresholds keep their own Save button.
   summarize(this.operationTitle, this.messages.workflow.operation, this.messages.panel_tasks.immediate);
   this.sourceControlsTitle.textContent = this.messages.workflow.source_selection;
   this.sourceHint.textContent = this.messages.panel_tasks.source_hint;
   this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings);
-  for (const [key, {input, caption, hint}] of this.networkControls) {
+  this.discoveryWindowSettings?.update(this.messages, this.snapshot?.discovery_settings);
+  // The switches of Operation and those of the discovery window show one state.
+  for (const [key, {input, caption, hint}] of [...this.networkControls, ...(this.windowControls ?? [])]) {
     const state = this.snapshot?.network_controls?.[key];
     // The switch shows the state; the caption names the control and the hint says what it does.
     caption.textContent = this.messages.network_controls[key];

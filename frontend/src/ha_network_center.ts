@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.0.6";
+  static readonly integrationVersion = "2026.12.0.7";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -27,6 +27,13 @@ class LanTopologyView extends HTMLElement {
   record: RecordState = {error: false, request: 0, reading: 0, renderKey: "", tab: "overview"};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
+  // The record of an equipment shown as a window over a page of the panel that has no details
+  // column: this view draws no list, and its record is a dialog. `recordFromTracking` says the
+  // window was asked from the tracking window, which stays open under it.
+  recordWindow = false;
+  recordFromTracking = false;
+  // In the panel, the view that shows a record as a window, created when first asked.
+  recordHost?: LanTopologyView;
   /**
    * Set by the panel on its embedded views: the window of the tracking and the reports of a
    * configured equipment. `facts` says what the inventory holds for it, once it was read;
@@ -75,8 +82,6 @@ class LanTopologyView extends HTMLElement {
   filterChipsKey = "";
   // Placement filter: "unassigned" keeps the Wi-Fi clients whose access point is unknown.
   placementFilter = "";
-  // Placement filter handed to the next view the panel opens (overview "View" action).
-  carriedPlacement?: string;
   topologyButton = document.createElement("button");
   conflictSection = document.createElement("details");
   conflictSummary = document.createElement("summary");
@@ -135,21 +140,20 @@ class LanTopologyView extends HTMLElement {
   observerButton = document.createElement("button");
   editEquipment = document.createElement("button");
   networkChanges = new NetworkChanges(() => this.current, () => this.snapshot?.change_entity_id, id=>!!id && !!this.snapshot?.nodes.some(node=>node.node_id===id), async subject => {
-    if (subject.node_id && this.snapshot?.nodes.some(n => n.node_id === subject.node_id)) {
-      this.openPanelView?.("topology");
-      this.embeddedCards.get("topology")?.adoptSelection(subject.node_id);
-      return true;
-    }
-    if (!subject.key || !await this.networkInventory.openEquipment(subject.key)) return false;
-    this.openInventory();
-    this.networkInventory.element.scrollIntoView({block:"nearest"});
-    return true;
+    // An equipment named by the Journal opens over the Journal: its record when the topology
+    // holds it, else its inventory record.
+    if (subject.node_id && this.snapshot?.nodes.some(n => n.node_id === subject.node_id)) return this.showRecord(subject.node_id);
+    if (!subject.key) return false;
+    this.networkInventory.localize(this.messages);
+    return this.networkInventory.openEquipment(subject.key);
   });
   discoverySettings = new DiscoverySettings(() => this.current);
-  networkInventory = new NetworkInventory(() => this.current, () => {
-    this.openConfiguration();
-    this.discoverySettings.show();
-  }, () => ({
+  // The discovery settings shown as a window: a second set of the same controls.
+  discoveryWindowSettings?: DiscoverySettings;
+  windowControls?: Map<NetworkControlKey, {input: HTMLInputElement; caption: HTMLSpanElement; hint: HTMLElement}>;
+  // The settings window in view, if any: its controls follow the published settings.
+  settingsWindow?: DialogShell;
+  networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), () => ({
     count: (this.snapshot?.nodes ?? []).reduce((n, node) => n + (node.wifi_issues?.length ?? 0), 0),
     // The inconsistencies category shows their review in place of the inventory list.
     element: this.conflictSection,
@@ -160,9 +164,8 @@ class LanTopologyView extends HTMLElement {
       if (!visible) this.inventoryPage.append(this.conflictSection);
     },
   }), nodeId => {
-    // A configured device's record, asked from its tracking window in the inventory: the Network list.
-    this.openPanelView?.("topology");
-    this.embeddedCards.get("topology")?.adoptSelection(nodeId);
+    // A configured device's record, asked from its tracking window: a window over that one.
+    this.showRecord(nodeId, true);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
   wifiInventory = new WifiInventory(() => this.current);
@@ -175,7 +178,6 @@ class LanTopologyView extends HTMLElement {
   sourceHint = document.createElement("p");
   sourceFeedback = document.createElement("p");
   sourceEmpty = document.createElement("p");
-  journalReturn = inventoryButton("",()=>this.openJournal());
   operationShortcut = inventoryButton("",()=>this.openConfiguration());
   sourceControls = document.createElement("details");
   sourceControlsTitle = document.createElement("summary");
@@ -296,20 +298,25 @@ class LanTopologyView extends HTMLElement {
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     plural: (one, other, count) => this.plural(one, other, count),
     openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
-    openNode: nodeId => { this.openPanelView?.("explorer"); this.embeddedCards.get("explorer")?.adoptSelection(nodeId); },
+    openNode: nodeId => { this.showRecord(nodeId); },
     quickMaintenance: ids => this.quickMaintenance(ids),
     setSwitchedOff: async (nodeId, enabled) => { await this.setSwitchedOff(nodeId, enabled); return !this.switchedOffError; },
     showToast: (text, follow) => this.showToast(text, follow),
     waitingNodeIds: () => this.waitingNodeIds(),
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
     openPlacement: () => this.openPlacement(),
-    openInventory: category => { this.openInventory(); this.networkInventory.showCategory(category); },
-    openInconsistencies: () => { this.openInventory(); this.networkInventory.showInconsistencies(); },
+    // What Administration asks of the inventory opens over Administration.
+    openInventory: category => {
+      this.networkInventory.localize(this.messages);
+      void this.networkInventory.openQueue(category, () => this.adminWorkshop.update()).then(opened => {
+        if (!opened) this.showToast(this.messages.panel_tasks.none_pending);
+      });
+    },
+    openInconsistencies: () => this.showInconsistenciesWindow(),
     inventoryCounts: () => this.networkInventory.counts(),
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
-    openSources: () => { this.openConfiguration(); this.sourcesSection.open = true;
-      this.sourcesSection.scrollIntoView({block: "start", behavior: "smooth"}); },
+    openSources: () => this.showSourcesWindow(),
     yaml: () => this.yamlTransfer.element,
     importFile: text => this.yamlTransfer.loadText(text),
   });
@@ -430,6 +437,8 @@ class LanTopologyView extends HTMLElement {
     if (this.current && this.current.connection !== value.connection) {
       for (const card of this.embeddedCards.values()) card.remove();
       this.embeddedCards.clear();
+      this.recordHost?.remove();
+      this.recordHost = undefined;
     }
     const previousLines = this.snapshot?.wan?.line_entities?.map(id => this.current?.states?.[id]);
     const zoneChanged = this.current?.locale?.time_zone !== value.locale?.time_zone || this.current?.config?.time_zone !== value.config?.time_zone;
@@ -439,6 +448,7 @@ class LanTopologyView extends HTMLElement {
       this.networkChanges.observe();
     }
     for (const card of this.embeddedCards.values()) card.hass = value;
+    if (this.recordHost) this.recordHost.hass = value;
     // Line measurements are read from Home Assistant directly; refresh open Internet details.
     if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
       this.renderInternetDetails();

@@ -81,6 +81,8 @@ class SettingsLayout {
     this.device.className = "nc-settings-device";
     this.integration.type = "button";
     this.integration.className = "nc-link";
+    // The one way out of the panel from Configuration: it carries the mark of a Home Assistant page.
+    this.integration.dataset.external = "";
     this.integration.onclick = () => this.host.openIntegration();
     this.colours.className = "nc-settings-block";
     this.delivery.className = "nc-delivery";
@@ -132,6 +134,7 @@ class SettingsLayout {
     scope.textContent = s.scope;
     this.heading.replaceChildren(title, scope);
     this.integration.textContent = s.integration;
+    this.integration.title = this.host.messages().opens_in_home_assistant;
     this.renderDevice();
     if (snapshot) this.renderColours(snapshot);
     if (this.section === "supervision") this.renderDelivery();

@@ -90,7 +90,6 @@ class NetworkQuality {
   private drawing?: QualityDrawing;
   private watcher?: ResizeObserver;
   private locale?: ReturnType<typeof topologyLocale>;
-  private openDay?: (day:string)=>void;
 
   constructor(private hass:()=>TopologyHass|undefined) {
     this.element.className = "overview-block quality";
@@ -107,9 +106,7 @@ class NetworkQuality {
       else { this.request++; this.dispose(); }
     };
   }
-  /** `openDay` opens a calendar day (YYYY-MM-DD) in the Journal, where the page has one. */
-  update(locale:ReturnType<typeof topologyLocale>, nodes:TopologyNode[], inspect:(id:string)=>void, openDay?:(day:string)=>void) {
-    this.openDay = openDay;
+  update(locale:ReturnType<typeof topologyLocale>, nodes:TopologyNode[], inspect:(id:string)=>void) {
     this.inspect.textContent = locale.messages.diagnosis.title;
     this.inspect.onclick = () => inspect(this.equipment.value);
     this.equipment.setAttribute("aria-label",locale.messages.quality.compare);
@@ -358,7 +355,7 @@ class NetworkQuality {
     };
     const describe=(bucket:QualityBucket)=>[when.format(bucket.start*1000),...describeParts(bucket).map(([name,value])=>name+" "+value)].join(" · ");
 
-    // The selected period: its facts, a step to its neighbours with full-size targets, and its day in the Journal.
+    // The selected period: its facts and a step to its neighbours with full-size targets.
     const selectedCard=qualityElement("section","quality-card quality-selected");
     const selectedHead=qualityElement("header"), selectedTitle=qualityElement("h3","",q.bucket_hint);
     const selectedNote=qualityElement("small","",q.selected_period), steps=qualityElement("span","quality-steps");
@@ -376,14 +373,11 @@ class NetworkQuality {
     selectedName.append(selectedTitle,selectedNote);
     selectedHead.append(selectedName,steps);
     const facts=qualityElement("dl","quality-facts"), reason=qualityElement("small","quality-reason",q.unmeasured_reason);
-    const journal=qualityElement("button","quality-journal",q.open_journal);
-    journal.type="button";
-    selectedNote.hidden=facts.hidden=reason.hidden=journal.hidden=true;
+    selectedNote.hidden=facts.hidden=reason.hidden=true;
     selectedCard.setAttribute("aria-live","polite");
-    selectedCard.append(selectedHead,facts,reason,journal);
+    selectedCard.append(selectedHead,facts,reason);
     const title=new Intl.DateTimeFormat(language,{weekday:"long",day:"numeric",month:"long",timeZone:zone,
       ...(days===1 ? {hour:"2-digit",minute:"2-digit"} : {})});
-    const calendar=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
     const cells:HTMLButtonElement[]=[];
     let selected=-1;
     const select=(index:number, announce:boolean)=>{
@@ -397,11 +391,6 @@ class NetworkQuality {
       reason.hidden=!roles.some(role=>(bucket.networks[role]?.unknown ?? 0)>0);
       earlier.disabled=index===0;
       later.disabled=index===buckets.length-1;
-      journal.hidden=!this.openDay;
-      journal.onclick=()=>{
-        console.debug("[ha_network_center] Opened the journal from a quality period: days=%d",days);
-        this.openDay?.(calendar.format(bucket.start*1000));
-      };
       this.drawing?.select(index);
       if (announce) console.debug("[ha_network_center] Opened a quality period: days=%d",days);
     };

@@ -101,6 +101,8 @@ function lanTopologyRender(this: LanTopologyView) {
   this.wifiButton.setAttribute("aria-pressed", String(this.view === "wifi"));
 
   this.renderDetails(statuses);
+  // A record shown as a window is all this view draws.
+  if (this.recordWindow) return;
 
   if (!this.snapshot) {
     this.list.textContent = this.failed
@@ -110,24 +112,12 @@ function lanTopologyRender(this: LanTopologyView) {
   }
 
   if (this.view === "overview") {
-    const inspect = (id:string) => {
-        if (this.navigateTo) this.navigateTo("explorer", id);
-        else {
-          this.view = "topology";
-          void this.selectNode(id);
-        }
-      };
+    // A device opens its record here, beside the overview: a click never leaves the view.
+    const inspect = (id:string) => void this.selectNode(id);
     this.networkOverview.draw(this.list, nodes, this.locale, {
-      // In the panel, a device opens in the explorer; in the tabbed card, in the list.
       inspect,
-      open: (view, placement) => {
-        if (this.navigateTo) this.navigateTo(view, undefined, placement ?? "");
-        else {
-          this.placementFilter = placement ?? "";
-          this.view = view;
-          this.render();
-        }
-      },
+      // The clients that answer without a known access point are placed from here.
+      place: ids => this.openWaitingPlacement(ids),
       link: node => this.linkLabel(node),
       accessPointDetail: this.snapshot.access_point_detail_missing ?? [],
       openIntegration: domain => {

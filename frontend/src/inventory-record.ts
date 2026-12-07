@@ -27,7 +27,7 @@ interface InventoryRecordHost {
   sourceNames(row: InventoryRow): string[];
   providerName(key: string): string;
   compare(row: InventoryRow): void;
-  /** Opens the device record of a configured equipment, in the Network tab. */
+  /** Shows the record of a configured equipment as a window over this one, which stays open under it. */
   openNode(nodeId: string): void;
   /** How many records are declared under this equipment. */
   carried(nodeId: string): number;
@@ -628,7 +628,7 @@ class InventoryRecordDialog {
       open.dataset.kind = "quiet";
       open.textContent = m.incident_text.open_record;
       const nodeId = row.node;
-      open.onclick = () => { this.close(); this.host.openNode(nodeId); };
+      open.onclick = () => this.host.openNode(nodeId);
       const links = document.createElement("div");
       links.className = "nc-record-links";
       // Opened from the record itself, the window has no record to send the reader to.

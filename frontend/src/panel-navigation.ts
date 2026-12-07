@@ -7,6 +7,11 @@ interface LanTopologyView {
   openQuality: typeof lanTopologyOpenQuality;
   openInventory: typeof lanTopologyOpenInventory;
   openJournal: typeof lanTopologyOpenJournal;
+  wireEmbeddedView: typeof lanTopologyWireEmbeddedView;
+  showRecord: typeof lanTopologyShowRecord;
+  showDiscoveryWindow: typeof lanTopologyShowDiscoveryWindow;
+  showSourcesWindow: typeof lanTopologyShowSourcesWindow;
+  showInconsistenciesWindow: typeof lanTopologyShowInconsistenciesWindow;
   openConfiguration: typeof lanTopologyOpenConfiguration;
   openAdministration: typeof lanTopologyOpenAdministration;
   markTabOverflow: typeof lanTopologyMarkTabOverflow;
@@ -24,6 +29,11 @@ LanTopologyView.prototype.openNativeOptions = lanTopologyOpenNativeOptions;
 LanTopologyView.prototype.openQuality = lanTopologyOpenQuality;
 LanTopologyView.prototype.openInventory = lanTopologyOpenInventory;
 LanTopologyView.prototype.openJournal = lanTopologyOpenJournal;
+LanTopologyView.prototype.wireEmbeddedView = lanTopologyWireEmbeddedView;
+LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
+LanTopologyView.prototype.showDiscoveryWindow = lanTopologyShowDiscoveryWindow;
+LanTopologyView.prototype.showSourcesWindow = lanTopologyShowSourcesWindow;
+LanTopologyView.prototype.showInconsistenciesWindow = lanTopologyShowInconsistenciesWindow;
 LanTopologyView.prototype.openConfiguration = lanTopologyOpenConfiguration;
 LanTopologyView.prototype.openAdministration = lanTopologyOpenAdministration;
 LanTopologyView.prototype.markTabOverflow = lanTopologyMarkTabOverflow;
@@ -167,10 +177,12 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       button.setAttribute("aria-pressed", String(view === this.view));
     }
   }
+  // A selection is shared by the views of one tab, List, Explorer, Schematic and Constellation:
+  // leaving a tab closes its record, and another tab never opens one by itself.
   let carried: string | undefined;
   for (const [view,card] of this.embeddedCards) {
     if (view !== this.view && !card.hidden) {
-      carried = card.selection;
+      if (activeGroup && panelViewGroup(view) === activeGroup) carried = card.selection;
       card.embeddedScroll = (view === "diagram" ? card.diagramViewport : card.list).scrollTop;
       card.hidden = true;
       card.clearDetails();
@@ -181,8 +193,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   // positions of the views being hidden are saved.
   this.viewSwitch.hidden = this.subviewBar.hidden = !activeGroup;
   this.subviewPath.hidden = this.view !== "explorer";
-  this.journalReturn.hidden=!(this.networkChanges.hasReturn && (this.view==="inventory" || this.view==="topology"));
-  this.journalReturn.textContent="‹ "+this.messages.changes.tab;
   // Settings are reached from the Configuration tab only: no shortcut bar on the overview.
   this.operationShortcut.hidden = true;
   this.operationShortcut.textContent = this.messages.workflow.operation;
@@ -210,34 +220,8 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     let card = this.embeddedCards.get(embedded.view);
     if (!card) {
       card = document.createElement(embedded.type) as LanTopologyView;
-      const child = card;
-      card.detailActions.append(card.deviceMaintenance);
       if (embedded.view === "explorer") card.explorerPathHost = this.subviewPath;
-      // Maintenance opens its choice of durations over the card; the toast lands on the panel.
-      card.deviceMaintenance.onclick = () => {
-        if (child.selection && child.selection !== "wan") this.quickMaintenance(child.selection);
-      };
-      card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
-      // The tracking and the reports of an equipment open in the window the inventory uses,
-      // over this view; closing it gives the focus back to the record's button.
-      card.trackingWindow = {
-        facts: nodeId => {
-          const row = this.networkInventory.rowOf(nodeId);
-          return row && {entities: row.publish.length, reports: (row.reports ?? []).length};
-        },
-        open: nodeId => {
-          // The window speaks the reader's language even when the Inventory tab was never shown.
-          this.networkInventory.localize(this.messages);
-          return this.networkInventory.openTracking(nodeId, () =>
-            child.shadowRoot?.querySelector<HTMLElement>(".record-tracking-open")?.focus({preventScroll: true}));
-        },
-      };
-      card.setAttribute("data-embedded","");
-      card.navigateTo = (view, nodeId, placement) => {
-        if (nodeId) child.selection = nodeId;
-        this.carriedPlacement = placement;
-        this.openPanelView?.(view);
-      };
+      this.wireEmbeddedView(card);
       card.setConfig({show_header:false,editable:true});
       card.hass = this.current;
       this.embeddedCards.set(embedded.view,card);
@@ -248,11 +232,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       card.render();
       (embedded.view === "diagram" ? card.diagramViewport : card.list).scrollTop = card.embeddedScroll;
       card.adoptSelection(carried);
-    }
-    if (this.carriedPlacement !== undefined) {
-      card.placementFilter = this.carriedPlacement;
-      this.carriedPlacement = undefined;
-      card.render();
     }
     // The attachment action of the visible view sits at the end of the sub-view bar.
     this.subviewTools.replaceChildren(...(activeGroup ? [card.moveButton] : []));
@@ -271,6 +250,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   summarize(this.optionsTitle, this.messages.integration_options, this.messages.options_summary);
   this.optionsHint.textContent = this.messages.integration_options_hint;
   this.optionsLink.textContent = this.messages.open_integration_options;
+  this.optionsLink.title = this.messages.opens_in_home_assistant;
   this.sourceSearch.placeholder = this.messages.panel_tasks.filter_list;
   this.sourceSearch.setAttribute("aria-label",this.messages.panel_tasks.filter_list);
   this.deviceMaintenance.textContent = this.messages.maintenance;
@@ -282,14 +262,8 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   if (inventory && !this.networkInventory.element.open) this.networkInventory.element.open = true;
   if (quality && this.snapshot) {
     // A device chosen in the report opens in the explorer of the Network tab.
-    this.networkQuality.update(this.locale, this.snapshot.nodes, id => {
-      this.openPanelView?.("explorer");
-      this.embeddedCards.get("explorer")?.adoptSelection(id);
-    }, day => {
-      // A period of the report opens its calendar day in the Journal tab.
-      this.networkChanges.showDay(day);
-      this.openJournal();
-    });
+    // The equipment compared in the report opens its record over the report.
+    this.networkQuality.update(this.locale, this.snapshot.nodes, id => { this.showRecord(id); });
     if (!this.networkQuality.element.open) this.networkQuality.element.open = true;
   }
   summarize(this.sourcesTitle, this.messages.discovery.sources, this.sourcesSummary(), this.sourcesNeedAttention());
@@ -334,4 +308,148 @@ function lanTopologySettingsSummary(this: LanTopologyView, section: SettingsSect
   const display = this.snapshot?.display;
   return [display?.appearance === "home_assistant" ? s.colours_theme : s.colours_integration,
     display?.animations === false ? this.messages.config_summary.animations_off : this.messages.config_summary.animations_on].join(" · ");
+}
+
+// What the panel gives each view it embeds: the actions of a record open the panel's own
+// windows, over the view in use.
+function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyView) {
+  card.detailActions.append(card.deviceMaintenance);
+  // Maintenance opens its choice of durations over the card; the toast lands on the panel.
+  card.deviceMaintenance.onclick = () => {
+    if (card.selection && card.selection !== "wan") this.quickMaintenance(card.selection);
+  };
+  card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
+  // The tracking and the reports of an equipment open in the window the inventory uses,
+  // over this view; closing it gives the focus back to the record's button.
+  card.trackingWindow = {
+    facts: nodeId => {
+      const row = this.networkInventory.rowOf(nodeId);
+      return row && {entities: row.publish.length, reports: (row.reports ?? []).length};
+    },
+    open: nodeId => {
+      // The window speaks the reader's language even when the Inventory tab was never shown.
+      this.networkInventory.localize(this.messages);
+      return this.networkInventory.openTracking(nodeId, () =>
+        card.shadowRoot?.querySelector<HTMLElement>(".record-tracking-open")?.focus({preventScroll: true}));
+    },
+  };
+  card.setAttribute("data-embedded","");
+  // A record of the Network tab can be shown in another of its views: the selection goes with it.
+  card.navigateTo = (view, nodeId) => {
+    if (nodeId) card.selection = nodeId;
+    this.openPanelView?.(view);
+  };
+}
+
+/**
+ * Shows the record of an equipment as a window over the page in view: the Quality, Journal,
+ * Inventory and Administration tabs have no details column, and a click never leaves a tab.
+ * The window is the record of the other views, with its tabs and its actions. `fromTracking`
+ * says it was asked from the tracking window, which stays open under it.
+ */
+function lanTopologyShowRecord(this: LanTopologyView, nodeId: string, fromTracking = false) {
+  if (!this.current || !this.snapshot?.nodes.some(node => node.node_id === nodeId)) return false;
+  let host = this.recordHost;
+  if (!host) {
+    host = document.createElement("network-center-tree-card") as LanTopologyView;
+    host.recordWindow = true;
+    this.wireEmbeddedView(host);
+    host.setAttribute("data-record-window", "");
+    host.setConfig({show_header:false,editable:true});
+    host.hass = this.current;
+    this.shadowRoot!.append(host);
+    this.recordHost = host;
+  }
+  host.recordFromTracking = fromTracking;
+  console.debug("[ha_network_center] Record shown as a window over a page");
+  host.adoptSelection(nodeId);
+  return true;
+}
+
+// Settings a tab needs are shown over it, in a window: a click never leaves the tab in view.
+// The window is removed when it closes, so each one opens in the language of the moment.
+function settingsWindowShell(view: LanTopologyView, title: string, subtitle: string, icon: string, closed?: () => void) {
+  const shell = new DialogShell("settings-window", view.messages.record.close);
+  shell.setHeader({icon, title, subtitle});
+  shell.setActions([{label: view.messages.record.close, kind: "primary", onClick: () => shell.requestClose()}]);
+  shell.onClosed = () => {
+    closed?.();
+    if (view.settingsWindow === shell) view.settingsWindow = undefined;
+    shell.dialog.remove();
+  };
+  view.settingsWindow = shell;
+  return shell;
+}
+
+/** The discovery settings over the inventory: the discovery switches, the recipients and the scope. */
+function lanTopologyShowDiscoveryWindow(this: LanTopologyView) {
+  // The summary of the Operation section, as a sentence of its own.
+  const immediate = this.messages.panel_tasks.immediate;
+  const shell = settingsWindowShell(this, this.messages.discovery.title,
+    immediate.charAt(0).toLocaleUpperCase(this.locale.language) + immediate.slice(1), "mdi:radar", () => {
+    this.windowControls = undefined;
+    this.discoveryWindowSettings = undefined;
+  });
+  const switches = document.createElement("div");
+  switches.className = "network-switches";
+  this.windowControls = new Map();
+  for (const key of ["automatic_discovery", "discovery_notifications", "discovery_events"] as const) {
+    const row = networkControlRow(key, input => void this.setNetworkControl(key, input));
+    this.windowControls.set(key, row);
+    switches.append(row.label);
+  }
+  this.discoveryWindowSettings = new DiscoverySettings(() => this.current);
+  shell.body.replaceChildren(switches, this.discoveryWindowSettings.element);
+  this.renderNetworkControls();
+  this.discoveryWindowSettings.element.open = true;
+  this.discoveryWindowSettings.expand();
+  shell.show(this.shadowRoot!);
+  shell.focusTitle();
+  console.debug("[ha_network_center] Discovery settings shown as a window");
+}
+
+/** The network sources over Administration: the section of Configuration, shown here while the window is open. */
+function lanTopologyShowSourcesWindow(this: LanTopologyView) {
+  const section = this.sourcesSection, home = section.parentNode, after = section.nextSibling, hidden = section.hidden, open = section.open;
+  const shell = settingsWindowShell(this, this.messages.discovery.sources, this.sourcesSummary(), "mdi:lan-connect", () => {
+    // The section goes back where Configuration shows it, as it was.
+    section.hidden = hidden;
+    section.open = open;
+    home?.insertBefore(section, after);
+  });
+  section.hidden = false;
+  section.open = true;
+  shell.body.replaceChildren(section);
+  this.renderNetworkControls();
+  shell.show(this.shadowRoot!);
+  shell.focusTitle();
+  console.debug("[ha_network_center] Network sources shown as a window");
+}
+
+/** The declarations the router contradicts over Administration: each opens its record over this window. */
+function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
+  const m = this.messages, labels: Record<string, string> = m.wifi_issue, hints: Record<string, string> = m.wifi_issue_hints;
+  const shell = settingsWindowShell(this, m.workflow.inconsistencies, m.card_descriptions.conflicts, "mdi:alert-circle-outline");
+  const list = document.createElement("div");
+  list.className = "nc-issue-list";
+  for (const node of this.snapshot?.nodes ?? []) {
+    for (const issue of node.wifi_issues ?? []) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "nc-issue-row";
+      const name = document.createElement("strong");
+      name.textContent = node.name;
+      const what = document.createElement("span");
+      what.textContent = labels[issue] ?? issue;
+      row.append(name, what);
+      if (hints[issue]) row.append(Object.assign(document.createElement("small"), {textContent: hints[issue]}));
+      row.onclick = () => { this.showRecord(node.node_id); };
+      list.append(row);
+    }
+  }
+  if (!list.childElementCount) list.textContent = m.no_conflicts;
+  shell.body.replaceChildren(list);
+  shell.show(this.shadowRoot!);
+  shell.focusTitle();
+  console.debug("[ha_network_center] Inconsistencies shown as a window: count=%d", list.childElementCount);
 }

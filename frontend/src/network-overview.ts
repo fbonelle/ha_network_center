@@ -9,10 +9,10 @@
 // Selecting a device hands it to the host, which opens it where details live.
 
 interface OverviewHandlers {
-  // Opens a device's details in the view where it can be inspected.
+  // Opens a device's record beside the overview.
   inspect(id: string): void;
-  // Opens another view of the card or panel.
-  open(view: "topology" | "wifi", placement?: "unassigned"): void;
+  // Opens the access point question for these clients, over the overview.
+  place(ids: string[]): void;
   // Link label shown on the right of an infrastructure row (medium and speed).
   link(node: TopologyNode): string;
   // Routers whose integration does not report each client's access point, and why.
@@ -61,14 +61,9 @@ class NetworkOverview {
     head.className = "overview-head";
     const title = document.createElement("h3");
     title.textContent = home.infrastructure;
-    const all = document.createElement("button");
-    all.type = "button";
-    all.className = "overview-link";
-    all.textContent = home.all_devices;
-    all.onclick = () => handlers.open("topology");
     this.search.placeholder = home.search_placeholder;
     this.search.setAttribute("aria-label", home.search);
-    head.append(title, all, this.search);
+    head.append(title, this.search);
     infrastructure.append(head);
     const matches = (node: TopologyNode) => !this.query ||
       [node.name, node.ip ?? ""].join(" ").toLocaleLowerCase(locale.language).includes(this.query);
@@ -206,6 +201,8 @@ class NetworkOverview {
         integration.type = "button";
         integration.className = "overview-tile-action";
         integration.textContent = home.open_router_integration;
+        integration.dataset.external = "";
+        integration.title = m.opens_in_home_assistant;
         integration.onclick = () => handlers.openIntegration("tplink_router");
         actions.append(integration);
       }
@@ -213,7 +210,7 @@ class NetworkOverview {
       place.type = "button";
       place.className = "overview-tile-action";
       place.textContent = home.place_clients;
-      place.onclick = () => handlers.open("wifi", "unassigned");
+      place.onclick = () => handlers.place(members.filter(isWaitingPlacement).map(node => node.node_id));
       if (waiting) actions.append(place);
       const away = document.createElement("small");
       away.className = "overview-tile-absent";
