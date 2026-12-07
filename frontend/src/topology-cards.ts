@@ -190,6 +190,10 @@ class HouseholdSummary extends HTMLElement {
   private feedGeneration = 0;
   private config = {lan_entity:"sensor.ha_network_center", wan_entity:"sensor.ha_network_center_wan"};
   private card = document.createElement("ha-card");
+  // The frame scrolls in place of the card, as in the other cards: a layer a theme paints on
+  // the card stays where it is while the rows move.
+  private frame = document.createElement("div");
+  private heading = document.createElement("h1");
   private readings = document.createElement("div");
   constructor() {
     super();
@@ -201,11 +205,23 @@ class HouseholdSummary extends HTMLElement {
       .card-content > div[role=button] {cursor:pointer}
       .card-content > div[role=button]:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
       :host([hidden]) {display:none!important}
-      :host {display:block;height:100%;min-width:0} ha-card {height:100%;box-sizing:border-box;overflow:auto}
+      :host {display:block;height:100%;min-width:0;
+        scrollbar-color:var(--scrollbar-thumb-color,color-mix(in srgb,var(--primary-text-color,CanvasText) 32%,transparent)) transparent}
+      ha-card {height:100%;box-sizing:border-box;display:flex;flex-direction:column}
+      .card-frame {flex:1 1 auto;min-height:0;overflow:auto;border-radius:inherit}
+      /* The title keeps the measures of a native card header. */
+      .card-header {display:block;margin-block:0;padding:var(--ha-space-5,20px) var(--ha-space-4,16px) var(--ha-space-6,24px);
+        color:var(--ha-card-header-color,var(--primary-text-color));font-family:var(--ha-card-header-font-family,inherit);
+        font-size:var(--ha-card-header-font-size,var(--ha-font-size-2xl,24px));font-weight:var(--ha-font-weight-normal,400);
+        line-height:var(--ha-line-height-condensed,1.2);letter-spacing:-0.012em}
+      .card-header + .card-content {margin-top:-8px}
     `;
     this.attachShadow({mode:"open"}).append(style, this.card);
+    this.frame.className = "card-frame";
+    this.heading.className = "card-header";
     this.readings.className = "card-content";
-    this.card.append(this.readings);
+    this.frame.append(this.heading, this.readings);
+    this.card.append(this.frame);
   }
   static getStubConfig() { return {}; }
   static getConfigElement() { return document.createElement("ha-network-center-editor"); }
@@ -241,7 +257,8 @@ class HouseholdSummary extends HTMLElement {
       this.rootId = config.root;
       this.syncFeed();
     }
-    this.config = {lan_entity:config.lan_entity ?? "sensor.ha_network_center",wan_entity:config.wan_entity ?? "sensor.ha_network_center_wan"};
+    // The whole configuration is kept: card-mod reads its own key from the card.
+    this.config = {...config,lan_entity:config.lan_entity ?? "sensor.ha_network_center",wan_entity:config.wan_entity ?? "sensor.ha_network_center_wan"};
     this.render();
   }
   set hass(hass: SummaryHass) {
@@ -257,7 +274,7 @@ class HouseholdSummary extends HTMLElement {
   private render() {
     if (!this.current) return;
     const m = topologyLocale(this.current.language).messages;
-    this.card.setAttribute("header", m.household_summary);
+    this.heading.textContent = m.household_summary;
     const value = (key: string, labels: Record<string,string>) => {
       const entity = this.current?.states[key];
       return entity ? this.current?.formatEntityState?.(entity) ?? labels[entity.state] ?? m.unknown : m.unknown;

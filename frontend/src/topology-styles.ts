@@ -406,12 +406,14 @@ const designStyles = `
   .selection-path .selection-step[data-outside] {border:1px dashed color-mix(in srgb,var(--topology-wire) 55%,transparent)}
   .selection-path .selection-step[aria-current] {font-weight:500;color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   .selection-path .selection-step:hover {background:var(--lt-raised-hover)}
-  /* Zoom stays visible in the frame's corner, like a map's controls. */
-  .constellation-frame > .constellation-zoom {position:absolute;inset:10px 10px auto auto;z-index:4;align-items:center;margin:0;padding:3px;
-    border-radius:18px;background:var(--lt-raised);box-shadow:0 1px 4px rgba(0,0,0,.25)}
-  .constellation-frame > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
-  .constellation-frame > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
-  .constellation-frame > .constellation-zoom [aria-pressed="true"] {color:var(--topology-accent)}
+  /* The path to the selection and the zoom share one row above the drawing, in both graph views. */
+  :is(.constellation-tools,.diagram-bar) > .selection-path {flex:1 1 10rem;min-width:0;padding-block:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  :is(.constellation-tools,.diagram-bar) > .selection-path::-webkit-scrollbar {display:none}
+  :is(.constellation-tools,.diagram-bar) > .selection-path .selection-step {flex:none}
+  .constellation-tools > .constellation-zoom {align-items:center;margin-block:0;padding:3px;border-radius:18px}
+  .constellation-tools > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
+  .constellation-tools > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
+  .constellation-tools > .constellation-zoom [aria-pressed="true"] {color:var(--topology-accent)}
   /* Reserved details column: nothing selected yet. */
   .inspector[data-empty] :is(.inspector-heading,.inspector-actions) {display:none}
   .inspector-empty {margin:0;padding:32px 16px;text-align:center;color:var(--secondary-text-color);font-size:var(--nc-font-m);line-height:1.5}
@@ -677,10 +679,10 @@ const designStyles = `
     text-align:start;cursor:pointer;font:inherit}
   .journal-tile strong {font-size:var(--nc-font-xl);line-height:1.2}
   @container (max-width:480px) {
-    .journal-summary {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-    .journal-tile {min-height:44px;padding:6px 8px;flex-direction:row;align-items:baseline;gap:6px}
+    /* On a phone the tiles wrap like filter chips, each as wide as its whole label. */
+    .journal-summary {display:flex;flex-wrap:wrap;gap:6px}
+    .journal-tile {flex:1 1 auto;min-height:44px;padding:6px 10px;flex-direction:row;align-items:baseline;gap:6px;white-space:nowrap}
     .journal-tile strong {font-size:var(--nc-font-l)}
-    .journal-tile span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   }
   .journal-tile span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .journal-tile[aria-pressed=true] {border-color:var(--topology-accent,var(--primary-color));box-shadow:inset 0 0 0 1px var(--topology-accent,var(--primary-color))}
@@ -768,29 +770,117 @@ const designStyles = `
     .overview-access-points {order:3}
   }
   .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}
-  /* Quality charts: one cell per hour or per day, then the measurements as lines. */
-  .quality-charts {display:grid;gap:6px;margin-block:12px}
-  .quality-caption {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .quality-strip {display:grid;grid-template-columns:repeat(var(--buckets),minmax(0,1fr));gap:2px}
-  .quality-strip button {min-width:0;height:22px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--disabled-color,#9e9e9e)}
-  .quality-strip button[data-state=available] {background:var(--success-color,#43a047)}
-  .quality-strip button[data-state=degraded] {background:var(--warning-color,#ffa600)}
-  .quality-strip button[data-state=down] {background:var(--error-color,#db4437)}
+  /* Quality report: key figures, what they rest on, then the availability strips and the measurement
+     plots on one time axis, with the selected period, the outages and the recurring patterns beside. */
+  .quality {container:quality / inline-size;padding:0;background:none}
+  .quality > summary {margin-block-end:12px;font-weight:500;cursor:pointer}
+  .quality-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-block-end:16px}
+  .quality-heading {flex:1 1 200px;min-width:0;display:grid;gap:2px}
+  .quality-title {display:none;margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:1.4}
+  .quality-read {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .quality-tools select {max-width:16rem;min-height:36px}
+  .quality-period.nc-segmented {display:inline-grid;border-radius:20px;padding:3px;gap:2px}
+  .quality-period.nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
+  .quality-output {display:grid;gap:16px;transition:opacity .15s}
+  .quality-output[aria-busy=true] {opacity:.6}
+  .quality-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .quality-tile {display:flex;flex-direction:column;gap:4px;min-width:0;padding:16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .quality-tile-name,.quality-tile small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-tile small {display:block}
+  /* The key figures are the one text size above the interface scale. */
+  .quality-figure {margin:0;font-size:28px;line-height:1.25;font-weight:500;font-variant-numeric:tabular-nums}
+  .quality-figure small {display:inline;font-size:var(--nc-font-m);font-weight:400}
+  .quality-tile[data-tone=ok] .quality-figure > span {color:var(--success-color,#43a047)}
+  .quality-tile[data-tone=warn] .quality-figure > span {color:var(--warning-color,#ffa600)}
+  .quality-tile[data-tone=down] .quality-figure > span {color:var(--error-color,#db4437)}
+  .quality-spark {flex:none;width:100%;height:28px;margin-block-start:auto;padding-block-start:4px;overflow:visible}
+  .quality-spark path {fill:none;stroke:var(--info-color,#039be5);stroke-width:1.5}
+  .quality-coverage {margin:0;padding:10px 14px;border-radius:12px;background:var(--lt-raised);font-size:var(--nc-font-s);
+    line-height:1.5;color:var(--secondary-text-color)}
+  .quality-coverage strong {font-weight:500;color:var(--primary-text-color)}
+  .quality-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);gap:16px;align-items:start}
+  .quality-main,.quality-side {display:grid;gap:16px;min-width:0}
+  .quality-card {display:grid;gap:12px;min-width:0;margin:0;padding:16px;border:0;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .quality-card h3 {margin:0;font-size:var(--nc-font-l);font-weight:500;line-height:1.5}
+  .quality-card h3::first-letter {text-transform:uppercase}
+  .quality-card > header {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}
+  .quality-selected > header {flex-wrap:nowrap;align-items:start}
+  .quality-selected > header > div {display:grid;gap:2px;min-width:0}
+  .quality-card small,.quality-empty {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-rows {--quality-gutter:104px;display:grid;grid-template-columns:var(--quality-gutter) minmax(0,1fr);align-items:center;row-gap:8px}
+  .quality-row-label {padding-inline-end:12px;font-size:var(--nc-font-s);line-height:1.2;color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .quality-strip,.quality-axis {grid-column:2;display:grid;grid-template-columns:repeat(var(--buckets),minmax(0,1fr));margin-inline-end:4px}
+  .quality-strip {gap:2px}
+  .quality-strip button {min-width:0;height:26px;padding:0;border:0;border-radius:4px;cursor:pointer}
+  .quality-strip button:focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
   .quality-strip button[aria-pressed=true] {outline:2px solid var(--primary-text-color,CanvasText);outline-offset:1px}
+  :is(.quality-strip button,.quality-legend i)[data-state=available] {background:var(--success-color,#43a047)}
+  :is(.quality-strip button,.quality-legend i)[data-state=degraded] {background:var(--warning-color,#ffa600)}
+  :is(.quality-strip button,.quality-legend i)[data-state=down] {background:var(--error-color,#db4437)}
+  /* Time without a measurement is hatched: it is neither available nor down. */
+  :is(.quality-strip button,.quality-legend i)[data-state=unknown] {background:repeating-linear-gradient(135deg,
+    color-mix(in srgb,var(--primary-text-color,CanvasText) 26%,transparent) 0 3px,
+    color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent) 3px 6px)}
+  .quality-axis {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-axis span {white-space:nowrap}
+  .quality-legend {display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-legend i {display:inline-block;width:12px;height:12px;margin-inline-end:6px;border-radius:3px;vertical-align:-1px}
+  .quality-charts {display:grid;gap:6px;min-width:0}
+  .quality-caption {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .quality-charts svg {width:100%;height:64px;overflow:visible}
   .quality-line {fill:none;stroke-width:2;stroke:var(--info-color,#039be5)}
   .quality-line-1 {stroke:var(--accent-color,#ff9800);stroke-dasharray:5 3}
-  .quality-bounds {text-align:end}
-  .quality-bucket {margin:4px 0 0;min-height:1.4em}
-  .quality-bucket-items {margin:4px 0;padding-inline-start:20px;display:grid;gap:2px}
-  .quality-bucket-items li {margin:0}
-  .quality-bucket small {display:block;color:var(--secondary-text-color)}
-  /* With the ECharts drawing, the simple one leaves the screen; its period buttons stay
-     reachable from the keyboard and reappear while one of them has the focus. */
+  /* With the ECharts plots, the simple lines leave the page. */
   .quality-echarts {width:100%;min-width:0}
-  .quality-charts-enhanced > svg,.quality-charts-enhanced > .quality-caption:not(.quality-bounds) {display:none}
-  .quality-charts-enhanced > .quality-bounds {display:none}
-  .quality-charts-enhanced > .quality-strip:not(:focus-within) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .quality-charts-enhanced > svg,.quality-charts-enhanced > .quality-caption {display:none}
+  .quality-steps {flex:none;display:flex;gap:4px}
+  .quality-steps button {width:32px;height:32px;padding:0;border:1px solid var(--divider-color);border-radius:50%;font:inherit;font-size:var(--nc-font-l);
+    line-height:1;color:inherit;background:none;cursor:pointer}
+  .quality-steps button:disabled {opacity:.4;cursor:default}
+  .quality-facts {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;margin:0;font-size:var(--nc-font-m)}
+  .quality-facts dt {color:var(--secondary-text-color)}
+  .quality-facts dd {margin:0}
+  .quality-journal {justify-self:start;min-height:36px;padding:6px 14px;border:1px solid var(--divider-color);border-radius:18px;font:inherit;
+    font-size:var(--nc-font-m);color:var(--topology-accent,var(--primary-color));background:none;cursor:pointer}
+  .quality-list {display:grid;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .quality-list li {display:grid;gap:2px;min-width:0;margin:0}
+  .quality-outage {display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:2px 0;border:0;font:inherit;font-size:var(--nc-font-m);
+    color:inherit;text-align:start;background:none}
+  button.quality-outage {cursor:pointer;border-radius:8px}
+  button.quality-outage:hover {background:var(--lt-raised-hover)}
+  .quality-outage-when {flex:1 1 auto;min-width:0}
+  .quality-outage strong {font-weight:500;white-space:nowrap}
+  .quality-chip {padding:2px 8px;border-radius:10px;font-size:var(--nc-font-s);white-space:nowrap;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent)}
+  .quality-chip[data-role]::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:6px;border-radius:50%;
+    background:var(--error-color,#db4437)}
+  .quality-pattern-head {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--nc-font-m)}
+  .quality-pattern-head strong {font-weight:500}
+  .quality-sources {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .quality-source {min-height:28px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:14px;font:inherit;font-size:var(--nc-font-s);
+    color:var(--primary-text-color);background:none;cursor:pointer}
+  .quality-source span {color:var(--secondary-text-color)}
+  :is(.quality-steps button,.quality-journal,.quality-source,button.quality-outage):focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
+  /* In one column the selected period follows the strips it is chosen from, and the strips are named above them. */
+  @container quality (max-width:880px) {
+    .quality-tiles {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .quality-layout {grid-template-columns:minmax(0,1fr)}
+    .quality-main,.quality-side {display:contents}
+    .quality-selected {order:1}
+    .quality-main > .quality-card:nth-child(n+2),.quality-side > .quality-card:not(.quality-selected) {order:2}
+  }
+  @container quality (max-width:560px) {
+    .quality-tile,.quality-card {padding:12px}
+    .quality-figure {font-size:var(--nc-font-xl)}
+    .quality-rows {--quality-gutter:44px}
+    .quality-row-label {grid-column:1 / -1;padding:0}
+    .quality-row-label:not(:first-child) {margin-block-start:4px}
+    .quality-strip {gap:1px}
+    .quality-strip button {border-radius:2px}
+    .quality-period.nc-segmented {display:grid;flex:1 1 100%}
+    .quality-tools select {flex:1 1 auto;max-width:none}
+  }
   .overview-block h3 {margin:0 0 12px;font-size:var(--nc-font-m);font-weight:500}
   .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
   .overview-head h3 {margin:0;flex:1}
@@ -839,21 +929,35 @@ const designStyles = `
   .overview-tile-bands {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:pre-wrap}
   .overview-tile-absent {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .overview-empty {margin:0;color:var(--secondary-text-color)}
-  /* Schematic: zoom floats over the drawing; links read from the wires, so the
+  /* Schematic: the path to the selection, the folding of the groups and the zoom share a row
+     above the drawing, so no control covers a device; links read from the wires, so the
      medium badge only shows when link speeds are asked for. */
   .diagram-stage {position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
   .diagram-stage > .diagram-viewport {flex:1 1 auto;min-height:0}
   .diagram-stage:has(> .diagram-viewport[hidden]) {display:none}
-  .diagram-zoom {position:absolute;top:10px;inset-inline-end:10px;z-index:3;display:flex;align-items:center;gap:2px;padding:3px;border-radius:20px;
-    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--topology-surface));box-shadow:0 1px 3px rgb(0 0 0 / 18%)}
+  .diagram-bar {display:flex;align-items:center;gap:6px;flex:none;margin-bottom:6px}
+  .diagram-fold-all {flex:none;min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
+    color:var(--primary-text-color);background:var(--lt-raised)}
+  .diagram-fold-all:hover {background:var(--lt-raised-hover)}
+  .diagram-zoom {flex:none;margin-inline-start:auto;display:flex;align-items:center;gap:2px;padding:3px;border-radius:20px;background:var(--lt-raised)}
   .diagram-zoom button {width:36px;height:36px;padding:0;display:grid;place-items:center;border:0;border-radius:18px;background:transparent;
     color:inherit;font:inherit;font-size:var(--nc-font-l);cursor:pointer;--mdc-icon-size:18px}
   .diagram-zoom button:hover:not(:disabled) {background:var(--lt-raised-hover)}
   /* « − Ajuster + »: the middle button names the fitted view and shows when it is on. */
   .diagram-zoom button:nth-child(2) {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
   .diagram-zoom button[aria-pressed="true"] {color:var(--topology-accent)}
-  /* The drawing starts below the floating zoom so the controls never cover the top device. */
-  .diagram-stage .diagram-frame {margin-top:52px}
+  /* A group of end devices: a one-line handle with its count, in the place of a device. */
+  .diagram-node.diagram-group {transform:none;width:max-content;min-height:0;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:8px;
+    padding:0 8px 0 12px;border:1px solid color-mix(in srgb,var(--topology-wire) 55%,transparent);border-radius:20px;
+    background:var(--topology-surface);color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);white-space:nowrap;cursor:pointer;
+    --mdc-icon-size:16px}
+  .diagram-node.diagram-group:is([data-medium="wifi"],[data-medium="mixed"]) {border-style:dashed}
+  .diagram-node.diagram-group[data-attention] {border-color:var(--error-color,#db4437)}
+  .diagram-node.diagram-group strong {display:inline;width:auto;overflow:visible;font-weight:500;font-size:inherit}
+  .diagram-node.diagram-group small {color:var(--error-color,#db4437);font-size:inherit}
+  .diagram-node.diagram-group > ha-icon:first-child {color:var(--secondary-text-color)}
+  .diagram-node.diagram-group .diagram-group-turn {color:var(--topology-accent)}
+  .diagram-node.diagram-group:hover {background:var(--lt-raised-hover)}
   .diagram-kind .radio-band:not([data-speed]) {display:none}
   /* Clients to place per router network: a group with its own actions, not a single button. */
   .overview-unassigned {cursor:default}

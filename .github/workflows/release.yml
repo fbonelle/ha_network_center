@@ -22,12 +22,15 @@ jobs:
     permissions:
       contents: read
       issues: read
+    outputs:
+      first: ${{ steps.verify.outputs.first }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Verify requested version and exact Core reference
+        id: verify
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -59,22 +62,25 @@ jobs:
           [[ "$image" =~ ^ghcr\.io/home-assistant/home-assistant:"$core"@sha256:[0-9a-f]{64}$ ]]
           # The first version of a new Core series waits for what Home Assistant and the imported
           # libraries report as deprecated: the issue the Track deprecations workflow keeps must
-          # be closed. A later revision of a series already released is not held back.
-          series=0
-          for commit in $(git rev-list HEAD -- custom_components/ha_network_center/manifest.json); do
-            earlier=$(git show "$commit:custom_components/ha_network_center/manifest.json" | jq -r .version)
-            if [ "$earlier" != "$VERSION" ] && [ "${earlier%.*}" = "$core" ]; then
-              series=1
+          # be closed, and the deprecations job below takes the inventory on this exact Core.
+          # A later revision of a series already released is not held back. A series counts as
+          # released from the published releases, so a version prepared and never published
+          # does not lift the guard for the next one.
+          first=true
+          while read -r published; do
+            if [ "$published" != "$VERSION" ] && [ "${published%.*}" = "$core" ]; then
+              first=false
               break
             fi
-          done
-          if (( ! series )); then
+          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name')
+          if [ "$first" = true ]; then
             pending=$(gh issue list --repo "$GITHUB_REPOSITORY" --label deprecation --state open --json number --jq length)
             if (( pending > 0 )); then
               echo "Deprecations are still reported: handle them and let their issue close before the first version for Core $core."
               exit 1
             fi
           fi
+          printf 'first=%s\n' "$first" >> "$GITHUB_OUTPUT"
           # A release tells its users what it fixes and improves: the notes are part of it.
           test -s "docs/releases/$VERSION.md" || {
             echo "docs/releases/$VERSION.md is missing: summarise the fixes and improvements of this version."
@@ -82,6 +88,49 @@ jobs:
           }
           printf 'Qualifying %s on Home Assistant Core %s at %s.\n' "$VERSION" "$core" "$GITHUB_SHA" \
             >> "$GITHUB_STEP_SUMMARY"
+  # The issue the daily inventory keeps describes the stable Core of the day it ran. The first
+  # version for a new Core takes the inventory itself, on the exact image it is qualified on,
+  # and is refused when something is reported or when the inventory could not finish.
+  deprecations:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.version.outputs.first == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.version.outputs.first == 'true'
+        with:
+          node-version: '26.13.1'
+      - name: Take the inventory of deprecations on the exact Core
+        if: needs.version.outputs.first == 'true'
+        run: |
+          set -euo pipefail
+          core=$(jq -er .homeassistant hacs.json)
+          image=$(jq -er .core .github/qualification-images.json)
+          mkdir -p reports
+          docker pull --quiet "$image"
+          # A test that stops does not stop the inventory: its status then reads incomplete.
+          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/deprecations-python.json --entrypoint python "$image" \
+            scripts/deprecations.py collect-python --out reports/deprecations-python.json || true
+          test -s reports/deprecations-python.json
+          python3 scripts/deprecations.py collect-npm --registry --out reports/deprecations-npm.json
+          python3 scripts/deprecations.py render --core "$core" --target "$core" --count reports/deprecations-count \
+            --status reports/deprecations-status reports/deprecations-python.json reports/deprecations-npm.json \
+            > reports/deprecations.md
+          cat reports/deprecations.md >> "$GITHUB_STEP_SUMMARY"
+          status=$(cat reports/deprecations-status)
+          if [ "$status" != clear ]; then
+            echo "The inventory of deprecations on Core $core is $status: the first version for this Core is not qualified."
+            exit 1
+          fi
+      - name: Nothing to take for a later revision
+        if: needs.version.outputs.first != 'true'
+        run: echo "A version of this Core series is already published; its later revisions are not held back."
   tests:
     needs: version
     uses: ./.github/workflows/ci.yml
@@ -95,7 +144,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/validate.yml
   qualify:
-    needs: [tests, security, compatibility, validation]
+    needs: [deprecations, tests, security, compatibility, validation]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -159,6 +159,10 @@ try {
   check(constellationRoot.querySelector(".constellation-legend:not(.diagram-legend)")?.textContent.includes(fr?"En vérification":"Being checked"),"legend lists the states shown");
   const zoomed=()=>constellationRoot.querySelector(".constellation").getBoundingClientRect().width;
   const fitted=zoomed();
+  // The zoom stands in the tools row, above the stage: nothing is drawn under it.
+  const zoomBox=constellationRoot.querySelector(".constellation-tools > .constellation-zoom").getBoundingClientRect();
+  check(!constellationRoot.querySelector(".constellation-frame .constellation-zoom") &&
+    zoomBox.bottom<=constellationRoot.querySelector(".constellation-view").getBoundingClientRect().top+1,"zoom controls outside the drawing");
   constellationRoot.querySelector('[data-map-key="zoom-in"]').click();
   check(zoomed()>fitted+1 && constellationRoot.querySelector(".constellation-view").hasAttribute("data-zoomed"),"zoom in");
   constellationRoot.querySelector('[data-map-key="fit"]').click();
@@ -312,6 +316,69 @@ try {
   check(sizedHub.top>=sizedBox.top && sizedHub.bottom<=sizedBox.bottom && sizedView.hasAttribute("data-zoomed") && sizedView.scrollTop>0,
     "sized map must open on its equipment");
   sizedMap.remove();
+  // A schematic taller than its stage folds the end devices of each parent into groups: the
+  // infrastructure shows whole, a group says its count and who does not answer, and unfolds on demand.
+  const large=[];
+  const place=(id,name,type,parent,link,extra={})=>large.push({node_id:id,name,node_type:type,parent_id:parent,link,effective_status:"online",own_status:"online",
+    is_root:!parent,ip:null,family:null,maintenance:false,maintenance_until:null,setup:{tracking:"supervise"},...extra});
+  place("g","Gateway","gateway",null,"unknown");place("r","Router","router","g","wired");
+  place("s1","Switch one","switch","r","wired");place("s2","Switch two","switch","r","wired");
+  for (const [id,parent] of [["a1","s1"],["a2","s2"],["a3","s2"]]) place(id,"Access point "+id,"access_point",parent,"wired");
+  const fill=(parent,count,link,down=0)=>{ for(let i=1;i<=count;i++) place(parent+"-"+link+i,"Device "+parent+" "+i,"device",parent,link,i===down?{effective_status:"offline",own_status:"offline"}:{}); };
+  fill("a1",7,"wifi");fill("s1",5,"wired",3);fill("a2",9,"wifi");fill("a3",8,"wifi",2);fill("s2",3,"wired");fill("r",6,"wifi");
+  const largeSnapshot={...snapshot,revision:1,nodes:large,incidents:[]};
+  const largeDiagram=document.createElement("network-center-diagram-card");
+  largeDiagram.style.cssText="width:1040px;height:600px";
+  document.body.append(largeDiagram);
+  largeDiagram.setConfig({grid_options:{rows:9,columns:12},animations:false});
+  largeDiagram.hass={...hass,connection:{subscribeMessage:async callback=>{callback(largeSnapshot);return ()=>{};}},callWS:async msg=>msg.type==="ha_network_center/get_node"?{node:{}}:largeSnapshot};
+  await settle();await new Promise(resolve=>setTimeout(resolve,150));
+  const lv=largeDiagram.shadowRoot, stage=lv.querySelector(".diagram-viewport");
+  const handles=()=>[...lv.querySelectorAll(".diagram-group")];
+  const infrastructure=()=>[...lv.querySelectorAll(".diagram-node:not(.diagram-group):not(.diagram-chip)")];
+  check(handles().length===6 && handles().every(handle=>handle.getAttribute("aria-expanded")==="false") && !lv.querySelector(".diagram-chip")
+    && infrastructure().length===7,"a schematic taller than its stage must fold its end devices: "+handles().length+"/"+infrastructure().length);
+  const attention=handles().filter(handle=>handle.hasAttribute("data-attention"));
+  check(attention.length===2 && attention.every(handle=>handle.querySelector("small")?.textContent===(fr?"1 hors ligne":"1 not answering"))
+    && handles().some(handle=>handle.querySelector("strong").textContent===(fr?"9 clients Wi-Fi":"9 Wi-Fi clients"))
+    && handles().some(handle=>handle.querySelector("strong").textContent===(fr?"5 appareils filaires":"5 wired devices")),"a group names its devices and those that do not answer");
+  // The path, the folding and the zoom stand in one row above the drawing: nothing covers a device.
+  const barBox=lv.querySelector(".diagram-bar").getBoundingClientRect();
+  check(lv.querySelector(".diagram-bar > .diagram-zoom") && barBox.bottom<=stage.getBoundingClientRect().top+1
+    && getComputedStyle(lv.querySelector(".diagram-frame")).marginTop==="0px","schematic controls must stand above the drawing");
+  const foldAll=lv.querySelector(".diagram-fold-all");
+  check(!foldAll.hidden && foldAll.textContent===(fr?"Tout déplier":"Expand all"),"folding everything at once must be offered");
+  const before=stage.scrollHeight;
+  const wiredHandle=handles().find(handle=>handle.dataset.medium==="wired" && handle.hasAttribute("data-attention"));
+  wiredHandle.click();await settle();
+  const opened=handles().find(handle=>handle.getAttribute("aria-expanded")==="true");
+  const packed=[...lv.querySelectorAll(".diagram-chip")];
+  check(opened && packed.length===5 && packed[0].dataset.state==="offline" && opened.querySelector("strong").textContent==="5"
+    && lv.activeElement===opened && stage.scrollHeight>=before,"an unfolded group packs its devices, the silent one first, and keeps the focus");
+  check(new Set(packed.map(chip=>Math.round(chip.getBoundingClientRect().left))).size===3,"an unfolded group stands in three columns");
+  opened.click();await settle();
+  check(!lv.querySelector(".diagram-chip") && handles().every(handle=>handle.getAttribute("aria-expanded")==="false"),"a group folds again");
+  foldAll.click();await settle();
+  check(lv.querySelectorAll(".diagram-chip").length===38 && foldAll.textContent===(fr?"Tout replier":"Collapse all")
+    && handles().every(handle=>handle.getAttribute("aria-expanded")==="true"),"everything unfolds at once");
+  foldAll.click();await settle();
+  check(!lv.querySelector(".diagram-chip"),"everything folds at once");
+  // Selecting a device from elsewhere unfolds its group around it.
+  await largeDiagram.selectNode("a2-wifi4",false);await settle();
+  check(lv.querySelector('[data-diagram-node="a2-wifi4"]')?.getAttribute("aria-pressed")==="true"
+    && lv.querySelectorAll(".diagram-chip").length===9,"the group of the selection must unfold");
+  largeDiagram.remove();
+  // A drawing that fits its stage keeps every device as it is.
+  const smallDiagram=document.createElement("network-center-diagram-card");
+  smallDiagram.style.cssText="width:1040px;height:900px";
+  document.body.append(smallDiagram);
+  smallDiagram.setConfig({grid_options:{rows:14,columns:12},animations:false});
+  const few={...largeSnapshot,nodes:large.filter(node=>!node.node_id.includes("-")||/^(a1-wifi[1-3]|s1-wired[1-2])$/.test(node.node_id))};
+  smallDiagram.hass={...hass,connection:{subscribeMessage:async callback=>{callback(few);return ()=>{};}},callWS:async msg=>msg.type==="ha_network_center/get_node"?{node:{}}:few};
+  await settle();await new Promise(resolve=>setTimeout(resolve,150));
+  check(!smallDiagram.shadowRoot.querySelector(".diagram-group") && smallDiagram.shadowRoot.querySelector(".diagram-fold-all").hidden
+    && smallDiagram.shadowRoot.querySelector('[data-diagram-node="s1-wired1"]'),"a schematic that fits must not fold anything");
+  smallDiagram.remove();
   const diagram=document.createElement("network-center-diagram-card");
   document.body.append(diagram);
   diagram.setConfig({root:"ap",orientation:"vertical",include_nodes:["client24"],title:"Synthetic diagram",animations:false});
@@ -406,7 +473,7 @@ try {
   const embedded=panelRoot.querySelector(card.localName), tree=embedded.shadowRoot.querySelector(".explorer");
   for(const id of branch.slice(1)) {tree.querySelector('[data-explorer-node="'+id+'"]').click();await settle();}
   const barMove=panelRoot.querySelector(".subview-tools button");
-  check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Modifier le rattachement":"Change attachment"),"attachment action in the sub-view bar");
+  check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Rattacher à…":"Attach to…"),"attachment action in the sub-view bar");
   // The details offer the same device in the other graph views.
   const links=[...embedded.shadowRoot.querySelectorAll(".inspector-views [data-view-link]")].map(b=>b.dataset.viewLink);
   check(links.join()==="diagram,network_map","details link to the schematic and the constellation");

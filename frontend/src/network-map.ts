@@ -530,7 +530,8 @@ class NetworkMap {
     }
 
     const parts: HTMLElement[] = [toolbar];
-    if (trail.childElementCount) parts.unshift(trail);
+    // The path to the selection shares the tools row with the zoom: one row above the drawing.
+    if (trail.childElementCount) toolbar.prepend(trail);
     // Wi-Fi clients known only on their router's network: a banner says how many can be placed
     // and how many are absent, as the overview does; the grouped editor opens with the clients
     // that answer, and only when there is at least one.
@@ -561,7 +562,10 @@ class NetworkMap {
     }
     const frame = document.createElement("div");
     frame.className = "constellation-frame";
-    frame.append(view,zoom);
+    // The zoom controls stand in the tools row above the drawing: over it, they hid the hub
+    // or the device drawn in that corner.
+    toolbar.append(zoom);
+    frame.append(view);
     if (parent) {
       const dock = tool(parent.name,"up-docked",ascend,formatTopologyMessage(o.up,locale.language,{name:parent.name}));
       dock.className = "constellation-docked";
@@ -599,6 +603,8 @@ class NetworkMap {
       parts.push(legend);
     }
     host.replaceChildren(...parts);
+    // A path longer than its row scrolls sideways; it opens on its last step, the selection.
+    trail.scrollLeft = trail.scrollWidth;
 
     // Fit the constellation to the space available, or apply the chosen zoom.
     // In the panel and in a card whose rows are set, the stage has a height of its own to fit to.

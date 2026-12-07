@@ -42,7 +42,6 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       this.detailIdentity.replaceChildren();
       this.diagnosticFold.hidden = true;
       this.moveButton.hidden = true;
-      this.trackingButton.hidden = true;
       this.detailActions.querySelector("a")?.remove();
     }
     this.record.renderKey = reserved ? "empty:" + this.locale.language : "";
@@ -56,8 +55,6 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.deviceSwitchedOff.disabled = this.busy;
   this.moveButton.hidden = !!node.is_root || (!this.manage && !this.hasAttribute("data-embedded") && !this.config.editable);
   this.moveButton.textContent = this.messages.placement.edit;
-  this.trackingButton.hidden = !this.trackSelection;
-  this.trackingButton.textContent = this.messages.workshop.tracking;
   this.detailTitle.textContent = node.name;
   this.detailClose.title = this.messages.close_details;
   this.detailClose.setAttribute("aria-label", this.messages.close_details);
@@ -113,7 +110,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   for (const [kind, reading] of Object.entries(this.record.details?.wifi_diagnostics ?? {})) {
     const accessPoint = this.snapshot?.nodes.find(item => item.node_id === reading.access_point);
     const band = reading.band == null ? "" : reading.band.toLocaleString(this.locale.language) + " GHz";
-    const timestamp = reading.at == null ? "" : new Date(reading.at * 1000).toLocaleString(this.locale.language);
+    const timestamp = reading.at == null ? "" : formatTopologyMoment(this.locale.language, reading.at * 1000);
     add(kind.toUpperCase(), [sourceQuality[reading.quality], reading.entity, reading.value, accessPoint?.name, band, timestamp]
       .filter(Boolean).join(" · "));
   }
@@ -121,7 +118,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     add(this.messages.filter_device_link, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
     for (const [kind, observation] of Object.entries(this.record.details?.wifi_evidence ?? {})) {
       add(kind === "link" ? this.messages.filter_device_link : kind.toUpperCase(),
-        [observation.value, observation.entity,new Date(observation.at*1000).toLocaleString(this.locale.language)].join(" · "));
+        [observation.value, observation.entity,formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
     }
   }
   rows = facts;
@@ -136,7 +133,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // The last access point observed, with its time, while nothing current places the client.
   const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
   if (lastAp) add(this.messages.wifi_last_known, [lastAp.name, node.last_wifi_at == null ? ""
-    : new Date(node.last_wifi_at * 1000).toLocaleString(this.locale.language, {dateStyle: "medium", timeStyle: "short"})]
+    : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000)]
     .filter(Boolean).join(" · "));
   // A Wi-Fi client its router places on its network without naming the access point: the
   // record says so and offers the same question as the clients to place.
@@ -189,7 +186,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   add(this.messages.measured_link_rate,
     node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
   if (node.maintenance_inherited) add(this.messages.maintenance, this.messages.inherited);
-  if (node.branch) add(this.messages.branch_coverage,
+  // A branch that supervises nothing has no coverage to give.
+  if (node.branch?.counts.supervised) add(this.messages.branch_coverage,
     `${node.branch.counts.observed}/${node.branch.counts.supervised}`);
   if (activeIncidents) add(this.messages.active_incidents, activeIncidents);
   const source = node.source ?? this.record.details?.source;
@@ -211,8 +209,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const qualities: Record<string, string> = this.messages.source_quality;
   const scopes: Record<string, string> = this.messages.source_scope;
   if (node.last_checkin != null && node.checkin_due != null) {
-    add(this.messages.last_checkin, new Date(node.last_checkin * 1000).toLocaleString(this.locale.language));
-    add(this.messages.checkin_due, new Date(node.checkin_due * 1000).toLocaleString(this.locale.language));
+    add(this.messages.last_checkin, formatTopologyMoment(this.locale.language, node.last_checkin * 1000));
+    add(this.messages.checkin_due, formatTopologyMoment(this.locale.language, node.checkin_due * 1000));
     if (node.reason === "checkin_overdue") add(this.messages.reasons.checkin_overdue,
       Math.max(0, Math.floor(Date.now()/1000-node.checkin_due)).toLocaleString(this.locale.language, {style:"unit",unit:"second"}));
   }
@@ -304,6 +302,9 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
     this.recordTrackingHost.hidden = true;
     this.detailContent.hidden = false;
     delete this.detailContent.dataset.tab;
+    // Without tabs the body is no tab panel.
+    this.detailContent.removeAttribute("role");
+    this.detailContent.removeAttribute("aria-labelledby");
     return;
   }
   const labels = this.messages.record_tabs;
@@ -314,10 +315,15 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
   if (this.recordTabs.dataset.signature !== signature) {
     this.recordTabs.dataset.signature = signature;
     this.recordTabs.setAttribute("aria-label", labels.label);
+    // Each tab names the panel it shows, and each panel the tab that labels it.
+    this.detailContent.id = "lan-record-panel";
+    this.recordTrackingHost.id = "lan-record-tracking-panel";
     this.recordTabs.replaceChildren(...tabs.map(name => {
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("role", "tab");
+      button.id = "lan-record-tab-" + name;
+      button.setAttribute("aria-controls", name === "tracking" ? this.recordTrackingHost.id : this.detailContent.id);
       button.dataset.tab = name;
       button.textContent = labels[name];
       button.onclick = () => {
@@ -326,11 +332,13 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
         console.debug("[ha_network_center] Record tab shown: tab=%s", name);
         this.render();
       };
-      // The arrow keys move along the tabs, as in a tab list.
+      // The arrow keys move along the tabs, Home and End reach the first and the last, as in a tab list.
       button.onkeydown = event => {
-        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
         const buttons = [...this.recordTabs.querySelectorAll<HTMLButtonElement>("button")];
-        const next = buttons[(buttons.indexOf(button) + (event.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length];
+        const next = event.key === "Home" ? buttons[0] : event.key === "End" ? buttons[buttons.length - 1]
+          : buttons[(buttons.indexOf(button) + (event.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length];
         next.focus();
         next.click();
       };
@@ -344,6 +352,9 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
   }
   this.recordTabs.hidden = false;
   this.detailContent.dataset.tab = tab;
+  for (const panel of [this.detailContent, this.recordTrackingHost]) panel.setAttribute("role", "tabpanel");
+  this.detailContent.setAttribute("aria-labelledby", "lan-record-tab-" + (tab === "tracking" ? "overview" : tab));
+  this.recordTrackingHost.setAttribute("aria-labelledby", "lan-record-tab-tracking");
   // Diagnostics and the last 24 hours are read when their tab is first shown.
   if ((tab === "diagnostic" || tab === "history") && !this.equipmentDiagnostic.element.open) this.equipmentDiagnostic.element.open = true;
   const tracking = tab === "tracking" && !!this.trackingPane;

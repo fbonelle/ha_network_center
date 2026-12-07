@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.0.4";
+  static readonly integrationVersion = "2026.12.0.5";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -44,6 +44,8 @@ class LanTopologyView extends HTMLElement {
   detailContent = document.createElement("div");
   detailClose = document.createElement("button");
   cardHeader = document.createElement("header");
+  // The native ha-card a Lovelace card draws itself in; absent in the panel and its embedded views.
+  cardSurface?: HTMLElement;
   cardSignal = document.createElement("span");
   overview = document.createElement("p");
   headerSummary = document.createElement("p");
@@ -228,10 +230,10 @@ class LanTopologyView extends HTMLElement {
   diagramContentWidth = 0;
   diagramHostWidth = 0;
   moveButton = document.createElement("button");
-  trackingButton = document.createElement("button");
-  /** Set by the panel on its embedded views: the shared attachment and tracking dialogs. */
+  /** Set by the panel on its embedded views: the attachment dialog it shares with the equipment table. */
   attachSelection?: (nodeId: string) => void;
-  trackSelection?: (nodeId: string) => void;
+  /** Set by the panel on its embedded views: true when the open record must wait for its staged tracking choices. */
+  holdRecord?: (nodeId: string) => boolean;
   explorer = new NetworkExplorer();
   networkMap = new NetworkMap();
   sizing?: ResizeObserver;
@@ -285,6 +287,11 @@ class LanTopologyView extends HTMLElement {
   detachedOpen = false;
   mobileDiagramExpanded = new Set<string>();
   diagramCollapsed = new Set<string>();
+  // Groups of end devices the reader unfolded in a drawing too tall for its stage.
+  diagramUnfolded = new Set<string>();
+  diagramUnfoldAll = false;
+  diagramBar = document.createElement("div");
+  diagramFoldAll = document.createElement("button");
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;
@@ -372,7 +379,7 @@ class LanTopologyView extends HTMLElement {
       this.toggleAttribute("data-no-status",config.animate_status===false);
       this.toggleAttribute("data-no-navigation",config.animate_navigation===false);
       if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
-      this.toggleAttribute("data-sized", typeof config.grid_options?.rows === "number");
+      this.applySizing();
       this.cardHeader.hidden = config.show_header === false;
       this.statusFilter.value = config.status ?? "";
       this.incidentSeverity.value = config.severity ?? "";
@@ -397,11 +404,39 @@ class LanTopologyView extends HTMLElement {
     }
   }
 
-  getGridOptions() {
+  // The overview is a stack of blocks: it names no rows, so that a sections view lets it
+  // grow with its content. Lists and drawings ask for a height and scroll inside it.
+  getGridOptions(): {columns: number; rows?: number; min_columns: number; min_rows: number} {
     const compact = this.fixedView === "conflicts" || this.fixedView === "incidents";
+    if (!this.fixedView || this.fixedView === "overview") return {columns:12, min_columns:3, min_rows:4};
     return {columns:compact ? 6 : 12, rows:compact ? 5 : 8, min_columns:3, min_rows:compact ? 3 : 4};
   }
-  getCardSize() { return Math.ceil((this.offsetHeight || this.getGridOptions().rows * 64) / 50); }
+
+  // Lovelace names the layout that holds the card. A sections view ("grid") fixes the
+  // height of a card from its rows: those of its configuration, or else the ones the card
+  // asks for above. The card then has a height to fill, whether or not its rows were typed.
+  private cardLayout?: string;
+  get layout() { return this.cardLayout; }
+  set layout(value: string | undefined) {
+    if (value === this.cardLayout) return;
+    this.cardLayout = value;
+    if (this.manage) return;
+    const sized = this.hasAttribute("data-sized");
+    this.applySizing();
+    if (sized !== this.hasAttribute("data-sized") && this.isConnected) {
+      console.debug("[ha_network_center] Card height follows its layout: sized=%s", !sized);
+      this.diagramKey = "";
+      this.render();
+    }
+  }
+
+  /** Marks the card whose height Lovelace fixes: it fills that height and scrolls inside it. */
+  applySizing() {
+    const rows = this.config.grid_options?.rows;
+    this.toggleAttribute("data-sized", typeof rows === "number"
+      || (this.cardLayout === "grid" && rows !== "auto" && typeof this.getGridOptions().rows === "number"));
+  }
+  getCardSize() { return Math.ceil((this.offsetHeight || (this.getGridOptions().rows ?? 8) * 64) / 50); }
 
   get messages() { return this.locale.messages; }
 
@@ -440,7 +475,27 @@ class LanTopologyView extends HTMLElement {
     this.style.setProperty("--panel-height", Math.max(1,Math.floor((viewport?.height ?? innerHeight)-top))+"px");
   };
 
+  /**
+   * A Lovelace card draws its surface in Home Assistant's own ha-card, so that themes,
+   * card-mod and the other tools that style cards reach it like any native card. The
+   * sidebar panel and the views it embeds are not cards: they keep their own surface.
+   * The frame inside the card scrolls, so a layer a theme paints on the card stays in place.
+   */
+  wrapInCard() {
+    const root = this.shadowRoot!;
+    const surface = document.createElement("ha-card");
+    const frame = document.createElement("div");
+    frame.className = "card-frame";
+    frame.append(...[...root.children].filter(child => child === this.cardHeader || child.localName === "nav" || child === this.workspace));
+    surface.append(frame);
+    root.querySelector("style")!.after(surface);
+    this.cardSurface = surface;
+    this.toggleAttribute("data-card", true);
+    console.debug("[ha_network_center] Drew the card in a native card surface");
+  }
+
   connectedCallback() {
+    if (!this.manage && !this.cardSurface && !this.hasAttribute("data-embedded")) this.wrapInCard();
     if (this.manage) {
       // An address naming a view (a bookmark, a reload, Back after leaving the panel)
       // opens that view instead of the overview.

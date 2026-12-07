@@ -73,7 +73,9 @@ The **Track deprecations** workflow runs each day on the stable Home Assistant C
 
 A warning raised inside Home Assistant or inside a library on its own account, a package that is only out of date and a dependency of a dependency are not listed: Dependabot follows the versions, and the security gate follows the advisories.
 
-The workflow keeps one issue labelled `deprecation`. It opens or rewrites it while something is reported, closes it once nothing is, and reopens it if something comes back, so closing it by hand does not last: handle what it lists. When a check does not finish on the new Core, the issue says that its list may be incomplete. **Qualify release** refuses the first version of a new Core series while that issue is open; a later revision of a series already released is not held back, so a fix can still ship on the Core in use.
+The workflow keeps one issue labelled `deprecation`. It opens or rewrites it while something is reported, closes it once a complete inventory reports nothing, and reopens it if something comes back, so closing it by hand does not last: handle what it lists. An inventory that could not finish (a check that stops on the new Core, a registry that does not answer) proves nothing: the issue is opened or kept, and says which checks did not finish.
+
+**Qualify release** refuses the first version of a new Core series while that issue is open. It also takes the inventory itself, on the exact Core image the version is qualified on, and refuses the version when something is reported or when that inventory could not finish: the daily issue describes the stable Core of the day it ran, which may not be the new one yet. A series counts as released once one of its versions is published as a GitHub release; a later revision of a released series is not held back, so a fix can still ship on the Core in use.
 
 Run the inventory on a workstation with `PYTHONPATH=. python scripts/deprecations.py collect-python --out reports/deprecations-python.json`, then `collect-npm` and `render`; `--help` describes each command.
 

@@ -18,8 +18,10 @@ Usage:
   deprecations.py collect-npm [--registry] --out FILE
                                               read the direct npm dependencies, and ask the
                                               registry about each when --registry is given
-  deprecations.py render --core VERSION --target VERSION --count FILE REPORT...
-                                              print the issue text and write the number of findings
+  deprecations.py render --core VERSION --target VERSION --count FILE [--status FILE] REPORT...
+                                              print the issue text, write the number of findings
+                                              and, with --status, what the inventory concludes:
+                                              ``clear``, ``reported`` or ``incomplete``
 """
 
 from __future__ import annotations
@@ -162,8 +164,18 @@ def collect_npm(out: Path, registry: bool) -> None:
                                "checks": {"npm_registry": asked} if registry else {}}, indent=2), encoding="utf-8")
 
 
-def render(reports: list[dict[str, Any]], core: str, target: str) -> tuple[str, int]:
-    """The issue text for these reports, and the number of findings it lists."""
+def status(count: int, stopped: list[str]) -> str:
+    """What an inventory concludes: something is reported, a check did not finish, or nothing is.
+
+    An inventory that could not finish proves nothing: it keeps the issue open as a finding does.
+    """
+    if count:
+        return "reported"
+    return "incomplete" if stopped else "clear"
+
+
+def render(reports: list[dict[str, Any]], core: str, target: str) -> tuple[str, int, list[str]]:
+    """The issue text for these reports, the number of findings it lists and the checks that did not finish."""
     findings: dict[tuple[str, str, str], dict[str, str]] = {}
     checks: dict[str, bool] = {}
     for report in reports:
@@ -184,12 +196,13 @@ def render(reports: list[dict[str, Any]], core: str, target: str) -> tuple[str, 
     if stopped:
         lines += ["## Incomplete inventory", "",
                   "These checks did not finish on this Core, so the list above may be incomplete: "
-                  + ", ".join(names.get(name, name) for name in stopped) + ".", ""]
+                  + ", ".join(names.get(name, name) for name in stopped) + ". "
+                  "The issue stays open until they finish with nothing reported.", ""]
     lines += ["---", "",
               "The **Track deprecations** workflow keeps this issue: it rewrites it each day, closes it when nothing "
               "is reported any more and reopens it if something comes back, so closing it by hand does not last. "
               "While it is open, the first version for a new Home Assistant Core series is not qualified."]
-    return "\n".join(lines) + "\n", len(findings)
+    return "\n".join(lines) + "\n", len(findings), stopped
 
 
 def main() -> None:
@@ -207,6 +220,7 @@ def main() -> None:
     issue.add_argument("--core", required=True)
     issue.add_argument("--target", required=True)
     issue.add_argument("--count", type=Path, required=True)
+    issue.add_argument("--status", type=Path)
     issue.add_argument("reports", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "collect-python":
@@ -216,8 +230,11 @@ def main() -> None:
     elif args.command == "collect-npm":
         collect_npm(args.out, args.registry)
     else:
-        text, count = render([json.loads(path.read_text(encoding="utf-8")) for path in args.reports], args.core, args.target)
+        text, count, stopped = render([json.loads(path.read_text(encoding="utf-8")) for path in args.reports],
+                                      args.core, args.target)
         args.count.write_text(str(count), encoding="utf-8")
+        if args.status:
+            args.status.write_text(status(count, stopped), encoding="utf-8")
         sys.stdout.write(text)
 
 

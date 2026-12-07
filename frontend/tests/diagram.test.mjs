@@ -106,3 +106,64 @@ test("wired links take their thickness and glow rhythm from the speed and their 
   assert.equal(["unreachable", "offline"].reduce(wires.livelierWireHealth, ""), "offline");
   assert.ok(wires.wireIsAlive("pending") && !wires.wireIsAlive("maintenance"));
 });
+
+const grouping = runInNewContext(bundle + "\n({layoutTopology, diagramEndGroups, diagramWithGroups})", {
+  HTMLElement: class {},
+  customElements: { get() {}, define() {} },
+});
+
+// Values built in the bundle's own context are compared by content.
+const plain = value => JSON.parse(JSON.stringify(value));
+
+function groupedNetwork() {
+  const nodes = [
+    { node_id: "router", parent_id: null, node_type: "router" },
+    { node_id: "switch", parent_id: "router", node_type: "switch", link: "wired" },
+    { node_id: "ap", parent_id: "switch", node_type: "access_point", link: "wired" },
+    { node_id: "idle-ap", parent_id: "switch", node_type: "access_point", link: "wired" },
+    { node_id: "nas", parent_id: "switch", node_type: "server", link: "wired" },
+    { node_id: "printer", parent_id: "switch", node_type: "device", link: "wired", state: "offline" },
+    { node_id: "lone", parent_id: "router", node_type: "device", link: "wifi" },
+  ];
+  for (let index = 1; index <= 8; index++) nodes.push({ node_id: `phone-${index}`, parent_id: "ap", node_type: "device", link: "wifi" });
+  return nodes;
+}
+
+test("end devices of one parent make groups by the kind of their link, two or more at a time", () => {
+  const groups = grouping.diagramEndGroups(groupedNetwork());
+  assert.deepEqual(plain(groups.map(group => [group.id, group.medium, group.members.length])),
+    [["group:switch:other", "wired", 2], ["group:ap:wifi", "wifi", 8]]);
+  // Infrastructure without a child, a parent and a single end device are never grouped.
+  const grouped = new Set(groups.flatMap(group => group.members));
+  for (const id of ["idle-ap", "lone", "switch", "router"]) assert.ok(!grouped.has(id), id);
+  const mixed = grouping.diagramEndGroups([{ node_id: "r", parent_id: null }, { node_id: "a", parent_id: "r", link: "wired" },
+    { node_id: "b", parent_id: "r", link: "unknown" }]);
+  assert.equal(mixed[0].medium, "mixed", "a link that is not told for all is not called wired");
+});
+
+test("a folded group is one handle; unfolded, its members are packed under it in three columns", () => {
+  const nodes = groupedNetwork();
+  const groups = grouping.diagramEndGroups(nodes);
+  const handle = group => ({ node_id: group.id, parent_id: group.parent, link: group.medium });
+  const silentFirst = members => [...members.filter(node => node.state === "offline"), ...members.filter(node => node.state !== "offline")];
+  const folded = grouping.diagramWithGroups(nodes, groups, () => false, handle, silentFirst);
+  assert.equal(folded.nodes.length, nodes.length - 10 + 2, "ten members leave the drawing, two handles enter it");
+  assert.ok(!folded.nodes.some(node => node.node_id.startsWith("phone-")));
+  // Alone under its access point, a group keeps the room of that access point; beside other children it is a thin row.
+  assert.deepEqual(plain([...folded.slots]), [["group:switch:other", 0.52], ["group:ap:wifi", 0.8]]);
+  const before = grouping.layoutTopology(nodes, true);
+  const compact = grouping.layoutTopology(folded.nodes, true, 120, 145, folded);
+  assert.ok(compact.height < before.height, "folding shortens the drawing");
+  assert.ok(Math.min(...[...compact.positions.values()].map(point => point.y)) >= 14, "no row starts above the drawing");
+
+  const open = grouping.diagramWithGroups(nodes, groups, group => group.medium === "wired", handle, silentFirst);
+  assert.deepEqual(plain([...open.packed]), ["group:switch:other"]);
+  const carried = open.nodes.filter(node => node.parent_id === "group:switch:other").map(node => node.node_id);
+  assert.deepEqual(plain(carried), ["printer", "nas"], "the device that does not answer comes first");
+  const layout = grouping.layoutTopology(open.nodes, true, 120, 145, open);
+  assert.deepEqual(plain([...layout.clusters.get("group:switch:other")]), ["printer", "nas"], "two members are packed too, under their handle");
+  const all = grouping.diagramWithGroups(nodes, groups, () => true, handle, silentFirst);
+  const wide = grouping.layoutTopology(all.nodes, true, 120, 145, all);
+  const columns = new Set(wide.clusters.get("group:ap:wifi").map(id => wide.positions.get(id).x));
+  assert.equal(columns.size, 3, "eight clients stand in three columns");
+});

@@ -230,9 +230,14 @@ function lanTopologyBuildDiagram(this: LanTopologyView) : void {
     this.render();
   });
   this.diagramPathStatus.setAttribute("role", "status");
-  // Zoom stays over the schematic, as in the constellation; the other settings live in the tools.
+  // The path to the selection, the folding of the groups and the zoom share one row above
+  // the schematic, as in the constellation; the other settings live in the tools.
   this.diagramZoom.className = "diagram-zoom";
   this.diagramZoom.append(this.diagramLess, this.diagramReset, this.diagramMore);
+  this.diagramBar.className = "diagram-bar";
+  this.diagramFoldAll.type = "button";
+  this.diagramFoldAll.className = "diagram-fold-all";
+  this.diagramFoldAll.hidden = true;
   this.diagramTools.append(this.diagramScale, this.diagramLabels, this.diagramPath, this.diagramPathStatus);
   this.diagramFrame.append(this.diagramSurface);
   this.diagramViewport.append(this.diagramFrame);
@@ -253,6 +258,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailRegion.setAttribute("aria-labelledby", this.detailTitle.id);
   this.detailClose.type = "button";
   this.detailClose.addEventListener("click", () => {
+    if (this.heldByRecord()) return;
     const selected = this.selection;
     this.clearDetails();
     if (this.config.remember_navigation === false) {
@@ -262,6 +268,8 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
       this.diagramBranch = undefined;
       this.mobileDiagramExpanded.clear();
       this.diagramCollapsed.clear();
+      this.diagramUnfolded.clear();
+      this.diagramUnfoldAll = false;
     }
     this.render();
     const incidentFocus = this.fixedView ? (this.incidentPaging.state === "active" ? this.activeIncidents : this.resolvedIncidents) : this.incidentsButton;
@@ -291,15 +299,12 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     if (!this.selection || this.selection === "wan") return;
     if (this.attachSelection) this.attachSelection(this.selection); else this.openPlacement(this.selection);
   };
-  this.trackingButton.hidden = true;
-  this.trackingButton.type = "button";
-  this.trackingButton.onclick = () => { if (this.selection && this.selection !== "wan") this.trackSelection?.(this.selection); };
   this.viewLinks.className = "inspector-views";
   this.editEquipment.onclick = () => {
     if (this.selection && this.selection !== "wan") this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
   };
   this.detailActions.append(this.viewLinks,this.editEquipment);
-  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton, this.trackingButton);
+  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton);
   this.detailActions.className = "inspector-actions";
   this.diagnosticFold.className = "diagnostic-fold";
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);
@@ -353,8 +358,9 @@ function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : vo
   this.diagramTrail.setAttribute("role","navigation");
   this.diagramStage.className = "diagram-stage";
   this.diagramLegend.className = "constellation-legend diagram-legend";
-  this.diagramStage.append(this.diagramViewport, this.diagramZoom, this.diagramLegend);
-  content.append(this.diagramTrail,this.diagramStage,this.detached,this.incidentControls,this.list);
+  this.diagramBar.append(this.diagramTrail, this.diagramFoldAll, this.diagramZoom);
+  this.diagramStage.append(this.diagramBar, this.diagramViewport, this.diagramLegend);
+  content.append(this.diagramStage,this.detached,this.incidentControls,this.list);
   workspace.append(content, this.detailRegion);
   root.append(workspace, this.detailDialog, this.panelOptions.dialog);
 }

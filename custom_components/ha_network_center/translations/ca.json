@@ -237,7 +237,7 @@
               "absence_recovered": "En línia després de l’alerta d’absència",
               "band_changed": "Banda Wi-Fi canviada",
               "medium_changed": "Canvi entre cable i Wi-Fi",
-              "ap_named_changed": "Punt d'accés indicat per l'encaminador canviat",
+              "ap_named_changed": "Punt d’accés indicat per l’encaminador canviat",
               "equipment_added": "Equip afegit",
               "equipment_removed": "Equip retirat",
               "equipment_moved": "Equip mogut",
@@ -245,8 +245,8 @@
               "equipment_merged": "Fitxes fusionades",
               "topology_imported": "Topologia importada",
               "switched_off": "Apagat expressament",
-              "switched_off_withdrawn": "Declaració d'aturada retirada",
-              "switched_off_ended": "Torna a respondre després d'una aturada"
+              "switched_off_withdrawn": "Declaració d’aturada retirada",
+              "switched_off_ended": "Torna a respondre després d’una aturada"
             }
           }
         }
@@ -534,7 +534,7 @@
       },
       "equipment": {
         "title": "Equips",
-        "description": "Afegir, editar o treure equips, i triar l'observador.",
+        "description": "Afegir, editar o treure equips, i triar l’observador.",
         "menu_options": {
           "add_node": "Afegeix un dispositiu",
           "detect_trackers": "Detecta rastrejadors dels encaminadors",
@@ -629,8 +629,8 @@
       }
     },
     "supervision_refresh_failed": {
-      "title": "La supervisió de Centre de xarxa ha deixat d'actualitzar-se",
-      "description": "Una lectura inesperada ha interromput l'actualització de la supervisió ({error} a {location}). Es conserva l'últim estat publicat i la integració ho torna a provar cada 5 segons. Activa el registre de depuració de Centre de xarxa i informa del problema si persisteix. Aquest avís desapareix quan una actualització té èxit."
+      "title": "La supervisió de Centre de xarxa ha deixat d’actualitzar-se",
+      "description": "Una lectura inesperada ha interromput l’actualització de la supervisió ({error} a {location}). Es conserva l’últim estat publicat i la integració ho torna a provar cada 5 segons. Activa el registre de depuració de Centre de xarxa i informa del problema si persisteix. Aquest avís desapareix quan una actualització té èxit."
     }
   }
 }

@@ -101,6 +101,14 @@ class NetworkChanges {
   private currentDay() {
     return new Intl.DateTimeFormat("sv-SE",{timeZone:this.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   }
+  /** Opens a calendar day (YYYY-MM-DD) asked from another tab; the current day keeps following midnight. */
+  showDay(day:string) {
+    const zone=this.zone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    this.day = day>=today ? undefined : day;
+    this.returnTo = undefined;
+    if (this.visible) void this.load();
+  }
   private move(offset:number) {
     const next = shiftJournalDay(this.displayed,offset);
     this.day = next>=this.currentDay() ? undefined : next;

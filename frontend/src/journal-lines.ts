@@ -118,8 +118,13 @@ class JournalWording {
     if (Array.isArray(detail.affected) && detail.affected.length) parts.push(this.format(d.also, {names: detail.affected.join(", ")}));
     if (typeof detail.absence_alert === "number") parts.push(this.format(d.alert_sent, {time: this.time(detail.absence_alert)}));
     if (detail.long_absence) parts.push(d.long_absence);
-    if (typeof detail.first === "number" && typeof detail.last === "number" && detail.last > detail.first)
-      parts.push(this.format(d.between, {first: this.time(detail.first), last: this.time(detail.last)}));
+    if (typeof detail.first === "number" && typeof detail.last === "number" && detail.last > detail.first) {
+      // A range within one day gives its two times; the last 24 hours of an equipment can
+      // cross midnight, and the range then names its days, so that it never reads backwards.
+      const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("en", {timeZone: this.zone});
+      const when = day(detail.first) === day(detail.last) ? (seconds: number) => this.time(seconds) : (seconds: number) => this.moment(seconds);
+      parts.push(this.format(d.between, {first: when(detail.first), last: when(detail.last)}));
+    }
     if (Array.isArray(detail.sources) && detail.sources.length) {
       const names = detail.sources.map(source => String(source)).map(source =>
         (this.m.source_labels as Record<string, string>)[source] ?? (this.hass.states?.[source]?.attributes?.friendly_name as string | undefined)

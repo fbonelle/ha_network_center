@@ -69,7 +69,9 @@ const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "pr
   lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, observed: 22, supervised: 22}},
   wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};
 const latency = [12, 13, 12, 41, 12, 11, 13, 12];
-const quality = {patterns: [], start, end: now,
+const isoDay = seconds => new Date(seconds * 1000).toISOString().slice(0, 10);
+const quality = {patterns: [{kind: "latency", hour: 20, dates: [2, 3, 5].map(i => isoDay(start + i * day)), count: 9, median: 38, baseline: 12}],
+  start, end: now, hourly_metrics: ["download", "upload"],
   networks: {lan: {available: 7 * day - 900, down: 900, degraded: 1800, unknown: 0, outages: [[now - 2 * day, now - 2 * day + 900]]},
              wan: {available: 7 * day - 2520, down: 2520, degraded: 0, unknown: 0, outages: [[now - 4 * day, now - 4 * day + 2520]]}},
   metric_sources: {latency: "sensor.demo_latency", download: "sensor.demo_download", upload: "sensor.demo_upload"},
@@ -155,13 +157,17 @@ if (!customElements.get("ha-icon")) customElements.define("ha-icon", class exten
       (path ? `<svg viewBox="0 0 24 24"><path d="${path}"></path></svg>` : "");
   }
 });
-// Home Assistant's ha-card, reduced to what the gallery shows: a surface with an optional header.
+// Home Assistant's ha-card, with the surface rules of its own definition: a theme reaches
+// the background, border, radius, shadow and backdrop filter through the same variables.
 if (!customElements.get("ha-card")) customElements.define("ha-card", class extends HTMLElement {
   static get observedAttributes() { return ["header"]; }
   constructor() {
     super();
-    this.attachShadow({mode: "open"}).innerHTML = '<style>:host{display:block;background:var(--card-background-color);border-radius:12px;' +
-      'border:1px solid var(--divider-color);color:var(--primary-text-color);overflow:hidden}h1{margin:0;padding:24px 16px 16px;font-size:24px;font-weight:400}' +
+    this.attachShadow({mode: "open"}).innerHTML = '<style>:host{background:var(--ha-card-background,var(--card-background-color,white));' +
+      'backdrop-filter:var(--ha-card-backdrop-filter,none);box-shadow:var(--ha-card-box-shadow,none);box-sizing:border-box;' +
+      'border-radius:var(--ha-card-border-radius,var(--ha-border-radius-lg,12px));border-width:var(--ha-card-border-width,1px);' +
+      'border-style:solid;border-color:var(--ha-card-border-color,var(--divider-color,#e0e0e0));color:var(--primary-text-color);' +
+      'display:block;position:relative}h1{margin:0;padding:24px 16px 16px;font-size:24px;font-weight:400}' +
       'h1:empty{display:none}</style><h1></h1><slot></slot>';
   }
   attributeChangedCallback(_name, _old, value) { this.shadowRoot.querySelector("h1").textContent = value ?? ""; }
@@ -282,18 +288,32 @@ if (cardViews[view]) {
     await settle(200);
   }
   if (view === "quality") {
-    const period = root.querySelector(".quality-page select");
-    period.value = "7";
-    period.dispatchEvent(new Event("change"));
+    root.querySelector('.quality-page .quality-period [data-value="7"]').click();
     await settle(300);
     // The ECharts drawing arrives once its module has loaded.
     for (let attempt = 0; attempt < 100 && !root.querySelector(".quality-echarts svg"); attempt++) await settle(50);
-    root.querySelectorAll(".quality-strip button")[3]?.click();
     if (params.get("check") === "charts") {
       const chart = root.querySelector(".quality-echarts");
       if (!chart?.querySelector("svg path")) throw new Error("The quality charts were not drawn");
       if (!root.querySelector(".quality-charts-enhanced")) throw new Error("The simple drawing was not replaced");
-      if (!/42/.test(root.querySelector(".quality-bucket").textContent)) throw new Error("A period's figures are missing");
+      // The report opens on the last period with an outage; another one is chosen on its strip.
+      const pressed = () => [...root.querySelectorAll('.quality-strip button[aria-pressed="true"]')].map(cell => cell.dataset.index).join();
+      if (pressed() !== "5,5") throw new Error("The report did not open on the last outage: " + pressed());
+      root.querySelectorAll(".quality-strip button")[3].click();
+      if (pressed() !== "3,3" || !/42/.test(root.querySelector(".quality-facts").textContent)) throw new Error("A period's figures are missing");
+      // The plots stand on the time axis of the strips: same left gutter, same right edge.
+      const strip = root.querySelector(".quality-strip").getBoundingClientRect(), host = chart.getBoundingClientRect();
+      const gutter = parseFloat(getComputedStyle(root.querySelector(".quality-rows")).getPropertyValue("--quality-gutter"));
+      if (Math.abs(strip.left - host.left - gutter) > 1 || Math.abs(host.right - strip.right - 4) > 1)
+        throw new Error("The plots are not aligned with the strips: " + [strip.left, host.left, gutter, strip.right, host.right].join());
+      if (root.querySelector(".quality-card header small").hidden) throw new Error("The zoom hint is missing over several days");
+      if (!root.querySelector(".quality-title").offsetHeight) throw new Error("The page has no title");
+      // A period opens its calendar day in the Journal tab.
+      const journal = root.querySelector(".quality-journal");
+      if (journal.hidden) throw new Error("The Journal is not offered");
+      journal.click();
+      await settle(200);
+      if (!/view=journal/.test(location.search) && root.querySelector(".quality-page").hidden === false) throw new Error("The Journal did not open");
     }
   }
   await settle(200);

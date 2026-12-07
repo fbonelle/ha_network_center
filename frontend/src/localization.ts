@@ -43,13 +43,16 @@ function formatTopologyMessage(message: string, language: string, values: Record
 }
 
 // One way to write a moment across the panel: the time alone today, the day and month this
-// year, the full date otherwise, always with the time.
-function formatTopologyMoment(language: string, milliseconds: number): string {
+// year, the full date otherwise, always with the time. A time zone, when given, is the one
+// the days are told in (the Home Assistant time zone for what the backend dates).
+function formatTopologyMoment(language: string, milliseconds: number, timeZone?: string): string {
   const at = new Date(milliseconds), now = new Date();
-  const options: Intl.DateTimeFormatOptions = at.toDateString() === now.toDateString() ? {timeStyle: "short"}
-    : at.getFullYear() === now.getFullYear() ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}
+  const day = (date: Date) => date.toLocaleDateString("en", {timeZone});
+  const year = (date: Date) => date.toLocaleDateString("en", {timeZone, year: "numeric"});
+  const options: Intl.DateTimeFormatOptions = day(at) === day(now) ? {timeStyle: "short"}
+    : year(at) === year(now) ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}
     : {dateStyle: "medium", timeStyle: "short"};
-  return at.toLocaleString(language, options);
+  return at.toLocaleString(language, {...options, timeZone});
 }
 
 function topologyRole(count:number, locale: ReturnType<typeof topologyLocale>) {

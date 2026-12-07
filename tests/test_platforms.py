@@ -50,8 +50,8 @@ class EntityLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_entity_writes_only_when_its_state_changes(self):
         runtime = synthetic_runtime()
         entity = sensor.TopologySensor(runtime, "entry", "active_incidents")
-        # The published state outside an entity platform: its value and attributes.
-        entity._entity_state = lambda: (entity.native_value, entity.extra_state_attributes)
+        # The published state outside an entity platform: availability, value and attributes.
+        entity._entity_state = lambda: (True, entity.native_value, entity.extra_state_attributes)
         entity.async_write_ha_state = MagicMock()
         entity.async_on_remove = MagicMock()
         await entity.async_added_to_hass()
@@ -64,43 +64,32 @@ class EntityLifecycleTests(unittest.IsolatedAsyncioTestCase):
         entity._unsubscribe()
         self.assertNotIn(entity._updated, runtime.listeners)
 
-    async def test_unrecorded_attributes_are_written_at_most_once_a_minute(self):
-        from custom_components.ha_network_center import entity as entity_module
+    async def test_a_change_of_unrecorded_attributes_alone_is_not_written(self):
         runtime = synthetic_runtime()
         status = sensor.WanStatus(runtime, "entry")
         reading = {"value": ("online", {"quality": {"download": "observed"}, "metrics": {"download": 1.0}})}
         status._entity_state = lambda: (True, *reading["value"])
         status.async_write_ha_state = MagicMock()
         status.async_on_remove = MagicMock()
-        status.hass = MagicMock()
-        clock = {"now": 1000.0}
-        later = MagicMock()
-        with patch.object(entity_module, "monotonic", side_effect=lambda: clock["now"]), \
-                patch.object(entity_module, "async_call_later", return_value=later) as schedule:
-            await status.async_added_to_hass()
-            reading["value"] = ("online", {"quality": {"download": "observed"}, "metrics": {"download": 2.0}})
+        await status.async_added_to_hass()
+        for rate in (2.0, 3.0, 4.0):
+            reading["value"] = ("online", {"quality": {"download": "observed"}, "metrics": {"download": rate}})
             status._updated()
-            self.assertEqual(status.async_write_ha_state.call_count, 1, "the first rate change is written")
-            clock["now"] += 20
-            reading["value"] = ("online", {"quality": {"download": "observed"}, "metrics": {"download": 3.0}})
-            status._updated()
-            status._updated()
-            self.assertEqual(status.async_write_ha_state.call_count, 1, "a rate alone waits for the minute to end")
-            self.assertEqual(schedule.call_count, 1)
-            self.assertAlmostEqual(schedule.call_args.args[1], 40.0)
-            status._write_deferred()
-            self.assertEqual(status.async_write_ha_state.call_count, 2, "the last value is written when it ends")
-            clock["now"] += 5
-            reading["value"] = ("offline", {"quality": {"download": "observed"}, "metrics": {"download": 3.0}})
-            status._updated()
-            self.assertEqual(status.async_write_ha_state.call_count, 3, "a status change is written at once")
+        status.async_write_ha_state.assert_not_called()
+        reading["value"] = ("online", {"quality": {"download": "expired"}, "metrics": {"download": 4.0}})
+        status._updated()
+        self.assertEqual(status.async_write_ha_state.call_count, 1, "a recorded attribute is written at once")
+        reading["value"] = ("offline", {"quality": {"download": "expired"}, "metrics": {"download": 5.0}})
+        status._updated()
+        self.assertEqual(status.async_write_ha_state.call_count, 2, "a status change is written at once, with the rate of that moment")
+        self.assertEqual(status._published_state[2]["metrics"], {"download": 5.0})
 
     def test_node_entity_follows_only_deltas_that_concern_it(self):
         runtime = synthetic_runtime(health={NODE: health()})
         entity = sensor.NodeStatus(runtime, "entry", node())
         self.assertTrue(entity.entity_id.startswith("sensor.ha_network_center_synthetic_client"))
-        entity._entity_state = lambda: (entity.native_value, entity.extra_state_attributes)
-        entity._published_state = ("stale",)
+        entity._entity_state = lambda: (True, entity.native_value, entity.extra_state_attributes)
+        entity._published_state = (True, "stale", None)
         entity.async_write_ha_state = MagicMock()
         runtime.last_delta = {"node_changes": {"other": {}}}
         entity._updated()

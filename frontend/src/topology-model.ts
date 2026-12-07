@@ -219,19 +219,24 @@ function mayUseWifi(node?: TopologyNode): boolean {
 // Whether a maintenance of this equipment pauses anything. The absence of an observed
 // equipment opens no incident: its maintenance matters only for supervised equipment
 // declared below it.
+// The answer is worked out once for a node list: every supervised equipment marks itself and
+// what stands above it. A snapshot keeps its node list until a node changes, so the choice
+// of a new maintenance, which asks for every equipment, reads one set.
+const pausableByNodes = new WeakMap<TopologyNode[], Set<string>>();
 function maintenancePauses(nodes: TopologyNode[], nodeId: string): boolean {
-  const children = new Map<string, TopologyNode[]>();
-  for (const node of nodes) if (node.parent_id) children.set(node.parent_id, [...children.get(node.parent_id) ?? [], node]);
-  const seen = new Set<string>();
-  const pending = nodes.filter(node => node.node_id === nodeId);
-  while (pending.length) {
-    const node = pending.pop()!;
-    if (seen.has(node.node_id)) continue;
-    seen.add(node.node_id);
-    if ((node.setup?.tracking ?? "supervise") === "supervise") return true;
-    pending.push(...children.get(node.node_id) ?? []);
+  let pausable = pausableByNodes.get(nodes);
+  if (!pausable) {
+    const byId = new Map(nodes.map(node => [node.node_id, node]));
+    pausable = new Set<string>();
+    for (const node of nodes) {
+      if ((node.setup?.tracking ?? "supervise") !== "supervise") continue;
+      // Stopping at an equipment already marked also ends a walk around a declared loop.
+      for (let current: TopologyNode | undefined = node; current && !pausable.has(current.node_id);
+           current = current.parent_id ? byId.get(current.parent_id) : undefined) pausable.add(current.node_id);
+    }
+    pausableByNodes.set(nodes, pausable);
   }
-  return false;
+  return pausable.has(nodeId);
 }
 
 // A Wi-Fi client known only on its router's network, unless the administrator accepted that

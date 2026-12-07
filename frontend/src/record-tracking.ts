@@ -28,6 +28,8 @@ class RecordTracking {
   private failed = false;
   private notice?: {text: string; tone: "result" | "warning"; undo?: () => void};
   private busy = false;
+  // Leaving the record with staged choices is held once, with a warning; the second time abandons them.
+  private warnedLeave = false;
   // What the tab was last drawn from: the same equipment and row are not drawn again.
   private drawn = "";
 
@@ -42,6 +44,7 @@ class RecordTracking {
       this.staged = undefined;
       this.notice = undefined;
       this.failed = false;
+      this.warnedLeave = false;
       this.drawn = "";
     }
     // The record asks for the tab at each of its renderings: an unchanged row keeps what is
@@ -52,6 +55,29 @@ class RecordTracking {
     this.drawn = signature;
     this.render();
     if (!row && !this.failed) void this.read(nodeId);
+  }
+
+  /**
+   * Whether leaving this equipment's record must wait: true the first time staged choices
+   * would be lost, with a warning in the bar of the tab; the same gesture again abandons them.
+   */
+  hold(nodeId: string) {
+    const m = this.host.messages();
+    const row = nodeId === this.nodeId ? this.host.row(nodeId) : undefined;
+    if (!m || !row || !this.changes(row)) return false;
+    if (this.warnedLeave) {
+      // The warning was given: leaving goes through, and the choices leave with the record.
+      this.staged = undefined;
+      this.warnedLeave = false;
+      this.drawn = "";
+      console.debug("[ha_network_center] Abandoned the staged tracking choices of a record");
+      return false;
+    }
+    this.warnedLeave = true;
+    this.notice = undefined;
+    this.footer(row, m);
+    console.debug("[ha_network_center] Held the record for its staged tracking choices");
+    return true;
   }
 
   private async read(nodeId: string) {
@@ -106,10 +132,25 @@ class RecordTracking {
     const r = m.record;
     const row = this.host.row(this.nodeId);
     if (!row) {
+      // An inventory that cannot be read is said as such, with the way to read it again:
+      // nothing was refused, since nothing was sent.
       const waiting = document.createElement("p");
       waiting.setAttribute("role", "status");
-      waiting.textContent = this.failed ? r.failed_text : m.loading;
+      waiting.textContent = this.failed ? r.unreadable_text : m.loading;
       this.element.replaceChildren(waiting);
+      if (this.failed) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "nc-button";
+        retry.dataset.kind = "secondary";
+        retry.textContent = r.retry;
+        retry.onclick = () => {
+          this.failed = false;
+          this.drawn = "";
+          this.show(this.nodeId);
+        };
+        this.element.append(retry);
+      }
       return;
     }
     const staged = this.stage(row);
@@ -135,10 +176,10 @@ class RecordTracking {
     ], staged.policy, value => {
       staged.policy = value as Exclude<InventoryPolicy, "review">;
       describe();
-      this.footer(row, m);
+      this.touched(row, m);
     }), effect);
     // Entities published in Home Assistant.
-    const switches = recordEntitySwitches(row, staged.publish, m, this.host.node(this.nodeId), () => this.footer(row, m));
+    const switches = recordEntitySwitches(row, staged.publish, m, this.host.node(this.nodeId), () => this.touched(row, m));
     if (switches.length) parts.push(heading(r.entities), ...switches);
     // Reports attached to this equipment, each with its answer.
     const reports = row.reports ?? [];
@@ -191,6 +232,12 @@ class RecordTracking {
     this.footer(row, m);
   }
 
+  /** A choice was changed: a warning given on the way out is over, and the next attempt warns again. */
+  private touched(row: InventoryRow, m: TopologyMessages) {
+    this.warnedLeave = false;
+    this.footer(row, m);
+  }
+
   /** The bar under the tab: what was just done, or the staged changes with Discard and Save. */
   private footer(row: InventoryRow, m: TopologyMessages) {
     const bar = this.element.querySelector<HTMLElement>(".record-tracking-bar");
@@ -211,10 +258,14 @@ class RecordTracking {
     status.setAttribute("role", "status");
     status.dataset.tone = this.notice?.tone ?? "";
     bar.replaceChildren(status);
+    if (!count) this.warnedLeave = false;
     if (count) {
-      status.textContent = formatTopologyMessage(
+      const changes = formatTopologyMessage(
         new Intl.PluralRules(this.host.language()).select(count) === "one" ? r.changes_one : r.changes_other,
         this.host.language(), {count: count.toLocaleString(this.host.language())});
+      // Held on the way out: the bar says why, in place of the count of changes.
+      if (this.warnedLeave) status.dataset.tone = "warning";
+      status.textContent = this.warnedLeave ? r.unsaved_title + " · " + r.unsaved_leave_text : changes;
       bar.append(button(r.discard, "quiet", () => { this.staged = undefined; this.notice = undefined; this.render(); }),
         button(r.save, "primary", () => {
           const staged = this.stage(row);

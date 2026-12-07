@@ -8,6 +8,8 @@ interface QualityReport {
   correlation?:{start:number;online:number;offline:number;unknown:number}[];
   metrics:Partial<Record<"latency"|"download"|"upload",{mean?:number;median?:number;unit:string;count:number;discarded?:number}>>;
   buckets?:QualityBucket[];
+  // The rates read from Home Assistant's hourly statistics: their sample count is a count of hours.
+  hourly_metrics?:("download"|"upload")[];
 }
 interface QualityBucket {
   start:number; end:number;
@@ -17,8 +19,9 @@ interface QualityBucket {
 
 // The ECharts drawing module, served beside this bundle and loaded once, on first use.
 interface QualityChartsModule {
-  drawQualityCharts(host:HTMLElement, model:unknown, select:(index:number)=>void):{select(index:number):void; dispose():void};
+  drawQualityCharts(host:HTMLElement, model:unknown, select:(index:number)=>void):QualityDrawing;
 }
+interface QualityDrawing { select(index:number):void; layout(gutter:number):void; dispose():void }
 let qualityChartsModule: Promise<QualityChartsModule> | undefined;
 function loadQualityCharts() {
   if (!qualityChartsModule) {
@@ -59,39 +62,62 @@ function qualityState(network?: QualityBucket["networks"]["wan"]): "unknown" | "
 const QUALITY_SESSION_SECONDS = 300;
 const recentQualityReports = new Map<string, {at: number; report: QualityReport}>();
 
+function qualityElement<K extends keyof HTMLElementTagNameMap>(tag:K, className?:string, text?:string) {
+  const element=document.createElement(tag);
+  if (className) element.className=className;
+  if (text!==undefined) element.textContent=text;
+  return element;
+}
+
+/** The share of observed time a network was available, never rounded up to a figure it did not reach. */
+function qualityShare(network?:{available:number;down:number}) {
+  const measured=network ? network.available+network.down : 0;
+  return measured ? Math.floor(network!.available/measured*10000)/10000 : undefined;
+}
+
 class NetworkQuality {
   readonly element = document.createElement("details");
   private title = document.createElement("summary");
-  private period = document.createElement("select");
+  private heading = qualityElement("h2","quality-title");
+  private read = qualityElement("span","quality-read");
+  private periods = qualityElement("div","quality-periods");
   private equipment = document.createElement("select");
   private inspect = document.createElement("button");
   private choices = "";
-  private output = document.createElement("div");
+  private output = qualityElement("div","quality-output");
+  private days = 1;
   private request = 0;
-  private drawing?: {select(index:number):void; dispose():void};
+  private drawing?: QualityDrawing;
+  private watcher?: ResizeObserver;
   private locale?: ReturnType<typeof topologyLocale>;
+  private openDay?: (day:string)=>void;
 
   constructor(private hass:()=>TopologyHass|undefined) {
-    this.element.className = "overview-block";
-    this.element.append(this.title, this.period, this.equipment, this.inspect, this.output);
+    this.element.className = "overview-block quality";
+    const head=qualityElement("div","quality-head"), heading=qualityElement("div","quality-heading"), tools=qualityElement("div","quality-tools");
+    heading.append(this.heading, this.read);
+    tools.append(this.equipment, this.inspect, this.periods);
+    head.append(heading, tools);
+    this.element.append(this.title, head, this.output);
     this.inspect.type = "button";
     this.equipment.onchange = () => {this.inspect.hidden = !this.equipment.value; void this.load();};
     this.output.setAttribute("role","status");
-    this.period.onchange = () => void this.load();
     this.element.ontoggle = () => {
       if (this.element.open) void this.load();
       else { this.request++; this.dispose(); }
     };
   }
-  update(locale:ReturnType<typeof topologyLocale>, nodes:TopologyNode[], inspect:(id:string)=>void) {
+  /** `openDay` opens a calendar day (YYYY-MM-DD) in the Journal, where the page has one. */
+  update(locale:ReturnType<typeof topologyLocale>, nodes:TopologyNode[], inspect:(id:string)=>void, openDay?:(day:string)=>void) {
+    this.openDay = openDay;
     this.inspect.textContent = locale.messages.diagnosis.title;
     this.inspect.onclick = () => inspect(this.equipment.value);
-    this.equipment.setAttribute("aria-label",locale.messages.inventory.device);
+    this.equipment.setAttribute("aria-label",locale.messages.quality.compare);
     const choices = JSON.stringify([locale.language,nodes.map(n=>[n.node_id,n.name])]);
     if (choices !== this.choices) {
       this.choices = choices;
       const previous = this.equipment.value;
-      this.equipment.replaceChildren(new Option(locale.messages.inventory.device,""),
+      this.equipment.replaceChildren(new Option(locale.messages.quality.compare,""),
         ...[...nodes].sort((a,b)=>a.name.localeCompare(b.name,locale.language)).map(n=>new Option(n.name,n.node_id)));
       this.equipment.value = previous;
       this.inspect.hidden = !this.equipment.value;
@@ -99,20 +125,23 @@ class NetworkQuality {
     }
     if (this.locale?.language === locale.language) return;
     this.locale = locale;
-    this.title.textContent = locale.messages.quality.title;
-    this.period.setAttribute("aria-label",locale.messages.duration);
-    const previous = this.period.value || "1";
-    this.period.replaceChildren(...[1,7,30].map(days=>{
-      const option = document.createElement("option");
-      option.value = String(days);
-      option.textContent = (days===1 ? 24 : days).toLocaleString(locale.language,{
-        style:"unit",unit:days===1 ? "hour" : "day",unitDisplay:"long"});
-      return option;
-    }));
-    this.period.value = previous;
+    this.title.textContent = this.heading.textContent = locale.messages.quality.title;
+    const group = shellSegmented(locale.messages.duration,
+      [1,7,30].map(days=>({value:String(days),label:this.periodLabel(days,locale.language)})), String(this.days), value=>{
+        this.days = Number(value);
+        void this.load();
+      });
+    group.classList.add("quality-period");
+    this.periods.replaceChildren(group);
     if (this.element.open) void this.load();
   }
+  private periodLabel(days:number, language:string) {
+    return days===1 ? (24).toLocaleString(language,{style:"unit",unit:"hour",unitDisplay:"short"})
+      : days.toLocaleString(language,{style:"unit",unit:"day",unitDisplay:"long"});
+  }
   private dispose() {
+    this.watcher?.disconnect();
+    this.watcher = undefined;
     this.drawing?.dispose();
     this.drawing = undefined;
   }
@@ -120,89 +149,32 @@ class NetworkQuality {
     const hass=this.hass(), locale=this.locale, request=++this.request;
     if (!hass || !locale) return;
     const m=locale.messages;
-    this.output.textContent=m.loading;
+    // The report in view stays while the next one is read.
+    this.output.setAttribute("aria-busy","true");
+    if (!this.output.childElementCount) this.output.textContent=m.loading;
     try {
-      const days=Number(this.period.value), node=this.equipment.value;
+      const days=this.days, node=this.equipment.value;
       // A report read in the last five minutes of this session is shown again at once, as the
       // backend would answer it; a longer absence reads it again.
       const cacheKey=days+"|"+node, cached=recentQualityReports.get(cacheKey);
-      const report=cached && Date.now()-cached.at<QUALITY_SESSION_SECONDS*1000 ? cached.report
-        : await hass.callWS<QualityReport>({type:"ha_network_center/network_quality",days,...(node ? {node_id:node} : {})});
-      if (!cached || cached.report!==report) recentQualityReports.set(cacheKey,{at:Date.now(),report});
+      const fresh=cached && Date.now()-cached.at<QUALITY_SESSION_SECONDS*1000 ? cached : undefined;
+      const report=fresh?.report
+        ?? await hass.callWS<QualityReport>({type:"ha_network_center/network_quality",days,...(node ? {node_id:node} : {})});
+      const at=fresh?.at ?? Date.now();
+      if (!fresh) recentQualityReports.set(cacheKey,{at,report});
       if (request!==this.request) return;
       this.dispose();
-      this.output.replaceChildren();
-      const line=(name:string,value:string,entity?:string)=>{
-        const p=document.createElement("p"),strong=document.createElement("strong");
-        strong.textContent=name;
-        p.append(strong," · ",value);
-        if (entity) {
-          const source=document.createElement("button");
-          source.type="button";
-          const friendly=hass.states?.[entity]?.attributes?.friendly_name;
-          source.textContent=typeof friendly === "string" && friendly ? friendly : entity;
-          source.title=entity;
-          source.onclick=()=>source.dispatchEvent(new CustomEvent("hass-more-info",{
-            detail:{entityId:entity},bubbles:true,composed:true,
-          }));
-          p.append(" · ",source);
-        }
-        this.output.append(p);
-      };
-      const duration=(seconds:number)=>formatQualityDuration(seconds,locale.language);
-      if (report.buckets?.length) this.output.append(this.charts(report,hass,locale,Number(this.period.value),request));
-      for (const role of ["lan","wan"] as const) {
-        const r=report.networks[role], measured=r.available+r.down;
-        const availability = measured ? (r.available/measured).toLocaleString(locale.language,
-          {style:"percent",maximumFractionDigits:2}) : m.unknown;
-        const coverage=formatTopologyMessage(m.quality.coverage,locale.language,{
-          observed:duration(measured),period:duration(measured+r.unknown),
-        });
-        line(role==="lan" ? m.quality.local_network : "Internet",availability+" · "+coverage);
-        line(m.quality.outages,r.outages.length.toLocaleString(locale.language)+" · "+duration(r.down));
-        // Degraded time is part of the availability above: say so next to its duration.
-        if (r.degraded) line(m.lan_status.degraded,duration(r.degraded)+" · "+m.quality.degraded_available);
-        line(m.quality.unmeasured,duration(r.unknown));
-        for (const [from,to] of r.outages.slice(-10).reverse()) {
-          const time = new Date(from*1000).toLocaleString(locale.language,{timeZone:hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone});
-          line(time,duration(to-from));
-          const sample = role === "wan" && report.correlation?.find(item=>item.start===from);
-          if (sample) line(this.equipment.selectedOptions[0].textContent || "",[
-            m.statuses.online+" "+duration(sample.online),m.statuses.offline+" "+duration(sample.offline),
-            m.quality.unmeasured+" "+duration(sample.unknown)].join(" · "));
-        }
-      }
-      for (const role of ["latency","download","upload"] as const) {
-        const metric=report.metrics[role];
-        const value = role === "latency" ? metric?.median : metric?.mean;
-        const label = role === "latency" ? m.quality.median_latency : m.metric_labels[role];
-        const count=metric?.count ?? 0;
-        const samples=formatTopologyMessage(new Intl.PluralRules(locale.language).select(count)==="one"
-          ? m.quality.sample_one : m.quality.sample_other, locale.language,{count});
-        // Rates are means over the period, unlike the header's last reading: say so.
-        const amount=value===undefined || !metric ? "" : value.toLocaleString(locale.language,{maximumFractionDigits:2})+" "+metric.unit;
-        const reading=!amount ? m.quality.unmeasured : role === "latency" ? amount
-          : formatTopologyMessage(m.quality.mean,locale.language,{value:amount});
-        line(label,[reading,samples,this.discarded(metric?.discarded,locale)].filter(Boolean).join(" · "),report.metric_sources?.[role]);
-      }
-      if (!report.patterns?.length) line(m.patterns.title,this.period.value==="1" ? m.patterns.longer : m.patterns.empty);
-      for (const pattern of report.patterns ?? []) {
-        const label={latency:m.quality.median_latency,wan:"Internet",lan:m.quality.local_network,degraded:m.lan_status.degraded}[pattern.kind];
-        const interval=String(pattern.hour).padStart(2,"0")+":00–"+String(pattern.hour+4).padStart(2,"0")+":00";
-        const detail=[label,interval,pattern.dates.join(", ")];
-        if (pattern.median!==undefined && pattern.baseline!==undefined) {
-          detail.push(pattern.median.toLocaleString(locale.language)+" ms",m.patterns.baseline+" "+pattern.baseline.toLocaleString(locale.language)+" ms",
-            formatTopologyMessage(m.quality.sample_other,locale.language,{count:pattern.count}));
-        } else detail.push(m.quality.outages+" · "+pattern.count.toLocaleString(locale.language));
-        line(m.patterns.title,detail.join(" · "),pattern.kind==="latency" ? report.metric_sources?.latency : undefined);
-      }
+      this.draw(report,at,hass,locale,days,request);
     } catch {
-      if (request===this.request) this.output.textContent=m.diagnosis.unavailable;
+      if (request===this.request) {
+        this.read.textContent="";
+        this.output.textContent=m.diagnosis.unavailable;
+      }
+    } finally {
+      if (request===this.request) this.output.removeAttribute("aria-busy");
     }
   }
 
-  // One strip per network (a bucket per hour or per day) and two line charts for the
-  // measurements. Selecting a bucket shows its figures below the charts.
   // Readings left out of the figures because they cannot be a round trip (over 10 s).
   private discarded(count:number|undefined, locale:ReturnType<typeof topologyLocale>) {
     if (!count) return "";
@@ -210,98 +182,304 @@ class NetworkQuality {
     return formatTopologyMessage(new Intl.PluralRules(locale.language).select(count)==="one" ? m.discarded_one : m.discarded_other,
       locale.language,{count});
   }
-  private charts(report:QualityReport, hass:TopologyHass, locale:ReturnType<typeof topologyLocale>, days:number, request:number) {
-    const m=locale.messages, buckets=report.buckets ?? [];
+
+  // The report as a page: key figures, what the observation covers, then the availability of each
+  // period and the measurements on one time axis, with the facts of the selected period, the
+  // outages and the recurring patterns beside them.
+  private draw(report:QualityReport, readAt:number, hass:TopologyHass, locale:ReturnType<typeof topologyLocale>, days:number, request:number) {
+    const m=locale.messages, q=m.quality, language=locale.language, buckets=report.buckets ?? [];
     const zone=hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone;
-    const when=new Intl.DateTimeFormat(locale.language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+    const plural=new Intl.PluralRules(language);
+    const counted=(count:number, one:string, other:string)=>formatTopologyMessage(plural.select(count)==="one" ? one : other,language,{count});
+    const duration=(seconds:number)=>formatQualityDuration(seconds,language);
+    const amount=(value:number, digits=1)=>value.toLocaleString(language,{maximumFractionDigits:digits});
+    const percent=(share:number)=>share.toLocaleString(language,{style:"percent",maximumFractionDigits:2});
+    const networkName=(role:"lan"|"wan")=>role==="wan" ? "Internet" : q.local_network;
+    const roles=(["wan","lan"] as const).filter(role=>!buckets.length || buckets.some(bucket=>bucket.networks[role]));
+    const samples=(role:"latency"|"download"|"upload", count:number)=>role!=="latency" && report.hourly_metrics?.includes(role)
+      ? counted(count,q.hourly_one,q.hourly_other) : counted(count,q.sample_one,q.sample_other);
+    this.read.textContent=this.periodLabel(days,language)+" · "+formatTopologyMessage(q.read_at,language,{
+      time:new Date(readAt).toLocaleTimeString(language,{hour:"2-digit",minute:"2-digit",timeZone:zone})});
+
+    // Key figures. A sparkline follows the periods of the charts below; a period without a reading breaks it.
+    const spark=(role:"latency"|"download")=>{
+      const values=buckets.map(bucket=>bucket.metrics[role]?.value ?? null);
+      const known=values.filter((value):value is number=>value!==null);
+      if (known.length<2) return undefined;
+      const top=Math.max(...known) || 1, width=120, height=28, step=width/(values.length-1 || 1);
+      const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg"), path=document.createElementNS(ns,"path");
+      let d="", open=false;
+      values.forEach((value,position)=>{
+        if (value===null) { open=false; return; }
+        d+=(open ? "L" : "M")+(position*step).toFixed(1)+" "+(height-1-value/top*(height-2)).toFixed(1);
+        open=true;
+      });
+      svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
+      svg.setAttribute("preserveAspectRatio","none");
+      svg.setAttribute("aria-hidden","true");
+      svg.setAttribute("class","quality-spark");
+      path.setAttribute("d",d);
+      path.setAttribute("vector-effect","non-scaling-stroke");
+      svg.append(path);
+      return svg;
+    };
+    const tile=(name:string, value:string, unit:string, lines:string[], tone?:string, drawing?:SVGElement)=>{
+      const box=qualityElement("div","quality-tile"), figure=qualityElement("p","quality-figure");
+      if (tone) box.dataset.tone=tone;
+      figure.append(qualityElement("span","",value));
+      if (unit) figure.append(" ",qualityElement("small","",unit));
+      box.append(qualityElement("span","quality-tile-name",name),figure,...lines.filter(Boolean).map(text=>qualityElement("small","",text)));
+      if (drawing) box.append(drawing);
+      return box;
+    };
+    const tiles=qualityElement("div","quality-tiles");
+    for (const role of roles) {
+      const r=report.networks[role], share=qualityShare(r);
+      const lines=share===undefined ? [q.unmeasured] : [
+        counted(r.outages.length,q.bucket_outages_one,q.bucket_outages_other)+(r.down ? " · "+duration(r.down) : ""),
+        // Degraded time is part of the availability above: say so next to its duration.
+        r.degraded ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
+      tiles.append(tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : amount(share*100,2), share===undefined ? "" : "%",
+        lines, share===undefined ? undefined : share>=.99 ? "ok" : share>=.95 ? "warn" : "down"));
+    }
+    const latency=report.metrics.latency;
+    tiles.append(tile(q.median_latency, latency?.median===undefined ? "—" : amount(latency.median), latency?.median===undefined ? "" : latency.unit,
+      latency?.median===undefined ? [q.unmeasured, this.discarded(latency?.discarded,locale)]
+        : [samples("latency",latency.count), this.discarded(latency.discarded,locale)], undefined, spark("latency")));
+    // Rates are means over the period, unlike the header's last reading: the tile says so in its name.
+    const down=report.metrics.download, up=report.metrics.upload;
+    const lead=down?.mean!==undefined ? down : up?.mean!==undefined ? up : undefined;
+    tiles.append(tile(q.rates, !lead ? "—" : (lead===down ? "↓ " : "↑ ")+amount(lead.mean!), lead?.unit ?? "",
+      !lead ? [q.unmeasured] : [lead===down && up?.mean!==undefined ? "↑ "+amount(up.mean)+" "+up.unit : "",
+        samples(lead===down ? "download" : "upload",lead.count)], undefined, spark("download")));
+
+    // What the figures rest on: the time observed, and the single stretch without a measurement when there is one.
+    const coverage=qualityElement("p","quality-coverage");
+    const covered=(role:"lan"|"wan")=>{
+      const r=report.networks[role], measured=r.available+r.down;
+      return formatTopologyMessage(q.coverage,language,{observed:duration(measured),period:duration(measured+r.unknown)});
+    };
+    const coverages=roles.map(covered);
+    // Abbreviated durations end with a full stop in some languages: the sentence does not add a second one.
+    const observed=(new Set(coverages).size===1 ? coverages.slice(0,1)
+      : roles.map((role,index)=>networkName(role)+" · "+coverages[index])).join(" · ");
+    coverage.append(qualityElement("strong","",observed.endsWith(".") ? observed : observed+"."));
+    const blank=buckets.map(bucket=>roles.every(role=>qualityState(bucket.networks[role])==="unknown"));
+    const runs=blank.filter((value,index)=>value && !blank[index-1]).length;
+    if (runs===1) {
+      const first=blank.indexOf(true), last=blank.lastIndexOf(true);
+      const range=new Intl.DateTimeFormat(language,days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+        : {day:"numeric",month:"short",timeZone:zone}).formatRange(buckets[first].start*1000,buckets[last].end*1000-1000);
+      coverage.append(" ",formatTopologyMessage(q.unmeasured_span,language,{range}));
+    }
+    if (roles.some(role=>report.networks[role].unknown>0)) coverage.append(" ",q.unmeasured_reason);
+    coverage.append(" ",q.observed_basis);
+
+    // Outages of both networks, newest first; one chosen with equipment shows what that equipment did meanwhile.
+    const outages=roles.flatMap(role=>report.networks[role].outages.slice(-10).map(([from,to])=>({role,from,to})))
+      .sort((a,b)=>b.from-a.from);
+    const outageCard=qualityElement("section","quality-card");
+    outageCard.append(qualityElement("h3","",q.outages));
+    if (!outages.length) outageCard.append(qualityElement("p","quality-empty",q.no_outage));
+    const outageList=qualityElement("ul","quality-list");
+    if (outages.length) outageCard.append(outageList);
+
+    // Recurring patterns of the period.
+    const patternCard=qualityElement("section","quality-card");
+    patternCard.append(qualityElement("h3","",m.patterns.title));
+    if (!report.patterns?.length) patternCard.append(qualityElement("p","quality-empty",days===1 ? m.patterns.longer : m.patterns.empty));
+    else {
+      const list=qualityElement("ul","quality-list");
+      const date=new Intl.DateTimeFormat(language,{day:"numeric",month:"short",timeZone:"UTC"});
+      for (const pattern of report.patterns) {
+        const item=qualityElement("li","quality-pattern"), head=qualityElement("span","quality-pattern-head");
+        const label={latency:q.median_latency,wan:"Internet",lan:q.local_network,degraded:q.local_network+" · "+m.lan_status.degraded}[pattern.kind];
+        head.append(qualityElement("strong","",label),
+          qualityElement("span","quality-chip",String(pattern.hour).padStart(2,"0")+":00–"+String(pattern.hour+4).padStart(2,"0")+":00"));
+        const facts=pattern.median!==undefined && pattern.baseline!==undefined
+          ? [amount(pattern.median)+" ms",m.patterns.baseline+" "+amount(pattern.baseline)+" ms",counted(pattern.count,q.sample_one,q.sample_other)]
+          : [counted(pattern.count,q.bucket_outages_one,q.bucket_outages_other)];
+        // Calendar dates are written in the reader's language; one the browser cannot read stays as it came.
+        const dates=pattern.dates.map(day=>{
+          const stamp=Date.parse(day+"T12:00:00Z");
+          return Number.isFinite(stamp) ? date.format(stamp) : day;
+        });
+        item.append(head,qualityElement("small","",[...facts,dates.join(", ")].join(" · ")));
+        list.append(item);
+      }
+      patternCard.append(list);
+    }
+
+    // The sources of the measurements open their Home Assistant entity.
+    const sources=qualityElement("div","quality-sources");
+    for (const role of ["latency","download","upload"] as const) {
+      const entity=report.metric_sources?.[role];
+      if (!entity) continue;
+      const friendly=hass.states?.[entity]?.attributes?.friendly_name;
+      const source=qualityElement("button","quality-source");
+      source.type="button";
+      source.title=entity;
+      source.append(qualityElement("span","",m.metric_labels[role]+" · "),typeof friendly === "string" && friendly ? friendly : entity);
+      source.onclick=()=>source.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:entity},bubbles:true,composed:true}));
+      sources.append(source);
+    }
+    if (sources.childElementCount) sources.prepend(qualityElement("span","quality-sources-name",m.sources));
+
+    const layout=qualityElement("div","quality-layout"), main=qualityElement("div","quality-main"), side=qualityElement("div","quality-side");
+    layout.append(main,side);
+    this.output.replaceChildren(tiles,coverage,layout,...(sources.childElementCount ? [sources] : []));
+    if (!buckets.length) {
+      side.append(outageCard,patternCard);
+      this.outageItems(outageList,outages,report,hass,locale);
+      return;
+    }
+
+    const when=new Intl.DateTimeFormat(language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
       : {weekday:"short",day:"numeric",month:"short",timeZone:zone});
-    const percent=(value:number)=>value.toLocaleString(locale.language,{style:"percent",maximumFractionDigits:1});
-    const duration=(seconds:number)=>formatQualityDuration(seconds,locale.language);
-    const box=document.createElement("div");
-    box.className="quality-charts";
-    const detail=document.createElement("div");
-    detail.className="quality-bucket";
-    detail.setAttribute("aria-live","polite");
-    detail.textContent=m.quality.bucket_hint;
     // A period's figures: its date first, then one item per network and per measurement.
     const describeParts=(bucket:QualityBucket)=>{
-      const parts=[when.format(bucket.start*1000)];
-      for (const role of ["wan","lan"] as const) {
+      const parts:[string,string][]=[];
+      for (const role of roles) {
         const n=bucket.networks[role];
         if (!n) continue;
-        const measured=n.available+n.down;
-        parts.push((role==="wan" ? "Internet" : m.quality.local_network)+" "+(measured ? percent(n.available/measured) : m.unknown)
-          +(n.outages ? " · "+formatTopologyMessage(new Intl.PluralRules(locale.language).select(n.outages)==="one" ? m.quality.bucket_outages_one : m.quality.bucket_outages_other,locale.language,{count:n.outages})+" ("+duration(n.down)+")" : "")
-          +(n.unknown ? " · "+m.quality.unmeasured+" "+duration(n.unknown) : ""));
+        const share=qualityShare(n);
+        parts.push([networkName(role),(share===undefined ? m.unknown : percent(share))
+          +(n.outages ? " · "+counted(n.outages,q.bucket_outages_one,q.bucket_outages_other)+" ("+duration(n.down)+")" : "")
+          +(n.unknown ? " · "+q.unmeasured+" "+duration(n.unknown) : "")]);
       }
       for (const role of ["latency","download","upload"] as const) {
         const metric=bucket.metrics[role], unit=report.metrics[role]?.unit;
         if (!metric || !unit) continue;
-        const samples=formatTopologyMessage(new Intl.PluralRules(locale.language).select(metric.count)==="one"
-          ? m.quality.sample_one : m.quality.sample_other, locale.language,{count:metric.count});
-        const reading=metric.value===null ? m.quality.unmeasured
-          : metric.value.toLocaleString(locale.language,{maximumFractionDigits:1})+" "+unit;
-        parts.push((role==="latency" ? m.quality.median_latency : m.metric_labels[role])+" "+reading
-          +" ("+[samples,this.discarded(metric.discarded,locale)].filter(Boolean).join(", ")+")");
+        const reading=metric.value===null ? q.unmeasured : amount(metric.value)+" "+unit;
+        parts.push([role==="latency" ? q.median_latency : m.metric_labels[role],
+          reading+" ("+[samples(role,metric.count),this.discarded(metric.discarded,locale)].filter(Boolean).join(", ")+")"]);
       }
       return parts;
     };
-    const describe=(bucket:QualityBucket)=>describeParts(bucket).join(" · ");
-    // The selected period reads as a short list, easier to scan than one line on a phone; time
-    // without a measurement says where it comes from.
-    const show=(bucket:QualityBucket)=>{
-      const [date,...items]=describeParts(bucket), title=document.createElement("strong"), list=document.createElement("ul");
-      title.textContent=date;
-      list.className="quality-bucket-items";
-      for (const text of items) list.append(Object.assign(document.createElement("li"),{textContent:text}));
-      const unmeasured=(["wan","lan"] as const).some(role=>(bucket.networks[role]?.unknown ?? 0)>0);
-      detail.replaceChildren(title,list,...(unmeasured ? [Object.assign(document.createElement("small"),{textContent:m.quality.unmeasured_reason})] : []));
+    const describe=(bucket:QualityBucket)=>[when.format(bucket.start*1000),...describeParts(bucket).map(([name,value])=>name+" "+value)].join(" · ");
+
+    // The selected period: its facts, a step to its neighbours with full-size targets, and its day in the Journal.
+    const selectedCard=qualityElement("section","quality-card quality-selected");
+    const selectedHead=qualityElement("header"), selectedTitle=qualityElement("h3","",q.bucket_hint);
+    const selectedNote=qualityElement("small","",q.selected_period), steps=qualityElement("span","quality-steps");
+    const step=(label:string, glyph:string, offset:number)=>{
+      const button=qualityElement("button","",glyph);
+      button.type="button";
+      button.setAttribute("aria-label",label);
+      button.title=label;
+      button.onclick=()=>select(Math.min(buckets.length-1,Math.max(0,(selected<0 ? buckets.length : selected)+offset)),true);
+      return button;
     };
-    for (const role of ["wan","lan"] as const) {
-      if (!buckets.some(bucket=>bucket.networks[role])) continue;
-      const caption=document.createElement("span");
-      caption.className="quality-caption";
-      caption.textContent=(role==="wan" ? "Internet" : m.quality.local_network)+" · "+m.quality.availability;
-      const strip=document.createElement("div");
-      strip.className="quality-strip";
-      strip.style.setProperty("--buckets",String(buckets.length));
-      for (const bucket of buckets) {
-        const n=bucket.networks[role], cell=document.createElement("button");
+    const earlier=step(q.previous_period,"‹",-1), later=step(q.next_period,"›",1);
+    steps.append(earlier,later);
+    const selectedName=qualityElement("div");
+    selectedName.append(selectedTitle,selectedNote);
+    selectedHead.append(selectedName,steps);
+    const facts=qualityElement("dl","quality-facts"), reason=qualityElement("small","quality-reason",q.unmeasured_reason);
+    const journal=qualityElement("button","quality-journal",q.open_journal);
+    journal.type="button";
+    selectedNote.hidden=facts.hidden=reason.hidden=journal.hidden=true;
+    selectedCard.setAttribute("aria-live","polite");
+    selectedCard.append(selectedHead,facts,reason,journal);
+    const title=new Intl.DateTimeFormat(language,{weekday:"long",day:"numeric",month:"long",timeZone:zone,
+      ...(days===1 ? {hour:"2-digit",minute:"2-digit"} : {})});
+    const calendar=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
+    const cells:HTMLButtonElement[]=[];
+    let selected=-1;
+    const select=(index:number, announce:boolean)=>{
+      const bucket=buckets[index];
+      if (!bucket) return;
+      selected=index;
+      for (const cell of cells) cell.setAttribute("aria-pressed",String(Number(cell.dataset.index)===index));
+      selectedTitle.textContent=title.format(bucket.start*1000);
+      facts.replaceChildren(...describeParts(bucket).flatMap(([name,value])=>[qualityElement("dt","",name),qualityElement("dd","",value)]));
+      selectedNote.hidden=facts.hidden=false;
+      reason.hidden=!roles.some(role=>(bucket.networks[role]?.unknown ?? 0)>0);
+      earlier.disabled=index===0;
+      later.disabled=index===buckets.length-1;
+      journal.hidden=!this.openDay;
+      journal.onclick=()=>{
+        console.debug("[ha_network_center] Opened the journal from a quality period: days=%d",days);
+        this.openDay?.(calendar.format(bucket.start*1000));
+      };
+      this.drawing?.select(index);
+      if (announce) console.debug("[ha_network_center] Opened a quality period: days=%d",days);
+    };
+
+    // Availability: one strip per network, a cell per hour or per day, on the time axis of the charts below.
+    const availability=qualityElement("section","quality-card");
+    const rows=qualityElement("div","quality-rows");
+    rows.style.setProperty("--buckets",String(buckets.length));
+    for (const role of roles) {
+      const strip=qualityElement("div","quality-strip");
+      strip.setAttribute("role","group");
+      strip.setAttribute("aria-label",networkName(role)+" · "+q.availability);
+      const own=buckets.map((bucket,index)=>{
+        const cell=qualityElement("button");
         cell.type="button";
-        const state=qualityState(n);
-        cell.dataset.state=state;
+        cell.dataset.state=qualityState(bucket.networks[role]);
+        cell.dataset.index=String(index);
         cell.setAttribute("aria-label",describe(bucket));
-        cell.title=when.format(bucket.start*1000);
-        cell.onclick=()=>{
-          show(bucket);
-          for (const other of box.querySelectorAll<HTMLElement>("[aria-pressed=true]")) other.setAttribute("aria-pressed","false");
-          cell.setAttribute("aria-pressed","true");
-          console.debug("[ha_network_center] Opened a quality period: days=%d",days);
-        };
         cell.setAttribute("aria-pressed","false");
-        strip.append(cell);
-      }
-      box.append(caption,strip);
+        cell.title=when.format(bucket.start*1000);
+        // One stop in the tab order per strip: the arrow keys move along it.
+        cell.tabIndex=index===buckets.length-1 ? 0 : -1;
+        cell.onclick=()=>select(index,true);
+        return cell;
+      });
+      strip.addEventListener("keydown",event=>{
+        const current=own.indexOf(event.target as HTMLButtonElement);
+        const next=event.key==="ArrowLeft" ? current-1 : event.key==="ArrowRight" ? current+1
+          : event.key==="Home" ? 0 : event.key==="End" ? own.length-1 : -1;
+        if (current<0 || next<0 || next>=own.length || !["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+        event.preventDefault();
+        own[current].tabIndex=-1;
+        own[next].tabIndex=0;
+        own[next].focus();
+      });
+      strip.append(...own);
+      cells.push(...own);
+      rows.append(qualityElement("span","quality-row-label",networkName(role)),strip);
     }
-    const line=(title:string, series:{role:"latency"|"download"|"upload";name:string}[])=>{
+    const axis=qualityElement("div","quality-axis"), every=Math.ceil(buckets.length/6);
+    const tick=new Intl.DateTimeFormat(language,days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone} : {day:"numeric",month:"short",timeZone:zone});
+    for (let index=0; index<buckets.length; index+=every) {
+      const label=qualityElement("span","",tick.format(buckets[index].start*1000));
+      label.style.gridColumn=(index+1)+" / span "+Math.min(every,buckets.length-index);
+      axis.append(label);
+    }
+    rows.append(axis);
+    const legend=qualityElement("div","quality-legend");
+    for (const [state,text] of [["available",q.state_available],["degraded",m.lan_status.degraded],["down",q.state_down],["unknown",q.unmeasured]]) {
+      const swatch=qualityElement("i");
+      swatch.dataset.state=state;
+      const item=qualityElement("span");
+      item.append(swatch,text);
+      legend.append(item);
+    }
+    availability.append(qualityElement("h3","",days===1 ? q.availability_by_hour : q.availability_by_day),rows,legend);
+    main.append(availability);
+
+    // Measurements: simple lines at once, replaced by the ECharts plots when their module has loaded.
+    const charts=qualityElement("div","quality-charts");
+    const line=(name:string, series:{role:"latency"|"download"|"upload";name:string}[])=>{
       const present=series.filter(item=>buckets.some(bucket=>bucket.metrics[item.role]?.value!=null));
       if (!present.length) return;
       const values=present.flatMap(item=>buckets.map(bucket=>bucket.metrics[item.role]?.value ?? NaN)).filter(Number.isFinite);
-      const top=Math.max(...values) || 1, width=300, height=60, step=buckets.length>1 ? width/(buckets.length-1) : 0;
+      const top=Math.max(...values) || 1, width=300, height=60, stride=buckets.length>1 ? width/(buckets.length-1) : 0;
       const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
       svg.setAttribute("viewBox",`0 0 ${width} ${height+2}`);
       svg.setAttribute("preserveAspectRatio","none");
       svg.setAttribute("role","img");
       const unit=report.metrics[present[0].role]?.unit ?? "";
-      svg.setAttribute("aria-label",title+" · "+present.map(item=>item.name).join(", ")+" · max "
-        +top.toLocaleString(locale.language,{maximumFractionDigits:1})+" "+unit);
+      svg.setAttribute("aria-label",name+" · "+present.map(item=>item.name).join(", ")+" · max "+amount(top)+" "+unit);
       present.forEach((item,index)=>{
         // A bucket without samples breaks the line instead of joining its neighbours.
         let path="", open=false;
         buckets.forEach((bucket,position)=>{
           const metric=bucket.metrics[item.role];
           if (metric?.value==null) { open=false; return; }
-          const x=(buckets.length>1 ? position*step : width/2).toFixed(1), y=(height+1-metric.value/top*height).toFixed(1);
+          const x=(buckets.length>1 ? position*stride : width/2).toFixed(1), y=(height+1-metric.value/top*height).toFixed(1);
           path+=(open ? "L" : "M")+x+" "+y;
           open=true;
         });
@@ -311,60 +489,92 @@ class NetworkQuality {
         stroke.setAttribute("vector-effect","non-scaling-stroke");
         svg.append(stroke);
       });
-      const caption=document.createElement("span");
-      caption.className="quality-caption";
       // A single series is named by the chart title; two series name themselves.
-      caption.textContent=(present.length>1 ? title+" · "+present.map(item=>item.name).join(" / ") : title)+" ("+unit+")"
-        +" · max "+top.toLocaleString(locale.language,{maximumFractionDigits:1});
-      box.append(caption,svg);
+      charts.append(qualityElement("span","quality-caption",(present.length>1 ? name+" · "+present.map(item=>item.name).join(" / ") : name)
+        +" ("+unit+") · max "+amount(top)),svg);
     };
-    line(m.quality.median_latency,[{role:"latency",name:m.quality.median_latency}]);
-    line(m.quality.rates,[{role:"download",name:m.metric_labels.download},{role:"upload",name:m.metric_labels.upload}]);
-    const bounds=document.createElement("span");
-    bounds.className="quality-caption quality-bounds";
-    bounds.textContent=when.format(buckets[0].start*1000)+" – "+when.format(buckets[buckets.length-1].start*1000);
-    box.append(bounds,detail);
-    this.enhance(box,report,hass,locale,days,request,describe,buckets.map((_,index)=>index));
-    return box;
+    line(q.median_latency,[{role:"latency",name:q.median_latency}]);
+    line(q.rates,[{role:"download",name:m.metric_labels.download},{role:"upload",name:m.metric_labels.upload}]);
+    if (charts.childElementCount) {
+      const measures=qualityElement("section","quality-card"), head=qualityElement("header");
+      const hint=qualityElement("small","",q.zoom_hint);
+      hint.hidden=true;
+      head.append(qualityElement("h3","",q.measures),hint);
+      measures.append(head,charts);
+      main.append(measures);
+      this.enhance(charts,rows,hint,report,hass,locale,days,request,describe,index=>select(index,true),()=>selected);
+    }
+    side.append(selectedCard,outageCard,patternCard);
+    this.outageItems(outageList,outages,report,hass,locale,from=>{
+      const index=buckets.findIndex(bucket=>from>=bucket.start && from<bucket.end);
+      if (index>=0) select(index,true);
+    });
+    // The page opens on the most recent period with an outage; without one it waits for a choice.
+    let recent=buckets.length-1;
+    while (recent>=0 && !roles.some(role=>(buckets[recent].networks[role]?.outages ?? 0)>0)) recent--;
+    if (recent>=0) select(recent,false);
+    else earlier.disabled=later.disabled=false;
   }
 
-  // Replaces the simple drawing with the ECharts one once its module has loaded. The period
-  // buttons stay in the page for the keyboard and screen readers, and show while focused.
-  private enhance(box:HTMLElement, report:QualityReport, hass:TopologyHass, locale:ReturnType<typeof topologyLocale>,
-                  days:number, request:number, describe:(bucket:QualityBucket)=>string, indexes:number[]) {
+  // One line per outage: its network, when it started and how long it lasted. With equipment
+  // chosen, an Internet outage says what that equipment's own status was meanwhile.
+  private outageItems(list:HTMLElement, outages:{role:"lan"|"wan";from:number;to:number}[], report:QualityReport, hass:TopologyHass,
+                      locale:ReturnType<typeof topologyLocale>, open?:(from:number)=>void) {
+    const m=locale.messages, q=m.quality;
+    const zone=hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone;
+    const duration=(seconds:number)=>formatQualityDuration(seconds,locale.language);
+    for (const outage of outages) {
+      const item=qualityElement("li"), row=qualityElement(open ? "button" : "div","quality-outage");
+      if (row instanceof HTMLButtonElement) {
+        row.type="button";
+        row.onclick=()=>open?.(outage.from);
+      }
+      const network=qualityElement("span","quality-chip",outage.role==="wan" ? "Internet" : q.local_network);
+      network.dataset.role=outage.role;
+      const moment=qualityElement("span","quality-outage-when",formatTopologyMoment(locale.language,outage.from*1000,zone));
+      row.append(network,moment,qualityElement("strong","",duration(outage.to-outage.from)));
+      item.append(row);
+      const sample=outage.role==="wan" && report.correlation?.find(entry=>entry.start===outage.from);
+      if (sample) item.append(qualityElement("small","",(this.equipment.selectedOptions[0]?.textContent || "")+" · "+[
+        m.statuses.online+" "+duration(sample.online),m.statuses.offline+" "+duration(sample.offline),
+        q.unmeasured+" "+duration(sample.unknown)].join(" · ")));
+      list.append(item);
+    }
+  }
+
+  // Replaces the simple lines with the ECharts plots once their module has loaded, on the time
+  // axis of the availability strips: the plots keep the same left gutter as the strips' labels.
+  private enhance(box:HTMLElement, rows:HTMLElement, hint:HTMLElement, report:QualityReport, hass:TopologyHass,
+                  locale:ReturnType<typeof topologyLocale>, days:number, request:number,
+                  describe:(bucket:QualityBucket)=>string, select:(index:number)=>void, selected:()=>number) {
     const buckets=report.buckets ?? [], m=locale.messages;
     void loadQualityCharts().then(module=>{
       if (request!==this.request || !box.isConnected) return;
       const style=getComputedStyle(this.element);
       const css=(name:string,fallback:string)=>style.getPropertyValue(name).trim() || fallback;
-      const state=qualityState;
-      const model={days,language:locale.language,
+      const gutter=()=>parseFloat(getComputedStyle(rows).getPropertyValue("--quality-gutter")) || 0;
+      const model={days,language:locale.language,gutter:gutter(),
         timeZone:hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone,
-        periods:buckets.map(bucket=>({start:bucket.start,end:bucket.end,
-          wan:bucket.networks.wan ? state(bucket.networks.wan) : undefined,
-          lan:bucket.networks.lan ? state(bucket.networks.lan) : undefined,
+        periods:buckets.map(bucket=>({start:bucket.start,
           latency:bucket.metrics.latency?.value ?? null,download:bucket.metrics.download?.value ?? null,
           upload:bucket.metrics.upload?.value ?? null,text:describe(bucket)})),
-        labels:{internet:"Internet",local:m.quality.local_network,latency:m.quality.median_latency,rates:m.quality.rates,
+        labels:{latency:m.quality.median_latency,
           download:m.metric_labels.download,upload:m.metric_labels.upload,summary:m.quality.title,
           latencyUnit:report.metrics.latency?.unit ?? "ms",rateUnit:report.metrics.download?.unit ?? report.metrics.upload?.unit ?? ""},
         colors:{text:css("--primary-text-color","#212121"),surface:css("--card-background-color","#fff"),
           secondary:css("--secondary-text-color","#727272"),divider:css("--divider-color","#e0e0e0"),
-          available:css("--success-color","#43a047"),degraded:css("--warning-color","#ffa600"),down:css("--error-color","#db4437"),
-          unknown:css("--disabled-color","#bdbdbd"),latency:css("--info-color","#039be5"),download:css("--info-color","#039be5"),
+          latency:css("--info-color","#039be5"),download:css("--info-color","#039be5"),
           upload:css("--accent-color","#ff9800"),font:style.fontFamily},
         reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches};
-      const host=document.createElement("div");
-      host.className="quality-echarts";
+      const host=qualityElement("div","quality-echarts");
       box.prepend(host);
       box.classList.add("quality-charts-enhanced");
-      const cells=[...box.querySelectorAll<HTMLButtonElement>(".quality-strip button")];
-      const drawing=module.drawQualityCharts(host,model,index=>cells[indexes.indexOf(index)]?.click());
+      const drawing=module.drawQualityCharts(host,model,select);
       this.drawing=drawing;
-      // Selecting a period, from the chart or from its button, shades it on the charts.
-      cells.forEach((cell,position)=>cell.addEventListener("click",()=>drawing.select(indexes[position])));
-      const pressed=cells.findIndex(cell=>cell.getAttribute("aria-pressed")==="true");
-      if (pressed>=0) drawing.select(indexes[pressed]);
+      hint.hidden=days===1;
+      if (selected()>=0) drawing.select(selected());
+      this.watcher=new ResizeObserver(()=>drawing.layout(gutter()));
+      this.watcher.observe(rows);
       console.debug("[ha_network_center] Drew the quality charts: periods=%d",buckets.length);
     },()=>{
       console.warn("[ha_network_center] Quality charts unavailable: simple drawing kept");
