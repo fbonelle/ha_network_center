@@ -74,6 +74,8 @@ Reachability, status and maintenance already belong to each active topology node
 | Wi-Fi band | GHz reported by the selected router tracker or mapped from its fresh radio evidence. |
 | Observed access point | Name of the AP identified by current radio or router evidence. An estimated parent or an Ethernet uplink alone does not populate this sensor. |
 
+The Wi-Fi band and the observed access point are offered to equipment that can be on Wi-Fi: not to a switch nor behind a declared wired link, unless a source sees the equipment on Wi-Fi. One of them already published for wired equipment keeps its switch, so that you can withdraw it.
+
 For a supervised candidate with only an ARP entry, configure an appropriate host probe under **Settings → Devices & services → Network Center → Configure → Edit a device**. A standard Ping connectivity sensor can supply reachability. If the device intentionally sleeps, use observe-only or configure its check-in window. To inspect services separately, use Uptime Kuma service monitors.
 
 ## Troubleshooting

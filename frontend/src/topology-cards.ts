@@ -153,7 +153,8 @@ class TopologyCardEditor extends HTMLElement {
     if (diagram) schema.push(select("labels", [{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),
       select("wan_gateway", this.nodes.filter(node => !node.parent_id).map(node => ({value: node.node_id, label: node.name}))),
       {name:"compact",selector:{boolean:{}}});
-    if (!incidentOnly && !type.includes("-conflicts-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
+    // The declared speed belongs to wired links: the Wi-Fi card, which lists wireless clients, has none to show.
+    if (!incidentOnly && !type.includes("-conflicts-") && !type.includes("-wifi-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
     const fields: EditorField[] = schema;
     fields.push({name:"accent_color",selector:{ui_color:{}}},{name:"animations",selector:{boolean:{}}},
       this.section("header_section", m.card_sections.header, ["show_header","show_network_status","illustration"]));

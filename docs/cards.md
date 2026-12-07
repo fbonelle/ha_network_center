@@ -334,7 +334,7 @@ In the sidebar, open **Configuration → Network sources → Wi-Fi sources**. Fi
 
 In device options, select an SSID sensor and optionally set a usual SSID. On routers and access points, enter one advertised SSID per line or select the radio's SSID sensor. A shared SSID can identify a common router. Identifying the access point requires additional evidence.
 
-Declared Ethernet speeds appear on equipment badges in the list, explorer and map; the Diagram hides them by default. Set `show_link_speed` to force either behaviour. Equipment details also show the declared speed when configured.
+Declared Ethernet speeds appear on equipment badges in the list, explorer and map; the Diagram hides them by default. Set `show_link_speed` to force either behaviour. The Wi-Fi card lists wireless clients and has no speed to show: its editor does not offer the setting. Equipment details also show the declared speed when configured.
 
 ### Details in a pop-up
 

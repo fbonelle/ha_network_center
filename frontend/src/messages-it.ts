@@ -230,6 +230,8 @@ const topologyMessagesIt = {
     "move_link": "Collegamento",
     "keep_link": "Mantieni",
     "move_hint": "I dispositivi scelti e quelli sotto di essi non sono proposti come padre.",
+    "remove_selected": "Rimuovi…",
+    "move_wired_only": "Sotto uno switch di rete, il collegamento è cablato.",
     "move_action": "Sposta",
     "moved_one": "{count} dispositivo spostato.",
     "moved_other": "{count} dispositivi spostati.",
@@ -389,6 +391,7 @@ const topologyMessagesIt = {
     "band_effect": "2,4, 5 o 6 GHz, secondo il router",
     "ap_effect": "L'access point che lo serve, se noto",
     "presence_existing": "Già fornita da un tracker di presenza esistente",
+    "wifi_entity_idle": "Niente da misurare: questo dispositivo non è in Wi-Fi",
     "review_question": "È lo stesso dispositivo?",
     "review_configured": "Scheda configurata",
     "review_reported": "Segnalato da {source}",
@@ -478,6 +481,9 @@ const topologyMessagesIt = {
     "proposal_line": "Suggerimento: {names}",
     "interface_line": "Forse un'altra interfaccia di {name}",
     "manufacturer_line": "Produttore: {name}",
+    "excluded_line": "Escluso dal rilevamento prima della 2026.12.0.4, mantenuto così com'era",
+    "ignored_note": "Un dispositivo ignorato non viene seguito né segnalato come nuovo.",
+    "excluded_note": "I dispositivi un tempo esclusi dal rilevamento sono in questo elenco.",
     "sources_line": "Fonti: {names}",
     "previous_record": "Precedente",
     "next_record": "Successivo",
@@ -813,6 +819,13 @@ const topologyMessagesIt = {
     "inventory": "Inventario"
   },
   "network_title": "Rete",
+  "record_tabs": {
+    "label": "Sezioni della scheda",
+    "overview": "Panoramica",
+    "diagnostic": "Diagnostica",
+    "history": "Ultime 24 ore",
+    "tracking": "Monitoraggio e segnalazioni"
+  },
   "waiting_placement": {
     "title": "Client senza access point noto",
     "subtitle_one": "{count} client risponde senza che alcuna fonte indichi il suo access point.",
@@ -836,7 +849,14 @@ const topologyMessagesIt = {
     "access_point_label": "Access point",
     "not_reported_by_router": "non comunicato dal router",
     "choose": "Scegli l'access point",
-    "ask_again": "Chiedi di nuovo"
+    "ask_again": "Chiedi di nuovo",
+    "known_wired": "Il router lo vede via cavo: la domanda riguarda uno switch o il router, mai un access point Wi-Fi.",
+    "wired_group": "Collegamento di {name}",
+    "other_wired": "Un altro dispositivo…",
+    "other_wired_label": "Altro dispositivo per {name}",
+    "wired_label": "Collegamento",
+    "wired_seen": "cablato, secondo il router",
+    "choose_wired": "Scegli dove è collegato"
   },
   "placement": {
     "row_target": "Destinazione di {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesIt = {
   "network_status_badges": "Mostra lo stato della rete",
   "network_router": "Router di rete",
   "network_only": "Rete del router · punto di accesso sconosciuto",
+  "wired_to_place": "Rete del router · da collocare sotto uno switch",
   "wifi_band": "Banda Wi-Fi",
   "wifi_observed": "Associazione Wi-Fi osservata",
   "wifi_estimated_by_ip": "Wi-Fi stimato tramite IP",

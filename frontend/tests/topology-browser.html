@@ -73,6 +73,10 @@
               schema:[{name:"name",description:{suggested_value:"Demo"}}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
+        if (data?.node_id) {
+          window.removalFirst = data.node_id;
+          return {type:"form",step_id:"confirm_remove",data_schema:[]};
+        }
         if (data?.scope) {
           window.firstRuleAnswer = data.scope;
           return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
@@ -244,7 +248,8 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[])]};
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]},
+            {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources") return {
           rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
@@ -613,8 +618,19 @@
       assert(/Incompatible unit|Unité incompatible/.test(details.textContent), "Power quality was absent");
       if (!screenshot) {
         const diagnosis=details.querySelector(".equipment-diagnostic");
-        diagnosis.querySelector("summary").click();
+        // The record reads in tabs; a card has no tracking tab. Diagnostics are read when
+        // their tab is first shown, and each tab shows its own parts.
+        const recordTab = name => details.querySelector('.record-tabs [data-tab="'+name+'"]');
+        assert(details.querySelectorAll('.record-tabs [role="tab"]').length===3 && recordTab("overview").getAttribute("aria-selected")==="true" &&
+          !diagnosis.getClientRects().length, "A record must open on its overview, diagnostics apart");
+        recordTab("diagnostic").click();
         await settle();
+        assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
+          !details.querySelector(".inspector-body > dl").getClientRects().length, "The diagnostics tab must show the diagnostics alone");
+        recordTab("history").click();
+        assert(diagnosis.querySelector("ol").getClientRects().length && !diagnosis.querySelector("button").getClientRects().length,
+          "The last 24 hours tab must show the history alone");
+        recordTab("diagnostic").click();
         diagnosis.querySelector("button").click();
         await settle();
         assert(diagnosis.textContent.includes("192.0.2.1") && /Home Assistant Core/.test(diagnosis.textContent),"Missing live diagnostic result");
@@ -661,9 +677,8 @@
       } else {
         if (screenshot === "diagnosis") {
           const fold=details.querySelector(".equipment-diagnostic");
-          fold.querySelector("summary").click();
+          details.querySelector('.record-tabs [data-tab="diagnostic"]').click();
           await settle();
-          fold.scrollIntoView({block:"start"});
           assert(fold.open && fold.querySelectorAll("li").length===4,"Missing equipment history");
         }
         document.body.dataset.result = "passed";
@@ -955,9 +970,17 @@
         proposalDialog.close();
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
-        // The inconsistencies category opens their review below the list.
+        // The inconsistencies category shows their review in place of the list, and another
+        // category brings the list back.
         inventoryAction(/^Incohérences · /).click();
-        assert(inventoryPage.querySelector(".inventory-conflicts")?.open,"Inconsistencies must open their review");
+        assert(networkInventory.querySelector(".inventory-main > .inventory-conflicts")?.open &&
+          !networkInventory.querySelector(".inventory-results") &&
+          inventoryAction(/^Incohérences · /).getAttribute("aria-pressed")==="true",
+          "Inconsistencies must show their review in place of the list");
+        inventoryAction(/^À examiner · /).click();
+        await settle();
+        assert(networkInventory.querySelector(".inventory-results") && inventoryPage.querySelector(":scope > .inventory-conflicts")?.hidden,
+          "Another category must bring the list back and put the review away");
         window.testMultiple=false;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
@@ -1010,6 +1033,64 @@
         window.showMergeTarget=false;
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // A wired equipment is not offered the Wi-Fi entities; one it already publishes keeps
+        // its switch, with a line saying it has nothing to measure, so that it can be withdrawn.
+        window.wiredRecord=true;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
+        // A configured equipment of the topology has one record: from the inventory it opens
+        // on its Tracking and reports tab, in the Network list.
+        [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
+        await settle();
+        await settle();
+        const recordCard = panelRoot.querySelector("network-center-tree-card").shadowRoot;
+        const trackingPane = recordCard.querySelector(".record-tracking-host .record-tracking");
+        assert(!recordDialog.open && recordCard.querySelector('.record-tabs [data-tab="tracking"]')?.getAttribute("aria-selected")==="true" &&
+          trackingPane && !recordCard.querySelector(".record-tracking-host").hidden && recordCard.querySelector(".inspector-body").hidden &&
+          recordCard.querySelectorAll('.record-tabs [role="tab"]').length===4,
+          "A configured equipment must open its record on the Tracking and reports tab");
+        const wiredSwitches=[...trackingPane.querySelectorAll(".nc-switch")].map(toggle=>toggle.getAttribute("aria-label"));
+        assert(wiredSwitches.join()==="Bande Wi-Fi,Présence réseau" &&
+          trackingPane.querySelector(".nc-switch-row small").textContent.startsWith("Rien à mesurer") &&
+          !trackingPane.querySelector('.nc-switch[aria-label="Bande Wi-Fi"]').disabled,
+          "A wired equipment must only keep the Wi-Fi entity it already publishes, to withdraw it");
+        // Tracking and entities are staged until Save, which sends the equipment's inventory decision.
+        const trackingBar = trackingPane.querySelector(".record-tracking-bar");
+        assert(trackingBar.hidden, "Nothing is staged when the tab opens");
+        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        assert(!trackingBar.hidden && trackingBar.textContent.includes("1 modification"), "A staged choice must show the bar with its count");
+        [...trackingBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        await settle();
+        assert(window.inventoryDecision?.key==="wired" && window.inventoryDecision.policy==="supervise" &&
+          window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
+          "Saving the tab must send the tracking and the entities of that equipment");
+        // The record's other tabs show their own parts, and the overview comes back.
+        recordCard.querySelector('.record-tabs [data-tab="overview"]').click();
+        assert(recordCard.querySelector(".record-tracking-host").hidden && !recordCard.querySelector(".inspector-body").hidden &&
+          recordCard.querySelector(".inspector-body").dataset.tab==="overview", "The overview tab must bring the record's body back");
+        window.inventoryDecision = undefined;
+        panelRoot.querySelector('nav button[data-view="inventory"]').click();
+        await settle();
+        await settle();
+        // One list of ignored devices: a device excluded from discovery in an earlier version
+        // says so, and comes back from its own line.
+        inventoryAction(/^Ignorés · 1$/).click();
+        await settle();
+        const ignoredList = networkInventory.querySelector(".inventory-results");
+        assert(ignoredList.textContent.includes("Exclu de la découverte avant la 2026.12.0.4") &&
+          networkInventory.querySelector(".inventory-note")?.textContent.includes("autrefois exclus de la découverte"),
+          "The ignored list must name the devices that were excluded from discovery");
+        [...ignoredList.querySelectorAll("button")].find(b=>b.textContent==="Ne plus l'ignorer…").click();
+        await settle();
+        assert(recordDialog.open && recordDialog.querySelector(".nc-segmented") && !recordAction(/^Ne plus l'ignorer…$/),
+          "The way back of an ignored device must open its record on the question");
+        recordDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        [...recordDialog.querySelectorAll("button")].find(b=>/^(Quitter|Abandonner)/.test(b.textContent))?.click();
+        window.wiredRecord=false;
+        networkInventory.querySelector(".inventory-toolbar button").click();
+        await settle();
         // A new device: three answers, Add by default, observed and with the chosen entities.
         networkInventory.querySelector(".inventory-filters input").click();
         await settle();
@@ -1048,8 +1129,16 @@
         equipmentEditor.querySelector("footer button").click();
         await settle();
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
+        // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
+        const recordMaintenance = [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance");
+        publishAll({...snapshot, revision: 80, nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"observe"}} : node)});
+        await settle();
+        assert(recordMaintenance.hidden, "Maintenance must leave the record of observed equipment that carries nothing supervised");
+        publishAll({...snapshot, revision: 81, nodes});
+        await settle();
+        assert(!recordMaintenance.hidden, "Maintenance must come back with supervision");
         // Maintenance offers its durations at once; the other settings stay in Administration.
-        [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance").click();
+        recordMaintenance.click();
         const maintenanceMenu = panelRoot.querySelector("dialog.maintenance-menu");
         assert(maintenanceMenu?.open && maintenanceMenu.querySelector(".nc-dialog-title").textContent.includes(devices[2]) &&
           maintenanceMenu.querySelectorAll(".nc-menu-item").length===5,"Maintenance must offer its durations");
@@ -1095,6 +1184,48 @@
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
           "The tracking of the selection was not sent");
+        // The selection bar offers maintenance where it pauses something, and attaching under
+        // a switch leaves no Wi-Fi link to choose.
+        publishAll({...snapshot, revision: 85, nodes: nodes.map(node => node.node_id==="3" ? {...node, node_type:"switch", setup:{tracking:"observe"}} : node)});
+        await settle();
+        const equipmentRow = index => [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head)')][index].querySelector("input");
+        const barActions = () => [...equipmentPanel.querySelectorAll(".nc-selection-bar button")];
+        for (const index of [0, 1, 2, 3]) if (equipmentRow(index).checked) equipmentRow(index).click();
+        equipmentRow(3).click();
+        assert(barActions().length && !barActions().some(b=>b.textContent==="Maintenance…"),
+          "Maintenance must leave the bar for observed equipment that carries nothing supervised");
+        equipmentRow(3).click();
+        equipmentRow(2).click();
+        assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
+        // One selected record can be removed from the bar: the native removal opens on it.
+        equipmentRow(3).click();
+        assert(!barActions().some(b=>b.textContent==="Retirer…"), "Removal from the bar is for a single record");
+        equipmentRow(3).click();
+        barActions().find(b=>b.textContent==="Retirer…").click();
+        await settle();
+        const removal = panelRoot.querySelector("dialog.panel-options");
+        assert(removal?.open && window.optionsTarget==="remove_node" && window.removalFirst==="2",
+          "Removing the selected record must open the native removal on that record");
+        removal.querySelector("footer button").click();
+        await settle();
+        assert(!removal.open, "The removal must close when cancelled");
+        barActions().find(b=>b.textContent==="Déplacer sous…").click();
+        const moveDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        const moveParent = moveDialog.querySelector("select");
+        const wifiLink = () => moveDialog.querySelector('.nc-segmented [data-value="wifi"]');
+        moveParent.value = "1";
+        moveParent.dispatchEvent(new Event("change"));
+        wifiLink().click();
+        assert(!wifiLink().disabled && wifiLink().getAttribute("aria-checked")==="true", "Wi-Fi must be offered under an access point");
+        moveParent.value = "3";
+        moveParent.dispatchEvent(new Event("change"));
+        assert(wifiLink().disabled && moveDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="wired" &&
+          moveDialog.textContent.includes("Sous un commutateur, la liaison est filaire."),
+          "Under a switch the link must be wired, and the dialog must say so");
+        moveDialog.close();
+        equipmentRow(2).click();
+        publishAll({...snapshot, revision: 86, nodes});
+        await settle();
         // Adding starts from the inventory or from a blank record; removal sits beside it.
         [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
         const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
@@ -1113,11 +1244,12 @@
           [...workshopPanel("attachments").querySelectorAll("button")].some(b=>/^Choisir parmi les 1 /.test(b.textContent)),
           "Administration ignored the client waiting for its access point");
         // Clients without a known access point: what is known, the candidates, and "stop asking".
-        publishAll({...snapshot, revision: 91, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+        const waitingSnapshot = {...snapshot, revision: 91, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
           {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online",
            wifi_band_ghz:2.4, observed_ssid:"Demo-IoT", access_point_candidates:["0"], access_point_excluded:[nodes[1].node_id]},
           {node_id:"waiting-2", name:"Second waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online",
-           access_point_candidates:["0"], access_point_excluded:[]}]});
+           access_point_candidates:["0"], access_point_excluded:[]}]};
+        publishAll(waitingSnapshot);
         await settle();
         [...workshopPanel("attachments").querySelectorAll("button")].find(b=>/^Choisir parmi les 2 /.test(b.textContent)).click();
         const waitingDialog = panelRoot.querySelector("dialog.waiting-placement");
@@ -1147,6 +1279,28 @@
         assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Choix enregistrés"), "The choices were not confirmed");
         waitingDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // A client without a declared link that the router sees on a cable is asked for its
+        // switch or router, never for an access point, and is attached with a wired link.
+        publishAll({...snapshot, revision: 92, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+          {node_id:"sw", name:"Demo switch", node_type:"switch", parent_id:"0", link:"wired", effective_status:"online"},
+          {node_id:"cabled", name:"Cabled gateway", parent_id:null, link:"unknown", network_router_id:"0", reported_medium:"wired", effective_status:"online"}]});
+        await settle();
+        [...workshopPanel("attachments").querySelectorAll("button")].find(b=>/^Choisir parmi les 1 /.test(b.textContent)).click();
+        const cableDialog = panelRoot.querySelector("dialog.waiting-placement");
+        const cableChoices = [...cableDialog.querySelectorAll(".nc-waiting-choice strong")].map(choice=>choice.textContent);
+        assert(cableDialog.open && cableDialog.querySelector(".nc-dialog-title").textContent==="Choisir où il est branché" &&
+          cableChoices.includes("Demo switch") && !cableChoices.includes(nodes[1].name) && !cableDialog.querySelector(".nc-waiting-all") &&
+          cableDialog.querySelector(".nc-waiting-known").textContent.includes("jamais sur une borne Wi-Fi"),
+          "A client seen on a cable must be asked for a switch or the router, never for an access point");
+        cableDialog.querySelector('.nc-waiting-choice input[value="sw"]').click();
+        [...cableDialog.querySelectorAll("button")].find(b=>/^Enregistrer 1 choix$/.test(b.textContent)).click();
+        await settle();
+        await settle();
+        assert(window.bulkUpdate?.node_ids.join()==="cabled" && window.bulkUpdate.parent_id==="sw" && window.bulkUpdate.link==="wired",
+          "The cable must be declared under the chosen switch");
+        cableDialog.querySelector(".nc-dialog-close").click();
+        publishAll({...waitingSnapshot, revision: 93});
+        await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
         workshopTab("import").click();
         assert(workshopPanel("import").querySelector("details").open &&
@@ -1154,6 +1308,11 @@
           "The YAML section must give the date of the last export");
         assert([...workshopPanel("import").querySelectorAll("button")].some(b=>b.textContent==="Télécharger la sauvegarde"),
           "Import and backup must offer the settings backup");
+        // The section is drawn again at each refresh: the file chooser must stay a single row.
+        workshopTab("todo").click();workshopTab("import").click();workshopTab("equipment").click();workshopTab("import").click();
+        assert(workshopPanel("import").querySelectorAll(".nc-import-file").length===1 &&
+          [...workshopPanel("import").querySelectorAll("button")].filter(b=>b.textContent==="Choisir un fichier…").length===1,
+          "The file chooser must not repeat when the section is drawn again");
         panelRoot.querySelector('nav button[data-view="topology"]').click();
         await settle();
         const rootList = panelRoot.querySelector("network-center-tree-card").shadowRoot;

@@ -35,6 +35,9 @@ DOMAIN = "ha_network_center"
 
 
 # The equipment steps sit in their own submenu of the integration options.
+# Fields the equipment form may leave out, depending on the record it edits.
+WITHHELD_FIELDS = frozenset({"ssid_entity", "usual_ssid", "bssid_entity", "access_point_unknown",
+                             "importance", "absence_alert_minutes", "absence_notify_recovery", "absence_notify_target"})
 EQUIPMENT_STEPS = {"add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions",
                    "choose_node", "observer", "remove_node"}
 
@@ -76,6 +79,10 @@ class SectionedOptions:
             nested = {name: {} for name in sections}
             for key, value in user_input.items():
                 name = next((name for name, fields in sections.items() if key in fields), None)
+                # A stored record sent back whole names the Wi-Fi client and alert fields that
+                # the form leaves out for a switch, a wired record or an observed one.
+                if name is None and key in WITHHELD_FIELDS:
+                    continue
                 assert name is not None, f"No section holds {key}"
                 nested[name][key] = value
             user_input = nested

@@ -230,6 +230,8 @@ const topologyMessagesDe = {
     "move_link": "Verbindung",
     "keep_link": "Beibehalten",
     "move_hint": "Die gewählten Geräte und die darunter werden nicht als übergeordnet angeboten.",
+    "remove_selected": "Entfernen…",
+    "move_wired_only": "Unter einem Netzwerk-Switch ist die Verbindung kabelgebunden.",
     "move_action": "Verschieben",
     "moved_one": "{count} Gerät verschoben.",
     "moved_other": "{count} Geräte verschoben.",
@@ -389,6 +391,7 @@ const topologyMessagesDe = {
     "band_effect": "2,4, 5 oder 6 GHz laut Router",
     "ap_effect": "Der versorgende Access Point, falls bekannt",
     "presence_existing": "Bereits von einem vorhandenen Anwesenheits-Tracker geliefert",
+    "wifi_entity_idle": "Nichts zu messen: Dieses Gerät ist nicht im WLAN",
     "review_question": "Ist es dasselbe Gerät?",
     "review_configured": "Konfigurierter Eintrag",
     "review_reported": "Gemeldet von {source}",
@@ -478,6 +481,9 @@ const topologyMessagesDe = {
     "proposal_line": "Vorschlag: {names}",
     "interface_line": "Vielleicht eine weitere Schnittstelle von {name}",
     "manufacturer_line": "Hersteller: {name}",
+    "excluded_line": "Vor 2026.12.0.4 von der Erkennung ausgeschlossen, unverändert übernommen",
+    "ignored_note": "Ein ignoriertes Gerät wird weder verfolgt noch als neu gemeldet.",
+    "excluded_note": "Die früher von der Erkennung ausgeschlossenen Geräte stehen in dieser Liste.",
     "sources_line": "Quellen: {names}",
     "previous_record": "Zurück",
     "next_record": "Weiter",
@@ -813,6 +819,13 @@ const topologyMessagesDe = {
     "inventory": "Inventar"
   },
   "network_title": "Netzwerk",
+  "record_tabs": {
+    "label": "Abschnitte des Datensatzes",
+    "overview": "Übersicht",
+    "diagnostic": "Diagnose",
+    "history": "Letzte 24 Std.",
+    "tracking": "Verfolgung und Meldungen"
+  },
   "waiting_placement": {
     "title": "Clients ohne bekannten Zugangspunkt",
     "subtitle_one": "{count} Client antwortet, ohne dass eine Quelle seinen Zugangspunkt nennt.",
@@ -836,7 +849,14 @@ const topologyMessagesDe = {
     "access_point_label": "Access Point",
     "not_reported_by_router": "vom Router nicht gemeldet",
     "choose": "Access Point wählen",
-    "ask_again": "Erneut fragen"
+    "ask_again": "Erneut fragen",
+    "known_wired": "Der Router sieht es am Kabel: Die Frage betrifft einen Switch oder den Router, nie einen WLAN-Access-Point.",
+    "wired_group": "Anschluss von {name}",
+    "other_wired": "Ein anderes Gerät…",
+    "other_wired_label": "Anderes Gerät für {name}",
+    "wired_label": "Anschluss",
+    "wired_seen": "kabelgebunden, laut Router",
+    "choose_wired": "Anschluss wählen"
   },
   "placement": {
     "row_target": "Ziel von {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesDe = {
   "network_status_badges": "Netzwerkstatus anzeigen",
   "network_router": "Netzwerkrouter",
   "network_only": "Routernetz · Zugangspunkt unbekannt",
+  "wired_to_place": "Netz des Routers · unter einem Switch einzuordnen",
   "wifi_band": "WLAN-Frequenzband",
   "wifi_observed": "Beobachtete WLAN-Verbindung",
   "wifi_estimated_by_ip": "WLAN anhand der IP geschätzt",

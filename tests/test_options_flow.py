@@ -105,6 +105,34 @@ class MenuTests(unittest.TestCase):
         stored = next(record for record in entry.data["nodes"] if record["node_id"] == PRINTER)
         self.assertEqual((stored["name"], stored["importance"]), ("Renamed Printer", "ignored"))
 
+    def sections_offered(self, record):
+        """The sections the form shows for one synthetic record edited in place."""
+        nodes = [{**node, **record} if node["node_id"] == PRINTER else node for node in records()]
+        flow, entry = options_flow(data={"nodes": nodes})
+        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]), \
+                patch.object(config_flow, "record_change"):
+            form = run(flow.async_step_choose_node({"node_id": PRINTER}))
+            sections = [str(marker) for marker in form["data_schema"].schema]
+            saved = run(flow.async_step_node({"identity": {"name": "Synthetic Printer", "node_type": record.get("node_type", "device")},
+                                              "position": {"parent_id": CLIENT, **({"link": record["link"]} if "link" in record else {})}}))
+        self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
+        return sections, next(node for node in entry.data["nodes"] if node["node_id"] == PRINTER)
+
+    def test_wifi_client_section_leaves_wired_records_and_switches(self):
+        self.assertIn("wifi", self.sections_offered({"link": "wifi"})[0])
+        self.assertIn("wifi", self.sections_offered({})[0], "an undeclared link may still be Wi-Fi")
+        self.assertNotIn("wifi", self.sections_offered({"link": "wired"})[0])
+        self.assertNotIn("wifi", self.sections_offered({"node_type": "switch"})[0])
+        sections, stored = self.sections_offered({"link": "wired", "usual_ssid": "Synthetic"})
+        self.assertIn("wifi", sections, "a wired record that sets a Wi-Fi field keeps the section to clear it")
+        self.assertNotIn("usual_ssid", stored, "the section shown and left empty clears its field")
+
+    def test_alerts_leave_an_observed_record_and_keep_its_stored_delay(self):
+        sections, stored = self.sections_offered({"importance": "ignored", "absence_alert_minutes": 30})
+        self.assertNotIn("alerts", sections, "absence alerts skip an observed equipment")
+        self.assertEqual((stored["importance"], stored["absence_alert_minutes"]), ("ignored", 30))
+        self.assertIn("alerts", self.sections_offered({"absence_alert_minutes": 30})[0])
+
     def test_linking_another_device_warns_once_before_the_adopted_tracker_stops_counting(self):
         nodes = [{**record, "device_id": "first-device", "inventory_tracker": "device_tracker.synthetic_printer"}
                  if record["node_id"] == PRINTER else record for record in records()]

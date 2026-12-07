@@ -230,6 +230,8 @@ const topologyMessagesFr = {
     "move_link": "Liaison",
     "keep_link": "Garder",
     "move_hint": "Les équipements choisis et ceux qu'ils portent ne sont pas proposés comme parent.",
+    "remove_selected": "Retirer…",
+    "move_wired_only": "Sous un commutateur, la liaison est filaire.",
     "move_action": "Déplacer",
     "moved_one": "{count} équipement déplacé.",
     "moved_other": "{count} équipements déplacés.",
@@ -389,6 +391,7 @@ const topologyMessagesFr = {
     "band_effect": "2,4, 5 ou 6 GHz, d'après le routeur",
     "ap_effect": "La borne qui le sert, quand elle est connue",
     "presence_existing": "Déjà fournie par un traceur de présence existant",
+    "wifi_entity_idle": "Rien à mesurer : cet équipement n'est pas en Wi-Fi",
     "review_question": "Est-ce le même appareil ?",
     "review_configured": "Fiche configurée",
     "review_reported": "Signalé par {source}",
@@ -478,6 +481,9 @@ const topologyMessagesFr = {
     "proposal_line": "Proposition : {names}",
     "interface_line": "Peut-être une autre interface de {name}",
     "manufacturer_line": "Fabricant : {name}",
+    "excluded_line": "Exclu de la découverte avant la 2026.12.0.4, repris tel quel",
+    "ignored_note": "Un appareil ignoré n'est ni suivi ni signalé comme nouveau.",
+    "excluded_note": "Les appareils autrefois exclus de la découverte sont dans cette liste.",
     "sources_line": "Sources : {names}",
     "previous_record": "Précédent",
     "next_record": "Suivant",
@@ -813,6 +819,13 @@ const topologyMessagesFr = {
     "inventory": "Inventaire"
   },
   "network_title": "Réseau",
+  "record_tabs": {
+    "label": "Sections de la fiche",
+    "overview": "Aperçu",
+    "diagnostic": "Diagnostic",
+    "history": "Dernières 24 h",
+    "tracking": "Suivi et signalements"
+  },
   "waiting_placement": {
     "title": "Clients sans borne connue",
     "subtitle_one": "{count} client répond sans qu’aucune source ne donne sa borne.",
@@ -836,7 +849,14 @@ const topologyMessagesFr = {
     "access_point_label": "Borne",
     "not_reported_by_router": "non communiquée par le routeur",
     "choose": "Choisir la borne",
-    "ask_again": "Demander de nouveau"
+    "ask_again": "Demander de nouveau",
+    "known_wired": "Le routeur le voit en filaire : la question porte sur un switch ou sur le routeur, jamais sur une borne Wi-Fi.",
+    "wired_group": "Branchement de {name}",
+    "other_wired": "Un autre équipement…",
+    "other_wired_label": "Autre équipement pour {name}",
+    "wired_label": "Branchement",
+    "wired_seen": "filaire, d’après le routeur",
+    "choose_wired": "Choisir où il est branché"
   },
   "placement": {
     "row_target": "Destination de {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesFr = {
   "network_status_badges": "Afficher l’état du réseau",
   "network_router": "Routeur du réseau",
   "network_only": "Réseau du routeur · borne inconnue",
+  "wired_to_place": "Réseau du routeur · à placer sous un switch",
   "wifi_band": "Bande Wi-Fi",
   "wifi_observed": "Association Wi-Fi observée",
   "wifi_estimated_by_ip": "Wi-Fi estimé par IP",

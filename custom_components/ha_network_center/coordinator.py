@@ -592,6 +592,10 @@ class Runtime(AlertQueue):
             readings.wifi_bands[node.node_id] = self.topology.network_sources.band(node, self.source_states, now)
         if not (node.parent_id or node.is_root) and (node.router_tracker or node.bssid_entity):
             network, radio = self.topology.network_sources.attachment(node, self.source_states, entities, now)
+            # A client its tracker no longer reports stays on the network of the router declared
+            # for that tracker: it is absent, not unattached, and is placed when it comes back.
+            if not network and node.router_tracker and node.tracker_router_id:
+                network = str(node.tracker_router_id)
             if self.topology.children[node.node_id] or node.node_type in {"gateway", "router", "access_point", "switch"}:
                 # Infrastructure can itself be an observation target. Only attach it to a declared rooted tree.
                 if network and not self.topology.nodes[self.topology.roots[UUID(network)]].is_root:
@@ -882,6 +886,10 @@ class Runtime(AlertQueue):
         """
         if (node.parent_id or node.is_root or node.link == "wired" or not router or node.node_id in observed_wifi
                 or node.node_id in estimated_wifi or self.topology.children[node.node_id]):
+            return {}
+        # A client without a declared link that the router sees on a cable is to place under a
+        # switch or the router: no access point is proposed for it.
+        if node.link == "unknown" and wifi.get("reported_medium") == "wired":
             return {}
         return access_point_candidates(self.topology, node, router, wifi, self._candidate_memo)
 

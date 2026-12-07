@@ -263,7 +263,9 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
         const end = positions.get(child.node_id)!;
         const rail = parent.x + 5;
         const y = end.y + 25;
-        wire(`M ${rail} ${parent.y + 39} V ${y - 4} Q ${rail} ${y} ${rail + 4} ${y} H ${end.x + 14}`, include(empty, child));
+        // The same rounded junction as the wide drawing, as far as the indentation allows.
+        const radius = Math.max(4, Math.min(12, (end.x + 14 - rail) / 2, (y - parent.y - 39) / 2));
+        wire(`M ${rail} ${parent.y + 39} V ${y - radius} Q ${rail} ${y} ${rail + radius} ${y} H ${end.x + 14}`, include(empty, child));
       }
       continue;
     }

@@ -230,6 +230,8 @@ const topologyMessagesNl = {
     "move_link": "Verbinding",
     "keep_link": "Behouden",
     "move_hint": "De gekozen apparaten en wat eronder hangt, worden niet als ouder aangeboden.",
+    "remove_selected": "Verwijderen…",
+    "move_wired_only": "Onder een netwerkswitch is de verbinding bekabeld.",
     "move_action": "Verplaatsen",
     "moved_one": "{count} apparaat verplaatst.",
     "moved_other": "{count} apparaten verplaatst.",
@@ -389,6 +391,7 @@ const topologyMessagesNl = {
     "band_effect": "2,4, 5 of 6 GHz, volgens de router",
     "ap_effect": "Het toegangspunt dat het bedient, indien bekend",
     "presence_existing": "Al geleverd door een bestaande aanwezigheidstracker",
+    "wifi_entity_idle": "Niets te meten: dit apparaat zit niet op wifi",
     "review_question": "Is het hetzelfde apparaat?",
     "review_configured": "Geconfigureerde kaart",
     "review_reported": "Gemeld door {source}",
@@ -478,6 +481,9 @@ const topologyMessagesNl = {
     "proposal_line": "Voorstel: {names}",
     "interface_line": "Mogelijk een andere interface van {name}",
     "manufacturer_line": "Fabrikant: {name}",
+    "excluded_line": "Vóór 2026.12.0.4 uitgesloten van detectie, ongewijzigd overgenomen",
+    "ignored_note": "Een genegeerd apparaat wordt niet gevolgd en niet als nieuw gemeld.",
+    "excluded_note": "De apparaten die vroeger van detectie waren uitgesloten, staan in deze lijst.",
     "sources_line": "Bronnen: {names}",
     "previous_record": "Vorige",
     "next_record": "Volgende",
@@ -813,6 +819,13 @@ const topologyMessagesNl = {
     "inventory": "Inventaris"
   },
   "network_title": "Netwerk",
+  "record_tabs": {
+    "label": "Onderdelen van het record",
+    "overview": "Overzicht",
+    "diagnostic": "Diagnose",
+    "history": "Laatste 24 uur",
+    "tracking": "Volgen en meldingen"
+  },
   "waiting_placement": {
     "title": "Clients zonder bekend toegangspunt",
     "subtitle_one": "{count} client antwoordt zonder dat een bron zijn toegangspunt noemt.",
@@ -836,7 +849,14 @@ const topologyMessagesNl = {
     "access_point_label": "Toegangspunt",
     "not_reported_by_router": "niet gemeld door de router",
     "choose": "Toegangspunt kiezen",
-    "ask_again": "Opnieuw vragen"
+    "ask_again": "Opnieuw vragen",
+    "known_wired": "De router ziet het bekabeld: de vraag gaat over een switch of de router, nooit over een wifi-toegangspunt.",
+    "wired_group": "Aansluiting van {name}",
+    "other_wired": "Een ander apparaat…",
+    "other_wired_label": "Ander apparaat voor {name}",
+    "wired_label": "Aansluiting",
+    "wired_seen": "bekabeld, volgens de router",
+    "choose_wired": "Kies waar het is aangesloten"
   },
   "placement": {
     "row_target": "Bestemming van {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesNl = {
   "network_status_badges": "Netwerkstatus tonen",
   "network_router": "Netwerkrouter",
   "network_only": "Routernetwerk · toegangspunt onbekend",
+  "wired_to_place": "Netwerk van de router · onder een switch te plaatsen",
   "wifi_band": "Wifi-frequentieband",
   "wifi_observed": "Waargenomen wifi-verbinding",
   "wifi_estimated_by_ip": "Wifi geschat op basis van IP",

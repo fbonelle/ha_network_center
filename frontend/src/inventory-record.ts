@@ -26,9 +26,34 @@ interface InventoryRecordHost {
   compare(row: InventoryRow): void;
   /** Opens the device record of a configured equipment, in the Network tab. */
   openNode(nodeId: string): void;
+  /** The published row of a configured equipment, when the topology holds it. */
+  node(nodeId: string): TopologyNode | undefined;
   identity(key: string): HTMLElement | undefined;
   /** The row's own line in the list, to focus once the dialog closes. */
   closed(key: string): void;
+}
+
+/**
+ * The switches of the entities a record may publish. The band and the access point belong to
+ * equipment that can be on Wi-Fi; one of them already published for other equipment keeps its
+ * switch, so that it can be withdrawn.
+ */
+function recordEntitySwitches(row: InventoryRow, publish: Set<InventoryRole>, m: TopologyMessages,
+                              node: TopologyNode | undefined, changed: () => void): HTMLElement[] {
+  const r = m.record;
+  const effects: Record<InventoryRole, string> = {presence: r.presence_effect, band: r.band_effect, access_point: r.ap_effect};
+  const wireless = mayUseWifi(node);
+  const rows: HTMLElement[] = [];
+  for (const role of ["band", "access_point", "presence"] as const) {
+    const existing = role === "presence" && row.trackers.length > 0;
+    const idle = role !== "presence" && !wireless;
+    if (idle && !row.publish.includes(role)) continue;
+    rows.push(shellSwitchRow(m.inventory[role], idle ? r.wifi_entity_idle : effects[role], publish.has(role), value => {
+      if (value) publish.add(role); else publish.delete(role);
+      changed();
+    }, existing ? r.presence_existing : ""));
+  }
+  return rows;
 }
 
 /** A name that is only a MAC address says nothing to the reader. */
@@ -50,13 +75,15 @@ class InventoryRecordDialog {
   get isOpen() { return !!this.shell?.open; }
   get current() { return this.key; }
 
-  open(queue: string[], key: string, category: InventoryCategory) {
+  open(queue: string[], key: string, category: InventoryCategory, unignore = false) {
     const m = this.host.messages();
     if (!m) return;
     this.queue = queue.length ? queue : [key];
     this.handled.clear();
     this.staged.clear();
     this.unignoring.clear();
+    // Asked from the list of ignored devices, the record opens on the way back.
+    if (unignore) this.unignoring.add(key);
     this.category = category;
     this.key = key;
     this.warnedClose = false;
@@ -367,14 +394,8 @@ class InventoryRecordDialog {
     title.className = "nc-subtitle";
     title.textContent = r.entities;
     list.append(title);
-    const effects: Record<InventoryRole, string> = {presence: r.presence_effect, band: r.band_effect, access_point: r.ap_effect};
-    for (const role of ["band", "access_point", "presence"] as const) {
-      const existing = role === "presence" && row.trackers.length > 0;
-      list.append(shellSwitchRow(m.inventory[role], effects[role], staged.publish.has(role), value => {
-        if (value) staged.publish.add(role); else staged.publish.delete(role);
-        this.updateFooter();
-      }, existing ? r.presence_existing : ""));
-    }
+    list.append(...recordEntitySwitches(row, staged.publish, m, row.node ? this.host.node(row.node) : undefined,
+      () => this.updateFooter()));
     return list;
   }
 

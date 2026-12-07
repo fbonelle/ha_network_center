@@ -76,7 +76,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 # The equipment form in sections, in this order; the first two open. Each field belongs to
 # one section. Wi-Fi radios appear for access points, routers and gateways, for a new record,
-# and whenever the record already sets one of them.
+# and whenever the record already sets one of them. The Wi-Fi client section leaves a switch
+# and a wired record that set none of its fields, and the alerts leave an observed record.
 NODE_SECTIONS: dict[str, tuple[str, ...]] = {
     "identity": ("name", "node_type", "area_id", "label_ids", "icon", "family", "device_id", "is_root"),
     "position": ("parent_id", "link", "speed_mbps", "link_confirmed"),
@@ -104,7 +105,7 @@ def flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
 
 
 # Option steps the panel may open directly from Administration (see open_equipment_options).
-PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "restore_settings")
+PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "remove_node", "restore_settings")
 
 
 class TopologyOptions(config_entries.OptionsFlow):
@@ -526,9 +527,18 @@ class TopologyOptions(config_entries.OptionsFlow):
             fields.pop(vol.Optional("device_id"))
         if not has_parents:
             fields.pop(vol.Optional("parent_id"))
-        # An equipment that is only observed has no importance to choose: its tracking stays.
+        # An equipment that is only observed has no importance to choose, and absence alerts
+        # skip it: its alert settings stay as stored and are not offered.
         if self.original.get("importance") == "ignored":
-            fields.pop(vol.Optional("importance"))
+            for key in NODE_SECTIONS["alerts"]:
+                fields.pop(vol.Optional(key), None)
+        # The sources of a Wi-Fi client are not offered to a switch nor to a record that
+        # declares a wired link, unless the record already sets one.
+        wifi = NODE_SECTIONS["wifi"]
+        if ((self.original.get("node_type") == "switch" or self.original.get("link") == "wired")
+                and not any(self.original.get(key) for key in wifi)):
+            for key in wifi:
+                fields.pop(vol.Optional(key), None)
         # Radio identities are offered to access points, routers and gateways, to a new record,
         # or to a record that already sets one.
         radios = NODE_SECTIONS["radios"]

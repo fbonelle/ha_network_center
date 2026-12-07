@@ -63,13 +63,28 @@ def arp_neighbors(path: Path = Path("/proc/net/arp"), *, include_virtual: bool =
 
 
 
+def readable(text: str) -> str:
+    """Read again a name that its source decoded as Latin-1 while it was UTF-8.
+
+    A vendor name such as "Example Co.，Ltd" then reads "Example Co.ï¼\x8cLtd". Only a text
+    that is valid UTF-8 once written back as Latin-1 changes: an accented name that was read
+    correctly is not, and stays as it is.
+    """
+    if text.isascii():
+        return text
+    try:
+        return text.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return text
+
+
 def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, members: list[Any], trackers: list[str]) -> None:
     """Add a registry device's identity facts, tracker reports and providers to its row."""
     # Child devices carry no hardware identity: reading it would only return defaults
     # and a Core deprecation warning.
     for field in () if isinstance(dev, dr.ChildDeviceEntry) else ("manufacturer", "model"):
         if isinstance(value := getattr(dev, field, None), str) and value:
-            fact = {"field": field, "value": value, "source": "registry", "report": dev.name or dev.id}
+            fact = {"field": field, "value": readable(value), "source": "registry", "report": dev.name or dev.id}
             if fact not in item["identity"]:
                 item["identity"].append(fact)
     cameras = [e for e in members if e.domain == "camera" and not getattr(e, "disabled_by", None)]
@@ -82,7 +97,7 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
             for field in ("manufacturer", "model", "hostname"):
                 value = state.attributes.get(field)
                 if isinstance(value, str) and value.strip():
-                    item["identity"].append({"field":field, "value":value[:160], "source":entity.platform,
+                    item["identity"].append({"field":field, "value":readable(value)[:160], "source":entity.platform,
                                              "report":tracker, "at":state.last_reported.timestamp()})
             item["observations"][entity.platform] = max(item["observations"].get(entity.platform, 0), state.last_reported.timestamp())
     item["providers"] = sorted(set(item["providers"]) | {e.platform for e in members if e.platform != DOMAIN})
@@ -163,7 +178,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
     excluded = set(entry.options.get(EXCLUDED_DEVICES, ()))
 
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
-        item = dict(key=key, name=name, policy=policy, sources=[source], node=node,
+        item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
                     device=device, macs=sorted(macs), ips=[], trackers=[], conflict=False,
                     publish=[], providers=[], identity=[], observations={})
         rows[key] = item

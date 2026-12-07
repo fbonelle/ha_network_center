@@ -230,6 +230,8 @@ const topologyMessagesEs = {
     "move_link": "Enlace",
     "keep_link": "Mantener",
     "move_hint": "Los equipos elegidos y los que dependen de ellos no se ofrecen como padre.",
+    "remove_selected": "Quitar…",
+    "move_wired_only": "Bajo un conmutador de red, el enlace es por cable.",
     "move_action": "Mover",
     "moved_one": "{count} equipo movido.",
     "moved_other": "{count} equipos movidos.",
@@ -389,6 +391,7 @@ const topologyMessagesEs = {
     "band_effect": "2,4, 5 o 6 GHz, según el router",
     "ap_effect": "El punto de acceso que lo sirve, si se conoce",
     "presence_existing": "Ya la proporciona un rastreador de presencia existente",
+    "wifi_entity_idle": "Nada que medir: este equipo no está en Wi-Fi",
     "review_question": "¿Es el mismo dispositivo?",
     "review_configured": "Ficha configurada",
     "review_reported": "Informado por {source}",
@@ -478,6 +481,9 @@ const topologyMessagesEs = {
     "proposal_line": "Sugerencia: {names}",
     "interface_line": "Quizá otra interfaz de {name}",
     "manufacturer_line": "Fabricante: {name}",
+    "excluded_line": "Excluido del descubrimiento antes de la 2026.12.0.4, conservado tal cual",
+    "ignored_note": "Un dispositivo ignorado no se supervisa ni se señala como nuevo.",
+    "excluded_note": "Los dispositivos antes excluidos del descubrimiento están en esta lista.",
     "sources_line": "Fuentes: {names}",
     "previous_record": "Anterior",
     "next_record": "Siguiente",
@@ -813,6 +819,13 @@ const topologyMessagesEs = {
     "inventory": "Inventario"
   },
   "network_title": "Red",
+  "record_tabs": {
+    "label": "Secciones de la ficha",
+    "overview": "Resumen",
+    "diagnostic": "Diagnóstico",
+    "history": "Últimas 24 h",
+    "tracking": "Seguimiento e informes"
+  },
   "waiting_placement": {
     "title": "Clientes sin punto de acceso conocido",
     "subtitle_one": "{count} cliente responde sin que ninguna fuente indique su punto de acceso.",
@@ -836,7 +849,14 @@ const topologyMessagesEs = {
     "access_point_label": "Punto de acceso",
     "not_reported_by_router": "no comunicado por el router",
     "choose": "Elegir el punto de acceso",
-    "ask_again": "Volver a preguntar"
+    "ask_again": "Volver a preguntar",
+    "known_wired": "El router lo ve por cable: la pregunta se refiere a un conmutador o al router, nunca a un punto de acceso Wi-Fi.",
+    "wired_group": "Conexión de {name}",
+    "other_wired": "Otro equipo…",
+    "other_wired_label": "Otro equipo para {name}",
+    "wired_label": "Conexión",
+    "wired_seen": "por cable, según el router",
+    "choose_wired": "Elegir dónde está conectado"
   },
   "placement": {
     "row_target": "Destino de {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesEs = {
   "network_status_badges": "Mostrar el estado de la red",
   "network_router": "Router de la red",
   "network_only": "Red del router · punto de acceso desconocido",
+  "wired_to_place": "Red del router · por colocar bajo un conmutador",
   "wifi_band": "Banda Wi-Fi",
   "wifi_observed": "Asociación Wi-Fi observada",
   "wifi_estimated_by_ip": "Wi-Fi estimado por IP",

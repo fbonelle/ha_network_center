@@ -72,6 +72,19 @@ class LastRadioTests(TestCase):
             self.assertEqual(result.last_wifi, {})
 
 
+class AbsentClientTests(TestCase):
+    def test_a_client_its_tracker_no_longer_reports_stays_on_its_declared_router_network(self):
+        absent = Node(UUID(int=8), "Absent client", link="wifi", router_tracker="device_tracker.absent",
+                      tracker_router_id=ROUTER.node_id)
+        coordinator = runtime(ROUTER, LIVING, absent)
+        coordinator.source_states = SimpleNamespace(get=lambda entity: None)
+        now = readings(wifi={absent.node_id: {"radio_ap": None}})
+        Runtime._place_node(coordinator, absent, now, SimpleNamespace(async_get=lambda entity: None), 1000)
+        self.assertEqual(now.network_routers, {absent.node_id: str(ROUTER.node_id)},
+                         "an absent client is on the network of the router declared for its tracker")
+        self.assertEqual(now.observed_wifi, {}, "its absence names no access point")
+
+
 class CandidateTests(TestCase):
     def payload(self, node, router=str(ROUTER.node_id), ssid=None, observed=None, estimated=None):
         return Runtime._candidate_payload(runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, node, OTHER, REMOTE), node,
@@ -95,6 +108,17 @@ class CandidateTests(TestCase):
         first["access_point_candidates"].clear()
         again = Runtime._candidate_payload(coordinator, SCREEN, {}, {}, str(ROUTER.node_id), {"observed_ssid": "Home_2G"})
         self.assertEqual(len(again["access_point_candidates"]), 3, "each client gets its own copy")
+
+    def test_a_client_the_router_sees_on_a_cable_gets_no_access_point(self):
+        undeclared = Node(SCREEN.node_id, "Screen", router_tracker="device_tracker.screen", tracker_router_id=ROUTER.node_id)
+        coordinator = runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, undeclared, OTHER, REMOTE)
+        wired = Runtime._candidate_payload(coordinator, undeclared, {}, {}, str(ROUTER.node_id), {"reported_medium": "wired"})
+        self.assertEqual(wired, {}, "it is to place under a switch or the router")
+        declared = Node(SCREEN.node_id, "Screen", link="wifi")
+        wireless = Runtime._candidate_payload(runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, declared, OTHER, REMOTE), declared, {}, {},
+                                              str(ROUTER.node_id), {"reported_medium": "wired"})
+        self.assertIn(str(LIVING.node_id), wireless["access_point_candidates"],
+                      "a client declared on Wi-Fi keeps its question: a router sees the clients of an outside access point as wired")
 
     def test_placed_or_unknown_clients_get_no_candidates(self):
         self.assertEqual(self.payload(SCREEN, router=None), {})

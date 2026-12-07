@@ -311,6 +311,29 @@ const panelStyleSheet = `
       .inspector-close {width:36px;height:36px;display:grid;place-content:center;align-self:start;border:0;border-radius:50%;padding:0;background:transparent;font-size:var(--nc-font-xl);color:var(--secondary-text-color)}
       .inspector-close:hover {background:var(--secondary-background-color)}
       .inspector-body {padding:0 14px}
+      .inspector-body[hidden] {display:none}
+      /* The record's tabs, under its header: they wrap in a narrow column, so none waits out of sight. */
+      .record-tabs {display:flex;flex-wrap:wrap;gap:0;padding:0 6px;border-bottom:1px solid var(--divider-color)}
+      .record-tabs[hidden] {display:none}
+      .record-tabs button {flex:none;min-height:40px;padding:0 8px;border:0;border-bottom:2px solid transparent;border-radius:0;
+        background:transparent;color:var(--secondary-text-color);font:inherit;font-size:var(--nc-font-m);cursor:pointer}
+      .record-tabs button[aria-selected=true] {color:var(--primary-text-color);border-bottom-color:var(--topology-accent);font-weight:500}
+      .record-tabs button:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
+      /* The body shows the parts of the tab in view: the diagnostics hold both their own tab
+         and the last 24 hours, each without the other's parts. */
+      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic) {display:none}
+      .inspector-body[data-tab=overview] > .equipment-diagnostic {display:none}
+      .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic {border:0;padding:0;background:transparent}
+      .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic > summary {display:none}
+      .inspector-body[data-tab=diagnostic] > .equipment-diagnostic > :is(h4,ol,p) {display:none}
+      .inspector-body[data-tab=history] > .equipment-diagnostic > :is(button,div,details) {display:none}
+      .record-tracking {display:grid;gap:10px;padding-block:12px}
+      .record-tracking h4 {margin:6px 0 0}
+      .record-tracking-bar {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;position:sticky;bottom:0;
+        padding:8px 0;background:var(--card-background-color)}
+      .record-tracking-bar[hidden] {display:none}
+      .record-tracking-bar > [role=status] {flex:1 1 8rem;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .record-tracking-bar > [role=status][data-tone=warning] {color:var(--topology-warning,var(--warning-color))}
       .inspector-facts {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
       .inspector-facts:empty {display:none}
       .inspector-facts dt,.inspector-facts dd {padding:8px 0;border-bottom:1px solid var(--divider-color);line-height:1.35}

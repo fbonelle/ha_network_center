@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.0.3";
+  static readonly integrationVersion = "2026.12.0.4";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -24,7 +24,13 @@ class LanTopologyView extends HTMLElement {
   collapsedBranches = new Set<string>();
   selection?: string;
   // The open record: its details and the readings that produced them.
-  record: RecordState = {error: false, request: 0, reading: 0, renderKey: ""};
+  record: RecordState = {error: false, request: 0, reading: 0, renderKey: "", tab: "overview"};
+  // The tabs of the record, between its header and its body.
+  recordTabs = document.createElement("div");
+  // Where the tracking tab stands, beside the body it replaces while it is shown.
+  recordTrackingHost = document.createElement("div");
+  // In the panel, the tracking tab of a record: its element for this equipment.
+  trackingPane?: (nodeId: string) => HTMLElement;
   detailDialog = document.createElement("dialog");
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
@@ -141,16 +147,39 @@ class LanTopologyView extends HTMLElement {
     this.discoverySettings.show();
   }, () => ({
     count: (this.snapshot?.nodes ?? []).reduce((n, node) => n + (node.wifi_issues?.length ?? 0), 0),
-    // The inconsistencies category opens their review, below the inventory list.
-    open: () => {
-      this.conflictSection.hidden = false;
-      this.conflictSection.open = true;
-      this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"});
+    // The inconsistencies category shows their review in place of the inventory list.
+    element: this.conflictSection,
+    show: visible => {
+      this.conflictSection.hidden = !visible;
+      this.conflictSection.open = visible;
+      // Out of the list's place, the review waits on the page, hidden.
+      if (!visible) this.inventoryPage.append(this.conflictSection);
     },
-  }), nodeId => {
-    // A configured device's record, opened from its inventory record: the Network list.
+  }), (nodeId, tab) => {
+    // A configured device's record, opened from the inventory: the Network list, on the tab asked.
     this.openPanelView?.("topology");
-    this.embeddedCards.get("topology")?.adoptSelection(nodeId);
+    const card = this.embeddedCards.get("topology");
+    if (!card) return;
+    if (tab) card.record.nextTab = tab;
+    card.adoptSelection(nodeId);
+    if (tab && card.selection === nodeId && card.record.tab !== tab) {
+      card.record.nextTab = undefined;
+      card.record.tab = tab;
+      card.record.renderKey = "";
+      card.render();
+    }
+  }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId));
+  // The tracking tab of the open record reads and writes the equipment's inventory row.
+  recordTracking = new RecordTracking({
+    messages: () => this.messages,
+    language: () => this.locale.language,
+    row: nodeId => this.networkInventory.rowOf(nodeId),
+    read: () => this.networkInventory.ensureRead(),
+    decide: decision => this.networkInventory.decide(decision),
+    providerName: key => this.networkInventory.providerName(key),
+    node: nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
+    carried: nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
+    merge: row => { this.openInventory(); void this.networkInventory.openEquipment(row.key, true); },
   });
   wifiInventory = new WifiInventory(() => this.current);
   administration = document.createElement("div");
@@ -279,7 +308,7 @@ class LanTopologyView extends HTMLElement {
     language: () => this.locale.language,
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     plural: (one, other, count) => this.plural(one, other, count),
-    openOptions: (target, title, saved) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, undefined, saved); },
+    openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
     openNode: nodeId => { this.openPanelView?.("explorer"); this.embeddedCards.get("explorer")?.adoptSelection(nodeId); },
     quickMaintenance: ids => this.quickMaintenance(ids),
     setSwitchedOff: async (nodeId, enabled) => { await this.setSwitchedOff(nodeId, enabled); return !this.switchedOffError; },
@@ -288,8 +317,7 @@ class LanTopologyView extends HTMLElement {
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
     openPlacement: () => this.openPlacement(),
     openInventory: category => { this.openInventory(); this.networkInventory.showCategory(category); },
-    openInconsistencies: () => { this.openInventory(); this.conflictSection.hidden = false; this.conflictSection.open = true;
-      this.conflictSection.scrollIntoView({block: "start", behavior: "smooth"}); },
+    openInconsistencies: () => { this.openInventory(); this.networkInventory.showInconsistencies(); },
     inventoryCounts: () => this.networkInventory.counts(),
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),

@@ -230,6 +230,8 @@ const topologyMessagesCa = {
     "move_link": "Enllaç",
     "keep_link": "Manté",
     "move_hint": "Els equips triats i els que en depenen no s'ofereixen com a pare.",
+    "remove_selected": "Treu…",
+    "move_wired_only": "Sota un commutador de xarxa, l'enllaç és per cable.",
     "move_action": "Mou",
     "moved_one": "{count} equip mogut.",
     "moved_other": "{count} equips moguts.",
@@ -389,6 +391,7 @@ const topologyMessagesCa = {
     "band_effect": "2,4, 5 o 6 GHz, segons l'encaminador",
     "ap_effect": "El punt d'accés que el serveix, si es coneix",
     "presence_existing": "Ja la proporciona un rastrejador de presència existent",
+    "wifi_entity_idle": "Res a mesurar: aquest equip no és a la Wi-Fi",
     "review_question": "És el mateix dispositiu?",
     "review_configured": "Fitxa configurada",
     "review_reported": "Informat per {source}",
@@ -478,6 +481,9 @@ const topologyMessagesCa = {
     "proposal_line": "Suggeriment: {names}",
     "interface_line": "Potser una altra interfície de {name}",
     "manufacturer_line": "Fabricant: {name}",
+    "excluded_line": "Exclòs del descobriment abans de la 2026.12.0.4, conservat tal com era",
+    "ignored_note": "Un dispositiu ignorat no se segueix ni s'assenyala com a nou.",
+    "excluded_note": "Els dispositius abans exclosos del descobriment són en aquesta llista.",
     "sources_line": "Fonts: {names}",
     "previous_record": "Anterior",
     "next_record": "Següent",
@@ -813,6 +819,13 @@ const topologyMessagesCa = {
     "inventory": "Inventari"
   },
   "network_title": "Xarxa",
+  "record_tabs": {
+    "label": "Seccions de la fitxa",
+    "overview": "Resum",
+    "diagnostic": "Diagnòstic",
+    "history": "Últimes 24 h",
+    "tracking": "Seguiment i informes"
+  },
   "waiting_placement": {
     "title": "Clients sense punt d’accés conegut",
     "subtitle_one": "{count} client respon sense que cap font indiqui el seu punt d’accés.",
@@ -836,7 +849,14 @@ const topologyMessagesCa = {
     "access_point_label": "Punt d'accés",
     "not_reported_by_router": "no comunicat pel router",
     "choose": "Triar el punt d'accés",
-    "ask_again": "Torna a preguntar"
+    "ask_again": "Torna a preguntar",
+    "known_wired": "L'encaminador el veu per cable: la pregunta és sobre un commutador o l'encaminador, mai sobre un punt d'accés Wi-Fi.",
+    "wired_group": "Connexió de {name}",
+    "other_wired": "Un altre equip…",
+    "other_wired_label": "Un altre equip per a {name}",
+    "wired_label": "Connexió",
+    "wired_seen": "per cable, segons l'encaminador",
+    "choose_wired": "Tria on està connectat"
   },
   "placement": {
     "row_target": "Destinació de {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesCa = {
   "network_status_badges": "Mostra l’estat de la xarxa",
   "network_router": "Encaminador de la xarxa",
   "network_only": "Xarxa de l’encaminador · punt d’accés desconegut",
+  "wired_to_place": "Xarxa de l'encaminador · per col·locar sota un commutador",
   "wifi_band": "Banda Wi-Fi",
   "wifi_observed": "Associació Wi-Fi observada",
   "wifi_estimated_by_ip": "Wi-Fi estimada per IP",

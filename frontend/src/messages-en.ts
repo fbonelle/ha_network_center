@@ -230,6 +230,8 @@ const topologyMessagesEn = {
     "move_link": "Link",
     "keep_link": "Keep",
     "move_hint": "The selected devices and those below them are not offered as a parent.",
+    "remove_selected": "Remove…",
+    "move_wired_only": "Under a switch, the link is wired.",
     "move_action": "Move",
     "moved_one": "{count} device moved.",
     "moved_other": "{count} devices moved.",
@@ -389,6 +391,7 @@ const topologyMessagesEn = {
     "band_effect": "2.4, 5 or 6 GHz, as the router reports it",
     "ap_effect": "The access point serving it, when known",
     "presence_existing": "Already provided by an existing presence tracker",
+    "wifi_entity_idle": "Nothing to measure: this equipment is not on Wi-Fi",
     "review_question": "Is it the same device?",
     "review_configured": "Configured record",
     "review_reported": "Reported by {source}",
@@ -478,6 +481,9 @@ const topologyMessagesEn = {
     "proposal_line": "Suggestion: {names}",
     "interface_line": "Maybe another interface of {name}",
     "manufacturer_line": "Manufacturer: {name}",
+    "excluded_line": "Excluded from discovery before 2026.12.0.4, kept as it was",
+    "ignored_note": "An ignored device is neither tracked nor reported as new.",
+    "excluded_note": "The devices once excluded from discovery are in this list.",
     "sources_line": "Sources: {names}",
     "previous_record": "Previous",
     "next_record": "Next",
@@ -813,6 +819,13 @@ const topologyMessagesEn = {
     "inventory": "Inventory"
   },
   "network_title": "Network",
+  "record_tabs": {
+    "label": "Sections of the record",
+    "overview": "Overview",
+    "diagnostic": "Diagnostics",
+    "history": "Last 24 h",
+    "tracking": "Tracking and reports"
+  },
   "waiting_placement": {
     "title": "Clients without a known access point",
     "subtitle_one": "{count} client answers while no source names its access point.",
@@ -836,7 +849,14 @@ const topologyMessagesEn = {
     "access_point_label": "Access point",
     "not_reported_by_router": "not reported by the router",
     "choose": "Choose the access point",
-    "ask_again": "Ask again"
+    "ask_again": "Ask again",
+    "known_wired": "The router sees it on a cable: the question is about a switch or the router, never about a Wi-Fi access point.",
+    "wired_group": "Where {name} is plugged in",
+    "other_wired": "Another device…",
+    "other_wired_label": "Another device for {name}",
+    "wired_label": "Connection",
+    "wired_seen": "wired, as the router sees it",
+    "choose_wired": "Choose where it is plugged in"
   },
   "placement": {
     "row_target": "Destination of {name}",
@@ -1233,6 +1253,7 @@ const topologyMessagesEn = {
   "network_status_badges": "Show network status",
   "network_router": "Network router",
   "network_only": "Router network · access point unknown",
+  "wired_to_place": "Router network · to place under a switch",
   "wifi_band": "Wi-Fi band",
   "wifi_observed": "Observed Wi-Fi association",
   "wifi_estimated_by_ip": "Wi-Fi estimate from IP",
