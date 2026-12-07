@@ -521,7 +521,7 @@
         journal.textContent.includes("aussi touchés : "+devices[1]),"Fault details");
       const context=journal.querySelector(".journal-context");
       assert(context.textContent.includes("Déjà en cours à minuit") && context.textContent.includes("Tout le réseau") &&
-        context.textContent.includes("Éteint volontairement depuis"),"Context at midnight");
+        context.textContent.includes("Éteint exprès depuis"),"Context at midnight");
       const routineToggle=journal.querySelector(".journal-routine");
       assert(routineToggle.textContent==="Afficher 1 ligne de routine","Routine toggle: "+routineToggle.textContent);
       routineToggle.click();
@@ -1065,6 +1065,43 @@
         assert(window.inventoryDecision?.key==="wired" && window.inventoryDecision.policy==="supervise" &&
           window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
           "Saving the tab must send the tracking and the entities of that equipment");
+        // Each tab names the panel it shows; Home and End reach the first and the last tab.
+        const recordTab = name => recordCard.querySelector('.record-tabs [data-tab="'+name+'"]');
+        assert(recordTab("tracking").getAttribute("aria-controls")==="lan-record-tracking-panel" &&
+          recordCard.querySelector("#lan-record-tracking-panel").getAttribute("role")==="tabpanel" &&
+          recordCard.querySelector("#lan-record-tracking-panel").getAttribute("aria-labelledby")===recordTab("tracking").id &&
+          recordTab("overview").getAttribute("aria-controls")==="lan-record-panel", "Each record tab must name its panel");
+        recordTab("tracking").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
+        assert(recordTab("overview").getAttribute("aria-selected")==="true" &&
+          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("overview").id, "Home must reach the first tab");
+        recordTab("overview").dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));
+        assert(recordTab("tracking").getAttribute("aria-selected")==="true", "End must reach the last tab");
+        // The tracking has one path in the record: its tab.
+        assert(![...recordCard.querySelectorAll(".inspector-actions button")].some(b=>b.textContent==="Suivi…"),
+          "The record must not repeat the tracking tab as a button");
+        // Leaving the record with a staged choice waits once, with a warning; the same gesture again leaves.
+        const treeCard = panelRoot.querySelector("network-center-tree-card"), held = treeCard.selection;
+        const otherNode = snapshot.nodes.find(node => node.node_id !== held).node_id;
+        // The tab draws its bar again with each of its renderings.
+        const liveBar = () => trackingPane.querySelector(".record-tracking-bar");
+        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        recordTab("overview").click();
+        await treeCard.selectNode(otherNode);
+        assert(treeCard.selection===held && recordTab("tracking").getAttribute("aria-selected")==="true" &&
+          liveBar().textContent.includes("Modifications non enregistrées") &&
+          liveBar().querySelector("[role=status]").dataset.tone==="warning", "Staged tracking choices must hold the record once");
+        [...liveBar().querySelectorAll("button")].find(b=>b.textContent==="Abandonner").click();
+        assert(liveBar().hidden, "Discarding must clear the bar");
+        trackingPane.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
+        recordCard.querySelector(".inspector-close").click();
+        assert(treeCard.selection===held, "A new staged choice must hold the record again, closing included");
+        await treeCard.selectNode(otherNode);
+        assert(treeCard.selection===otherNode, "Leaving again must go through and abandon the choices");
+        await treeCard.selectNode(held);
+        await settle();
+        recordTab("tracking").click();
+        await settle();
+        assert(liveBar().hidden, "Choices abandoned on the way out must not come back");
         // The record's other tabs show their own parts, and the overview comes back.
         recordCard.querySelector('.record-tabs [data-tab="overview"]').click();
         assert(recordCard.querySelector(".record-tracking-host").hidden && !recordCard.querySelector(".inspector-body").hidden &&
@@ -1081,9 +1118,9 @@
         assert(ignoredList.textContent.includes("Exclu de la découverte avant la 2026.12.0.4") &&
           networkInventory.querySelector(".inventory-note")?.textContent.includes("autrefois exclus de la découverte"),
           "The ignored list must name the devices that were excluded from discovery");
-        [...ignoredList.querySelectorAll("button")].find(b=>b.textContent==="Ne plus l'ignorer…").click();
+        [...ignoredList.querySelectorAll("button")].find(b=>b.textContent==="Ne plus l’ignorer…").click();
         await settle();
-        assert(recordDialog.open && recordDialog.querySelector(".nc-segmented") && !recordAction(/^Ne plus l'ignorer…$/),
+        assert(recordDialog.open && recordDialog.querySelector(".nc-segmented") && !recordAction(/^Ne plus l’ignorer…$/),
           "The way back of an ignored device must open its record on the question");
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
@@ -1184,6 +1221,31 @@
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
           "The tracking of the selection was not sent");
+        // The bar stands under the rows and sticks to the bottom of the view: no row is taken above the table.
+        assert(equipmentPanel.querySelector(".nc-table + .nc-selection-bar") &&
+          getComputedStyle(equipmentPanel.querySelector(".nc-selection-bar")).position==="sticky", "The selection bar must follow the table");
+        // Attaching from a device record leaves the selection of the table as it is.
+        equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head) input')[2].click();
+        panel.adminWorkshop.attach([snapshot.nodes[1].node_id]);
+        const recordMove = panelRoot.querySelector("dialog.workshop-dialog");
+        assert(recordMove.open && recordMove.querySelector(".nc-dialog-title").textContent==="Rattacher 1 équipement", "Attaching must be named the same from a record");
+        recordMove.close();
+        await settle();
+        assert(equipmentPanel.querySelector(".nc-selection-bar span").textContent==="1 sélectionné" &&
+          [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head) input')].filter(input=>input.checked).length===1,
+          "Attaching from a record must not replace the selection of the table");
+        [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head) input')].find(input=>input.checked).click();
+        // Without a declared parent the column names what an observation gives, as the Wi-Fi tab does.
+        publishAll({...snapshot, revision: 84, nodes:[...nodes,
+          {node_id:"seen", name:"Seen client", parent_id:null, link:"unknown", observed_wifi_parent_id:nodes[1].node_id, effective_status:"online"},
+          {node_id:"netonly", name:"Network client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"},
+          {node_id:"lost", name:"Lost client", parent_id:null, link:"unknown", effective_status:"online"}]});
+        await settle();
+        const parentOf = id => equipmentPanel.querySelector('.nc-row[data-node="'+id+'"] .nc-cell-parent');
+        assert(parentOf("seen").textContent===nodes[1].name+" · identifiant radio" && !parentOf("seen").hasAttribute("data-warning") &&
+          parentOf("netonly").textContent==="Réseau de "+nodes[0].name+" · borne inconnue" && parentOf("netonly").hasAttribute("data-warning") &&
+          parentOf("lost").textContent==="Non placé" && parentOf("lost").hasAttribute("data-warning"),
+          "The attachment column must name the observed access point or the router network: "+parentOf("seen").textContent+" / "+parentOf("netonly").textContent);
         // The selection bar offers maintenance where it pauses something, and attaching under
         // a switch leaves no Wi-Fi link to choose.
         publishAll({...snapshot, revision: 85, nodes: nodes.map(node => node.node_id==="3" ? {...node, node_type:"switch", setup:{tracking:"observe"}} : node)});
@@ -1209,7 +1271,7 @@
         removal.querySelector("footer button").click();
         await settle();
         assert(!removal.open, "The removal must close when cancelled");
-        barActions().find(b=>b.textContent==="Déplacer sous…").click();
+        barActions().find(b=>b.textContent==="Rattacher à…").click();
         const moveDialog = panelRoot.querySelector("dialog.workshop-dialog");
         const moveParent = moveDialog.querySelector("select");
         const wifiLink = () => moveDialog.querySelector('.nc-segmented [data-value="wifi"]');
@@ -1226,14 +1288,14 @@
         equipmentRow(2).click();
         publishAll({...snapshot, revision: 86, nodes});
         await settle();
-        // Adding starts from the inventory or from a blank record; removal sits beside it.
+        // Adding starts from the inventory or from a blank record; removal has one entry, on the selection.
         [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
         const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
         assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2 && !addDialog.querySelector(".nc-menu-more"),
           "Adding must offer the inventory and a blank record only");
         addDialog.close();
-        assert([...equipmentPanel.querySelectorAll("button")].some(b=>b.textContent==="Retirer un équipement…"),
-          "Removal must sit beside Add");
+        assert(![...equipmentPanel.querySelectorAll("button")].some(b=>b.textContent==="Retirer un équipement…"),
+          "Removal must be offered on the selection only");
         // Attachments: a client known only by its router's network is counted to place, as in the overview.
         publishAll({...snapshot, revision: 90, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
           {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"}]});
@@ -1299,6 +1361,27 @@
         assert(window.bulkUpdate?.node_ids.join()==="cabled" && window.bulkUpdate.parent_id==="sw" && window.bulkUpdate.link==="wired",
           "The cable must be declared under the chosen switch");
         cableDialog.querySelector(".nc-dialog-close").click();
+        // A dialog that mixes both questions counts the clients of each apart.
+        showWaitingPlacement(panelRoot, hass, [...nodes,
+          {node_id:"w1", name:"Radio client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"},
+          {node_id:"c1", name:"Cable client", parent_id:null, link:"unknown", network_router_id:"0", reported_medium:"wired", effective_status:"online"}],
+          topologyLocale("fr"), ["w1","c1"]);
+        const mixedDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        assert(mixedDialog.querySelector(".nc-dialog-subtitle").textContent ===
+          "1 client répond sans qu’aucune source ne donne sa borne. 1 autre est vu en filaire : sa question porte sur son branchement.",
+          "A mixed placement dialog must count each kind of client apart: "+mixedDialog.querySelector(".nc-dialog-subtitle").textContent);
+        mixedDialog.querySelector(".nc-dialog-close").click();
+        // To do: the faults that last name the threshold as a minimum and the oldest date, in one sentence.
+        const longAgo = Date.now()/1000 - 10*86400;
+        publishAll({...snapshot, revision: 925, nodes: nodes.map((node, index) => index===1 || index===2
+          ? {...node, own_status:"offline", effective_status:"offline", last_answer:longAgo + index*86400, setup:{tracking:"supervise"}} : node)});
+        await settle();
+        workshopTab("todo").click();
+        await settle();
+        const staleCard = [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.dataset.tone==="critical");
+        assert(staleCard?.querySelector("h3").textContent==="En panne depuis plus de 3 jours" &&
+          /^2 équipements ne répondent plus, le plus ancien depuis le \d+ \p{L}+\. S’ils/u.test(staleCard.querySelector("p").textContent) &&
+          !staleCard.querySelector("p").textContent.includes(".."), "The lasting faults card must read as one clean sentence: "+staleCard?.querySelector("p").textContent);
         publishAll({...waitingSnapshot, revision: 93});
         await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
@@ -1465,7 +1548,7 @@
         incidentsTab.click();
         await settle();
         const incidentRoot = panelRoot.querySelector("network-center-incidents-card").shadowRoot;
-        const switchOff = [...incidentRoot.querySelectorAll(".incident-action")].find(b => b.textContent === "Marquer comme éteint volontairement");
+        const switchOff = [...incidentRoot.querySelectorAll(".incident-action")].find(b => b.textContent === "Marquer comme éteint exprès");
         assert(switchOff, "An open incident must offer the intentional power off");
         // A cause that does not answer says so, with its last answer and the equipment above it that answers.
         publishAll({ ...snapshot, revision: 41, incidents: incidents.slice(0, 2), lan: {status: "ok", counts: {observed: 3, supervised: 3}},
@@ -1825,8 +1908,9 @@
           const constructor = customElements.get(type);
           const instance = document.createElement(type);
           const layout = instance.getGridOptions();
-          assert(layout.rows >= layout.min_rows && layout.columns >= layout.min_columns && instance.getCardSize() > 0,
-            "Missing native sizing contract for "+type);
+          // The overview names no rows: a sections view lets it grow with its content.
+          assert((type === "network-center-overview-card" ? layout.rows === undefined : layout.rows >= layout.min_rows) &&
+            layout.columns >= layout.min_columns && instance.getCardSize() > 0, "Missing native sizing contract for "+type);
           assert(constructor.getStubConfig(), "Missing card defaults");
           const editor = constructor.getConfigElement();
           document.body.append(editor);
@@ -1885,6 +1969,21 @@
         household.setConfig({lan_entity:"sensor.synthetic",card_mod:{style:"ha-card {}"}});
         assert(household.config.card_mod?.style === "ha-card {}" && household.config.wan_entity === "sensor.ha_network_center_wan",
           "The summary card must keep the keys other tools read from its configuration");
+        // The summary scrolls in a frame inside its ha-card, as the other cards do.
+        const summaryCard = household.shadowRoot.querySelector("ha-card"), summaryFrame = summaryCard.querySelector(":scope > .card-frame");
+        const summaryPlaced = household.isConnected;
+        if (!summaryPlaced) document.body.append(household);
+        assert(summaryFrame && getComputedStyle(summaryFrame).overflowY === "auto" && getComputedStyle(summaryCard).overflowY === "visible"
+          && summaryFrame.querySelector("h1.card-header")?.textContent === "Synthèse du foyer" && summaryFrame.querySelector(".card-content")
+          && !summaryCard.hasAttribute("header"), "The household summary must scroll in a frame, under its own title");
+        if (!summaryPlaced) household.remove();
+        // The overview without tabs is offered in the card picker, named apart from the tabbed one.
+        document.documentElement.lang = "fr-FR";
+        const alone = window.customCards.filter(c => c.type === "network-center-home-card");
+        assert(alone.length === 1 && alone[0].name === "Centre réseau · Vue d’ensemble sans onglets" && alone[0].description.includes("sans les vues en onglets")
+          && alone[0].name !== window.customCards.find(c => c.type === "network-center-overview-card").name,
+          "The overview without tabs must have its own picker entry");
+        document.documentElement.lang = language;
         // A Lovelace card draws its surface in one ha-card, so that themes and card-mod reach it.
         for (const {type} of window.customCards.filter(c => c.type.startsWith("network-center-") && c.type !== "network-center-summary-card")) {
           const cell = document.createElement("div");
@@ -1915,6 +2014,25 @@
           root.append(themed);
           assert(getComputedStyle(surfaces[0]).backgroundColor === "rgb(1, 2, 3)" && getComputedStyle(surfaces[0]).borderTopLeftRadius === "21px"
             && getComputedStyle(frame).borderTopLeftRadius === "21px", "A theme rule on ha-card must reach the card: "+type);
+          // The blocks inside follow the radius of the card, and the scrollbars leave their track to it.
+          cell.style.setProperty("--ha-card-border-radius", "9px");
+          assert(getComputedStyle(surfaced).getPropertyValue("--lt-radius").trim() === "9px", "Inner blocks must take the card radius: "+type);
+          cell.style.removeProperty("--ha-card-border-radius");
+          assert(getComputedStyle(surfaced).getPropertyValue("--lt-radius").trim() === "12px", "Inner blocks must take the native card radius by default: "+type);
+          assert(getComputedStyle(frame).scrollbarColor.endsWith("rgba(0, 0, 0, 0)"), "Scrollbars must leave their track to the card: "+type);
+          // A sections view fixes the height of a card from its rows, typed or not: the card
+          // then fills that height. The overview names no rows and grows; rows: auto grows too.
+          const laid = document.createElement(type);
+          laid.setConfig({type:"custom:"+type});
+          assert(!laid.hasAttribute("data-sized"), "Outside a sections view a card without rows grows: "+type);
+          laid.layout = "grid";
+          assert(laid.layout === "grid" && laid.hasAttribute("data-sized") === (laid.getGridOptions().rows !== undefined),
+            "In a sections view a card that asks for rows has a height to fill: "+type);
+          laid.setConfig({type:"custom:"+type,grid_options:{rows:"auto"}});
+          assert(!laid.hasAttribute("data-sized"), "rows: auto lets the card grow: "+type);
+          laid.layout = undefined;
+          laid.setConfig({type:"custom:"+type,grid_options:{rows:6}});
+          assert(laid.hasAttribute("data-sized"), "Typed rows size the card in any layout: "+type);
           // Placed again (a dashboard edit moves the element), the card keeps its one surface.
           cell.remove();
           document.body.append(cell);
@@ -1939,6 +2057,8 @@
       document.body.dataset.result = "passed";
     }
   } catch (error) {
+    // The console keeps the stack, which names the step that failed.
+    console.error(error);
     document.body.dataset.failure = error.message;
   }
 </script>

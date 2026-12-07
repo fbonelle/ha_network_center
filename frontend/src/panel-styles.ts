@@ -410,7 +410,11 @@ const panelStyleSheet = `
       :host(network-center-conflicts-card[data-embedded]) {min-height:8rem}
       /* A Lovelace card leaves its surface to the ha-card it holds: the element only keeps the
          place and the size Lovelace gives it, and lets the card's shadow show around it. */
-      :host([data-card]) {padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:visible}
+      :host([data-card]) {padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:visible;
+        /* The blocks inside take the radius of the card around them, native default included,
+           and the scrollbars leave their track to the card: a translucent theme shows through. */
+        --lt-radius:var(--ha-card-border-radius,var(--ha-border-radius-lg,12px));
+        scrollbar-color:var(--scrollbar-thumb-color,color-mix(in srgb,var(--primary-text-color,CanvasText) 32%,transparent)) transparent}
       ha-card {display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;box-sizing:border-box}
       /* Where Home Assistant's ha-card is not defined, the same theme variables draw the surface;
          the rule carries no weight, so any rule a theme adds for ha-card comes first. */

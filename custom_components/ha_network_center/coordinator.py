@@ -142,6 +142,8 @@ class RefreshReadings:
     # Last access point observed for clients that no current reading places, with its time.
     last_wifi: dict[UUID, tuple[str, float]] = field(default_factory=dict)
     wifi_bands: dict[UUID, tuple[Any, Any]] = field(default_factory=dict)
+    # Clients their tracker no longer reports, kept on the network of the router declared for it.
+    kept_on_router: int = 0
 
 
 def published_power(previous: Mapping[UUID, float], current: Mapping[UUID, float]) -> dict[UUID, float]:
@@ -253,6 +255,9 @@ class Runtime(AlertQueue):
         self.unsubscribe: list[Callable[[], None]] = []
         self.ssid_history: dict[Any, Any] = {}
         self.observation_summary: tuple[Any, ...] | None = None
+        # Placement decisions of the last refresh, traced when their counts change.
+        self.placement_summary: tuple[int, int] | None = None
+        self._wired_without_candidate = 0
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)
 
@@ -596,6 +601,7 @@ class Runtime(AlertQueue):
             # for that tracker: it is absent, not unattached, and is placed when it comes back.
             if not network and node.router_tracker and node.tracker_router_id:
                 network = str(node.tracker_router_id)
+                readings.kept_on_router += 1
             if self.topology.children[node.node_id] or node.node_type in {"gateway", "router", "access_point", "switch"}:
                 # Infrastructure can itself be an observation target. Only attach it to a declared rooted tree.
                 if network and not self.topology.nodes[self.topology.roots[UUID(network)]].is_root:
@@ -697,6 +703,19 @@ class Runtime(AlertQueue):
             _LOGGER.debug("Observation sources changed: counts=%s, power_off_signals=%d, client_bands_ghz=%s",
                           *observation_summary)
 
+    def _trace_placement(self, readings: RefreshReadings) -> None:
+        """Log how many clients two placement decisions concern, when the counts change.
+
+        The decisions: a client its tracker no longer reports stays on the network of the
+        router declared for that tracker, and a client without a declared link that the
+        router sees on a cable is offered no access point.
+        """
+        placement_summary = (readings.kept_on_router, self._wired_without_candidate)
+        if placement_summary != self.placement_summary:
+            self.placement_summary = placement_summary
+            _LOGGER.debug("Placement decisions changed: absent_clients_kept_on_router_network=%d, "
+                          "wired_clients_without_access_point_candidate=%d", *placement_summary)
+
     def _publish_refresh(self, readings: RefreshReadings, entities: Any, now: float, trace: bool) -> None:
         """Reconcile incidents, build the snapshot and publish it when it changed."""
         observations, network_routers, wifi = readings.observations, readings.network_routers, readings.wifi
@@ -719,6 +738,7 @@ class Runtime(AlertQueue):
         self._announce_incidents(changes, old_ids)
         # Candidate access points are computed once per router and network name per refresh.
         self._candidate_memo = {}
+        self._wired_without_candidate = 0
         payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "configuration_revision": self.configuration_revision,
@@ -749,6 +769,7 @@ class Runtime(AlertQueue):
                 for item in self.incidents.values()
             ],
         }
+        self._trace_placement(readings)
         self.inventory_values = inventory_values
         previous_evidence, self.node_evidence = self.node_evidence, {
             str(node.node_id): {"wifi_evidence": wifi[node.node_id]["wifi_evidence"],
@@ -890,6 +911,7 @@ class Runtime(AlertQueue):
         # A client without a declared link that the router sees on a cable is to place under a
         # switch or the router: no access point is proposed for it.
         if node.link == "unknown" and wifi.get("reported_medium") == "wired":
+            self._wired_without_candidate += 1
             return {}
         return access_point_candidates(self.topology, node, router, wifi, self._candidate_memo)
 

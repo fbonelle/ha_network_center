@@ -3,6 +3,7 @@
 interface LanTopologyView {
   clearDetails: typeof lanTopologyClearDetails;
   adoptSelection: typeof lanTopologyAdoptSelection;
+  heldByRecord: typeof lanTopologyHeldByRecord;
   selectNode: typeof lanTopologySelectNode;
   rowSignature: typeof lanTopologyRowSignature;
   refreshDetails: typeof lanTopologyRefreshDetails;
@@ -21,6 +22,7 @@ interface LanTopologyView {
 
 LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
 LanTopologyView.prototype.adoptSelection = lanTopologyAdoptSelection;
+LanTopologyView.prototype.heldByRecord = lanTopologyHeldByRecord;
 LanTopologyView.prototype.selectNode = lanTopologySelectNode;
 LanTopologyView.prototype.rowSignature = lanTopologyRowSignature;
 LanTopologyView.prototype.refreshDetails = lanTopologyRefreshDetails;
@@ -35,6 +37,17 @@ LanTopologyView.prototype.positionInspector = lanTopologyPositionInspector;
 LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
 LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
+
+// Leaving the open record waits once while its tracking tab holds choices that were not
+// saved: the tab is shown with its warning, and the same gesture again leaves.
+function lanTopologyHeldByRecord(this: LanTopologyView) {
+  if (!this.selection || !this.holdRecord?.(this.selection)) return false;
+  if (this.record.tab !== "tracking") {
+    this.record.tab = "tracking";
+    this.render();
+  }
+  return true;
+}
 
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
@@ -58,6 +71,7 @@ function lanTopologyAdoptSelection(this: LanTopologyView, nodeId?: string) {
 async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focus = true, reveal = focus) {
   const hass = this.current;
   if (!hass) return;
+  if (this.selection && this.selection !== nodeId && this.heldByRecord()) return;
   this.clearDetails();
   this.selection = nodeId;
   if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;
@@ -165,7 +179,10 @@ function lanTopologyLinkSpeed(this: LanTopologyView, node: TopologyNode) {
 // access, not as a missing link.
 function lanTopologyLinkMedium(this: LanTopologyView, node: TopologyNode) {
   if (node.is_root && !node.parent_id && (!node.link || node.link === "unknown")) return "internet";
-  return node.link ?? "unknown";
+  if (node.link && node.link !== "unknown") return node.link;
+  // Without a declared link, a client its router or a radio sees on Wi-Fi is on Wi-Fi: the
+  // filters count it there, as its row and its badge already say.
+  return node.reported_medium === "wifi" || node.wifi_band_ghz != null || node.observed_wifi_parent_id ? "wifi" : "unknown";
 }
 
 // Wi-Fi clients known only by their router's network. The attachment is derived the same

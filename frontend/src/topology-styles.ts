@@ -406,12 +406,14 @@ const designStyles = `
   .selection-path .selection-step[data-outside] {border:1px dashed color-mix(in srgb,var(--topology-wire) 55%,transparent)}
   .selection-path .selection-step[aria-current] {font-weight:500;color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   .selection-path .selection-step:hover {background:var(--lt-raised-hover)}
-  /* Zoom stays visible in the frame's corner, like a map's controls. */
-  .constellation-frame > .constellation-zoom {position:absolute;inset:10px 10px auto auto;z-index:4;align-items:center;margin:0;padding:3px;
-    border-radius:18px;background:var(--lt-raised);box-shadow:0 1px 4px rgba(0,0,0,.25)}
-  .constellation-frame > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
-  .constellation-frame > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
-  .constellation-frame > .constellation-zoom [aria-pressed="true"] {color:var(--topology-accent)}
+  /* The path to the selection and the zoom share the tools row, above the drawing. */
+  .constellation-tools > .selection-path {flex:1 1 10rem;min-width:0;padding-block:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .constellation-tools > .selection-path::-webkit-scrollbar {display:none}
+  .constellation-tools > .selection-path .selection-step {flex:none}
+  .constellation-tools > .constellation-zoom {align-items:center;margin-block:0;padding:3px;border-radius:18px}
+  .constellation-tools > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
+  .constellation-tools > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
+  .constellation-tools > .constellation-zoom [aria-pressed="true"] {color:var(--topology-accent)}
   /* Reserved details column: nothing selected yet. */
   .inspector[data-empty] :is(.inspector-heading,.inspector-actions) {display:none}
   .inspector-empty {margin:0;padding:32px 16px;text-align:center;color:var(--secondary-text-color);font-size:var(--nc-font-m);line-height:1.5}
@@ -677,10 +679,10 @@ const designStyles = `
     text-align:start;cursor:pointer;font:inherit}
   .journal-tile strong {font-size:var(--nc-font-xl);line-height:1.2}
   @container (max-width:480px) {
-    .journal-summary {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-    .journal-tile {min-height:44px;padding:6px 8px;flex-direction:row;align-items:baseline;gap:6px}
+    /* On a phone the tiles wrap like filter chips, each as wide as its whole label. */
+    .journal-summary {display:flex;flex-wrap:wrap;gap:6px}
+    .journal-tile {flex:1 1 auto;min-height:44px;padding:6px 10px;flex-direction:row;align-items:baseline;gap:6px;white-space:nowrap}
     .journal-tile strong {font-size:var(--nc-font-l)}
-    .journal-tile span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   }
   .journal-tile span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .journal-tile[aria-pressed=true] {border-color:var(--topology-accent,var(--primary-color));box-shadow:inset 0 0 0 1px var(--topology-accent,var(--primary-color))}

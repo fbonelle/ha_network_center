@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
 from math import isfinite
 from statistics import median
@@ -178,6 +179,33 @@ def _recorder_runs(hass: HomeAssistant, start: datetime, end: datetime) -> list[
                 for a, b, incorrect in session.execute(query)]
 
 
+def _last_status_rows(hass: HomeAssistant, entities: list[str],
+                      spans: Mapping[int, tuple[float, float]]) -> dict[int, float]:
+    """The time of the last row these entities recorded inside each span, by span index.
+
+    The network statuses are read as their changes only. A run Home Assistant did not close is
+    still dated to the last row written before it stopped, changed or not: one indexed
+    aggregate per such run finds it, without reading the rows.
+    """
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.db_schema import States
+    from homeassistant.helpers.recorder import session_scope
+    from sqlalchemy import func, select
+
+    found: dict[int, float] = {}
+    with session_scope(hass=hass, read_only=True) as session:
+        known = get_instance(hass).states_meta_manager.get_many(entities, session, False)
+        ids = [metadata_id for metadata_id in known.values() if metadata_id is not None]
+        if not ids:
+            return found
+        for index, (left, right) in spans.items():
+            stamp = session.execute(select(func.max(States.last_updated_ts)).where(
+                States.metadata_id.in_(ids), States.last_updated_ts > left, States.last_updated_ts < right)).scalar()
+            if stamp is not None:
+                found[index] = float(stamp)
+    return found
+
+
 def _measurement_totals(metrics: Mapping[str, Mapping[str, Any]], discarded: Mapping[str, list[float]],
                         latencies: list[float]) -> dict[str, dict[str, Any]]:
     """Mean, sample count and unit per measurement, the latency median and discarded readings."""
@@ -207,79 +235,108 @@ def _onset_episodes(states: Mapping[str, list[tuple[float, str]]], runs: list[tu
     return episodes
 
 
+@dataclass
+class _Readings:
+    """What a report gathers while it reads Recorder rows."""
+
+    start: float
+    recorded: list[tuple[float, float, bool]]
+    runs: list[tuple[float, float]]
+    # Latest row seen in each run Home Assistant did not close, by run index.
+    last_row: dict[int, float]
+    states: dict[str, list[tuple[float, str]]]
+    units: Mapping[str, str | None]
+    analyze_patterns: bool
+    metrics: dict[str, Any] = field(default_factory=dict)
+    samples: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
+    discarded: dict[str, list[float]] = field(default_factory=dict)
+    latencies: list[float] = field(default_factory=list)
+    timed_latency: list[tuple[float, float]] = field(default_factory=list)
+
+    def consume(self, role: str, rows: Any) -> None:
+        """Take the rows of one source: a status keeps its changes, a measurement its valid readings."""
+        for row in rows:
+            # Full rows only: the compressed form, a plain mapping, carries no attributes to read.
+            if isinstance(row, dict):
+                continue
+            stamp = row.last_updated.timestamp()
+            _note_row(self.recorded, self.last_row, stamp)
+            if role in self.states:
+                value = row.attributes.get("own_status", "unknown") if role == "device" else row.state
+                kept = self.states[role]
+                if not kept or kept[-1][1] != value or any(kept[-1][0] < left <= stamp for left, _ in self.runs):
+                    kept.append((stamp, value))
+            # A restored placeholder is "unavailable" and converts to no value.
+            elif stamp >= self.start and not row.attributes.get("restored"):
+                self._measure(role, row, stamp)
+
+    def _measure(self, role: str, row: Any, stamp: float) -> None:
+        if (value := _measured_value(role, row, self.units.get(role))) is None:
+            return
+        if role == "latency" and isfinite(value) and value > LATENCY_CEILING_MS:
+            self.discarded.setdefault(role, []).append(stamp)
+            return
+        if isfinite(value) and value >= 0:
+            item = self.metrics.setdefault(role, {"sum": 0.0, "count": 0, "unit": MEASUREMENTS[role][1]})
+            self.samples.setdefault(role, []).append((stamp, value))
+            if role == "latency":
+                self.latencies.append(value)
+                if self.analyze_patterns and any(left <= stamp < right for left, right in self.runs):
+                    self.timed_latency.append((stamp, value))
+            item["sum"] += value
+            item["count"] += 1
+
+
 def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetime, end: datetime, days: int | None = None,
                  units: Mapping[str, str | None] | None = None) -> Any:
-    """Read only configured entities, one day per query to bound raw history memory.
+    """Read only configured entities, keeping what Recorder returns small.
 
-    Only the equipment's own status needs its attributes (``own_status``); the network
-    statuses and the measurements are read without them, which spares Recorder the
-    attribute join and decoding for every reading. ``units`` gives each measurement's
-    current unit of measurement.
+    The network statuses are read once for the whole period, as their changes only and
+    without attributes: a status sensor is written far more often than its status changes,
+    and those rows say nothing more. The equipment's own status needs its attributes
+    (``own_status``) and the measurements every reading: both are read one day per query,
+    to bound raw history memory, the measurements without attributes. ``units`` gives each
+    measurement's current unit of measurement.
     """
     from homeassistant.components.recorder.history import get_significant_states
 
     measured = sources
     recorded = _recorder_runs(hass, start, end)
-    runs = [(left, right) for left, right, _ in recorded]
     # A run that Home Assistant did not close ends at an unknown moment: it is kept up to
     # its last recorded row, found while reading, and what follows it stays unobserved.
     last_row = {index: left for index, (left, _, incorrect) in enumerate(recorded) if incorrect}
-    states: dict[str, list[tuple[float, str]]] = {"lan": [], "wan": []}
-    if "device" in sources:
-        states["device"] = []
-    metrics: dict[str, Any] = {}
-    samples: dict[str, list[tuple[float, float]]] = {}
-    discarded: dict[str, list[float]] = {}
-    latencies: list[float] = []
     analyze_patterns = end - start >= timedelta(days=3)
-    timed_latency = []
+    read = _Readings(start.timestamp(), recorded, [(left, right) for left, right, _ in recorded], last_row,
+                     {"lan": [], "wan": [], **({"device": []} if "device" in sources else {})}, units or {}, analyze_patterns)
+    states, metrics, samples, discarded = read.states, read.metrics, read.samples, read.discarded
     # Over several days the transfer rates come from Recorder's hourly statistics: a rate
     # sampled every few seconds would otherwise cost tens of thousands of rows per day.
     hourly = _hourly_rates(hass, sources, start, end, samples, metrics) if analyze_patterns else set()
     sources = {role: entity for role, entity in sources.items() if role not in hourly}
+    statuses = {role: entity for role, entity in sources.items() if role in {"lan", "wan"}}
+    if statuses:
+        history = get_significant_states(hass, start, end, list(statuses.values()), no_attributes=True,
+                                         include_start_time_state=True, significant_changes_only=True)
+        for role, entity in statuses.items():
+            read.consume(role, history.get(entity, ()))
+        if last_row:
+            spans = {index: (recorded[index][0], recorded[index][1]) for index in last_row}
+            for index, stamp in _last_status_rows(hass, list(statuses.values()), spans).items():
+                last_row[index] = max(last_row[index], stamp)
+    daily = {role: entity for role, entity in sources.items() if role not in statuses}
     cursor = start
-    while sources and cursor < end:
+    while daily and cursor < end:
         stop = min(end, cursor + timedelta(days=1))
         history = {}
-        groups = (({"device"}, True, False), ({"lan", "wan"}, True, True), (set(MEASUREMENTS), False, True))
-        for roles, status_history, bare in groups:
-            ids = {entity for role, entity in sources.items() if role in roles}
+        for roles, status_history, bare in (({"device"}, True, False), (set(MEASUREMENTS), False, True)):
+            ids = {entity for role, entity in daily.items() if role in roles}
             if ids:
                 history.update(get_significant_states(hass, cursor, stop, list(ids), no_attributes=bare,
                     include_start_time_state=status_history and cursor == start, significant_changes_only=False))
-        for role, entity in sources.items():
-            for row in history.get(entity, ()):
-                # Full rows only: the compressed form, a plain mapping, carries no attributes to read.
-                if isinstance(row, dict):
-                    continue
-                stamp = row.last_updated.timestamp()
-                _note_row(recorded, last_row, stamp)
-                if role in states:
-                    value = row.attributes.get("own_status", "unknown") if role == "device" else row.state
-                    if not states[role] or states[role][-1][1] != value or any(
-                        states[role][-1][0] < left <= stamp for left, _ in runs
-                    ):
-                        states[role].append((stamp, value))
-                    continue
-                # A restored placeholder is "unavailable" and converts to no value.
-                if stamp < start.timestamp() or row.attributes.get("restored"):
-                    continue
-                unit = MEASUREMENTS[role][1]
-                if (value := _measured_value(role, row, (units or {}).get(role))) is None:
-                    continue
-                if role == "latency" and isfinite(value) and value > LATENCY_CEILING_MS:
-                    discarded.setdefault(role, []).append(stamp)
-                    continue
-                if isfinite(value) and value >= 0:
-                    item = metrics.setdefault(role, {"sum": 0.0, "count": 0, "unit": unit})
-                    samples.setdefault(role, []).append((stamp, value))
-                    if role == "latency":
-                        latencies.append(value)
-                        if analyze_patterns and any(left <= stamp < right for left, right in runs):
-                            timed_latency.append((stamp, value))
-                    item["sum"] += value
-                    item["count"] += 1
+        for role, entity in daily.items():
+            read.consume(role, history.get(entity, ()))
         cursor = stop
+    latencies, timed_latency = read.latencies, read.timed_latency
     runs = _observed_runs(recorded, last_row)
     networks = {key: summarize_period(rows, runs, start.timestamp(), end.timestamp(), lan=key == "lan")
                 for key, rows in states.items() if key != "device"}

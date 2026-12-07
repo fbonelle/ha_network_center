@@ -92,19 +92,32 @@ class QualityTests(TestCase):
             return SimpleNamespace(last_updated=origin + timedelta(seconds=seconds), state=value, attributes=attributes)
         records = {"sensor.lan": [row(0, "ok")], "sensor.wan": [row(0, "online")],
                    "sensor.latency": [row(100, "20", unit_of_measurement="ms"), row(400, "22", unit_of_measurement="ms")]}
+        from custom_components.ha_network_center import network_quality
+        calls = []
+        def read(hass, start, end, ids, **options):
+            calls.append((sorted(ids), end - start, options["significant_changes_only"], options["no_attributes"]))
+            return {key: records[key] for key in ids}
         with patch("homeassistant.helpers.recorder.session_scope") as session, patch(
-            "homeassistant.components.recorder.history.get_significant_states",
-            side_effect=lambda hass, start, end, ids, **_: {key: records[key] for key in ids},
-        ):
+            "homeassistant.components.recorder.history.get_significant_states", side_effect=read,
+        ), patch.object(network_quality, "_last_status_rows", return_value={}) as last_rows:
             # Home Assistant stopped without closing its run; the next run starts 1,000 s later.
             session.return_value.__enter__.return_value.execute.return_value = [
                 (origin, origin + timedelta(seconds=1000), True)]
             quality = read_quality(None, {"lan": "sensor.lan", "wan": "sensor.wan", "latency": "sensor.latency"},
                                    origin, origin + timedelta(seconds=1000))
+            # The statuses are read once for the period, as their changes only; the latency reading by reading.
+            self.assertEqual(calls, [(["sensor.lan", "sensor.wan"], timedelta(seconds=1000), True, True),
+                                     (["sensor.latency"], timedelta(seconds=1000), False, True)])
+            self.assertEqual(last_rows.call_args.args[1:], (["sensor.lan", "sensor.wan"],
+                                                            {0: (origin.timestamp(), origin.timestamp() + 1000)}))
+            # A status row written without a change is not read: the aggregate dates the run by it.
+            last_rows.return_value = {0: origin.timestamp() + 700}
+            later = read_quality(None, {"lan": "sensor.lan", "wan": "sensor.wan"}, origin, origin + timedelta(seconds=1000))
         # The last recorded row, at 400 s, ends the observed time; the rest is unknown, not dropped whole.
         self.assertEqual(quality["networks"]["wan"]["available"], 400)
         self.assertEqual(quality["networks"]["wan"]["unknown"], 600)
         self.assertEqual(quality["networks"]["lan"]["available"], 400)
+        self.assertEqual((later["networks"]["lan"]["available"], later["networks"]["lan"]["unknown"]), (700, 300))
 
     def test_rates_over_several_days_come_from_hourly_statistics(self):
         from datetime import UTC, datetime, timedelta

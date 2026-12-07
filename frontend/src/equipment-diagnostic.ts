@@ -179,8 +179,9 @@ class EquipmentDiagnostic {
   }
   private formatTime(ms:number) {
     const hass=this.hass();
-    return new Date(ms).toLocaleString(hass?.language,{dateStyle:"short",timeStyle:"medium",
-      timeZone:hass?.locale?.time_zone==="local" ? undefined : hass?.config?.time_zone});
+    // The panel's way to write a moment, as the incidents and the Journal do.
+    return formatTopologyMoment(hass?.language ?? "en", ms,
+      hass?.locale?.time_zone==="local" ? undefined : hass?.config?.time_zone);
   }
   /** The last 24 hours of this equipment, from the same Journal lines as the Journal tab. */
   private async load() {

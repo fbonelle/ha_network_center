@@ -240,7 +240,9 @@ class AdminWorkshop {
     const stale = this.staleFaults(snapshot);
     if (stale.length) {
       const days = snapshot.supervision?.stale_fault_days ?? 3;
-      const date = new Intl.DateTimeFormat(language, {day: "numeric", month: "short", timeZone: this.host.timeZone()})
+      // The sentence gives the oldest date, with the month in full: an abbreviated month
+      // would end the sentence on two full stops.
+      const date = new Intl.DateTimeFormat(language, {day: "numeric", month: "long", timeZone: this.host.timeZone()})
         .format(new Date(stale[0].since * 1000));
       const list = document.createElement("ul");
       list.className = "nc-todo-list";
@@ -394,7 +396,21 @@ class AdminWorkshop {
     const w = m.workshop;
     const language = this.host.language();
     if (!node.parent_id && (node.is_root || parents.has(node.node_id))) return {text: m.link_options.internet, warning: false};
-    if (!node.parent_id || !names.has(node.parent_id)) return {text: w.unplaced, warning: true};
+    if (!node.parent_id || !names.has(node.parent_id)) {
+      // No declared parent: the column names where an observation places the record (the
+      // access point and the origin of that placement), or the network of its router, as
+      // the Wi-Fi tab does. Only a record nothing places reads as not placed.
+      const origins = m.wifi_groups;
+      const seen: [string | null | undefined, string][] = node.link === "wired" ? [] : [
+        [node.observed_wifi_parent_id, origins.origin_observed], [node.estimated_wifi_parent_id, origins.origin_estimated],
+        [node.last_wifi_parent_id, origins.origin_last_known]];
+      for (const [id, origin] of seen) if (id && names.has(id)) return {text: names.get(id) + " · " + origin, warning: false};
+      if (node.network_router_id && names.has(node.network_router_id)) {
+        return {text: (seenWired(node) ? w.parent_network_wired : w.parent_network).replace("{name}", names.get(node.network_router_id)!),
+          warning: !node.access_point_unknown};
+      }
+      return {text: w.unplaced, warning: true};
+    }
     const links: Record<string, string> = m.link_options;
     const link = links[node.link ?? "unknown"] ?? links.unknown;
     const speed = node.link === "wired" && node.speed_mbps
@@ -426,9 +442,8 @@ class AdminWorkshop {
     this.searchInput.setAttribute("aria-label", w.search);
     const add = this.button(w.add, "primary", () => this.openAddMenu());
     add.setAttribute("aria-haspopup", "dialog");
-    const remove = this.button(w.remove, "quiet", () => this.host.openOptions("remove_node", w.remove));
-    header.append(title, this.searchInput, remove, add);
-    // Selection bar: what the selected rows can do together.
+    header.append(title, this.searchInput, add);
+    // Selection bar: what the selected rows can do together. It follows the table in the page.
     const bar = document.createElement("div");
     bar.className = "nc-selection-bar";
     bar.hidden = !this.selected.size;
@@ -519,7 +534,7 @@ class AdminWorkshop {
       : w.empty_search.replace("{query}", this.query.trim());
     const box = document.createElement("div");
     box.className = "nc-table-box";
-    box.append(header, bar, table, footer);
+    box.append(header, table, bar, footer);
     // Keep the search field focused while it filters.
     const typing = this.element.getRootNode() instanceof ShadowRoot
       && (this.element.getRootNode() as ShadowRoot).activeElement === this.searchInput;
@@ -560,9 +575,9 @@ class AdminWorkshop {
     shell.show(this.element.getRootNode() as Node);
   }
 
-  /** The selected records and everything below them: none of these can become their parent. */
-  private blockedParents(snapshot: Snapshot) {
-    const blocked = new Set(this.selected);
+  /** These records and everything below them: none of these can become their parent. */
+  private blockedParents(snapshot: Snapshot, targets: ReadonlySet<string>) {
+    const blocked = new Set(targets);
     let grew = true;
     while (grew) {
       grew = false;
@@ -573,28 +588,22 @@ class AdminWorkshop {
     return blocked;
   }
 
-  /** Opens the attachment dialog for these records, from the device record. */
+  /** Opens the attachment dialog for these records, from the device record: the selection of the table is left as it is. */
   attach(ids: string[]) {
-    this.selected = new Set(ids);
-    this.openMove(true);
+    this.openMove(new Set(ids));
   }
 
-  /** Opens the tracking dialog for these records, from the device record. */
-  track(ids: string[]) {
-    this.selected = new Set(ids);
-    this.openTracking(true);
-  }
-
-  private openMove(external = false) {
+  /** Opens the attachment dialog for these records, or for the selection of the table. */
+  private openMove(targets: ReadonlySet<string> = this.selected) {
     const snapshot = this.host.snapshot();
-    if (!snapshot || !this.selected.size) return;
+    if (!snapshot || !targets.size) return;
     const m = this.host.messages();
     const w = m.workshop;
     const language = this.host.language();
     const shell = this.dialogShell();
-    const count = this.selected.size;
+    const count = targets.size;
     shell.setHeader({icon: "mdi:file-tree-outline", title: this.host.plural(w.move_title_one, w.move_title_other, count)});
-    const blocked = this.blockedParents(snapshot);
+    const blocked = this.blockedParents(snapshot, targets);
     const parent = document.createElement("select");
     parent.add(new Option(w.move_root, ""));
     for (const {node, depth} of treeOrder(snapshot.nodes, language)) {
@@ -602,7 +611,7 @@ class AdminWorkshop {
       parent.add(new Option(" ".repeat(Math.min(depth, 6)) + node.name, node.node_id));
     }
     // The dialog opens on where the records are: their parent, when they share one.
-    const parents = new Set(snapshot.nodes.filter(node => this.selected.has(node.node_id)).map(node => node.parent_id ?? ""));
+    const parents = new Set(snapshot.nodes.filter(node => targets.has(node.node_id)).map(node => node.parent_id ?? ""));
     if (parents.size === 1) parent.value = [...parents][0];
     let link = "keep";
     const links: Record<string, string> = m.link_options;
@@ -626,26 +635,26 @@ class AdminWorkshop {
     shell.body.replaceChildren(shellField(w.move_parent, parent), shellField(w.move_link, linkChoice), hint);
     shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell,
+      {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell, targets,
         {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {})},
         this.host.plural(w.moved_one, w.moved_other, count))},
     ]);
-    // A selection made for the device record does not stay in the table.
-    shell.onClosed = external ? () => this.selected.clear() : undefined;
+    shell.onClosed = undefined;
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private openTracking(external = false) {
-    if (!this.selected.size) return;
+  private openTracking() {
+    const targets: ReadonlySet<string> = this.selected;
+    if (!targets.size) return;
     const m = this.host.messages();
     const w = m.workshop;
     const r = m.record;
     const shell = this.dialogShell();
-    const count = this.selected.size;
+    const count = targets.size;
     shell.setHeader({icon: "mdi:eye-check-outline", title: this.host.plural(w.tracking_title_one, w.tracking_title_other, count)});
     // The dialog opens on the current tracking; a mixed selection opens on none, and
     // nothing can be applied before a choice is made.
-    const current = new Set((this.host.snapshot()?.nodes ?? []).filter(node => this.selected.has(node.node_id))
+    const current = new Set((this.host.snapshot()?.nodes ?? []).filter(node => targets.has(node.node_id))
       .map(node => node.setup?.tracking ?? "supervise"));
     let tracking: string = current.size === 1 ? [...current][0] : "";
     const effect = document.createElement("p");
@@ -654,7 +663,7 @@ class AdminWorkshop {
     effect.textContent = effects[tracking] ?? "";
     const actions = () => shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, {tracking},
+      {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, targets, {tracking},
         this.host.plural(w.tracked_one, w.tracked_other, count))},
     ]);
     const segments = shellSegmented(w.col_tracking, [
@@ -664,22 +673,23 @@ class AdminWorkshop {
     shell.clearBanner();
     shell.body.replaceChildren(segments, effect);
     actions();
-    shell.onClosed = external ? () => this.selected.clear() : undefined;
+    shell.onClosed = undefined;
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private async applyBulk(shell: DialogShell, change: Record<string, unknown>, done: string) {
+  private async applyBulk(shell: DialogShell, targets: ReadonlySet<string>, change: Record<string, unknown>, done: string) {
     const hass = this.host.hass();
     const w = this.host.messages().workshop;
     if (!hass) return;
     shell.setBusy(true);
     shell.clearBanner();
     try {
-      await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [...this.selected], ...change});
+      await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [...targets], ...change});
       console.info("[ha_network_center] Applied a change to selected equipment: count=%d, fields=%s",
-        this.selected.size, Object.keys(change).join(","));
+        targets.size, Object.keys(change).join(","));
       shell.dialog.close();
-      this.selected.clear();
+      // A change made from a device record leaves the selection of the table as it is.
+      if (targets === this.selected) this.selected.clear();
       this.host.showToast(done);
       this.update();
     } catch (error) {
@@ -1033,14 +1043,17 @@ const workshopStyles = `
   .nc-todo-list li small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .nc-todo-list li .nc-button {margin-inline-start:auto}
   /* Equipment: a table on a wide screen, two lines per record on a phone. */
-  .nc-table-box {display:grid;border-radius:20px;overflow:hidden;background:var(--card-background-color,Canvas);
+  .nc-table-box {display:grid;border-radius:20px;overflow:clip;background:var(--card-background-color,Canvas);
     border:1px solid var(--divider-color)}
   .nc-table-header {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 20px}
   .nc-table-header h3 {flex:1 1 12rem}
   .nc-table-header input[type=search] {flex:1 1 16rem;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
     border-radius:12px;font:inherit;color:inherit;background:transparent}
-  .nc-selection-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px;
-    background:color-mix(in srgb,var(--topology-accent) 12%,transparent);border-block:1px solid var(--divider-color)}
+  /* The selection bar stands under the rows and stays at the bottom of the view while the
+     table scrolls: it takes no row away above the table and stays in reach deep in the list. */
+  .nc-selection-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px;position:sticky;bottom:0;z-index:1;
+    background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas));
+    border-block:1px solid var(--divider-color);box-shadow:0 -4px 12px -8px rgb(0 0 0 / .45)}
   .nc-selection-bar[hidden] {display:none}
   .nc-selection-bar > span {flex:1 1 8rem;font-weight:500}
   .nc-table {display:grid}

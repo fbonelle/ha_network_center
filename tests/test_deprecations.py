@@ -79,8 +79,10 @@ class IssueTests(unittest.TestCase):
                            "where": "frontend/package.json"}], "checks": {"npm_registry": True}},
             {"findings": [{"kind": "home_assistant", "text": "A synthetic use will stop working", "where": ""}], "checks": {}},
         ]
-        text, count = deprecations.render(reports, "2027.1.0", "2026.12.0")
+        text, count, stopped = deprecations.render(reports, "2027.1.0", "2026.12.0")
         self.assertEqual(count, 2, "the same report read twice is one finding")
+        self.assertEqual(stopped, [])
+        self.assertEqual(deprecations.status(count, stopped), "reported")
         self.assertTrue(text.startswith(deprecations.MARKER))
         self.assertIn("## Reported by Home Assistant", text)
         self.assertIn("(`frontend/package.json`)", text)
@@ -88,6 +90,15 @@ class IssueTests(unittest.TestCase):
         self.assertNotIn("Incomplete inventory", text)
 
     def test_a_check_that_did_not_finish_is_said_and_nothing_reported_counts_zero(self):
-        text, count = deprecations.render([{"findings": [], "checks": {"tests": False, "smoke": True}}], "2026.12.0", "2026.12.0")
+        text, count, stopped = deprecations.render([{"findings": [], "checks": {"tests": False, "smoke": True}}],
+                                                   "2026.12.0", "2026.12.0")
         self.assertEqual(count, 0)
+        self.assertEqual(stopped, ["tests"])
         self.assertIn("may be incomplete: the unit tests.", text)
+        self.assertIn("The issue stays open until they finish", text)
+
+    def test_an_inventory_that_did_not_finish_never_reads_as_clear(self):
+        self.assertEqual(deprecations.status(0, []), "clear")
+        self.assertEqual(deprecations.status(0, ["smoke"]), "incomplete",
+                         "an inventory that stopped proves nothing, so it keeps the issue open")
+        self.assertEqual(deprecations.status(3, ["smoke"]), "reported")

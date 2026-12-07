@@ -159,6 +159,10 @@ try {
   check(constellationRoot.querySelector(".constellation-legend:not(.diagram-legend)")?.textContent.includes(fr?"En vérification":"Being checked"),"legend lists the states shown");
   const zoomed=()=>constellationRoot.querySelector(".constellation").getBoundingClientRect().width;
   const fitted=zoomed();
+  // The zoom stands in the tools row, above the stage: nothing is drawn under it.
+  const zoomBox=constellationRoot.querySelector(".constellation-tools > .constellation-zoom").getBoundingClientRect();
+  check(!constellationRoot.querySelector(".constellation-frame .constellation-zoom") &&
+    zoomBox.bottom<=constellationRoot.querySelector(".constellation-view").getBoundingClientRect().top+1,"zoom controls outside the drawing");
   constellationRoot.querySelector('[data-map-key="zoom-in"]').click();
   check(zoomed()>fitted+1 && constellationRoot.querySelector(".constellation-view").hasAttribute("data-zoomed"),"zoom in");
   constellationRoot.querySelector('[data-map-key="fit"]').click();
@@ -406,7 +410,7 @@ try {
   const embedded=panelRoot.querySelector(card.localName), tree=embedded.shadowRoot.querySelector(".explorer");
   for(const id of branch.slice(1)) {tree.querySelector('[data-explorer-node="'+id+'"]').click();await settle();}
   const barMove=panelRoot.querySelector(".subview-tools button");
-  check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Modifier le rattachement":"Change attachment"),"attachment action in the sub-view bar");
+  check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Rattacher à…":"Attach to…"),"attachment action in the sub-view bar");
   // The details offer the same device in the other graph views.
   const links=[...embedded.shadowRoot.querySelectorAll(".inspector-views [data-view-link]")].map(b=>b.dataset.viewLink);
   check(links.join()==="diagram,network_map","details link to the schematic and the constellation");

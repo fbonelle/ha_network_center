@@ -419,7 +419,7 @@
           "appearance": "Colori"
         },
         "data_description": {
-          "appearance": "I colori propri dell'integrazione o quelli del tema attivo di Home Assistant."
+          "appearance": "I colori propri dell’integrazione o quelli del tema attivo di Home Assistant."
         }
       },
       "wan": {
@@ -534,7 +534,7 @@
       },
       "equipment": {
         "title": "Dispositivi",
-        "description": "Aggiungere, modificare o rimuovere dispositivi e scegliere l'osservatore.",
+        "description": "Aggiungere, modificare o rimuovere dispositivi e scegliere l’osservatore.",
         "menu_options": {
           "add_node": "Aggiungi un dispositivo",
           "detect_trackers": "Rileva i tracker dei router",
@@ -630,7 +630,7 @@
     },
     "supervision_refresh_failed": {
       "title": "La supervisione di Centro di rete ha smesso di aggiornarsi",
-      "description": "Una lettura imprevista ha interrotto l'aggiornamento della supervisione ({error} in {location}). L'ultimo stato pubblicato viene mantenuto e l'integrazione riprova ogni 5 secondi. Attiva il registro di debug di Centro di rete e segnala il problema se persiste. Questo avviso scompare quando un aggiornamento riesce."
+      "description": "Una lettura imprevista ha interrotto l’aggiornamento della supervisione ({error} in {location}). L’ultimo stato pubblicato viene mantenuto e l’integrazione riprova ogni 5 secondi. Attiva il registro di debug di Centro di rete e segnala il problema se persiste. Questo avviso scompare quando un aggiornamento riesce."
     }
   }
 }

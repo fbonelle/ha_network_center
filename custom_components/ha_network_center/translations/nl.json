@@ -393,7 +393,7 @@
             }
           },
           "radios": {
-            "name": "Wifi-radio's",
+            "name": "Wifi-radio’s",
             "data": {
               "broadcast_ssids": "Uitgezonden SSIDs (één per regel)",
               "radio_bssids": "Radio-BSSID’s (gescheiden door spaties)",

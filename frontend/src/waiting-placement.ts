@@ -34,10 +34,13 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
   const plural = (one: string, other: string, count: number) =>
     format(new Intl.PluralRules(language).select(count) === "one" ? one : other, {count: count.toLocaleString(language)});
   const shell = new DialogShell("waiting-placement", m.record.close);
-  // Only cables to place: the dialog is named after that question.
+  // Only cables to place: the dialog is named after that question. A mixed dialog counts
+  // apart the clients whose access point is unknown and those seen on a cable.
   const cablesOnly = clients.length > 0 && wiredClients.size === clients.length;
+  const wireless = clients.length - wiredClients.size;
   shell.setHeader(cablesOnly ? {icon: "mdi:ethernet-cable", title: words.choose_wired}
-    : {icon: "mdi:access-point", title: words.title, subtitle: plural(words.subtitle_one, words.subtitle_other, clients.length)});
+    : {icon: "mdi:access-point", title: words.title, subtitle: plural(words.subtitle_one, words.subtitle_other, wireless)
+      + (wiredClients.size ? " " + plural(words.subtitle_wired_one, words.subtitle_wired_other, wiredClients.size) : "")});
   // The choice per client: an access point, or "unknown"; absent until the reader picks one.
   const choices = new Map<string, string>();
   // Per client, how to select a given access point from outside its own questions.

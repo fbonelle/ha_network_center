@@ -8,7 +8,7 @@ The eight topology cards require administrator access. With its default settings
 
 **[Copy YAML for any of the nine cards](#card-yaml)** · [Option reference](#options-and-defaults)
 
-The sidebar also uses `custom:network-center-home-card` for its standalone overview. Existing dashboards can render it. Choose `custom:network-center-overview-card` in the card picker for the tabbed overview.
+The card picker offers two overviews: **Overview** (`custom:network-center-overview-card`), with the views in tabs, and **Overview without tabs** (`custom:network-center-home-card`), the summary alone, which the sidebar also uses.
 
 Under **Edit dashboard → Add card**, search for Network Center. Each card comes with a one-line description, a live preview and a link to this guide. Pick a card, adjust its settings and select **Save**. The editor keeps scope and display in view and folds the header, animation and interaction settings into sections; each setting carries a help line. A setting of the wrong type shows Home Assistant's own configuration error card.
 
@@ -176,7 +176,7 @@ On Constellation and Diagram, open **View settings and filters** to find search,
 
 Cards and the sidebar panel follow the active Home Assistant theme. They use a single accent colour, teal by default, for the header band, the selected tab and the action buttons. Green, amber and red remain reserved for status. To choose another accent, set `network-center-accent` in your theme, for example `network-center-accent: "#3f51b5"`, or choose **Home Assistant theme** under **Configuration → Display → Colours** to use the theme's primary colour; a card's `accent_color` wins over both, and the text on the accent turns dark or white, whichever reads better. A device shows a status word only when it needs attention: offline, unreachable, asleep, powered off or under maintenance.
 
-Each card draws itself in a native Home Assistant card (`ha-card`). A theme that restyles cards, a translucent or glass theme for example, therefore applies to these cards as to the others, and so do Material You Utilities and the card rules a theme sets through [card-mod](https://github.com/thomasloven/lovelace-card-mod). To style one card yourself, add `card_mod` to its YAML:
+Each card draws itself in a native Home Assistant card (`ha-card`). A theme that restyles cards, a translucent or glass theme for example, therefore applies to these cards as to the others, and so do Material You Utilities and the card rules a theme sets through [card-mod](https://github.com/thomasloven/lovelace-card-mod). The blocks inside a card take the radius of the card, and its scrollbars leave their track transparent, so a translucent card stays translucent. To style one card yourself, add `card_mod` to its YAML:
 
 ```yaml
 type: custom:network-center-diagram-card
@@ -228,9 +228,9 @@ show_wifi_band: true
 
 ### Network constellation · YAML
 
-In a **Sections** view, open **Layout** to change the width and height. Overview, Device tree, Diagram, Network constellation and Wi-Fi start at 12 columns × 8 rows. Incidents and Conflicts start at 6 × 5, and Household summary at 6 × 3. The minimum width is three columns. Masonry uses a height estimate. Stacks, grid cards and Panel views use the width supplied by their container.
+In a **Sections** view, open **Layout** to change the width and height. Device tree, Diagram, Network constellation and Wi-Fi start at 12 columns × 8 rows; the Overview cards start at 12 columns and ask for no rows. Incidents and Conflicts start at 6 × 5, and Household summary at 6 × 3. The minimum width is three columns. Masonry uses a height estimate. Stacks, grid cards and Panel views use the width supplied by their container.
 
-An Overview card without a set number of rows grows with its content and scrolls with the page. Lists and drawings keep their own scrolling under a fixed header. A Network constellation card with a set number of rows gives the drawing the height left under its header, fits it there and, when limited to one device, opens centred on that device with its ring of clients; a card too short for a drawing scrolls as a whole.
+An Overview card without a set number of rows grows with its content and scrolls with the page, in a Sections view too. Lists and drawings keep their own scrolling under a fixed header: in a Sections view the card fills the height of its rows, whether you typed them or kept the starting ones, and `rows: auto` lets it grow with its content instead. A Network constellation card whose height is fixed that way gives the drawing the height left under its header, fits it there and, when limited to one device, opens centred on that device with its ring of clients; a card too short for a drawing scrolls as a whole.
 
 ```yaml
 type: custom:network-center-constellation-card

@@ -245,7 +245,7 @@
               "equipment_merged": "Fiches fusionnées",
               "topology_imported": "Topologie importée",
               "switched_off": "Éteint exprès",
-              "switched_off_withdrawn": "Déclaration d'extinction retirée",
+              "switched_off_withdrawn": "Déclaration d’extinction retirée",
               "switched_off_ended": "Répond de nouveau après une extinction"
             }
           }
@@ -419,7 +419,7 @@
           "appearance": "Couleurs"
         },
         "data_description": {
-          "appearance": "Les couleurs propres à l'intégration, ou celles du thème Home Assistant actif."
+          "appearance": "Les couleurs propres à l’intégration, ou celles du thème Home Assistant actif."
         }
       },
       "wan": {
@@ -491,7 +491,7 @@
           "connectivity_max_age_default": "Âge maximal par défaut des mesures de connectivité (secondes)",
           "incident_retention_days": "Conservation des incidents résolus (jours)",
           "incident_history_limit": "Nombre maximal d’incidents résolus",
-          "stale_fault_days": "Jours avant qu'une panne durable soit listée à faire"
+          "stale_fault_days": "Jours avant qu’une panne durable soit listée à faire"
         },
         "data_description": {
           "failure_grace_seconds": "Temps pendant lequel un équipement peut ne plus répondre avant d’être absent et d’ouvrir un incident.",
@@ -534,7 +534,7 @@
       },
       "equipment": {
         "title": "Équipements",
-        "description": "Ajouter, modifier ou retirer des équipements, et choisir l'observateur.",
+        "description": "Ajouter, modifier ou retirer des équipements, et choisir l’observateur.",
         "menu_options": {
           "add_node": "Ajouter un équipement",
           "detect_trackers": "Détecter les traceurs des routeurs",
@@ -562,7 +562,7 @@
       "missing_references": "Références absentes ou inconnues. Corrigez le YAML et relancez l’aperçu.",
       "invalid_rule_hours": "Renseigne le début et la fin de la plage silencieuse.",
       "router_required": "Choisissez le routeur qui signale ce traceur.",
-      "tracker_presence_lost": "La présence de cet équipement vient d'un traceur du routeur qui appartient à l'appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle."
+      "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle."
     }
   },
   "selector": {
@@ -630,7 +630,7 @@
     },
     "supervision_refresh_failed": {
       "title": "La supervision Centre réseau ne se met plus à jour",
-      "description": "Une lecture inattendue a interrompu le rafraîchissement de la supervision ({error} dans {location}). Le dernier état publié est conservé et l'intégration réessaie toutes les 5 secondes. Activez la journalisation de débogage de Centre réseau et signalez le problème s'il persiste. Ce problème disparaît dès qu'un rafraîchissement réussit."
+      "description": "Une lecture inattendue a interrompu le rafraîchissement de la supervision ({error} dans {location}). Le dernier état publié est conservé et l’intégration réessaie toutes les 5 secondes. Activez la journalisation de débogage de Centre réseau et signalez le problème s’il persiste. Ce problème disparaît dès qu’un rafraîchissement réussit."
     }
   }
 }

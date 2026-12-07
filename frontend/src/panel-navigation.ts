@@ -225,7 +225,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
         if (child.selection && child.selection !== "wan") this.quickMaintenance(child.selection);
       };
       card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
-      card.trackSelection = nodeId => this.adminWorkshop.track([nodeId]);
+      card.holdRecord = nodeId => this.recordTracking.hold(nodeId);
       card.trackingPane = nodeId => { this.recordTracking.show(nodeId); return this.recordTracking.element; };
       card.setAttribute("data-embedded","");
       card.navigateTo = (view, nodeId, placement) => {

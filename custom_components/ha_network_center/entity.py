@@ -6,13 +6,11 @@ Entities follow the runtime's refreshes; their subscriptions are counted in the 
 
 from __future__ import annotations
 
-from time import monotonic
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import CALLBACK_TYPE, callback
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.event import async_call_later
 from homeassistant.util import slugify
 
 from .const import DOMAIN
@@ -22,20 +20,17 @@ if TYPE_CHECKING:
     from .coordinator import Runtime
     from .models import Node
 
-# The shortest time between two writes that only change unrecorded attributes (a traffic
-# rate, a power reading): they follow every measurement, and each write is a state row.
-VOLATILE_WRITE_SECONDS = 60.0
-
 
 class RuntimeEntity(Entity):
-    """Entity written only when its published state, availability or attributes change.
+    """Entity written only when what Recorder keeps of it changes.
 
-    A change limited to attributes kept out of Recorder is written at most once a minute:
-    the last value is still written when the minute ends, so it never stays stale.
+    Attributes kept out of Recorder (a traffic rate, a power reading, a reading time) follow
+    every measurement, and each write is a state row whatever it carries. A change limited to
+    them is not written: they are published with the next change of state, of availability
+    or of a recorded attribute, and carry the values of that moment. The panel reads the
+    live values from its own feed, and the source entities keep their own history.
     """
     _attr_should_poll = False
-    _written_at = 0.0
-    _deferred: CALLBACK_TYPE | None = None
 
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
@@ -49,9 +44,6 @@ class RuntimeEntity(Entity):
     @callback
     def _unsubscribe(self) -> None:
         self.runtime.listeners.discard(self._updated)
-        if self._deferred is not None:
-            self._deferred()
-            self._deferred = None
 
     def _entity_state(self) -> tuple[Any, ...]:
         return self.available, self.state, self.extra_state_attributes
@@ -67,28 +59,9 @@ class RuntimeEntity(Entity):
     @callback
     def _updated(self) -> None:
         state = self._entity_state()
-        if state == self._published_state:
+        if self._recorded(state) == self._recorded(self._published_state):
             return
-        wait = VOLATILE_WRITE_SECONDS - (monotonic() - self._written_at)
-        if wait > 0 and self._recorded(state) == self._recorded(self._published_state):
-            if self._deferred is None:
-                self._deferred = async_call_later(self.hass, wait, self._write_deferred)
-            return
-        self._write(state)
-
-    @callback
-    def _write_deferred(self, _now: Any = None) -> None:
-        self._deferred = None
-        state = self._entity_state()
-        if state != self._published_state:
-            self._write(state)
-
-    def _write(self, state: tuple[Any, ...]) -> None:
-        if self._deferred is not None:
-            self._deferred()
-            self._deferred = None
         self._published_state = state
-        self._written_at = monotonic()
         self.async_write_ha_state()
 
 

@@ -110,6 +110,32 @@ try {
         return evaluation.result.value;
       }, `${language} ${view} fixture`);
       assert.equal(result.result, "passed", `${language} ${view}: ${result}`);
+      if (view === "interactions") {
+        // Full screen needs a user gesture, which only the debugging protocol can give the
+        // page: a card shown full screen stands on the dashboard background, else on the
+        // theme's primary background, never on the browser's black backdrop.
+        const full = await command("Runtime.evaluate", {
+          userGesture: true, awaitPromise: true, returnByValue: true,
+          expression: `(async () => {
+            const card = document.createElement("network-center-diagram-card");
+            card.setConfig({ fullscreen: true });
+            document.body.append(card);
+            const root = document.documentElement.style;
+            root.setProperty("--primary-background-color", "rgb(7, 8, 9)");
+            root.setProperty("--lovelace-background", "rgb(4, 5, 6)");
+            await card.requestFullscreen();
+            const shown = card.matches(":fullscreen");
+            const dashboard = getComputedStyle(card).backgroundColor;
+            root.removeProperty("--lovelace-background");
+            const theme = getComputedStyle(card).backgroundColor;
+            await document.exitFullscreen();
+            root.removeProperty("--primary-background-color");
+            card.remove();
+            return [shown, dashboard, theme].join("|");
+          })()`,
+        });
+        assert.equal(full.result.value, "true|rgb(4, 5, 6)|rgb(7, 8, 9)", `${language} full screen background: ${JSON.stringify(full)}`);
+      }
       assert.equal(result.width, width);
       assert.ok(result.content <= width, `${language} ${view} exceeds the ${width}px viewport`);
 

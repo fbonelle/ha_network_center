@@ -253,6 +253,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailRegion.setAttribute("aria-labelledby", this.detailTitle.id);
   this.detailClose.type = "button";
   this.detailClose.addEventListener("click", () => {
+    if (this.heldByRecord()) return;
     const selected = this.selection;
     this.clearDetails();
     if (this.config.remember_navigation === false) {
@@ -291,15 +292,12 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     if (!this.selection || this.selection === "wan") return;
     if (this.attachSelection) this.attachSelection(this.selection); else this.openPlacement(this.selection);
   };
-  this.trackingButton.hidden = true;
-  this.trackingButton.type = "button";
-  this.trackingButton.onclick = () => { if (this.selection && this.selection !== "wan") this.trackSelection?.(this.selection); };
   this.viewLinks.className = "inspector-views";
   this.editEquipment.onclick = () => {
     if (this.selection && this.selection !== "wan") this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
   };
   this.detailActions.append(this.viewLinks,this.editEquipment);
-  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton, this.trackingButton);
+  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton);
   this.detailActions.className = "inspector-actions";
   this.diagnosticFold.className = "diagnostic-fold";
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);

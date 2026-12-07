@@ -24,8 +24,8 @@ REMOTE = Node(UUID(int=7), "Remote AP", node_type="access_point", parent_id=OTHE
 
 def runtime(*nodes):
     return SimpleNamespace(topology=Topology(nodes or (ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)),
-                           last_radio={}, _last_radio_saved={}, _candidate_memo={}, maintenance_store=MagicMock(),
-                           maintenance_payload=dict)
+                           last_radio={}, _last_radio_saved={}, _candidate_memo={}, _wired_without_candidate=0,
+                           maintenance_store=MagicMock(), maintenance_payload=dict)
 
 
 def readings(**values):
@@ -83,6 +83,7 @@ class AbsentClientTests(TestCase):
         self.assertEqual(now.network_routers, {absent.node_id: str(ROUTER.node_id)},
                          "an absent client is on the network of the router declared for its tracker")
         self.assertEqual(now.observed_wifi, {}, "its absence names no access point")
+        self.assertEqual(now.kept_on_router, 1, "the decision is counted for the trace")
 
 
 class CandidateTests(TestCase):
@@ -114,6 +115,7 @@ class CandidateTests(TestCase):
         coordinator = runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, undeclared, OTHER, REMOTE)
         wired = Runtime._candidate_payload(coordinator, undeclared, {}, {}, str(ROUTER.node_id), {"reported_medium": "wired"})
         self.assertEqual(wired, {}, "it is to place under a switch or the router")
+        self.assertEqual(coordinator._wired_without_candidate, 1, "the decision is counted for the trace")
         declared = Node(SCREEN.node_id, "Screen", link="wifi")
         wireless = Runtime._candidate_payload(runtime(ROUTER, LIVING, CELLAR, UPSTAIRS, declared, OTHER, REMOTE), declared, {}, {},
                                               str(ROUTER.node_id), {"reported_medium": "wired"})
@@ -125,3 +127,21 @@ class CandidateTests(TestCase):
         self.assertEqual(self.payload(SCREEN, observed={SCREEN.node_id: str(LIVING.node_id)}), {})
         self.assertEqual(self.payload(Node(SCREEN.node_id, "Screen", link="wired")), {})
         self.assertEqual(self.payload(Node(SCREEN.node_id, "Screen", parent_id=LIVING.node_id, link="wifi")), {})
+
+
+class PlacementTraceTests(TestCase):
+    def test_the_placement_decisions_are_traced_as_counts_when_they_change(self):
+        coordinator = runtime(ROUTER, LIVING)
+        coordinator.placement_summary = None
+        coordinator._wired_without_candidate = 2
+        kept = readings()
+        kept.kept_on_router = 3
+        with self.assertLogs("custom_components.ha_network_center.coordinator", "DEBUG") as logs:
+            Runtime._trace_placement(coordinator, kept)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("absent_clients_kept_on_router_network=3, wired_clients_without_access_point_candidate=2", logs.output[0])
+        for private in ("Screen", "device_tracker", str(ROUTER.node_id)):
+            self.assertNotIn(private, logs.output[0], "the trace carries counts only")
+        with self.assertNoLogs("custom_components.ha_network_center.coordinator", "DEBUG"):
+            Runtime._trace_placement(coordinator, kept)
+

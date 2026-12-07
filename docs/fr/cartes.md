@@ -8,7 +8,7 @@ Les huit cartes de topologie nécessitent un compte administrateur. Par défaut,
 
 **[Copier le YAML de chacune des neuf cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
 
-Le panneau utilise aussi `custom:network-center-home-card` pour afficher uniquement la vue d’ensemble. Cette carte fonctionne dans les tableaux de bord existants. Dans le sélecteur, choisissez `custom:network-center-overview-card` pour la vue d’ensemble à onglets.
+Le sélecteur de cartes propose deux vues d’ensemble : **Vue d’ensemble** (`custom:network-center-overview-card`), avec les vues en onglets, et **Vue d’ensemble sans onglets** (`custom:network-center-home-card`), la synthèse seule, que le panneau utilise aussi.
 
 Dans **Modifier le tableau de bord → Ajouter une carte**, recherchez Centre réseau. Chaque carte s’y présente avec une description d’une ligne, un aperçu et un lien vers ce guide. Choisissez une carte, ajustez les réglages puis sélectionnez **Enregistrer**. L’éditeur garde le périmètre et l’affichage sous les yeux et replie les réglages d’en-tête, d’animation et d’interaction dans des sections ; chaque réglage porte une ligne d’aide. Un réglage du mauvais type affiche la carte d’erreur de configuration de Home Assistant.
 
@@ -176,7 +176,7 @@ Sur la Constellation et le Diagramme, **Affichage et filtres** regroupe la reche
 
 Les cartes et le panneau latéral suivent le thème Home Assistant actif. Ils utilisent une seule couleur d’accent, sarcelle par défaut, pour le bandeau d’en-tête, l’onglet sélectionné et les boutons d’action. Le vert, l’orange et le rouge restent réservés aux statuts. Pour choisir un autre accent, définissez `network-center-accent` dans votre thème, par exemple `network-center-accent: "#3f51b5"`, ou choisissez **Thème Home Assistant** dans **Configuration → Affichage → Couleurs** pour reprendre la couleur principale du thème ; l’`accent_color` d’une carte l’emporte sur les deux, et le texte posé sur l’accent passe en sombre ou en blanc, selon ce qui se lit le mieux. Un équipement n’affiche un libellé de statut que s’il demande votre attention : hors ligne, injoignable, en veille, éteint ou en maintenance.
 
-Chaque carte se dessine dans une carte native de Home Assistant (`ha-card`). Un thème qui restyle les cartes, un thème translucide ou « verre » par exemple, s’applique donc à ces cartes comme aux autres, tout comme Material You Utilities et les règles de carte qu’un thème pose avec [card-mod](https://github.com/thomasloven/lovelace-card-mod). Pour styler vous-même une carte, ajoutez `card_mod` à son YAML :
+Chaque carte se dessine dans une carte native de Home Assistant (`ha-card`). Un thème qui restyle les cartes, un thème translucide ou « verre » par exemple, s’applique donc à ces cartes comme aux autres, tout comme Material You Utilities et les règles de carte qu’un thème pose avec [card-mod](https://github.com/thomasloven/lovelace-card-mod). Les blocs à l’intérieur d’une carte prennent l’arrondi de la carte, et ses barres de défilement laissent leur piste transparente : une carte translucide le reste. Pour styler vous-même une carte, ajoutez `card_mod` à son YAML :
 
 ```yaml
 type: custom:network-center-diagram-card
@@ -228,9 +228,9 @@ show_wifi_band: true
 
 ### Constellation du réseau · YAML
 
-Dans une vue **Sections**, ouvrez l’onglet **Disposition** pour régler la largeur et la hauteur. Les dimensions initiales (colonnes × lignes) sont 12 × 8 pour Vue d’ensemble, Arbre des équipements, Diagramme, Constellation du réseau et Wi-Fi, 6 × 5 pour Incidents et Incohérences, et 6 × 3 pour Synthèse du foyer. La largeur minimale est de trois colonnes. En vue Maçonnerie, Home Assistant utilise une estimation de hauteur. Les piles, grilles et panneaux utilisent la largeur de leur conteneur.
+Dans une vue **Sections**, ouvrez l’onglet **Disposition** pour régler la largeur et la hauteur. Les dimensions initiales (colonnes × lignes) sont 12 × 8 pour Arbre des équipements, Diagramme, Constellation du réseau et Wi-Fi, 12 colonnes sans nombre de lignes pour les cartes Vue d’ensemble, 6 × 5 pour Incidents et Incohérences, et 6 × 3 pour Synthèse du foyer. La largeur minimale est de trois colonnes. En vue Maçonnerie, Home Assistant utilise une estimation de hauteur. Les piles, grilles et panneaux utilisent la largeur de leur conteneur.
 
-Une carte Vue d’ensemble sans nombre de lignes fixé grandit avec son contenu et défile avec la page. Les listes et les dessins gardent leur propre défilement sous un en-tête fixe. Une carte Constellation du réseau dont le nombre de lignes est fixé donne au dessin la hauteur restante sous son en-tête, l’y ajuste et, quand elle est limitée à un équipement, s’ouvre centrée sur lui avec son anneau de clients ; une carte trop courte pour un dessin défile en entier.
+Une carte Vue d’ensemble sans nombre de lignes fixé grandit avec son contenu et défile avec la page, dans une vue Sections aussi. Les listes et les dessins gardent leur propre défilement sous un en-tête fixe : dans une vue Sections, la carte remplit la hauteur de ses lignes, que vous les ayez saisies ou gardé celles de départ, et `rows: auto` la laisse grandir avec son contenu. Une carte Constellation du réseau dont la hauteur est ainsi fixée donne au dessin la hauteur restante sous son en-tête, l’y ajuste et, quand elle est limitée à un équipement, s’ouvre centrée sur lui avec son anneau de clients ; une carte trop courte pour un dessin défile en entier.
 
 ```yaml
 type: custom:network-center-constellation-card

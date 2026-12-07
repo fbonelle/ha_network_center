@@ -648,6 +648,14 @@ nodes:
                         assert quality["success"], quality
                         for network in quality["result"]["networks"].values():
                             assert abs(network["available"] + network["down"] + network["unknown"] - 86400) < 1
+                        # The aggregate that dates a run Home Assistant did not close finds the
+                        # last row of the status sensors in a span, and nothing in an empty one.
+                        from custom_components.ha_network_center.network_quality import _last_status_rows
+                        moment = datetime.now(UTC).timestamp()
+                        dated = await get_instance(hass).async_add_executor_job(
+                            _last_status_rows, hass, ["sensor.ha_network_center", "sensor.ha_network_center_wan"],
+                            {0: (moment - 3600, moment + 60), 1: (0.0, 1.0)})
+                        assert set(dated) == {0} and moment - 3600 < dated[0] < moment + 60, dated
                         # Journal: today's lines assembled from Recorder, each recorded change once.
                         today = dt_util.now().date().isoformat()
                         await ws.send_json({"id": 950, "type": "ha_network_center/journal_day", "date": today})

@@ -230,10 +230,10 @@ class LanTopologyView extends HTMLElement {
   diagramContentWidth = 0;
   diagramHostWidth = 0;
   moveButton = document.createElement("button");
-  trackingButton = document.createElement("button");
-  /** Set by the panel on its embedded views: the shared attachment and tracking dialogs. */
+  /** Set by the panel on its embedded views: the attachment dialog it shares with the equipment table. */
   attachSelection?: (nodeId: string) => void;
-  trackSelection?: (nodeId: string) => void;
+  /** Set by the panel on its embedded views: true when the open record must wait for its staged tracking choices. */
+  holdRecord?: (nodeId: string) => boolean;
   explorer = new NetworkExplorer();
   networkMap = new NetworkMap();
   sizing?: ResizeObserver;
@@ -374,7 +374,7 @@ class LanTopologyView extends HTMLElement {
       this.toggleAttribute("data-no-status",config.animate_status===false);
       this.toggleAttribute("data-no-navigation",config.animate_navigation===false);
       if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
-      this.toggleAttribute("data-sized", typeof config.grid_options?.rows === "number");
+      this.applySizing();
       this.cardHeader.hidden = config.show_header === false;
       this.statusFilter.value = config.status ?? "";
       this.incidentSeverity.value = config.severity ?? "";
@@ -399,11 +399,39 @@ class LanTopologyView extends HTMLElement {
     }
   }
 
-  getGridOptions() {
+  // The overview is a stack of blocks: it names no rows, so that a sections view lets it
+  // grow with its content. Lists and drawings ask for a height and scroll inside it.
+  getGridOptions(): {columns: number; rows?: number; min_columns: number; min_rows: number} {
     const compact = this.fixedView === "conflicts" || this.fixedView === "incidents";
+    if (!this.fixedView || this.fixedView === "overview") return {columns:12, min_columns:3, min_rows:4};
     return {columns:compact ? 6 : 12, rows:compact ? 5 : 8, min_columns:3, min_rows:compact ? 3 : 4};
   }
-  getCardSize() { return Math.ceil((this.offsetHeight || this.getGridOptions().rows * 64) / 50); }
+
+  // Lovelace names the layout that holds the card. A sections view ("grid") fixes the
+  // height of a card from its rows: those of its configuration, or else the ones the card
+  // asks for above. The card then has a height to fill, whether or not its rows were typed.
+  private cardLayout?: string;
+  get layout() { return this.cardLayout; }
+  set layout(value: string | undefined) {
+    if (value === this.cardLayout) return;
+    this.cardLayout = value;
+    if (this.manage) return;
+    const sized = this.hasAttribute("data-sized");
+    this.applySizing();
+    if (sized !== this.hasAttribute("data-sized") && this.isConnected) {
+      console.debug("[ha_network_center] Card height follows its layout: sized=%s", !sized);
+      this.diagramKey = "";
+      this.render();
+    }
+  }
+
+  /** Marks the card whose height Lovelace fixes: it fills that height and scrolls inside it. */
+  applySizing() {
+    const rows = this.config.grid_options?.rows;
+    this.toggleAttribute("data-sized", typeof rows === "number"
+      || (this.cardLayout === "grid" && rows !== "auto" && typeof this.getGridOptions().rows === "number"));
+  }
+  getCardSize() { return Math.ceil((this.offsetHeight || (this.getGridOptions().rows ?? 8) * 64) / 50); }
 
   get messages() { return this.locale.messages; }
 

@@ -290,6 +290,9 @@ class NetworkInventory {
     const labels = this.messages;
     if (!labels) return;
     const m = labels.inventory;
+    // A configured row names its tracking as the equipment table does: a state, not an action.
+    const tracked = {supervise: labels.workshop.tracking_supervise, observe: labels.workshop.tracking_observe,
+      ignore: labels.workshop.tracking_ignore};
     this.body.replaceChildren();
     // The review comes first: categories, then the list and the open record. Discovery and
     // the day-to-day comparison follow in their own blocks, below the list.
@@ -428,7 +431,7 @@ class NetworkInventory {
               r.name + ((r.providers ?? []).length ? " (" + (r.providers ?? []).map(providerName).join(", ") + ")" : "")).join(", ")) : "",
             category==="duplicates" && near ? labels.panel_tasks.interface_line.replace("{name}", near.name) : "",
             category==="ignored" && !item.node ? labels.panel_tasks.excluded_line
-              : (category==="known" || category==="ignored") && item.policy!=="review" ? m[item.policy] : "",
+              : (category==="known" || category==="ignored") && item.policy!=="review" ? tracked[item.policy] : "",
             maker ? labels.panel_tasks.manufacturer_line.replace("{name}", maker) : "",
             labels.panel_tasks.sources_line.replace("{names}", sourceNames(item).join(", ")),
           ].filter(Boolean).join(" · ");
