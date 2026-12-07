@@ -1154,6 +1154,11 @@
           "The YAML section must give the date of the last export");
         assert([...workshopPanel("import").querySelectorAll("button")].some(b=>b.textContent==="Télécharger la sauvegarde"),
           "Import and backup must offer the settings backup");
+        // The section is drawn again at each refresh: the file chooser must stay a single row.
+        workshopTab("todo").click();workshopTab("import").click();workshopTab("equipment").click();workshopTab("import").click();
+        assert(workshopPanel("import").querySelectorAll(".nc-import-file").length===1 &&
+          [...workshopPanel("import").querySelectorAll("button")].filter(b=>b.textContent==="Choisir un fichier…").length===1,
+          "The file chooser must not repeat when the section is drawn again");
         panelRoot.querySelector('nav button[data-view="topology"]').click();
         await settle();
         const rootList = panelRoot.querySelector("network-center-tree-card").shadowRoot;

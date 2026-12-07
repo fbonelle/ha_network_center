@@ -921,7 +921,7 @@ class AdminWorkshop {
     fileHint.className = "nc-field-help";
     fileHint.textContent = w.file_hint;
     const fileRow = document.createElement("div");
-    fileRow.className = "nc-todo-actions";
+    fileRow.className = "nc-todo-actions nc-import-file";
     fileRow.append(file, fileHint);
     const settings = document.createElement("section");
     settings.className = "nc-workshop-box";
@@ -936,7 +936,9 @@ class AdminWorkshop {
     settings.append(settingsTitle, settingsText, actions);
     const transfer = document.createElement("section");
     transfer.className = "nc-workshop-box";
-    // The file chooser sits inside the YAML section it feeds, under its title.
+    // The file chooser sits inside the YAML section it feeds, under its title. That section
+    // is kept from one rendering to the next: the row of the previous rendering leaves first.
+    for (const earlier of yaml.querySelectorAll(".nc-import-file")) earlier.remove();
     const summary = yaml.querySelector("summary");
     if (summary) { summary.after(fileRow); transfer.append(yaml); } else transfer.append(yaml, fileRow);
     panel.replaceChildren(transfer, settings);
