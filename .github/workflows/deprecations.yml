@@ -30,8 +30,15 @@ jobs:
       - name: Find the stable Home Assistant Core
         run: |
           set -euo pipefail
-          latest=$(curl -fsS --retry 3 https://api.github.com/repos/home-assistant/core/releases/latest | jq -er .tag_name)
-          [[ "$latest" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
+          if ! channel=$(curl -fsS --retry 3 --connect-timeout 10 --max-time 30 --retry-max-time 60 https://version.home-assistant.io/stable.json); then
+            echo "::error::Could not fetch the official Home Assistant stable channel."
+            exit 1
+          fi
+          if ! latest=$(jq -er '.homeassistant.default | select(type == "string")' <<< "$channel") ||
+             [[ ! "$latest" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The Home Assistant stable channel did not provide a valid Core version."
+            exit 1
+          fi
           printf 'CORE=%s\n' "$latest" >> "$GITHUB_ENV"
           printf 'TARGET=%s\n' "$(jq -er .homeassistant hacs.json)" >> "$GITHUB_ENV"
           # The inventory reads what this Core reports; it qualifies nothing, so the image is
