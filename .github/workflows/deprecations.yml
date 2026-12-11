@@ -50,7 +50,8 @@ jobs:
           mkdir -p reports
           docker pull --quiet "$CORE_IMAGE"
           # A test that fails on this Core does not stop the inventory: the issue says so.
-          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/deprecations-python.json --entrypoint python "$CORE_IMAGE" \
+          scripts/in_image.sh --env PYTHONPATH=/repo --env HA_NETWORK_CENTER_EXPECTED_CORE="$CORE" \
+            --out reports/deprecations-python.json --entrypoint python "$CORE_IMAGE" \
             scripts/deprecations.py collect-python --out reports/deprecations-python.json || true
           test -s reports/deprecations-python.json
           python3 scripts/deprecations.py collect-npm --registry --out reports/deprecations-npm.json
