@@ -1,6 +1,6 @@
 # Centre réseau
 
-[![Home Assistant Core 2026.12.1](https://img.shields.io/badge/Home_Assistant_Core-2026.12.1-1687ad)](../../hacs.json) [![Version](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Version&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validation](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![Licence : GPL v3](https://img.shields.io/badge/Licence-GPLv3-34566b)](../../LICENSE)
+[![Home Assistant Core 2026.12.2](https://img.shields.io/badge/Home_Assistant_Core-2026.12.2-1687ad)](../../hacs.json) [![Version](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Version&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validation](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![Licence : GPL v3](https://img.shields.io/badge/Licence-GPLv3-34566b)](../../LICENSE)
 
 <p align="center"><img src="../assets/ha_network_center.svg" alt="Centre réseau" width="120"></p>
 
@@ -69,7 +69,7 @@ Ouvrez **Centre réseau** dans la barre latérale avec un compte administrateur.
 
 ## Prérequis
 
-- **Home Assistant Core 2026.12.1** ou plus récent. Chaque version est testée sur la version de Core désignée par ses trois premiers nombres.
+- **Home Assistant Core 2026.12.2** ou plus récent. Chaque version est testée sur la version de Core désignée par ses trois premiers nombres.
 - Un compte administrateur.
 
 ## Installation

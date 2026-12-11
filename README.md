@@ -1,6 +1,6 @@
 # Network Center
 
-[![Home Assistant Core 2026.12.1](https://img.shields.io/badge/Home_Assistant_Core-2026.12.1-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
+[![Home Assistant Core 2026.12.2](https://img.shields.io/badge/Home_Assistant_Core-2026.12.2-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
 
 <p align="center"><img src="docs/assets/ha_network_center.svg" alt="Network Center" width="120"></p>
 
@@ -69,7 +69,7 @@ Open **Network Center** in the sidebar using an administrator account. Use the d
 
 ## Prerequisites
 
-- **Home Assistant Core 2026.12.1** or later. Each release is tested on the Core version named by its first three numbers.
+- **Home Assistant Core 2026.12.2** or later. Each release is tested on the Core version named by its first three numbers.
 - An administrator account.
 
 ## Installation

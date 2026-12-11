@@ -409,7 +409,8 @@ async def main():
             from custom_components.ha_network_center.discovery import candidates as registry_candidates
             from custom_components.ha_network_center.organization import organization
 
-            assert __version__ == MIN_CORE, __version__
+            expected_core = os.environ.get("HA_NETWORK_CENTER_EXPECTED_CORE", MIN_CORE)
+            assert __version__ == expected_core, f"Running Core {__version__}, expected {expected_core}"
             if package:
                 assert Path(parse_nodes.__code__.co_filename).resolve().is_relative_to(config)
             device = dr.async_get(hass).async_get_or_create(
