@@ -921,6 +921,26 @@ const designStyles = `
   /* Infrastructure: one table, the name column indented under its parent. */
   .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
   .infrastructure-search {flex:0 1 260px}
+  /* Link quality: three bars beside a signal, and the last day of a response time. */
+  .signal-bars {flex:none;width:14px;height:12px;fill:currentColor;vertical-align:-1px}
+  .signal-bars[data-level="good"] {color:var(--success-color,#2e8b57)}
+  .signal-bars[data-level="fair"] {color:var(--warning-color,#b17822)}
+  .signal-bars[data-level="weak"] {color:var(--topology-critical,#c4553a)}
+  .signal-bar-empty {fill:color-mix(in srgb,var(--primary-text-color,CanvasText) 18%,transparent)}
+  .inspector-facts dd[data-signal] > .signal-bars {margin-inline-end:6px}
+  .response-history {display:flex;align-items:center;gap:8px;margin-top:6px}
+  .response-history small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .response-sparkline {width:160px;max-width:100%;height:28px;fill:none;stroke:var(--lt-accent-ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+  .response-sparkline path {vector-effect:non-scaling-stroke}
+  .wifi-signal {flex:none;display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;font-size:var(--nc-font-s);font-weight:400;
+    color:var(--secondary-text-color);white-space:nowrap}
+  .wifi-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+  .wifi-tools .view-switch {margin:0}
+  .wifi-tools > span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .wifi-weak {min-height:30px;padding:4px 12px;border:1px solid color-mix(in srgb,var(--topology-critical,#c4553a) 55%,transparent);border-radius:999px;
+    font:inherit;font-size:var(--nc-font-s);color:inherit;background:none;cursor:pointer}
+  .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--topology-critical,#c4553a) 16%,transparent);font-weight:500}
+  .wifi-weak:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   /* Address plan: the same page, one card per network. */
   .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px}
   .infrastructure .overview-head h3 {margin:0}

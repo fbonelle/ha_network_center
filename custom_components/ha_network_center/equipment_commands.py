@@ -1,5 +1,5 @@
 """Panel commands that write one part of the configuration: declared radios, stale ignored records,
-the backbone address alert and the acknowledgement of its changes.
+the backbone address alert and the acknowledgement of its changes; and the read of a recorded response time.
 
 All are for administrators. Those that write records validate the whole graph first and change
 nothing on refusal. They are registered with the other commands of the `ha_network_center/` namespace.
@@ -14,6 +14,7 @@ from uuid import UUID
 import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 
 from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS
 from .address_plan import declared as declared_ranges
@@ -21,6 +22,7 @@ from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
 from .coordinator import parse_nodes
 from .equipment_edits import still_referenced, tracking
 from .event import record_change
+from .link_quality import response_history, response_sensor
 from .ports import MAX_PORTS, port_errors
 from .ports import applied as applied_ports
 from .ports import declared as declared_ports
@@ -213,6 +215,36 @@ _PORTS = vol.Any(None, vol.Schema({
     vol.Optional("uplink_port"): vol.Any(None, int),
 }))
 _ASSIGNMENTS = vol.Schema({vol.All(str, _uuid): vol.Any(None, int)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/link_history",
+    vol.Required("node_id"): vol.All(str, _uuid),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def link_history(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Return the last 24 hours of the response time Home Assistant records for one equipment.
+
+    The values are those of the Uptime Kuma response time sensor bound to the record as its
+    host reachability, read from Recorder as half-hour medians. Nothing is measured or
+    stored by this command: a record without such a sensor answers `not_found`, and a
+    Recorder that cannot be read answers `unavailable`.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    runtime = entry.runtime_data
+    node = runtime.topology.nodes.get(UUID(msg["node_id"]))
+    entity_id = response_sensor(node, er.async_get(hass)) if node else None
+    if entity_id is None:
+        _LOGGER.debug("Response time history unavailable: the record has no response time sensor")
+        connection.send_error(msg["id"], "not_found", "No response time is recorded for this equipment")
+        return
+    history = await response_history(hass, entity_id)
+    if history is None:
+        connection.send_error(msg["id"], "unavailable", "The recorded history cannot be read")
+        return
+    connection.send_result(msg["id"], {"entity_id": entity_id, **history})
 
 
 @websocket_api.websocket_command({

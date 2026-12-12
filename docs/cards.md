@@ -307,6 +307,8 @@ type: custom:network-center-wifi-card
 family: Cameras
 ```
 
+A client whose signal Home Assistant holds shows its level on its tile, and the card then offers to sort each access point by the weakest signal and to keep the clients with a weak signal: see [Link quality](user-guide.md#link-quality).
+
 <a id="yaml-incidents"></a>
 
 ### Incidents · YAML

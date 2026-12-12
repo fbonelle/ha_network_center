@@ -106,6 +106,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
     "effective_status" in fields || "mapAssociation" in fields);
   if (full || constellationHealthChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
       (this.view === "infrastructure" && "address_plans" in delta.changes) ||
+      (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields)) ||
       ((this.view === "diagram" || this.view === "network_map") && previous.wan?.status !== snapshot.wan?.status)) {
     this.render();
     return;

@@ -26,6 +26,60 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   }
   this.list.replaceChildren();
   const compare = this.alphabetical();
+  // Once a client reports its signal the view offers to sort each group by the weakest one,
+  // and to keep only the clients whose signal is weak.
+  const words = this.messages.link;
+  const shown = [...stations.values()].flatMap(group => group.members);
+  const weak = shown.filter(node => node.link_quality?.signal_level === "weak").length;
+  if (!weak) this.wifiWeakOnly = false;
+  if (shown.some(node => node.link_quality?.signal_dbm != null)) {
+    const tools = document.createElement("div");
+    tools.className = "wifi-tools";
+    const label = document.createElement("span");
+    label.textContent = words.sort_label;
+    const sorts = document.createElement("div");
+    sorts.className = "view-switch";
+    sorts.setAttribute("role", "group");
+    sorts.setAttribute("aria-label", words.sort_label);
+    for (const [mode, text] of [["name", words.sort_name], ["signal", words.sort_signal]] as const) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.dataset.wifiSort = mode;
+      choice.textContent = text;
+      choice.setAttribute("aria-pressed", String(this.wifiSort === mode));
+      choice.onclick = () => {
+        if (this.wifiSort === mode) return;
+        this.wifiSort = mode;
+        this.render();
+        this.list.querySelector<HTMLElement>('[data-wifi-sort="' + mode + '"]')?.focus();
+      };
+      sorts.append(choice);
+    }
+    tools.append(label, sorts);
+    if (weak) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "wifi-weak";
+      chip.textContent = this.format(new Intl.PluralRules(this.locale.language).select(weak) === "one" ? words.weak_one : words.weak_other, {count: weak});
+      chip.setAttribute("aria-pressed", String(this.wifiWeakOnly));
+      chip.onclick = () => {
+        this.wifiWeakOnly = !this.wifiWeakOnly;
+        this.render();
+        this.list.querySelector<HTMLElement>(".wifi-weak")?.focus();
+      };
+      tools.append(chip);
+    }
+    this.list.append(tools);
+  } else this.wifiSort = "name";
+  if (this.wifiWeakOnly) {
+    for (const [key, group] of stations) {
+      group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
+      if (!group.members.length) stations.delete(key);
+    }
+  }
+  // The weakest signal first; a client without a signal comes after those that have one.
+  const bySignal = (a: TopologyNode, b: TopologyNode) =>
+    (a.link_quality?.signal_dbm ?? Infinity) - (b.link_quality?.signal_dbm ?? Infinity);
   const stationName = (id: string) => parents.get(id)?.name ?? this.messages.unknown_access_point;
   for (const {station,hint,hints,members} of [...stations.values()].sort((a,b) =>
     compare(stationName(a.station),stationName(b.station)) || compare(a.hint,b.hint) || a.station.localeCompare(b.station))) {
@@ -73,7 +127,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     }
     const tiles = document.createElement("ul");
     tiles.className = "wifi-tiles";
-    for (const node of members.sort((a,b) => compare(a.name,b.name) || a.node_id.localeCompare(b.node_id))) {
+    for (const node of members.sort((a,b) => (this.wifiSort === "signal" ? bySignal(a,b) : 0) || compare(a.name,b.name) || a.node_id.localeCompare(b.node_id))) {
       const item = document.createElement("li");
       const tile = document.createElement("button");
       tile.type = "button";
@@ -94,6 +148,21 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       name.className = "wifi-name";
       name.textContent = node.name;
       title.append(name);
+      // The signal of the client, when one is read: its bars and its level, the figures in the tooltip.
+      const quality = node.link_quality;
+      if (quality?.signal_dbm != null && quality.signal_level) {
+        const signal = document.createElement("span");
+        signal.className = "wifi-signal";
+        signal.dataset.level = quality.signal_level;
+        const level = document.createElement("span");
+        level.textContent = words.levels[quality.signal_level];
+        signal.append(signalBars(quality.signal_level), level);
+        signal.title = [this.format(words.signal_value, {dbm: dbmText(this.locale.language, quality.signal_dbm), level: words.levels[quality.signal_level]}),
+          negotiatedText(this.locale.language, quality)].filter(Boolean).join(" · ");
+        signal.setAttribute("aria-label", this.format(words.tile_signal, {level: words.levels[quality.signal_level], dbm: dbmText(this.locale.language, quality.signal_dbm)}));
+        signal.setAttribute("role", "img");
+        title.append(signal);
+      }
       const line = document.createElement("span");
       line.className = "wifi-line";
       line.append(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));

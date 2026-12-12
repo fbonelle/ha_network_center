@@ -97,7 +97,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
   const trackingFacts = this.trackingWindow?.facts(node.node_id);
   const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
-    trackingFacts, this.record.trackingUnreadable,
+    trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
     (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length]);
   if (key === this.record.renderKey) {
     this.syncRecordFooter();
@@ -304,6 +304,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
   add(this.messages.hardware_model, hardware || null, filled);
   add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  this.linkQualityFacts(node, group, add, () => rows);
   group(this.messages.record.group_state);
   add(this.messages.measured_link_rate,
     node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);

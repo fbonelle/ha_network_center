@@ -94,6 +94,15 @@ Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {parent_port: 3}
 Object.assign(nodes.find(node => node.node_id === "client1"), {wifi_standard: "wifi6", wifi_rate_mbps: 2402,
   path_rate: {mbps: 2402, limit: "client1", hops: [{node_id: "client1", mbps: 2402}, {node_id: "ap", mbps: 2500},
     {node_id: "hall", mbps: 10000}, {node_id: "office", mbps: 10000}, {node_id: "router", mbps: 10000}]}});
+// Link quality: the router reports the signal of its Wi-Fi clients and the rate their radio
+// negotiated; the first client is also timed by a host monitor, whose sensor has a history.
+const level = dbm => dbm >= -60 ? "good" : dbm >= -70 ? "fair" : "weak";
+[-58, -49, -63, -67, -72, -55, -76, -61, -81].forEach((dbm, i) => {
+  nodes.find(node => node.node_id === "client" + (i + 1)).link_quality = {signal_dbm: dbm, signal_level: level(dbm), signal_source: "router",
+    rate_down_mbps: [866, 1201, 433, 390, 150, 780, 72, 433, 26][i], rate_up_mbps: [780, 960, 390, 135, 81, 433, 6, 150, 6][i],
+    ...(i ? {} : {response_ms: 4.2, response_entity: "sensor.demo_client_response_time"})};
+});
+nodes.find(node => node.node_id === "sensor").link_quality = {signal_dbm: -69, signal_level: "fair", signal_source: "device"};
 // The address plan pictures use a private network: the router hands out one DHCP range, the
 // backbone sits in a static range, and the plan shows what the declarations contradict.
 const planView = view === "plan" || view === "planwindow";
@@ -184,6 +193,9 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
       case "ha_network_center/network_inventory": return inventory;
       case "ha_network_center/alert_rules": return {rules};
       case "ha_network_center/get_node": return {node: {}};
+      case "ha_network_center/link_history": return {entity_id: "sensor.demo_client_response_time", start: now - day, end: now,
+        bucket_seconds: 1800, samples: 1440, points: Array.from({length: 48}, (_, index) =>
+          [now - day + index * 1800, index === 17 ? null : 4 + ((index * 7) % 5) * 0.6 + (index > 30 && index < 35 ? 9 : 0)])};
       case "ha_network_center/inventory_report": return {days: [], differences: [], findings: []};
       case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
       case "frontend/get_translations": return {resources: {}};
@@ -319,7 +331,7 @@ if (cardViews[view]) {
   // Configuration shots open one section each; network shots pick a view of the Network tab.
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
-    plan: "infrastructure", planwindow: "infrastructure"};
+    plan: "infrastructure", planwindow: "infrastructure", linkquality: "wifi"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
   if (view === "diagram" || view === "explorer" || view === "pathrate") {
@@ -406,6 +418,17 @@ if (cardViews[view]) {
       await settle(300);
       if (!deep("dialog.nc-range-window[open]")) throw new Error("The range window did not open");
     }
+  }
+  if (view === "linkquality") {
+    // The Wi-Fi tab sorted by the weakest signal, with the record of a client and its link quality.
+    deep('[data-wifi-sort="signal"]').click();
+    await settle(200);
+    deep('.wifi-tile[data-live-node="client1"]').click();
+    await settle(500);
+    const group = deep(".response-sparkline");
+    if (!group) throw new Error("The record of the client does not draw its response time");
+    group.scrollIntoView({block: "center"});
+    await settle(200);
   }
   if (view === "pathrate") {
     const block = deep(".record-path-rate");

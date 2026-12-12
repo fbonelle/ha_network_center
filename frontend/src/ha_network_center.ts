@@ -89,6 +89,9 @@ class LanTopologyView extends HTMLElement {
   filterChipsKey = "";
   // Placement filter: "unassigned" keeps the Wi-Fi clients whose access point is unknown.
   placementFilter = "";
+  // The Wi-Fi view: its clients by name or by weakest signal, all of them or the weak ones only.
+  wifiSort: "name" | "signal" = "name";
+  wifiWeakOnly = false;
   topologyButton = document.createElement("button");
   conflictSection = document.createElement("details");
   conflictSummary = document.createElement("summary");

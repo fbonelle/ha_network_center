@@ -407,6 +407,24 @@ La fiche de tout équipement donne aussi son **Débit de bout en bout** : « au 
 
 Dans un arbre YAML, un switch écrit `ports` et un équipement branché `uplink.port` : voir la [référence de l’arbre](arbre-yaml.md#référence-des-champs).
 
+## Qualité du lien
+
+[English](../user-guide.md#link-quality)
+
+![Qualité du lien dans l’onglet Wi-Fi et dans une fiche](../screenshots/link-quality-fr.png)
+
+Centre réseau montre ce que Home Assistant **sait déjà** du lien d’un équipement. Il n’ajoute aucune sonde, ne stocke rien et n’ouvre ni incident ni alerte sur un signal faible.
+
+La fiche d’un équipement gagne un groupe **Qualité du lien** dès qu’une de ces lectures existe :
+
+- **Signal Wi-Fi**, en dBm, avec son niveau : **bon** à partir de −60 dBm, **correct** jusqu’à −70 dBm, **faible** en dessous. C’est le signal que votre routeur rapporte pour le client (le traceur routeur de la fiche), sinon celui que l’appareil mesure lui-même quand son appareil Home Assistant n’a qu’un seul capteur de signal en dBm (le capteur **WiFi Signal** d’un appareil ESPHome, par exemple).
+- **Débit négocié**, vers l’équipement (↓) et depuis lui (↑) : ce que sa radio a convenu avec la borne pour ses prochaines trames. Ce n’est ni un débit mesuré ni une capacité, et il n’entre pas dans le [débit de bout en bout](#ports-dun-switch-et-débit-de-bout-en-bout). Il est lu sur les traceurs TP-Link Router, dont l’unité est connue.
+- **Temps de réponse**, depuis la sonde **Uptime Kuma** liée à l’équipement comme **joignabilité de l’hôte** (une sonde ping) : la valeur du moment et la courbe des dernières 24 heures, lue dans l’historique que Home Assistant garde pour ce capteur. Une sonde utilisée comme service applicatif chronomètre l’application : elle n’est pas montrée ici.
+
+Une valeur à zéro est la façon dont un routeur dit « non mesuré » : elle n’est jamais affichée. Une valeur ne change à l’écran que lorsqu’elle bouge assez pour compter (3 dB, 15 % d’un débit, un quart d’un temps de réponse).
+
+Dans l’onglet **Wi-Fi**, chaque client montre les barres et le niveau de son signal. **Trier** place le **signal le plus faible** en tête de chaque borne, et **N au signal faible** ne garde que ces clients : un moyen rapide de repérer les appareils qui gagneraient à changer de borne ou de bande.
+
 ## Plan d’adressage
 
 [English](../user-guide.md#address-plan)

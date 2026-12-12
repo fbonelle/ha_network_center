@@ -72,6 +72,8 @@ interface TopologyNode {
   // Manufacturer and model, each with its source: `manual`, or the source that reported it.
   identity?: {manufacturer?: string; manufacturer_source?: string; model?: string; model_source?: string};
   // Host name reported for an equipment that still carries its MAC address as a name.
+  /** What Home Assistant holds about the quality of the link: signal, negotiated rates, response time. */
+  link_quality?: LinkQuality;
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
@@ -544,6 +546,9 @@ interface RecordState {
   tab: RecordTab;
   // The tracking window could not open because the inventory cannot be read.
   trackingUnreadable?: boolean;
+  // The recorded response time of the equipment in view, once read: its sensor and its 24 hours.
+  linkHistory?: LinkHistory;
+  linkHistoryKey?: string;
 }
 type RecordTab = "overview" | "diagnostic" | "history";
 

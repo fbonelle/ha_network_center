@@ -406,6 +406,24 @@ The record of any device also gives its **End-to-end rate**: “at most” the s
 
 In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see the [tree reference](tree-yaml.md#field-reference).
 
+## Link quality
+
+[Français](fr/user-guide.md#qualité-du-lien)
+
+![Link quality in the Wi-Fi tab and in a record](screenshots/link-quality-en.png)
+
+Network Center shows what Home Assistant **already knows** about the link of an equipment. It adds no probe, stores nothing, and raises no incident or alert on a weak signal.
+
+The record of an equipment gains a **Link quality** group when at least one of these is available:
+
+- **Wi-Fi signal**, in dBm, with its level: **good** from −60 dBm, **fair** down to −70 dBm, **weak** below. It is the signal your router reports for the client (the router tracker of the record), else the one the device measures itself when its Home Assistant device has a single signal sensor in dBm (the **WiFi Signal** sensor of an ESPHome device, for example).
+- **Negotiated rate**, towards the equipment (↓) and from it (↑): what its radio agreed with the access point for its next frames. It is neither a measured rate nor a capacity, and it does not enter the [end-to-end rate](#ports-of-a-switch-and-end-to-end-rate). It is read from TP-Link Router trackers, whose unit is known.
+- **Response time**, from the **Uptime Kuma** monitor bound to the equipment as its **host reachability** (a ping monitor): the current figure and the curve of the last 24 hours, read from the history Home Assistant keeps for that sensor. A monitor used as an application service times the application, so it is not shown here.
+
+A figure of zero is how a router says “not measured”: it is never shown. A value changes on screen only when it moves enough to matter (3 dB, 15 % of a rate, a quarter of a response time).
+
+In the **Wi-Fi** tab each client shows the bars and the level of its signal. **Sort** puts the **weakest signal** first in each access point, and **N with a weak signal** keeps only those clients: a quick way to find the devices that would gain from another access point or another band.
+
 ## Address plan
 
 [Français](fr/user-guide.md#plan-dadressage)

@@ -68,6 +68,7 @@ from .models import Node, Source, Status, named_by_mac
 from .network_sources import RADIO_NODES, NetworkSources, client_band
 from .node_entities import NodeEntities
 from .organization import organization
+from .link_quality import published_links, read_link
 from .ports import path_rates, port_facts
 from .provider_settings import DISABLED_SOURCES, SourceStates
 from .radios import legacy_strings, radio_objects, radio_payload, radios_of
@@ -153,6 +154,8 @@ class RefreshReadings:
     powered_off: set[UUID] = field(default_factory=set)
     node_power: dict[UUID, float] = field(default_factory=dict)
     node_traffic: dict[UUID, float] = field(default_factory=dict)
+    # What is read now about each equipment's link: signal, negotiated rates, response time.
+    link_quality: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     node_sources: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     inventory_values: dict[UUID, dict[str, str | bool | None]] = field(default_factory=dict)
     observed_wifi: dict[UUID, str] = field(default_factory=dict)
@@ -225,6 +228,8 @@ class Runtime(AlertQueue):
         self.wan_settings: dict[str, Any] = {}
         self.wan: dict[str, Any] | None = None
         self.node_power: dict[UUID, Any] = {}
+        # The link readings as published, each kept until the reading moves enough to be told again.
+        self.link_quality: dict[UUID, dict[str, Any]] = {}
         self.branches: dict[UUID, Any] = {}
         self.revision = 0
         self.configuration_revision = 0
@@ -592,6 +597,7 @@ class Runtime(AlertQueue):
         self._trace_sources(readings)
         self._track_attachments(readings, now)
         self.node_power = published_power(self.node_power, readings.node_power)
+        self.link_quality = published_links(self.link_quality, readings.link_quality)
         self.health = evaluate(
             self.topology, [obs for obs in readings.observations if obs.observed_at >= self.resumed_at], now=now,
             previous=self.health,
@@ -812,6 +818,17 @@ class Runtime(AlertQueue):
                     readings.node_traffic[node.node_id] = rate
             if sources is not None:
                 sources[f"traffic_{diagnostics['traffic']}"] += 1
+        self._read_link(node, readings, entities, now)
+
+    def _read_link(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
+        """Read what Home Assistant holds about the equipment's link: signal, negotiated rates, response time."""
+        if not (link := read_link(node, self.source_states, entities, now)):
+            return
+        readings.link_quality[node.node_id] = link
+        if readings.sources is not None:
+            readings.sources["link_signal"] += "signal_dbm" in link
+            readings.sources["link_rate"] += "rate_down_mbps" in link or "rate_up_mbps" in link
+            readings.sources["link_response"] += "response_ms" in link
 
     def _trace_sources(self, readings: RefreshReadings) -> None:
         """Log the observation source counts when they differ from the previous refresh."""
@@ -1018,6 +1035,7 @@ class Runtime(AlertQueue):
             "maintenance_inherited": health.maintenance_inherited,
             "power_watts": self.node_power.get(node.node_id),
             "traffic_mbps": node_traffic.get(node.node_id),
+            **compact({"link_quality": self.link_quality.get(node.node_id)}),
             "branch": self.branches[node.node_id].payload() if node.node_id in self.branches else None,
             "setup": node_setup(node),
         }

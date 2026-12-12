@@ -390,6 +390,9 @@ async def verify_addresses(request, entry, client):
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
         {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
     await hass.async_block_till_done()
+    # A record without a recorded response time has no link history, and publishes no link quality.
+    assert (await request("link_history", node_id=node_id))["error"]["code"] == "not_found"
+    assert "link_quality" not in next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
     # Only an ignored record nothing refers to is removed by the cleanup of ignored records.
     assert (await request("remove_ignored", node_ids=[node_id]))["error"]["code"] == "invalid_format"
     # The backbone address alert is off until an administrator turns it on, and each part is saved on its own.

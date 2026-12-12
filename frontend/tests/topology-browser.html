@@ -185,6 +185,12 @@
           return {ports:message.ports, assignments:message.assignments ?? {}};
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/link_history") {
+          window.linkHistoryReads = (window.linkHistoryReads ?? 0) + 1;
+          if (message.node_id !== "2") throw {code:"not_found"};
+          return {entity_id:"sensor.demo_response", start:0, end:86400, bucket_seconds:1800, samples:6,
+            points:Array.from({length:48}, (_, index) => [index*1800, index===10 ? null : index < 6 ? 4+index : 6])};
+        }
         if (type === "ha_network_center/set_address_ranges") {
           window.rangeWrite=message;
           if (window.rangeRefusal) throw {code:window.rangeRefusal};
@@ -1893,6 +1899,62 @@
         planMode("backbone").click();
         await settle();
         assert(infraView.querySelector(".infrastructure-table") && planMode("backbone").getAttribute("aria-pressed")==="true", "The backbone must come back from the plan");
+        // Link quality: the Wi-Fi tab shows the signal of each client, sorts by the weakest and keeps the weak ones;
+        // a record reads the signal, the negotiated rates and the response time with its last day.
+        const qualityNodes = [...findingNodes.slice(0, 2),
+          {...findingNodes[2], effective_status:"online", link_quality:{signal_dbm:-58, signal_level:"good", signal_source:"router",
+            rate_down_mbps:866, rate_up_mbps:780, response_ms:4.2, response_entity:"sensor.demo_response"}},
+          {...findingNodes[3], parent_id:"1", link:"wifi", effective_status:"online", link_quality:{signal_dbm:-76, signal_level:"weak", signal_source:"device"}},
+          {node_id:"w3", name:"Aaa sans signal", parent_id:"1", link:"wifi", effective_status:"online"}];
+        publishAll({...findingSnapshot, revision: 931, nodes: qualityNodes});
+        panelRoot.querySelector('nav button[data-view="wifi"]').click();
+        await settle();
+        const wifiView = panelRoot.querySelector("network-center-wifi-card").shadowRoot;
+        const tileNames = () => [...wifiView.querySelectorAll(".wifi-tile .wifi-name")].map(name => name.textContent);
+        const sortChoice = mode => wifiView.querySelector('[data-wifi-sort="'+mode+'"]');
+        assert(sortChoice("name").getAttribute("aria-pressed")==="true" && tileNames().join("|")==="Aaa sans signal|"+qualityNodes[2].name+"|"+qualityNodes[3].name &&
+          wifiView.querySelector(".wifi-weak").textContent==="1 au signal faible",
+          "The Wi-Fi tab must offer the sort and count the weak signals: "+tileNames().join("|")+" / "+wifiView.querySelector(".wifi-tools")?.textContent);
+        const signals = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal")?.getAttribute("aria-label") ?? "-");
+        assert(signals.join("|")==="-|signal bon, −58 dBm|signal faible, −76 dBm" &&
+          wifiView.querySelector('.wifi-signal[data-level="good"]').title==="−58 dBm · bon · ↓ 866 Mbit/s · ↑ 780 Mbit/s" &&
+          wifiView.querySelectorAll('.wifi-signal[data-level="weak"] .signal-bar-empty').length===2,
+          "A tile must show the signal of its client, its level and what the radio negotiated: "+signals.join("|"));
+        sortChoice("signal").click();
+        await settle();
+        assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===sortChoice("signal"),
+          "Sorting by signal must put the weakest first and the clients without a signal last: "+tileNames().join("|"));
+        wifiView.querySelector(".wifi-weak").click();
+        await settle();
+        assert(tileNames().join("|")===qualityNodes[3].name && wifiView.querySelector(".wifi-weak").getAttribute("aria-pressed")==="true" &&
+          panel.view==="wifi", "The weak-signal chip must keep the weak clients, in the same tab: "+tileNames().join("|"));
+        wifiView.querySelector(".wifi-weak").click();
+        await settle();
+        window.linkHistoryReads = 0;
+        [...wifiView.querySelectorAll(".wifi-tile")].find(tile => tile.textContent.includes(qualityNodes[2].name)).click();
+        await settle();
+        await settle();
+        const linkGroup = [...wifiView.querySelectorAll(".fact-group")].find(group => group.querySelector("h4").textContent==="Qualité du lien");
+        const linkRows = [...linkGroup.querySelectorAll("dt")].map(term => term.textContent+"="+[...term.nextElementSibling.childNodes]
+          .filter(part => part.nodeType===3 || part.matches?.("small")).map(part => part.textContent).join(" / "));
+        assert(linkRows.join(" ; ")==="Signal Wi-Fi=−58 dBm · bon / lu sur le routeur ; Débit négocié=↓ 866 Mbit/s · ↑ 780 Mbit/s / ce que la radio a négocié, pas un débit mesuré ; "+
+          "Temps de réponse=4,2 ms / sonde Uptime Kuma",
+          "The record must read the link quality with where each figure comes from: "+linkRows.join(" ; "));
+        const spark = linkGroup.querySelector(".response-sparkline");
+        assert(window.linkHistoryReads===1 && spark?.getAttribute("aria-label")==="Temps de réponse sur 24 heures, de 4 à 9 ms" &&
+          (spark.querySelector("path").getAttribute("d").match(/M/g) ?? []).length===2 && linkGroup.querySelector("dd[data-signal] .signal-bars"),
+          "The response time must draw its last day once, broken where nothing was recorded: reads="+window.linkHistoryReads+" "+spark?.getAttribute("aria-label"));
+        // A published figure that moves redraws the tab and the record without another read of the history.
+        publishAll({...findingSnapshot, revision: 932, nodes: qualityNodes.map((node, index) => index===2
+          ? {...node, link_quality:{...node.link_quality, signal_dbm:-66, signal_level:"fair"}} : node)});
+        await settle();
+        assert(wifiView.querySelector('.wifi-signal[data-level="fair"]')?.title.startsWith("−66 dBm · correct") && window.linkHistoryReads===1 &&
+          [...wifiView.querySelectorAll(".fact-group dd")].some(value => value.textContent.startsWith("−66 dBm · correct")),
+          "A signal that moves must be told in the tab and in the record");
+        [...wifiView.querySelectorAll(".wifi-tile")].find(tile => tile.textContent.includes("Aaa sans signal")).click();
+        await settle();
+        assert(![...wifiView.querySelectorAll(".fact-group h4")].some(title => title.textContent==="Qualité du lien"),
+          "A record without any reading must not show an empty Link quality group");
         panel.selection = undefined;
         admin.click();
         await settle();
