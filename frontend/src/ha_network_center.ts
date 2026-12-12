@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.2.1";
+  static readonly integrationVersion = "2026.12.2.2";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -44,6 +44,11 @@ class LanTopologyView extends HTMLElement {
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
   detailActions = document.createElement("footer");
+  // The record's footer is one row: More, then the two commands always in view. The commands
+  // behind More wait in a hidden holder; the menu lists those that are offered.
+  detailExtras = document.createElement("div");
+  moreButton = document.createElement("button");
+  recordMenu?: DialogShell;
   equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current);
   diagnosticFold = document.createElement("details");
   diagnosticLabel = document.createElement("summary");
@@ -84,6 +89,9 @@ class LanTopologyView extends HTMLElement {
   filterChipsKey = "";
   // Placement filter: "unassigned" keeps the Wi-Fi clients whose access point is unknown.
   placementFilter = "";
+  // The Wi-Fi view: its clients by name or by weakest signal, all of them or the weak ones only.
+  wifiSort: "name" | "signal" = "name";
+  wifiWeakOnly = false;
   topologyButton = document.createElement("button");
   conflictSection = document.createElement("details");
   conflictSummary = document.createElement("summary");
@@ -307,6 +315,9 @@ class LanTopologyView extends HTMLElement {
     showToast: (text, follow) => this.showToast(text, follow),
     waitingNodeIds: () => this.waitingNodeIds(),
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
+    openRadios: nodeId => this.openRadios(nodeId),
+    openPlanFindings: () => this.openPlanFindings(),
+    openAssignment: ids => this.declareReserved(ids),
     openPlacement: () => this.openPlacement(),
     // What Administration asks of the inventory opens over Administration.
     openInventory: category => {
@@ -363,6 +374,8 @@ class LanTopologyView extends HTMLElement {
       const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }
       this.config = {...config,max_neighbors: Number.isInteger(config.max_neighbors) && config.max_neighbors! > 0 ? Math.min(100,config.max_neighbors!) : undefined};
+      // A Wi-Fi card can open on the weakest signals; the reader still changes the order in the view.
+      this.wifiSort = config.sort_by === "signal" ? "signal" : "name";
       this.dataset.density = config.density ?? "auto";
       this.toggleAttribute("data-no-badges",config.show_badges===false);
       this.toggleAttribute("data-no-traffic",config.animate_traffic===false);
@@ -434,7 +447,26 @@ class LanTopologyView extends HTMLElement {
     return formatTopologyMessage(message, this.locale.language, values);
   }
 
+  private catalogHass?: TopologyHass;
+  /** True while the reader's language is on its way: the latest hass is applied once it is there. */
+  private awaitCatalog(value: TopologyHass) {
+    const pending = topologyCatalogPending(value.language);
+    if (!pending) return false;
+    const waiting = !!this.catalogHass;
+    this.catalogHass = value;
+    // Before its first hass the view is drawn in English: it stays out of sight until its language is there.
+    if (!this.current) this.toggleAttribute("data-language-pending", true);
+    if (!waiting) void pending.then(() => {
+      const latest = this.catalogHass;
+      this.catalogHass = undefined;
+      this.removeAttribute("data-language-pending");
+      if (latest) this.hass = latest;
+    });
+    return true;
+  }
+
   set hass(value: TopologyHass) {
+    if (this.awaitCatalog(value)) return;
     const previousLocale = this.locale.language;
     if (value.language !== this.current?.language) this.locale = topologyLocale(value.language);
     if (this.current && this.current.connection !== value.connection) {
@@ -509,6 +541,8 @@ class LanTopologyView extends HTMLElement {
         if (this.manage) { this.sizePanel(); this.revealPanelTab(); }
         const width = Math.round(this.diagramViewport.parentElement!.getBoundingClientRect().width);
         this.positionInspector();
+        // The record's footer keeps one row at any width.
+        this.syncRecordFooter();
         if (width === this.diagramHostWidth) return;
         this.diagramHostWidth = width;
         this.render();

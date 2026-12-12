@@ -6,6 +6,8 @@ from enum import StrEnum
 from ipaddress import IPv4Address
 from uuid import UUID
 
+from .radios import Radio
+
 DEFAULT_CONNECTIVITY_MAX_AGE = 300
 MAX_CONNECTIVITY_MAX_AGE = 604800
 _MAC_NAME = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
@@ -92,6 +94,13 @@ class Node:
     broadcast_ssids: str = ""
     bssid_entity: str | None = None
     radio_bssids: str = ""
+    # The radios of an access point, router or gateway with the networks each broadcasts.
+    # `broadcast_ssids` and `radio_bssids` above always hold the same names and BSSIDs as
+    # flat lists, whichever form the record was written in.
+    wifi_radios: tuple[Radio, ...] = ()
+    # The place of a radio equipment in a mesh, and how it reaches the wired network.
+    mesh_role: str | None = None
+    backhaul: str | None = None
     reported_ap_name: str = ""
     # The administrator accepts that no source names this client's access point: it stays
     # on its router's network without being offered for placement again.
@@ -99,6 +108,21 @@ class Node:
     network_max_age: int = DEFAULT_CONNECTIVITY_MAX_AGE
     yaml_key: str | None = None
     speed_mbps: int | None = None
+    # What a switch declares about its ports: how many, their speed, how many are faster
+    # and the port it uses towards its parent. An unmanaged switch reports none of it.
+    port_count: int | None = None
+    port_speed_mbps: int | None = None
+    fast_port_count: int | None = None
+    fast_port_speed_mbps: int | None = None
+    uplink_port: int | None = None
+    # The port of its parent switch this equipment is plugged into, when the administrator names it.
+    parent_port: int | None = None
+    # What a router or gateway declares about its network: the range its DHCP server hands
+    # out, and the ranges kept for addresses set by hand. Never read from the router.
+    dhcp_range: tuple[str, str] | None = None
+    static_ranges: tuple[tuple[str, str], ...] = ()
+    # How the equipment gets its address: `dynamic`, `reserved` (fixed by DHCP) or `static` (set on the equipment).
+    ip_assignment: str = "dynamic"
 
 
 @dataclass(frozen=True, slots=True)

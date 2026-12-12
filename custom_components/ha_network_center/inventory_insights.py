@@ -12,6 +12,7 @@ from json import dumps
 from typing import Any
 
 from .network_sources import bssid
+from .radios import legacy_strings, radios_of
 
 RETENTION = 31
 
@@ -67,8 +68,9 @@ def capture(rows: Iterable[Mapping[str, Any]], snapshot: Mapping[str, Any], reco
                 for r in records if r.get("node_type") in {"router", "gateway"}}
     ranges = subnet_rules(records)
     max_age = {r["node_id"]: r.get("network_max_age", 300) for r in records}
-    ssids = {s for r in records for s in r.get("broadcast_ssids", "").splitlines()}
-    radios = {bssid(v.partition("@")[0]) for r in records for v in r.get("radio_bssids", "").split()}
+    declared = [legacy_strings(radios_of(r)) for r in records]
+    ssids = {s for _, names in declared for s in names.splitlines()}
+    radios = {bssid(v.partition("@")[0]) for addresses, _ in declared for v in addresses.split()}
     gateway_ips = {r["ip"]: r["node_id"] for r in records if r.get("ip") and r["node_id"] in networks}
     gateway_macs = defaultdict(set)
     for mac, ip in neighbors or ():

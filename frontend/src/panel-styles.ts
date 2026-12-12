@@ -1,6 +1,8 @@
 // Style sheet of the panel and its cards, inside their shadow root.
 const panelStyleSheet = `
       :host([hidden]) {display:none!important}
+      /* Out of sight, with its place kept, while the reader's language is on its way. */
+      :host([data-language-pending]) {visibility:hidden}
       /* The browser's default heading and small text sizes fall between the 12, 14, 16 and 20 px
          steps; bring them onto the scale, below any rule that sets its own size. */
       :where(h3) {font-size:var(--nc-font-l)}
@@ -125,16 +127,6 @@ const panelStyleSheet = `
       .administration > details > div:has(> label > select) {display:grid;gap:8px;max-width:48rem;padding-block:12px} .administration > details > div > label > select {max-width:100%}
       .administration > details {padding:0 12px;border:1px solid var(--divider-color);border-radius:10px}
       .administration > details[open] {padding-bottom:12px}
-      /* The links to the other views read as one quiet line, so the facts keep the room. */
-      .inspector-views {display:flex;flex-wrap:wrap;gap:0 4px;flex-basis:100%}
-      @container(min-width:740px) {
-        .inspector-views button {min-height:24px;padding:0 6px;background:none;text-decoration:underline;text-underline-offset:3px}
-        .inspector-actions:not(:empty) {gap:4px 8px;padding-block:6px}
-      }
-      .inspector-views[hidden] {display:none}
-      .inspector-views button {min-height:32px;padding:0 14px;border:0;border-radius:16px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
-        color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
-      .inspector-views button:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
       .changes-area {padding:8px 16px}
       .changes-area[hidden] {display:none}
       .discovery-settings fieldset {margin:10px 0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;min-width:0;overflow-wrap:anywhere}
@@ -312,12 +304,17 @@ const panelStyleSheet = `
       .inspector-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding:14px;
         background:color-mix(in srgb,var(--primary-color) 6%,transparent);border-radius:inherit;border-end-start-radius:0;border-end-end-radius:0}
       .inspector-heading h3 {margin:0;line-height:1.25;font-size:var(--nc-font-m);overflow-wrap:anywhere}
-      .inspector-icon {grid-row:span 2;display:grid;place-items:center;border-radius:12px;width:40px;height:40px;
+      .inspector-icon {display:grid;place-items:center;border-radius:12px;width:40px;height:40px;
         color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 12%,var(--card-background-color))}
-      .inspector-badges {grid-column:2/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+      .inspector-badges {grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+      /* The labels of the header share one shape: the status keeps its dot and its colour. */
+      .inspector-badges > * {display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;min-height:24px;margin:0;padding:0 10px;
+        border:1px solid var(--divider-color);border-radius:999px;background:transparent;
+        font-size:var(--nc-font-s);font-weight:400;line-height:1.5;white-space:nowrap}
+      .inspector-badges > :not(.status-pill) {color:var(--primary-text-color)}
       .inspector-close {width:36px;height:36px;display:grid;place-content:center;align-self:start;border:0;border-radius:50%;padding:0;background:transparent;font-size:var(--nc-font-xl);color:var(--secondary-text-color)}
       .inspector-close:hover {background:var(--secondary-background-color)}
-      .inspector-body {padding:0 14px}
+      .inspector-body {padding:0 14px 12px}
       .inspector-body[hidden] {display:none}
       /* The record's tabs, under its header: they wrap in a narrow column, so none waits out of sight. */
       .record-tabs {display:flex;flex-wrap:wrap;gap:0;padding:0 6px;border-bottom:1px solid var(--divider-color)}
@@ -351,13 +348,55 @@ const panelStyleSheet = `
       .record-tracking-summary p {margin:0;font-size:var(--nc-font-m);line-height:1.4}
       .record-tracking-summary strong {font-weight:500}
       .record-tracking-unreadable {color:var(--topology-warning,var(--warning-color))}
-      .inspector-facts {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
+      /* The facts read in groups: a title, then rows of one height, a line between two rows. */
+      :is(.inspector-facts dl,dl.inspector-facts) {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
       .inspector-facts:empty {display:none}
-      .inspector-facts dt,.inspector-facts dd {padding:8px 0;border-bottom:1px solid var(--divider-color);line-height:1.35}
+      .inspector-facts > .fact-group {margin:0;padding:12px 0 0;border:0;border-radius:0;background:none;box-shadow:none}
+      .fact-group h4 {margin:0 0 4px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary-text-color)}
+      .inspector-facts dt,.inspector-facts dd {padding:9px 0;border-top:1px solid var(--divider-color);line-height:1.35}
+      .inspector-facts dt {padding-inline-end:12px}
+      .fact-note {display:block;margin-top:2px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
       .inspector dt {font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
       .inspector dd {font-size:var(--nc-font-m)}
-      .inspector-services {padding-block:8px;border-bottom:1px solid var(--divider-color)}
-      .inspector-services h4 {margin:0 0 3px;font-size:var(--nc-font-s);color:var(--secondary-text-color);font-weight:500}
+      .inspector-note {display:block;margin-top:2px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+      /* What a radio equipment broadcasts: one column per radio, one row per network name. */
+      .record-radios {display:flex;flex-direction:column;gap:8px;padding-block:10px;border-bottom:1px solid var(--divider-color);min-width:0}
+      .record-radios-head {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .record-radios-head strong {font-weight:500}
+      .record-radios-role {font-size:var(--nc-font-s);padding:2px 8px;border:1px solid var(--divider-color);border-radius:999px;
+        color:var(--secondary-text-color)}
+      .record-radios table {width:100%;border-collapse:collapse;font-size:var(--nc-font-s);table-layout:fixed}
+      .record-radios :is(th,td) {padding:6px 4px;text-align:start;vertical-align:top;border-top:1px solid var(--divider-color);overflow-wrap:anywhere}
+      .record-radios thead :is(th,td) {border-top:0}
+      .record-radios thead th strong {display:block;font-weight:500;font-size:var(--nc-font-m)}
+      .record-radios th small {display:block;font-weight:400;color:var(--secondary-text-color)}
+      .record-radios tbody th {font-weight:500}
+      .record-radios td[data-empty] {color:var(--secondary-text-color)}
+      .record-radios :is(.record-radios-none,.record-radios-proposed) {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .record-radios .record-radios-proposed {color:var(--lt-accent-ink,var(--topology-accent))}
+      .record-radios > button {align-self:flex-start}
+      :is(.record-ports,.record-path-rate) {display:flex;flex-direction:column;gap:8px;padding-block:10px;border-bottom:1px solid var(--divider-color);min-width:0}
+      :is(.record-ports,.record-path-rate) .record-radios-none {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .record-ports > button {align-self:flex-start}
+      .record-radios-role[data-tone=warning] {border-color:transparent;color:var(--lt-warning-ink,#7a5200);background:var(--lt-warning-bg,rgba(240,180,41,.22))}
+      .record-ports-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:6px;margin:0;padding:0;list-style:none}
+      .record-ports-grid li {display:flex;flex-direction:column;gap:1px;min-width:0;padding:6px 8px;border:1px solid var(--divider-color);
+        border-radius:10px;font-size:var(--nc-font-s);overflow-wrap:anywhere}
+      .record-ports-grid li small {color:var(--secondary-text-color)}
+      .record-ports-grid li[data-kind=used] {border-color:var(--topology-accent)}
+      .record-ports-grid li[data-kind=uplink] {border-style:double;border-width:3px;border-color:var(--topology-accent)}
+      .record-ports-grid li[data-kind=free] {border-style:dashed;color:var(--secondary-text-color)}
+      .record-path-rate ol {display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+      .record-path-rate li {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px;
+        border-inline-start:3px solid var(--divider-color);font-size:var(--nc-font-s)}
+      .record-path-rate li > span:first-child {display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+      .record-path-rate li > span:first-child > span {font-size:var(--nc-font-m)}
+      .record-path-rate li small {color:var(--secondary-text-color)}
+      .record-path-rate li > span:last-child {flex:none;font-variant-numeric:tabular-nums}
+      .record-path-rate li[data-limit] {border-inline-start-color:var(--warning-color,#f0b429);background:var(--lt-warning-bg,rgba(240,180,41,.14))}
+      .record-path-rate li[data-limit] > span:last-child {font-weight:500}
+      .inspector-services {padding-block:12px 8px;border-bottom:1px solid var(--divider-color)}
+      .inspector-services h4 {margin:0 0 4px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary-text-color)}
       .inspector-services > div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;overflow-wrap:anywhere}
       .equipment-diagnostic {overflow-wrap:anywhere}
       .equipment-diagnostic ol {padding-inline-start:1.3rem}
@@ -373,10 +412,18 @@ const panelStyleSheet = `
       .diagnostic-fold {margin-block:6px}
       .diagnostic-fold summary {font-size:var(--nc-font-s);font-weight:600;color:var(--secondary-text-color)}
       .diagnostic-fold dl {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);margin:2px 0 12px;gap:7px 10px}
-      .inspector-actions:not(:empty) {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--divider-color);
+      /* One row of commands of one height: More on the left, the two commands always in view on the right. */
+      .inspector-actions {display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--divider-color);
         position:sticky;bottom:0;z-index:1;background:var(--card-background-color,Canvas);border-end-start-radius:inherit;border-end-end-radius:inherit}
-      :is(.inspector-actions a,a.issue-settings) {font-size:var(--nc-font-s);color:var(--primary-color);text-decoration:none}
-      :is(.inspector-actions a,a.issue-settings):hover {text-decoration:underline}
+      .inspector-actions[hidden],.inspector-extras {display:none}
+      .inspector-actions > button {flex:0 1 auto;min-width:0;box-sizing:border-box;height:36px;min-height:36px;padding-block:0;
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      /* A record too narrow for three commands keeps its row: Maintenance joins the menu behind More. */
+      .inspector-actions[data-narrow] > .record-maintenance {display:none}
+      .inspector-actions > .primary-action {border:1px solid transparent}
+      .inspector-actions > .inspector-more {margin-inline-end:auto}
+      a.issue-settings {font-size:var(--nc-font-s);color:var(--primary-color);text-decoration:none}
+      a.issue-settings:hover {text-decoration:underline}
       a.issue-settings {display:inline-block;margin:0 0 8px}
       .detail-dialog {width:min(32rem,calc(100vw - 2rem));max-height:90dvh;box-sizing:border-box;
         color:var(--primary-text-color);background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);
@@ -386,7 +433,7 @@ const panelStyleSheet = `
       @media (max-width:600px) {
         .detail-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:24px 24px 0 0;border-bottom:0}
         .detail-dialog .inspector-body {max-block-size:62dvh}
-        .detail-dialog .inspector-actions button {min-height:44px}
+        .detail-dialog .inspector-actions > button {height:44px;min-height:44px}
       }
       .detail-dialog .inspector {margin:0;border:0}
       .detail-dialog .inspector-body {max-block-size:58dvh}

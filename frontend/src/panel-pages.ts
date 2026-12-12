@@ -8,7 +8,8 @@ LanTopologyView.prototype.buildPanelPages = lanTopologyBuildPanelPages;
 
 function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : void {
   if (this.manage) {
-    this.detailActions.append(this.deviceMaintenance, this.deviceSwitchedOff);
+    this.editEquipment.before(this.deviceMaintenance);
+    this.detailExtras.append(this.deviceSwitchedOff);
     this.administration.className = "administration";
     this.displayToggle.type = "checkbox";
     this.displayToggle.addEventListener("change", () => void this.setAnimations(this.displayToggle.checked));

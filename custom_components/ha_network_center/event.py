@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
-KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded", "infra_gateway", "infra_gateway_mac", "infra_dhcp_server", "infra_new_radio", "device_discovered", "source_discovered", "ip_changed", "identity_updated", "ap_changed", "returned",
+KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded", "infra_gateway", "infra_gateway_mac", "infra_dhcp_server", "infra_new_radio", "device_discovered", "source_discovered", "ip_changed", "identity_updated", "bssid_learned", "ap_changed", "returned",
          "absence_alert", "absence_recovered", "review_confirmed", "review_rejected", "review_cleared",
          # Wi-Fi attachment, held for ten minutes before it counts.
          "band_changed", "medium_changed", "ap_named_changed",
@@ -31,12 +31,17 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended")
 
 
-def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, name: str, sources: list[str], node: str | None = None, device: Any = None, before: Any = None, after: Any = None, change_id: str | None = None, occurred_at: float | None = None) -> None:
-    """Send only to this entry's entity. Discovery bus events are independently optional."""
+def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, name: str, sources: list[str], node: str | None = None, device: Any = None, before: Any = None, after: Any = None, change_id: str | None = None, occurred_at: float | None = None,
+                  flags: list[str] | None = None) -> None:
+    """Send only to this entry's entity. Discovery bus events are independently optional.
+
+    ``flags`` qualifies a change without changing its kind: ``backbone`` for the address of a
+    backbone equipment, ``alerted`` when its alert was sent.
+    """
     async_dispatcher_send(hass, f"{DOMAIN}.{entry_id}.changes", kind, {
         "change_id": change_id or uuid4().hex, **({"occurred_at": occurred_at} if occurred_at else {}),
         "equipment_key": key, "equipment_name": name, "node_id": node, "device_id": device,
-        "sources": sources, "before": before, "after": after,
+        "sources": sources, "before": before, "after": after, **({"flags": flags} if flags else {}),
     })
 
 

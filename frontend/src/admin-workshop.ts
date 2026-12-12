@@ -23,6 +23,12 @@ interface AdminWorkshopHost {
   showToast(text: string, follow?: {label: string; onClick: () => void}): void;
   waitingNodeIds(): string[];
   openWaitingPlacement(ids: string[]): void;
+  /** Opens the radios and networks of an access point, router or gateway. */
+  openRadios(nodeId: string): void;
+  /** Opens what the address plans contradict, as a window over Administration. */
+  openPlanFindings(): void;
+  /** Opens the window that says how the given equipment get their address. */
+  openAssignment(nodeIds: string[]): void;
   openPlacement(): void;
   openInventory(category: InventoryCategory): void;
   openInconsistencies(): void;
@@ -206,7 +212,58 @@ class AdminWorkshop {
     return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
       + (this.contradictions(snapshot) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
       + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
-      + (snapshot.nodes.some(node => node.suggested_name) ? 1 : 0);
+      + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
+      + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
+      + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
+      + (this.backboneChanges(snapshot).length ? 1 : 0)
+      + (planPoints(snapshot.address_plans) ? 1 : 0)
+      + (this.radiosToComplete(snapshot).length ? 1 : 0);
+  }
+
+  /** Equipment still named by its MAC address that no source names, while the reverse DNS probe is off. */
+  private anonymous(snapshot: Snapshot) {
+    if (snapshot.network_controls?.reverse_dns !== false) return [];
+    return snapshot.nodes.filter(node => namedByMac(node.name) && !node.suggested_name);
+  }
+
+  private async enableReverseDns() {
+    const hass = this.host.hass();
+    if (!hass) return;
+    try {
+      await hass.callWS({type: "ha_network_center/set_network_control", key: "reverse_dns", enabled: true});
+      console.info("[ha_network_center] Reverse DNS turned on from Administration");
+    } catch (error) {
+      console.warn("[ha_network_center] Reverse DNS could not be turned on: code=%s", requestErrorCode(error));
+      this.host.showToast(this.host.messages().addresses.reverse_enable_failed);
+    }
+  }
+
+  /** Backbone equipment whose IP address changed in the last week and that nobody acknowledged. */
+  private backboneChanges(snapshot: Snapshot) {
+    const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
+    return (snapshot.address_findings?.backbone_changes ?? []).flatMap(change => {
+      const node = byId.get(change.node_id);
+      return node ? [{node, change}] : [];
+    });
+  }
+
+  private async acknowledgeAddressChanges(nodeIds: string[]) {
+    const hass = this.host.hass();
+    if (!hass) return;
+    try {
+      await hass.callWS({type: "ha_network_center/acknowledge_address_changes", node_ids: nodeIds});
+      console.info("[ha_network_center] Acknowledged backbone address changes: count=%d", nodeIds.length);
+    } catch (error) {
+      console.warn("[ha_network_center] Acknowledgement of address changes refused: code=%s", requestErrorCode(error));
+      this.host.showToast(this.host.messages().addresses.todo_backbone_failed);
+    }
+  }
+
+  /** Radio equipment whose declaration can be completed: a network the clients report, or a name without its band. */
+  private radiosToComplete(snapshot: Snapshot) {
+    const proposed = new Set((snapshot.wifi_proposals ?? []).map(item => item.node_id));
+    return snapshot.nodes.filter(node => proposed.has(node.node_id)
+      || (node.wifi_radios ?? []).some(radio => radio.band_ghz == null && radio.networks.some(network => network.ssid)));
   }
 
   private card(tone: ShellTone, title: string, text: string, actions: HTMLElement[], extra?: HTMLElement) {
@@ -303,7 +360,7 @@ class AdminWorkshop {
     // Equipment that answers without a known address, and equipment still named by its MAC
     // address: each line opens the record, where the address is typed or the name taken.
     const a = m.addresses;
-    const listed = (key: "addresses" | "names", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
+    const listed = (key: "addresses" | "names" | "gaps" | "backbone", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
       const list = document.createElement("ul");
       list.className = "nc-todo-list";
       list.hidden = !this.expandedLists.has(key);
@@ -328,16 +385,90 @@ class AdminWorkshop {
     };
     const lacking = snapshot.nodes.filter(node => node.address_missing?.length);
     if (lacking.length) {
-      const {list, toggle} = listed("addresses", lacking, node => [missingAddressLabel(m, node), node.ip ?? macText(node)]
-        .filter(Boolean).join(" · "));
+      const {list, toggle} = listed("addresses", lacking, node => [missingAddressLabel(m, node), node.ip ?? macText(node),
+        node.mac_off_link ? a.off_link_short : ""].filter(Boolean).join(" · "));
+      // A switch that lacks both addresses is most often unmanaged: one action declares
+      // them all without an address. An address behind a router says why its MAC is to be typed.
+      const switches = lacking.filter(node => node.node_type === "switch" && node.address_missing?.length === 2);
+      const routed = lacking.filter(node => node.mac_off_link).length;
       cards.push(this.card("warning", a.todo_address_title,
-        this.host.plural(a.todo_address_one, a.todo_address_other, lacking.length) + " " + a.todo_address_hint, [toggle], list));
+        [this.host.plural(a.todo_address_one, a.todo_address_other, lacking.length), a.todo_address_hint,
+          routed ? this.host.plural(a.todo_off_link_one, a.todo_off_link_other, routed) : ""].filter(Boolean).join(" "),
+        [toggle, ...(switches.length ? [this.button(this.host.plural(a.unmanaged_action_one, a.unmanaged_action_other, switches.length),
+          "quiet", () => this.confirmUnmanaged(switches))] : [])], list));
+    }
+    // A source that lists equipment as present without the address it normally gives.
+    const gaps = snapshot.address_findings?.address_gaps ?? [];
+    if (gaps.length) {
+      const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
+      const silent = gaps.flatMap(gap => gap.node_ids.map(id => byId.get(id)).filter((node): node is TopologyNode => !!node));
+      const {list, toggle} = listed("gaps", silent, node => node.ip ?? macText(node));
+      const lost = gaps.reduce((count, gap) => count + gap.lost, 0);
+      const sources = [...new Set(gaps.map(gap => addressSourceLabel(m, gap.source)))].join(", ");
+      cards.push(this.card("warning", a.todo_gap_title,
+        [this.host.plural(a.todo_gap_one, a.todo_gap_other, silent.length).replace("{source}", sources),
+          lost ? this.host.plural(a.todo_gap_lost_one, a.todo_gap_lost_other, lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
+        [toggle, this.button(m.open_sources, "quiet", () => this.host.openSources())], list));
+    }
+    // Backbone equipment whose address changed: probes and bookmarks may still aim at the old one.
+    const moved = this.backboneChanges(snapshot);
+    if (moved.length) {
+      const changes = new Map(moved.map(({node, change}) => [node.node_id, change]));
+      const {list, toggle} = listed("backbone", moved.map(item => item.node), node => {
+        const change = changes.get(node.node_id)!;
+        return change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone());
+      });
+      cards.push(this.card("warning", a.todo_backbone_title,
+        this.host.plural(a.todo_backbone_one, a.todo_backbone_other, moved.length) + " " + a.todo_backbone_hint,
+        [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
+    }
+    // What the address plans contradict: the findings open over Administration, where each has its action.
+    const points = planPoints(snapshot.address_plans);
+    if (points) {
+      const open = this.button(m.plan.todo_action, "secondary", () => this.host.openPlanFindings());
+      open.setAttribute("aria-haspopup", "dialog");
+      cards.push(this.card("warning", this.host.plural(m.plan.todo_title_one, m.plan.todo_title_other, points), m.plan.todo_text, [open]));
+    }
+    // Radio equipment whose declaration the clients' readings can complete.
+    const radios = this.radiosToComplete(snapshot);
+    if (radios.length) {
+      const list = document.createElement("ul");
+      list.className = "nc-todo-list";
+      const proposals = snapshot.wifi_proposals ?? [];
+      for (const node of radios) {
+        const item = document.createElement("li");
+        const name = document.createElement("button");
+        name.type = "button";
+        name.className = "nc-link";
+        name.textContent = node.name;
+        name.onclick = () => this.host.openNode(node.node_id);
+        const detail = document.createElement("small");
+        const waiting = proposals.filter(proposal => proposal.node_id === node.node_id).length;
+        detail.textContent = waiting ? this.host.plural(m.radios.proposals_short_one, m.radios.proposals_short_other, waiting)
+          : m.radios.band_missing;
+        item.append(name, detail, this.button(m.radios.todo_action, "quiet", () => this.host.openRadios(node.node_id)));
+        list.append(item);
+      }
+      cards.push(this.card("info", m.radios.todo_title, this.host.plural(m.radios.todo_one, m.radios.todo_other, radios.length),
+        [], list));
+    }
+    // Ignored records no source has seen for thirty days.
+    const unseen = snapshot.address_findings?.stale_ignored ?? [];
+    if (unseen.length) {
+      cards.push(this.card("info", a.todo_stale_title, this.host.plural(a.todo_stale_one, a.todo_stale_other, unseen.length),
+        [this.button(a.todo_stale_action, "secondary", () => this.confirmRemoveIgnored(unseen))]));
     }
     const unnamed = snapshot.nodes.filter(node => node.suggested_name);
-    if (unnamed.length) {
-      const {list, toggle} = listed("names", unnamed, node => node.suggested_name ?? "");
-      cards.push(this.card("info", a.todo_names_title, this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length),
-        [toggle], list));
+    // Equipment no source names: the reverse DNS probe, off by default, can ask the network's name server.
+    const anonymous = this.anonymous(snapshot);
+    if (unnamed.length || anonymous.length) {
+      const {list, toggle} = listed("names", [...unnamed, ...anonymous], node => node.suggested_name
+        ? node.suggested_name + (node.suggested_name_source === "reverse_dns" ? " · " + a.reverse_note : "") : node.ip ?? "");
+      cards.push(this.card("info", a.todo_names_title, [
+        unnamed.length ? this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length) : "",
+        anonymous.length ? this.host.plural(a.todo_anonymous_one, a.todo_anonymous_other, anonymous.length) + " " + a.todo_anonymous_hint : "",
+      ].filter(Boolean).join(" "), [toggle, ...(anonymous.length
+        ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
     }
     if (this.host.sourcesNeedAttention()) {
       cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),
@@ -378,6 +509,115 @@ class AdminWorkshop {
       {label: this.host.plural(w.switch_action_one, w.switch_action_other, nodes.length), kind: "primary",
         onClick: () => { shell.dialog.close(); void this.switchOff(nodes); }},
     ]);
+    shell.show(this.element.getRootNode() as Node);
+  }
+
+  /** Declares switches without a network address, after naming them: they are no longer asked for one. */
+  private confirmUnmanaged(nodes: TopologyNode[]) {
+    const m = this.host.messages(), a = m.addresses;
+    const shell = this.dialogShell();
+    shell.setHeader({icon: "mdi:switch", title: a.unmanaged_title,
+      subtitle: this.host.plural(a.unmanaged_subtitle_one, a.unmanaged_subtitle_other, nodes.length)});
+    const list = document.createElement("ul");
+    list.className = "nc-merge-carried";
+    for (const node of nodes) {
+      const item = document.createElement("li");
+      item.textContent = node.name;
+      list.append(item);
+    }
+    const note = document.createElement("p");
+    note.className = "nc-field-help";
+    note.textContent = a.unmanaged_text;
+    shell.body.replaceChildren(list, note);
+    const apply = async (unmanaged: boolean) => {
+      const hass = this.host.hass();
+      if (!hass) return false;
+      try {
+        await hass.callWS({type: "ha_network_center/update_nodes", node_ids: nodes.map(node => node.node_id), unmanaged});
+        console.info("[ha_network_center] Declared equipment without a network address: count=%d, unmanaged=%s", nodes.length, unmanaged);
+        return true;
+      } catch (error) {
+        console.warn("[ha_network_center] Declaration without an address refused: code=%s", (error as {code?: string} | null)?.code ?? "failed");
+        return false;
+      }
+    };
+    shell.setActions([
+      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
+      {label: this.host.plural(a.unmanaged_action_one, a.unmanaged_action_other, nodes.length), kind: "primary", onClick: () => void (async () => {
+        shell.setBusy(true);
+        const done = await apply(true);
+        shell.setBusy(false);
+        if (!done) {
+          shell.showBanner("warning", m.record.conflict_title, m.workshop.failed);
+          return;
+        }
+        shell.dialog.close();
+        this.host.showToast(this.host.plural(a.unmanaged_done_one, a.unmanaged_done_other, nodes.length),
+          {label: m.record.undo, onClick: () => void apply(false)});
+      })()},
+    ]);
+    shell.show(this.element.getRootNode() as Node);
+  }
+
+  /**
+   * Removes ignored records nobody has seen for thirty days, after a confirmation that names them.
+   * A device Home Assistant still lists would come back among the new devices: it is not
+   * ticked in advance, and the window says so.
+   */
+  private confirmRemoveIgnored(stale: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[]) {
+    const m = this.host.messages(), a = m.addresses, language = this.host.language();
+    const shell = this.dialogShell();
+    shell.setHeader({icon: "mdi:broom", title: a.todo_stale_title,
+      subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)});
+    const chosen = new Set(stale.filter(item => !item.listed).map(item => item.node_id));
+    const list = document.createElement("ul");
+    list.className = "nc-stale-list";
+    const actions = () => shell.setActions([
+      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
+      {label: this.host.plural(a.stale_remove_one, a.stale_remove_other, chosen.size), kind: "destructive", disabled: !chosen.size,
+        onClick: () => void remove()},
+    ]);
+    for (const record of stale) {
+      const item = document.createElement("li");
+      const label = document.createElement("label");
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.checked = chosen.has(record.node_id);
+      tick.onchange = () => {
+        if (tick.checked) chosen.add(record.node_id); else chosen.delete(record.node_id);
+        actions();
+      };
+      const name = document.createElement("span");
+      name.textContent = record.name;
+      const detail = document.createElement("small");
+      detail.textContent = [record.seen_at ? a.stale_seen.replace("{when}", new Intl.DateTimeFormat(language,
+        {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()}).format(new Date(record.seen_at * 1000)))
+        : a.stale_never, record.listed ? a.stale_listed : ""].filter(Boolean).join(" · ");
+      label.append(tick, name, detail);
+      item.append(label);
+      list.append(item);
+    }
+    const note = document.createElement("p");
+    note.className = "nc-field-help";
+    note.textContent = a.stale_text;
+    shell.body.replaceChildren(list, note);
+    const remove = async () => {
+      const hass = this.host.hass();
+      if (!hass) return;
+      shell.setBusy(true);
+      try {
+        await hass.callWS({type: "ha_network_center/remove_ignored", node_ids: [...chosen]});
+        console.info("[ha_network_center] Removed stale ignored records: count=%d", chosen.size);
+        shell.dialog.close();
+        this.host.showToast(this.host.plural(a.stale_done_one, a.stale_done_other, chosen.size));
+        this.update();
+      } catch (error) {
+        const code = (error as {code?: string} | null)?.code;
+        console.warn("[ha_network_center] Removal of ignored records refused: code=%s", code ?? "failed");
+        shell.showBanner("warning", m.record.conflict_title, code === "in_use" ? m.workshop.in_use : m.workshop.failed);
+      } finally { shell.setBusy(false); }
+    };
+    actions();
     shell.show(this.element.getRootNode() as Node);
   }
 
@@ -498,6 +738,8 @@ class AdminWorkshop {
     bar.append(count,
       this.button(w.move, "secondary", () => this.openMove()),
       this.button(w.tracking, "secondary", () => this.openTracking()),
+      // How the selected equipment get their address: reserved on the router, set on the equipment, or dynamic.
+      this.button(m.plan.assign_action, "secondary", () => this.host.openAssignment([...this.selected])),
       ...(pausable.length ? [this.button(w.maintenance, "secondary", () => this.host.quickMaintenance(pausable))] : []),
       // One selected record can be removed from here: the native removal opens on it.
       ...(this.selected.size === 1 ? [this.button(w.remove_selected, "secondary",

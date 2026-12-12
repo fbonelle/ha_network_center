@@ -23,6 +23,8 @@ The frontend is a set of global TypeScript scripts assembled in the order of `fr
 | `panel-define.ts` | Registration of the custom elements and card entries, once every part is attached. |
 | `topology-cards.ts` | The card editor and the household summary card. |
 
+The bundle carries the English messages. Each other language is a script of its own, `custom_components/ha_network_center/frontend/catalog-<language>.js`, which the build writes from `frontend/src/messages-<language>.ts` together with the names of the native form in that language. `localization.ts` loads the script of the reader's language from the integration's own static path the first time a view needs it; a view waits for it before its first drawing, and English serves when the script cannot be loaded. A reader therefore downloads one language instead of seven.
+
 The Quality tab's charts are a separate ES module, `frontend/charts/quality-charts.ts`. The build type-checks it and bundles it with esbuild, together with the parts of [Apache ECharts](https://echarts.apache.org/) it uses, into `custom_components/ha_network_center/frontend/quality-charts.js`. The panel imports that file from the integration's own static path the first time the Quality tab draws, so cards and other tabs never load it. If the module cannot load, the panel keeps its simple HTML and SVG drawing. ECharts and ZRender are redistributed under the Apache License 2.0 and the BSD 3-Clause License, tslib under 0BSD; the bundle starts with their notices.
 
 ## Data flow

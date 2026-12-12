@@ -15,7 +15,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     if (!matching?.has(node.node_id)) continue;
     const station = node.parent_id && parents.has(node.parent_id) ? node.parent_id : "";
     const hint = node.mapAssociation === "network" ? this.messages.network_only
-      : node.mapAssociation === "estimated" ? this.messages.wifi_estimated_by_ip
+      : node.mapAssociation === "estimated" ? estimatedLabel(this.messages, node)
       : node.mapAssociation === "last_known" ? this.messages.wifi_last_known
       : node.observed_wifi_parent_id === station ? this.messages.wifi_observed : "";
     const key = JSON.stringify([station,hint === this.messages.network_only]);
@@ -26,6 +26,65 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   }
   this.list.replaceChildren();
   const compare = this.alphabetical();
+  // Once a client reports its signal the view offers to sort each group by the weakest one,
+  // and to keep only the clients whose signal is weak.
+  const words = this.messages.link;
+  const shown = [...stations.values()].flatMap(group => group.members);
+  const weak = shown.filter(node => node.link_quality?.signal_level === "weak").length;
+  if (!weak) this.wifiWeakOnly = false;
+  if (shown.some(node => node.link_quality?.signal_dbm != null)) {
+    const tools = document.createElement("div");
+    tools.className = "wifi-tools";
+    const label = document.createElement("span");
+    label.textContent = words.sort_label;
+    const sorts = document.createElement("div");
+    sorts.className = "view-switch";
+    sorts.setAttribute("role", "group");
+    sorts.setAttribute("aria-label", words.sort_label);
+    for (const [mode, text] of [["name", words.sort_name], ["signal", words.sort_signal]] as const) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.dataset.wifiSort = mode;
+      choice.textContent = text;
+      choice.setAttribute("aria-pressed", String(this.wifiSort === mode));
+      choice.onclick = () => {
+        if (this.wifiSort === mode) return;
+        this.wifiSort = mode;
+        this.render();
+        this.list.querySelector<HTMLElement>('[data-wifi-sort="' + mode + '"]')?.focus();
+      };
+      sorts.append(choice);
+    }
+    tools.append(label, sorts);
+    if (weak) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "wifi-weak";
+      chip.textContent = this.format(new Intl.PluralRules(this.locale.language).select(weak) === "one" ? words.weak_one : words.weak_other, {count: weak});
+      chip.setAttribute("aria-pressed", String(this.wifiWeakOnly));
+      chip.onclick = () => {
+        this.wifiWeakOnly = !this.wifiWeakOnly;
+        this.render();
+        this.list.querySelector<HTMLElement>(".wifi-weak")?.focus();
+      };
+      tools.append(chip);
+    }
+    // What the three levels mean, once: the tiles then say the level and the figure.
+    const legend = document.createElement("p");
+    legend.className = "wifi-legend";
+    legend.textContent = words.legend;
+    tools.append(legend);
+    this.list.append(tools);
+  } else this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
+  if (this.wifiWeakOnly) {
+    for (const [key, group] of stations) {
+      group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
+      if (!group.members.length) stations.delete(key);
+    }
+  }
+  // The weakest signal first; a client without a signal comes after those that have one.
+  const bySignal = (a: TopologyNode, b: TopologyNode) =>
+    (a.link_quality?.signal_dbm ?? Infinity) - (b.link_quality?.signal_dbm ?? Infinity);
   const stationName = (id: string) => parents.get(id)?.name ?? this.messages.unknown_access_point;
   for (const {station,hint,hints,members} of [...stations.values()].sort((a,b) =>
     compare(stationName(a.station),stationName(b.station)) || compare(a.hint,b.hint) || a.station.localeCompare(b.station))) {
@@ -36,9 +95,11 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     const plural = new Intl.PluralRules(this.locale.language).select(members.length) === "one";
     const clients = this.format(plural ? this.messages.home.wifi_clients_one : this.messages.home.wifi_clients_other,
       {count: members.length.toLocaleString(this.locale.language)});
+    // An access point also names its newest Wi-Fi standard and its bands, once its radios are declared.
+    const radios = parents.has(station) ? radioSummary(this.messages, this.locale.language, parents.get(station)!) : "";
     heading.textContent = hint === this.messages.network_only
       ? [this.format(this.messages.home.network_tile, {router: stationName(station)}), this.messages.home.access_point_unknown, clients].join(" · ")
-      : [stationName(station), clients].join(" · ");
+      : [stationName(station), radios, clients].filter(Boolean).join(" · ");
     // Each group says where its attachment comes from; clients whose access point is
     // unknown can be given one from here, with the grouped placement editor.
     const groups = this.messages.wifi_groups;
@@ -47,12 +108,14 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     const unplaced = !station || hint === this.messages.network_only;
     const origin = (value: string) => value === this.messages.wifi_observed ? groups.origin_observed
       : value === this.messages.wifi_estimated_by_ip ? groups.origin_estimated
+      : value === this.messages.radios.deduced_ap ? this.messages.radios.origin_deduced
       : value === this.messages.wifi_last_known ? groups.origin_last_known : groups.origin_declared;
     explanation.textContent = hints.size > 1
       ? this.format(groups.mixed, {origins: [...hints].map(([value, count]) =>
         origin(value) + " (" + count.toLocaleString(this.locale.language) + ")").join(", ")})
       : hint === this.messages.wifi_observed ? groups.observed
       : hint === this.messages.wifi_estimated_by_ip ? groups.estimated
+      : hint === this.messages.radios.deduced_ap ? this.messages.radios.group_deduced
       : hint === this.messages.wifi_last_known ? groups.last_known
       : hint === this.messages.network_only ? groups.network
       : station ? groups.declared : groups.unknown;
@@ -69,7 +132,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     }
     const tiles = document.createElement("ul");
     tiles.className = "wifi-tiles";
-    for (const node of members.sort((a,b) => compare(a.name,b.name) || a.node_id.localeCompare(b.node_id))) {
+    for (const node of members.sort((a,b) => (this.wifiSort === "signal" ? bySignal(a,b) : 0) || compare(a.name,b.name) || a.node_id.localeCompare(b.node_id))) {
       const item = document.createElement("li");
       const tile = document.createElement("button");
       tile.type = "button";
@@ -90,6 +153,21 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       name.className = "wifi-name";
       name.textContent = node.name;
       title.append(name);
+      // The signal of the client, when one is read: its bars and its level, the figures in the tooltip.
+      const quality = node.link_quality;
+      if (quality?.signal_dbm != null && quality.signal_level) {
+        const signal = document.createElement("span");
+        signal.className = "wifi-signal";
+        signal.dataset.level = quality.signal_level;
+        const level = document.createElement("span");
+        level.textContent = words.levels[quality.signal_level];
+        signal.append(signalBars(quality.signal_level), level);
+        signal.title = [this.format(words.signal_value, {dbm: dbmText(this.locale.language, quality.signal_dbm), level: words.levels[quality.signal_level]}),
+          negotiatedText(this.locale.language, quality)].filter(Boolean).join(" · ");
+        signal.setAttribute("aria-label", this.format(words.tile_signal, {level: words.levels[quality.signal_level], dbm: dbmText(this.locale.language, quality.signal_dbm)}));
+        signal.setAttribute("role", "img");
+        title.append(signal);
+      }
       const line = document.createElement("span");
       line.className = "wifi-line";
       line.append(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));
@@ -100,6 +178,13 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
         line.append(address);
       }
       this.appendBand(line, node);
+      if (quality?.signal_dbm != null && quality.signal_level) {
+        // The figure itself, readable without a pointer.
+        const figure = document.createElement("span");
+        figure.className = "wifi-dbm";
+        figure.textContent = this.format(words.tile_dbm, {dbm: dbmText(this.locale.language, quality.signal_dbm)});
+        line.append(figure);
+      }
       tile.append(dot, title, line);
       tile.addEventListener("click", () => void this.selectNode(node.node_id));
       item.append(tile);

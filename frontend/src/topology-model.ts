@@ -19,7 +19,27 @@ interface TopologyNode {
   usual_ssid?: string;
   observed_bssid?: string | null;
   radio_ap?: string | null;
-  wifi_band_source?: "tracker" | "bssid" | null;
+  // Where the band comes from: the router's report, the radio of the client's BSSID, or a
+  // network name its access point broadcasts on a single band.
+  wifi_band_source?: "tracker" | "bssid" | "ssid" | null;
+  // How an estimated access point was found: the client's subnet, or a network name that a
+  // single access point broadcasts.
+  estimated_wifi_source?: "subnet" | "ssid";
+  // The Wi-Fi standard and the declared capacity of the radio the client is on.
+  wifi_standard?: WifiStandard;
+  wifi_rate_mbps?: number;
+  /** A switch: its declared ports, how many are in use, and the port numbers given on it. */
+  ports?: {count: number; used: number; plugged: number; speed_mbps?: number; fast?: {count: number; speed_mbps: number};
+    uplink_port?: number; assigned?: Record<string, number>};
+  /** The port of its parent switch this equipment is plugged into, when declared. */
+  parent_port?: number;
+  /** The smallest declared capacity between this equipment and the top of its network, with the hops upwards. */
+  path_rate?: {mbps: number; limit: string; hops: {node_id: string; mbps?: number}[]};
+  // An access point, router or gateway: its radios with the networks each broadcasts, its
+  // place in a mesh and how it reaches the wired network.
+  wifi_radios?: WifiRadio[];
+  mesh_role?: "controller" | "agent" | "standalone";
+  backhaul?: "wired" | "wireless";
   observed_wifi_parent_id?: string | null;
   estimated_wifi_parent_id?: string | null;
   // Last access point observed for a client that no current reading places, with its time.
@@ -46,10 +66,19 @@ interface TopologyNode {
   unmanaged?: boolean;
   // What an equipment that answers still lacks.
   address_missing?: ("mac" | "ip")[];
+  // Its address is routed (outside the networks Home Assistant is attached to): no source
+  // can read the MAC address behind it, which has to be typed.
+  mac_off_link?: boolean;
   // Manufacturer and model, each with its source: `manual`, or the source that reported it.
   identity?: {manufacturer?: string; manufacturer_source?: string; model?: string; model_source?: string};
   // Host name reported for an equipment that still carries its MAC address as a name.
+  /** What Home Assistant holds about the quality of the link: signal, negotiated rates, response time. */
+  link_quality?: LinkQuality;
+  /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
+  ip_assignment?: "reserved" | "static";
   suggested_name?: string;
+  /** `reverse_dns` when the proposed name comes from the reverse DNS probe rather than from a source. */
+  suggested_name_source?: "reverse_dns";
   family: string | null;
   effective_status: string;
   own_status?: string;
@@ -83,6 +112,19 @@ interface TopologyNode {
     area_id?: string | null;
   };
 }
+
+type WifiStandard = "wifi4" | "wifi5" | "wifi6" | "wifi6e" | "wifi7";
+type WifiPurpose = "main" | "iot" | "guest";
+interface WifiNetwork { ssid?: string; bssid?: string; purpose?: WifiPurpose }
+/** One radio: a radio without a band holds the names whose band is not declared yet. */
+interface WifiRadio {
+  band_ghz?: number;
+  standard?: WifiStandard;
+  max_rate_mbps?: number;
+  channel_width_mhz?: number;
+  networks: WifiNetwork[];
+}
+interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
   // Evidence read when a record opens: Wi-Fi readings and source quality, with their times.
@@ -143,9 +185,29 @@ interface Snapshot {
   last_export?: number | null;
   // Supervision settings shared by every equipment (Configuration › Supervision).
   discovery_settings?: {targets: string[]; virtual_neighbors: boolean};
+  /** Alert on a backbone address change: its switch and its recipient (none: a persistent notification). */
+  address_alert?: {enabled: boolean; target: string | null};
   network_controls?: Record<NetworkControlKey,boolean>;
   // What the address sweep covers: its state and how many addresses one sweep resolves.
-  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number};
+  // `answered` counts the addresses that answered, `unknown` the devices among them that
+  // the inventory neither configures nor ignores.
+  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number;
+    answered?: number; unknown?: number; limited?: boolean};
+  /** The address plan of each network: declared ranges, occupancy and what the declarations contradict. */
+  // Null until the first address reading: nothing is known of the networks before it.
+  address_plans?: AddressPlan[] | null;
+  /** What the reverse DNS probe does: the names it proposes and the counts of its last questions. */
+  reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; asked?: number; named?: number};
+  // Sources that list equipment as present without its address for a day, and ignored
+  // records no source has seen for thirty days (`listed`: Home Assistant still has the device).
+  address_findings?: {
+    address_gaps: {source: string; node_ids: string[]; lost: number}[];
+    stale_ignored: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[];
+    /** Backbone equipment whose IP address changed in the last week, until acknowledged. */
+    backbone_changes?: {node_id: string; at: number; before: string; after: string}[];
+  };
+  // Networks the clients report that an access point does not declare yet.
+  wifi_proposals?: WifiProposal[];
   // Routers whose TP-Link wireless clients report no serving access point: their
   // EasyMesh client collection is off, so the panel names that option.
   access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
@@ -186,6 +248,11 @@ function topologyViewLabel(view: TopologyView, messages: TopologyMessages): stri
 }
 
 /** The MAC addresses of an equipment as they are written on a label: upper case, comma separated. */
+/** Whether a name is only a MAC address: an equipment added before any source named it. */
+function namedByMac(name: string): boolean {
+  return /^([0-9a-f]{2}[-:]){5}[0-9a-f]{2}$/i.test(name.trim());
+}
+
 function macText(node: {mac_addresses?: string[]}): string {
   return (node.mac_addresses ?? []).map(mac => mac.toUpperCase()).join(", ");
 }
@@ -201,6 +268,34 @@ function missingAddressLabel(messages: TopologyMessages, node: {address_missing?
   const missing = node.address_missing ?? [];
   const a = messages.addresses;
   return missing.length > 1 ? a.missing_both : missing[0] === "mac" ? a.missing_mac : missing[0] === "ip" ? a.missing_ip : "";
+}
+
+/** A band as it is read: "2,4 GHz". */
+function bandText(language: string, band: number): string {
+  return band.toLocaleString(language) + " GHz";
+}
+
+/** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */
+function rateText(language: string, mbps: number): string {
+  return mbps >= 1000 ? (mbps / 1000).toLocaleString(language, {maximumFractionDigits: 2}) + " Gbit/s"
+    : mbps.toLocaleString(language) + " Mbit/s";
+}
+
+/** The newest Wi-Fi standard among the radios of an equipment, and its bands in order: "Wi-Fi 6E · 2,4 / 5 / 6 GHz". */
+function radioSummary(messages: TopologyMessages, language: string, node: {wifi_radios?: WifiRadio[]}): string {
+  const radios = node.wifi_radios ?? [];
+  const order: WifiStandard[] = ["wifi4", "wifi5", "wifi6", "wifi6e", "wifi7"];
+  const best = radios.map(radio => radio.standard).filter((value): value is WifiStandard => !!value)
+    .sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
+  const bands = [...new Set(radios.map(radio => radio.band_ghz).filter((value): value is number => value != null))]
+    .sort((a, b) => a - b);
+  return [best ? messages.radios.standards[best] : "",
+    bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : ""].filter(Boolean).join(" · ");
+}
+
+/** The label of an estimated access point: found from the client's subnet, or from its network name. */
+function estimatedLabel(messages: TopologyMessages, node: {estimated_wifi_source?: string}): string {
+  return node.estimated_wifi_source === "ssid" ? messages.radios.deduced_ap : messages.wifi_estimated_by_ip;
 }
 
 /** Whether an equipment belongs to the backbone: network equipment, or anything others hang from. */
@@ -377,7 +472,8 @@ interface CardOptions {
   density?: "auto"|"compact";
   orientation?: "auto"|"horizontal"|"vertical";
   max_neighbors?: number;
-  sort_by?: "name"|"status";
+  // `signal` orders the clients of a Wi-Fi card by their weakest signal; the other views read it as `name`.
+  sort_by?: "name"|"status"|"signal";
   areas?: string[];
   ha_labels?: string[];
   include_nodes?: string[];
@@ -436,7 +532,7 @@ interface SharedFeed {
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
 // The switches of Configuration › Operation, in the order they are listed.
 const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automatic_discovery", "discovery_events",
-  "discovery_notifications", "address_sweep"];
+  "discovery_notifications", "address_sweep", "reverse_dns"];
 
 // What the panel holds for the open record: its details, a failed reading, the number of the
 // selection they belong to, the published row they were read with (a new row reads them
@@ -452,6 +548,9 @@ interface RecordState {
   tab: RecordTab;
   // The tracking window could not open because the inventory cannot be read.
   trackingUnreadable?: boolean;
+  // The recorded response time of the equipment in view, once read: its sensor and its 24 hours.
+  linkHistory?: LinkHistory;
+  linkHistoryKey?: string;
 }
 type RecordTab = "overview" | "diagnostic" | "history";
 

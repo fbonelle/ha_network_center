@@ -12,6 +12,7 @@ from datetime import timedelta
 from math import isfinite
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any
+from ipaddress import IPv4Address
 from uuid import UUID
 
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -29,6 +30,8 @@ from homeassistant.util import dt as dt_util
 from sqlalchemy.exc import SQLAlchemyError
 
 from .absence_alerts import Absence, absence_store, restore_episodes, valid_group_intent
+from .address_alerts import silenced
+from .address_plan import address_plans
 from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
@@ -37,6 +40,8 @@ from .const import (
     APPEARANCE,
     APPEARANCES,
     CONNECTIVITY_DEFAULT_AGE,
+    BACKBONE_IP_ALERT,
+    BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
     FAILURE_GRACE,
@@ -52,6 +57,7 @@ from .const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
+from .equipment_edits import tracking
 from .event import record_change
 from .health import Health, evaluate
 from .icons import equipment_icon
@@ -59,10 +65,13 @@ from .incidents import reconcile
 from .measurements import measurement
 from .attachment import access_point_candidates, serving_router
 from .models import Node, Source, Status, named_by_mac
-from .network_sources import NetworkSources, client_band
+from .network_sources import RADIO_NODES, NetworkSources, client_band
 from .node_entities import NodeEntities
 from .organization import organization
+from .link_quality import published_links, read_link
+from .ports import path_rates, port_facts
 from .provider_settings import DISABLED_SOURCES, SourceStates
+from .radios import legacy_strings, radio_objects, radio_payload, radios_of
 from .source_repairs import SourceRepairs
 from .sources import inventory_observation, read_connectivity, read_services
 from .storage import IncidentJournal, maintenance_store
@@ -71,6 +80,7 @@ from .topology import Topology
 from .updates import snapshot_delta
 from .wan import WAN_FIELDS, WAN_LINE, read_wan, wan_entities, wan_settings
 from .wifi import wifi_report
+from .wifi_networks import deduced_access_point, deduced_band, link_radio, network_issues, radio_findings
 
 if TYPE_CHECKING:
     from homeassistant.core import State
@@ -105,6 +115,14 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
         data["service_entities"] = tuple(data.get("service_entities", ()))
         data["inventory_entities"] = tuple(data.get("inventory_entities", ()))
         data["mac_addresses"] = tuple(data.get("mac_addresses", ()))
+        if data.get("dhcp_range"):
+            data["dhcp_range"] = tuple(data["dhcp_range"])
+        data["static_ranges"] = tuple(tuple(span) for span in data.get("static_ranges", ()))
+        radios = radios_of(raw)
+        if "wifi_radios" in raw:
+            # The flat lists the Wi-Fi evidence reads are derived from the declared radios.
+            data["radio_bssids"], data["broadcast_ssids"] = legacy_strings(radios)
+        data["wifi_radios"] = radio_objects(radios)
         if not data.get("inventory_hidden"):
             nodes.append(Node(**data))
     return Topology(nodes)
@@ -132,16 +150,30 @@ class RefreshReadings:
     estimated_wifi: dict[Any, str]
     wifi: dict[UUID, dict[str, Any]]
     sources: Counter[str] | None
+    # The device registry, which says whether a linked device is on the network.
+    devices: Any = None
     observations: list[Any] = field(default_factory=list)
     powered_off: set[UUID] = field(default_factory=set)
     node_power: dict[UUID, float] = field(default_factory=dict)
     node_traffic: dict[UUID, float] = field(default_factory=dict)
+    # What is read now about each equipment's link: signal, negotiated rates, response time.
+    link_quality: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     node_sources: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     inventory_values: dict[UUID, dict[str, str | bool | None]] = field(default_factory=dict)
     observed_wifi: dict[UUID, str] = field(default_factory=dict)
     # Last access point observed for clients that no current reading places, with its time.
     last_wifi: dict[UUID, tuple[str, float]] = field(default_factory=dict)
     wifi_bands: dict[UUID, tuple[Any, Any]] = field(default_factory=dict)
+    # Clients whose access point is deduced from the network name they are seen on.
+    deduced_wifi: set[UUID] = field(default_factory=set)
+    # The Wi-Fi standard and declared capacity of the radio each client is on.
+    wifi_links: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    # What the clients' readings complete or propose on the declared radios.
+    radio_fills: list[dict[str, Any]] = field(default_factory=list)
+    radio_proposals: list[dict[str, Any]] = field(default_factory=list)
+    # The declared ports of each switch, and the smallest declared capacity on the path to each equipment.
+    ports: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    path_rates: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     # Clients their tracker no longer reports, kept on the network of the router declared for it.
     kept_on_router: int = 0
 
@@ -198,6 +230,8 @@ class Runtime(AlertQueue):
         self.wan_settings: dict[str, Any] = {}
         self.wan: dict[str, Any] | None = None
         self.node_power: dict[UUID, Any] = {}
+        # The link readings as published, each kept until the reading moves enough to be told again.
+        self.link_quality: dict[UUID, dict[str, Any]] = {}
         self.branches: dict[UUID, Any] = {}
         self.revision = 0
         self.configuration_revision = 0
@@ -258,6 +292,14 @@ class Runtime(AlertQueue):
         # Placement decisions of the last refresh, traced when their counts change.
         self.placement_summary: tuple[int, int] | None = None
         self._wired_without_candidate = 0
+        self._deduced_wifi: set[UUID] = set()
+        self._wifi_links: dict[UUID, dict[str, Any]] = {}
+        self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
+        self._ports: dict[UUID, dict[str, Any]] = {}
+        self._path_rates: dict[UUID, dict[str, Any]] = {}
+        # BSSIDs the clients report that complete a declared radio without ambiguity: the
+        # address reading writes them into the records.
+        self.radio_fills: list[dict[str, Any]] = []
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)
         # Set by the integration setup: follows the addresses and the hardware identity.
@@ -266,6 +308,17 @@ class Runtime(AlertQueue):
         self.identity_profiles: Mapping[str, Mapping[str, str]] = {}
         # What the address sweep covered last, shown in Configuration.
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
+        self.reverse_dns: dict[str, Any] = {"state": "off"}
+        self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
+        self._radio_trees: tuple[Any, dict[str | None, list[Node]]] = (None, {})
+        self._path_cache: tuple[Any, Any, dict[UUID, dict[str, Any]]] = (None, None, {})
+        # Sources that list equipment without its address, and ignored records no longer seen.
+        self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [],
+                                                                  "backbone_changes": []}
+        # Alert on a backbone address change: the switch and its recipient, and the words of the notification.
+        self.address_alert: dict[str, Any] = {"enabled": False, "target": None}
+        self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}",
+                                   "reserve": "The address is in the DHCP range: reserve one on the router so that it stops changing"}
 
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
@@ -275,6 +328,15 @@ class Runtime(AlertQueue):
         self.recovery_label = events.get(
             f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.absence_recovered",
             "Back online after absence alert")
+        messages = await async_get_translations(self.hass, self.hass.config.language, "exceptions", [DOMAIN])
+        self.address_alert_text = {
+            "changed": events.get(f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.ip_changed",
+                                  self.address_alert_text["changed"]),
+            "dependents": messages.get(f"component.{DOMAIN}.exceptions.address_alert_dependents.message",
+                                       self.address_alert_text["dependents"]),
+            "reserve": messages.get(f"component.{DOMAIN}.exceptions.address_alert_reserve.message",
+                                    self.address_alert_text["reserve"]),
+        }
         self.rule_text = {key: labels.get(f"component.{DOMAIN}.options.step.edit_alert_rule.data.{key}", key)
                           for key in ("connected", "recovery", "minutes", "digest")}
         self.digests.restore(await self.digests.store.async_load())
@@ -539,6 +601,7 @@ class Runtime(AlertQueue):
         self._trace_sources(readings)
         self._track_attachments(readings, now)
         self.node_power = published_power(self.node_power, readings.node_power)
+        self.link_quality = published_links(self.link_quality, readings.link_quality)
         self.health = evaluate(
             self.topology, [obs for obs in readings.observations if obs.observed_at >= self.resumed_at], now=now,
             previous=self.health,
@@ -556,6 +619,7 @@ class Runtime(AlertQueue):
             estimated_wifi={key: str(value) for key, value in self.topology.estimated_wifi_parents.items()},
             wifi=wifi_report(self.topology, self.source_states, now, self.ssid_history, registry=entities),
             sources=Counter() if trace else None,
+            devices=dr.async_get(self.hass),
         )
         for key, info in readings.wifi.items():
             if router := info.get("ssid_router"):
@@ -565,8 +629,83 @@ class Runtime(AlertQueue):
         for node in self.topology.nodes.values():
             self._place_node(node, readings, entities, now)
             self._read_node(node, readings, entities, now, observer_root)
+        self._deduce_from_networks(readings)
+        self._read_ports(readings)
         self._remember_radios(readings, now)
         return readings
+
+    def _deduce_from_networks(self, readings: RefreshReadings) -> None:
+        """Complete the clients from the radios their access points declare, and the reverse.
+
+        A client seen on a network name that a single access point broadcasts hangs from it;
+        a name broadcast on a single band gives the band; the radio gives the Wi-Fi standard
+        and the declared capacity. A measured band or name the access point does not declare
+        is reported. The BSSIDs the clients report are compared with the declared radios.
+        """
+        topology = self.topology
+        memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
+        clients = []
+        for node in topology.nodes.values():
+            info = readings.wifi[node.node_id]
+            if node.link == "wired" or node.node_type in RADIO_NODES or topology.children[node.node_id]:
+                continue
+            router = readings.network_routers.get(node.node_id)
+            named = readings.observed_wifi.get(node.node_id)
+            if (not (node.parent_id or node.is_root) and router and not named and node.node_id not in readings.estimated_wifi
+                    and not (node.link == "unknown" and info.get("reported_medium") == "wired")
+                    and (deduced := deduced_access_point(topology, node, router, info, memo))):
+                readings.estimated_wifi[node.node_id] = deduced
+                readings.deduced_wifi.add(node.node_id)
+            parent = topology.nodes.get(node.parent_id) if node.parent_id else None
+            access_point = named or readings.estimated_wifi.get(node.node_id) or (
+                str(parent.node_id) if parent is not None and parent.node_type in RADIO_NODES else None)
+            ssid = info.get("observed_ssid")
+            if not (ssid or access_point):
+                # Neither a network name nor an access point: the declared radios say nothing of this client.
+                continue
+            band, _ = readings.wifi_bands.get(node.node_id, (None, None))
+            if issues := network_issues(topology, access_point, ssid, band):
+                info["wifi_issues"] = [*info["wifi_issues"], *issues]
+            if band is None and (found := deduced_band(topology, ssid, access_point, router, self._tree_radios(topology))) is not None:
+                band = found
+                readings.wifi_bands[node.node_id] = (found, "ssid")
+            radio = link_radio(topology, access_point, info.get("observed_bssid"), band)
+            if radio and (link := compact({"wifi_standard": radio.standard, "wifi_rate_mbps": radio.max_rate_mbps})):
+                readings.wifi_links[node.node_id] = link
+            if ssid and info.get("observed_bssid"):
+                measured = band if readings.wifi_bands.get(node.node_id, (None, None))[1] != "ssid" else None
+                # The access point a router names for the client attributes its BSSID; one
+                # the BSSID itself designated says nothing more about it.
+                clients.append({"node_id": str(node.node_id), "ssid": ssid, "bssid": info["observed_bssid"], "band": measured,
+                                "access_point": named if named and not info.get("radio_ap") else None,
+                                "entity": info["wifi_evidence"].get("bssid", {}).get("entity")})
+        readings.radio_fills, readings.radio_proposals = radio_findings(topology, clients)
+
+    def _tree_radios(self, topology: Topology) -> dict[str | None, list[Node]]:
+        """The radio equipment of each router's tree, found once for each topology."""
+        if self._radio_trees[0] is not topology:
+            self._radio_trees = (topology, {})
+        return self._radio_trees[1]
+
+    def _read_ports(self, readings: RefreshReadings) -> None:
+        """Add what the declared ports say: the ports of each switch, their contradictions, the capacity of each path."""
+        topology = self.topology
+        if self._port_facts[0] is not topology:
+            # The declarations only change with the topology: they are read once for each.
+            self._port_facts = (topology, *port_facts(topology))
+            _LOGGER.debug("Declared ports read: switches=%d, flagged_records=%d",
+                          len(self._port_facts[1]), len(self._port_facts[2]))
+        _, readings.ports, issues = self._port_facts
+        for key, found in issues.items():
+            if key in readings.wifi:
+                readings.wifi[key]["wifi_issues"] = [*readings.wifi[key]["wifi_issues"], *found]
+        rates = {key: link["wifi_rate_mbps"] for key, link in readings.wifi_links.items() if link.get("wifi_rate_mbps")}
+        parents = {**readings.estimated_wifi, **readings.observed_wifi}
+        # A path changes with the tree, with where a reading places a client, or with the
+        # declared rate of its radio: the capacities are computed again only then.
+        if self._path_cache[0] is not topology or self._path_cache[1] != (parents, rates):
+            self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
+        readings.path_rates = self._path_cache[2]
 
     def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
         """Keep each client's last observed access point, and offer it when nothing places it now.
@@ -699,6 +838,19 @@ class Runtime(AlertQueue):
                     readings.node_traffic[node.node_id] = rate
             if sources is not None:
                 sources[f"traffic_{diagnostics['traffic']}"] += 1
+        self._read_link(node, readings, entities, now)
+
+    def _read_link(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
+        """Read what Home Assistant holds about the equipment's link: signal, negotiated rates, response time."""
+        if not (node.router_tracker or node.device_id or node.state_entity):
+            return
+        if not (link := read_link(node, self.source_states, entities, now, readings.devices)):
+            return
+        readings.link_quality[node.node_id] = link
+        if readings.sources is not None:
+            readings.sources["link_signal"] += "signal_dbm" in link
+            readings.sources["link_rate"] += "rate_down_mbps" in link or "rate_up_mbps" in link
+            readings.sources["link_response"] += "response_ms" in link
 
     def _trace_sources(self, readings: RefreshReadings) -> None:
         """Log the observation source counts when they differ from the previous refresh."""
@@ -747,6 +899,9 @@ class Runtime(AlertQueue):
         # Candidate access points are computed once per router and network name per refresh.
         self._candidate_memo = {}
         self._wired_without_candidate = 0
+        self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
+        self._ports, self._path_rates = readings.ports, readings.path_rates
+        self.radio_fills = readings.radio_fills
         payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "configuration_revision": self.configuration_revision,
@@ -755,10 +910,17 @@ class Runtime(AlertQueue):
             "display": {"animations": self.animations, "appearance": self.appearance},
             "last_export": self.last_export,
             "discovery_settings": self.discovery_settings,
+            "address_alert": self.address_alert,
             "network_controls": self.network_controls,
             "address_sweep": self.address_sweep,
+            "reverse_dns": self.reverse_dns,
+            "address_plans": self._address_plans(),
+            "address_findings": self.address_findings,
             "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
+            # Networks the clients report that an access point does not declare yet.
+            "wifi_proposals": [{key: value for key, value in item.items() if key != "entity"}
+                               for item in readings.radio_proposals],
             "supervision": dict(self.supervision),
             "paused_since": self.paused_since,
             "global_maintenance": self.global_maintenance,
@@ -869,6 +1031,8 @@ class Runtime(AlertQueue):
             **{key: value for key, value in wifi[node.node_id].items() if key not in EVIDENCE_FIELDS},
             "network_router_id": network_routers.get(node.node_id),
             "estimated_wifi_parent_id": estimated_wifi.get(node.node_id),
+            **self._radio_payload(node, estimated_wifi),
+            **self._declared_payload(node),
             "organization": self._organization(node),
             "is_root": node.is_root, "icon": equipment_icon(node, entities),
             "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,
@@ -896,6 +1060,30 @@ class Runtime(AlertQueue):
             "setup": node_setup(node),
         }
 
+    def _radio_payload(self, node: Node, estimated_wifi: Mapping[Any, str]) -> dict[str, Any]:
+        """The declared radios of a radio equipment, or what its access point's radios say of a client."""
+        if node.node_type in RADIO_NODES:
+            return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
+                            "backhaul": node.backhaul})
+        link = self._wifi_links.get(node.node_id) or {}
+        if node.node_id not in estimated_wifi:
+            return link
+        # How an estimated access point was found: the client's subnet, or its network name.
+        return {"estimated_wifi_source": "ssid" if node.node_id in self._deduced_wifi else "subnet", **link}
+
+    def _declared_payload(self, node: Node) -> dict[str, Any]:
+        """What the declarations and the link readings add to an equipment, each only when it has something to say."""
+        found: dict[str, Any] = {}
+        if ports := self._ports.get(node.node_id):
+            found["ports"] = ports
+        if node.parent_port is not None:
+            found["parent_port"] = node.parent_port
+        if rate := self._path_rates.get(node.node_id):
+            found["path_rate"] = rate
+        if link := self.link_quality.get(node.node_id):
+            found["link_quality"] = link
+        return found
+
     def _address_payload(self, node: Node, online: bool) -> dict[str, Any]:
         """The addresses and hardware identity of one equipment, as the panel shows them.
 
@@ -918,15 +1106,23 @@ class Runtime(AlertQueue):
                 identity[name], identity[name + "_source"] = reported["value"], reported["source"]
         missing = [] if node.unmanaged or not online else [
             field for field, value in (("mac", node.mac_addresses), ("ip", ip)) if not value]
-        hostname = seen.get("hostname")
+        # An address outside the networks Home Assistant is attached to is routed: no source
+        # here can read the MAC address behind it, which has to be typed.
+        networks = self.address_monitor.networks if self.address_monitor else ()
+        off_link = bool("mac" in missing and ip and networks and not any(IPv4Address(ip) in network for network in networks))
+        # A host name a source reports always wins over the name the reverse DNS probe obtained.
+        hostname = seen.get("hostname") or seen.get("reverse_name")
         return compact({
             "mac_addresses": list(node.mac_addresses),
             "ip_source": (seen.get("ip_source") if seen.get("ip") == ip else "manual") if ip else None,
             "unmanaged": node.unmanaged,
+            "ip_assignment": node.ip_assignment if node.ip_assignment != "dynamic" else None,
             "address_missing": missing,
+            "mac_off_link": off_link,
             "identity": identity or None,
             # Offered as a name while the equipment still carries its MAC address as one.
             "suggested_name": hostname if hostname and named_by_mac(node.name) and hostname != node.name else None,
+            "suggested_name_source": "reverse_dns" if hostname and not seen.get("hostname") and named_by_mac(node.name) else None,
         })
 
     @callback
@@ -935,6 +1131,60 @@ class Runtime(AlertQueue):
         self.address_sweep = status
         if self.snapshot and self.snapshot.get("address_sweep") != status:
             self._publish({**self.snapshot, "address_sweep": status}, False)
+
+    def _address_plans(self) -> list[dict[str, Any]] | None:
+        """The address plan of each network, computed again when the records or the address readings changed.
+
+        None until the first address reading: nothing is known of the networks before it.
+        """
+        monitor = self.address_monitor
+        if monitor is None or not monitor.readings:
+            return None
+        records = monitor.entry.data.get("nodes", [])
+        key = (id(records), monitor.readings, monitor.networks)
+        if self._plan_cache[0] != key:
+            changes = {node: state["fixed_change"] for node, state in monitor.nodes.items()
+                       if isinstance(state.get("fixed_change"), dict)}
+            plans = address_plans(records, monitor.networks, monitor.unknown, changes,
+                                  {record["node_id"]: tracking(record) for record in records})
+            # The records are kept with the key: a list of the same identity is the same list.
+            self._plan_cache = (key, plans, records)
+            _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),
+                          sum(plan["counts"]["occupied"] for plan in plans))
+        return self._plan_cache[1]
+
+    @callback
+    def publish_reverse_dns(self, status: dict[str, Any]) -> None:
+        """Publish what the reverse DNS probe does when it changes."""
+        self.reverse_dns = status
+        if self.snapshot and self.snapshot.get("reverse_dns") != status:
+            self._publish({**self.snapshot, "reverse_dns": status}, False)
+
+    @callback
+    def publish_address_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
+        """Publish the sources that stopped giving addresses and the ignored records no longer seen."""
+        self.address_findings = findings
+        if self.snapshot and self.snapshot.get("address_findings") != findings:
+            self._publish({**self.snapshot, "address_findings": findings}, False)
+
+    @callback
+    def alert_address_change(self, key: str, name: str, before: str, after: str, carried: int, movable: bool = False) -> bool:
+        """Queue the alert of one backbone address change; False when the alert is off or silenced.
+
+        `movable`: the new address is dynamic and lies in a declared DHCP range, so the
+        alert adds that a reservation on the router would keep it from changing again.
+        """
+        if not self.address_alert["enabled"] or silenced(self.snapshot, key):
+            return False
+        message = f"{before} → {after}"
+        if carried:
+            message += " · " + self.address_alert_text["dependents"].replace("{count}", str(carried))
+        if movable:
+            message += " · " + self.address_alert_text["reserve"]
+        self.queue_notification(self.address_alert["target"], f"ha_network_center_address_{self.entry_id}_{key}",
+                                f"{name} · {self.address_alert_text['changed']}", message, "address")
+        _LOGGER.info("Queued a backbone address alert: external=%s", bool(self.address_alert["target"]))
+        return True
 
     def _organization(self, node: Node) -> dict[str, Any]:
         """The equipment's organisation for the snapshot, without the fields left empty."""
@@ -1144,7 +1394,11 @@ class Runtime(AlertQueue):
         self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
         self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
                                    "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
-        panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls}
+        target = options.get(BACKBONE_IP_ALERT_TARGET)
+        self.address_alert = {"enabled": options.get(BACKBONE_IP_ALERT) is True,
+                              "target": target if isinstance(target, str) else None}
+        panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls,
+                          "address_alert": self.address_alert}
         enabled = self.network_controls[SUPERVISION_ENABLED]
         if enabled and not refresh:
             self.resumed_at = options.get(SUPERVISION_CHANGED_AT, 0)

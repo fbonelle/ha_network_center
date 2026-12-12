@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Adressweep"
+      },
+      "reverse_dns": {
+        "name": "Namen via reverse DNS"
       }
     },
     "device_tracker": {
@@ -224,6 +227,7 @@
               "source_discovered": "Nieuwe bron",
               "ip_changed": "IP-adres gewijzigd",
               "identity_updated": "Fabrikant of model bijgewerkt",
+              "bssid_learned": "BSSID geleerd voor een opgegeven netwerk",
               "infra_gateway": "Standaardgateway gewijzigd",
               "infra_gateway_mac": "MAC-adres van gateway gewijzigd",
               "infra_dhcp_server": "DHCP-server gewijzigd",
@@ -260,6 +264,12 @@
   "exceptions": {
     "invalid_stored_configuration": {
       "message": "De opgeslagen configuratie van de netwerktopologie is ongeldig."
+    },
+    "address_alert_dependents": {
+      "message": "Apparaten die ervan afhangen: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Het adres ligt in het DHCP-bereik: reserveer er een op de router zodat het niet meer verandert"
     }
   },
   "options": {
@@ -349,13 +359,15 @@
               "sleepy": "Apparaat met slaapstand",
               "expected_checkin_interval": "Verwacht meldingsinterval (seconden)",
               "checkin_tolerance": "Extra tolerantie (seconden)",
-              "strict": "Alleen de geselecteerde bron gebruiken"
+              "strict": "Alleen de geselecteerde bron gebruiken",
+              "ip_assignment": "Toewijzing van het IP-adres"
             },
             "data_description": {
               "state_entity": "Een MQTT-entiteit van het apparaat telt als aanwezigheid: een recent bericht betekent verbonden, een niet-beschikbare entiteit (last will) niet verbonden.",
               "mac_addresses": "Het MAC-adres identificeert het apparaat. De bronnen vullen het in; typ er alleen een voor een apparaat dat geen bron meldt.",
               "ip": "Volgt het adres dat de bronnen voor het MAC-adres melden. Een getypt adres wordt vervangen zodra een bron er een meldt.",
-              "unmanaged": "Voor een apparaat zonder eigen MAC- of IP-adres: het wordt nooit vermeld als apparaat zonder adres."
+              "unmanaged": "Voor een apparaat zonder eigen MAC- of IP-adres: het wordt nooit vermeld als apparaat zonder adres.",
+              "ip_assignment": "Een opgave, geen meting. Een gereserveerd adres is altijd hetzelfde, waar het ook in het DHCP-bereik ligt."
             }
           },
           "services": {
@@ -501,7 +513,9 @@
           "incident_retention_days": "Bewaartijd van opgeloste incidenten (dagen)",
           "incident_history_limit": "Maximumaantal opgeloste incidenten",
           "stale_fault_days": "Dagen voordat een aanhoudende storing als taak verschijnt",
-          "address_sweep_minutes": "Minuten tussen twee adreslezingen"
+          "address_sweep_minutes": "Minuten tussen twee adreslezingen",
+          "backbone_ip_alert": "Waarschuwen wanneer het IP-adres van een backbone-apparaat verandert",
+          "backbone_ip_alert_target": "Ontvanger van de adreswaarschuwing"
         },
         "data_description": {
           "failure_grace_seconds": "Tijd dat een apparaat niet mag reageren voordat het afwezig is en een incident opent.",
@@ -522,7 +536,8 @@
           "discovery_notifications": "Meldingen van nieuwe apparaten",
           "supervision_enabled": "Netwerkbewaking",
           "discovery_notify_targets": "Meldingsdoelen (leeg voor Home Assistant)",
-          "address_sweep": "Adressweep (zoekt elk adres van de eigen netwerken van Home Assistant op)"
+          "address_sweep": "Adressweep (zoekt elk adres van de eigen netwerken van Home Assistant op)",
+          "reverse_dns": "Namen via reverse DNS (vraagt de private naamserver van het netwerk naar de naam van apparaten die alleen bij hun MAC-adres bekend zijn)"
         }
       },
       "alert_rules": {
@@ -602,7 +617,10 @@
         "reachability": "Bereikbaarheid van het apparaat",
         "integration": "Netwerkcentrum",
         "home_assistant": "Home Assistant-thema",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamisch (gegeven door DHCP, kan veranderen)",
+        "reserved": "Gereserveerd (vastgezet door DHCP op de router)",
+        "static": "Ingesteld op het apparaat (buiten DHCP)"
       }
     }
   },

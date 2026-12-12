@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Address sweep"
+      },
+      "reverse_dns": {
+        "name": "Names by reverse DNS"
       }
     },
     "device_tracker": {
@@ -224,6 +227,7 @@
               "source_discovered": "New source",
               "ip_changed": "IP address changed",
               "identity_updated": "Manufacturer or model updated",
+              "bssid_learned": "BSSID learned for a declared network",
               "infra_gateway": "Default gateway changed",
               "infra_gateway_mac": "Gateway MAC changed",
               "infra_dhcp_server": "DHCP server changed",
@@ -260,6 +264,12 @@
   "exceptions": {
     "invalid_stored_configuration": {
       "message": "The stored LAN topology configuration is invalid."
+    },
+    "address_alert_dependents": {
+      "message": "Devices that depend on it: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "The address is in the DHCP range: reserve one on the router so that it stops changing"
     }
   },
   "options": {
@@ -349,13 +359,15 @@
               "sleepy": "Sleeping device",
               "expected_checkin_interval": "Expected check-in interval (seconds)",
               "checkin_tolerance": "Additional tolerance (seconds)",
-              "strict": "Strict source"
+              "strict": "Strict source",
+              "ip_assignment": "IP address assignment"
             },
             "data_description": {
               "state_entity": "An MQTT entity of the device counts as presence: a recent message means connected, an unavailable entity (last will) means disconnected.",
               "mac_addresses": "The MAC address identifies the equipment. It is filled from the sources; type one only for equipment no source reports.",
               "ip": "Follows the address the sources report for the MAC address. A typed address is replaced as soon as a source reports one.",
-              "unmanaged": "For equipment that has no MAC or IP address of its own: it is never listed as lacking one."
+              "unmanaged": "For equipment that has no MAC or IP address of its own: it is never listed as lacking one.",
+              "ip_assignment": "A declaration, not a reading. A reserved address is always the same, wherever it lies in the DHCP range."
             }
           },
           "services": {
@@ -501,7 +513,9 @@
           "incident_retention_days": "Resolved incident retention (days)",
           "incident_history_limit": "Resolved incident history limit",
           "stale_fault_days": "Days before a persistent fault is listed to do",
-          "address_sweep_minutes": "Minutes between two address readings"
+          "address_sweep_minutes": "Minutes between two address readings",
+          "backbone_ip_alert": "Alert when the IP address of a backbone device changes",
+          "backbone_ip_alert_target": "Recipient of the address alert"
         },
         "data_description": {
           "failure_grace_seconds": "Time an equipment may stop responding before it is absent and an incident opens.",
@@ -522,7 +536,8 @@
           "discovery_notifications": "New device notifications",
           "supervision_enabled": "Network supervision",
           "discovery_notify_targets": "Notification recipients (empty for Home Assistant notifications)",
-          "address_sweep": "Address sweep (resolves every address of Home Assistant’s own networks)"
+          "address_sweep": "Address sweep (resolves every address of Home Assistant’s own networks)",
+          "reverse_dns": "Names by reverse DNS (asks the network's private name server for the name of devices known by their MAC address only)"
         }
       },
       "alert_rules": {
@@ -602,7 +617,10 @@
         "reachability": "Host reachability",
         "integration": "Network Center",
         "home_assistant": "Home Assistant theme",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamic (given by DHCP, it can change)",
+        "reserved": "Reserved (fixed by DHCP on the router)",
+        "static": "Set on the device (outside DHCP)"
       }
     }
   },

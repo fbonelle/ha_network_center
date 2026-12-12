@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.2"
-VERSION = "2026.12.2.1"
+VERSION = "2026.12.2.2"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -49,6 +49,9 @@ OPTIONAL_SUPERVISION = frozenset({STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES})
 ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
 # The quality charts and their drawing library, loaded only when the Quality tab opens.
 CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"
+# The frontend's languages other than English, each a script the panel loads when a reader needs it.
+CATALOG_LANGUAGES = ("ca", "de", "es", "fr", "it", "nl")
+CATALOG_URL = f"/ha_network_center/{VERSION}/catalog-{{language}}.js"
 
 AUTO_DISCOVERY = "automatic_discovery"
 DISCOVERY_EVENTS = "discovery_events"
@@ -57,8 +60,17 @@ SUPERVISION_ENABLED = "supervision_enabled"
 # Address sweep: resolve every address of the host's own private IPv4 networks, so that
 # equipment no source reports still shows its address. Off unless an administrator turns it on.
 ADDRESS_SWEEP = "address_sweep"
+# Reverse DNS: ask the network's own private name server for the name of equipment still known
+# by its MAC address only. Off unless an administrator turns it on.
+REVERSE_DNS = "reverse_dns"
 NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
-                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False}
+                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False,
+                    REVERSE_DNS: False}
+
+# Alert when the IP address of a backbone equipment changes: off unless an administrator turns
+# it on, sent to one notify entity or, without one, as a Home Assistant persistent notification.
+BACKBONE_IP_ALERT = "backbone_ip_alert"
+BACKBONE_IP_ALERT_TARGET = "backbone_ip_alert_target"
 
 VIRTUAL_NEIGHBORS = "inventory_virtual_neighbors"
 DISCOVERY_NOTIFY_TARGETS = "discovery_notify_targets"

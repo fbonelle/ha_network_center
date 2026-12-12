@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const bundle = readFileSync(new URL("../../custom_components/ha_network_center/frontend/ha_network_center.js", import.meta.url), "utf8");
+import { bundle } from "./bundle-source.mjs";
 const {journalDayBounds,shiftJournalDay} = runInNewContext(bundle+"\n({journalDayBounds,shiftJournalDay})", {
   HTMLElement: class {}, customElements:{get(){},define(){}}
 });

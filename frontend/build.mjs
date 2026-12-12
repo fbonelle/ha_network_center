@@ -14,12 +14,18 @@ try {
   ], { cwd: frontend, stdio: "inherit" });
 
   // These are global scripts. The configured order loads catalogs before their consumers.
-  const scripts = await Promise.all(config.files.map(async source => {
+  // English is the fallback and stays in the bundle; each other language is delivered as
+  // its own script beside it, which the bundle loads when a reader first needs it.
+  const languages = new Map();
+  const scripts = [];
+  for (const source of config.files) {
     const emitted = relative(config.compilerOptions.rootDir, source).replace(/\.ts$/, ".js");
-    const script = await readFile(join(staging, emitted), "utf8");
     // One strict-mode directive covers the entire assembled script.
-    return script.replace(/^"use strict";\r?\n/, "");
-  }));
+    const script = (await readFile(join(staging, emitted), "utf8")).replace(/^"use strict";\r?\n/, "");
+    const language = /^messages-([a-z]{2})\.js$/.exec(emitted)?.[1];
+    if (language && language !== "en") languages.set(language, script);
+    else scripts.push(script);
+  }
   // Standalone Lovelace cards do not load the integration's native options form.
   const translations = new URL("../custom_components/ha_network_center/translations/", import.meta.url);
   const catalogs = {};
@@ -30,7 +36,7 @@ try {
     catalogs[file.slice(0, -5)] = {node, rule: options.step.edit_alert_rule.data,
       values: selector.node.options};
   }
-  scripts.unshift("const mergeFormCatalogs = " + JSON.stringify(catalogs) + ";");
+  scripts.unshift("const mergeFormCatalogs = " + JSON.stringify({en: catalogs.en}) + ";");
   const bundle = join(staging, "bundle.js");
   // The sources keep their comments; the delivered script is minified, which removes about
   // a third of its weight. The release package adds a compressed copy (see build_package.py).
@@ -40,6 +46,23 @@ try {
   });
   await writeFile(bundle, code);
   await rename(bundle, destination);
+  // A language script registers its messages and the names of the native form in that language.
+  const delivered = new Set(["en"]);
+  for (const [language, script] of languages) {
+    const name = /const (topologyMessages[A-Z][a-z]) =/.exec(script)?.[1];
+    if (!name || !catalogs[language]) throw new Error("No catalog to deliver for " + language);
+    const { code: catalog } = await transform(
+      '"use strict";\nhaNetworkCenterCatalog(' + JSON.stringify(language) + ", (() => {" + script + "\nreturn " + name + ";})(), "
+        + JSON.stringify(catalogs[language]) + ");",
+      { minify: true, target: "es2022", legalComments: "none", charset: "utf8" });
+    const staged = join(staging, "catalog-" + language + ".js");
+    await writeFile(staged, catalog);
+    await rename(staged, new URL("catalog-" + language + ".js", destination));
+    delivered.add(language);
+  }
+  // Every language of the native translations has its script: the bundle names them all.
+  const missing = Object.keys(catalogs).filter(language => !delivered.has(language));
+  if (missing.length) throw new Error("Languages without a frontend catalog: " + missing.join(", "));
 } finally {
   await rm(staging, { recursive: true, force: true });
 }

@@ -42,7 +42,7 @@ FLAPPING_TRANSITIONS = 6
 EVENT_FAMILIES = {
     "device_discovered": "discovery", "source_discovered": "discovery",
     "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
-    "ip_changed": "wifi", "identity_updated": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
+    "ip_changed": "wifi", "identity_updated": "wifi", "bssid_learned": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
     "ap_named_changed": "wifi",
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
@@ -267,7 +267,8 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
                 continue
         lines.append(_entry(at, EVENT_FAMILIES[kind], kind, node, str(attributes.get("equipment_name", "")),
                             key=attributes.get("equipment_key"), before=attributes.get("before"),
-                            after=attributes.get("after"), sources=attributes.get("sources") or None))
+                            after=attributes.get("after"), sources=attributes.get("sources") or None,
+                            flags=attributes.get("flags") or None))
     return lines, starts, malformed
 
 

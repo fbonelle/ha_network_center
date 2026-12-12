@@ -26,6 +26,13 @@
   }
 </style>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
+<script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-de.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-es.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-fr.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-it.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-nl.js" defer></script>
 <network-center-overview-card></network-center-overview-card>
 <script type="module">
   const params = new URLSearchParams(location.search);
@@ -59,8 +66,9 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
-      address_sweep: {state: "ok", addresses: 253},
+    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+      address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
+      reverse_dns: {state: "ok", proposed: 1, asked: 4, named: 1},
       supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 } };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
@@ -113,7 +121,7 @@
               line(2400,"faults","absence_alert",message.node_id,devices[2],{key:message.node_id,sources:["ping_entity"]}),
               line(600,"availability","offline",message.node_id,devices[2],{until:base+900,duration:300})]);
           }
-          const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"]});
+          const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"],flags:["backbone","alerted"]});
           if (window.journalFixture==="removed") return day([{...change,node_id:"former",detail:{...change.detail,key:"former"}}]);
           if (window.journalFixture==="error") throw Error("synthetic journal failure");
           if (window.journalFixture==="empty") return day([],{quiet:{online_all_day:3,supervised:4,internet:"available"}});
@@ -172,6 +180,37 @@
         }
         if (type === "ha_network_center/open_equipment_options") {window.optionsTarget=message.target;return "demo";}
         if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;return {updated:message.node_ids.length};}
+        if (type === "ha_network_center/set_wifi_radios") {
+          window.radioWrite=message;
+          if (window.radioRefusal) throw {code:window.radioRefusal};
+          return {radios:message.radios};
+        }
+        if (type === "ha_network_center/remove_ignored") {window.ignoredRemoval=message;return {removed:message.node_ids.length};}
+        if (type === "ha_network_center/set_switch_ports") {
+          window.portWrite=message;
+          if (window.portRefusal) throw {code:window.portRefusal};
+          return {ports:message.ports, assignments:message.assignments ?? {}};
+        }
+        if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/link_history") {
+          window.linkHistoryReads = (window.linkHistoryReads ?? 0) + 1;
+          if (message.node_id !== "2") throw {code:"not_found"};
+          return {entity_id:"sensor.demo_response", start:0, end:86400, bucket_seconds:1800, samples:6,
+            points:Array.from({length:48}, (_, index) => [index*1800, index===10 ? null : index < 6 ? 4+index : 6])};
+        }
+        if (type === "ha_network_center/set_address_ranges") {
+          window.rangeWrite=message;
+          if (window.rangeRefusal) throw {code:window.rangeRefusal};
+          return {dhcp_range:message.dhcp_range, static_ranges:message.static_ranges};
+        }
+        if (type === "ha_network_center/set_address_alert") {
+          window.addressAlertWrites = [...(window.addressAlertWrites ?? []), message];
+          if (window.addressAlertRefusal) throw {code:"unknown_recipient"};
+          const current = snapshot.address_alert ?? {enabled:false, target:null};
+          snapshot.address_alert = {enabled: message.enabled ?? current.enabled, target: "target" in message ? message.target : current.target};
+          publishAll({...snapshot, revision:++snapshot.revision});
+          return null;
+        }
         if (type === "ha_network_center/alert_rules") {
           window.ruleReads = (window.ruleReads ?? 0) + 1;
           return {rules:[{scope:"device:2",kind:"device",name:"Leaf",known:true,minutes:5,target:"notify.demo",recovery:true},
@@ -550,6 +589,9 @@
       const shown=()=>[...journal.querySelectorAll("ol li")].filter(li=>li.getClientRects().length).map(li=>li.dataset.kind).join();
       const leaks=()=>[...journal.querySelectorAll("[hidden]")].filter(el=>el.getClientRects().length).length;
       assert(shown()==="fault,internet_down,ip_changed,infra_new_radio" && !leaks(),"Routine shown by default: "+shown());
+      assert(/192\.0\.2\.2 → 192\.0\.2\.42/.test(journal.querySelector('li[data-kind="ip_changed"]').textContent) &&
+        /ossature · alerte envoyée/.test(journal.querySelector('li[data-kind="ip_changed"]').textContent),
+        "A backbone address change must say so and that its alert was sent: "+journal.querySelector('li[data-kind="ip_changed"]').textContent);
       assert(journal.textContent.includes("Nouvelle borne radio sur Synthetic SSID · 02:00:00:00:00:21") &&
         !journal.textContent.includes("Synthetic SSID →"),"New radio wording");
       assert(/pendant 30\s*min/.test(journal.textContent) && journal.textContent.includes("critique") &&
@@ -666,7 +708,7 @@
         recordTab("diagnostic").click();
         await settle();
         assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
-          !details.querySelector(".inspector-body > dl").getClientRects().length, "The diagnostics tab must show the diagnostics alone");
+          !details.querySelector(".inspector-body > .inspector-facts").getClientRects().length, "The diagnostics tab must show the diagnostics alone");
         recordTab("history").click();
         assert(diagnosis.querySelector("ol").getClientRects().length && !diagnosis.querySelector("button").getClientRects().length,
           "The last 24 hours tab must show the history alone");
@@ -1258,7 +1300,64 @@
         const listView=panelRoot.querySelector("network-center-tree-card:not([data-record-window])").shadowRoot;
         listView.querySelector('[data-tree-control="node:2"]').click();
         await settle();
-        [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Modifier l’équipement").click();
+        // The record: facts in titled groups, an origin on its own quieter line, header labels of one shape.
+        const recordFacts = listView.querySelector(".inspector-body > .inspector-facts");
+        const groupTitles = [...recordFacts.querySelectorAll(".fact-group > h4")].map(title=>title.textContent);
+        assert(groupTitles[0]==="Adresses" && groupTitles.every(title=>["Adresses","Emplacement","Matériel","État"].includes(title)) &&
+          [...recordFacts.querySelectorAll(".fact-group")].every(part=>part.querySelector("dl > dt")),
+          "The facts of a record must read in titled groups, none empty: "+groupTitles.join());
+        const factRows = [...recordFacts.querySelectorAll("dt")];
+        assert(new Set(factRows.map(term=>getComputedStyle(term).paddingTop+"/"+getComputedStyle(term).paddingBottom)).size===1,
+          "Every row of a record must keep the same padding");
+        const labelShapes = [...listView.querySelectorAll(".inspector-badges > *")].map(label=>
+          [getComputedStyle(label).borderTopLeftRadius,getComputedStyle(label).borderTopWidth,getComputedStyle(label).fontWeight,getComputedStyle(label).minHeight].join());
+        assert(labelShapes.length>=2 && new Set(labelShapes).size===1, "The labels of a record header must share one shape: "+labelShapes.join(" | "));
+        // The footer is one row: More on the left, then Maintenance and Edit, of one height.
+        const listCard = listView.host, recordBox = listView.querySelector(".inspector");
+        recordBox.style.inlineSize = "460px";
+        listCard.syncRecordFooter();
+        const footerRow = [...listView.querySelectorAll(".inspector-actions > button:not([hidden])")];
+        assert(footerRow.map(b=>b.textContent).join("|")==="⋯ Plus|Maintenance…|Modifier" &&
+          new Set(footerRow.map(b=>Math.round(b.getBoundingClientRect().top))).size===1 &&
+          new Set(footerRow.map(b=>Math.round(b.getBoundingClientRect().height))).size===1 &&
+          !listView.querySelector(".inspector-actions > a") && !listView.querySelector(".inspector-extras").getClientRects().length,
+          "The footer of a record must hold one row of commands: "+footerRow.map(b=>b.textContent+"@"+Math.round(b.getBoundingClientRect().top)).join("|"));
+        // More lists the other commands in a window over the view; a choice closes it and runs.
+        footerRow[0].focus();
+        footerRow[0].click();
+        const recordMenu = listView.querySelector("dialog.record-menu");
+        const menuItems = () => [...recordMenu.querySelectorAll(".nc-menu-item")];
+        assert(recordMenu.open && recordMenu.matches(":modal") && recordMenu.querySelector(".nc-dialog-title").textContent===listView.querySelector(".inspector-heading h3").textContent &&
+          recordMenu.querySelector(".nc-dialog-subtitle").textContent==="Autres commandes" &&
+          ["Voir dans l’explorateur","Voir sur le schéma","Voir dans la constellation"].every(label=>menuItems().some(item=>item.textContent===label)),
+          "More must list the commands the footer no longer shows: "+menuItems().map(item=>item.textContent).join("|"));
+        recordMenu.close();
+        await settle();
+        assert(listView.activeElement===footerRow[0], "Closing the menu must give the focus back to More");
+        const heldLink = listView.querySelector('.inspector-extras [data-view-link="diagram"]'), heldAction = heldLink.onclick;
+        let ranFromMenu = false;
+        heldLink.onclick = () => { ranFromMenu = true; };
+        footerRow[0].click();
+        menuItems().find(item=>item.textContent==="Voir sur le schéma").click();
+        heldLink.onclick = heldAction;
+        assert(ranFromMenu && !recordMenu.open, "A choice of the menu must close it and run its command");
+        // Too narrow for three commands, the row keeps More and Edit whole and Maintenance joins the menu.
+        recordBox.style.inlineSize = "250px";
+        listCard.syncRecordFooter();
+        const narrowRow = [...listView.querySelectorAll(".inspector-actions > button")].filter(b=>b.getClientRects().length);
+        assert(listView.querySelector(".inspector-actions").hasAttribute("data-narrow") && narrowRow.map(b=>b.textContent).join("|")==="⋯ Plus|Modifier" &&
+          narrowRow.every(b=>b.scrollWidth<=b.clientWidth+1) && new Set(narrowRow.map(b=>Math.round(b.getBoundingClientRect().top))).size===1,
+          "A narrow record must keep one row of whole commands: "+narrowRow.map(b=>b.textContent).join("|"));
+        narrowRow[0].click();
+        assert(menuItems()[0].textContent==="Maintenance…", "In a narrow record Maintenance must wait behind More: "+menuItems().map(item=>item.textContent).join("|"));
+        recordMenu.close();
+        recordBox.style.inlineSize = "460px";
+        listCard.syncRecordFooter();
+        assert(!listView.querySelector(".inspector-actions").hasAttribute("data-narrow") &&
+          [...listView.querySelectorAll(".inspector-actions > button")].filter(b=>b.getClientRects().length).length===3, "A record wide again must show its three commands");
+        recordBox.style.inlineSize = "";
+        listCard.syncRecordFooter();
+        footerRow[2].click();
         await settle();
         const equipmentEditor = listView.querySelector("dialog.panel-options");
         const form = equipmentEditor.querySelector("ha-form");
@@ -1274,7 +1373,7 @@
         await settle();
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
         // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
-        const recordMaintenance = [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance");
+        const recordMaintenance = [...listView.querySelectorAll(".inspector-actions > button")].find(b=>b.textContent==="Maintenance…");
         publishAll({...snapshot, revision: 80, nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"observe"}} : node)});
         await settle();
         assert(recordMaintenance.hidden, "Maintenance must leave the record of observed equipment that carries nothing supervised");
@@ -1489,6 +1588,495 @@
         assert(staleCard?.querySelector("h3").textContent==="En panne depuis plus de 3 jours" &&
           /^2 équipements ne répondent plus, le plus ancien depuis le \d+ \p{L}+\. S’ils/u.test(staleCard.querySelector("p").textContent) &&
           !staleCard.querySelector("p").textContent.includes(".."), "The lasting faults card must read as one clean sentence: "+staleCard?.querySelector("p").textContent);
+        // To do: what the address readings and the declared radios leave to the administrator.
+        const findingNodes = [
+          {...nodes[0], is_root:true, link:"unknown", node_type:"router", mesh_role:"controller", wifi_radios:[
+            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
+            {networks:[{ssid:"Demo-IoT"}]}]},
+          {...nodes[1], node_type:"access_point"}, nodes[2], nodes[3],
+          {node_id:"sw1", name:"Switch A", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
+          {node_id:"sw2", name:"Switch B", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
+          {node_id:"box", name:"Box", parent_id:"0", link:"wired", node_type:"gateway", effective_status:"online", ip:"192.0.2.129",
+           address_missing:["mac"], mac_off_link:true}];
+        const findingSnapshot = {...snapshot, revision: 926, nodes: findingNodes,
+          address_findings:{address_gaps:[{source:"tplink_router", node_ids:["2","3"], lost:1}],
+            stale_ignored:[{node_id:"old1", name:"Ancienne tablette", seen_at:Date.UTC(2026, 9, 2, 12)/1000, listed:false},
+              {node_id:"old2", name:"Vieux capteur", seen_at:null, listed:true}],
+            backbone_changes:[{node_id:"sw1", at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.0.2.3", after:"192.0.2.57"},
+              {node_id:"gone", at:Date.UTC(2026, 11, 10, 13, 40)/1000, before:"192.0.2.4", after:"192.0.2.58"}]},
+          wifi_proposals:[{node_id:"0", ssid:"Demo-Guests", bssid:"02:00:00:00:00:26", band_ghz:2.4, client_id:"2", ambiguous:false}]};
+        publishAll(findingSnapshot);
+        await settle();
+        workshopTab("todo").click();
+        await settle();
+        const todoCard = title => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h3").textContent===title);
+        const addressCard = todoCard("Adresses manquantes");
+        assert(addressCard?.querySelector("p").textContent.endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
+          "The missing addresses card must say why a routed address has no MAC: "+addressCard?.querySelector("p").textContent);
+        const declare = [...addressCard.querySelectorAll("button")].find(b=>b.textContent==="Déclarer 2 switches sans adresse");
+        assert(declare, "Two switches without any address must be declared in one action");
+        declare.click();
+        const unmanagedDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        assert(unmanagedDialog?.open && unmanagedDialog.querySelector(".nc-dialog-title").textContent==="Switches sans adresse réseau" &&
+          [...unmanagedDialog.querySelectorAll(".nc-merge-carried li")].map(li=>li.textContent).join()==="Switch A,Switch B",
+          "The declaration must name its switches before applying");
+        [...unmanagedDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(!unmanagedDialog.open && window.bulkUpdate.unmanaged===true && window.bulkUpdate.node_ids.join()==="sw1,sw2",
+          "The declaration must write both switches in one command: "+JSON.stringify(window.bulkUpdate));
+        const gapCard = todoCard("Adresses qu’une source ne donne plus");
+        assert(gapCard?.querySelector("p").textContent==="2 équipements sont listés présents sans leur adresse depuis plus d’un jour (source : routeur). "+
+          "La même source donnait cette adresse auparavant pour 1 d’entre eux. Vérifiez cette source, ou rechargez son intégration.",
+          "A source that stopped giving an address must be named: "+gapCard?.querySelector("p").textContent);
+        const radioCard = todoCard("Bornes à compléter");
+        assert(radioCard?.querySelector("li small").textContent==="1 réseau proposé" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
+          "An equipment whose clients report an undeclared network must be listed: "+radioCard?.textContent);
+        // The radio window: one column per radio, one row per network, the proposal shown until saved.
+        [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
+        await settle();
+        const radioDialog = panelRoot.querySelector("dialog.nc-radio-window");
+        const radioSave = () => [...radioDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        const gridRows = () => [...radioDialog.querySelectorAll(".nc-radio-grid tbody tr")];
+        assert(radioDialog?.open && radioDialog.matches(":modal") && radioDialog.querySelector(".nc-dialog-title").textContent==="Radios et réseaux Wi-Fi" &&
+          workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo", "The radio window must open over Administration");
+        assert([...radioDialog.querySelectorAll(".nc-radio-grid thead th")].map(th=>th.textContent).join("|")==="Réseau (SSID)|5 GHz|Bande non précisée|Usage|" &&
+          gridRows().length===2 && gridRows()[0].querySelector(".nc-radio-bssid").value==="02:00:00:00:00:05" && radioSave().disabled,
+          "The grid must read the declared radios and offer nothing to save yet: "+radioDialog.querySelector(".nc-radio-grid")?.textContent);
+        assert(/^Demo-Guests · 2,4 GHz · 02:00:00:00:00:26 · vu par /.test(radioDialog.querySelector(".nc-radio-proposals li span").textContent),
+          "A proposal must name its network, band, BSSID and the client that reports it");
+        radioDialog.querySelector(".nc-radio-proposals li button").click();
+        assert(gridRows().length===3 && gridRows()[2].hasAttribute("data-proposed") && !radioDialog.querySelector(".nc-radio-proposals") &&
+          radioDialog.querySelectorAll(".nc-radio-card").length===3 && !radioSave().disabled, "An accepted proposal must add its radio and its network, dashed until saved");
+        // A wrong BSSID keeps the grid from being saved, and says why.
+        const proposedAddress = gridRows()[2].querySelector(".nc-radio-bssid:not([hidden])");
+        proposedAddress.value = "03:00:00:00:00:26";
+        proposedAddress.dispatchEvent(new Event("input"));
+        assert(radioSave().disabled && radioDialog.querySelector(".nc-dialog-footer").textContent.includes("Un BSSID n’est pas une adresse valide."),
+          "A multicast BSSID must be refused before saving");
+        proposedAddress.value = "02:00:00:00:00:26";
+        proposedAddress.dispatchEvent(new Event("input"));
+        // The standard follows the band: 2.4 GHz offers no Wi-Fi 5.
+        const newCard = [...radioDialog.querySelectorAll(".nc-radio-card")].find(card => card.querySelector("select")?.value==="2.4");
+        const standardChoice = newCard.querySelectorAll("select")[1];
+        assert([...standardChoice.options].map(option=>option.value).join()===",wifi4,wifi6,wifi7", "A 2.4 GHz radio must not offer Wi-Fi 5 or 6E");
+        standardChoice.value = "wifi6";
+        standardChoice.dispatchEvent(new Event("change"));
+        // A refusal stays in the window; a second Save applies.
+        window.radioRefusal = "settings_changed";
+        radioSave().click();
+        await settle();
+        assert(radioDialog.open && radioDialog.querySelector(".nc-dialog-banner").textContent.includes("Les radios ont changé entre-temps"),
+          "A refused write must be explained inside the window");
+        window.radioRefusal = "";
+        radioSave().click();
+        await settle();
+        assert(!radioDialog.open && window.radioWrite.node_id==="0" && window.radioWrite.mesh_role==="controller" && window.radioWrite.backhaul===null &&
+          JSON.stringify(window.radioWrite.previous)===JSON.stringify(findingNodes[0].wifi_radios) &&
+          JSON.stringify(window.radioWrite.radios)===JSON.stringify([
+            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
+            {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
+            {networks:[{ssid:"Demo-IoT"}]}]),
+          "Saving must send the radios once, with what the window was opened on: "+JSON.stringify(window.radioWrite));
+        // A backbone address that changed stays to review until the administrator acknowledges it.
+        const movedCard = todoCard("Ossature dont l’adresse a changé");
+        assert(movedCard?.querySelector("p").textContent==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+
+          "Une adresse qui bouge sur un switch ou une borne casse les sondes qui la visent.",
+          "A backbone address change must be counted for the equipment the tree still holds: "+movedCard?.querySelector("p").textContent);
+        assert(movedCard.querySelector("li .nc-link").textContent==="Switch A" &&
+          movedCard.querySelector("li small").textContent.startsWith("192.0.2.3 → 192.0.2.57 · "),
+          "The card must name the equipment with both addresses: "+movedCard.querySelector("li")?.textContent);
+        [...movedCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
+        await settle();
+        assert(window.addressAck?.node_ids.join()==="sw1", "The acknowledgement must name the listed equipment: "+JSON.stringify(window.addressAck));
+        // Equipment no source names: the reverse DNS probe, off by default, is offered once from the names card.
+        const anonymousNodes = [...findingNodes, {node_id:"anon", name:"02:00:5E:10:00:99", parent_id:"0", link:"wired", effective_status:"online", ip:"192.0.2.99"}];
+        const controlsBefore = window.controlWrites ?? 0;
+        publishAll({...findingSnapshot, revision: 9261, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: false}});
+        await settle();
+        const namesCard = todoCard("Noms à donner");
+        assert(namesCard?.querySelector("p").textContent==="1 équipement porte encore son adresse MAC comme nom et aucune source ne donne son nom d’hôte. "+
+          "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
+          "An equipment no source names must offer the reverse DNS probe: "+namesCard?.querySelector("p").textContent);
+        [...namesCard.querySelectorAll("button")].find(b=>b.textContent==="Activer le DNS inverse").click();
+        await settle();
+        assert(window.controlWrites===controlsBefore+1 && snapshot.network_controls.reverse_dns===true, "The names card must turn the probe on through its switch");
+        publishAll({...findingSnapshot, revision: 9262, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: true}});
+        await settle();
+        assert(!todoCard("Noms à donner"), "Once the probe is on, the card waits for a name to propose");
+        // The fixture goes back to the probe's default for the checks of Configuration.
+        snapshot.network_controls = {...snapshot.network_controls, reverse_dns: false};
+        window.controlWrites = controlsBefore;
+        publishAll({...findingSnapshot, revision: 9263});
+        await settle();
+        // Ignored records no source sees any more: listed, and removed only once confirmed.
+        const staleIgnored = todoCard("Fiches ignorées qui ne sont plus vues");
+        assert(staleIgnored?.querySelector("p").textContent==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
+          "The ignored records no longer seen must be counted: "+staleIgnored?.textContent);
+        staleIgnored.querySelector("button").click();
+        const staleDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        const staleTicks = [...staleDialog.querySelectorAll(".nc-stale-list input")];
+        const staleRemove = () => [...staleDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        assert(staleDialog.open && staleTicks.map(tick=>tick.checked).join()==="true,false" && staleRemove().textContent==="Retirer 1 fiche" &&
+          /Home Assistant la liste encore/.test(staleDialog.querySelectorAll(".nc-stale-list small")[1].textContent) &&
+          /^vue pour la dernière fois le 2 oct\.? 2026$/.test(staleDialog.querySelectorAll(".nc-stale-list small")[0].textContent),
+          "A record Home Assistant still lists must not be ticked in advance: "+staleDialog.querySelector(".nc-stale-list").textContent);
+        staleTicks[0].click();
+        assert(staleRemove().disabled, "Nothing ticked leaves nothing to remove");
+        staleTicks[0].click();
+        staleRemove().click();
+        await settle();
+        assert(!staleDialog.open && window.ignoredRemoval.node_ids.join()==="old1", "Only the ticked record is removed: "+JSON.stringify(window.ignoredRemoval));
+        // A switch declares its ports in a window; its record shows those in use, and an equipment the capacity of its path.
+        const portNodes = findingNodes.map(node => node.node_id==="sw1" ? {...node, ports:{count:4, used:2, plugged:2, speed_mbps:1000, uplink_port:1}}
+          : node.node_id===findingNodes[2].node_id ? {...node, parent_id:"sw1", link:"wired", speed_mbps:1000,
+            path_rate:{mbps:1000, limit:node.node_id, hops:[{node_id:node.node_id, mbps:1000},{node_id:"sw1"}]}} : node);
+        const plugged = portNodes.find(node => node.parent_id==="sw1");
+        publishAll({...findingSnapshot, revision: 927, nodes: portNodes});
+        await settle();
+        const portsBlock = panel.portsBlock(portNodes.find(node => node.node_id==="sw1"), true);
+        const portCells = [...portsBlock.querySelectorAll(".record-ports-grid li")].map(cell => [...cell.children].map(part => part.textContent).join(" / "));
+        assert([...portsBlock.querySelectorAll(".record-radios-role")].map(chip => chip.textContent).join("|")==="2 utilisés sur 4|2 libres|1 Gbit/s" &&
+          portCells.join(" ; ")==="Port 1 · montant / "+portNodes[0].name+" ; port non précisé / "+plugged.name+" / 1 Gbit/s ; 2 libres",
+          "The record of a switch must show its ports, numbered or not, and the free ones: "+portCells.join(" ; "));
+        const rateBlock = panel.pathRateBlock(plugged);
+        const rateLines = [...rateBlock.querySelectorAll("li")].map(line => line.textContent+(line.hasAttribute("data-limit") ? " !" : ""));
+        assert(rateBlock.querySelector(".record-radios-role").textContent==="au plus 1 Gbit/s" && rateLines.length===3 &&
+          rateLines[0].startsWith(portNodes[0].name+"accès Internet") && rateLines[1].endsWith("non déclaré") && rateLines[2].endsWith("1 Gbit/s !") &&
+          rateBlock.querySelector("p").textContent==="Limité par le lien filaire vers Switch A. 1 lien sans débit déclaré est ignoré. "+
+            "C’est la plus petite des capacités déclarées sur le chemin, jamais une mesure.",
+          "The end-to-end rate must name its hops, its limit and what it leaves out: "+rateLines.join(" ; ")+" / "+rateBlock.querySelector("p").textContent);
+        panel.openPorts("sw1");
+        await settle();
+        const portDialog = panelRoot.querySelector("dialog.nc-port-window");
+        const portSave = () => [...portDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        const portSelects = () => [...portDialog.querySelectorAll(".nc-port-assignment")];
+        assert(portDialog.open && portDialog.querySelector(".nc-dialog-title").textContent==="Déclarer les ports" &&
+          portDialog.querySelector(".nc-port-field input").value==="4" && portSave().disabled &&
+          portSelects().map(line => line.querySelector("span").textContent+"="+line.querySelector("select").value).join("|")===
+            "Lien montant vers "+portNodes[0].name+"=1|"+plugged.name+"=",
+          "The port window must open on what the switch declares: "+portSelects().map(line => line.textContent).join("|"));
+        choose(portSelects()[1].querySelector("select"), "1");
+        assert(portSave().disabled && portDialog.querySelector(".nc-dialog-footer").textContent.includes("Le port 1 est donné deux fois."),
+          "A port given twice must keep the declaration from being saved: "+portDialog.querySelector(".nc-dialog-footer").textContent);
+        choose(portSelects()[1].querySelector("select"), "2");
+        assert(!portSave().disabled, "A valid declaration must be offered for saving");
+        portSave().click();
+        await settle();
+        assert(!portDialog.open && JSON.stringify(window.portWrite)===JSON.stringify({type:"ha_network_center/set_switch_ports", node_id:"sw1",
+          previous:{ports:{count:4, speed_mbps:1000, uplink_port:1}, assignments:{}}, ports:{count:4, speed_mbps:1000, uplink_port:1},
+          assignments:{[plugged.node_id]:2}}), "Saving must send the ports once, with what the window was opened on: "+JSON.stringify(window.portWrite));
+        window.portRefusal = "settings_changed";
+        panel.openPorts("sw1");
+        await settle();
+        const portAgain = [...panelRoot.querySelectorAll("dialog.nc-port-window")].find(dialog => dialog.open);
+        const count = portAgain.querySelector(".nc-port-field input");
+        count.value = "1";
+        count.dispatchEvent(new Event("input"));
+        assert(portAgain.querySelector(".nc-dialog-footer").textContent.includes("Le port 2 n’existe pas.") === false &&
+          [...portAgain.querySelectorAll(".nc-dialog-footer button")].at(-1).disabled === false,
+          "Fewer ports than the uplink port alone still leaves the count valid: "+portAgain.querySelector(".nc-dialog-footer").textContent);
+        count.value = "0";
+        count.dispatchEvent(new Event("input"));
+        assert(portAgain.querySelector(".nc-dialog-footer").textContent.includes("Le nombre de ports va de 1 à 256."), "An impossible count must be named");
+        count.value = "6";
+        count.dispatchEvent(new Event("input"));
+        [...portAgain.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(portAgain.open && portAgain.textContent.includes("Les ports ont changé entre-temps. Rouvrez la fenêtre."),
+          "A declaration that changed meanwhile must be refused inside the window");
+        window.portRefusal = "";
+        [...portAgain.querySelectorAll(".nc-dialog-footer button")].find(b => b.textContent==="Retirer la déclaration").click();
+        await settle();
+        assert(!portAgain.open && window.portWrite.ports===null && !("assignments" in window.portWrite), "Withdrawing must send no ports: "+JSON.stringify(window.portWrite));
+        // The address plan stands in the Infrastructure tab, beside the backbone: declared ranges, one cell per address, findings.
+        const planNodes = findingNodes.map((node, index) => index===0 ? {...node, ip:"192.168.50.1"} : index===1 ? {...node, ip:"192.168.50.110", ip_assignment:"reserved"}
+          : index===2 ? {...node, ip:"192.168.50.120", effective_status:"online"}
+          : index===3 ? {...node, ip:"192.168.50.130", ip_assignment:"static", effective_status:"online"}
+          // A switch that does not answer keeps its last address, outside every declared range.
+          : index===4 ? {...node, ip:"192.168.50.230", ip_assignment:"static", address_missing:undefined, own_status:"offline", effective_status:"offline"} : node);
+        const planOf = extra => ({node_id:planNodes[0].node_id, network:"192.168.50.0/24", first:"192.168.50.1", size:254, grid:true,
+          dhcp_range:["192.168.50.100","192.168.50.199"], static_ranges:[["192.168.50.2","192.168.50.49"]], all_dhcp:false,
+          counts:{occupied:6, free:248, reserved:1, static:2, unreserved:1, unknown:1},
+          addresses:[{ip:"192.168.50.1", kind:"router", node_id:planNodes[0].node_id}, {ip:"192.168.50.110", kind:"reserved", node_id:planNodes[1].node_id},
+            {ip:"192.168.50.120", kind:"unreserved", node_id:planNodes[2].node_id}, {ip:"192.168.50.130", kind:"static", node_id:planNodes[3].node_id},
+            {ip:"192.168.50.150", kind:"unknown", name:"printer"}, {ip:"192.168.50.230", kind:"static", node_id:planNodes[4].node_id}],
+          findings:{unreserved:[planNodes[2].node_id], static_in_dhcp:[planNodes[3].node_id], outside:[planNodes[4].node_id],
+            changed:[{node_id:planNodes[1].node_id, at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.168.50.11", after:"192.168.50.110"}],
+            shared:[{ip:"192.168.50.130", node_ids:[planNodes[3].node_id, planNodes[5].node_id]}],
+            unknown:[{ip:"192.168.50.150", name:"printer"}]}, ...extra});
+        const planSnapshot = {...findingSnapshot, revision: 928, nodes: planNodes, address_plans:[planOf({})]};
+        publishAll(planSnapshot);
+        panelRoot.querySelector('nav button[data-view="infrastructure"]').click();
+        await settle();
+        const infraView = panelRoot.querySelector("network-center-infrastructure-card").shadowRoot;
+        const planMode = mode => infraView.querySelector('[data-plan-mode="'+mode+'"]');
+        assert(planMode("backbone").getAttribute("aria-pressed")==="true" && infraView.querySelector(".infrastructure-table") && planMode("plan").textContent==="Plan d’adressage",
+          "Infrastructure must open on the backbone and offer the address plan");
+        planMode("plan").click();
+        await settle();
+        const planCard = () => infraView.querySelector(".plan-card");
+        const cellsOf = kind => planCard().querySelectorAll('.plan-grid .plan-cell[data-kind="'+kind+'"]').length;
+        assert(panelRoot.querySelector('nav button[data-view="infrastructure"]').getAttribute("aria-selected")!=="false" && !infraView.querySelector(".infrastructure-table") &&
+          planCard().querySelector(".plan-head h4").textContent==="Réseau · "+planNodes[0].name && planCard().querySelector(".plan-network").textContent==="192.168.50.0/24" &&
+          planCard().querySelectorAll(".plan-grid .plan-cell").length===254 && cellsOf("free")===248 && cellsOf("router")===1 && cellsOf("reserved")===1 &&
+          cellsOf("unreserved")===1 && cellsOf("static")===2 && cellsOf("unknown")===1 &&
+          planCard().querySelectorAll('.plan-grid .plan-cell[data-range="dhcp"]').length===100 && planCard().querySelectorAll('.plan-grid .plan-cell[data-range="static"]').length===48 &&
+          planCard().querySelectorAll(".plan-grid button.plan-cell").length===5,
+          "The plan must draw one cell per address, with its kind and its range: "+planCard().querySelector(".plan-head").textContent);
+        // An equipment that does not answer keeps its last address: its cell says so, and the count of addresses in use names it.
+        const silentCells = [...planCard().querySelectorAll(".plan-grid .plan-cell[data-silent]")];
+        assert(silentCells.length===1 && silentCells[0].getAttribute("aria-label")==="192.168.50.230 · Switch A · adresse fixée sur l’appareil · ne répond pas, dernière adresse connue" &&
+          [...planCard().querySelectorAll(".plan-legend li")].at(-1).textContent==="ne répond pas (dernière adresse connue)",
+          "An address whose equipment does not answer must be told apart: "+silentCells.map(cell => cell.getAttribute("aria-label")).join("|"));
+        const rangeLines = [...planCard().querySelectorAll(".plan-ranges li")].map(line => line.textContent);
+        assert(rangeLines.length===3 && rangeLines[0]==="Plage DHCP192.168.50.100 – 192.168.50.199 · 100 adresses · 4 occupées · dont 1 réservée · 96 libres" &&
+          rangeLines[1]==="Plage statique192.168.50.2 – 192.168.50.49 · 48 adresses · 0 occupée · 48 libres" && rangeLines[2]==="Hors plages1 occupée",
+          "Each declared range must say what it holds, and the addresses in use outside them must be counted: "+rangeLines.join(" | "));
+        const figures = [...planCard().querySelectorAll(".plan-figures div")].map(item => item.textContent);
+        assert(figures.join("|")==="6occupées · 248 libres · dont 1 sans réponse|1réservée, donc fixe|2fixées sur l’appareil|1supervisé sans réservation|1appareil inconnu",
+          "The plan must count what is in use by kind: "+figures.join("|"));
+        const planFindings = [...planCard().querySelectorAll(".plan-finding")];
+        assert(planFindings.map(card => card.querySelector("h4").textContent).join("|")==="1Supervisés sans adresse réservée|1Adresse fixe qui a changé|"+
+          "1Adresse portée par plusieurs fiches|1Adresse fixée sur l’appareil dans la plage DHCP|1Adresse hors des plages déclarées|1Appareils inconnus de l’inventaire" &&
+          planFindings[1].querySelector("li").textContent===planNodes[1].name+"192.168.50.11 → 192.168.50.110" &&
+          planFindings[2].querySelector("li").textContent===planNodes[3].name+planNodes[5].name+"192.168.50.130" &&
+          planFindings[2].querySelectorAll("li .nc-link").length===2 &&
+          planFindings[5].querySelector("li").textContent==="192.168.50.150printer",
+          "The plan must list what the declarations contradict: "+planFindings.map(card => card.textContent).join(" | "));
+        // The grid is one stop in the tab order: the arrow keys, Home and End move between its equipment.
+        const stops = [...planCard().querySelectorAll(".plan-grid button.plan-cell")];
+        assert(stops.filter(stop => stop.tabIndex===0).length===1 && stops[0].tabIndex===0, "The grid must be a single tab stop");
+        // Where the card is narrower than 480 px the grid gives way to the list of the addresses in use.
+        const gridShown = planCard().clientWidth > 480;
+        assert((getComputedStyle(planCard().querySelector(".plan-grid")).display!=="none")===gridShown,
+          "The grid must show on a wide card only: "+planCard().clientWidth+" px");
+        if (gridShown) {
+          stops[0].focus();
+          const gridKey = key => infraView.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles:true}));
+          gridKey("ArrowRight");
+          assert(infraView.activeElement===stops[1] && stops[1].tabIndex===0 && stops[0].tabIndex===-1, "The right arrow must move to the next equipment of the grid");
+          gridKey("End");
+          assert(infraView.activeElement===stops[4], "End must reach the last equipment of the grid");
+          gridKey("ArrowLeft");gridKey("Home");
+          assert(infraView.activeElement===stops[0], "Home must come back to the first equipment of the grid");
+        }
+        // The same addresses stand ready as a list, shown in place of the grid where its cells would be too small to press.
+        const narrowList = planCard().querySelector(".plan-list[data-narrow]");
+        assert(narrowList && (getComputedStyle(narrowList).display==="none")===gridShown && narrowList.querySelectorAll("li").length===6 &&
+          narrowList.querySelectorAll("li .nc-link").length===5 &&
+          [...narrowList.querySelectorAll("li")].at(-1).textContent==="Switch A192.168.50.230 · adresse fixée sur l’appareil · ne répond pas, dernière adresse connue",
+          "The addresses in use must be ready as a list for a narrow card: "+narrowList?.textContent);
+        // A cell of an equipment opens its record beside the plan, without leaving the tab or the plan.
+        planCard().querySelector('.plan-grid button[data-kind="reserved"]').click();
+        await settle();
+        assert(panel.view==="infrastructure" && planMode("plan").getAttribute("aria-pressed")==="true" &&
+          planCard().querySelector('.plan-grid button[aria-current="true"]')?.dataset.kind==="reserved",
+          "Selecting a cell must keep the plan and mark the address");
+        // The ranges are declared in a window, refused inside it while they are wrong.
+        planCard().querySelector(".plan-head .nc-button").click();
+        await settle();
+        const rangeDialog = infraView.querySelector("dialog.nc-range-window");
+        const rangeInputs = () => [...rangeDialog.querySelectorAll(".nc-range-row input")];
+        const rangeSave = () => [...rangeDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        const typeRange = (input, value) => {input.value = value;input.dispatchEvent(new Event("input"));};
+        assert(rangeDialog.open && rangeDialog.querySelector(".nc-dialog-title").textContent==="Plages d’adresses du réseau" && rangeSave().disabled &&
+          rangeInputs().map(input => input.value).join()==="192.168.50.100,192.168.50.199,192.168.50.2,192.168.50.49",
+          "The range window must open on what is declared: "+rangeInputs().map(input => input.value).join());
+        assert(rangeDialog.querySelector("[data-range-sweep]").textContent.startsWith("Ce réseau tient dans un balayage (254 adresses) : le balayage continue d’interroger toutes ses adresses"),
+          "The range window must say that a network that fits in one sweep stays swept whole: "+rangeDialog.querySelector("[data-range-sweep]").textContent);
+        typeRange(rangeInputs()[1], "192.168.50.90");
+        assert(rangeSave().disabled && rangeDialog.querySelector(".nc-dialog-footer").textContent.includes("Une plage va d’une première adresse à une adresse plus grande."),
+          "A range that goes backwards must be named: "+rangeDialog.querySelector(".nc-dialog-footer").textContent);
+        typeRange(rangeInputs()[1], "192.168.51.20");
+        assert(rangeSave().disabled && rangeDialog.querySelector(".nc-dialog-footer").textContent.includes("Une plage sort du réseau 192.168.50.0/24."),
+          "A range outside the network must be named");
+        typeRange(rangeInputs()[0], "192.168.50.40");
+        typeRange(rangeInputs()[1], "192.168.50.199");
+        assert(rangeSave().disabled && rangeDialog.querySelector(".nc-dialog-footer").textContent.includes("Deux plages se chevauchent."), "Overlapping ranges must be named");
+        typeRange(rangeInputs()[0], "192.168.50.50");
+        rangeDialog.querySelector('.nc-range-list .nc-icon-button').click();
+        assert(rangeInputs().length===2 && !rangeSave().disabled, "A static range can be removed and a valid declaration saved");
+        rangeSave().click();
+        await settle();
+        assert(!rangeDialog.open && JSON.stringify(window.rangeWrite)===JSON.stringify({type:"ha_network_center/set_address_ranges", node_id:planNodes[0].node_id,
+          previous:{dhcp_range:["192.168.50.100","192.168.50.199"], static_ranges:[["192.168.50.2","192.168.50.49"]]},
+          dhcp_range:["192.168.50.50","192.168.50.199"], static_ranges:[]}), "Saving must send the ranges once, with what the window was opened on: "+JSON.stringify(window.rangeWrite));
+        window.rangeRefusal = "settings_changed";
+        planCard().querySelector(".plan-head .nc-button").click();
+        await settle();
+        const rangeAgain = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
+        typeRange(rangeAgain.querySelector(".nc-range-row input"), "192.168.50.60");
+        [...rangeAgain.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(rangeAgain.open && rangeAgain.textContent.includes("Les plages ont changé entre-temps. Rouvrez la fenêtre."), "Ranges that changed meanwhile must be refused inside the window");
+        window.rangeRefusal = "";
+        rangeAgain.querySelector(".nc-dialog-close").click();
+        rangeAgain.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!rangeAgain.open, "Closing twice must leave unsaved ranges");
+        // Reserved addresses are declared together, each equipment named; a fixed address that changed is acknowledged.
+        window.bulkUpdate = undefined;
+        planFindings[0].querySelector(".nc-button").click();
+        await settle();
+        const reserveDialog = infraView.querySelector("dialog.nc-assign-window");
+        assert(reserveDialog.open && reserveDialog.querySelector(".nc-dialog-title").textContent==="Attribution de l’adresse" &&
+          reserveDialog.querySelector(".nc-assign-choices input:checked")?.value==="reserved" &&
+          [...reserveDialog.querySelectorAll(".nc-assign-choices label span")].map(item => item.textContent).join("|")==="Réservée|Fixée sur l’appareil|Dynamique" &&
+          reserveDialog.querySelector(".nc-dialog-header").textContent.includes(planNodes[2].name+" · 192.168.50.120") && !reserveDialog.querySelector(".nc-stale-list") &&
+          [...reserveDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).textContent==="Déclarer 1 adresse",
+          "From the plan the assignment window must open on a reservation and name its equipment: "+reserveDialog.textContent);
+        [...reserveDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(!reserveDialog.open && JSON.stringify(window.bulkUpdate)===JSON.stringify({type:"ha_network_center/update_nodes", node_ids:[planNodes[2].node_id], ip_assignment:"reserved"}),
+          "Declaring reserved addresses must be one write: "+JSON.stringify(window.bulkUpdate));
+        infraView.querySelectorAll(".plan-finding")[1].querySelector(".nc-button").click();
+        await settle();
+        assert(JSON.stringify(window.addressAck)===JSON.stringify({type:"ha_network_center/acknowledge_address_changes", node_ids:[planNodes[1].node_id]}),
+          "A fixed address that changed must be acknowledged once, for the plan and for To do: "+JSON.stringify(window.addressAck));
+        // A network without a declared range says so; one too large for a grid lists its addresses.
+        publishAll({...planSnapshot, revision: 929, address_plans:[planOf({dhcp_range:null, static_ranges:[], all_dhcp:false, size:2048, grid:false, network:"10.20.0.0/21", first:"10.20.0.0"})]});
+        await settle();
+        assert(planCard().querySelector(".plan-note").textContent==="Aucune plage n’est déclarée." && !planCard().querySelector(".plan-grid") &&
+          planCard().querySelectorAll(".plan-list li").length===6 && !planCard().querySelector(".plan-list").hasAttribute("data-narrow") &&
+          getComputedStyle(planCard().querySelector(".plan-list")).display!=="none" && planCard().querySelector(".plan-head .nc-button").textContent==="Déclarer les plages…",
+          "A large network without ranges must list its addresses and offer to declare the ranges: "+planCard().textContent.slice(0,200));
+        // A network too large for one sweep says what the typed ranges make the sweep ask.
+        planCard().querySelector(".plan-head .nc-button").click();
+        await settle();
+        const largeDialog = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
+        const largeSweep = () => largeDialog.querySelector("[data-range-sweep]").textContent;
+        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage (2\u202f048 adresses) : il n’est balayé qu’une fois des plages de 510 adresses au plus déclarées.",
+          "A large network without a range must say that it is not swept: "+largeSweep());
+        const largeInputs = [...largeDialog.querySelectorAll(".nc-range-row input")];
+        typeRange(largeInputs[0], "10.20.1.1");typeRange(largeInputs[1], "10.20.1.200");
+        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage : le balayage interrogera ces plages, soit 200 adresses, plus les adresses déjà connues en dehors.",
+          "Typed ranges must say how many addresses the sweep will ask: "+largeSweep());
+        typeRange(largeInputs[1], "10.20.4.200");
+        assert(largeSweep()==="Ces plages font 968 adresses, plus qu’un balayage ne peut en interroger : le réseau ne sera pas balayé.",
+          "Ranges beyond the limit must say that the network is not swept: "+largeSweep());
+        largeDialog.querySelector(".nc-dialog-close").click();
+        largeDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // Before the first address reading nothing is known of the networks: the plan says so and stays offered.
+        publishAll({...planSnapshot, revision: 9291, address_plans:null});
+        await settle();
+        assert(!planCard() && infraView.querySelector(".plan-intro").textContent==="Les adresses n’ont pas encore été lues : le plan apparaît après la première lecture d’adresses." &&
+          planMode("plan").getAttribute("aria-pressed")==="true", "Before the first reading the plan must wait, not say that no network exists");
+        publishAll({...planSnapshot, revision: 930, address_plans:[planOf({all_dhcp:true, static_ranges:[]})]});
+        await settle();
+        assert(planCard().querySelector(".plan-chip")?.textContent==="tout en DHCP", "A network whose DHCP range covers it must say so");
+        planMode("backbone").click();
+        await settle();
+        assert(infraView.querySelector(".infrastructure-table") && planMode("backbone").getAttribute("aria-pressed")==="true", "The backbone must come back from the plan");
+        // Link quality: the Wi-Fi tab shows the signal of each client, sorts by the weakest and keeps the weak ones;
+        // a record reads the signal, the negotiated rates and the response time with its last day.
+        const qualityNodes = [...findingNodes.slice(0, 2),
+          {...findingNodes[2], effective_status:"online", link_quality:{signal_dbm:-58, signal_level:"good", signal_source:"router",
+            rate_down_mbps:866, rate_up_mbps:780, response_ms:4.2, response_entity:"sensor.demo_response"}},
+          {...findingNodes[3], parent_id:"1", link:"wifi", effective_status:"online", link_quality:{signal_dbm:-76, signal_level:"weak", signal_source:"device"}},
+          {node_id:"w3", name:"Aaa sans signal", parent_id:"1", link:"wifi", effective_status:"online"}];
+        publishAll({...findingSnapshot, revision: 931, nodes: qualityNodes});
+        panelRoot.querySelector('nav button[data-view="wifi"]').click();
+        await settle();
+        const wifiView = panelRoot.querySelector("network-center-wifi-card").shadowRoot;
+        const tileNames = () => [...wifiView.querySelectorAll(".wifi-tile .wifi-name")].map(name => name.textContent);
+        const sortChoice = mode => wifiView.querySelector('[data-wifi-sort="'+mode+'"]');
+        assert(sortChoice("name").getAttribute("aria-pressed")==="true" && tileNames().join("|")==="Aaa sans signal|"+qualityNodes[2].name+"|"+qualityNodes[3].name &&
+          wifiView.querySelector(".wifi-weak").textContent==="1 au signal faible",
+          "The Wi-Fi tab must offer the sort and count the weak signals: "+tileNames().join("|")+" / "+wifiView.querySelector(".wifi-tools")?.textContent);
+        const signals = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal")?.getAttribute("aria-label") ?? "-");
+        assert(signals.join("|")==="-|signal bon, −58 dBm|signal faible, −76 dBm" &&
+          wifiView.querySelector('.wifi-signal[data-level="good"]').title==="−58 dBm · bon · ↓ 866 Mbit/s · ↑ 780 Mbit/s" &&
+          wifiView.querySelectorAll('.wifi-signal[data-level="weak"] .signal-bar-empty').length===2,
+          "A tile must show the signal of its client, its level and what the radio negotiated: "+signals.join("|"));
+        // The figure is readable without a pointer, and the three levels are explained once.
+        const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-line .wifi-dbm")?.textContent ?? "-");
+        assert(figuresOf.join("|")==="-|−58 dBm|−76 dBm" &&
+          wifiView.querySelector(".wifi-tools .wifi-legend").textContent==="Bon à partir de −60 dBm, correct jusqu’à −70 dBm, faible en dessous.",
+          "A tile must write its signal in dBm and the view must explain the levels: "+figuresOf.join("|"));
+        sortChoice("signal").click();
+        await settle();
+        assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===sortChoice("signal"),
+          "Sorting by signal must put the weakest first and the clients without a signal last: "+tileNames().join("|"));
+        wifiView.querySelector(".wifi-weak").click();
+        await settle();
+        assert(tileNames().join("|")===qualityNodes[3].name && wifiView.querySelector(".wifi-weak").getAttribute("aria-pressed")==="true" &&
+          panel.view==="wifi", "The weak-signal chip must keep the weak clients, in the same tab: "+tileNames().join("|"));
+        wifiView.querySelector(".wifi-weak").click();
+        await settle();
+        window.linkHistoryReads = 0;
+        [...wifiView.querySelectorAll(".wifi-tile")].find(tile => tile.textContent.includes(qualityNodes[2].name)).click();
+        await settle();
+        await settle();
+        const linkGroup = [...wifiView.querySelectorAll(".fact-group")].find(group => group.querySelector("h4").textContent==="Qualité du lien");
+        const linkRows = [...linkGroup.querySelectorAll("dt")].map(term => term.textContent+"="+[...term.nextElementSibling.childNodes]
+          .filter(part => part.nodeType===3 || part.matches?.("small")).map(part => part.textContent).join(" / "));
+        assert(linkRows.join(" ; ")==="Signal Wi-Fi=−58 dBm · bon / lu sur le routeur ; Débit négocié=↓ 866 Mbit/s · ↑ 780 Mbit/s / ce que la radio a négocié, pas un débit mesuré ; "+
+          "Temps de réponse=4,2 ms / sonde Uptime Kuma",
+          "The record must read the link quality with where each figure comes from: "+linkRows.join(" ; "));
+        const spark = linkGroup.querySelector(".response-sparkline");
+        assert(window.linkHistoryReads===1 && spark?.getAttribute("aria-label")==="Temps de réponse sur 24 heures, de 4 à 9 ms" &&
+          (spark.querySelector("path").getAttribute("d").match(/M/g) ?? []).length===2 && linkGroup.querySelector("dd[data-signal] .signal-bars"),
+          "The response time must draw its last day once, broken where nothing was recorded: reads="+window.linkHistoryReads+" "+spark?.getAttribute("aria-label"));
+        // A published figure that moves redraws the tab and the record without another read of the history.
+        publishAll({...findingSnapshot, revision: 932, nodes: qualityNodes.map((node, index) => index===2
+          ? {...node, link_quality:{...node.link_quality, signal_dbm:-66, signal_level:"fair"}} : node)});
+        await settle();
+        assert(wifiView.querySelector('.wifi-signal[data-level="fair"]')?.title.startsWith("−66 dBm · correct") && window.linkHistoryReads===1 &&
+          [...wifiView.querySelectorAll(".fact-group dd")].some(value => value.textContent.startsWith("−66 dBm · correct")),
+          "A signal that moves must be told in the tab and in the record");
+        [...wifiView.querySelectorAll(".wifi-tile")].find(tile => tile.textContent.includes("Aaa sans signal")).click();
+        await settle();
+        assert(![...wifiView.querySelectorAll(".fact-group h4")].some(title => title.textContent==="Qualité du lien"),
+          "A record without any reading must not show an empty Link quality group");
+        panel.selection = undefined;
+        admin.click();
+        await settle();
+        // What the address plans contradict is one To do card, whose findings open over Administration.
+        publishAll({...planSnapshot, revision: 933});
+        await settle();
+        workshopTab("todo").click();
+        await settle();
+        const planTodo = todoCard("Plan d’adressage : 5 points à revoir");
+        assert(planTodo?.querySelector("p").textContent.startsWith("Ce que les plages et les attributions déclarées contredisent"),
+          "The findings of the address plan must be counted in To do: "+[...workshopPanel("todo").querySelectorAll(".nc-todo-card h3")].map(title => title.textContent).join("|"));
+        planTodo.querySelector(".nc-todo-actions button").click();
+        await settle();
+        const planWindow = panelRoot.querySelector("dialog.nc-plan-window");
+        assert(planWindow?.open && panel.view==="administration" && planWindow.querySelector(".nc-dialog-title").textContent==="Plan d’adressage : points à revoir" &&
+          planWindow.querySelectorAll(".plan-finding").length===6 && planWindow.querySelector(".nc-port-heading").textContent==="Réseau · "+planNodes[0].name+" · 192.168.50.0/24",
+          "The findings must open as a window over Administration: "+planWindow?.textContent.slice(0,200));
+        window.addressAck = undefined;
+        [...planWindow.querySelectorAll(".plan-finding")][1].querySelector(".nc-button").click();
+        await settle();
+        assert(!planWindow.open && panel.view==="administration" && window.addressAck?.node_ids.join()===planNodes[1].node_id && !("kind" in window.addressAck),
+          "An acknowledgement from the window must be sent once and leave Administration in view: "+JSON.stringify(window.addressAck));
+        // The selection of the equipment table says how its addresses are assigned, nothing chosen in advance.
+        workshopTab("equipment").click();
+        await settle();
+        // The table is drawn again at each selection: its rows are read again before each click.
+        const assignRow = index => workshopPanel("equipment").querySelectorAll('.nc-row:not(.nc-row-head)')[index].querySelector("input");
+        const untick = () => { for (let ticked; (ticked = workshopPanel("equipment").querySelector('.nc-row:not(.nc-row-head) input:checked'));) ticked.click(); };
+        untick();
+        assignRow(1).click();assignRow(2).click();
+        [...workshopPanel("equipment").querySelectorAll(".nc-selection-bar button")].find(b=>b.textContent==="Adresse…").click();
+        await settle();
+        const assignDialog = [...panelRoot.querySelectorAll("dialog.nc-assign-window")].find(dialog => dialog.open);
+        const assignApply = () => [...assignDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        assert(assignDialog && !assignDialog.querySelector(".nc-assign-choices input:checked") && assignApply().disabled &&
+          assignApply().textContent==="Déclarer 2 adresses" && assignDialog.querySelectorAll(".nc-stale-list input:checked").length===2 &&
+          assignDialog.querySelector(".nc-dialog-footer").textContent.includes("Choisissez comment l’adresse est attribuée."),
+          "From Administration the assignment window must choose nothing in advance: "+assignDialog?.textContent);
+        assignDialog.querySelector('.nc-assign-choices input[value="static"]').click();
+        assignDialog.querySelector(".nc-stale-list input").click();
+        assert(!assignApply().disabled && assignApply().textContent==="Déclarer 1 adresse", "A choice and a ticked equipment must allow the declaration");
+        window.bulkUpdate = undefined;
+        assignApply().click();
+        await settle();
+        assert(!assignDialog.open && window.bulkUpdate?.ip_assignment==="static" && window.bulkUpdate.node_ids.length===1 && panel.view==="administration",
+          "The assignment must be one write for the ticked equipment: "+JSON.stringify(window.bulkUpdate));
+        untick();
+        workshopTab("todo").click();
         publishAll({...waitingSnapshot, revision: 93});
         await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
@@ -1553,9 +2141,10 @@
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
         const switches = [...configPage.querySelectorAll('input[data-control]')];
-        // Five switches, the address sweep last; it is off until an administrator turns it on.
+        // Six switches, the two probes last; both are off until an administrator turns them on.
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
-        assert(controlKeys.length === 5 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep","Wrong control grouping: "+controlKeys);
+        assert(controlKeys.length === 6 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
+          controlKeys[5] === "reverse_dns","Wrong control grouping: "+controlKeys);
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -1589,16 +2178,21 @@
         flowDialog.querySelector("footer button:last-child").click();
         await settle();
         assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
-        assert(switches.length === 5 && switches.map(el=>el.checked).join() === "true,false,false,false,false","Network defaults");
+        assert(switches.length === 6 && switches.map(el=>el.checked).join() === "true,false,false,false,false,false","Network defaults");
         for (const control of switches) {
           control.click();
           await settle();
           assert(!control.disabled && control.checked === (control.dataset.control !== "supervision_enabled"), "Control state was not confirmed");
         }
-        assert(window.controlWrites === 5, "Expected five independent writes");
+        assert(window.controlWrites === 6, "Expected six independent writes");
+        // Once on, the reverse DNS probe says what it asked and obtained.
+        assert(configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent
+          .endsWith("4 noms demandés à la dernière lecture · 1 obtenu"),
+          "The reverse DNS probe must say what it asked: "+configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent);
         // Once on, the sweep says what it covers beside its switch.
-        assert(/253/.test(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent),
-          "The address sweep must say what it covers");
+        assert(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent
+          .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),
+          "The address sweep must say what it covers and what answered: "+configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent);
         // Durations take a number and a unit, shown in the most readable unit; edits wait for the save bar.
         const grace = supervision.querySelector('input[data-setting="failure_grace_seconds"]');
         const graceUnit = supervision.querySelector('select[data-unit="failure_grace_seconds"]');
@@ -1626,6 +2220,28 @@
         await settle();
         assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(delivery.textContent),
           "A test send must reach the integration and report its outcome");
+        // The alert on a backbone address change: off by default, its recipient editable meanwhile.
+        const addressAlert = settingsPanel("supervision").querySelector(".nc-address-alert");
+        const alertSwitch = () => addressAlert.querySelector('[role="switch"]');
+        assert(addressAlert.querySelector("h4").textContent==="Changement d’adresse de l’ossature" &&
+          alertSwitch().getAttribute("aria-checked")==="false" && addressAlert.querySelector("select").value==="" &&
+          addressAlert.querySelector("select option").textContent==="Notification persistante de Home Assistant",
+          "The address alert must be off by default, as a persistent notification: "+addressAlert.textContent);
+        alertSwitch().click();
+        await settle();
+        choose(addressAlert.querySelector("select"), "notify.demo");
+        await settle();
+        assert(JSON.stringify(window.addressAlertWrites)===JSON.stringify([{type:"ha_network_center/set_address_alert", enabled:true},
+          {type:"ha_network_center/set_address_alert", target:"notify.demo"}]) && alertSwitch().getAttribute("aria-checked")==="true" &&
+          addressAlert.querySelector("select").value==="notify.demo",
+          "Each part of the address alert must be saved on its own and shown as stored: "+JSON.stringify(window.addressAlertWrites));
+        window.addressAlertRefusal = true;
+        alertSwitch().click();
+        await settle();
+        assert(alertSwitch().getAttribute("aria-checked")==="true" &&
+          panelRoot.querySelector(".nc-toast")?.textContent.includes("Le réglage n’a pas pu être enregistré."),
+          "A refused setting must be shown as it is stored, with its refusal: "+panelRoot.querySelector(".nc-toast")?.textContent);
+        window.addressAlertRefusal = false;
         // Configuration › Display stores the animation switch for the whole integration.
         settingsTab("display").click();
         const display = settingsPanel("display").querySelector(":scope > details");

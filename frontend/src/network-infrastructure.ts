@@ -12,11 +12,16 @@ interface InfrastructureHandlers {
   link(node: TopologyNode): string;
   // The equipment whose record the host shows, marked in the table.
   selected?: string;
+  // The address plans and what the reader may do with them; absent where the plan is not offered.
+  plans?: AddressPlan[] | null;
+  planHandlers?: AddressPlanHandlers;
 }
 
 class NetworkInfrastructure {
   private query = "";
   private onlyMissing = false;
+  // The Infrastructure tab shows the backbone or the address plan; the choice stays while the panel is open.
+  private mode: "backbone" | "plan" = "backbone";
   private readonly search = document.createElement("input");
 
   constructor() {
@@ -43,7 +48,37 @@ class NetworkInfrastructure {
     title.textContent = m.infrastructure;
     this.search.placeholder = a.search_placeholder;
     this.search.setAttribute("aria-label", a.search);
-    head.append(title, this.search);
+    head.append(title);
+    if (handlers.plans !== undefined && handlers.planHandlers) {
+      const modes = document.createElement("div");
+      modes.className = "view-switch plan-switch";
+      modes.setAttribute("role", "group");
+      modes.setAttribute("aria-label", m.plan.mode_label);
+      for (const [mode, label] of [["backbone", m.plan.mode_backbone], ["plan", m.plan.mode_plan]] as const) {
+        const choice = document.createElement("button");
+        choice.type = "button";
+        choice.dataset.planMode = mode;
+        choice.textContent = label;
+        choice.setAttribute("aria-pressed", String(this.mode === mode));
+        choice.onclick = () => {
+          if (this.mode === mode) return;
+          this.mode = mode;
+          console.debug("[ha_network_center] Infrastructure view changed: mode=%s", mode);
+          this.draw(host, nodes, locale, handlers);
+          host.querySelector<HTMLElement>('[data-plan-mode="' + mode + '"]')?.focus();
+        };
+        modes.append(choice);
+      }
+      head.append(modes);
+    } else this.mode = "backbone";
+    if (this.mode === "plan") {
+      page.append(head);
+      page.classList.add("address-plan");
+      drawAddressPlans(page, handlers.plans!, nodes, locale, {...handlers.planHandlers!, selected: handlers.selected});
+      host.replaceChildren(page);
+      return;
+    }
+    head.append(this.search);
     page.append(head);
 
     // Offered only while an equipment of the backbone lacks an address.
@@ -201,7 +236,8 @@ class NetworkInfrastructure {
     const wired = attached.filter(child => child.link !== "wifi" && !isInfrastructure(child, children)).length;
     const carries = row.insertCell();
     carries.className = "infrastructure-carries";
-    carries.textContent = [network ? count(m.addresses.equipment_one, m.addresses.equipment_other, network) : "",
+    // A radio equipment first says its newest Wi-Fi standard and its bands.
+    carries.textContent = [radioSummary(m, locale.language, node), network ? count(m.addresses.equipment_one, m.addresses.equipment_other, network) : "",
       wireless ? count(m.home.wifi_clients_one, m.home.wifi_clients_other, wireless) : "",
       unknownAp ? count(m.home.unknown_ap_clients_one, m.home.unknown_ap_clients_other, unknownAp) : "",
       wired ? count(m.home.wired_clients_one, m.home.wired_clients_other, wired) : ""]

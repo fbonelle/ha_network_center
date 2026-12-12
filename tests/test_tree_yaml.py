@@ -9,7 +9,7 @@ import jsonschema
 import yaml
 
 from custom_components.ha_network_center.transfer import (
-    NODE, configuration, export_yaml, parse_backup, parse_import_yaml, parse_yaml, prepare_import,
+    NODE_FIELDS, configuration, export_yaml, parse_backup, parse_import_yaml, parse_yaml, prepare_import,
 )
 from custom_components.ha_network_center.tree_yaml import PATHS
 
@@ -28,7 +28,7 @@ class TreeTests(TestCase):
             jsonschema.validate(yaml.safe_load(exported), schema)
             self.assertEqual(export_yaml(parse_yaml(exported)), exported)
             self.assertEqual(parse_backup(exported)[0], parse_yaml(exported))
-        self.assertEqual({k.schema for k in NODE.schema}, {*PATHS, "yaml_key"})
+        self.assertEqual({k.schema for k in NODE_FIELDS.schema}, {*PATHS, "yaml_key", "wifi_radios"})
 
     def test_tracking_is_one_word_and_older_documents_are_still_read(self):
         older = parse_yaml("""schema_version: 1

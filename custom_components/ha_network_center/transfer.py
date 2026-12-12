@@ -17,6 +17,8 @@ from homeassistant.helpers.storage import Store
 from .const import (
     APPEARANCE,
     APPEARANCES,
+    BACKBONE_IP_ALERT,
+    BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     MERGED_NODES,
     NETWORK_CONTROLS,
@@ -31,6 +33,9 @@ from .discovery import EXCLUDED_DEVICES
 from .icons import ICON_PATTERN
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
+from .address_plan import ASSIGNMENTS, validated_ranges
+from .ports import validated_ports
+from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .tree_yaml import KEY, keyed, pack, unpack
 from .wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
 
@@ -66,7 +71,7 @@ def _ip(value: Any) -> str:
         raise vol.Invalid("Invalid IPv4 address") from err
 
 
-NODE = vol.Schema({
+NODE_FIELDS = vol.Schema({
     vol.Required("node_id"): vol.All(str, _uuid),
     vol.Required("name"): vol.All(str, vol.Length(min=1, max=120)),
     vol.Optional("area_id"): vol.All(str, vol.Length(min=1, max=255)),
@@ -84,6 +89,15 @@ NODE = vol.Schema({
     vol.Optional("hostname"): vol.All(str, vol.Length(min=1, max=253)),
     vol.Optional("unmanaged"): bool,
     vol.Optional("speed_mbps"): _speed,
+    vol.Optional("port_count"): int,
+    vol.Optional("port_speed_mbps"): int,
+    vol.Optional("fast_port_count"): int,
+    vol.Optional("fast_port_speed_mbps"): int,
+    vol.Optional("uplink_port"): int,
+    vol.Optional("parent_port"): int,
+    vol.Optional("dhcp_range"): list,
+    vol.Optional("static_ranges"): list,
+    vol.Optional("ip_assignment"): vol.In(ASSIGNMENTS),
     vol.Optional("link_confirmed"): bool,
     vol.Optional("family"): vol.All(str, vol.Length(max=120)),
     vol.Optional("router_tracker"): vol.Match(r"^device_tracker\.[a-z0-9_]+$"),
@@ -94,6 +108,9 @@ NODE = vol.Schema({
     vol.Optional("broadcast_ssids"): vol.All(str, vol.Length(max=2048)),
     vol.Optional("bssid_entity"): vol.Match(r"^sensor\.[a-z0-9_]+$"),
     vol.Optional("radio_bssids"): vol.All(str, vol.Length(max=512)),
+    vol.Optional("wifi_radios"): validated_radios,
+    vol.Optional("mesh_role"): vol.In(MESH_ROLES),
+    vol.Optional("backhaul"): vol.In(BACKHAULS),
     vol.Optional("reported_ap_name"): vol.All(str, vol.Length(max=120)),
     vol.Optional("access_point_unknown"): bool,
     vol.Optional("network_max_age"): vol.All(int, vol.Range(min=1, max=MAX_CONNECTIVITY_MAX_AGE)),
@@ -119,6 +136,16 @@ NODE = vol.Schema({
     vol.Optional("absence_notify_target"): vol.Match(r"^notify\.[a-z0-9_]+$"),
     vol.Optional("grace_period"): vol.All(int, vol.Range(min=0, max=86400)),
 })
+
+
+def _one_radio_form(record: dict[str, Any]) -> dict[str, Any]:
+    """A record describes its radios once: as `wifi_radios`, or with the two older lists."""
+    if "wifi_radios" in record and ("radio_bssids" in record or "broadcast_ssids" in record):
+        raise vol.Invalid("Radios are declared twice", path=["wifi_radios"])
+    return record
+
+
+NODE = vol.All(NODE_FIELDS, _one_radio_form, validated_ports, validated_ranges)
 
 
 DOCUMENT = vol.Schema({
@@ -257,7 +284,8 @@ def recovery_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
-            *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS)
+            *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET)
     return {"backup_version": 1, "topology": configuration(entry.data),
             "supervision": {k: entry.options[k] for k in keys if k in entry.options}}
 
@@ -285,6 +313,8 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(DISABLED_SOURCES)] = vol.All([vol.Match(r"^[a-z0-9_]+$")], vol.Unique())
         options[vol.Optional(VIRTUAL_NEIGHBORS)] = bool
         options[vol.Optional(DISCOVERY_NOTIFY_TARGETS)] = [vol.Match(r"^notify\.[a-z0-9_]+$")]
+        options[vol.Optional(BACKBONE_IP_ALERT)] = bool
+        options[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = vol.Match(r"^notify\.[a-z0-9_]+$")
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})
         options[vol.Optional(STATUS_ANIMATIONS)] = bool
         options[vol.Optional(APPEARANCE)] = vol.In(APPEARANCES)

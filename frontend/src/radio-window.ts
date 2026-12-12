@@ -1,0 +1,401 @@
+/**
+ * The radios of an access point, router or gateway, and the networks each one broadcasts.
+ *
+ * A radio carries the band, the Wi-Fi standard, the declared capacity and the channel width.
+ * The networks read as a grid, one row per network name and one column per radio: a ticked
+ * cell says the name is broadcast on that radio, with its BSSID when it is known. Networks
+ * the clients report and the equipment does not declare yet are offered above the grid, and
+ * shown dashed once added, until they are saved.
+ *
+ * Nothing is written before Save: one command replaces the declared radios, and is refused
+ * when they changed since the window was opened.
+ */
+interface RadioColumn { id: number; band?: number; standard?: WifiStandard; rate: string; width?: number }
+interface RadioCell { bssid: string; proposed: boolean }
+interface RadioRow { ssid: string; purpose: WifiPurpose | ""; cells: Map<number, RadioCell>; proposed: boolean }
+
+const radioBands = [2.4, 5, 6];
+const radioStandards: Record<number, WifiStandard[]> = {2.4: ["wifi4", "wifi6", "wifi7"], 5: ["wifi4", "wifi5", "wifi6", "wifi7"], 6: ["wifi6e", "wifi7"]};
+const radioWidths: Record<number, number[]> = {2.4: [20, 40], 5: [20, 40, 80, 160], 6: [20, 40, 80, 160, 320]};
+const bssidPattern = /^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
+
+/** The widths a radio can use: 320 MHz needs Wi-Fi 7. */
+function radioWidthChoices(column: RadioColumn): number[] {
+  return (radioWidths[column.band ?? 0] ?? []).filter(width => width < 320 || !column.standard || column.standard === "wifi7");
+}
+
+/** The grid of one equipment, read from its declared radios. */
+function radioGrid(radios: WifiRadio[]): {columns: RadioColumn[]; rows: RadioRow[]} {
+  const columns: RadioColumn[] = [];
+  const rows: RadioRow[] = [];
+  radios.forEach((radio, id) => {
+    columns.push({id, band: radio.band_ghz, standard: radio.standard, rate: radio.max_rate_mbps?.toString() ?? "",
+      width: radio.channel_width_mhz});
+    for (const network of radio.networks) {
+      // A BSSID without a name keeps a row of its own until it is named.
+      let row = network.ssid ? rows.find(item => item.ssid === network.ssid) : undefined;
+      if (!row) rows.push(row = {ssid: network.ssid ?? "", purpose: "", cells: new Map(), proposed: false});
+      if (network.purpose) row.purpose = network.purpose;
+      row.cells.set(id, {bssid: (network.bssid ?? "").toUpperCase(), proposed: false});
+    }
+  });
+  return {columns, rows};
+}
+
+/** The radios the grid describes, as the command takes them; a radio without a band and without a network is dropped. */
+function radioPayload(columns: RadioColumn[], rows: RadioRow[]): WifiRadio[] {
+  const radios: WifiRadio[] = [];
+  for (const column of columns) {
+    const networks: WifiNetwork[] = [];
+    for (const row of rows) {
+      const cell = row.cells.get(column.id);
+      const ssid = row.ssid.trim(), bssid = cell?.bssid.trim().toLowerCase().replace(/-/g, ":") ?? "";
+      if (!cell || !(ssid || bssid)) continue;
+      networks.push({...(ssid ? {ssid} : {}), ...(bssid ? {bssid} : {}), ...(ssid && row.purpose ? {purpose: row.purpose} : {})});
+    }
+    if (column.band == null && !networks.length) continue;
+    const rate = Number(column.rate);
+    radios.push({
+      ...(column.band != null ? {band_ghz: column.band} : {}),
+      ...(column.band != null && column.standard ? {standard: column.standard} : {}),
+      ...(column.band != null && column.rate.trim() && Number.isInteger(rate) ? {max_rate_mbps: rate} : {}),
+      ...(column.band != null && column.width ? {channel_width_mhz: column.width} : {}),
+      networks,
+    });
+  }
+  return radios;
+}
+
+/** What keeps the grid from being saved: the first problem found, as a message key, or nothing. */
+function radioProblem(columns: RadioColumn[], rows: RadioRow[]): "name_long" | "name_twice" | "bssid" | "bssid_twice" | "rate" | "" {
+  const names = rows.map(row => row.ssid.trim()).filter(Boolean);
+  if (names.some(name => new TextEncoder().encode(name).length > 32)) return "name_long";
+  if (new Set(names).size !== names.length) return "name_twice";
+  const addresses = rows.flatMap(row => [...row.cells.values()].map(cell => cell.bssid.trim().toLowerCase().replace(/-/g, ":"))
+    .filter(Boolean));
+  if (addresses.some(address => !bssidPattern.test(address) || parseInt(address.slice(0, 2), 16) & 1)) return "bssid";
+  if (new Set(addresses).size !== addresses.length) return "bssid_twice";
+  if (columns.some(column => column.rate.trim() && !(Number.isInteger(Number(column.rate)) && Number(column.rate) >= 1
+    && Number(column.rate) <= 10000000))) return "rate";
+  return "";
+}
+
+function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapshot, locale: ReturnType<typeof topologyLocale>,
+                         nodeId: string, saved?: () => void) {
+  const node = snapshot.nodes.find(item => item.node_id === nodeId);
+  if (!node) return;
+  const m = locale.messages, words = m.radios, language = locale.language;
+  const format = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
+  const plural = (one: string, other: string, count: number) =>
+    format(new Intl.PluralRules(language).select(count) === "one" ? one : other, {count: count.toLocaleString(language)});
+  const previous: WifiRadio[] = JSON.parse(JSON.stringify(node.wifi_radios ?? []));
+  const {columns, rows} = radioGrid(previous);
+  let nextId = columns.length;
+  let meshRole = node.mesh_role ?? "", backhaul = node.backhaul ?? "";
+  const initial = JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]);
+  let proposals = (snapshot.wifi_proposals ?? []).filter(item => item.node_id === nodeId);
+  const names = new Map(snapshot.nodes.map(item => [item.node_id, item.name]));
+  const shell = new DialogShell("nc-radio-window", m.record.close);
+  shell.setHeader({icon: "mdi:access-point", title: words.title, eyebrow: node.name});
+  const changed = () => JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]) !== initial;
+  let warned = false;
+  shell.beforeClose = () => {
+    if (!changed() || warned) return true;
+    warned = true;
+    shell.showBanner("warning", m.record.unsaved_title, m.record.unsaved_text);
+    return false;
+  };
+
+  const select = (label: string, options: [string, string][], value: string, onChange: (value: string) => void) => {
+    const control = document.createElement("select");
+    control.setAttribute("aria-label", label);
+    for (const [key, text] of options) control.add(new Option(text, key, false, key === value));
+    control.onchange = () => { onChange(control.value); footer(); };
+    return control;
+  };
+  const labelled = (label: string, control: HTMLElement) => {
+    const line = document.createElement("label");
+    line.className = "nc-radio-field";
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    line.append(caption, control);
+    return line;
+  };
+  const bandOf = (column: RadioColumn) => column.band == null ? words.band_unknown : bandText(language, column.band);
+
+  function addProposal(proposal: WifiProposal) {
+    let column = columns.find(item => item.band === proposal.band_ghz);
+    if (!column) {
+      // The radio without a band keeps the last place.
+      const loose = proposal.band_ghz == null ? -1 : columns.findIndex(item => item.band == null);
+      columns.splice(loose < 0 ? columns.length : loose, 0, column = {id: nextId++, band: proposal.band_ghz, rate: ""});
+    }
+    let row = rows.find(item => item.ssid === proposal.ssid);
+    if (!row) rows.push(row = {ssid: proposal.ssid, purpose: "", cells: new Map(), proposed: true});
+    row.cells.set(column.id, {bssid: proposal.bssid.toUpperCase(), proposed: true});
+    proposals = proposals.filter(item => item !== proposal);
+  }
+
+  function proposalStrip() {
+    const strip = document.createElement("div");
+    strip.className = "nc-radio-proposals";
+    const text = document.createElement("p");
+    text.textContent = plural(words.proposals_one, words.proposals_other, proposals.length);
+    const list = document.createElement("ul");
+    for (const proposal of proposals) {
+      const item = document.createElement("li");
+      const what = document.createElement("span");
+      what.textContent = [proposal.ssid, proposal.band_ghz == null ? "" : bandText(language, proposal.band_ghz),
+        proposal.bssid.toUpperCase(),
+        proposal.client_id && names.has(proposal.client_id) ? format(words.seen_by, {name: names.get(proposal.client_id)!}) : "",
+        proposal.ambiguous ? words.ambiguous : ""].filter(Boolean).join(" · ");
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "nc-button";
+      add.dataset.kind = "quiet";
+      add.textContent = words.add_proposal;
+      add.onclick = () => { addProposal(proposal); render(); };
+      item.append(what, add);
+      list.append(item);
+    }
+    strip.append(text, list);
+    if (proposals.length > 1) {
+      const all = document.createElement("button");
+      all.type = "button";
+      all.className = "nc-button";
+      all.dataset.kind = "secondary";
+      all.textContent = plural(words.accept_one, words.accept_other, proposals.length);
+      all.onclick = () => { for (const proposal of [...proposals]) addProposal(proposal); render(); };
+      strip.append(all);
+    }
+    return strip;
+  }
+
+  function radioCard(column: RadioColumn) {
+    const card = document.createElement("div");
+    card.className = "nc-radio-card";
+    const head = document.createElement("div");
+    head.className = "nc-radio-card-head";
+    if (column.band == null) {
+      const title = document.createElement("strong");
+      title.textContent = words.band_unknown;
+      const help = document.createElement("p");
+      help.className = "nc-field-help";
+      help.textContent = words.band_unknown_help;
+      head.append(title);
+      card.append(head, help);
+      return card;
+    }
+    head.append(select(words.band, radioBands.map(band => [String(band), bandText(language, band)]), String(column.band), value => {
+      column.band = Number(value);
+      if (column.standard && !radioStandards[column.band].includes(column.standard)) column.standard = undefined;
+      if (column.width && !radioWidthChoices(column).includes(column.width)) column.width = undefined;
+      render();
+    }));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "nc-icon-button";
+    remove.title = format(words.remove_radio, {band: bandOf(column)});
+    remove.setAttribute("aria-label", remove.title);
+    remove.append(shellIcon("mdi:close"));
+    remove.onclick = () => {
+      columns.splice(columns.indexOf(column), 1);
+      for (const row of rows) row.cells.delete(column.id);
+      render();
+    };
+    head.append(remove);
+    const standards: [string, string][] = [["", words.unspecified],
+      ...radioStandards[column.band].map(value => [value, words.standards[value]] as [string, string])];
+    const rate = document.createElement("input");
+    rate.type = "text";
+    rate.inputMode = "numeric";
+    rate.value = column.rate;
+    rate.placeholder = words.unspecified;
+    rate.setAttribute("aria-label", words.max_rate);
+    rate.oninput = () => { column.rate = rate.value; footer(); };
+    const rateBox = document.createElement("span");
+    rateBox.className = "nc-radio-rate";
+    const unit = document.createElement("span");
+    unit.textContent = "Mbit/s";
+    rateBox.append(rate, unit);
+    const widths: [string, string][] = [["", words.unspecified],
+      ...radioWidthChoices(column).map(value => [String(value), value.toLocaleString(language) + " MHz"] as [string, string])];
+    card.append(head,
+      labelled(words.standard, select(words.standard, standards, column.standard ?? "", value => {
+        column.standard = (value || undefined) as WifiStandard | undefined;
+        if (column.width && !radioWidthChoices(column).includes(column.width)) column.width = undefined;
+        render();
+      })),
+      labelled(words.max_rate, rateBox),
+      labelled(words.channel_width, select(words.channel_width, widths, column.width ? String(column.width) : "",
+        value => { column.width = value ? Number(value) : undefined; })));
+    return card;
+  }
+
+  function grid() {
+    const table = document.createElement("table");
+    table.className = "nc-radio-grid";
+    const head = table.createTHead().insertRow();
+    for (const text of [words.network, ...columns.map(bandOf), words.purpose, ""]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = text;
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const row of rows) {
+      const line = body.insertRow();
+      line.toggleAttribute("data-proposed", row.proposed);
+      const name = document.createElement("input");
+      name.type = "text";
+      name.value = row.ssid;
+      name.placeholder = words.network_placeholder;
+      name.setAttribute("aria-label", words.network);
+      name.oninput = () => { row.ssid = name.value; footer(); };
+      line.insertCell().append(name);
+      for (const column of columns) {
+        const cell = line.insertCell();
+        cell.dataset.label = bandOf(column);
+        const state = row.cells.get(column.id);
+        cell.toggleAttribute("data-proposed", !!state?.proposed);
+        const box = document.createElement("label");
+        box.className = "nc-radio-cell";
+        const tick = document.createElement("input");
+        tick.type = "checkbox";
+        tick.checked = !!state;
+        tick.setAttribute("aria-label", format(words.broadcast_on, {network: row.ssid || words.network_placeholder, band: bandOf(column)}));
+        const address = document.createElement("input");
+        address.type = "text";
+        address.className = "nc-radio-bssid";
+        address.value = state?.bssid ?? "";
+        address.placeholder = "BSSID";
+        address.hidden = !state;
+        address.setAttribute("aria-label", format(words.bssid_of, {network: row.ssid || words.network_placeholder, band: bandOf(column)}));
+        const band = document.createElement("span");
+        band.className = "nc-radio-cell-band";
+        band.textContent = bandOf(column);
+        tick.onchange = () => {
+          if (tick.checked) row.cells.set(column.id, {bssid: address.value, proposed: false});
+          else row.cells.delete(column.id);
+          address.hidden = !tick.checked;
+          footer();
+        };
+        address.oninput = () => {
+          const current = row.cells.get(column.id);
+          if (current) current.bssid = address.value;
+          footer();
+        };
+        box.append(tick, band);
+        cell.append(box, address);
+      }
+      const purposes: [string, string][] = [["", words.unspecified], ["main", words.purposes.main], ["iot", words.purposes.iot],
+        ["guest", words.purposes.guest]];
+      const purpose = line.insertCell();
+      purpose.dataset.label = words.purpose;
+      purpose.append(select(words.purpose, purposes, row.purpose, value => { row.purpose = value as WifiPurpose | ""; }));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "nc-icon-button";
+      remove.title = format(words.remove_network, {network: row.ssid || words.network_placeholder});
+      remove.setAttribute("aria-label", remove.title);
+      remove.append(shellIcon("mdi:close"));
+      remove.onclick = () => { rows.splice(rows.indexOf(row), 1); render(); };
+      line.insertCell().append(remove);
+    }
+    return table;
+  }
+
+  function section(title: string, hint: string, ...content: HTMLElement[]) {
+    const block = document.createElement("section");
+    block.className = "nc-radio-section";
+    const heading = document.createElement("h3");
+    heading.className = "nc-section-title";
+    heading.textContent = title;
+    const help = document.createElement("p");
+    help.className = "nc-field-help";
+    help.textContent = hint;
+    help.hidden = !hint;
+    block.append(heading, help, ...content);
+    return block;
+  }
+
+  function quiet(label: string, onClick: () => void, disabled = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "nc-button";
+    button.dataset.kind = "quiet";
+    button.textContent = label;
+    button.disabled = disabled;
+    button.onclick = onClick;
+    return button;
+  }
+
+  function render() {
+    const cards = document.createElement("div");
+    cards.className = "nc-radio-cards";
+    cards.append(...columns.map(radioCard));
+    const banded = columns.filter(column => column.band != null).length;
+    const addRadio = quiet(words.add_radio, () => {
+      const free = radioBands.find(band => !columns.some(column => column.band === band)) ?? 5;
+      // The radio without a band keeps the last place.
+      const loose = columns.findIndex(column => column.band == null);
+      columns.splice(loose < 0 ? columns.length : loose, 0, {id: nextId++, band: free, rate: ""});
+      render();
+    }, banded >= 8);
+    const empty = document.createElement("p");
+    empty.className = "nc-field-help";
+    empty.textContent = words.no_radio;
+    empty.hidden = columns.length > 0;
+    const addNetwork = quiet(words.add_network, () => {
+      rows.push({ssid: "", purpose: "", cells: new Map(), proposed: false});
+      render();
+      const inputs = shell.body.querySelectorAll<HTMLInputElement>(".nc-radio-grid tbody tr:last-child input[type=text]");
+      inputs[0]?.focus();
+    }, !columns.length);
+    const roles: [string, string][] = [["", words.unspecified], ["controller", words.mesh_roles.controller],
+      ["agent", words.mesh_roles.agent], ["standalone", words.mesh_roles.standalone]];
+    const links: [string, string][] = [["", words.unspecified], ["wired", words.backhauls.wired], ["wireless", words.backhauls.wireless]];
+    const place = document.createElement("div");
+    place.className = "nc-radio-place";
+    place.append(labelled(words.mesh_role, select(words.mesh_role, roles, meshRole, value => { meshRole = value; })),
+      labelled(words.backhaul, select(words.backhaul, links, backhaul, value => { backhaul = value; })));
+    shell.body.replaceChildren(
+      ...(proposals.length ? [proposalStrip()] : []),
+      section(words.radios, words.radios_hint, cards, empty, addRadio),
+      section(words.networks, words.networks_hint, ...(columns.length ? [grid()] : []), addNetwork),
+      section(words.place, "", place));
+    footer();
+  }
+
+  function footer() {
+    const problem = radioProblem(columns, rows);
+    shell.setActions([
+      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
+      {label: m.record.save, kind: "primary", disabled: !changed() || !!problem, onClick: () => void save()},
+    ], problem ? words.problems[problem] : words.footer);
+  }
+
+  async function save() {
+    shell.setBusy(true);
+    shell.clearBanner();
+    const radios = radioPayload(columns, rows);
+    try {
+      await hass.callWS({type: "ha_network_center/set_wifi_radios", node_id: nodeId, radios, previous,
+        mesh_role: meshRole || null, backhaul: backhaul || null});
+      console.info("[ha_network_center] Declared the radios of an equipment: radios=%d, networks=%d", radios.length,
+        radios.reduce((count, radio) => count + radio.networks.length, 0));
+      warned = true;
+      shell.dialog.close();
+      saved?.();
+    } catch (error) {
+      const code = (error as {code?: string} | null)?.code;
+      console.warn("[ha_network_center] Radio declaration refused: code=%s", code ?? "failed");
+      shell.showBanner("warning", m.record.conflict_title,
+        code === "settings_changed" ? words.changed : code === "invalid_radios" ? words.invalid : words.failed);
+    } finally { shell.setBusy(false); }
+  }
+
+  render();
+  shell.show(root);
+  shell.focusTitle();
+}

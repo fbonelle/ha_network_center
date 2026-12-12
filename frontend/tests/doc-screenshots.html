@@ -72,12 +72,76 @@ Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufa
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
+// Declared radios: the router and the two access points say what they broadcast. The hall
+// access point still has one name without its band, and its clients report a guest network.
+const radio = (band_ghz, standard, max_rate_mbps, networks) => ({band_ghz, standard, max_rate_mbps, networks});
+Object.assign(nodes.find(node => node.node_id === "router"), {mesh_role: "controller", wifi_radios: [
+  radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:01", purpose: "main"}]),
+  radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:02", purpose: "main"}])]});
+Object.assign(nodes.find(node => node.node_id === "ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
+  radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:11", purpose: "main"}, {ssid: "Demo-IoT", bssid: "02:00:5e:20:00:12", purpose: "iot"}]),
+  {...radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:13", purpose: "main"}]), channel_width_mhz: 80},
+  {band_ghz: 6, standard: "wifi6e", networks: [{ssid: "Demo"}]}]});
+Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
+  radio(2.4, "wifi4", 300, [{ssid: "Demo", bssid: "02:00:5e:20:00:21", purpose: "main"}]),
+  radio(5, "wifi5", 867, [{ssid: "Demo", bssid: "02:00:5e:20:00:22", purpose: "main"}])]});
+// Declared ports: the hall switch has eight ports, one of them faster, and names the port of its
+// uplink and of its two access points. A client says the smallest declared capacity on its path.
+Object.assign(nodes.find(node => node.node_id === "hall"), {ports: {count: 8, used: 3, plugged: 3, speed_mbps: 2500,
+  fast: {count: 1, speed_mbps: 10000}, uplink_port: 1, assigned: {ap: 2, "cellar-ap": 3}}});
+Object.assign(nodes.find(node => node.node_id === "ap"), {parent_port: 2});
+Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {parent_port: 3});
+Object.assign(nodes.find(node => node.node_id === "client1"), {wifi_standard: "wifi6", wifi_rate_mbps: 2402,
+  path_rate: {mbps: 2402, limit: "client1", hops: [{node_id: "client1", mbps: 2402}, {node_id: "ap", mbps: 2500},
+    {node_id: "hall", mbps: 10000}, {node_id: "office", mbps: 10000}, {node_id: "router", mbps: 10000}]}});
+// Link quality: the router reports the signal of its Wi-Fi clients and the rate their radio
+// negotiated; the first client is also timed by a host monitor, whose sensor has a history.
+const level = dbm => dbm >= -60 ? "good" : dbm >= -70 ? "fair" : "weak";
+[-58, -49, -63, -67, -72, -55, -76, -61, -81].forEach((dbm, i) => {
+  nodes.find(node => node.node_id === "client" + (i + 1)).link_quality = {signal_dbm: dbm, signal_level: level(dbm), signal_source: "router",
+    rate_down_mbps: [866, 1201, 433, 390, 150, 780, 72, 433, 26][i], rate_up_mbps: [780, 960, 390, 135, 81, 433, 6, 150, 6][i],
+    ...(i ? {} : {response_ms: 4.2, response_entity: "sensor.demo_client_response_time"})};
+});
+nodes.find(node => node.node_id === "sensor").link_quality = {signal_dbm: -69, signal_level: "fair", signal_source: "device"};
+// The address plan pictures use a private network: the router hands out one DHCP range, the
+// backbone sits in a static range, and the plan shows what the declarations contradict.
+const planView = ["plan", "planwindow", "assign", "planfindings"].includes(view);
+const planAddresses = [];
+if (planView) {
+  const place = (id, host, kind, assignment) => {
+    const node = nodes.find(item => item.node_id === id);
+    Object.assign(node, {ip: "192.168.50." + host, ...(assignment ? {ip_assignment: assignment} : {})});
+    planAddresses.push({ip: node.ip, kind, node_id: id});
+  };
+  place("router", 1, "router");
+  place("office", 3, "static", "static");
+  place("ap", 5, "static", "static");
+  place("cellar-ap", 6, "static", "static");
+  place("nas", 100, "reserved", "reserved");
+  place("printer", 101, "reserved", "reserved");
+  place("sensor", 140, "unreserved");
+  for (let i = 1; i <= 9; i++) place("client" + i, 110 + i * 3, i === 4 ? "unreserved" : "dynamic");
+  for (let i = 1; i <= 3; i++) place("phone" + i, 150 + i * 4, "dynamic");
+  planAddresses.push({ip: "192.168.50.171", kind: "unknown", name: "esp-7f3a"}, {ip: "192.168.50.44", kind: "unknown", name: ""});
+  planAddresses.sort((a, b) => Number(a.ip.split(".")[3]) - Number(b.ip.split(".")[3]));
+}
+const kindCount = kind => planAddresses.filter(item => item.kind === kind).length;
+const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24", first: "192.168.50.1", size: 254, grid: true,
+  dhcp_range: ["192.168.50.100", "192.168.50.199"], static_ranges: [["192.168.50.2", "192.168.50.49"]], all_dhcp: false,
+  counts: {occupied: planAddresses.length, free: 254 - planAddresses.length, reserved: kindCount("reserved"), static: kindCount("static"),
+    dynamic: kindCount("dynamic"), unreserved: kindCount("unreserved"), unknown: kindCount("unknown")},
+  addresses: planAddresses,
+  findings: {unreserved: ["client4", "sensor"],
+    changed: [{node_id: "printer", at: Math.floor(Date.now() / 1000) - 7200, before: "192.168.50.102", after: "192.168.50.101"}],
+    unknown: [{ip: "192.168.50.44", name: "", in_static: true}, {ip: "192.168.50.171", name: "esp-7f3a"}]}}] : [];
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
-const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
-    address_sweep: true},
-  address_sweep: {state: "ok", addresses: 253},
+    address_sweep: true, reverse_dns: true},
+  address_sweep: {state: "ok", addresses: 253, answered: 27, unknown: 2},
+  reverse_dns: {state: "ok", proposed: 1, asked: 3, named: 1},
+  wifi_proposals: [{node_id: "ap", ssid: "Demo-Guests", bssid: "02:00:5e:20:00:14", band_ghz: 5, client_id: "client2", ambiguous: false}],
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
     incident_retention_days: 30, incident_history_limit: 500},
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
@@ -129,6 +193,9 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
       case "ha_network_center/network_inventory": return inventory;
       case "ha_network_center/alert_rules": return {rules};
       case "ha_network_center/get_node": return {node: {}};
+      case "ha_network_center/link_history": return {entity_id: "sensor.demo_client_response_time", start: now - day, end: now,
+        bucket_seconds: 1800, samples: 1440, points: Array.from({length: 48}, (_, index) =>
+          [now - day + index * 1800, index === 17 ? null : 4 + ((index * 7) % 5) * 0.6 + (index > 30 && index < 35 ? 9 : 0)])};
       case "ha_network_center/inventory_report": return {days: [], differences: [], findings: []};
       case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
       case "frontend/get_translations": return {resources: {}};
@@ -259,20 +326,51 @@ if (cardViews[view]) {
   const panel = document.createElement("ha-network-center-panel");
   document.body.append(panel);
   panel.hass = hass;
+  // The panel loads the reader's language before its first rendering: nothing is drawn in English on the way.
+  if (params.get("check") === "catalog") {
+    if (language !== "en" && (panel.current || getComputedStyle(panel).visibility !== "hidden")) {
+      throw new Error("The panel showed itself before its language arrived");
+    }
+    if (document.querySelectorAll('script[src*="catalog-"]').length !== (language === "en" ? 0 : 1)) {
+      throw new Error("One language script is asked for the reader's language, none for English");
+    }
+  }
+  for (let wait = 0; wait < 200 && !panel.current; wait++) await settle(25);
+  if (!panel.current) throw new Error("The language of the panel did not arrive");
+  if (getComputedStyle(panel).visibility === "hidden") throw new Error("The panel stayed out of sight once its language arrived");
   await settle();
   const root = panel.shadowRoot;
+  if (params.get("check") === "catalog") {
+    const loaded = [...document.querySelectorAll('script[src*="catalog-"]')].map(script => script.src.split("/").pop());
+    if (loaded.join() !== (language === "en" ? "" : "catalog-" + language + ".js")) throw new Error("Languages loaded: " + loaded.join());
+    const title = root.querySelector('nav [data-view="infrastructure"]').textContent;
+    if (title !== {en: "Infrastructure", fr: "Infrastructure", de: "Infrastruktur", nl: "Infrastructuur", es: "Infraestructura", it: "Infrastruttura", ca: "Infraestructura"}[language]) {
+      throw new Error("The panel is not in its language: " + title);
+    }
+    // A reader who changes language gets the new one once it has arrived, and the old one until then.
+    panel.hass = {...hass, language: "de"};
+    if (language !== "de" && panel.current.language !== language) throw new Error("A language on its way must not replace the one in view");
+    for (let wait = 0; wait < 200 && panel.current.language !== "de"; wait++) await settle(25);
+    await settle();
+    if (root.querySelector('nav [data-view="infrastructure"]').textContent !== "Infrastruktur") throw new Error("The new language did not arrive");
+    panel.hass = hass;
+    await settle();
+  }
   // Configuration shots open one section each; network shots pick a view of the Network tab.
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
-    diagram: "topology", explorer: "topology", placement: "wifi"};
+    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
+    plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
+    wifitab: "wifi", supervision: "configuration"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
-  if (view === "diagram" || view === "explorer") {
-    root.querySelector('.view-switch [data-view-mode="' + view + '"]').click();
+  if (view === "diagram" || view === "explorer" || view === "pathrate") {
+    root.querySelector('.view-switch [data-view-mode="' + (view === "pathrate" ? "explorer" : view) + '"]').click();
     await settle(view === "diagram" ? 1500 : 400);
   }
-  if (view === "explorer") {
+  if (view === "explorer" || view === "pathrate") {
     const explorer = root.querySelector("network-center-explorer-card").shadowRoot;
-    for (const id of ["router", "office", "hall"]) {
+    // The path picture goes down to a Wi-Fi client, whose record says its end-to-end rate.
+    for (const id of ["router", "office", "hall", ...(view === "pathrate" ? ["ap", "client1"] : [])]) {
       explorer.querySelector('[data-explorer-node="' + id + '"]')?.click();
       await settle(120);
     }
@@ -309,7 +407,79 @@ if (cardViews[view]) {
     dialog.querySelector('.nc-waiting-choices input[value="ap"]').click();
     await settle(100);
   }
-  if (view === "configuration") {
+  if (view === "radios") {
+    // The record of an access point opens the window that declares its radios and networks.
+    panel.openRadios("ap");
+    await settle(300);
+    if (!root.querySelector("dialog.nc-radio-window[open]")) throw new Error("The radio window did not open");
+  }
+  // The blocks of a record live in the shadow tree of the view that shows it.
+  const deep = (selector, from = root) => {
+    for (const element of from.querySelectorAll("*")) {
+      if (element.matches(selector)) return element;
+      const found = element.shadowRoot && deep(selector, element.shadowRoot);
+      if (found) return found;
+    }
+    return null;
+  };
+  if (view === "ports") {
+    // The record of a switch shows its ports: those in use are deduced from what is declared under it.
+    deep('tr[data-live-node="hall"] .infrastructure-name').click();
+    await settle(400);
+    const block = deep(".record-ports");
+    if (!block) throw new Error("The record of the switch does not show its ports");
+    block.scrollIntoView({block: "center"});
+    await settle(200);
+  }
+  if (view === "portswindow") {
+    // The record of a switch opens the window that declares its ports.
+    panel.openPorts("hall");
+    await settle(300);
+    if (!root.querySelector("dialog.nc-port-window[open]")) throw new Error("The port window did not open");
+  }
+  if (view === "planfindings") {
+    // What the address plan contradicts opens over Administration, from its To do card.
+    const open = [...root.querySelectorAll(".nc-todo-card")].find(card => card.querySelector('[aria-haspopup="dialog"]')
+      && /^(Address plan|Plan d’adressage)/.test(card.querySelector("h3").textContent));
+    if (!open) throw new Error("Administration does not count the findings of the address plan");
+    open.querySelector('[aria-haspopup="dialog"]').click();
+    await settle(300);
+    if (!root.querySelector("dialog.nc-plan-window[open]")) throw new Error("The findings of the plan did not open over Administration");
+  } else if (planView) {
+    // The address plan stands in the Infrastructure tab, beside the backbone.
+    deep('[data-plan-mode="plan"]').click();
+    await settle(300);
+    if (!deep(".plan-card .plan-grid")) throw new Error("The address plan did not draw its grid");
+    if (view === "planwindow") {
+      deep(".plan-head .nc-button").click();
+      await settle(300);
+      if (!deep("dialog.nc-range-window[open]")) throw new Error("The range window did not open");
+    }
+    if (view === "assign") {
+      // The finding of the plan opens the window that says how the addresses are assigned.
+      deep(".plan-finding .nc-button").click();
+      await settle(300);
+      if (!deep("dialog.nc-assign-window[open]")) throw new Error("The assignment window did not open");
+    }
+  }
+  if (view === "linkquality") {
+    // The Wi-Fi tab sorted by the weakest signal, with the record of a client and its link quality.
+    deep('[data-wifi-sort="signal"]').click();
+    await settle(200);
+    deep('.wifi-tile[data-live-node="client1"]').click();
+    await settle(500);
+    const group = deep(".response-sparkline");
+    if (!group) throw new Error("The record of the client does not draw its response time");
+    group.scrollIntoView({block: "center"});
+    await settle(200);
+  }
+  if (view === "pathrate") {
+    const block = deep(".record-path-rate");
+    if (!block) throw new Error("The record of the client does not show its end-to-end rate");
+    block.scrollIntoView({block: "center"});
+    await settle(200);
+  }
+  if (view === "configuration" || view === "supervision") {
     // Supervision and alerts: the thresholds with their units, then the alert rules.
     root.querySelector('.nc-settings-list [data-section="supervision"]').click();
     await settle(200);
@@ -454,6 +624,14 @@ if (cardViews[view]) {
     document.body.dataset.clicks = String(clicks);
     if (exits.length) throw new Error("A click left the " + home + " tab: " + exits.slice(0, 6).join(" ; "));
     if (clicks < 5) throw new Error("The " + home + " tab offered no command to click");
+  }
+  if (params.get("check") === "layout") {
+    // The screen in view holds in the width of the window: nothing beyond its right edge,
+    // no word cut in two, no control too small to press.
+    const {layoutProblems} = await import("./layout-check.js");
+    const problems = layoutProblems();
+    document.body.dataset.problems = String(problems.length);
+    if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
   }
   await settle(200);
   document.body.dataset.result = "passed";

@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Balayage des adresses"
+      },
+      "reverse_dns": {
+        "name": "Noms par DNS inverse"
       }
     },
     "device_tracker": {
@@ -224,6 +227,7 @@
               "source_discovered": "Nouvelle source",
               "ip_changed": "Adresse IP modifiée",
               "identity_updated": "Fabricant ou modèle mis à jour",
+              "bssid_learned": "BSSID appris pour un réseau déclaré",
               "infra_gateway": "Changement de passerelle par défaut",
               "infra_gateway_mac": "Changement de MAC de la passerelle",
               "infra_dhcp_server": "Changement de serveur DHCP",
@@ -260,6 +264,12 @@
   "exceptions": {
     "invalid_stored_configuration": {
       "message": "La configuration enregistrée de la topologie réseau est invalide."
+    },
+    "address_alert_dependents": {
+      "message": "Équipements qui en dépendent : {count}"
+    },
+    "address_alert_reserve": {
+      "message": "L’adresse est dans la plage DHCP : réservez-en une sur le routeur pour qu’elle ne change plus"
     }
   },
   "options": {
@@ -349,13 +359,15 @@
               "sleepy": "Équipement en veille",
               "expected_checkin_interval": "Intervalle de retour attendu (secondes)",
               "checkin_tolerance": "Tolérance supplémentaire (secondes)",
-              "strict": "Source stricte"
+              "strict": "Source stricte",
+              "ip_assignment": "Attribution de l’adresse IP"
             },
             "data_description": {
               "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
               "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
               "ip": "Suit l’adresse que les sources donnent pour l’adresse MAC. Une adresse saisie est remplacée dès qu’une source en signale une.",
-              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant."
+              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant.",
+              "ip_assignment": "Une déclaration, pas une lecture. Une adresse réservée est toujours la même, où qu’elle soit dans la plage DHCP."
             }
           },
           "services": {
@@ -501,7 +513,9 @@
           "incident_retention_days": "Conservation des incidents résolus (jours)",
           "incident_history_limit": "Nombre maximal d’incidents résolus",
           "stale_fault_days": "Jours avant qu’une panne durable soit listée à faire",
-          "address_sweep_minutes": "Minutes entre deux lectures des adresses"
+          "address_sweep_minutes": "Minutes entre deux lectures des adresses",
+          "backbone_ip_alert": "Alerter quand l’adresse IP d’un équipement d’ossature change",
+          "backbone_ip_alert_target": "Destinataire de l’alerte d’adresse"
         },
         "data_description": {
           "failure_grace_seconds": "Temps pendant lequel un équipement peut ne plus répondre avant d’être absent et d’ouvrir un incident.",
@@ -522,7 +536,8 @@
           "discovery_notifications": "Notifications de nouveaux équipements",
           "supervision_enabled": "Supervision du réseau",
           "discovery_notify_targets": "Destinataires des notifications (vide pour notifier dans Home Assistant)",
-          "address_sweep": "Balayage des adresses (résout chaque adresse des réseaux de Home Assistant)"
+          "address_sweep": "Balayage des adresses (résout chaque adresse des réseaux de Home Assistant)",
+          "reverse_dns": "Noms par DNS inverse (demande au serveur DNS privé du réseau le nom des équipements connus par leur seule adresse MAC)"
         }
       },
       "alert_rules": {
@@ -602,7 +617,10 @@
         "reachability": "Joignabilité de l’équipement",
         "integration": "Centre réseau",
         "home_assistant": "Thème Home Assistant",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamique (donnée par DHCP, elle peut changer)",
+        "reserved": "Réservée (fixée par DHCP sur le routeur)",
+        "static": "Fixée sur l’appareil (hors DHCP)"
       }
     }
   },

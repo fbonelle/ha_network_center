@@ -35,6 +35,8 @@ class SettingsLayout {
   private integration = document.createElement("button");
   private section: SettingsSection = "operation";
   private colours = document.createElement("div");
+  private addressAlert = document.createElement("div");
+  private addressAlertShown = "";
   private delivery = document.createElement("div");
   private deliveryRead = false;
   private last?: {at: number; purpose: string; outcome: string} | null;
@@ -85,6 +87,7 @@ class SettingsLayout {
     this.integration.dataset.external = "";
     this.integration.onclick = () => this.host.openIntegration();
     this.colours.className = "nc-settings-block";
+    this.addressAlert.className = "nc-address-alert";
     this.delivery.className = "nc-delivery";
     this.nav.append(this.search, this.list, this.noMatch, this.device, this.integration);
     this.content.append(this.heading, ...this.panels.values());
@@ -94,7 +97,7 @@ class SettingsLayout {
   /** Places each section's components; called once the panel has built them. */
   mount(parts: Record<SettingsSection, HTMLElement[]>) {
     for (const section of settingsSections) this.panels.get(section)!.append(...parts[section]);
-    this.panels.get("supervision")!.append(this.delivery);
+    this.panels.get("supervision")!.append(this.addressAlert, this.delivery);
     this.panels.get("display")!.prepend(this.colours);
   }
 
@@ -137,7 +140,10 @@ class SettingsLayout {
     this.integration.title = this.host.messages().opens_in_home_assistant;
     this.renderDevice();
     if (snapshot) this.renderColours(snapshot);
-    if (this.section === "supervision") this.renderDelivery();
+    if (this.section === "supervision") {
+      this.renderAddressAlert();
+      this.renderDelivery();
+    }
   }
 
   /** Keeps the sections whose words contain the search; opens the first when the current one goes. */
@@ -182,6 +188,49 @@ class SettingsLayout {
     note.className = "nc-field-help";
     note.textContent = s.colours_card;
     this.colours.replaceChildren(title, choice, note);
+  }
+
+  /** The alert on a backbone address change: its switch, off by default, and its recipient. */
+  private renderAddressAlert() {
+    const hass = this.host.hass();
+    const s = this.host.messages().settings;
+    const alert = this.host.snapshot()?.address_alert ?? {enabled: false, target: null};
+    if (!hass) return;
+    const recipients = Object.keys(hass.states ?? {}).filter(id => id.startsWith("notify.")).sort();
+    if (alert.target && !recipients.includes(alert.target)) recipients.unshift(alert.target);
+    // Redrawn only when what it shows changed, so an open recipient list is never closed by a refresh.
+    const shown = JSON.stringify([alert, recipients, this.host.language()]);
+    if (shown === this.addressAlertShown) return;
+    this.addressAlertShown = shown;
+    const save = async (change: {enabled?: boolean; target?: string | null}) => {
+      try {
+        await hass.callWS({type: "ha_network_center/set_address_alert", ...change});
+        console.info("[ha_network_center] Backbone address alert saved: fields=%s", Object.keys(change).join(","));
+      } catch (error) {
+        console.warn("[ha_network_center] Backbone address alert refused: code=%s", requestErrorCode(error));
+        this.host.showToast(s.alert_address_failed);
+        this.addressAlertShown = "";
+        this.renderAddressAlert();
+      }
+    };
+    const title = document.createElement("h4");
+    title.textContent = s.alert_address_title;
+    const toggle = shellSwitchRow(s.alert_address_switch, s.alert_address_effect, alert.enabled, enabled => void save({enabled}));
+    // The recipient stays editable while the alert is off, like the discovery recipients.
+    const select = document.createElement("select");
+    select.append(new Option(s.alert_address_persistent, ""), ...recipients.map(id =>
+      new Option(String(hass.states?.[id]?.attributes?.friendly_name ?? id), id)));
+    select.value = alert.target ?? "";
+    select.onchange = () => void save({target: select.value || null});
+    const label = document.createElement("label");
+    label.className = "nc-address-alert-recipient";
+    const name = document.createElement("span");
+    name.textContent = s.alert_address_recipient;
+    label.append(name, select);
+    const note = document.createElement("small");
+    note.className = "nc-field-help";
+    note.textContent = s.alert_address_note;
+    this.addressAlert.replaceChildren(title, toggle, label, note);
   }
 
   /** Under the alert rules: test a recipient and read the outcome of the last send. */
@@ -267,14 +316,17 @@ const settingsStyles = `
   .nc-settings-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
   .nc-settings-heading h3 {margin:0;font-size:var(--nc-font-xl,20px);font-weight:500}
   .nc-settings-heading small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-  .nc-settings-panel {display:grid;gap:16px;min-width:0}
+  /* One column as wide as the page: a section never grows with its widest field. */
+  .nc-settings-panel {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
   .nc-settings-panel[hidden] {display:none}
   .nc-settings-panel > details > summary {display:none}
   .nc-settings-panel > :is(details,section,.alert-rules,.operation) {margin:0}
   .nc-settings-block {display:grid;gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
-  .nc-delivery {display:grid;gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
-  .nc-delivery h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
-  .nc-delivery select {min-height:40px;max-width:100%;padding:0 10px;border:1px solid var(--divider-color);border-radius:10px;font:inherit;
+  .nc-delivery,.nc-address-alert {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
+  .nc-delivery h4,.nc-address-alert h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .nc-address-alert .nc-switch-row {padding:0;border-bottom:0}
+  .nc-address-alert-recipient {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:var(--nc-font-m)}
+  .nc-delivery select,.nc-address-alert select {min-height:40px;min-width:0;max-width:100%;padding:0 10px;border:1px solid var(--divider-color);border-radius:10px;font:inherit;
     color:inherit;background:transparent}
   /* A setting: its name and effect on the left, its value and unit on the right. */
   .nc-setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(11rem,15rem);gap:8px 16px;align-items:start;padding-block:12px;

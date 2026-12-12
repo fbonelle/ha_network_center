@@ -1,0 +1,269 @@
+"""What Home Assistant already holds about the quality of one equipment's link.
+
+Three readings, none of them a probe of this integration and none of them stored by it:
+
+- the Wi-Fi signal of a client, in dBm: the one its router reports in the router tracker
+  declared on the record, else the single signal sensor of the Home Assistant device linked
+  to the record, unless Home Assistant knows that device by a Bluetooth or Zigbee address
+  only (it then measures another radio, not a Wi-Fi link);
+- the rate its radio negotiated with its access point, in both directions, where the router
+  tracker comes from an integration whose unit is known. A negotiated rate is what the radio
+  agreed on for its next frames: it is neither a measured traffic nor a declared capacity,
+  and it never enters the end-to-end rate;
+- the response time of the Uptime Kuma monitor bound to the record as its host reachability.
+
+A value of zero is how routers say "no measurement": it is never published. Readings are
+taken at each refresh; only the response time, which Home Assistant records in its own
+sensor, has a history to read back.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from statistics import median
+from typing import Any
+from uuid import UUID
+
+from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT, SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+from .freshness import observation_issue
+from .measurements import measurement
+from .models import Node, Source
+from .sources import CONNECTIVITY_PROVIDERS, is_kuma_status
+from .wifi import tracker_medium
+
+_LOGGER = logging.getLogger(__name__)
+
+# A signal reads as good from this level, as fair down to the next one, and as weak below it.
+SIGNAL_GOOD_DBM = -60.0
+SIGNAL_FAIR_DBM = -70.0
+# Below this a figure is not a received power, and from zero up it is no measurement at all
+# (routers report 0 for a client they did not measure, some report a quality in percent).
+SIGNAL_FLOOR_DBM = -120.0
+# Router tracker attributes that carry a received power in dBm, first match wins.
+SIGNAL_ATTRIBUTES = ("signal", "rssi", "signal_strength")
+# Integrations whose negotiated rates are understood: the attribute sent towards the client,
+# the one received from it, and the factor that turns their unit into Mbit/s.
+NEGOTIATED_RATES: dict[str, tuple[str, str, float]] = {"tplink_router": ("tx_rate", "rx_rate", 0.001)}
+# A published reading is kept until the new one moves by this much: signals and rates change
+# at every router poll, and a figure nobody reads at that precision must not publish a
+# revision of the network each time.
+SIGNAL_STEP_DB = 3.0
+RATE_STEP = 0.15
+RESPONSE_STEP = 0.25
+RESPONSE_STEP_MS = 5.0
+# The age after which a signal sensor or a response time no longer describes the link.
+SENSOR_MAX_AGE = 900.0
+# The history of a response time: one median per half hour over the last 24 hours.
+HISTORY_HOURS = 24
+HISTORY_BUCKET_SECONDS = 1800
+HISTORY_ROWS = 5000
+
+
+def signal_level(dbm: float) -> str:
+    """How a signal reads: `good`, `fair` or `weak`."""
+    return "good" if dbm >= SIGNAL_GOOD_DBM else "fair" if dbm >= SIGNAL_FAIR_DBM else "weak"
+
+
+def _dbm(value: Any) -> float | None:
+    """A received power in dBm, or nothing for a figure that is not one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) and SIGNAL_FLOOR_DBM <= number < 0 else None
+
+
+def _rate(value: Any, factor: float) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    rate = float(value) * factor
+    return round(rate, 1) if math.isfinite(rate) and 0 < rate <= 100_000 else None
+
+
+# The addresses of radios that are not the network: a device known by these alone is not a Wi-Fi client.
+_OTHER_RADIOS = frozenset({dr.CONNECTION_BLUETOOTH, dr.CONNECTION_ZIGBEE})
+
+
+def tracker_reading(state: State | None, platform: str | None, now: float, max_age: float) -> dict[str, Any]:
+    """What a router tracker says of the radio link of a client it reports as present.
+
+    A client the router sees on a cable has no radio link: nothing is read for it.
+    """
+    if state is None or state.state != "home" or observation_issue(state, now, max_age):
+        return {}
+    if tracker_medium(state) == "wired":
+        return {}
+    reading: dict[str, Any] = {}
+    for attribute in SIGNAL_ATTRIBUTES:
+        if (dbm := _dbm(state.attributes.get(attribute))) is not None:
+            reading.update(signal_dbm=dbm, signal_source="router")
+            break
+    if platform in NEGOTIATED_RATES:
+        down, up, factor = NEGOTIATED_RATES[platform]
+        if (rate := _rate(state.attributes.get(down), factor)) is not None:
+            reading["rate_down_mbps"] = rate
+        if (rate := _rate(state.attributes.get(up), factor)) is not None:
+            reading["rate_up_mbps"] = rate
+    return reading
+
+
+def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> float | None:
+    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one.
+
+    A device Home Assistant knows by a Bluetooth or Zigbee address only also publishes a
+    signal in dBm, which says nothing of a Wi-Fi link: it is not read. A device with
+    several signal sensors may be reading other devices (a Bluetooth proxy): nothing
+    tells which one is its own link, so none is taken.
+    """
+    if not device_id or devices is None:
+        return None
+    device = devices.async_get(device_id)
+    if device is None:
+        return None
+    kinds = {kind for kind, _ in device.connections}
+    if kinds & _OTHER_RADIOS and dr.CONNECTION_NETWORK_MAC not in kinds:
+        return None
+    found: list[float] = []
+    for entry in er.async_entries_for_device(entities, device_id):
+        if entry.domain != "sensor" or entry.platform == DOMAIN:
+            continue
+        state = states.get(entry.entity_id)
+        if (state is None or state.attributes.get(ATTR_DEVICE_CLASS) != "signal_strength"
+                or state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) != SIGNAL_STRENGTH_DECIBELS_MILLIWATT):
+            continue
+        if observation_issue(state, now, SENSOR_MAX_AGE) or (dbm := _dbm(state.state)) is None:
+            # A signal sensor that says nothing now still makes the device's own one ambiguous.
+            found.append(math.nan)
+            continue
+        found.append(dbm)
+    return found[0] if len(found) == 1 and not math.isnan(found[0]) else None
+
+
+def response_sensor(node: Node, entities: Any) -> str | None:
+    """The response time sensor of the Uptime Kuma monitor bound as the record's host reachability.
+
+    A monitor read as an application service times that application, not the link.
+    """
+    if not node.state_entity:
+        return None
+    entry = entities.async_get(node.state_entity)
+    provider = node.state_source or CONNECTIVITY_PROVIDERS.get(entry.platform if entry else None)
+    if not is_kuma_status(entry) or provider != Source.KUMA or node.kuma_mode != "reachability" or not entry.device_id:
+        return None
+    for sibling in er.async_entries_for_device(entities, entry.device_id):
+        if sibling.platform == "uptime_kuma" and sibling.domain == "sensor" and sibling.translation_key == "response_time":
+            return str(sibling.entity_id)
+    return None
+
+
+def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None) -> dict[str, Any]:
+    """Everything known now about the link of one equipment; empty when nothing is."""
+    reading: dict[str, Any] = {}
+    if node.router_tracker:
+        entry = entities.async_get(node.router_tracker)
+        if not (entry and (entry.disabled_by or entry.platform in getattr(states, "disabled", ()))):
+            reading.update(tracker_reading(states.get(node.router_tracker), entry.platform if entry else None,
+                                           now, node.network_max_age))
+    if "signal_dbm" not in reading and node.link != "wired":
+        if (dbm := device_signal(states, entities, devices, node.device_id, now)) is not None:
+            reading.update(signal_dbm=dbm, signal_source="device")
+    if entity_id := response_sensor(node, entities):
+        value, _quality = measurement(states.get(entity_id), "latency", now, SENSOR_MAX_AGE)
+        if value is not None:
+            reading.update(response_ms=value, response_entity=entity_id)
+    return reading
+
+
+def _held(before: Any, current: float, step: float) -> bool:
+    return isinstance(before, (int, float)) and abs(current - before) < step
+
+
+def published_links(previous: Mapping[UUID, Mapping[str, Any]],
+                    current: Mapping[UUID, Mapping[str, Any]]) -> dict[UUID, dict[str, Any]]:
+    """Keep each published figure until the reading moves enough to be worth telling.
+
+    A signal is told again when it moves by 3 dB or reads at another level, a negotiated rate
+    by 15 %, a response time by 25 % or 5 ms, whichever is larger. A reading that appears,
+    disappears or changes source is told at once.
+    """
+    published: dict[UUID, dict[str, Any]] = {}
+    for node_id, reading in current.items():
+        before = previous.get(node_id, {})
+        kept = dict(reading)
+        if "signal_dbm" in reading and before.get("signal_source") == reading.get("signal_source"):
+            old = before.get("signal_dbm")
+            if (isinstance(old, (int, float)) and _held(old, reading["signal_dbm"], SIGNAL_STEP_DB)
+                    and signal_level(old) == signal_level(reading["signal_dbm"])):
+                kept["signal_dbm"] = old
+        for field in ("rate_down_mbps", "rate_up_mbps"):
+            old = before.get(field)
+            if field in reading and isinstance(old, (int, float)) and _held(old, reading[field], RATE_STEP * old):
+                kept[field] = old
+        old = before.get("response_ms")
+        if ("response_ms" in reading and before.get("response_entity") == reading.get("response_entity")
+                and isinstance(old, (int, float)) and _held(old, reading["response_ms"], max(RESPONSE_STEP_MS, RESPONSE_STEP * old))):
+            kept["response_ms"] = old
+        if "signal_dbm" in kept:
+            kept["signal_level"] = signal_level(kept["signal_dbm"])
+        published[node_id] = kept
+    return published
+
+
+def history_buckets(rows: list[tuple[float, float]], start: float, end: float) -> list[list[float | None]]:
+    """One median per half hour between two moments, from recorded (time, value) pairs; a silent half hour is empty."""
+    count = max(int((end - start) // HISTORY_BUCKET_SECONDS), 1)
+    buckets: list[list[float]] = [[] for _ in range(count)]
+    for at, value in rows:
+        index = int((at - start) // HISTORY_BUCKET_SECONDS)
+        if 0 <= index < count:
+            buckets[index].append(value)
+    return [[start + index * HISTORY_BUCKET_SECONDS, round(median(values), 1) if values else None]
+            for index, values in enumerate(buckets)]
+
+
+def _read_history(hass: HomeAssistant, entity_id: str, start: datetime, end: datetime) -> list[tuple[float, float]]:
+    """Read the recorded values of one response time sensor, in Recorder's executor."""
+    from homeassistant.components.recorder.history import state_changes_during_period  # noqa: PLC0415
+
+    # Newest first, so that a sensor with more changes than the bound keeps its latest hours.
+    changes = state_changes_during_period(hass, start, end, entity_id=entity_id, no_attributes=True, descending=True,
+                                          limit=HISTORY_ROWS, include_start_time_state=False).get(entity_id.lower(), [])
+    rows: list[tuple[float, float]] = []
+    for state in changes:
+        try:
+            value = float(state.state)
+        except ValueError:
+            continue
+        # The same ceiling as the live reading: a monitor that timed out reports its wait.
+        if math.isfinite(value) and 0 <= value < 5_000:
+            rows.append((state.last_changed.timestamp(), value))
+    return rows
+
+
+async def response_history(hass: HomeAssistant, entity_id: str) -> dict[str, Any] | None:
+    """The last 24 hours of a response time, as half-hour medians; None when Recorder cannot be read."""
+    if "recorder" not in hass.config.components:
+        return None
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+
+    end = dt_util.utcnow().replace(second=0, microsecond=0)
+    start = end - timedelta(hours=HISTORY_HOURS)
+    try:
+        rows = await get_instance(hass).async_add_executor_job(_read_history, hass, entity_id, start, end)
+    except Exception as err:  # noqa: BLE001 - Recorder raises driver errors of several families
+        _LOGGER.warning("Could not read a response time history: error=%s", type(err).__name__)
+        return None
+    _LOGGER.debug("Read a response time history: samples=%d", len(rows))
+    return {"start": start.timestamp(), "end": end.timestamp(), "bucket_seconds": HISTORY_BUCKET_SECONDS,
+            "samples": len(rows), "points": history_buckets(rows, start.timestamp(), end.timestamp())}

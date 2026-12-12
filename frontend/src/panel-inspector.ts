@@ -5,18 +5,36 @@ interface LanTopologyView {
   renderInternetDetails: typeof lanTopologyRenderInternetDetails;
   renderViewLinks: typeof lanTopologyRenderViewLinks;
   renderRecordTabs: typeof lanTopologyRenderRecordTabs;
+  radioBlock: typeof lanTopologyRadioBlock;
+  portsBlock: typeof lanTopologyPortsBlock;
+  pathRateBlock: typeof lanTopologyPathRateBlock;
+  recordCommands: typeof lanTopologyRecordCommands;
+  syncRecordFooter: typeof lanTopologySyncRecordFooter;
+  openRecordMenu: typeof lanTopologyOpenRecordMenu;
 }
 
 LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
 LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetails;
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
+LanTopologyView.prototype.radioBlock = lanTopologyRadioBlock;
+LanTopologyView.prototype.portsBlock = lanTopologyPortsBlock;
+LanTopologyView.prototype.pathRateBlock = lanTopologyPathRateBlock;
+LanTopologyView.prototype.recordCommands = lanTopologyRecordCommands;
+LanTopologyView.prototype.syncRecordFooter = lanTopologySyncRecordFooter;
+LanTopologyView.prototype.openRecordMenu = lanTopologyOpenRecordMenu;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
-  this.editEquipment.textContent = this.messages.discovery.edit;
+  // The footer names the command in one word; its full name is its accessible name.
+  this.editEquipment.textContent = this.messages.record.edit_short;
+  this.editEquipment.setAttribute("aria-label", this.messages.discovery.edit);
+  this.editEquipment.title = this.messages.discovery.edit;
+  this.moreButton.textContent = "⋯ " + this.messages.record.more;
+  this.moreButton.setAttribute("aria-label", this.messages.record.more_title);
   this.editEquipment.hidden = !this.selection || this.selection === "wan" || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
   if (this.selection === "wan" && this.snapshot) {
     this.renderInternetDetails();
+    this.syncRecordFooter();
     return;
   }
   const node = this.snapshot?.nodes.find((item) => item.node_id === this.selection);
@@ -47,9 +65,11 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       this.detailActions.querySelector("a")?.remove();
     }
     this.record.renderKey = reserved ? "empty:" + this.locale.language : "";
+    this.syncRecordFooter();
     return;
   }
-  this.deviceMaintenance.textContent = this.messages.maintenance;
+  // The ellipsis says that a choice of duration follows.
+  this.deviceMaintenance.textContent = this.messages.maintenance + "…";
   // Maintenance is offered where it pauses something: not on observed equipment alone.
   this.deviceMaintenance.hidden = !maintenancePauses(this.snapshot?.nodes ?? [], node.node_id);
   this.deviceSwitchedOff.textContent = this.messages.withdraw_switched_off;
@@ -77,24 +97,46 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
   const trackingFacts = this.trackingWindow?.facts(node.node_id);
   const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
-    trackingFacts, this.record.trackingUnreadable]);
-  if (key === this.record.renderKey) return;
+    trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
+    (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length]);
+  if (key === this.record.renderKey) {
+    this.syncRecordFooter();
+    return;
+  }
   this.record.renderKey = key;
   const reasons: Record<string, string> = this.messages.reasons;
   this.detailIdentity.replaceChildren(equipmentIcon(node.node_type, node.icon));
   this.detailBadges.replaceChildren(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));
   if (node.link && node.link !== "unknown" || node.wifi_band_ghz) this.appendBand(this.detailBadges, node);
   this.detailBadges.append(topologyRole(downstream,this.locale));
-  const facts = document.createElement("dl");
+  // The facts read in groups, each under its title; a group left empty is not shown.
+  const facts = document.createElement("div");
   facts.className = "inspector-facts";
   const technical = document.createElement("dl");
   let rows = technical;
-  const add = (label: string, value: string | number | null | undefined) => {
+  const group = (title: string) => {
+    const section = document.createElement("section");
+    section.className = "fact-group";
+    const heading = document.createElement("h4");
+    heading.textContent = title;
+    rows = document.createElement("dl");
+    section.append(heading, rows);
+    facts.append(section);
+  };
+  // A value keeps its row to itself; where it comes from, or when it was read, stands on a
+  // quieter second line.
+  const add = (label: string, value: string | number | null | undefined, note = "") => {
     if (value === null || value === undefined) return;
     const term = document.createElement("dt");
     const description = document.createElement("dd");
     term.textContent = label;
     description.textContent = String(value);
+    if (note) {
+      const origin = document.createElement("small");
+      origin.className = "fact-note";
+      origin.textContent = note;
+      description.append(origin);
+    }
     rows.append(term, description);
   };
   if (node.own_status !== node.effective_status) add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
@@ -105,7 +147,15 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const org = node.organization;
   if (node.wifi_band_ghz != null || node.link === "wifi" || node.observed_wifi_parent_id) {
     const band = this.bandLabel(node) || this.messages.unknown;
-    add(this.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID" : band);
+    // A band read from the client's BSSID, or deduced from a network name on a single band, says so.
+    add(this.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID"
+      : node.wifi_band_source === "ssid" ? band + " · " + this.messages.radios.band_deduced : band);
+  }
+  // The radio of its access point gives the Wi-Fi standard and the declared capacity of the link.
+  if (node.wifi_standard || node.wifi_rate_mbps) {
+    add(this.messages.radios.link, [node.wifi_standard ? this.messages.radios.standards[node.wifi_standard] : "",
+      node.wifi_rate_mbps ? rateText(this.locale.language, node.wifi_rate_mbps) : "", this.messages.radios.link_declared]
+      .filter(Boolean).join(" · "));
   }
   if (node.reported_medium) add(this.messages.filter_device_link, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
   add("SSID", node.observed_ssid);
@@ -126,8 +176,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
         [observation.value, observation.entity,formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
     }
   }
-  rows = facts;
   // The addresses come first: the MAC address identifies the equipment, its IP address follows it.
+  group(this.messages.record.group_addresses);
   const a = this.messages.addresses;
   const lacks = new Set(node.address_missing ?? []);
   const editable = this.manage || this.hasAttribute("data-embedded") || !!this.config.editable;
@@ -146,17 +196,25 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   };
   add(a.mac, macText(node) || (node.unmanaged ? a.none_expected : a.unknown));
   flag(lacks.has("mac"));
+  // Behind a router no source can read the MAC address: the record says why it has to be typed.
+  if (lacks.has("mac") && node.mac_off_link) {
+    const why = document.createElement("small");
+    why.className = "inspector-note";
+    why.textContent = a.mac_off_link;
+    rows.lastElementChild?.append(why);
+  }
   // An equipment that does not answer keeps its last address, with the time it was last observed.
   const seenAt = this.record.details?.ip_at;
   const origin = !node.ip ? "" : node.ip_source === "manual" ? a.sources.manual
     : node.ip_source ? this.format(a.source, {source: addressSourceLabel(this.messages, node.ip_source)}) : "";
   const lastKnown = node.ip && node.effective_status !== "online" && seenAt
     ? this.format(a.last_known, {when: formatTopologyMoment(this.locale.language, seenAt * 1000)}) : "";
-  add(this.messages.ip_address, node.ip ? [node.ip, lastKnown, origin].filter(Boolean).join(" · ")
-    : node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen);
+  add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen),
+    node.ip ? [lastKnown, origin, node.ip_assignment ? this.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
+      .filter(Boolean).join(" · ") : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
-    add(a.hostname, node.suggested_name);
+    add(a.hostname, node.suggested_name, node.suggested_name_source === "reverse_dns" ? a.reverse_note : "");
     if (editable) {
       const rename = document.createElement("button");
       rename.type = "button";
@@ -167,6 +225,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       rows.lastElementChild?.append(" ", rename);
     }
   }
+  group(this.messages.record.group_location);
   add(this.messages.physical_parent, parent?.name);
   // Outside the views of the Network tab nothing shows where the equipment stands: the
   // record names the path from the root down to its parent.
@@ -182,22 +241,12 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   add(this.messages.room, org?.area);
   add(this.messages.floor_name, org?.floor);
   add(this.messages.ha_labels, org?.labels?.join(", ") || null);
-  // Manufacturer and model: what an administrator typed, else what the most precise source reports.
-  const identity = node.identity;
-  const hardware = [identity?.manufacturer ?? org?.manufacturer, identity?.model ?? org?.model].filter(Boolean).join(" · ");
-  const origins = [...new Set([identity?.manufacturer_source, identity?.model_source].filter((value): value is string => !!value))];
-  const reported = origins.filter(value => value !== "manual");
-  const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
-    : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
-  add(this.messages.hardware_model, hardware ? [hardware, filled].filter(Boolean).join(" · ") : null);
-
   if (!node.access_point_unknown || node.parent_id) add(this.messages.network_router, router?.name);
-  if (ap) add(node.observed_wifi_parent_id ? this.messages.wifi_observed : this.messages.wifi_estimated_by_ip, ap.name);
+  if (ap) add(node.observed_wifi_parent_id ? this.messages.wifi_observed : estimatedLabel(this.messages, node), ap.name);
   // The last access point observed, with its time, while nothing current places the client.
   const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
-  if (lastAp) add(this.messages.wifi_last_known, [lastAp.name, node.last_wifi_at == null ? ""
-    : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000)]
-    .filter(Boolean).join(" · "));
+  if (lastAp) add(this.messages.wifi_last_known, lastAp.name,
+    node.last_wifi_at == null ? "" : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000));
   // A Wi-Fi client its router places on its network without naming the access point: the
   // record says so and offers the same question as the clients to place.
   if (!ap && !lastAp && !parent && router && node.link === "wifi" && !node.access_point_unknown) {
@@ -243,8 +292,20 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     }
   }
 
-  add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
   add(this.messages.declared_speed, this.linkSpeed(node));
+  if (node.parent_port != null) add(this.messages.ports.parent_port, this.format(this.messages.ports.port, {number: node.parent_port}));
+  group(this.messages.record.group_hardware);
+  // Manufacturer and model: what an administrator typed, else what the most precise source reports.
+  const identity = node.identity;
+  const hardware = [identity?.manufacturer ?? org?.manufacturer, identity?.model ?? org?.model].filter(Boolean).join(" · ");
+  const origins = [...new Set([identity?.manufacturer_source, identity?.model_source].filter((value): value is string => !!value))];
+  const reported = origins.filter(value => value !== "manual");
+  const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
+    : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
+  add(this.messages.hardware_model, hardware || null, filled);
+  add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  this.linkQualityFacts(node, group, add, () => rows);
+  group(this.messages.record.group_state);
   add(this.messages.measured_link_rate,
     node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
   if (node.maintenance_inherited) add(this.messages.maintenance, this.messages.inherited);
@@ -310,7 +371,13 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     const description = [entity, quality && qualities[quality]].filter(Boolean).join(" · ");
     if (description) add(label, description);
   }
+  for (const section of Array.from(facts.children)) if (!section.querySelector("dt")) section.remove();
   this.detailContent.replaceChildren(facts);
+  // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
+  if (["access_point", "router", "gateway"].includes(node.node_type ?? "")) this.detailContent.append(this.radioBlock(node, editable));
+  // A switch shows its declared ports; any equipment, the smallest declared capacity on its path.
+  if (node.node_type === "switch") this.detailContent.append(this.portsBlock(node, editable));
+  if (node.path_rate) this.detailContent.append(this.pathRateBlock(node));
   // In the panel the record says how the equipment is tracked and opens the window that
   // changes it: the one a configured row of the inventory opens, over the view in use.
   const trackingWindow = this.trackingWindow;
@@ -404,8 +471,93 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     // This link leaves Network Center for a page of Home Assistant, and says so.
     link.dataset.external = "";
     link.title = this.messages.opens_in_home_assistant;
-    this.detailActions.prepend(link);
+    this.detailExtras.prepend(link);
   }
+  this.syncRecordFooter();
+}
+
+// The commands the record keeps behind More, in the order the menu lists them: those of the
+// hidden holder that are offered, then what the state of the equipment allows.
+function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?: () => void; href?: string}[] {
+  const node = this.selection && this.selection !== "wan" ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
+  const commands: {label: string; run?: () => void; href?: string}[] = [];
+  if (!node) return commands;
+  const offered = (button: HTMLButtonElement) => button.parentElement === this.detailExtras && !button.hidden;
+  // In a record too narrow for its row, Maintenance waits behind More with the others.
+  if (this.detailActions.hasAttribute("data-narrow") && this.deviceMaintenance.parentElement === this.detailActions && !this.deviceMaintenance.hidden) {
+    commands.push({label: this.deviceMaintenance.textContent ?? "", run: () => this.deviceMaintenance.click()});
+  }
+  if (offered(this.moveButton)) commands.push({label: this.moveButton.textContent + "…", run: () => this.moveButton.click()});
+  // Switched off on purpose: declared while the equipment does not answer, withdrawn afterwards.
+  if (offered(this.deviceSwitchedOff)) commands.push({label: this.deviceSwitchedOff.textContent ?? "", run: () => this.deviceSwitchedOff.click()});
+  else if ((this.manage || this.hasAttribute("data-embedded")) && !node.switched_off && (node.own_status ?? node.effective_status) === "offline"
+    && (node.setup?.tracking ?? "supervise") === "supervise") {
+    commands.push({label: this.messages.mark_switched_off, run: () => void this.quickSwitchedOff(node.node_id)});
+  }
+  // How the equipment gets its address, for an equipment that has one of its own.
+  if ((this.manage || this.hasAttribute("data-embedded")) && !node.unmanaged) {
+    commands.push({label: this.messages.plan.assign_menu, run: () => this.declareReserved([node.node_id])});
+  }
+  if (!this.viewLinks.hidden) {
+    for (const link of Array.from(this.viewLinks.querySelectorAll("button"))) commands.push({label: link.textContent ?? "", run: () => link.click()});
+  }
+  const device = this.detailExtras.querySelector("a");
+  if (device) commands.push({label: device.textContent ?? "", href: device.getAttribute("href") ?? ""});
+  return commands;
+}
+
+// One row, whatever the record offers: More when a command waits behind it, and the footer
+// itself only while it has a command to show.
+function lanTopologySyncRecordFooter(this: LanTopologyView) {
+  // The Internet access and an empty record have nothing to pause or to declare.
+  if (!this.selection || this.selection === "wan") this.deviceMaintenance.hidden = this.deviceSwitchedOff.hidden = true;
+  const row = this.detailActions, buttons = [this.moreButton, this.deviceMaintenance, this.editEquipment];
+  row.removeAttribute("data-narrow");
+  this.moreButton.hidden = !this.recordCommands().length;
+  row.hidden = !buttons.some(button => button.parentElement === row && !button.hidden);
+  // A command cut short means the row is too narrow for its three commands: Maintenance
+  // then joins the menu, and More and Edit keep their whole names.
+  if (buttons.some(button => button.parentElement === row && !button.hidden && button.scrollWidth > button.clientWidth + 1)) {
+    row.setAttribute("data-narrow", "");
+    this.moreButton.hidden = !this.recordCommands().length;
+  }
+}
+
+// More opens the commands as a short window over the view, like the choice of a maintenance.
+function lanTopologyOpenRecordMenu(this: LanTopologyView) {
+  const commands = this.recordCommands();
+  if (!commands.length) return;
+  const m = this.messages;
+  const menu = this.recordMenu ??= new DialogShell("record-menu", m.record.close);
+  menu.setHeader({icon: "mdi:dots-horizontal", title: this.detailTitle.textContent ?? "", subtitle: m.record.more_title});
+  const list = document.createElement("div");
+  list.className = "nc-menu-list";
+  for (const command of commands) {
+    if (command.href) {
+      // The one way out of the panel: a page of Home Assistant, marked as such.
+      const link = document.createElement("a");
+      link.className = "nc-menu-item";
+      link.href = command.href;
+      link.dataset.external = "";
+      link.title = m.opens_in_home_assistant;
+      link.textContent = command.label;
+      list.append(link);
+      continue;
+    }
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "nc-menu-item";
+    item.textContent = command.label;
+    item.onclick = () => {
+      menu.dialog.close();
+      command.run?.();
+    };
+    list.append(item);
+  }
+  menu.clearBanner();
+  menu.body.replaceChildren(list);
+  menu.setActions([{label: m.placement.close, kind: "secondary", onClick: () => menu.dialog.close()}]);
+  menu.show(this.shadowRoot!);
 }
 
 // The record reads in tabs: its overview, its diagnostics and its last 24 hours. The tab list
@@ -540,4 +692,263 @@ function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | 
   }) : [];
   this.viewLinks.replaceChildren(...links);
   this.viewLinks.hidden = !links.length;
+}
+
+/**
+ * What a radio equipment broadcasts: one column per radio with its band, standard and
+ * declared capacity, one row per network name. A cell names the end of the BSSID that
+ * pair answers with, or says that the name is not broadcast on that radio.
+ */
+function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editable: boolean): HTMLElement {
+  const words = this.messages.radios, language = this.locale.language;
+  const block = document.createElement("div");
+  block.className = "record-radios";
+  const head = document.createElement("div");
+  head.className = "record-radios-head";
+  const title = document.createElement("strong");
+  title.textContent = this.messages.wifi;
+  head.append(title);
+  const role = [node.mesh_role ? words.mesh_roles[node.mesh_role] : "", node.backhaul ? words.backhauls[node.backhaul] : ""]
+    .filter(Boolean).join(" · ");
+  if (role) {
+    const chip = document.createElement("span");
+    chip.className = "record-radios-role";
+    chip.textContent = role;
+    head.append(chip);
+  }
+  block.append(head);
+  const radios = node.wifi_radios ?? [];
+  const names = [...new Set(radios.flatMap(radio => radio.networks.map(network => network.ssid ?? "")))];
+  if (!radios.length) {
+    const none = document.createElement("p");
+    none.className = "record-radios-none";
+    none.textContent = words.undeclared;
+    block.append(none);
+  } else {
+    const table = document.createElement("table");
+    const header = table.createTHead().insertRow();
+    const corner = document.createElement("th");
+    corner.scope = "col";
+    corner.textContent = words.network;
+    header.append(corner);
+    for (const radio of radios) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      const band = document.createElement("strong");
+      band.textContent = radio.band_ghz == null ? words.band_unknown : bandText(language, radio.band_ghz);
+      cell.append(band);
+      for (const text of radio.band_ghz == null ? [] : [radio.standard ? words.standards[radio.standard] : "",
+        radio.max_rate_mbps ? rateText(language, radio.max_rate_mbps) : words.rate_unknown].filter(Boolean)) {
+        const line = document.createElement("small");
+        line.textContent = text;
+        cell.append(line);
+      }
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    for (const name of names) {
+      const row = body.insertRow();
+      const label = document.createElement("th");
+      label.scope = "row";
+      const purpose = radios.flatMap(radio => radio.networks).find(network => (network.ssid ?? "") === name)?.purpose;
+      label.textContent = name || words.network_unnamed;
+      if (purpose) {
+        const kind = document.createElement("small");
+        kind.textContent = words.purposes[purpose];
+        label.append(kind);
+      }
+      row.append(label);
+      for (const radio of radios) {
+        const cell = row.insertCell();
+        const found = radio.networks.filter(network => (network.ssid ?? "") === name);
+        if (!found.length) {
+          cell.textContent = words.not_broadcast;
+          cell.dataset.empty = "";
+          continue;
+        }
+        // The end of each BSSID tells the radios apart at a glance; the whole address is in the title.
+        cell.textContent = found.map(network => network.bssid ? "…" + network.bssid.slice(-5).toUpperCase() : words.bssid_unread).join(", ");
+        cell.title = found.map(network => network.bssid?.toUpperCase() ?? words.bssid_unread).join(", ");
+      }
+    }
+    block.append(table);
+  }
+  const waiting = (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length;
+  if (waiting) {
+    const proposed = document.createElement("p");
+    proposed.className = "record-radios-proposed";
+    proposed.textContent = this.plural(words.proposals_one, words.proposals_other, waiting);
+    block.append(proposed);
+  }
+  if (editable) {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary-action";
+    edit.setAttribute("aria-haspopup", "dialog");
+    edit.textContent = words.edit;
+    edit.disabled = this.busy;
+    edit.onclick = () => this.openRadios(node.node_id);
+    block.append(edit);
+  }
+  return block;
+}
+
+/** The ports of a switch: those in use, deduced from what is declared under it, and the way to declare them. */
+function lanTopologyPortsBlock(this: LanTopologyView, node: TopologyNode, editable: boolean): HTMLElement {
+  const words = this.messages.ports, language = this.locale.language, ports = node.ports;
+  const block = document.createElement("div");
+  block.className = "record-ports";
+  const head = document.createElement("div");
+  head.className = "record-radios-head";
+  const title = document.createElement("strong");
+  title.textContent = words.title;
+  head.append(title);
+  const chip = (text: string, tone = "") => {
+    const item = document.createElement("span");
+    item.className = "record-radios-role";
+    if (tone) item.dataset.tone = tone;
+    item.textContent = text;
+    head.append(item);
+  };
+  block.append(head);
+  if (!ports) {
+    const none = document.createElement("p");
+    none.className = "record-radios-none";
+    none.textContent = words.undeclared;
+    block.append(none);
+  } else {
+    const free = ports.count - ports.used;
+    if (ports.plugged > ports.count) chip(this.format(words.overflow, {plugged: ports.plugged, count: ports.count}), "warning");
+    else {
+      chip(this.format(new Intl.PluralRules(language).select(ports.used) === "one" ? words.used_one : words.used_other,
+        {used: ports.used, count: ports.count}));
+      if (free) chip(this.plural(words.free_one, words.free_other, free));
+    }
+    const speeds = [ports.speed_mbps ? rateText(language, ports.speed_mbps) : "",
+      ports.fast ? ports.fast.count.toLocaleString(language) + " × " + rateText(language, ports.fast.speed_mbps) : ""].filter(Boolean);
+    if (speeds.length) chip(speeds.join(" · "));
+    const cell = (label: string, name: string, speed: string, kind: "uplink" | "used" | "free") => {
+      const item = document.createElement("li");
+      item.dataset.kind = kind;
+      const port = document.createElement("small");
+      port.textContent = label;
+      item.append(port);
+      if (name) {
+        const who = document.createElement("span");
+        who.textContent = name;
+        item.append(who);
+      }
+      if (speed) {
+        const rate = document.createElement("small");
+        rate.textContent = speed;
+        item.append(rate);
+      }
+      return item;
+    };
+    const snapshot = this.snapshot!;
+    const parent = node.parent_id && takesPort(node) ? snapshot.nodes.find(item => item.node_id === node.parent_id) : undefined;
+    const assigned = ports.assigned ?? {};
+    // Numbered ports first, in order; then those in use whose number was not given; then the free ones.
+    const numbered: [number, HTMLElement][] = [];
+    const loose: HTMLElement[] = [];
+    const speedOf = (item: TopologyNode) => item.link === "wired" && item.speed_mbps ? rateText(language, item.speed_mbps) : "";
+    if (parent) {
+      const label = (ports.uplink_port ? this.format(words.port, {number: ports.uplink_port}) : words.unnumbered) + " · " + words.uplink;
+      const item = cell(label, parent.name, speedOf(node), "uplink");
+      if (ports.uplink_port) numbered.push([ports.uplink_port, item]); else loose.push(item);
+    }
+    for (const child of switchPlugged(snapshot, node.node_id, language)) {
+      const number = assigned[child.node_id];
+      const item = cell(number ? this.format(words.port, {number}) : words.unnumbered, child.name, speedOf(child), "used");
+      if (number) numbered.push([number, item]); else loose.push(item);
+    }
+    numbered.sort((a, b) => a[0] - b[0]);
+    const grid = document.createElement("ul");
+    grid.className = "record-ports-grid";
+    grid.append(...numbered.map(([, item]) => item), ...loose);
+    if (free > 0) {
+      const taken = new Set(numbered.map(([number]) => number));
+      // Free ports carry their number only when every port in use has one; a large switch counts them on one cell.
+      if (!loose.length && ports.count <= 24) {
+        for (let number = 1; number <= ports.count; number++) {
+          if (!taken.has(number)) numbered.push([number, cell(this.format(words.port, {number}), words.free, "", "free")]);
+        }
+        numbered.sort((a, b) => a[0] - b[0]);
+        grid.replaceChildren(...numbered.map(([, item]) => item));
+      } else grid.append(cell(this.plural(words.free_one, words.free_other, free), "", "", "free"));
+    }
+    block.append(grid);
+  }
+  const note = document.createElement("p");
+  note.className = "record-radios-none";
+  note.textContent = words.note;
+  block.append(note);
+  if (editable) {
+    const declare = document.createElement("button");
+    declare.type = "button";
+    declare.className = "secondary-action";
+    declare.setAttribute("aria-haspopup", "dialog");
+    declare.textContent = words.declare;
+    declare.disabled = this.busy;
+    declare.onclick = () => this.openPorts(node.node_id);
+    block.append(declare);
+  }
+  return block;
+}
+
+/** The smallest declared capacity on the path to an equipment, with each link from the top of the network down. */
+function lanTopologyPathRateBlock(this: LanTopologyView, node: TopologyNode): HTMLElement {
+  const words = this.messages.ports, language = this.locale.language, rate = node.path_rate!;
+  const byId = new Map(this.snapshot!.nodes.map(item => [item.node_id, item]));
+  const above = (item: TopologyNode) => byId.get(item.parent_id ?? item.observed_wifi_parent_id ?? item.estimated_wifi_parent_id ?? "");
+  const medium = (item: TopologyNode) => item.link === "wired" ? "wired"
+    : item.link === "wifi" || item.link === "mesh" || !item.parent_id ? "wifi" : "other";
+  const block = document.createElement("div");
+  block.className = "record-path-rate";
+  const head = document.createElement("div");
+  head.className = "record-radios-head";
+  const title = document.createElement("strong");
+  title.textContent = words.path_title;
+  const most = document.createElement("span");
+  most.className = "record-radios-role";
+  most.dataset.tone = "warning";
+  most.textContent = this.format(words.at_most, {rate: rateText(language, rate.mbps)});
+  head.append(title, most);
+  const list = document.createElement("ol");
+  const line = (name: string, link: string, value: string, limit: boolean) => {
+    const item = document.createElement("li");
+    item.toggleAttribute("data-limit", limit);
+    const text = document.createElement("span");
+    const who = document.createElement("span");
+    who.textContent = name;
+    const how = document.createElement("small");
+    how.textContent = link;
+    text.append(who, how);
+    const figure = document.createElement("span");
+    figure.textContent = value;
+    item.append(text, figure);
+    return item;
+  };
+  // The hops come from the equipment upwards; the path reads from the top of the network down.
+  const hops = rate.hops.flatMap(hop => byId.has(hop.node_id) ? [{node: byId.get(hop.node_id)!, mbps: hop.mbps}] : []);
+  const top = hops.length ? above(hops[hops.length - 1].node) : undefined;
+  if (top?.is_root) list.append(line(top.name, words.hop_internet, "—", false));
+  let limited = "";
+  for (const hop of [...hops].reverse()) {
+    const parent = above(hop.node), kind = medium(hop.node);
+    const to = this.format(kind === "wired" ? words.hop_wired : kind === "wifi" ? words.hop_wifi : words.hop_other, {parent: parent?.name ?? "—"});
+    const details = kind === "wifi" ? [hop.node.wifi_standard ? this.messages.radios.standards[hop.node.wifi_standard] : "",
+      hop.node.wifi_band_ghz ? bandText(language, hop.node.wifi_band_ghz) : "", hop.mbps ? words.radio_rate : ""]
+      : [hop.node.parent_port != null ? this.format(words.hop_port, {number: hop.node.parent_port}) : ""];
+    const limit = hop.node.node_id === rate.limit;
+    if (limit) limited = this.format(kind === "wifi" ? words.limited_wifi : words.limited_wired, {parent: parent?.name ?? "—"});
+    list.append(line(hop.node.name, [to, ...details].filter(Boolean).join(" · "), hop.mbps ? rateText(language, hop.mbps) : words.not_declared, limit));
+  }
+  const undeclared = hops.filter(hop => !hop.mbps).length;
+  const note = document.createElement("p");
+  note.className = "record-radios-none";
+  note.textContent = [limited, undeclared ? this.plural(words.undeclared_one, words.undeclared_other, undeclared) : "", words.path_note]
+    .filter(Boolean).join(" ");
+  block.append(head, list, note);
+  return block;
 }

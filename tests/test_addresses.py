@@ -1,5 +1,6 @@
 """Address following, address sources, the address sweep and the reported hardware identity."""
 import unittest
+from datetime import timedelta
 from types import SimpleNamespace as Obj
 from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -236,6 +237,11 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.runtime = MagicMock()
         self.runtime.import_lock = addresses.Lock()
         self.entry.runtime_data = self.runtime
+        self.runtime.radio_fills = []
+        self.started = []
+        self.entry.async_create_background_task = lambda hass, coroutine, name: (self.started.append(name), coroutine.close())
+        self.adapters = self.enterContext(patch("homeassistant.components.network.async_get_adapters",
+                                                AsyncMock(return_value=[])))
         self.store = AsyncMock()
         self.store.async_load.return_value = None
         self.rows = []
@@ -328,16 +334,25 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_sweep_runs_only_when_it_is_on_and_reports_what_it_covers(self):
         monitor = AddressMonitor(self.hass, self.entry)
-        adapters = AsyncMock(return_value=[{"name": "eth0", "enabled": True,
-                                            "ipv4": [{"address": "192.168.1.2", "network_prefix": 30}]}])
-        with patch("homeassistant.components.network.async_get_adapters", adapters), \
-                patch.object(addresses, "resolve_addresses", AsyncMock(return_value=1)) as send:
+        self.adapters.return_value = [{"name": "eth0", "enabled": True,
+                                       "ipv4": [{"address": "192.168.1.2", "network_prefix": 29}]}]
+        with patch.object(addresses, "resolve_addresses", AsyncMock(return_value=1)) as send:
             await monitor.run()
             send.assert_not_awaited()
+            self.assertEqual([str(network) for network in monitor.networks], ["192.168.1.0/29"],
+                             "the host's networks are read whether the sweep is on or not")
             self.entry.options = {addresses.ADDRESS_SWEEP: True}
-            await monitor.run()
-            send.assert_awaited_once_with(["192.168.1.1"])
-            self.runtime.publish_address_sweep.assert_called_with({"state": "ok", "addresses": 1})
+            # Two addresses answer: a configured equipment and a device the inventory does not know.
+            self.hass.async_add_executor_job.return_value = [(MAC, "192.168.1.3"), (OTHER, "192.168.1.4"),
+                                                             ("02:00:00:00:00:09", "192.168.9.9")]
+            self.rows[:] = [row(self.node, ["192.168.1.3"], macs=[MAC]), row("new", ["192.168.1.4"], node=False),
+                            {**row("left", ["192.168.1.5"], node=False), "policy": "ignore"}]
+            with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+                await monitor.run()
+            send.assert_awaited_once_with(["192.168.1.1", "192.168.1.3", "192.168.1.4", "192.168.1.5", "192.168.1.6"])
+            self.runtime.publish_address_sweep.assert_called_with(
+                {"state": "ok", "addresses": 5, "answered": 2, "unknown": 1})
+            self.rows[:] = []
             self.entry.options = {addresses.ADDRESS_SWEEP: True, "disabled_network_sources": ["arp"]}
             await monitor.run()
             self.runtime.publish_address_sweep.assert_called_with({"state": "unavailable", "addresses": 0})
@@ -345,6 +360,70 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             self.entry.options = {}
             await monitor.run()
             self.runtime.publish_address_sweep.assert_called_with({"state": "off", "addresses": 0})
+
+    async def test_a_source_that_stops_giving_addresses_and_stale_ignored_records_are_found(self):
+        self.entry.data = {"nodes": [*self.entry.data["nodes"],
+                                     {"node_id": str(UUID(int=3)), "name": "Old phone", "inventory_hidden": True, "device_id": "gone"},
+                                     {"node_id": str(UUID(int=4)), "name": "Guest phone", "inventory_hidden": True}]}
+        old, guest = str(UUID(int=3)), str(UUID(int=4))
+        monitor = AddressMonitor(self.hass, self.entry)
+        present = row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])
+        silent = {**row(self.node, [], macs=[MAC]), "address_gaps": ["tplink_router"]}
+        self.rows[:] = [present, row(self.other, []), {**row(old, []), "policy": "ignore"},
+                        {**row(guest, ["192.168.1.90"]), "policy": "ignore"}]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            self.assertEqual(monitor.findings, {"address_gaps": [], "stale_ignored": [], "backbone_changes": []})
+            self.rows[0] = silent
+            start = addresses.dt_util.utcnow()
+            with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(hours=1)):
+                await monitor.run()
+            self.assertEqual(monitor.findings["address_gaps"], [], "a gap of an hour is a partial poll, not a finding")
+            with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(hours=26)):
+                await monitor.run()
+            self.assertEqual(monitor.findings["address_gaps"],
+                             [{"source": "tplink_router", "node_ids": [self.node], "lost": 1}],
+                             "the router lists the client for a day without the address it gave before")
+            self.runtime.publish_address_findings.assert_called_with(monitor.findings)
+            self.rows[0] = present
+            self.rows[3] = {**row(guest, []), "policy": "ignore"}
+            with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(days=32)):
+                await monitor.run()
+        self.assertEqual(monitor.findings["address_gaps"], [], "the address came back")
+        self.assertEqual([(item["node_id"], item["listed"]) for item in monitor.findings["stale_ignored"]],
+                         [(guest, False), (old, False)], "ignored records no source has seen for thirty days")
+        self.assertEqual(self.stored(self.node)["ip"], "192.168.1.60")
+
+    async def test_a_bssid_the_clients_report_completes_the_declared_radios(self):
+        ap = str(UUID(int=8))
+        self.entry.data = {"nodes": [*self.entry.data["nodes"], {
+            "node_id": ap, "name": "Synthetic access point", "node_type": "access_point",
+            "broadcast_ssids": "home", "radio_bssids": "02:00:00:00:10:01@5"}]}
+        self.runtime.radio_fills = [
+            {"node_id": ap, "ssid": "home", "bssid": "02:00:00:00:10:02", "band_ghz": 2.4, "entity": "sensor.client_bssid"},
+            {"node_id": ap, "ssid": "unknown", "bssid": "02:00:00:00:10:03"},
+            {"node_id": str(UUID(int=99)), "ssid": "home", "bssid": "02:00:00:00:10:04"}]
+        monitor = AddressMonitor(self.hass, self.entry)
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes") as parse:
+            await monitor.run()
+            record = self.stored(ap)
+            self.assertEqual(record["wifi_radios"], [
+                {"band_ghz": 5, "networks": [{"bssid": "02:00:00:00:10:01"}]},
+                {"band_ghz": 2.4, "networks": [{"ssid": "home", "bssid": "02:00:00:00:10:02"}]},
+                {"networks": [{"ssid": "home"}]}])
+            self.assertFalse({"radio_bssids", "broadcast_ssids"} & set(record), "the radios replace the older lists")
+            self.assertEqual({k: self.record.call_args.kwargs[k] for k in ("kind", "after", "sources", "node")},
+                             {"kind": "bssid_learned", "after": "home · 02:00:00:00:10:02",
+                              "sources": ["sensor.client_bssid"], "node": ap})
+            self.record.reset_mock()
+            await monitor.run()
+            self.record.assert_not_called()
+            # A completion the graph refuses is left out, and nothing is told.
+            self.runtime.radio_fills = [{"node_id": ap, "ssid": "home", "bssid": "02:00:00:00:10:05"}]
+            parse.side_effect = ValueError("ambiguous radio address")
+            await monitor.run()
+        self.assertEqual(self.stored(ap), record)
+        self.record.assert_not_called()
 
     async def test_schedule_follows_the_period_and_stops_on_unload(self):
         with patch.object(addresses, "async_track_time_interval") as timer, patch.object(addresses, "async_at_started") as started:
@@ -354,9 +433,18 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             timer.assert_called_once()
             self.assertEqual(timer.call_args.args[2].total_seconds(), 300)
             started.assert_called_once()
+            self.assertEqual(self.started, [], "the first schedule waits for Home Assistant to start")
             self.entry.options = {addresses.ADDRESS_SWEEP_MINUTES: 15}
             monitor.configure()
             self.assertEqual(timer.call_args.args[2].total_seconds(), 900)
+            self.assertEqual(len(self.started), 1, "a new period reads at once")
+            self.entry.options = {addresses.ADDRESS_SWEEP_MINUTES: 15, addresses.ADDRESS_SWEEP: True}
+            monitor.configure()
+            monitor.configure()
+            self.assertEqual(len(self.started), 2, "turning the sweep on reads at once, and only once")
+            self.entry.options = {addresses.ADDRESS_SWEEP_MINUTES: 15}
+            monitor.configure()
+            self.assertEqual(len(self.started), 2, "turning it off has nothing to read")
             self.entry.options = {addresses.ADDRESS_SWEEP_MINUTES: 0}
             self.assertEqual(monitor.period(), 5, "an out-of-range period falls back to the default")
             await monitor.close()
@@ -399,20 +487,50 @@ class EditTests(TestCase):
 class PayloadTests(TestCase):
     """What the snapshot says about an equipment's addresses and identity."""
 
-    def runtime(self, seen, profiles=None):
+    def runtime(self, seen, profiles=None, networks=()):
         from custom_components.ha_network_center.coordinator import Runtime
         from custom_components.ha_network_center.topology import Topology
 
         with patch("custom_components.ha_network_center.storage.Store"):
             target = Runtime(MagicMock(), Topology([]), "synthetic-entry", None)
         target.apply_supervision_options({"identity_profiles": profiles or {}}, refresh=False)
-        target.address_monitor = Obj(nodes=seen)
+        target.address_monitor = Obj(nodes=seen, networks=networks)
         return target
 
     def node(self, **fields):
         from custom_components.ha_network_center.models import Node
 
         return Node(UUID(int=1), fields.pop("name", "Synthetic printer"), **fields)
+
+    def test_a_mac_address_behind_a_router_is_said_to_be_out_of_reach(self):
+        from ipaddress import IPv4Network
+
+        target = self.runtime({}, networks=(IPv4Network("192.168.50.0/24"),))
+        self.assertEqual(target._address_payload(self.node(ip="192.168.10.1"), True),
+                         {"ip_source": "manual", "address_missing": ["mac"], "mac_off_link": True},
+                         "the address is routed: no source here can read the MAC address behind it")
+        self.assertNotIn("mac_off_link", target._address_payload(self.node(ip="192.168.50.9"), True))
+        self.assertEqual(target._address_payload(self.node(ip="192.168.10.1", mac_addresses=(MAC,)), True),
+                         {"mac_addresses": [MAC], "ip_source": "manual"})
+        self.assertNotIn("mac_off_link", self.runtime({})._address_payload(self.node(ip="192.168.10.1"), True),
+                         "without the host's networks nothing is said")
+
+    def test_a_radio_equipment_publishes_its_radios_and_a_client_what_they_say_of_it(self):
+        from custom_components.ha_network_center.radios import Radio, RadioNetwork
+
+        target = self.runtime({})
+        radios = (Radio(5, "wifi6", 2402, None, (RadioNetwork("home", MAC, "main"),)),)
+        ap = self.node(node_type="access_point", wifi_radios=radios, mesh_role="agent")
+        self.assertEqual(target._radio_payload(ap, {}), {"mesh_role": "agent", "wifi_radios": [
+            {"band_ghz": 5, "standard": "wifi6", "max_rate_mbps": 2402,
+             "networks": [{"ssid": "home", "bssid": MAC, "purpose": "main"}]}]})
+        client = self.node()
+        target._deduced_wifi, target._wifi_links = {client.node_id}, {client.node_id: {"wifi_standard": "wifi6"}}
+        self.assertEqual(target._radio_payload(client, {client.node_id: "ap"}),
+                         {"estimated_wifi_source": "ssid", "wifi_standard": "wifi6"})
+        target._deduced_wifi = set()
+        self.assertEqual(target._radio_payload(client, {client.node_id: "ap"})["estimated_wifi_source"], "subnet")
+        self.assertEqual(target._radio_payload(self.node(), {}), {"wifi_standard": "wifi6"})
 
     def test_an_answering_equipment_names_what_it_lacks_unless_it_has_no_address(self):
         target = self.runtime({})

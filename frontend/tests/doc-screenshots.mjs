@@ -16,6 +16,8 @@ const allShots = [["overview", "panel-overview", "png"], ["infrastructure", "pan
   ["inventory", "inventory", "png"], ["configuration", "configuration", "jpeg"], ["administration", "administration", "jpeg"],
   ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"],
   ["controls", "network-controls", "png"], ["placement", "waiting-placement", "png"], ["discovery", "discovery-settings", "png"], ["providers", "providers", "png"],
+  ["radios", "wifi-radios", "png", 1180, "", 1180], ["ports", "switch-ports", "png", 1280, "", 1000], ["portswindow", "switch-ports-window", "png"], ["pathrate", "path-rate", "png", 1280, "", 1100],
+  ["plan", "address-plan", "png", 1280, "", 1180], ["planwindow", "address-ranges-window", "png"], ["assign", "address-assignment-window", "png"], ["linkquality", "link-quality", "png", 1280, "", 1000],
   // Lovelace card gallery, cropped to the cards; the dark one is a phone-width diagram.
   ["card", "card", "jpeg"], ["card-dark", "card", "jpeg", 390, "-dark"], ["diagram-card", "diagram-card", "jpeg"],
   ["compact", "compact", "jpeg"], ["summary", "summary", "jpeg"], ["dashboard", "dashboard", "jpeg"],

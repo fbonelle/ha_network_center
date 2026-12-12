@@ -4,22 +4,47 @@ nodes:
   router:
     name: Lab router
     role: router
+    network:
+      ip: 192.168.50.1
+      subnets: [192.168.50.0/24]
+      dhcp_range: [192.168.50.100, 192.168.50.199]
+      static_ranges:
+        - [192.168.50.2, 192.168.50.49]
   office-switch:
     name: Office switch
     role: switch
+    network:
+      ip: 192.168.50.3
+      assignment: static
     uplink:
       parent: router
       type: ethernet
       speed_mbps: 10000
+    ports:
+      count: 8
+      speed_mbps: 2500
+      fast: {count: 1, speed_mbps: 10000}
+      uplink: 1
   access-point:
     name: Access point
     role: access_point
     uplink:
       parent: office-switch
       type: ethernet
+      port: 2
       confirmed: true
     wifi:
-      broadcast_ssids: [Lab]
+      mesh_role: standalone
       radios:
-        - bssid: "02:00:00:00:00:10"
-          band_ghz: 5
+        - band_ghz: 2.4
+          standard: wifi6
+          max_rate_mbps: 574
+          networks:
+            - {ssid: Lab, purpose: main}
+            - {ssid: Lab-IoT, purpose: iot}
+        - band_ghz: 5
+          standard: wifi6
+          max_rate_mbps: 2402
+          channel_width_mhz: 80
+          networks:
+            - {ssid: Lab, bssid: "02:00:00:00:00:10", purpose: main}

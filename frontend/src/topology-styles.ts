@@ -921,6 +921,104 @@ const designStyles = `
   /* Infrastructure: one table, the name column indented under its parent. */
   .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
   .infrastructure-search {flex:0 1 260px}
+  /* Link quality: three bars beside a signal, and the last day of a response time. */
+  .signal-bars {flex:none;width:14px;height:12px;fill:currentColor;vertical-align:-1px}
+  .signal-bars[data-level="good"] {color:var(--success-color,#2e8b57)}
+  .signal-bars[data-level="fair"] {color:var(--warning-color,#b17822)}
+  /* The theme's error colour: the integration's own critical tone is a slate in some themes. */
+  .signal-bars[data-level="weak"] {color:var(--error-color,#c4553a)}
+  .signal-bar-empty {fill:color-mix(in srgb,var(--primary-text-color,CanvasText) 18%,transparent)}
+  .inspector-facts dd[data-signal] > .signal-bars {margin-inline-end:6px}
+  .response-history {display:flex;align-items:center;gap:8px;margin-top:6px}
+  .response-history small {flex:none;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .response-sparkline {width:160px;max-width:100%;height:28px;fill:none;stroke:var(--lt-accent-ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+  .response-sparkline path {vector-effect:non-scaling-stroke}
+  .wifi-signal {flex:none;display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;font-size:var(--nc-font-s);font-weight:400;
+    color:var(--secondary-text-color);white-space:nowrap}
+  .wifi-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+  .wifi-tools .view-switch {margin:0}
+  .wifi-tools > span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .wifi-legend {flex-basis:100%;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .wifi-line .wifi-dbm {flex:none;font-variant-numeric:tabular-nums}
+  .wifi-line .wifi-dbm::before {content:"·";margin-inline-end:6px}
+  .wifi-weak {min-height:30px;padding:4px 12px;border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 55%,transparent);border-radius:999px;
+    font:inherit;font-size:var(--nc-font-s);color:inherit;background:none;cursor:pointer}
+  .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}
+  .wifi-weak:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  /* Address plan: the same page, one card per network. */
+  .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px}
+  .infrastructure .overview-head h3 {margin:0}
+  .plan-switch {margin:0 auto 0 0}
+  .plan-intro,.plan-note {margin:0 0 12px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .plan-card {display:flex;flex-direction:column;gap:12px;margin-block-end:16px;padding:16px;border:1px solid var(--divider-color);
+    border-radius:var(--lt-radius);background:var(--topology-surface);container-type:inline-size}
+  .plan-head {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+  .plan-head h4 {margin:0;font-size:var(--nc-font-l,16px);font-weight:500}
+  .plan-network {font-variant-numeric:tabular-nums;color:var(--secondary-text-color)}
+  .plan-chip {padding:2px 10px;border-radius:999px;font-size:var(--nc-font-s);color:var(--lt-accent-ink);
+    background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
+  .plan-head .nc-button {margin-inline-start:auto}
+  .plan-ranges,.plan-legend,.plan-list,.plan-finding ul {margin:0;padding:0;border:0;list-style:none}
+  .plan-ranges {display:grid;gap:6px}
+  .plan-ranges li {display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 12px;border-radius:10px;font-size:var(--nc-font-s);background:var(--lt-raised)}
+  .plan-ranges li[data-range="dhcp"] {background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
+  .plan-ranges strong {font-weight:500}
+  .plan-ranges span {color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+  .plan-card {container-type:inline-size}
+  .plan-ranges li[data-range="outside"] {background:color-mix(in srgb,var(--warning-color,#b17822) 14%,transparent)}
+  .plan-figures {display:grid;grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));gap:10px 20px;margin:0}
+  /* The first figure carries the free addresses and those that do not answer: it has two columns to say it. */
+  .plan-figures div:first-child {grid-column:span 2}
+  .plan-figures div {display:flex;flex-direction:column}
+  .plan-figures dt {font-size:var(--nc-font-xl,20px);font-weight:500;font-variant-numeric:tabular-nums}
+  .plan-figures dd {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .plan-figures [data-tone="warning"] dt {color:var(--deep-orange-color,#c4553a)}
+  .plan-figures [data-tone="notice"] dt {color:var(--warning-color,#b17822)}
+  .plan-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(14px,1fr));gap:3px}
+  .plan-cell {display:block;box-sizing:border-box;aspect-ratio:1;min-width:0;padding:0;border:1px solid transparent;border-radius:3px;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent)}
+  button.plan-cell {cursor:pointer;font:inherit}
+  button.plan-cell:hover {outline:2px solid var(--primary-text-color,CanvasText);outline-offset:1px}
+  button.plan-cell:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .plan-cell[aria-current="true"] {outline:2px solid var(--primary-text-color,CanvasText);outline-offset:1px}
+  .plan-cell[data-range="dhcp"] {border-color:color-mix(in srgb,var(--topology-accent) 35%,transparent)}
+  .plan-cell[data-range="static"] {border-color:color-mix(in srgb,var(--primary-text-color,CanvasText) 30%,transparent)}
+  .plan-cell[data-kind="router"] {background:var(--grey-color,#8a8f96)}
+  .plan-cell[data-kind="reserved"] {background:var(--topology-accent)}
+  .plan-cell[data-kind="static"] {background:var(--purple-color,#9b7fd1)}
+  .plan-cell[data-kind="dynamic"] {background:var(--blue-color,#5b8def)}
+  .plan-cell[data-kind="unreserved"] {background:var(--deep-orange-color,#e0795b)}
+  .plan-cell[data-kind="unknown"] {background:var(--amber-color,#d9a441)}
+  .plan-cell[data-kind="ignored"] {background:repeating-linear-gradient(45deg,var(--grey-color,#8a8f96) 0 2px,transparent 2px 4px)}
+  /* An equipment that does not answer keeps its last address: its cell is struck through with the surface colour. */
+  .plan-cell[data-silent] {background-image:repeating-linear-gradient(135deg,transparent 0 3px,var(--topology-surface,Canvas) 3px 5px)}
+  /* The addresses in use as a list: shown in place of the grid where its cells would be too small to press. */
+  .plan-list[data-narrow] {display:none}
+  @container (max-width:480px) {
+    .plan-grid {display:none}
+    .plan-list[data-narrow] {display:grid}
+  }
+  .plan-legend {display:flex;flex-wrap:wrap;gap:6px 16px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .plan-legend li {display:flex;align-items:center;gap:6px}
+  .plan-legend .plan-cell,.plan-list .plan-cell {width:12px;flex:none;align-self:center}
+  .plan-list {display:grid;gap:4px;font-size:var(--nc-font-s)}
+  .plan-findings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:12px}
+  .plan-finding {display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;border:1px solid var(--divider-color)}
+  .plan-finding[data-tone="warning"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 55%,transparent)}
+  .plan-finding h4 {display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .plan-count {min-width:1.5em;padding:1px 7px;border-radius:999px;text-align:center;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent)}
+  .plan-finding[data-tone="warning"] .plan-count {background:color-mix(in srgb,var(--warning-color,#b17822) 28%,transparent)}
+  .plan-finding p {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* A name keeps its words whole: where the line is too short the detail goes under it. */
+  .plan-finding li,.plan-list li {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;min-height:24px;padding:2px 0;
+    font-size:var(--nc-font-m)}
+  .plan-finding li > :first-child {flex:1 1 6rem;min-width:0}
+  .plan-list li > .plan-cell + * {flex:1 1 6rem;min-width:0}
+  .plan-finding li small,.plan-list li small {flex:0 1 auto;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+  .plan-holders {display:flex;flex-wrap:wrap;gap:2px 12px}
+  .plan-finding .nc-button {align-self:flex-start}
+  .plan-finding .nc-link,.plan-list .nc-link {text-align:start}
   .infrastructure-chips {margin-block-end:8px}
   .infrastructure-chips[hidden] {display:none}
   .infrastructure-table {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}

@@ -17,6 +17,14 @@ interface LanTopologyView {
   accessLabel: typeof lanTopologyAccessLabel;
   openPlacement: typeof lanTopologyOpenPlacement;
   openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
+  openRadios: typeof lanTopologyOpenRadios;
+  openPorts: typeof lanTopologyOpenPorts;
+  openRanges: typeof lanTopologyOpenRanges;
+  linkQualityFacts: typeof lanTopologyLinkQualityFacts;
+  readLinkHistory: typeof lanTopologyReadLinkHistory;
+  declareReserved: typeof lanTopologyDeclareReserved;
+  acknowledgeFixed: typeof lanTopologyAcknowledgeFixed;
+  openPlanFindings: typeof lanTopologyOpenPlanFindings;
 }
 
 LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
@@ -35,6 +43,14 @@ LanTopologyView.prototype.positionInspector = lanTopologyPositionInspector;
 LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
 LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
+LanTopologyView.prototype.openRadios = lanTopologyOpenRadios;
+LanTopologyView.prototype.openPorts = lanTopologyOpenPorts;
+LanTopologyView.prototype.openRanges = lanTopologyOpenRanges;
+LanTopologyView.prototype.linkQualityFacts = lanTopologyLinkQualityFacts;
+LanTopologyView.prototype.readLinkHistory = lanTopologyReadLinkHistory;
+LanTopologyView.prototype.declareReserved = lanTopologyDeclareReserved;
+LanTopologyView.prototype.acknowledgeFixed = lanTopologyAcknowledgeFixed;
+LanTopologyView.prototype.openPlanFindings = lanTopologyOpenPlanFindings;
 
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
@@ -45,6 +61,7 @@ function lanTopologyClearDetails(this: LanTopologyView) {
   // A record opens on its overview.
   this.record.tab = "overview";
   this.record.trackingUnreadable = false;
+  this.record.linkHistory = this.record.linkHistoryKey = undefined;
 }
 
 // Carry a selection made in another panel view into this one.
@@ -247,4 +264,117 @@ function lanTopologyOpenPlacement(this: LanTopologyView, id?: string, target?: s
 function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
   if (!this.current || !this.snapshot) return;
   showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, ids);
+}
+
+// The radios of an access point, router or gateway and the networks each broadcasts, in a
+// window over the page that asked for it.
+/**
+ * The Link quality group of a record: the Wi-Fi signal with its level and where it was read,
+ * the rates the radio negotiated, and the response time with its last 24 hours. A reading
+ * Home Assistant does not hold is left out, and the group with it when none is held.
+ */
+function lanTopologyLinkQualityFacts(this: LanTopologyView, node: TopologyNode, group: (title: string) => void,
+                                     add: (label: string, value: string | null, note?: string) => void, rows: () => HTMLElement) {
+  const quality = node.link_quality;
+  if (!quality || (quality.signal_dbm == null && quality.rate_down_mbps == null && quality.rate_up_mbps == null && quality.response_ms == null)) return;
+  const words = this.messages.link, language = this.locale.language;
+  group(words.group);
+  if (quality.signal_dbm != null && quality.signal_level) {
+    add(words.signal, this.format(words.signal_value, {dbm: dbmText(language, quality.signal_dbm), level: words.levels[quality.signal_level]}),
+      quality.signal_source === "device" ? words.signal_device : words.signal_router);
+    const value = rows().lastElementChild as HTMLElement;
+    value.dataset.signal = quality.signal_level;
+    value.prepend(signalBars(quality.signal_level));
+  }
+  const negotiated = negotiatedText(language, quality);
+  if (negotiated) add(words.rate, negotiated, words.rate_note);
+  if (quality.response_ms != null) {
+    add(words.response, this.format(words.response_value, {ms: quality.response_ms.toLocaleString(language, {maximumFractionDigits: 1})}), words.response_note);
+    const history = this.record.linkHistory;
+    if (history && history.entity_id === quality.response_entity) {
+      const values = history.points.map(point => point[1]).filter((value): value is number => value != null);
+      const chart = values.length < 2 ? null : responseSparkline(history, this.format(words.history_label, {
+        min: Math.min(...values).toLocaleString(language, {maximumFractionDigits: 1}),
+        max: Math.max(...values).toLocaleString(language, {maximumFractionDigits: 1})}));
+      if (chart) {
+        const figure = document.createElement("span");
+        figure.className = "response-history";
+        const caption = document.createElement("small");
+        caption.textContent = words.history_caption;
+        figure.append(chart, caption);
+        (rows().lastElementChild as HTMLElement).append(figure);
+      }
+    }
+    void this.readLinkHistory(node.node_id, quality.response_entity ?? "");
+  }
+}
+
+/** Reads the recorded response time of the equipment in view, once per record and sensor. */
+async function lanTopologyReadLinkHistory(this: LanTopologyView, nodeId: string, entity: string) {
+  const key = nodeId + "|" + entity;
+  if (!this.current || this.record.linkHistoryKey === key) return;
+  this.record.linkHistoryKey = key;
+  const request = this.record.request;
+  try {
+    const history = await this.current.callWS<LinkHistory>({type: "ha_network_center/link_history", node_id: nodeId});
+    if (request !== this.record.request || this.selection !== nodeId) return;
+    this.record.linkHistory = history;
+    console.debug("[ha_network_center] Read a response time history: samples=%d", history.samples);
+    this.render();
+  } catch (error) {
+    // Without a readable history the record keeps the current figure alone.
+    console.debug("[ha_network_center] Response time history unavailable: code=%s", requestErrorCode(error));
+  }
+}
+
+/** Opens the window that declares the address ranges of a network, over the view in use. */
+function lanTopologyOpenRanges(this: LanTopologyView, nodeId: string) {
+  if (!this.current || !this.snapshot) return;
+  showRangeWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId, () => this.showToast(this.messages.plan.saved));
+}
+
+/**
+ * Opens the window that says how equipment get their address. The plan's finding declares
+ * reservations, so that answer is chosen; elsewhere nothing is chosen in advance.
+ */
+function lanTopologyDeclareReserved(this: LanTopologyView, nodeIds: string[], preset?: AddressAssignment) {
+  if (!this.current || !this.snapshot) return;
+  const wanted = new Set(nodeIds);
+  showAssignmentWindow(this.shadowRoot!, this.current, this.snapshot.nodes.filter(node => wanted.has(node.node_id)), this.locale,
+    preset, text => this.showToast(text));
+}
+
+/** Opens what the address plans contradict as a window over the tab in use. */
+function lanTopologyOpenPlanFindings(this: LanTopologyView) {
+  if (!this.snapshot?.address_plans) return;
+  showPlanFindingsWindow(this.shadowRoot!, this.snapshot.address_plans, this.snapshot.nodes, this.locale, {
+    inspect: id => { this.showRecord(id); },
+    openRanges: id => this.openRanges(id),
+    declareReserved: ids => this.declareReserved(ids, "reserved"),
+    acknowledgeFixed: ids => void this.acknowledgeFixed(ids),
+  });
+}
+
+/** Takes fixed addresses that changed out of the address plan: the new address is the one to keep. */
+async function lanTopologyAcknowledgeFixed(this: LanTopologyView, nodeIds: string[]) {
+  if (!this.current) return;
+  try {
+    await this.current.callWS({type: "ha_network_center/acknowledge_address_changes", node_ids: nodeIds});
+    console.info("[ha_network_center] Acknowledged fixed address changes: count=%d", nodeIds.length);
+  } catch (error) {
+    console.warn("[ha_network_center] Acknowledgement of fixed addresses refused: code=%s", requestErrorCode(error));
+    this.showToast(this.messages.plan.f_changed_failed);
+  }
+}
+
+/** Opens the window that declares the ports of a switch, over the view in use. */
+function lanTopologyOpenPorts(this: LanTopologyView, nodeId: string) {
+  if (!this.current || !this.snapshot) return;
+  showPortWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId, text => this.showToast(text));
+}
+
+function lanTopologyOpenRadios(this: LanTopologyView, nodeId: string) {
+  if (!this.current || !this.snapshot) return;
+  showRadioWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId,
+    () => this.showToast(this.messages.radios.saved));
 }

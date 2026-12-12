@@ -87,7 +87,7 @@ class TopologyCardEditor extends HTMLElement {
     }
   }
   private render() {
-    if (!this.current) return;
+    if (!this.current || topologyCatalogWait(this.current.language, () => this.render())) return;
     const m = topologyLocale(this.current.language).messages;
     const type = this.config.type ?? "";
     const choices = this.nodes.map(n => ({value:n.node_id, label:n.name}));
@@ -155,6 +155,8 @@ class TopologyCardEditor extends HTMLElement {
       {name:"compact",selector:{boolean:{}}});
     // The declared speed belongs to wired links: the Wi-Fi card, which lists wireless clients, has none to show.
     if (!incidentOnly && !type.includes("-conflicts-") && !type.includes("-wifi-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
+    // The Wi-Fi card can open with the weakest signals first in each group.
+    if (type.includes("-wifi-")) schema.push(select("sort_by", [{value:"name",label:m.link.sort_name},{value:"signal",label:m.link.sort_signal}]));
     const fields: EditorField[] = schema;
     fields.push({name:"accent_color",selector:{ui_color:{}}},{name:"animations",selector:{boolean:{}}},
       this.section("header_section", m.card_sections.header, ["show_header","show_network_status","illustration"]));
@@ -165,7 +167,7 @@ class TopologyCardEditor extends HTMLElement {
     const labels: Record<string,string> = {root:m.branch_root, family:m.family_filter, status:m.effective_status,
       severity:m.filter_incident_severity, labels:m.diagram_labels, compact:m.compact_layout,
       show_link_speed:m.show_link_speed, show_header:m.show_header, show_network_status:m.network_status_badges, wan_gateway:m.wan_gateway, animations:m.animations, illustration:m.illustrated_header,
-      accent_color:m.accent_color, status_labels:m.card_controls.status_labels, ...interactionLabels};
+      accent_color:m.accent_color, status_labels:m.card_controls.status_labels, sort_by:m.card_controls.sort_by, ...interactionLabels};
     // The tabbed overview carries the illustrated header and the network status; the other
     // cards open with their title alone.
     const full = overview || type === "custom:network-center-home-card";
@@ -272,7 +274,7 @@ class HouseholdSummary extends HTMLElement {
     this.render();
   }
   private render() {
-    if (!this.current) return;
+    if (!this.current || topologyCatalogWait(this.current.language, () => this.render())) return;
     const m = topologyLocale(this.current.language).messages;
     this.heading.textContent = m.household_summary;
     const value = (key: string, labels: Record<string,string>) => {

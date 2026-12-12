@@ -30,7 +30,7 @@ let closeBrowser;
 browser.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-3000); });
 
 async function untilReady(read, description, limit = 10_000) {
-  // About ten seconds by default: the interactions fixture includes timed reconnection scenarios.
+  // About ten seconds by default; a caller whose page runs longer passes its own limit.
   for (let attempt = 0; attempt < limit / 50; attempt++) {
     const result = await read();
     if (result) return result;
@@ -108,7 +108,9 @@ try {
           returnByValue: true,
         });
         return evaluation.result.value;
-      }, `${language} ${view} fixture`);
+      // The interactions fixture runs every scenario in one page, timed reconnections
+      // included: about eleven seconds on a fast machine, so it gets a wider limit.
+      }, `${language} ${view} fixture`, view === "interactions" ? 40_000 : 10_000);
       assert.equal(result.result, "passed", `${language} ${view}: ${result}`);
       if (view === "interactions") {
         // Full screen needs a user gesture, which only the debugging protocol can give the
@@ -268,6 +270,18 @@ try {
         returnByValue:true})).result.value,"quality charts");
       assert.equal(result,"passed",`Quality charts (${language}): ${result}`);
     }
+    // The panel loads the reader's language before it draws, and no other language.
+    for (const language of ["en","fr","it"]) {
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot","overview");
+      url.searchParams.set("check","catalog");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
+        returnByValue:true})).result.value,"language loading");
+      assert.equal(result,"passed",`Language loaded on demand (${language}): ${result}`);
+    }
     // The record of an equipment opens the tracking window over the Network view.
     for (const language of ["en","fr"]) {
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
@@ -297,10 +311,28 @@ try {
         assert.equal(result,"passed",`Commands of the ${tab} tab (${language}, ${width} px): ${result}`);
       }
     }
+    // At phone width every tab, and each window and screen of the declarations, holds in
+    // the window: nothing beyond its right edge, no word cut in two, no target under 24 px.
+    const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
+      "supervision","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings"];
+    for (const [width,language] of [[360,"fr"],[390,"en"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      for (const screen of screens) {
+        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+        url.searchParams.set("language",language);
+        url.searchParams.set("shot",screen);
+        url.searchParams.set("check","layout");
+        await command("Page.navigate",{url:url.href});
+        const result = await untilReady(async () => (await command("Runtime.evaluate",{
+          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
+          returnByValue:true})).result.value,"phone layout",60_000);
+        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px): ${result}`);
+      }
+    }
   } finally {
     await served.close();
   }
-  console.log("Quality charts drawn with their module; no command leaves its tab");
+  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold");
 
   const functions = new Map();
   for (const report of reports) {

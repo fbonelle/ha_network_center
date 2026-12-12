@@ -26,6 +26,13 @@
   }
 </style>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
+<script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-de.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-es.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-fr.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-it.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-nl.js" defer></script>
 <network-center-explorer-card></network-center-explorer-card>
 <script type="module">
 const language = new URLSearchParams(location.search).get("language") || "en";

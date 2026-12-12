@@ -24,6 +24,8 @@ from .branding import async_display_name
 from .const import (
     APPEARANCE,
     APPEARANCES,
+    BACKBONE_IP_ALERT,
+    BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
     NETWORK_CONTROLS,
@@ -42,6 +44,8 @@ from .lifecycle import ENTITY_FIELDS
 from .measurements import MEASUREMENTS
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .organization import missing_organization
+from .address_plan import ASSIGNMENTS, without_ranges
+from .ports import without_switch_ports
 from .provider_settings import DISABLED_SOURCES, source_catalog
 from .source_repairs import REPAIR_TARGET
 from .sources import is_kuma_status
@@ -82,7 +86,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 NODE_SECTIONS: dict[str, tuple[str, ...]] = {
     "identity": ("name", "node_type", "area_id", "label_ids", "icon", "family", "device_id", "is_root"),
     "position": ("parent_id", "link", "speed_mbps", "link_confirmed"),
-    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "unmanaged",
+    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "ip_assignment", "unmanaged",
                  "router_tracker", "tracker_router_id",
                  "grace_period", "sleepy", "expected_checkin_interval", "checkin_tolerance", "strict"),
     "services": ("service_entities", "kuma_mode"),
@@ -548,6 +552,11 @@ class TopologyOptions(config_entries.OptionsFlow):
                 and not any(self.original.get(key) for key in radios)):
             for key in radios:
                 fields.pop(vol.Optional(key), None)
+        # Once the radios are described with their networks (the panel's window), the two
+        # older lists no longer say everything: they are not offered, and the radios are kept.
+        if "wifi_radios" in self.original:
+            for key in ("broadcast_ssids", "radio_bssids"):
+                fields.pop(vol.Optional(key), None)
 
     def _device_error(self, proposed: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]], node_id: str) -> str | None:
         """Refuse an unknown Home Assistant device, or one another record already holds by id or MAC."""
@@ -630,6 +639,7 @@ class TopologyOptions(config_entries.OptionsFlow):
             vol.Optional("ip"): selector.TextSelector(),
             vol.Optional("mac_addresses"): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
             vol.Optional("unmanaged", default=False): selector.BooleanSelector(),
+            vol.Optional("ip_assignment", default="dynamic"): _select(list(ASSIGNMENTS), translate=True),
             vol.Optional("router_tracker"): _entity("device_tracker"),
             vol.Optional("tracker_router_id"): _select([p for p in parents if p["value"] in router_ids]),
             vol.Optional("ssid_entity"): _entity("sensor"),
@@ -697,6 +707,17 @@ class TopologyOptions(config_entries.OptionsFlow):
             node_id = self.node_id or str(uuid4())
             proposed = {key: value for key, value in self.original.items() if key not in fields_names}
             proposed.update(user_input)
+            # Ports are declared in the panel: the form keeps them, unless its answers make them
+            # meaningless (another parent, a link that is no longer a cable, a role that is not a switch).
+            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
+                proposed.pop("parent_port", None)
+            without_switch_ports(proposed)
+            # Address ranges are declared in the address plan: they leave with the role that owns a network.
+            without_ranges(proposed)
+            if proposed.get("ip_assignment") == "dynamic":
+                proposed.pop("ip_assignment", None)
+            if not proposed.get("parent_id"):
+                proposed.pop("uplink_port", None)
             errors.update(_whole_numbers(proposed))
             errors.update(_normalized_macs(proposed))
             proposed["node_id"] = node_id
@@ -878,13 +899,23 @@ class TopologyOptions(config_entries.OptionsFlow):
         options = self.config_entry.options
         if user_input is not None:
             _LOGGER.debug("Saved supervision settings from the options flow")
-            return self.async_create_entry(title="", data={**options, **{k: int(v) for k, v in user_input.items()}})
+            saved = {key: value for key, value in options.items() if key != BACKBONE_IP_ALERT_TARGET}
+            saved.update({key: int(user_input[key]) for key in SUPERVISION_RANGES})
+            saved[BACKBONE_IP_ALERT] = bool(user_input.get(BACKBONE_IP_ALERT))
+            if target := user_input.get(BACKBONE_IP_ALERT_TARGET):
+                saved[BACKBONE_IP_ALERT_TARGET] = target
+            return self.async_create_entry(title="", data=saved)
         fields: dict[Any, Any] = {}
         for key, (low, high) in SUPERVISION_RANGES.items():
             fields[vol.Required(key, default=options.get(key, SUPERVISION_DEFAULTS[key]))] = vol.All(
                 selector.NumberSelector(selector.NumberSelectorConfig(min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX)),
                 vol.Coerce(int))
-        return self.async_show_form(step_id="supervision", data_schema=vol.Schema(fields))
+        # The alert on a backbone address change: off by default; without a recipient it is a persistent notification.
+        fields[vol.Required(BACKBONE_IP_ALERT, default=options.get(BACKBONE_IP_ALERT) is True)] = selector.BooleanSelector()
+        fields[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = selector.EntitySelector(selector.EntitySelectorConfig(domain="notify"))
+        suggested = {BACKBONE_IP_ALERT_TARGET: options.get(BACKBONE_IP_ALERT_TARGET)}
+        return self.async_show_form(step_id="supervision",
+                                    data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), suggested))
 
     async def async_step_wan(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors = {}

@@ -152,13 +152,14 @@ class NetworkExplorer {
       const name = document.createElement("span");
       name.className = "explorer-name";
       name.textContent = node.name;
-      // One information line (link medium and speed); a state other than online is
-      // shown as a word on the right, as the overview does.
+      // One information line: the IP address (the MAC address when no IP is known), then the
+      // link medium and speed; a state other than online is shown as a word on the right,
+      // as the overview does.
       const meta = document.createElement("span");
       meta.className = "explorer-meta";
       const status = m.statuses[node.effective_status as keyof typeof m.statuses] ?? m.unknown;
-      meta.textContent = [node.parent_id || node.link && node.link !== "unknown" ? link(node) : "",
-        node.mapAssociation === "estimated" ? m.wifi_estimated_by_ip
+      meta.textContent = [node.ip ?? macText(node), node.parent_id || node.link && node.link !== "unknown" ? link(node) : "",
+        node.mapAssociation === "estimated" ? estimatedLabel(m, node)
           : node.mapAssociation === "last_known" ? m.wifi_last_known : ""].filter(Boolean).join(" · ");
       text.append(name,meta);
       item.append(icon,text);

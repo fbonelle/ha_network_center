@@ -6,8 +6,12 @@ from collections.abc import Mapping
 from typing import Any
 
 from .const import MERGED_NODES, REPORT_REVIEWS
+from .radios import radios_of
 from .transfer import NODE, configuration, fingerprint, prepare_import
 from .tree_yaml import REFERENCES
+
+
+_RADIO_FIELDS = ("wifi_radios", "radio_bssids", "broadcast_ssids")
 
 
 def _merged_fields(primary: Mapping[str, Any], secondary: Mapping[str, Any],
@@ -15,8 +19,18 @@ def _merged_fields(primary: Mapping[str, Any], secondary: Mapping[str, Any],
     """Combine two records: lists join, missing fields carry over, differing values need a choice."""
     result = dict(primary)
     conflicts: dict[str, list[Any]] = {}
+    # The radios are one declaration whatever form holds them: the survivor keeps its own,
+    # takes the other record's when it has none, and two different declarations are one choice.
+    kept, incoming = radios_of(primary), radios_of(secondary)
+    if incoming and kept != incoming:
+        if kept:
+            conflicts["wifi_radios"] = [kept, incoming]
+        if not kept or choices.get("wifi_radios") == "secondary":
+            for key in _RADIO_FIELDS:
+                result.pop(key, None)
+            result["wifi_radios"] = incoming
     for key, value in secondary.items():
-        if key in ("node_id", "yaml_key", "name"):
+        if key in ("node_id", "yaml_key", "name", *_RADIO_FIELDS):
             continue
         if key not in primary:
             result[key] = value

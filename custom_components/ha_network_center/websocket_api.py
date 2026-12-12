@@ -726,6 +726,8 @@ async def test_notification(hass: HomeAssistant, connection: ActiveConnection, m
     vol.Optional("tracking"): vol.In(("supervise", "observe", "ignore")),
     vol.Optional("access_point_unknown"): bool,
     vol.Optional("name"): vol.All(str, vol.Length(min=1, max=120)),
+    vol.Optional("unmanaged"): bool,
+    vol.Optional("ip_assignment"): vol.In(("dynamic", "reserved", "static")),
 })
 @websocket_api.require_admin
 @callback
@@ -734,8 +736,10 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 
     The Administration equipment table sends the selected records; the placement dialog
     also uses it to stop or resume asking for the access point of clients that no source
-    names (`access_point_unknown`), and one record takes the host name its sources report as
-    its name (`name`). Ignoring a record that
+    names (`access_point_unknown`), one record takes the host name its sources report as
+    its name (`name`), the To do section declares switches without a network address
+    (`unmanaged`), and the address plan declares how addresses are assigned (`ip_assignment`).
+    Ignoring a record that
     other records hang from, or that is the observer, is refused as `in_use`; a move that
     would create a loop is refused as `invalid_topology`. Nothing is written on refusal.
     """
@@ -1251,7 +1255,14 @@ def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
 
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
+    from .equipment_commands import (
+        acknowledge_address_changes, link_history, remove_ignored, set_address_alert, set_address_ranges, set_switch_ports,
+        set_wifi_radios,
+    )
+
     for command in (
+        set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
+        set_address_ranges, link_history,
         get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):

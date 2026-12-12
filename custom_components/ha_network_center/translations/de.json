@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Adress-Sweep"
+      },
+      "reverse_dns": {
+        "name": "Namen per Reverse-DNS"
       }
     },
     "device_tracker": {
@@ -224,6 +227,7 @@
               "source_discovered": "Neue Quelle",
               "ip_changed": "IP-Adresse geändert",
               "identity_updated": "Hersteller oder Modell aktualisiert",
+              "bssid_learned": "BSSID für ein deklariertes Netzwerk gelernt",
               "infra_gateway": "Standardgateway geändert",
               "infra_gateway_mac": "Gateway-MAC geändert",
               "infra_dhcp_server": "DHCP-Server geändert",
@@ -260,6 +264,12 @@
   "exceptions": {
     "invalid_stored_configuration": {
       "message": "Die gespeicherte Konfiguration der Netzwerktopologie ist ungültig."
+    },
+    "address_alert_dependents": {
+      "message": "Davon abhängige Geräte: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Die Adresse liegt im DHCP-Bereich: Reservieren Sie eine am Router, damit sie sich nicht mehr ändert"
     }
   },
   "options": {
@@ -349,13 +359,15 @@
               "sleepy": "Gerät mit Ruhezustand",
               "expected_checkin_interval": "Erwartetes Meldeintervall (Sekunden)",
               "checkin_tolerance": "Zusätzliche Toleranz (Sekunden)",
-              "strict": "Nur die ausgewählte Quelle verwenden"
+              "strict": "Nur die ausgewählte Quelle verwenden",
+              "ip_assignment": "Zuweisung der IP-Adresse"
             },
             "data_description": {
               "state_entity": "Eine MQTT-Entität des Geräts dient als Anwesenheit: Eine aktuelle Nachricht bedeutet verbunden, eine nicht verfügbare Entität (Last Will) getrennt.",
               "mac_addresses": "Die MAC-Adresse identifiziert das Gerät. Die Quellen tragen sie ein; geben Sie nur für ein Gerät eine ein, das keine Quelle meldet.",
               "ip": "Folgt der Adresse, die die Quellen für die MAC-Adresse melden. Eine eingegebene Adresse wird ersetzt, sobald eine Quelle eine meldet.",
-              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt."
+              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt.",
+              "ip_assignment": "Eine Angabe, keine Messung. Eine reservierte Adresse ist immer dieselbe, wo auch immer sie im DHCP-Bereich liegt."
             }
           },
           "services": {
@@ -501,7 +513,9 @@
           "incident_retention_days": "Aufbewahrung gelöster Vorfälle (Tage)",
           "incident_history_limit": "Höchstzahl gelöster Vorfälle",
           "stale_fault_days": "Tage, bis eine anhaltende Störung als Aufgabe erscheint",
-          "address_sweep_minutes": "Minuten zwischen zwei Adresslesungen"
+          "address_sweep_minutes": "Minuten zwischen zwei Adresslesungen",
+          "backbone_ip_alert": "Benachrichtigen, wenn sich die IP-Adresse eines Backbone-Geräts ändert",
+          "backbone_ip_alert_target": "Empfänger der Adresswarnung"
         },
         "data_description": {
           "failure_grace_seconds": "Zeit, die ein Gerät nicht antworten darf, bevor es abwesend ist und ein Vorfall eröffnet wird.",
@@ -522,7 +536,8 @@
           "discovery_notifications": "Benachrichtigungen zu neuen Geräten",
           "supervision_enabled": "Netzwerküberwachung",
           "discovery_notify_targets": "Benachrichtigungsziele (leer für Home Assistant)",
-          "address_sweep": "Adress-Sweep (löst jede Adresse der eigenen Netze von Home Assistant auf)"
+          "address_sweep": "Adress-Sweep (löst jede Adresse der eigenen Netze von Home Assistant auf)",
+          "reverse_dns": "Namen per Reverse-DNS (fragt den privaten Nameserver des Netzwerks nach dem Namen von Geräten, die nur über ihre MAC-Adresse bekannt sind)"
         }
       },
       "alert_rules": {
@@ -602,7 +617,10 @@
         "reachability": "Erreichbarkeit des Geräts",
         "integration": "Netzwerkzentrale",
         "home_assistant": "Home-Assistant-Design",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamisch (per DHCP vergeben, kann sich ändern)",
+        "reserved": "Reserviert (per DHCP am Router festgelegt)",
+        "static": "Am Gerät eingestellt (außerhalb von DHCP)"
       }
     }
   },

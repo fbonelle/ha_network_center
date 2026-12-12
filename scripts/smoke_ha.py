@@ -264,14 +264,38 @@ async def verify_addresses(request, entry, client):
         await monitor.run()
         sent.assert_not_awaited()
         assert runtime.get_snapshot()["address_sweep"] == {"state": "off", "addresses": 0}
-        assert (await request("set_network_control", key="address_sweep", enabled=True))["success"]
-        await hass.async_block_till_done()
+        # Turning the sweep on reads the addresses at once, without waiting for the period.
+        with patch.object(monitor, "tick", AsyncMock()) as started:
+            assert (await request("set_network_control", key="address_sweep", enabled=True))["success"]
+            await hass.async_block_till_done(wait_background_tasks=True)
+            started.assert_awaited_once()
         await monitor.run()
         swept = runtime.get_snapshot()["address_sweep"]
         assert swept["state"] in ("ok", "no_network", "too_large") and (swept["state"] == "ok") == bool(sent.await_count)
+        # A sweep that ran says how many addresses answered and how many unknown devices it found.
+        assert swept["state"] != "ok" or (0 <= swept["unknown"] <= swept["answered"] <= swept["addresses"])
         assert (await request("set_network_control", key="address_sweep", enabled=False))["success"]
         await hass.async_block_till_done()
     assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
+    # The reverse DNS probe is off until an administrator turns it on. Turned on, it reads the
+    # addresses at once; with no anonymous equipment and no private name server it sends nothing.
+    from custom_components.ha_network_center import reverse_dns
+    assert runtime.get_snapshot()["network_controls"]["reverse_dns"] is False
+    assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
+    with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
+            patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)), \
+            patch("custom_components.ha_network_center.infrastructure.host_network", AsyncMock(return_value={})):
+        with patch.object(monitor, "tick", AsyncMock()) as started:
+            assert (await request("set_network_control", key="reverse_dns", enabled=True))["success"]
+            await hass.async_block_till_done(wait_background_tasks=True)
+            started.assert_awaited_once()
+        await monitor.run()
+        question.assert_not_awaited()
+        assert runtime.get_snapshot()["reverse_dns"] == {"state": "unavailable"}
+        assert (await request("set_network_control", key="reverse_dns", enabled=False))["success"]
+        await hass.async_block_till_done()
+        await monitor.run()
+    assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
     # The remaining record has no address and no source reports one: nothing is invented.
     node_id = entry.data["nodes"][0]["node_id"]
     row = next(node for node in runtime.get_snapshot()["nodes"] if node["node_id"] == node_id)
@@ -281,6 +305,117 @@ async def verify_addresses(request, entry, client):
     assert entry.data["nodes"][0]["name"] == "Renamed equipment"
     assert (await request("update_nodes", node_ids=[node_id, client], name="Both"))["error"]["code"] == "invalid_format"
     assert (await request("update_nodes", node_ids=[node_id], name=name))["success"]
+    # An unmanaged switch is declared without an address, and the declaration is withdrawn the same way.
+    assert (await request("update_nodes", node_ids=[node_id], unmanaged=True))["success"]
+    assert entry.data["nodes"][0]["unmanaged"] is True
+    assert (await request("update_nodes", node_ids=[node_id], unmanaged=False))["success"]
+    # Radios are declared on a radio equipment only, against the radios the window was opened with.
+    declared = [{"band_ghz": 5, "standard": "wifi6", "max_rate_mbps": 2402,
+                 "networks": [{"ssid": "Synthetic", "bssid": "02:00:00:00:77:05", "purpose": "main"}]}]
+    assert (await request("set_wifi_radios", node_id=client, radios=declared, previous=[]))["error"]["code"] == "not_found"
+    kind = entry.data["nodes"][0].get("node_type")
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "access_point"}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    assert (await request("set_wifi_radios", node_id=node_id, radios=declared, previous=declared))["error"]["code"] == "settings_changed"
+    refused = [{"band_ghz": 6, "standard": "wifi5", "networks": []}]
+    assert (await request("set_wifi_radios", node_id=node_id, radios=refused, previous=[]))["error"]["code"] == "invalid_radios"
+    assert (await request("set_wifi_radios", node_id=node_id, radios=declared, previous=[], mesh_role="standalone"))["success"]
+    await hass.async_block_till_done()
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["wifi_radios"] == declared and row["mesh_role"] == "standalone", row
+    assert (await request("set_wifi_radios", node_id=node_id, radios=[], previous=row["wifi_radios"], mesh_role=None))["success"]
+    await hass.async_block_till_done()
+    # Ports are declared on a switch only, against the declaration the window was opened with.
+    nothing = {"ports": None, "assignments": {}}
+    assert (await request("set_switch_ports", node_id=node_id, ports={"count": 8}, previous=nothing))["error"]["code"] == "not_found"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "switch"}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    eight = {"count": 8, "speed_mbps": 1000, "fast": {"count": 2, "speed_mbps": 10000}}
+    assert (await request("set_switch_ports", node_id=node_id, ports=eight, previous={"ports": eight, "assignments": {}}
+                          ))["error"]["code"] == "settings_changed"
+    assert (await request("set_switch_ports", node_id=node_id, ports={"count": 8, "fast": {"count": 9, "speed_mbps": 10000}},
+                          previous=nothing))["error"]["code"] == "invalid_ports"
+    assert (await request("set_switch_ports", node_id=node_id, ports=eight, previous=nothing))["result"]["ports"] == eight
+    await hass.async_block_till_done()
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["ports"]["count"] == 8 and row["ports"]["fast"] == {"count": 2, "speed_mbps": 10000}, row
+    assert row["ports"]["used"] == row["ports"]["plugged"] <= 8
+    assert (await request("set_switch_ports", node_id=node_id, ports=None, previous={"ports": eight, "assignments": {}}))["success"]
+    await hass.async_block_till_done()
+    restored = {key: value for key, value in entry.data["nodes"][0].items() if key != "node_type"}
+    assert "wifi_radios" not in restored and "mesh_role" not in restored and "port_count" not in restored
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    # Address ranges are declared on a router or a gateway only, against the ranges the window was opened with.
+    no_range = {"dhcp_range": None, "static_ranges": []}
+    pool = ["192.168.50.100", "192.168.50.199"]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "switch"}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[], previous=no_range
+                          ))["error"]["code"] == "not_found"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "router", "ip": "192.168.50.1", "lan_subnets": "192.168.50.0/24"},
+        *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[],
+                          previous={"dhcp_range": pool, "static_ranges": []}))["error"]["code"] == "settings_changed"
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[["192.168.50.150", "192.168.50.160"]],
+                          previous=no_range))["error"]["code"] == "invalid_ranges"
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=["192.0.2.10", "192.0.2.20"], static_ranges=[],
+                          previous=no_range))["error"]["code"] == "invalid_ranges"
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[["192.168.50.2", "192.168.50.49"]],
+                          previous=no_range))["success"]
+    await hass.async_block_till_done()
+    plan = next(item for item in entry.runtime_data.get_snapshot()["address_plans"] if item["node_id"] == node_id)
+    assert plan["network"] == "192.168.50.0/24" and plan["size"] == 254 and plan["grid"] and not plan["all_dhcp"], plan
+    assert plan["dhcp_range"] == pool and plan["static_ranges"] == [["192.168.50.2", "192.168.50.49"]]
+    assert {"ip": "192.168.50.1", "kind": "router", "node_id": node_id} in plan["addresses"]
+    # How an equipment gets its address is one word on its record; dynamic is the absence of the word.
+    assert (await request("update_nodes", node_ids=[node_id], ip_assignment="reserved"))["success"]
+    await hass.async_block_till_done()
+    assert entry.data["nodes"][0]["ip_assignment"] == "reserved"
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["ip_assignment"] == "reserved", row
+    assert (await request("update_nodes", node_ids=[node_id], ip_assignment="dynamic"))["success"]
+    await hass.async_block_till_done()
+    assert "ip_assignment" not in entry.data["nodes"][0]
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=None, static_ranges=[],
+                          previous={"dhcp_range": pool, "static_ranges": [["192.168.50.2", "192.168.50.49"]]}))["success"]
+    await hass.async_block_till_done()
+    assert "dhcp_range" not in entry.data["nodes"][0] and "static_ranges" not in entry.data["nodes"][0]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    # A record without a recorded response time has no link history, and publishes no link quality.
+    assert (await request("link_history", node_id=node_id))["error"]["code"] == "not_found"
+    assert "link_quality" not in next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    # Only an ignored record nothing refers to is removed by the cleanup of ignored records.
+    assert (await request("remove_ignored", node_ids=[node_id]))["error"]["code"] == "invalid_format"
+    # The backbone address alert is off until an administrator turns it on, and each part is saved on its own.
+    assert runtime.get_snapshot()["address_alert"] == {"enabled": False, "target": None}
+    assert runtime.get_snapshot()["address_findings"]["backbone_changes"] == []
+    assert (await request("set_address_alert", enabled=True))["success"]
+    assert (await request("set_address_alert", target="notify.absent_recipient"))["error"]["code"] == "unknown_recipient"
+    await hass.async_block_till_done()
+    assert runtime.get_snapshot()["address_alert"] == {"enabled": True, "target": None}
+    assert runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
+    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # Without a recipient the alert is a Home Assistant persistent notification, through the queue of the other alerts.
+    from homeassistant.components import persistent_notification
+    posted = persistent_notification._async_get_or_create_notifications(hass)
+    alert = posted[f"ha_network_center_address_{entry.entry_id}_{node_id}"]
+    assert alert["message"] == "192.0.2.3 → 192.0.2.57" and alert["title"].startswith("Synthetic · ")
+    assert not runtime.pending_absences
+    assert (await request("set_address_alert", enabled=False))["success"]
+    await hass.async_block_till_done()
+    assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
+    # Acknowledging a change that is not listed changes nothing.
+    assert (await request("acknowledge_address_changes", node_ids=[node_id]))["result"] == {"acknowledged": 0}
 
 async def verify_native_localization(hass):
     names = {
@@ -311,6 +446,8 @@ async def verify_native_localization(hass):
         assert "{references}" in issues[f"{prefix}.issues.missing_sources.fix_flow.step.init.description"]
         errors = await async_get_translations(hass, language, "exceptions", [DOMAIN])
         assert errors[f"{prefix}.exceptions.invalid_stored_configuration.message"]
+        assert "{count}" in errors[f"{prefix}.exceptions.address_alert_dependents.message"]
+        assert options[f"{prefix}.options.step.supervision.data.backbone_ip_alert"]
     print("Home Assistant loaded native entity, options, exception and Repairs catalogs for seven locales")
 
 
@@ -403,7 +540,7 @@ async def main():
             assert entry.state.value == "loaded", entry.state
             await verify_native_localization(hass)
             await verify_backup_and_removal(hass, entry)
-            from custom_components.ha_network_center.const import ASSET_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
+            from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
             from custom_components.ha_network_center.coordinator import parse_nodes
             from custom_components.ha_network_center.diagnostics import async_get_config_entry_diagnostics
             from custom_components.ha_network_center.discovery import candidates as registry_candidates
@@ -476,6 +613,13 @@ async def main():
                     assert response.status == 200, response.status
                     charts = await response.text()
                     assert "drawQualityCharts" in charts and "Apache ECharts" in charts
+                # English comes with the bundle; each other language is a script served beside it.
+                assert "topologyMessagesFr" not in bundle and "Centre réseau" not in bundle, "the bundle must carry English only"
+                for language in CATALOG_LANGUAGES:
+                    async with client.get(f"http://127.0.0.1:18123{CATALOG_URL.format(language=language)}") as response:
+                        assert response.status == 200, (language, response.status)
+                        catalog = await response.text()
+                        assert catalog.startswith(f'"use strict";haNetworkCenterCatalog("{language}",'), (language, catalog[:60])
 
                 # Validate inventory, activation scope and retry behavior against the real Core registry.
                 wifi_registry = er.async_get(hass)

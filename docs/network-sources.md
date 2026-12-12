@@ -21,6 +21,14 @@ Use UTC epoch seconds. Preserve the original observation time when replaying cac
 | Independent AP | Associated client interfaces, optional radio BSSID and band | The AP can independently establish the final wireless hop. |
 | UPnP/IGD gateway via Home Assistant | WAN status and data rates received and sent | The rates are traffic through the gateway, not line capacity. Behind another box the WAN status proves the link to that box only; an external address of `0.0.0.0` or a private address shows that the gateway is not at the Internet edge. |
 
+## Addresses
+
+A router integration's `device_tracker` is also an address source. For a client reported as present (`home`) the `ip` attribute is a network reading, the most direct rank of the [address readings](network-discovery.md#address-readings-and-the-address-sweep); for a client no longer reported it is kept as the last known address, a statement. A tracker that reports a client as present without `ip` is noted per source: after a day the administrator is told which source stopped giving the address, and for how many equipment it gave one before. Expose `ip` and the host name as tracker attributes rather than as separate sensors, and omit `ip` rather than publishing a stale or public address: only private IPv4 addresses are read.
+
+## Radios
+
+An access point's bands, standards and network names are declared by the administrator (`wifi.radios`), not collected. An adapter contributes the client side: the BSSID and the network name a client is associated with, and the band when the source measures it. A BSSID reported with its network name lets the declaration complete itself; a band the adapter measures always wins over a band deduced from the network name. Do not derive a Wi-Fi standard or a link rate from a client report.
+
 Advertise support per configured device and firmware. Return unsupported for known missing capabilities and unavailable when support or access cannot be established. Treat a vendor API that silently skips equipment as partial unless completeness can be verified per scope. Keep scope identifiers, radio names, addresses and credentials out of logs. Schedule or subscribe only to configured capabilities; reuse Home Assistant updates when available.
 
 Publish traffic rate, negotiated rate, signal and counters as distinct quantities. Include the unit and direction when known and a sampling period for derived interval rates. A negotiated speed cannot drive traffic animation. Do not convert vendor-specific signal bars to dBm.

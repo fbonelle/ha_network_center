@@ -169,6 +169,8 @@ def proposed_record(record: Mapping[str, Any], target: Mapping[str, Any], mode: 
     keeps_speed = mode == "wired" and record.get("parent_id") == target["node_id"]
     if not keeps_speed:
         result.pop("speed_mbps", None)
+        # Attached elsewhere or by another medium, the record is no longer on its former port.
+        result.pop("parent_port", None)
     if mode == "network":
         # Infrastructure is never a mere network member: it must keep a physical link.
         if destination_type not in NETWORK_OWNERS or record.get("node_type") in HUBS:
