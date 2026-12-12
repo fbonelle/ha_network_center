@@ -23,7 +23,7 @@ from .absence_alerts import absence_store
 from .addresses import AddressMonitor, address_store
 from .alert_rules import digest_store
 from .branding import async_display_name
-from .const import ASSET_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
+from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .coordinator import Runtime, parse_nodes
 from .inventory_monitor import InventoryMonitor, history_store
 from .lifecycle import RegistryLifecycle, reconcile
@@ -51,6 +51,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await hass.http.async_register_static_paths([
         StaticPathConfig(ASSET_URL, str(assets / "ha_network_center.js"), True),
         StaticPathConfig(CHARTS_URL, str(assets / "quality-charts.js"), True),
+        *(StaticPathConfig(CATALOG_URL.format(language=language), str(assets / f"catalog-{language}.js"), True)
+          for language in CATALOG_LANGUAGES),
     ])
     websocket_api.register(hass)
     _LOGGER.debug("Registered frontend assets and WebSocket commands for Core %s", CORE_VERSION)

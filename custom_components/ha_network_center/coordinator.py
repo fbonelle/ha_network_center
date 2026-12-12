@@ -150,6 +150,8 @@ class RefreshReadings:
     estimated_wifi: dict[Any, str]
     wifi: dict[UUID, dict[str, Any]]
     sources: Counter[str] | None
+    # The device registry, which says whether a linked device is on the network.
+    devices: Any = None
     observations: list[Any] = field(default_factory=list)
     powered_off: set[UUID] = field(default_factory=set)
     node_power: dict[UUID, float] = field(default_factory=dict)
@@ -308,6 +310,8 @@ class Runtime(AlertQueue):
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
         self.reverse_dns: dict[str, Any] = {"state": "off"}
         self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
+        self._radio_trees: tuple[Any, dict[str | None, list[Node]]] = (None, {})
+        self._path_cache: tuple[Any, Any, dict[UUID, dict[str, Any]]] = (None, None, {})
         # Sources that list equipment without its address, and ignored records no longer seen.
         self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [],
                                                                   "backbone_changes": []}
@@ -615,6 +619,7 @@ class Runtime(AlertQueue):
             estimated_wifi={key: str(value) for key, value in self.topology.estimated_wifi_parents.items()},
             wifi=wifi_report(self.topology, self.source_states, now, self.ssid_history, registry=entities),
             sources=Counter() if trace else None,
+            devices=dr.async_get(self.hass),
         )
         for key, info in readings.wifi.items():
             if router := info.get("ssid_router"):
@@ -655,9 +660,13 @@ class Runtime(AlertQueue):
             access_point = named or readings.estimated_wifi.get(node.node_id) or (
                 str(parent.node_id) if parent is not None and parent.node_type in RADIO_NODES else None)
             ssid = info.get("observed_ssid")
+            if not (ssid or access_point):
+                # Neither a network name nor an access point: the declared radios say nothing of this client.
+                continue
             band, _ = readings.wifi_bands.get(node.node_id, (None, None))
-            info["wifi_issues"] = [*info["wifi_issues"], *network_issues(topology, access_point, ssid, band)]
-            if band is None and (found := deduced_band(topology, ssid, access_point, router)) is not None:
+            if issues := network_issues(topology, access_point, ssid, band):
+                info["wifi_issues"] = [*info["wifi_issues"], *issues]
+            if band is None and (found := deduced_band(topology, ssid, access_point, router, self._tree_radios(topology))) is not None:
                 band = found
                 readings.wifi_bands[node.node_id] = (found, "ssid")
             radio = link_radio(topology, access_point, info.get("observed_bssid"), band)
@@ -672,6 +681,12 @@ class Runtime(AlertQueue):
                                 "entity": info["wifi_evidence"].get("bssid", {}).get("entity")})
         readings.radio_fills, readings.radio_proposals = radio_findings(topology, clients)
 
+    def _tree_radios(self, topology: Topology) -> dict[str | None, list[Node]]:
+        """The radio equipment of each router's tree, found once for each topology."""
+        if self._radio_trees[0] is not topology:
+            self._radio_trees = (topology, {})
+        return self._radio_trees[1]
+
     def _read_ports(self, readings: RefreshReadings) -> None:
         """Add what the declared ports say: the ports of each switch, their contradictions, the capacity of each path."""
         topology = self.topology
@@ -685,7 +700,12 @@ class Runtime(AlertQueue):
             if key in readings.wifi:
                 readings.wifi[key]["wifi_issues"] = [*readings.wifi[key]["wifi_issues"], *found]
         rates = {key: link["wifi_rate_mbps"] for key, link in readings.wifi_links.items() if link.get("wifi_rate_mbps")}
-        readings.path_rates = path_rates(topology, {**readings.estimated_wifi, **readings.observed_wifi}, rates)
+        parents = {**readings.estimated_wifi, **readings.observed_wifi}
+        # A path changes with the tree, with where a reading places a client, or with the
+        # declared rate of its radio: the capacities are computed again only then.
+        if self._path_cache[0] is not topology or self._path_cache[1] != (parents, rates):
+            self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
+        readings.path_rates = self._path_cache[2]
 
     def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
         """Keep each client's last observed access point, and offer it when nothing places it now.
@@ -822,7 +842,9 @@ class Runtime(AlertQueue):
 
     def _read_link(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
         """Read what Home Assistant holds about the equipment's link: signal, negotiated rates, response time."""
-        if not (link := read_link(node, self.source_states, entities, now)):
+        if not (node.router_tracker or node.device_id or node.state_entity):
+            return
+        if not (link := read_link(node, self.source_states, entities, now, readings.devices)):
             return
         readings.link_quality[node.node_id] = link
         if readings.sources is not None:
@@ -1010,8 +1032,7 @@ class Runtime(AlertQueue):
             "network_router_id": network_routers.get(node.node_id),
             "estimated_wifi_parent_id": estimated_wifi.get(node.node_id),
             **self._radio_payload(node, estimated_wifi),
-            **compact({"ports": self._ports.get(node.node_id), "parent_port": node.parent_port,
-                       "path_rate": self._path_rates.get(node.node_id)}),
+            **self._declared_payload(node),
             "organization": self._organization(node),
             "is_root": node.is_root, "icon": equipment_icon(node, entities),
             "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,
@@ -1035,7 +1056,6 @@ class Runtime(AlertQueue):
             "maintenance_inherited": health.maintenance_inherited,
             "power_watts": self.node_power.get(node.node_id),
             "traffic_mbps": node_traffic.get(node.node_id),
-            **compact({"link_quality": self.link_quality.get(node.node_id)}),
             "branch": self.branches[node.node_id].payload() if node.node_id in self.branches else None,
             "setup": node_setup(node),
         }
@@ -1045,12 +1065,24 @@ class Runtime(AlertQueue):
         if node.node_type in RADIO_NODES:
             return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
                             "backhaul": node.backhaul})
-        return compact({
-            # How an estimated access point was found: the client's subnet, or its network name.
-            "estimated_wifi_source": ("ssid" if node.node_id in self._deduced_wifi else "subnet")
-            if node.node_id in estimated_wifi else None,
-            **self._wifi_links.get(node.node_id, {}),
-        })
+        link = self._wifi_links.get(node.node_id) or {}
+        if node.node_id not in estimated_wifi:
+            return link
+        # How an estimated access point was found: the client's subnet, or its network name.
+        return {"estimated_wifi_source": "ssid" if node.node_id in self._deduced_wifi else "subnet", **link}
+
+    def _declared_payload(self, node: Node) -> dict[str, Any]:
+        """What the declarations and the link readings add to an equipment, each only when it has something to say."""
+        found: dict[str, Any] = {}
+        if ports := self._ports.get(node.node_id):
+            found["ports"] = ports
+        if node.parent_port is not None:
+            found["parent_port"] = node.parent_port
+        if rate := self._path_rates.get(node.node_id):
+            found["path_rate"] = rate
+        if link := self.link_quality.get(node.node_id):
+            found["link_quality"] = link
+        return found
 
     def _address_payload(self, node: Node, online: bool) -> dict[str, Any]:
         """The addresses and hardware identity of one equipment, as the panel shows them.
@@ -1100,11 +1132,14 @@ class Runtime(AlertQueue):
         if self.snapshot and self.snapshot.get("address_sweep") != status:
             self._publish({**self.snapshot, "address_sweep": status}, False)
 
-    def _address_plans(self) -> list[dict[str, Any]]:
-        """The address plan of each network, computed again when the records or the address readings changed."""
+    def _address_plans(self) -> list[dict[str, Any]] | None:
+        """The address plan of each network, computed again when the records or the address readings changed.
+
+        None until the first address reading: nothing is known of the networks before it.
+        """
         monitor = self.address_monitor
-        if monitor is None:
-            return []
+        if monitor is None or not monitor.readings:
+            return None
         records = monitor.entry.data.get("nodes", [])
         key = (id(records), monitor.readings, monitor.networks)
         if self._plan_cache[0] != key:

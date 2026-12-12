@@ -494,6 +494,10 @@ function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?:
     && (node.setup?.tracking ?? "supervise") === "supervise") {
     commands.push({label: this.messages.mark_switched_off, run: () => void this.quickSwitchedOff(node.node_id)});
   }
+  // How the equipment gets its address, for an equipment that has one of its own.
+  if ((this.manage || this.hasAttribute("data-embedded")) && !node.unmanaged) {
+    commands.push({label: this.messages.plan.assign_menu, run: () => this.declareReserved([node.node_id])});
+  }
   if (!this.viewLinks.hidden) {
     for (const link of Array.from(this.viewLinks.querySelectorAll("button"))) commands.push({label: link.textContent ?? "", run: () => link.click()});
   }

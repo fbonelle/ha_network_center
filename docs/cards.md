@@ -307,7 +307,12 @@ type: custom:network-center-wifi-card
 family: Cameras
 ```
 
-A client whose signal Home Assistant holds shows its level on its tile, and the card then offers to sort each access point by the weakest signal and to keep the clients with a weak signal: see [Link quality](user-guide.md#link-quality).
+A client whose signal Home Assistant holds shows its level and its figure in dBm on its tile, and the card then offers to sort each access point by the weakest signal and to keep the clients with a weak signal: see [Link quality](user-guide.md#link-quality). Add `sort_by: signal` (**Sort within groups → Weakest signal** in the visual editor) to open the card in that order:
+
+```yaml
+type: custom:network-center-wifi-card
+sort_by: signal
+```
 
 <a id="yaml-incidents"></a>
 

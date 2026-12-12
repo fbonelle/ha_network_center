@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS
 from .address_plan import declared as declared_ranges
+from .address_plan import in_another_network
 from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
 from .coordinator import parse_nodes
 from .equipment_edits import still_referenced, tracking
@@ -191,19 +192,16 @@ def set_address_alert(hass: HomeAssistant, connection: ActiveConnection, msg: di
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/acknowledge_address_changes",
     vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
-    # `backbone` (default): the backbone addresses that changed; `fixed`: the reserved or static addresses that changed.
-    vol.Optional("kind"): vol.In(("backbone", "fixed")),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Take address changes out of a review list; the Journal keeps its lines."""
+    """Take address changes out of review, in To do and in the address plan at once; the Journal keeps its lines."""
     if not (entry := _entry(hass, connection, msg)):
         return
     monitor = entry.runtime_data.address_monitor
-    kind = msg.get("kind", "backbone")
-    count = await monitor.acknowledge_changes(msg["node_ids"], kind) if monitor else 0
-    _LOGGER.info("Acknowledged address changes: kind=%s, count=%d", kind, count)
+    count = await monitor.acknowledge_changes(msg["node_ids"]) if monitor else 0
+    _LOGGER.info("Acknowledged address changes: count=%d", count)
     connection.send_result(msg["id"], {"acknowledged": count})
 
 
@@ -328,7 +326,10 @@ def set_address_ranges(hass: HomeAssistant, connection: ActiveConnection, msg: d
     current = configuration(entry.data)
     records = {node["node_id"]: node for node in current["nodes"]}
     record = records.get(msg["node_id"])
-    if record is None or record.get("node_type") not in NETWORK_OWNERS:
+    monitor = getattr(entry.runtime_data, "address_monitor", None)
+    # Two routers of one network: its ranges belong to the one the plan is drawn for.
+    if record is None or record.get("node_type") not in NETWORK_OWNERS or in_another_network(
+            current["nodes"], monitor.networks if monitor else (), record):
         _LOGGER.debug("Range declaration rejected: the record is absent or owns no network")
         connection.send_error(msg["id"], "not_found", "Router does not exist")
         return

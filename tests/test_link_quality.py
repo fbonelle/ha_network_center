@@ -44,6 +44,19 @@ class Registry:
         return self.entries.get(entity_id)
 
 
+class Devices:
+    """The part of the device registry the link readings use: how each device is connected."""
+
+    def __init__(self, **connections):
+        self.devices = {key: SimpleNamespace(connections=set(found)) for key, found in connections.items()}
+
+    def async_get(self, device_id):
+        return self.devices.get(device_id)
+
+
+ON_NETWORK = Devices(device=[("mac", "02:00:00:00:00:01")], monitor=[])
+
+
 def tracker(**attributes):
     return state(TRACKER, "home", {"source_type": "router", "connection": "wifi", **attributes})
 
@@ -81,7 +94,7 @@ class SignalTests(unittest.TestCase):
 
 class DeviceSignalTests(unittest.TestCase):
     def read(self, states, *entries):
-        return device_signal(states, Registry(*entries), "device", NOW)
+        return device_signal(states, Registry(*entries), ON_NETWORK, "device", NOW)
 
     def test_the_single_signal_sensor_of_the_linked_device_is_its_own_link(self):
         sensor = entry("sensor.synthetic_wifi_signal", "esphome", device_id="device")
@@ -89,7 +102,18 @@ class DeviceSignalTests(unittest.TestCase):
         states = {sensor.entity_id: signal_sensor(sensor.entity_id, "-67"),
                   other.entity_id: state(other.entity_id, "21", {"device_class": "temperature", "unit_of_measurement": "°C"})}
         self.assertEqual(self.read(states, sensor, other), -67.0)
-        self.assertIsNone(device_signal(states, Registry(sensor), None, NOW), "a record without a device has no sensor")
+        self.assertIsNone(device_signal(states, Registry(sensor), ON_NETWORK, None, NOW), "a record without a device has no sensor")
+
+    def test_a_signal_measured_by_a_bluetooth_or_zigbee_device_is_not_a_wifi_signal(self):
+        sensor = entry("sensor.synthetic_beacon_signal", "bluetooth", device_id="device")
+        states = {sensor.entity_id: signal_sensor(sensor.entity_id, "-67")}
+        for devices in (Devices(device=[("bluetooth", "02:00:00:00:00:01")]), Devices(device=[("zigbee", "00:11")]), Devices(), None):
+            with self.subTest(devices=devices and devices.devices):
+                self.assertIsNone(device_signal(states, Registry(sensor), devices, "device", NOW))
+        both = Devices(device=[("bluetooth", "02:00:00:00:00:01"), ("mac", "02:00:00:00:00:02")])
+        self.assertEqual(device_signal(states, Registry(sensor), both, "device", NOW), -67.0, "a device with a network address is on the network")
+        self.assertEqual(device_signal(states, Registry(sensor), Devices(device=[]), "device", NOW), -67.0,
+                         "a device registered without any address (an MQTT device) is not known to be another radio")
 
     def test_two_signal_sensors_or_a_silent_one_say_nothing(self):
         first = entry("sensor.synthetic_wifi_signal", "esphome", device_id="device")
@@ -126,15 +150,16 @@ class ResponseTests(unittest.TestCase):
         registry.entries.update({TRACKER: entry(TRACKER, "tplink_router"), own.entity_id: own})
         states = {TRACKER: tracker(signal=-72, tx_rate=433000), own.entity_id: signal_sensor(own.entity_id, "-60"),
                   RESPONSE: state(RESPONSE, "4.2", {"unit_of_measurement": "ms"})}
-        self.assertEqual(read_link(node, states, registry, NOW), {
+        self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK), {
             "signal_dbm": -72.0, "signal_source": "router", "rate_down_mbps": 433.0, "response_ms": 4.2, "response_entity": RESPONSE})
         states[TRACKER] = tracker(signal=0)
-        self.assertEqual(read_link(node, states, registry, NOW)["signal_source"], "device", "without a router figure the device's own counts")
+        self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK)["signal_source"], "device", "without a router figure the device's own counts")
+        self.assertNotIn("signal_dbm", read_link(node, states, registry, NOW), "without the device registry nothing says the device is on the network")
         states[RESPONSE] = state(RESPONSE, "5032", {"unit_of_measurement": "ms"})
         self.assertNotIn("response_ms", read_link(node, states, registry, NOW), "a monitor that timed out measured nothing")
         registry.entries[TRACKER] = entry(TRACKER, "tplink_router", disabled="user")
         states[TRACKER] = tracker(signal=-50)
-        self.assertEqual(read_link(node, states, registry, NOW)["signal_source"], "device", "a disabled tracker is not read")
+        self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK)["signal_source"], "device", "a disabled tracker is not read")
         self.assertEqual(read_link(Node(NODE_ID, "Bare"), {}, Registry(), NOW), {})
 
 
@@ -179,6 +204,7 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
                       return_value={RESPONSE: recorded}) as read:
             history = await response_history(hass, RESPONSE)
         self.assertEqual(read.call_args.kwargs["entity_id"], RESPONSE)
+        self.assertTrue(read.call_args.kwargs["descending"], "a bounded read keeps the latest hours")
         self.assertEqual((history["samples"], history["bucket_seconds"], len(history["points"])), (2, 1_800, 48))
         self.assertEqual(history["end"] - history["start"], 86_400)
         instance.async_add_executor_job = AsyncMock(side_effect=RuntimeError("synthetic"))

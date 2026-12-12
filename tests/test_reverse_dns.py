@@ -34,9 +34,10 @@ def reply(query_id, name="laptop.lan", flags=0x8180, kind=12, compressed=True):
 
 
 class PacketTests(TestCase):
-    def test_the_question_is_one_recursive_ptr_for_the_reversed_address(self):
+    def test_the_question_is_one_ptr_for_the_reversed_address_and_asks_for_no_recursion(self):
         packet = question(ADDRESS, 0x1234)
-        self.assertEqual(struct.unpack("!HHHHHH", packet[:12]), (0x1234, 0x0100, 1, 0, 0, 0))
+        self.assertEqual(struct.unpack("!HHHHHH", packet[:12]), (0x1234, 0x0000, 1, 0, 0, 0),
+                         "the server answers from what it knows itself and passes the question to nobody")
         self.assertEqual(packet[12:], name_bytes("41.1.168.192.in-addr.arpa") + struct.pack("!HH", 12, 1))
 
     def test_a_reply_gives_its_name_only_for_the_question_asked(self):

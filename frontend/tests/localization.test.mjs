@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { bundle, bundleAlone, catalogs } from "./bundle-source.mjs";
 
 const component = new URL("../../custom_components/ha_network_center/", import.meta.url);
-const bundle = readFileSync(new URL("frontend/ha_network_center.js", component), "utf8");
+
 const { locale, format, bundles } = runInNewContext(
   bundle + "\n({ locale: topologyLocale, format: formatTopologyMessage, bundles: topologyLanguages });",
   { HTMLElement: class {}, customElements: { get() {}, define() {} } },
@@ -34,6 +35,23 @@ test("uses Home Assistant language variants and falls back to English", () => {
     assert.equal(locale(language).language, "en");
     assert.equal(locale(language).messages.ha_network_center, "Network Center");
   }
+});
+
+test("delivers English with the bundle and each other language as its own script", () => {
+  const context = { HTMLElement: class {}, customElements: { get() {}, define() {} } };
+  const alone = runInNewContext(bundleAlone + "\n({ locale: topologyLocale, pending: topologyCatalogPending, languages: topologyLanguages, forms: mergeFormCatalogs });", context);
+  assert.deepEqual([...alone.languages.keys()], ["en"], "the bundle carries English only");
+  assert.deepEqual(Object.keys(alone.forms), ["en"]);
+  assert.equal(alone.locale("fr").messages.ha_network_center, "Network Center", "English serves until a language has arrived");
+  assert.equal(alone.locale("fr").language, "en");
+  assert.equal(alone.pending("fr"), undefined, "without a document there is nothing to wait for");
+  assert.deepEqual(Object.keys(catalogs), ["ca", "de", "es", "fr", "it", "nl"]);
+  // A language script registers its messages and the names of the native form, and nothing else.
+  runInNewContext(catalogs.fr, context);
+  assert.deepEqual([...alone.languages.keys()], ["en", "fr"]);
+  assert.equal(alone.locale("fr-CA").messages.ha_network_center, "Centre réseau");
+  assert.deepEqual(Object.keys(alone.forms), ["en", "fr"]);
+  assert.ok(bundleAlone.length < 800_000, "the bundle must stay under 800 kB without the other languages: " + bundleAlone.length);
 });
 
 test("formats named placeholders and counts for the selected locale", () => {

@@ -69,8 +69,13 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       };
       tools.append(chip);
     }
+    // What the three levels mean, once: the tiles then say the level and the figure.
+    const legend = document.createElement("p");
+    legend.className = "wifi-legend";
+    legend.textContent = words.legend;
+    tools.append(legend);
     this.list.append(tools);
-  } else this.wifiSort = "name";
+  } else this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
   if (this.wifiWeakOnly) {
     for (const [key, group] of stations) {
       group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
@@ -173,6 +178,13 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
         line.append(address);
       }
       this.appendBand(line, node);
+      if (quality?.signal_dbm != null && quality.signal_level) {
+        // The figure itself, readable without a pointer.
+        const figure = document.createElement("span");
+        figure.className = "wifi-dbm";
+        figure.textContent = this.format(words.tile_dbm, {dbm: dbmText(this.locale.language, quality.signal_dbm)});
+        line.append(figure);
+      }
       tile.append(dot, title, line);
       tile.addEventListener("click", () => void this.selectNode(node.node_id));
       item.append(tile);

@@ -152,7 +152,7 @@ class FactTests(TestCase):
         readings = RefreshReadings(network_routers={}, estimated_wifi={UUID(PHONE): AP}, sources=None,
                                    wifi={key: dict(empty) for key in graph.nodes},
                                    wifi_links={UUID(LAPTOP): {"wifi_rate_mbps": 2402}, UUID(PHONE): {"wifi_standard": "wifi6"}})
-        runtime = SimpleNamespace(topology=graph, _port_facts=(None, {}, {}))
+        runtime = SimpleNamespace(topology=graph, _port_facts=(None, {}, {}), _path_cache=(None, None, {}))
         Runtime._read_ports(runtime, readings)
         self.assertEqual(readings.ports[UUID(HALL)]["plugged"], 4)
         self.assertEqual(readings.wifi[UUID(HALL)]["wifi_issues"], ["medium_difference", "ports_overflow"])
@@ -161,7 +161,13 @@ class FactTests(TestCase):
         facts = runtime._port_facts
         Runtime._read_ports(runtime, readings)
         self.assertIs(runtime._port_facts, facts, "the declarations are read once per topology")
-        self.assertEqual(readings.wifi[UUID(HALL)]["wifi_issues"].count("ports_overflow"), 2)
+        rates = readings.path_rates
+        Runtime._read_ports(runtime, readings)
+        self.assertIs(readings.path_rates, rates, "the paths are computed again only when a placement or a rate changes")
+        readings.wifi_links[UUID(LAPTOP)] = {"wifi_rate_mbps": 1201}
+        Runtime._read_ports(runtime, readings)
+        self.assertEqual(readings.path_rates[UUID(LAPTOP)]["mbps"], 1201)
+        self.assertEqual(readings.wifi[UUID(HALL)]["wifi_issues"].count("ports_overflow"), 4)
 
 
 class YamlTests(TestCase):

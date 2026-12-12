@@ -540,7 +540,7 @@ async def main():
             assert entry.state.value == "loaded", entry.state
             await verify_native_localization(hass)
             await verify_backup_and_removal(hass, entry)
-            from custom_components.ha_network_center.const import ASSET_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
+            from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
             from custom_components.ha_network_center.coordinator import parse_nodes
             from custom_components.ha_network_center.diagnostics import async_get_config_entry_diagnostics
             from custom_components.ha_network_center.discovery import candidates as registry_candidates
@@ -613,6 +613,13 @@ async def main():
                     assert response.status == 200, response.status
                     charts = await response.text()
                     assert "drawQualityCharts" in charts and "Apache ECharts" in charts
+                # English comes with the bundle; each other language is a script served beside it.
+                assert "topologyMessagesFr" not in bundle and "Centre réseau" not in bundle, "the bundle must carry English only"
+                for language in CATALOG_LANGUAGES:
+                    async with client.get(f"http://127.0.0.1:18123{CATALOG_URL.format(language=language)}") as response:
+                        assert response.status == 200, (language, response.status)
+                        catalog = await response.text()
+                        assert catalog.startswith(f'"use strict";haNetworkCenterCatalog("{language}",'), (language, catalog[:60])
 
                 # Validate inventory, activation scope and retry behavior against the real Core registry.
                 wifi_registry = er.async_get(hass)

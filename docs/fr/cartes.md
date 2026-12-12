@@ -307,7 +307,12 @@ type: custom:network-center-wifi-card
 family: Caméras
 ```
 
-Un client dont Home Assistant connaît le signal montre son niveau sur sa tuile, et la carte propose alors de trier chaque borne par signal le plus faible et de ne garder que les clients au signal faible : voir [Qualité du lien](user-guide.md#qualité-du-lien).
+Un client dont Home Assistant connaît le signal montre son niveau et sa valeur en dBm sur sa tuile, et la carte propose alors de trier chaque borne par signal le plus faible et de ne garder que les clients au signal faible : voir [Qualité du lien](user-guide.md#qualité-du-lien). Ajoutez `sort_by: signal` (**Tri dans chaque groupe → Signal le plus faible** dans l’éditeur visuel) pour ouvrir la carte dans cet ordre :
+
+```yaml
+type: custom:network-center-wifi-card
+sort_by: signal
+```
 
 <a id="yaml-incidents"></a>
 

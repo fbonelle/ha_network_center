@@ -214,8 +214,8 @@ An equipment that **answers without a known MAC or IP address** says so in orang
 
 - it stays inside the private IPv4 networks Home Assistant is directly attached to, and never goes beyond them; the networks of containers are left out;
 - it sends one empty datagram per address, which makes Home Assistant ask “who has this address?” (ARP). No port is opened and no device is logged into;
-- networks that together hold more than 510 addresses are not swept; the switch then says so;
-- on a network whose address ranges you declared in the [address plan](#address-plan), it asks those ranges and the addresses already known outside them, not every address. The limit of 510 then applies to what is asked, so a larger network can be swept once its ranges are declared;
+- networks that together hold no more than 510 addresses are asked whole, whatever ranges you declared;
+- larger networks are not swept, and the switch then says so, unless you declared their address ranges in the [address plan](#address-plan): the sweep then asks those ranges and the addresses already known outside them, and the limit of 510 applies to what is asked;
 - it needs the **ARP** source, in **Configuration → Network sources**.
 
 The period of the readings, 5 minutes by default, is set in **Configuration → Supervision and alerts → Read the addresses again every**. Turning the sweep on, or changing that period, starts a reading at once. Beside its switch, the sweep then says what it does: the addresses asked at each reading, how many answered, and how many of those belong to a device the inventory does not know yet. The same switch exists as a Home Assistant entity, **Address sweep**, for your automations.
@@ -237,7 +237,7 @@ An equipment added before any source named it carries its **MAC address as a nam
 
 - it asks only the **private name server your network gave Home Assistant** (a name server of its DHCP lease, else its gateway), on a network Home Assistant is directly attached to. A public name server is never asked, and when no private one is known nothing is sent;
 - it asks only about a private address a source or the sweep already observed. It discovers no address and questions no device;
-- one question per anonymous equipment and per day, 50 per reading at most, with a 2-second wait;
+- one question per anonymous equipment and per day, 50 per reading at most, with a 2-second wait. The question does not ask the server to look further than what it knows itself (no recursion);
 - the name is **proposed**, like any reported host name, with the note **obtained by reverse DNS**. Nothing is renamed without you, a host name a source reports always wins, and a name that only rewrites the address is set aside.
 
 Beside its switch, the probe says how many names it asked for and obtained at its last questions.
@@ -416,13 +416,13 @@ Network Center shows what Home Assistant **already knows** about the link of an 
 
 The record of an equipment gains a **Link quality** group when at least one of these is available:
 
-- **Wi-Fi signal**, in dBm, with its level: **good** from −60 dBm, **fair** down to −70 dBm, **weak** below. It is the signal your router reports for the client (the router tracker of the record), else the one the device measures itself when its Home Assistant device has a single signal sensor in dBm (the **WiFi Signal** sensor of an ESPHome device, for example).
+- **Wi-Fi signal**, in dBm, with its level: **good** from −60 dBm, **fair** down to −70 dBm, **weak** below. It is the signal your router reports for the client (the router tracker of the record), else the one the device measures itself when its Home Assistant device has a single signal sensor in dBm (the **WiFi Signal** sensor of an ESPHome device, for example). The signal of a device Home Assistant knows by a Bluetooth or Zigbee address only is another radio and is not read.
 - **Negotiated rate**, towards the equipment (↓) and from it (↑): what its radio agreed with the access point for its next frames. It is neither a measured rate nor a capacity, and it does not enter the [end-to-end rate](#ports-of-a-switch-and-end-to-end-rate). It is read from TP-Link Router trackers, whose unit is known.
 - **Response time**, from the **Uptime Kuma** monitor bound to the equipment as its **host reachability** (a ping monitor): the current figure and the curve of the last 24 hours, read from the history Home Assistant keeps for that sensor. A monitor used as an application service times the application, so it is not shown here.
 
 A figure of zero is how a router says “not measured”: it is never shown. A value changes on screen only when it moves enough to matter (3 dB, 15 % of a rate, a quarter of a response time).
 
-In the **Wi-Fi** tab each client shows the bars and the level of its signal. **Sort** puts the **weakest signal** first in each access point, and **N with a weak signal** keeps only those clients: a quick way to find the devices that would gain from another access point or another band.
+In the **Wi-Fi** tab each client shows the bars and the level of its signal, with the figure in dBm on its second line; one line above the groups recalls what the levels mean. **Sort** puts the **weakest signal** first in each access point, and **N with a weak signal** keeps only those clients: a quick way to find the devices that would gain from another access point or another band. The Lovelace Wi-Fi card can open in that order (`sort_by: signal`).
 
 ## Address plan
 
@@ -432,7 +432,9 @@ In the **Wi-Fi** tab each client shows the bars and the level of its signal. **S
 
 The **Infrastructure** tab of the panel has two views: **Backbone**, its table, and **Address plan**. The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
 
-Each network gives its figures (addresses in use and free, reserved, set on the device, dynamic, supervised without a reservation, unknown devices), then **one cell per address** up to 1,024 addresses, coloured by kind. A cell names its address and its holder; the cell of a configured equipment opens its record beside the plan. A larger network lists its addresses in use instead.
+Each network gives its figures (addresses in use and free, reserved, set on the device, dynamic, supervised without a reservation, unknown devices), then **one cell per address** up to 1,024 addresses, coloured by kind. A cell names its address and its holder; the cell of a configured equipment opens its record beside the plan. A larger network lists its addresses in use instead, and so does a narrow screen, where the cells would be too small to press.
+
+An address stays counted for the equipment that held it last. When that equipment **does not answer**, its cell is struck through, and the figure of the addresses in use says how many are in that case: the address is its last known one, not a proof that it is on the network now.
 
 **Declare the ranges** with **Edit the ranges…**:
 
@@ -441,17 +443,22 @@ Each network gives its figures (addresses in use and free, reserved, set on the 
 - **DHCP range**: the one your router hands out, copied from its settings. It may cover the whole network: a network where everything is in DHCP is a normal case, and the plan then reads “all DHCP”.
 - **Static ranges**, optional: the addresses you keep for equipment whose address is set on the device itself.
 
-Without a declared range nothing changes. Once ranges are declared, the address sweep asks those ranges and the addresses already known outside them instead of the whole network.
+The ranges do not narrow the [address sweep](#addresses-mac-ip-and-the-address-sweep) on a network that fits in one sweep (510 addresses): every address is still asked, so an unknown device is found wherever it sits. On a larger network, which could not be swept at all, the sweep asks the declared ranges and the addresses already known outside them. The window says which case applies, and how many addresses the ranges you type make.
 
-**Say how an equipment gets its address** in **Edit → Presence → IP address assignment**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. The record then says so under its IP address.
+**Say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Equipment**, and the plan’s own finding. The native form has the same field (**Edit → Presence → IP address assignment**). The record then says so under its IP address.
+
+![Address assignment window](screenshots/address-assignment-window-en.png)
 
 The plan lists what to look at:
 
 - **Supervised without a reserved address.** Their address can change at every lease. Reserve it on the router, then **Declare N reserved addresses…** here: the window names each equipment and declares the ticked ones at once.
-- **Fixed address that changed.** An address declared reserved or set on the device should not move: the reservation is missing on the router, or aims at another MAC address. **Got it** takes the line away.
+- **Fixed address that changed.** An address declared reserved or set on the device should not move: the reservation is missing on the router, or aims at another MAC address. **Got it** takes the line away, here and in **Administration → To do** when the equipment is part of the backbone.
+- **Address held by several records.** One of the records is out of date, or two devices use the same address.
 - **Address set on the device inside the DHCP range.** The router can hand that address to another device.
 - **Address outside the declared ranges**, once a range is declared.
 - **Devices unknown to the inventory**: they answer on the network and no record holds them, with their address and the name they report.
+
+**Administration → To do** counts these points on one card, **Address plan: N points to review**, which opens them in a window without leaving Administration.
 
 When the [backbone address alert](#addresses-mac-ip-and-the-address-sweep) fires for an equipment whose new address lies in the DHCP range, its text adds that a reservation on the router would keep the address from changing.
 

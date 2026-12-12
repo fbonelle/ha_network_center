@@ -4,7 +4,8 @@ Three readings, none of them a probe of this integration and none of them stored
 
 - the Wi-Fi signal of a client, in dBm: the one its router reports in the router tracker
   declared on the record, else the single signal sensor of the Home Assistant device linked
-  to the record;
+  to the record, unless Home Assistant knows that device by a Bluetooth or Zigbee address
+  only (it then measures another radio, not a Wi-Fi link);
 - the rate its radio negotiated with its access point, in both directions, where the router
   tracker comes from an integration whose unit is known. A negotiated rate is what the radio
   agreed on for its next frames: it is neither a measured traffic nor a declared capacity,
@@ -28,6 +29,7 @@ from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT, SIGNAL_STRENGTH_DECIBELS_MILLIWATT
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -89,6 +91,10 @@ def _rate(value: Any, factor: float) -> float | None:
     return round(rate, 1) if math.isfinite(rate) and 0 < rate <= 100_000 else None
 
 
+# The addresses of radios that are not the network: a device known by these alone is not a Wi-Fi client.
+_OTHER_RADIOS = frozenset({dr.CONNECTION_BLUETOOTH, dr.CONNECTION_ZIGBEE})
+
+
 def tracker_reading(state: State | None, platform: str | None, now: float, max_age: float) -> dict[str, Any]:
     """What a router tracker says of the radio link of a client it reports as present.
 
@@ -112,13 +118,21 @@ def tracker_reading(state: State | None, platform: str | None, now: float, max_a
     return reading
 
 
-def device_signal(states: Any, entities: Any, device_id: str | None, now: float) -> float | None:
-    """The signal the linked Home Assistant device measures itself, when exactly one of its sensors is one.
+def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> float | None:
+    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one.
 
-    A device with several signal sensors may be reading other devices (a Bluetooth proxy):
-    nothing tells which one is its own link, so none is taken.
+    A device Home Assistant knows by a Bluetooth or Zigbee address only also publishes a
+    signal in dBm, which says nothing of a Wi-Fi link: it is not read. A device with
+    several signal sensors may be reading other devices (a Bluetooth proxy): nothing
+    tells which one is its own link, so none is taken.
     """
-    if not device_id:
+    if not device_id or devices is None:
+        return None
+    device = devices.async_get(device_id)
+    if device is None:
+        return None
+    kinds = {kind for kind, _ in device.connections}
+    if kinds & _OTHER_RADIOS and dr.CONNECTION_NETWORK_MAC not in kinds:
         return None
     found: list[float] = []
     for entry in er.async_entries_for_device(entities, device_id):
@@ -153,7 +167,7 @@ def response_sensor(node: Node, entities: Any) -> str | None:
     return None
 
 
-def read_link(node: Node, states: Any, entities: Any, now: float) -> dict[str, Any]:
+def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None) -> dict[str, Any]:
     """Everything known now about the link of one equipment; empty when nothing is."""
     reading: dict[str, Any] = {}
     if node.router_tracker:
@@ -162,7 +176,7 @@ def read_link(node: Node, states: Any, entities: Any, now: float) -> dict[str, A
             reading.update(tracker_reading(states.get(node.router_tracker), entry.platform if entry else None,
                                            now, node.network_max_age))
     if "signal_dbm" not in reading and node.link != "wired":
-        if (dbm := device_signal(states, entities, node.device_id, now)) is not None:
+        if (dbm := device_signal(states, entities, devices, node.device_id, now)) is not None:
             reading.update(signal_dbm=dbm, signal_source="device")
     if entity_id := response_sensor(node, entities):
         value, _quality = measurement(states.get(entity_id), "latency", now, SENSOR_MAX_AGE)
@@ -222,7 +236,8 @@ def _read_history(hass: HomeAssistant, entity_id: str, start: datetime, end: dat
     """Read the recorded values of one response time sensor, in Recorder's executor."""
     from homeassistant.components.recorder.history import state_changes_during_period  # noqa: PLC0415
 
-    changes = state_changes_during_period(hass, start, end, entity_id=entity_id, no_attributes=True,
+    # Newest first, so that a sensor with more changes than the bound keeps its latest hours.
+    changes = state_changes_during_period(hass, start, end, entity_id=entity_id, no_attributes=True, descending=True,
                                           limit=HISTORY_ROWS, include_start_time_state=False).get(entity_id.lower(), [])
     rows: list[tuple[float, float]] = []
     for state in changes:

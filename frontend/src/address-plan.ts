@@ -17,6 +17,7 @@ interface AddressPlan {
     unreserved?: string[]; static_in_dhcp?: string[]; outside?: string[];
     changed?: {node_id: string; at: number; before: string; after: string}[];
     unknown?: {ip: string; name: string; in_static?: boolean}[];
+    shared?: {ip: string; node_ids: string[]}[];
   };
 }
 type PlanCount = "occupied" | "free" | "reserved" | "static" | "dynamic" | "unreserved" | "unknown" | "ignored";
@@ -28,6 +29,15 @@ interface AddressPlanHandlers {
   declareReserved?(nodeIds: string[]): void;
   acknowledgeFixed?(nodeIds: string[]): void;
 }
+/** How many addresses one sweep may ask: beyond it, declared ranges bound the sweep. */
+const SWEEP_LIMIT = 510;
+/** An equipment whose own state says it does not answer: its address is the last one known. */
+const planSilent = (node: TopologyNode | undefined) => !!node
+  && ["offline", "unreachable", "powered_off", "sleeping"].includes(node.own_status ?? node.effective_status ?? "");
+/** What the declarations of the plans contradict, counted for the To do card: devices nobody knows have their own. */
+const planPoints = (plans: AddressPlan[] | null | undefined) => (plans ?? []).reduce((total, plan) => total
+  + (plan.findings.unreserved?.length ?? 0) + (plan.findings.changed?.length ?? 0) + (plan.findings.static_in_dhcp?.length ?? 0)
+  + (plan.findings.outside?.length ?? 0) + (plan.findings.shared?.length ?? 0), 0);
 
 const addressNumber = (address: string) => address.split(".").reduce((total, part) => total * 256 + Number(part), 0);
 const addressText = (value: number) => [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join(".");
@@ -38,20 +48,12 @@ const privateAddress = (address: string) => {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 };
 
-/** The plans of the snapshot, drawn into the Infrastructure page under its mode switch. */
-function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
-                          handlers: AddressPlanHandlers) {
+/** The words and small builders the plan and its findings share. */
+function planTools(nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: AddressPlanHandlers) {
   const words = locale.messages.plan, language = locale.language;
   const format = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
   const plural = (one: string, other: string, count: number) => format(new Intl.PluralRules(language).select(count) === "one" ? one : other, {count});
-  // What a count is a count of, in the singular or the plural.
-  const count = (kind: PlanCount, value: number) => plural(words[("fig_" + kind + "_one") as "fig_free_one"], words[("fig_" + kind + "_other") as "fig_free_other"], value);
   const byId = new Map(nodes.map(node => [node.node_id, node]));
-  const intro = document.createElement("p");
-  intro.className = "plan-intro";
-  intro.textContent = plans.length ? words.intro : words.none;
-  page.append(intro);
-
   const button = (label: string, kind: string, onClick: () => void) => {
     const control = document.createElement("button");
     control.type = "button";
@@ -61,19 +63,27 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
     control.onclick = onClick;
     return control;
   };
-  const equipment = (id: string, detail: string) => {
-    const item = document.createElement("li");
-    const node = byId.get(id);
+  const link = (id: string) => {
     const name = document.createElement("button");
     name.type = "button";
     name.className = "nc-link";
-    name.textContent = node?.name ?? id;
+    name.textContent = byId.get(id)?.name ?? id;
     name.onclick = () => handlers.inspect(id);
+    return name;
+  };
+  const equipment = (id: string, detail: string) => {
+    const item = document.createElement("li");
     const note = document.createElement("small");
     note.textContent = detail;
-    item.append(name, note);
+    item.append(link(id), note);
     return item;
   };
+  return {words, language, format, plural, byId, button, link, equipment};
+}
+
+/** What the declarations of one plan contradict, as cards; nothing when they contradict nothing. */
+function planFindingCards(plan: AddressPlan, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: AddressPlanHandlers) {
+  const {words, language, plural, byId, button, link, equipment} = planTools(nodes, locale, handlers);
   const finding = (tone: string, title: string, text: string, items: HTMLElement[], action?: HTMLElement) => {
     const card = document.createElement("section");
     card.className = "plan-finding";
@@ -91,8 +101,64 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
     if (action) card.append(action);
     return card;
   };
+  const found = plan.findings;
+  const ipOf = (id: string) => byId.get(id)?.ip ?? "";
+  const findings = document.createElement("div");
+  findings.className = "plan-findings";
+  if (found.unreserved?.length) {
+    findings.append(finding("warning", words.f_unreserved_title, words.f_unreserved_text, found.unreserved.map(id => equipment(id, ipOf(id))),
+      handlers.declareReserved ? button(plural(words.f_unreserved_action_one, words.f_unreserved_action_other, found.unreserved.length),
+        "secondary", () => handlers.declareReserved!(found.unreserved!)) : undefined));
+  }
+  if (found.changed?.length) {
+    findings.append(finding("warning", words.f_changed_title, words.f_changed_text,
+      found.changed.map(change => equipment(change.node_id, change.before + " → " + change.after)),
+      handlers.acknowledgeFixed ? button(words.f_changed_ack, "quiet", () => handlers.acknowledgeFixed!(found.changed!.map(change => change.node_id))) : undefined));
+  }
+  if (found.shared?.length) {
+    findings.append(finding("warning", words.f_shared_title, words.f_shared_text, found.shared.map(clash => {
+      const item = document.createElement("li");
+      const holders = document.createElement("span");
+      holders.className = "plan-holders";
+      holders.append(...clash.node_ids.map(link));
+      const note = document.createElement("small");
+      note.textContent = clash.ip;
+      item.append(holders, note);
+      return item;
+    })));
+  }
+  if (found.static_in_dhcp?.length) {
+    findings.append(finding("warning", words.f_static_title, words.f_static_text, found.static_in_dhcp.map(id => equipment(id, ipOf(id)))));
+  }
+  if (found.outside?.length) {
+    findings.append(finding("warning", words.f_outside_title, words.f_outside_text, found.outside.map(id => equipment(id, ipOf(id)))));
+  }
+  if (found.unknown?.length) {
+    findings.append(finding("plain", words.f_unknown_title, words.f_unknown_text, found.unknown.map(device => {
+      const item = document.createElement("li");
+      const address = document.createElement("span");
+      address.textContent = device.ip;
+      const note = document.createElement("small");
+      note.textContent = [device.name || words.unknown_name, device.in_static ? words.in_static : ""].filter(Boolean).join(" · ");
+      item.append(address, note);
+      return item;
+    })));
+  }
+  return findings.childElementCount ? findings : undefined;
+}
 
-  for (const plan of plans) {
+/** The plans of the snapshot, drawn into the Infrastructure page under its mode switch; null before the first address reading. */
+function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
+                          handlers: AddressPlanHandlers) {
+  const {words, language, format, plural, byId, button, equipment} = planTools(nodes, locale, handlers);
+  // What a count is a count of, in the singular or the plural.
+  const count = (kind: PlanCount, value: number) => plural(words[("fig_" + kind + "_one") as "fig_free_one"], words[("fig_" + kind + "_other") as "fig_free_other"], value);
+  const intro = document.createElement("p");
+  intro.className = "plan-intro";
+  intro.textContent = plans === null ? words.waiting : plans.length ? words.intro : words.none;
+  page.append(intro);
+
+  for (const plan of plans ?? []) {
     const owner = byId.get(plan.node_id);
     const card = document.createElement("article");
     card.className = "plan-card";
@@ -133,13 +199,32 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
       const span = document.createElement("span");
       const size = addressNumber(last) - addressNumber(first) + 1;
       const used = within(first, last);
+      // In the DHCP range, the addresses the router keeps for one equipment are told apart.
+      const reserved = kind === "dhcp" ? plan.addresses.filter(entry => entry.kind === "reserved"
+        && addressNumber(entry.ip) >= addressNumber(first) && addressNumber(entry.ip) <= addressNumber(last)).length : 0;
       span.textContent = [format(words.span, {first, last}), plural(words.addresses_one, words.addresses_other, size),
-        used.toLocaleString(language) + " " + count("occupied", used), count("free", size - used)].join(" · ");
+        used.toLocaleString(language) + " " + count("occupied", used),
+        ...(reserved ? [plural(words.of_reserved_one, words.of_reserved_other, reserved)] : []),
+        count("free", size - used)].join(" · ");
       item.append(name, span);
       ranges.append(item);
     };
     if (plan.dhcp_range) range(words.dhcp_range, plan.dhcp_range, "dhcp");
     for (const span of plan.static_ranges) range(words.static_range, span, "static");
+    const spans = [...(plan.dhcp_range ? [plan.dhcp_range] : []), ...plan.static_ranges];
+    const beyond = ranged ? plan.addresses.filter(entry => entry.kind !== "router" && !spans.some(([first, last]) =>
+      addressNumber(entry.ip) >= addressNumber(first) && addressNumber(entry.ip) <= addressNumber(last))).length : 0;
+    if (beyond) {
+      // Addresses in use that no declared range covers: the line the ranges leave out.
+      const item = document.createElement("li");
+      item.dataset.range = "outside";
+      const name = document.createElement("strong");
+      name.textContent = words.outside_ranges;
+      const span = document.createElement("span");
+      span.textContent = beyond.toLocaleString(language) + " " + count("occupied", beyond);
+      item.append(name, span);
+      ranges.append(item);
+    }
     if (ranged) card.append(ranges);
     else {
       const none = document.createElement("p");
@@ -163,7 +248,10 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
       figures.append(item);
     };
     const counts = plan.counts;
-    figure(counts.occupied, "occupied", "", " · " + count("free", counts.free));
+    // An address stays counted for the equipment that held it last: those that do not answer now are told.
+    const silent = plan.addresses.filter(entry => entry.node_id && planSilent(byId.get(entry.node_id))).length;
+    figure(counts.occupied, "occupied", "", " · " + count("free", counts.free)
+      + (silent ? " · " + plural(words.silent_one, words.silent_other, silent) : ""));
     if (counts.reserved) figure(counts.reserved, "reserved");
     if (counts.static) figure(counts.static, "static");
     if (counts.dynamic) figure(counts.dynamic, "dynamic");
@@ -175,6 +263,29 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
     const kindLabels: Record<AddressKind | "free", string> = {router: words.kind_router, reserved: words.kind_reserved, static: words.kind_static,
       dynamic: words.kind_dynamic, unreserved: words.kind_unreserved, unknown: words.kind_unknown, ignored: words.kind_ignored, free: words.kind_free};
     const nameOf = (item: AddressPlan["addresses"][number]) => item.node_id ? byId.get(item.node_id)?.name ?? "" : item.name || words.unknown_name;
+    // The addresses in use as a list: the only form of a network too large for a grid, and
+    // the form a narrow card shows in place of cells too small to press.
+    const list = document.createElement("ul");
+    list.className = "plan-list";
+    for (const item of plan.addresses) {
+      const node = item.node_id ? byId.get(item.node_id) : undefined;
+      const detail = [item.ip, kindLabels[item.kind], ...(planSilent(node) ? [words.cell_silent] : [])].join(" · ");
+      const line = node ? equipment(node.node_id, detail) : document.createElement("li");
+      if (!node) {
+        // A device without a record, or a record the tree no longer shows: a name that opens nothing.
+        const name = document.createElement("span");
+        name.textContent = nameOf(item) || words.unknown_name;
+        const note = document.createElement("small");
+        note.textContent = detail;
+        line.append(name, note);
+      }
+      const mark = document.createElement("span");
+      mark.className = "plan-cell";
+      mark.dataset.kind = item.kind;
+      if (planSilent(node)) mark.dataset.silent = "";
+      line.prepend(mark);
+      list.append(line);
+    }
     if (plan.grid) {
       // One cell per address: a button for an address a record holds, a plain cell otherwise.
       const grid = document.createElement("div");
@@ -183,34 +294,49 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
       grid.setAttribute("aria-label", words.grid_label);
       const first = addressNumber(plan.first);
       const inRange = (value: number, [low, high]: [string, string]) => value >= addressNumber(low) && value <= addressNumber(high);
+      const stops: HTMLButtonElement[] = [];
       for (let offset = 0; offset < plan.size; offset++) {
         const value = first + offset, item = kindAt.get(value);
-        const cell = document.createElement(item?.node_id ? "button" : "span");
+        const node = item?.node_id ? byId.get(item.node_id) : undefined;
+        const cell = document.createElement(node ? "button" : "span");
         cell.className = "plan-cell";
         cell.dataset.kind = item?.kind ?? "free";
+        if (planSilent(node)) cell.dataset.silent = "";
         if (plan.dhcp_range && inRange(value, plan.dhcp_range)) cell.dataset.range = "dhcp";
         else if (plan.static_ranges.some(span => inRange(value, span))) cell.dataset.range = "static";
-        const label = [addressText(value), item ? nameOf(item) : "", kindLabels[item?.kind ?? "free"]].filter(Boolean).join(" · ");
+        const label = [addressText(value), item ? nameOf(item) : "", kindLabels[item?.kind ?? "free"],
+          ...(planSilent(node) ? [words.cell_silent] : [])].filter(Boolean).join(" · ");
         cell.title = label;
-        if (item?.node_id) {
-          (cell as HTMLButtonElement).type = "button";
-          cell.setAttribute("aria-label", label);
-          if (item.node_id === handlers.selected) cell.setAttribute("aria-current", "true");
-          (cell as HTMLButtonElement).onclick = () => handlers.inspect(item.node_id!);
+        if (node) {
+          const control = cell as HTMLButtonElement;
+          control.type = "button";
+          control.setAttribute("aria-label", label);
+          if (node.node_id === handlers.selected) control.setAttribute("aria-current", "true");
+          control.onclick = () => handlers.inspect(node.node_id);
+          stops.push(control);
         }
         grid.append(cell);
       }
-      card.append(grid);
+      // One stop in the tab order for the whole grid: the arrow keys, Home and End move between its equipment.
+      const current = stops.find(stop => stop.hasAttribute("aria-current")) ?? stops[0];
+      for (const stop of stops) stop.tabIndex = stop === current ? 0 : -1;
+      grid.onkeydown = event => {
+        const at = stops.indexOf(event.target as HTMLButtonElement);
+        const to = at < 0 ? -1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? Math.min(at + 1, stops.length - 1)
+          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? Math.max(at - 1, 0)
+          : event.key === "Home" ? 0 : event.key === "End" ? stops.length - 1 : -1;
+        if (to < 0) return;
+        event.preventDefault();
+        for (const stop of stops) stop.tabIndex = -1;
+        stops[to].tabIndex = 0;
+        stops[to].focus();
+      };
+      list.dataset.narrow = "";
+      card.append(grid, list);
     } else {
       const large = document.createElement("p");
       large.className = "plan-note";
       large.textContent = format(words.too_large, {size: plan.size});
-      const list = document.createElement("ul");
-      list.className = "plan-list";
-      for (const item of plan.addresses) {
-        list.append(item.node_id ? equipment(item.node_id, item.ip + " · " + kindLabels[item.kind])
-          : Object.assign(document.createElement("li"), {textContent: item.ip + " · " + nameOf(item) + " · " + kindLabels[item.kind]}));
-      }
       card.append(large, list);
     }
     const legend = document.createElement("ul");
@@ -225,41 +351,20 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[], nodes: Topolo
       item.append(mark, kindLabels[kind]);
       legend.append(item);
     }
+    if (silent) {
+      const item = document.createElement("li");
+      const mark = document.createElement("span");
+      mark.className = "plan-cell";
+      mark.dataset.kind = "dynamic";
+      mark.dataset.silent = "";
+      item.append(mark, words.legend_silent);
+      legend.append(item);
+    }
     card.append(legend);
 
     // What the declarations contradict.
-    const found = plan.findings;
-    const ipOf = (id: string) => byId.get(id)?.ip ?? "";
-    const findings = document.createElement("div");
-    findings.className = "plan-findings";
-    if (found.unreserved?.length) {
-      findings.append(finding("warning", words.f_unreserved_title, words.f_unreserved_text, found.unreserved.map(id => equipment(id, ipOf(id))),
-        handlers.declareReserved ? button(plural(words.f_unreserved_action_one, words.f_unreserved_action_other, found.unreserved.length),
-          "secondary", () => handlers.declareReserved!(found.unreserved!)) : undefined));
-    }
-    if (found.changed?.length) {
-      findings.append(finding("warning", words.f_changed_title, words.f_changed_text,
-        found.changed.map(change => equipment(change.node_id, change.before + " → " + change.after)),
-        handlers.acknowledgeFixed ? button(words.f_changed_ack, "quiet", () => handlers.acknowledgeFixed!(found.changed!.map(change => change.node_id))) : undefined));
-    }
-    if (found.static_in_dhcp?.length) {
-      findings.append(finding("warning", words.f_static_title, words.f_static_text, found.static_in_dhcp.map(id => equipment(id, ipOf(id)))));
-    }
-    if (found.outside?.length) {
-      findings.append(finding("warning", words.f_outside_title, words.f_outside_text, found.outside.map(id => equipment(id, ipOf(id)))));
-    }
-    if (found.unknown?.length) {
-      findings.append(finding("plain", words.f_unknown_title, words.f_unknown_text, found.unknown.map(device => {
-        const item = document.createElement("li");
-        const address = document.createElement("span");
-        address.textContent = device.ip;
-        const note = document.createElement("small");
-        note.textContent = [device.name || words.unknown_name, device.in_static ? words.in_static : ""].filter(Boolean).join(" · ");
-        item.append(address, note);
-        return item;
-      })));
-    }
-    if (findings.childElementCount) card.append(findings);
+    const findings = planFindingCards(plan, nodes, locale, handlers);
+    if (findings) card.append(findings);
     page.append(card);
   }
 }
@@ -350,11 +455,25 @@ function showRangeWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     };
     staticList.replaceChildren(...(rows.length ? rows : [help(words.static_none)]), add);
   }
+  // What the sweep will ask once these ranges are saved: said from what is typed, before anything is written.
+  const sweep = help("");
+  sweep.dataset.rangeSweep = "";
+  sweep.setAttribute("aria-live", "polite");
   shell.body.replaceChildren(heading(words.dhcp_range), pair(dhcp), help(words.dhcp_help), heading(words.static_ranges), staticList,
-    help(words.sweep_note), help(words.no_range_note));
+    sweep, help(words.sweep_note));
+
+  function sweepText(problem: string) {
+    const size = plan!.size;
+    if (size <= SWEEP_LIMIT) return formatTopologyMessage(words.sweep_whole, language, {size});
+    const typed = [dhcp, ...statics].filter(span => span[0].trim() && span[1].trim());
+    if (problem || !typed.length) return formatTopologyMessage(words.sweep_none, language, {size});
+    const count = typed.reduce((total, [first, last]) => total + addressNumber(last.trim()) - addressNumber(first.trim()) + 1, 0);
+    return formatTopologyMessage(count > SWEEP_LIMIT ? words.sweep_over : words.sweep_bounded, language, {count});
+  }
 
   function footer() {
     const problem = rangeProblem([dhcp, ...statics], plan!.network);
+    sweep.textContent = sweepText(problem);
     shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: words.save, kind: "primary", disabled: state() === initial || !!problem, onClick: () => void save()},
@@ -386,15 +505,47 @@ function showRangeWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   shell.focusTitle();
 }
 
-/** The window that declares several addresses as reserved, in one write: every equipment is named and can be left out. */
-function showReserveWindow(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
-                           saved?: (text: string) => void) {
+type AddressAssignment = "dynamic" | "reserved" | "static";
+
+/**
+ * The window that says how several equipment get their address, in one write: every
+ * equipment is named and can be left out. `preset` is the answer the caller already
+ * knows (the plan's finding declares reservations); without one nothing is chosen in advance.
+ */
+function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
+                              preset?: AddressAssignment, saved?: (text: string) => void) {
   const m = locale.messages, words = m.plan, language = locale.language;
   const plural = (one: string, other: string, count: number) =>
     formatTopologyMessage(new Intl.PluralRules(language).select(count) === "one" ? one : other, language, {count});
   const chosen = new Set(nodes.map(node => node.node_id));
-  const shell = new DialogShell("workshop-dialog nc-reserve-window", m.record.close);
-  shell.setHeader({icon: "mdi:ip-network-outline", title: words.reserve_title});
+  let assignment: AddressAssignment | undefined = preset;
+  const shell = new DialogShell("workshop-dialog nc-assign-window", m.record.close);
+  shell.setHeader({icon: "mdi:ip-network-outline", title: words.assign_title,
+    ...(nodes.length === 1 ? {eyebrow: nodes[0].name + (nodes[0].ip ? " · " + nodes[0].ip : "")} : {})});
+  const note = document.createElement("p");
+  note.className = "nc-field-help";
+  note.textContent = words.assign_text;
+  // How the address is assigned: one answer for every ticked equipment.
+  const choices = document.createElement("fieldset");
+  choices.className = "nc-assign-choices";
+  const legend = document.createElement("legend");
+  legend.textContent = words.assign_choice;
+  choices.append(legend);
+  for (const value of ["reserved", "static", "dynamic"] as const) {
+    const label = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "nc-assignment";
+    radio.value = value;
+    radio.checked = assignment === value;
+    radio.onchange = () => { assignment = value; footer(); };
+    const text = document.createElement("span");
+    text.textContent = words.assignments[value];
+    const hint = document.createElement("small");
+    hint.textContent = words[("assign_hint_" + value) as "assign_hint_reserved"];
+    label.append(radio, text, hint);
+    choices.append(label);
+  }
   const list = document.createElement("ul");
   list.className = "nc-stale-list";
   for (const node of nodes) {
@@ -410,34 +561,66 @@ function showReserveWindow(root: ShadowRoot, hass: TopologyHass, nodes: Topology
     const name = document.createElement("span");
     name.textContent = node.name;
     const detail = document.createElement("small");
-    detail.textContent = node.ip ?? "";
+    detail.textContent = [node.ip ?? "", node.ip_assignment ? words.assignments[node.ip_assignment] : words.assignments.dynamic].filter(Boolean).join(" · ");
     label.append(tick, name, detail);
     item.append(label);
     list.append(item);
   }
-  const note = document.createElement("p");
-  note.className = "nc-field-help";
-  note.textContent = words.reserve_text;
-  shell.body.replaceChildren(note, list);
+  // One equipment needs no list to tick: the header names it.
+  shell.body.replaceChildren(note, choices, ...(nodes.length > 1 ? [list] : []));
   const footer = () => shell.setActions([
     {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-    {label: plural(words.f_unreserved_action_one, words.f_unreserved_action_other, chosen.size).replace(/…$/, ""), kind: "primary",
-      disabled: !chosen.size, onClick: () => void apply()},
-  ]);
+    {label: plural(words.assign_apply_one, words.assign_apply_other, chosen.size), kind: "primary",
+      disabled: !chosen.size || !assignment, onClick: () => void apply()},
+  ], assignment ? "" : words.assign_pick);
   async function apply() {
     shell.setBusy(true);
     shell.clearBanner();
     try {
-      await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [...chosen], ip_assignment: "reserved"});
-      console.info("[ha_network_center] Declared reserved addresses: count=%d", chosen.size);
+      await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [...chosen], ip_assignment: assignment});
+      console.info("[ha_network_center] Declared how addresses are assigned: count=%d, assignment=%s", chosen.size, assignment);
       shell.dialog.close();
-      saved?.(plural(words.reserve_done_one, words.reserve_done_other, chosen.size));
+      saved?.(plural(words.assign_done_one, words.assign_done_other, chosen.size));
     } catch (error) {
-      console.warn("[ha_network_center] Reserved addresses refused: code=%s", requestErrorCode(error));
-      shell.showBanner("warning", m.record.conflict_title, words.reserve_failed);
+      console.warn("[ha_network_center] Address assignment refused: code=%s", requestErrorCode(error));
+      shell.showBanner("warning", m.record.conflict_title, words.assign_failed);
     } finally { shell.setBusy(false); }
   }
   footer();
+  shell.show(root);
+  shell.focusTitle();
+}
+
+/**
+ * What the address plans contradict, as a window over the tab that asked for it: the same
+ * cards as under each plan, with the network they belong to. An action that opens another
+ * window closes this one first.
+ */
+function showPlanFindingsWindow(root: Node, plans: AddressPlan[], nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
+                                handlers: AddressPlanHandlers) {
+  const m = locale.messages, words = m.plan;
+  const shell = new DialogShell("workshop-dialog nc-plan-window", m.record.close);
+  shell.setHeader({icon: "mdi:ip-network-outline", title: words.findings_title});
+  const closing = <T extends unknown[]>(action?: (...values: T) => void) => action && ((...values: T) => { shell.dialog.close(); action(...values); });
+  const within: AddressPlanHandlers = {
+    inspect: closing(handlers.inspect)!, openRanges: closing(handlers.openRanges),
+    declareReserved: closing(handlers.declareReserved), acknowledgeFixed: closing(handlers.acknowledgeFixed),
+  };
+  const byId = new Map(nodes.map(node => [node.node_id, node]));
+  const sections: HTMLElement[] = [];
+  for (const plan of plans) {
+    const cards = planFindingCards(plan, nodes, locale, within);
+    if (!cards) continue;
+    const title = document.createElement("h3");
+    title.className = "nc-port-heading";
+    title.textContent = formatTopologyMessage(words.network_of, locale.language, {name: byId.get(plan.node_id)?.name ?? plan.node_id}) + " · " + plan.network;
+    sections.push(title, cards);
+  }
+  const note = document.createElement("p");
+  note.className = "nc-field-help";
+  note.textContent = words.findings_text;
+  shell.body.replaceChildren(note, ...sections);
+  shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}]);
   shell.show(root);
   shell.focusTitle();
 }

@@ -539,7 +539,7 @@ const dialogShellStyles = `
   .nc-choice input[type=radio] {width:20px;height:20px;margin:2px 0 0;accent-color:var(--topology-accent);flex:none}
   /* Touch: check boxes and radio buttons keep a target of at least 24 px. */
   /* Ignored records offered for removal: one ticked line each. */
-  .nc-stale-list {margin:0;padding:0;list-style:none;display:grid;gap:2px}
+  .nc-stale-list {margin:0;padding:0;border:0;list-style:none;display:grid;gap:2px}
   .nc-stale-list label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
   .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
@@ -547,6 +547,12 @@ const dialogShellStyles = `
   .nc-dialog.nc-radio-window {width:min(60rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
   .nc-radio-window .nc-dialog-body {container-type:inline-size}
   .nc-dialog:is(.nc-port-window,.nc-range-window) {width:min(40rem,calc(100vw - 2rem))}
+  .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
+  .nc-assign-choices legend {padding:0;margin-block-end:4px;font-weight:500}
+  .nc-assign-choices label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer}
+  .nc-assign-choices input {flex:none;width:20px;height:20px;margin:0;accent-color:var(--topology-accent)}
+  .nc-assign-choices small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-plan-window .plan-findings {margin-block-end:16px}
   .nc-range-row {display:flex;align-items:flex-end;gap:12px;margin-block-end:8px}
   .nc-range-row .nc-port-field {flex:1 1 0;min-width:0}
   .nc-range-list {display:flex;flex-direction:column;align-items:flex-start}
@@ -591,7 +597,10 @@ const dialogShellStyles = `
     background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
   .nc-radio-proposals p {margin:0;font-size:var(--nc-font-m);line-height:20px}
   .nc-radio-proposals ul {margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
-  .nc-radio-proposals li {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--nc-font-m);overflow-wrap:anywhere}
+  /* The network and its BSSID may break anywhere; the action keeps its word whole and goes under them when the line is short. */
+  .nc-radio-proposals li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-m)}
+  .nc-radio-proposals li > :first-child {flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+  .nc-radio-proposals li > .nc-button {flex:none}
   .nc-radio-proposals > .nc-button {align-self:flex-start}
   @container (max-width:640px) {
     /* Each network becomes a block: its name, one line per radio, its purpose. */

@@ -24,6 +24,7 @@ interface LanTopologyView {
   readLinkHistory: typeof lanTopologyReadLinkHistory;
   declareReserved: typeof lanTopologyDeclareReserved;
   acknowledgeFixed: typeof lanTopologyAcknowledgeFixed;
+  openPlanFindings: typeof lanTopologyOpenPlanFindings;
 }
 
 LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
@@ -49,6 +50,7 @@ LanTopologyView.prototype.linkQualityFacts = lanTopologyLinkQualityFacts;
 LanTopologyView.prototype.readLinkHistory = lanTopologyReadLinkHistory;
 LanTopologyView.prototype.declareReserved = lanTopologyDeclareReserved;
 LanTopologyView.prototype.acknowledgeFixed = lanTopologyAcknowledgeFixed;
+LanTopologyView.prototype.openPlanFindings = lanTopologyOpenPlanFindings;
 
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
@@ -331,19 +333,33 @@ function lanTopologyOpenRanges(this: LanTopologyView, nodeId: string) {
   showRangeWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId, () => this.showToast(this.messages.plan.saved));
 }
 
-/** Opens the window that declares several addresses as reserved on the router. */
-function lanTopologyDeclareReserved(this: LanTopologyView, nodeIds: string[]) {
+/**
+ * Opens the window that says how equipment get their address. The plan's finding declares
+ * reservations, so that answer is chosen; elsewhere nothing is chosen in advance.
+ */
+function lanTopologyDeclareReserved(this: LanTopologyView, nodeIds: string[], preset?: AddressAssignment) {
   if (!this.current || !this.snapshot) return;
   const wanted = new Set(nodeIds);
-  showReserveWindow(this.shadowRoot!, this.current, this.snapshot.nodes.filter(node => wanted.has(node.node_id)), this.locale,
-    text => this.showToast(text));
+  showAssignmentWindow(this.shadowRoot!, this.current, this.snapshot.nodes.filter(node => wanted.has(node.node_id)), this.locale,
+    preset, text => this.showToast(text));
+}
+
+/** Opens what the address plans contradict as a window over the tab in use. */
+function lanTopologyOpenPlanFindings(this: LanTopologyView) {
+  if (!this.snapshot?.address_plans) return;
+  showPlanFindingsWindow(this.shadowRoot!, this.snapshot.address_plans, this.snapshot.nodes, this.locale, {
+    inspect: id => { this.showRecord(id); },
+    openRanges: id => this.openRanges(id),
+    declareReserved: ids => this.declareReserved(ids, "reserved"),
+    acknowledgeFixed: ids => void this.acknowledgeFixed(ids),
+  });
 }
 
 /** Takes fixed addresses that changed out of the address plan: the new address is the one to keep. */
 async function lanTopologyAcknowledgeFixed(this: LanTopologyView, nodeIds: string[]) {
   if (!this.current) return;
   try {
-    await this.current.callWS({type: "ha_network_center/acknowledge_address_changes", node_ids: nodeIds, kind: "fixed"});
+    await this.current.callWS({type: "ha_network_center/acknowledge_address_changes", node_ids: nodeIds});
     console.info("[ha_network_center] Acknowledged fixed address changes: count=%d", nodeIds.length);
   } catch (error) {
     console.warn("[ha_network_center] Acknowledgement of fixed addresses refused: code=%s", requestErrorCode(error));

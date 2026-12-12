@@ -49,6 +49,9 @@ OPTIONAL_SUPERVISION = frozenset({STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES})
 ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
 # The quality charts and their drawing library, loaded only when the Quality tab opens.
 CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"
+# The frontend's languages other than English, each a script the panel loads when a reader needs it.
+CATALOG_LANGUAGES = ("ca", "de", "es", "fr", "it", "nl")
+CATALOG_URL = f"/ha_network_center/{VERSION}/catalog-{{language}}.js"
 
 AUTO_DISCOVERY = "automatic_discovery"
 DISCOVERY_EVENTS = "discovery_events"

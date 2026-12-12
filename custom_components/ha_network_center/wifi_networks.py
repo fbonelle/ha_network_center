@@ -58,7 +58,8 @@ def _tree_radios(topology: Topology, router: str | None) -> list[Node]:
             and router_id in topology.path(radio.node_id, topology.roots[radio.node_id])]
 
 
-def deduced_band(topology: Topology, ssid: str | None, access_point: str | None, router: str | None) -> float | None:
+def deduced_band(topology: Topology, ssid: str | None, access_point: str | None, router: str | None,
+                 trees: dict[str | None, list[Node]] | None = None) -> float | None:
     """The band of a client seen on a network name that is broadcast on a single band.
 
     With a known access point only its radios count. Without one, every radio of the
@@ -71,7 +72,13 @@ def deduced_band(topology: Topology, ssid: str | None, access_point: str | None,
         owner = topology.nodes.get(UUID(access_point))
         owners = [owner] if owner else []
     else:
-        owners = _tree_radios(topology, router)
+        # `trees` keeps the radios of each router's tree for the caller, who reads them for every client.
+        if trees is None:
+            owners = _tree_radios(topology, router)
+        else:
+            if router not in trees:
+                trees[router] = _tree_radios(topology, router)
+            owners = trees[router]
         if any(not names_of(radio.wifi_radios) for radio in owners):
             return None
     bands: set[float | None] = set()

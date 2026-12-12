@@ -91,28 +91,48 @@ def host_interfaces(adapters: Iterable[Mapping[str, Any]]) -> list[IPv4Interface
     return interfaces
 
 
-def sweep_targets(adapters: Iterable[Mapping[str, Any]],
-                  scope: Mapping[IPv4Network, Sequence[Any]] | None = None) -> tuple[list[str], str]:
-    """The addresses a sweep resolves, and why there are none when the list is empty.
+def sweep_plan(adapters: Iterable[Mapping[str, Any]],
+               scope: Mapping[IPv4Network, Sequence[Any] | int] | None = None) -> tuple[list[str], str, bool]:
+    """The addresses a sweep resolves, why there are none when the list is empty, and whether declared ranges bound it.
 
     Only the private IPv4 networks an enabled adapter of the host is directly attached to
-    count; container networks and the host's own addresses are left out. A network whose
+    count; container networks and the host's own addresses are left out. While those
+    networks together hold no more addresses than the limit, every address is asked: a
+    device nobody knows is then found wherever it sits. Beyond the limit, a network whose
     address ranges are declared (`scope`) is asked only those ranges and the addresses
-    already known outside them; the other networks are asked whole. The limit applies to
-    what is asked, so a large network with a declared range can be swept.
+    already known outside them, and the limit applies to what is asked; without declared
+    ranges the networks are too large to sweep.
     """
     private = [interface for interface in host_interfaces(adapters)
                if any(interface.ip in block for block in _PRIVATE_BLOCKS)]
     own = {interface.ip for interface in private}
     networks = {interface.network for interface in private}
     if not networks:
-        return [], "no_network"
+        return [], "no_network", False
     limited = scope or {}
-    if sum(len(limited[network]) if network in limited else max(network.num_addresses - 2, 0) for network in networks) > SWEEP_LIMIT:
-        return [], "too_large"
-    hosts = {host for network in networks for host in (limited[network] if network in limited else network.hosts())
-             if host not in own and host in network}
-    return sorted((str(host) for host in hosts), key=lambda value: tuple(map(int, value.split(".")))), "ok"
+    whole = sum(max(network.num_addresses - 2, 0) for network in networks)
+    bounded = whole > SWEEP_LIMIT and any(network in limited for network in networks)
+    if bounded:
+        asked = sum((found if isinstance(found := limited[network], int) else len(found)) if network in limited
+                    else max(network.num_addresses - 2, 0) for network in networks)
+    else:
+        asked = whole
+    if asked > SWEEP_LIMIT:
+        return [], "too_large", False
+    hosts: set[Any] = set()
+    for network in networks:
+        listed = limited.get(network) if bounded else None
+        # A count alone is more than any sweep may ask: it was refused above.
+        candidates = network.hosts() if listed is None else () if isinstance(listed, int) else listed
+        hosts.update(host for host in candidates if host not in own and host in network)
+    return sorted((str(host) for host in hosts), key=lambda value: tuple(map(int, value.split(".")))), "ok", bounded
+
+
+def sweep_targets(adapters: Iterable[Mapping[str, Any]],
+                  scope: Mapping[IPv4Network, Sequence[Any] | int] | None = None) -> tuple[list[str], str]:
+    """The addresses a sweep resolves, and why there are none when the list is empty."""
+    targets, state, _ = sweep_plan(adapters, scope)
+    return targets, state
 
 
 async def resolve_addresses(targets: Sequence[str]) -> int:
@@ -232,13 +252,19 @@ def sweep_status(state: str, targets: Sequence[str], neighbors: Iterable[Any] | 
 
 
 def unknown_devices(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
-    """The devices the inventory sees at an address without a record of their own, configured or ignored."""
+    """The devices the inventory sees at an address without a record of their own, configured or ignored.
+
+    Only an address a network reading gives counts (a router's client list, a lease, a
+    neighbour): what a device once stated about itself places nobody on the network now.
+    """
     found = []
     for row in rows:
         if row.get("node") or row.get("policy") == "ignore":
             continue
+        ranks = row.get("ip_rank", {})
         for address in row.get("ips", ()):
-            found.append({"ip": str(address), "name": str(row.get("name") or "")})
+            if ranks.get(address, NETWORK) == NETWORK:
+                found.append({"ip": str(address), "name": str(row.get("name") or "")})
     return sorted(found, key=lambda item: item["ip"])
 
 
@@ -394,9 +420,7 @@ class AddressMonitor:
             return [], "unavailable"
         records = self.entry.data.get("nodes", [])
         known = [*(record["ip"] for record in records if record.get("ip")), *(device["ip"] for device in self.unknown)]
-        scope = sweep_scope(records, self.networks, known)
-        self.sweep_limited = bool(scope)
-        targets, state = sweep_targets(adapters, scope)
+        targets, state, self.sweep_limited = sweep_plan(adapters, sweep_scope(records, self.networks, known))
         if targets:
             sent = await resolve_addresses(targets)
             _LOGGER.debug("Address sweep finished: addresses=%d, sent=%d", len(targets), sent)
@@ -415,7 +439,7 @@ class AddressMonitor:
             if self.closed or runtime is None:
                 return
             rows = presentation(preview(self.hass, self.entry, neighbors), include_optional=True)["rows"]
-            self._publish_sweep(sweep_status(state, targets, neighbors, rows, self.sweep_limited and state == "ok"))
+            self._publish_sweep(sweep_status(state, targets, neighbors, rows, self.sweep_limited))
             self.unknown = unknown_devices(rows)
             self.readings += 1
             # The vendor of a MAC prefix is read from a file: look it up before the records
@@ -620,7 +644,7 @@ class AddressMonitor:
             alert = getattr(self.entry.runtime_data, "alert_address_change", None)
             # A dynamic address inside a declared DHCP range can move again: the alert says how to fix it.
             movable = record.get("ip_assignment") not in ("reserved", "static") and handed_out(
-                self.entry.data.get("nodes", []), after)
+                self.entry.data.get("nodes", []), after, self.networks)
             if alert and alert(key, record["name"], before, after, carried.get(key, 0), movable):
                 item["flags"].append("alerted")
         if record.get("ip_assignment") in ("reserved", "static"):
@@ -721,22 +745,26 @@ class AddressMonitor:
         if runtime is not None:
             runtime.publish_address_findings(findings)
 
-    async def acknowledge_changes(self, node_ids: Collection[str], kind: str = "backbone") -> int:
-        """Take address changes out of a review list, at the administrator's word.
+    async def acknowledge_changes(self, node_ids: Collection[str]) -> int:
+        """Take address changes out of review, at the administrator's word.
 
-        `backbone` is the list of backbone addresses that changed; `fixed` the list of
-        addresses declared reserved or set on the equipment that changed all the same.
+        One word covers both places a change is shown: the backbone addresses that changed
+        (To do) and the addresses declared reserved or set on the equipment that changed
+        all the same (the address plan). An equipment in both is acknowledged once.
         """
-        field = "fixed_change" if kind == "fixed" else "backbone_change"
         async with self.lock:
-            done = [key for key in node_ids if isinstance(self.nodes.get(key), dict) and self.nodes[key].pop(field, None)]
+            done = []
+            for key in node_ids:
+                state = self.nodes.get(key)
+                if isinstance(state, dict) and (state.pop("backbone_change", None), state.pop("fixed_change", None)) != (None, None):
+                    done.append(key)
             if done:
                 self.readings += 1
                 await self.store.async_save(self.payload())
                 records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
                 self._publish_findings({**self.findings, "backbone_changes": pending_reviews(
                     self.nodes, records, dt_util.utcnow().timestamp())})
-                if kind == "fixed" and (runtime := getattr(self.entry, "runtime_data", None)) is not None:
+                if (runtime := getattr(self.entry, "runtime_data", None)) is not None:
                     # The address plan is published with the snapshot.
                     runtime.request_refresh(None)
             return len(done)

@@ -316,16 +316,17 @@ const settingsStyles = `
   .nc-settings-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
   .nc-settings-heading h3 {margin:0;font-size:var(--nc-font-xl,20px);font-weight:500}
   .nc-settings-heading small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-  .nc-settings-panel {display:grid;gap:16px;min-width:0}
+  /* One column as wide as the page: a section never grows with its widest field. */
+  .nc-settings-panel {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
   .nc-settings-panel[hidden] {display:none}
   .nc-settings-panel > details > summary {display:none}
   .nc-settings-panel > :is(details,section,.alert-rules,.operation) {margin:0}
   .nc-settings-block {display:grid;gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
-  .nc-delivery,.nc-address-alert {display:grid;gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
+  .nc-delivery,.nc-address-alert {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
   .nc-delivery h4,.nc-address-alert h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
   .nc-address-alert .nc-switch-row {padding:0;border-bottom:0}
   .nc-address-alert-recipient {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:var(--nc-font-m)}
-  .nc-delivery select,.nc-address-alert select {min-height:40px;max-width:100%;padding:0 10px;border:1px solid var(--divider-color);border-radius:10px;font:inherit;
+  .nc-delivery select,.nc-address-alert select {min-height:40px;min-width:0;max-width:100%;padding:0 10px;border:1px solid var(--divider-color);border-radius:10px;font:inherit;
     color:inherit;background:transparent}
   /* A setting: its name and effect on the left, its value and unit on the right. */
   .nc-setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(11rem,15rem);gap:8px 16px;align-items:start;padding-block:12px;

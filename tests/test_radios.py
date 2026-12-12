@@ -329,7 +329,8 @@ class RefreshTests(TestCase):
         readings = RefreshReadings(**{
             "network_routers": {UUID(CLIENT): ROUTER, UUID(PUMP): ROUTER}, "estimated_wifi": {}, "sources": None,
             "wifi": {node_id: {**empty, **wifi.get(str(node_id), {})} for node_id in topology.nodes}, **values})
-        Runtime._deduce_from_networks(SimpleNamespace(topology=topology, hass=MagicMock()), readings)
+        trees = {}
+        Runtime._deduce_from_networks(SimpleNamespace(topology=topology, hass=MagicMock(), _tree_radios=lambda _: trees), readings)
         return readings
 
     def test_clients_take_their_access_point_band_and_link_from_the_declared_radios(self):

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const bundle = readFileSync(new URL("../../custom_components/ha_network_center/frontend/ha_network_center.js", import.meta.url), "utf8");
+import { bundle } from "./bundle-source.mjs";
 const {maintenancePauses, lanTopologyLinkMedium, formatTopologyMoment, JournalWording, topologyLocale} = runInNewContext(
   bundle + "\n({maintenancePauses,lanTopologyLinkMedium,formatTopologyMoment,JournalWording,topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});

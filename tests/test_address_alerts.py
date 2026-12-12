@@ -124,7 +124,8 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await monitor.acknowledge_changes([SWITCH]), 0)
 
     async def test_a_dynamic_address_inside_the_dhcp_range_asks_for_a_reservation(self):
-        router = {"node_id": CAMERA, "name": "Router", "node_type": "router", "dhcp_range": ["192.168.1.100", "192.168.1.199"]}
+        router = {"node_id": CAMERA, "name": "Router", "node_type": "router", "ip": "192.168.1.1", "lan_subnets": "192.168.1.0/24",
+                  "dhcp_range": ["192.168.1.100", "192.168.1.199"]}
         self.entry.data = {"nodes": [*(node for node in self.entry.data["nodes"] if node["node_id"] != CAMERA), router]}
         monitor = AddressMonitor(self.hass, self.entry)
         self.rows[:] = [row(SWITCH, "192.168.1.150")]
@@ -242,5 +243,5 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
         target = self.setup()
         await commands.acknowledge_address_changes.__wrapped__.__wrapped__(self.hass, target, {"id": 1, "node_ids": [SWITCH]})
-        self.entry.runtime_data.address_monitor.acknowledge_changes.assert_awaited_once_with([SWITCH], "backbone")
+        self.entry.runtime_data.address_monitor.acknowledge_changes.assert_awaited_once_with([SWITCH])
         target.send_result.assert_called_once_with(1, {"acknowledged": 1})

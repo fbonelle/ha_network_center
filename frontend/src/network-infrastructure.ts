@@ -13,7 +13,7 @@ interface InfrastructureHandlers {
   // The equipment whose record the host shows, marked in the table.
   selected?: string;
   // The address plans and what the reader may do with them; absent where the plan is not offered.
-  plans?: AddressPlan[];
+  plans?: AddressPlan[] | null;
   planHandlers?: AddressPlanHandlers;
 }
 
@@ -49,7 +49,7 @@ class NetworkInfrastructure {
     this.search.placeholder = a.search_placeholder;
     this.search.setAttribute("aria-label", a.search);
     head.append(title);
-    if (handlers.plans && handlers.planHandlers) {
+    if (handlers.plans !== undefined && handlers.planHandlers) {
       const modes = document.createElement("div");
       modes.className = "view-switch plan-switch";
       modes.setAttribute("role", "group");

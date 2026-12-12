@@ -25,6 +25,10 @@ interface AdminWorkshopHost {
   openWaitingPlacement(ids: string[]): void;
   /** Opens the radios and networks of an access point, router or gateway. */
   openRadios(nodeId: string): void;
+  /** Opens what the address plans contradict, as a window over Administration. */
+  openPlanFindings(): void;
+  /** Opens the window that says how the given equipment get their address. */
+  openAssignment(nodeIds: string[]): void;
   openPlacement(): void;
   openInventory(category: InventoryCategory): void;
   openInconsistencies(): void;
@@ -212,6 +216,7 @@ class AdminWorkshop {
       + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
       + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
       + (this.backboneChanges(snapshot).length ? 1 : 0)
+      + (planPoints(snapshot.address_plans) ? 1 : 0)
       + (this.radiosToComplete(snapshot).length ? 1 : 0);
   }
 
@@ -416,6 +421,13 @@ class AdminWorkshop {
       cards.push(this.card("warning", a.todo_backbone_title,
         this.host.plural(a.todo_backbone_one, a.todo_backbone_other, moved.length) + " " + a.todo_backbone_hint,
         [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
+    }
+    // What the address plans contradict: the findings open over Administration, where each has its action.
+    const points = planPoints(snapshot.address_plans);
+    if (points) {
+      const open = this.button(m.plan.todo_action, "secondary", () => this.host.openPlanFindings());
+      open.setAttribute("aria-haspopup", "dialog");
+      cards.push(this.card("warning", this.host.plural(m.plan.todo_title_one, m.plan.todo_title_other, points), m.plan.todo_text, [open]));
     }
     // Radio equipment whose declaration the clients' readings can complete.
     const radios = this.radiosToComplete(snapshot);
@@ -726,6 +738,8 @@ class AdminWorkshop {
     bar.append(count,
       this.button(w.move, "secondary", () => this.openMove()),
       this.button(w.tracking, "secondary", () => this.openTracking()),
+      // How the selected equipment get their address: reserved on the router, set on the equipment, or dynamic.
+      this.button(m.plan.assign_action, "secondary", () => this.host.openAssignment([...this.selected])),
       ...(pausable.length ? [this.button(w.maintenance, "secondary", () => this.host.quickMaintenance(pausable))] : []),
       // One selected record can be removed from here: the native removal opens on it.
       ...(this.selected.size === 1 ? [this.button(w.remove_selected, "secondary",

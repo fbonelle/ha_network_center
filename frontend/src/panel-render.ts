@@ -145,11 +145,11 @@ function lanTopologyRender(this: LanTopologyView) {
       selected: this.selection,
       // The address plan belongs to the Infrastructure tab of the panel; the Lovelace card stays the backbone table.
       ...(this.hasAttribute("data-embedded") ? {
-        plans: this.snapshot?.address_plans ?? [],
+        plans: this.snapshot?.address_plans ?? null,
         planHandlers: {
           inspect: (id: string) => void this.selectNode(id),
           openRanges: (id: string) => this.openRanges(id),
-          declareReserved: (ids: string[]) => this.declareReserved(ids),
+          declareReserved: (ids: string[]) => this.declareReserved(ids, "reserved"),
           acknowledgeFixed: (ids: string[]) => void this.acknowledgeFixed(ids),
         },
       } : {}),

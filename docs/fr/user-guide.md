@@ -215,8 +215,8 @@ Un équipement qui **répond sans adresse MAC ou IP connue** le dit en orange su
 
 - il reste dans les réseaux IPv4 privés auxquels Home Assistant est directement raccordé, et ne va jamais au-delà ; les réseaux des conteneurs sont laissés de côté ;
 - il envoie un datagramme vide par adresse, ce qui fait demander à Home Assistant « qui a cette adresse ? » (ARP). Aucun port n’est ouvert et aucun appareil n’est interrogé au-delà ;
-- les réseaux qui totalisent plus de 510 adresses ne sont pas balayés ; l’interrupteur le dit alors ;
-- sur un réseau dont vous avez déclaré les plages dans le [plan d’adressage](#plan-dadressage), il interroge ces plages et les adresses déjà connues en dehors, pas toutes les adresses. La limite de 510 s’applique alors à ce qui est interrogé : un réseau plus grand peut être balayé une fois ses plages déclarées ;
+- les réseaux qui totalisent au plus 510 adresses sont interrogés en entier, quelles que soient les plages déclarées ;
+- les réseaux plus grands ne sont pas balayés, et l’interrupteur le dit alors, sauf si vous avez déclaré leurs plages dans le [plan d’adressage](#plan-dadressage) : le balayage interroge alors ces plages et les adresses déjà connues en dehors, et la limite de 510 s’applique à ce qui est interrogé ;
 - il a besoin de la source **ARP**, dans **Configuration → Sources réseau**.
 
 La période des lectures, 5 minutes par défaut, se règle dans **Configuration → Supervision et alertes → Relire les adresses toutes les**. Activer le balayage, ou changer cette période, lance une lecture tout de suite. À côté de son interrupteur, le balayage dit alors ce qu’il fait : les adresses interrogées à chaque lecture, combien ont répondu, et combien appartiennent à un appareil que l’inventaire ne connaît pas encore. Le même interrupteur existe comme entité Home Assistant, **Balayage des adresses**, pour vos automatisations.
@@ -238,7 +238,7 @@ Un équipement ajouté avant qu’une source le nomme porte son **adresse MAC co
 
 - elle n’interroge que le **serveur de noms privé que votre réseau a donné à Home Assistant** (un serveur de noms de son bail DHCP, sinon sa passerelle), sur un réseau auquel Home Assistant est directement raccordé. Un serveur de noms public n’est jamais interrogé, et sans serveur privé connu rien n’est envoyé ;
 - elle ne demande que pour une adresse privée déjà lue par une source ou par le balayage. Elle ne découvre aucune adresse et n’interroge aucun appareil ;
-- une question par équipement anonyme et par jour, 50 par lecture au plus, avec 2 secondes d’attente ;
+- une question par équipement anonyme et par jour, 50 par lecture au plus, avec 2 secondes d’attente. La question ne demande pas au serveur de chercher au-delà de ce qu’il sait lui-même (pas de récursion) ;
 - le nom est **proposé**, comme tout nom d’hôte signalé, avec la mention **obtenu par DNS inverse**. Rien n’est renommé sans vous, un nom d’hôte donné par une source l’emporte toujours, et un nom qui ne fait que réécrire l’adresse est écarté.
 
 À côté de son interrupteur, la sonde dit combien de noms elle a demandés et obtenus lors de ses dernières questions.
@@ -417,13 +417,13 @@ Centre réseau montre ce que Home Assistant **sait déjà** du lien d’un équi
 
 La fiche d’un équipement gagne un groupe **Qualité du lien** dès qu’une de ces lectures existe :
 
-- **Signal Wi-Fi**, en dBm, avec son niveau : **bon** à partir de −60 dBm, **correct** jusqu’à −70 dBm, **faible** en dessous. C’est le signal que votre routeur rapporte pour le client (le traceur routeur de la fiche), sinon celui que l’appareil mesure lui-même quand son appareil Home Assistant n’a qu’un seul capteur de signal en dBm (le capteur **WiFi Signal** d’un appareil ESPHome, par exemple).
+- **Signal Wi-Fi**, en dBm, avec son niveau : **bon** à partir de −60 dBm, **correct** jusqu’à −70 dBm, **faible** en dessous. C’est le signal que votre routeur rapporte pour le client (le traceur routeur de la fiche), sinon celui que l’appareil mesure lui-même quand son appareil Home Assistant n’a qu’un seul capteur de signal en dBm (le capteur **WiFi Signal** d’un appareil ESPHome, par exemple). Le signal d’un appareil que Home Assistant ne connaît que par une adresse Bluetooth ou Zigbee est une autre radio : il n’est pas lu.
 - **Débit négocié**, vers l’équipement (↓) et depuis lui (↑) : ce que sa radio a convenu avec la borne pour ses prochaines trames. Ce n’est ni un débit mesuré ni une capacité, et il n’entre pas dans le [débit de bout en bout](#ports-dun-switch-et-débit-de-bout-en-bout). Il est lu sur les traceurs TP-Link Router, dont l’unité est connue.
 - **Temps de réponse**, depuis la sonde **Uptime Kuma** liée à l’équipement comme **joignabilité de l’hôte** (une sonde ping) : la valeur du moment et la courbe des dernières 24 heures, lue dans l’historique que Home Assistant garde pour ce capteur. Une sonde utilisée comme service applicatif chronomètre l’application : elle n’est pas montrée ici.
 
 Une valeur à zéro est la façon dont un routeur dit « non mesuré » : elle n’est jamais affichée. Une valeur ne change à l’écran que lorsqu’elle bouge assez pour compter (3 dB, 15 % d’un débit, un quart d’un temps de réponse).
 
-Dans l’onglet **Wi-Fi**, chaque client montre les barres et le niveau de son signal. **Trier** place le **signal le plus faible** en tête de chaque borne, et **N au signal faible** ne garde que ces clients : un moyen rapide de repérer les appareils qui gagneraient à changer de borne ou de bande.
+Dans l’onglet **Wi-Fi**, chaque client montre les barres et le niveau de son signal, avec la valeur en dBm sur sa seconde ligne ; une ligne au-dessus des groupes rappelle ce que signifient les niveaux. **Trier** place le **signal le plus faible** en tête de chaque borne, et **N au signal faible** ne garde que ces clients : un moyen rapide de repérer les appareils qui gagneraient à changer de borne ou de bande. La carte Lovelace Wi-Fi peut s’ouvrir dans cet ordre (`sort_by: signal`).
 
 ## Plan d’adressage
 
@@ -433,7 +433,9 @@ Dans l’onglet **Wi-Fi**, chaque client montre les barres et le niveau de son s
 
 L’onglet **Infrastructure** du panneau a deux vues : **Ossature**, son tableau, et **Plan d’adressage**. Le plan montre, pour le réseau de chaque routeur, quelles adresses sont occupées, par quoi, et ce qui ne correspond pas à ce que vous avez déclaré. Il est **en lecture seule pour votre réseau** : Centre réseau ne lit aucune réservation sur un routeur et n’y configure rien. Vous déclarez les plages et les réservations ; l’occupation vient des lectures d’adresses.
 
-Chaque réseau donne ses chiffres (adresses occupées et libres, réservées, fixées sur l’appareil, dynamiques, supervisés sans réservation, appareils inconnus), puis **une case par adresse** jusqu’à 1 024 adresses, colorée selon sa nature. Une case nomme son adresse et son occupant ; la case d’un équipement configuré ouvre sa fiche à côté du plan. Un réseau plus grand liste ses adresses occupées à la place.
+Chaque réseau donne ses chiffres (adresses occupées et libres, réservées, fixées sur l’appareil, dynamiques, supervisés sans réservation, appareils inconnus), puis **une case par adresse** jusqu’à 1 024 adresses, colorée selon sa nature. Une case nomme son adresse et son occupant ; la case d’un équipement configuré ouvre sa fiche à côté du plan. Un réseau plus grand liste ses adresses occupées à la place, de même qu’un écran étroit, où les cases seraient trop petites pour être touchées.
+
+Une adresse reste comptée pour l’équipement qui la portait en dernier. Quand cet équipement **ne répond pas**, sa case est hachurée, et le chiffre des adresses occupées dit combien sont dans ce cas : c’est sa dernière adresse connue, pas la preuve qu’il est sur le réseau en ce moment.
 
 **Déclarez les plages** avec **Modifier les plages…** :
 
@@ -442,17 +444,22 @@ Chaque réseau donne ses chiffres (adresses occupées et libres, réservées, fi
 - **Plage DHCP** : celle que distribue votre routeur, recopiée depuis ses réglages. Elle peut couvrir tout le réseau : un réseau où tout est en DHCP est un cas normal, et le plan indique alors « tout en DHCP ».
 - **Plages statiques**, facultatives : les adresses que vous gardez pour les équipements dont l’adresse est fixée sur l’appareil lui-même.
 
-Sans plage déclarée, rien ne change. Une fois des plages déclarées, le balayage des adresses interroge ces plages et les adresses déjà connues en dehors, au lieu de tout le réseau.
+Les plages ne réduisent pas le [balayage des adresses](#adresses--mac-ip-et-balayage) sur un réseau qui tient dans un balayage (510 adresses) : toutes les adresses restent interrogées, et un appareil inconnu est trouvé où qu’il soit. Sur un réseau plus grand, qui ne pourrait pas être balayé du tout, le balayage interroge les plages déclarées et les adresses déjà connues en dehors. La fenêtre dit quel cas s’applique, et combien d’adresses font les plages que vous saisissez.
 
-**Dites comment un équipement obtient son adresse** dans **Modifier → Présence → Attribution de l’adresse IP** : **Dynamique** (par défaut), **Réservée** (une réservation sur le serveur DHCP du routeur, donc une adresse fixe distribuée par DHCP) ou **Fixée sur l’appareil**. La fiche le dit ensuite sous son adresse IP.
+**Dites comment un équipement obtient son adresse** : **Dynamique** (par défaut), **Réservée** (une réservation sur le serveur DHCP du routeur, donc une adresse fixe distribuée par DHCP) ou **Fixée sur l’appareil**. Trois endroits ouvrent la même fenêtre **Attribution de l’adresse** : **Plus → Attribution de l’adresse…** dans une fiche, **Adresse…** pour les équipements sélectionnés dans **Administration → Équipements**, et le constat du plan lui-même. Le formulaire natif a le même champ (**Modifier → Présence → Attribution de l’adresse IP**). La fiche le dit ensuite sous son adresse IP.
+
+![Fenêtre Attribution de l’adresse](../screenshots/address-assignment-window-fr.png)
 
 Le plan liste ce qu’il faut regarder :
 
 - **Supervisés sans adresse réservée.** Leur adresse peut changer à chaque bail. Réservez-la sur le routeur, puis **Déclarer N adresses réservées…** ici : la fenêtre nomme chaque équipement et déclare d’un coup ceux qui restent cochés.
-- **Adresse fixe qui a changé.** Une adresse déclarée réservée ou fixée sur l’appareil ne devrait pas bouger : la réservation manque sur le routeur, ou vise une autre adresse MAC. **J’ai compris** retire la ligne.
+- **Adresse fixe qui a changé.** Une adresse déclarée réservée ou fixée sur l’appareil ne devrait pas bouger : la réservation manque sur le routeur, ou vise une autre adresse MAC. **J’ai compris** retire la ligne, ici et dans **Administration → À faire** quand l’équipement fait partie de l’ossature.
+- **Adresse portée par plusieurs fiches.** L’une des fiches n’est plus à jour, ou deux appareils utilisent la même adresse.
 - **Adresse fixée sur l’appareil dans la plage DHCP.** Le routeur peut donner cette adresse à un autre appareil.
 - **Adresse hors des plages déclarées**, une fois une plage déclarée.
 - **Appareils inconnus de l’inventaire** : ils répondent sur le réseau et aucune fiche ne les porte, avec leur adresse et le nom qu’ils rapportent.
+
+**Administration → À faire** compte ces points sur une carte, **Plan d’adressage : N points à revoir**, qui les ouvre dans une fenêtre sans quitter Administration.
 
 Quand l’[alerte d’adresse de l’ossature](#adresses--mac-ip-et-balayage) se déclenche pour un équipement dont la nouvelle adresse est dans la plage DHCP, son texte ajoute qu’une réservation sur le routeur empêcherait l’adresse de changer.
 

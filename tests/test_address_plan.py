@@ -11,9 +11,13 @@ import yaml
 
 from custom_components.ha_network_center import addresses
 from custom_components.ha_network_center.address_plan import (
-    address_plans, declared, handed_out, owners, plan_network, sweep_scope, validated_ranges, without_ranges,
+    SCOPE_LISTED, address_plans, declared, handed_out, in_another_network, owners, plan_network, sweep_scope,
+    validated_ranges, without_ranges,
 )
-from custom_components.ha_network_center.addresses import AddressMonitor, sweep_status, sweep_targets, unknown_devices
+from custom_components.ha_network_center.addresses import (
+    AddressMonitor, sweep_plan, sweep_status, sweep_targets, unknown_devices,
+)
+from custom_components.ha_network_center.network_inventory import NETWORK
 from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.transfer import NODE, export_yaml, parse_import_yaml
@@ -159,10 +163,40 @@ class PlanTests(TestCase):
         self.assertEqual((large[0]["size"], large[0]["grid"]), (2046, False), "a large network is described without one cell per address")
 
     def test_the_alert_knows_an_address_dhcp_hands_out(self):
-        self.assertTrue(handed_out(records(), "192.168.1.120"))
-        self.assertFalse(handed_out(records(), "192.168.1.3"))
-        self.assertFalse(handed_out(records(), "bad"))
-        self.assertFalse(handed_out(records(ROUTER={"dhcp_range": None}), "192.168.1.120"))
+        self.assertTrue(handed_out(records(), "192.168.1.120", (LAN,)))
+        self.assertFalse(handed_out(records(), "192.168.1.3", (LAN,)))
+        self.assertFalse(handed_out(records(), "bad", (LAN,)))
+        self.assertFalse(handed_out(records(ROUTER={"dhcp_range": None}), "192.168.1.120", (LAN,)))
+        self.assertFalse(handed_out(records(), "192.168.1.120"), "a router whose network is not known hands out nothing")
+        # The range of a router that sits on another router's network describes no network.
+        second = records(SWITCH={"node_type": "router", "dhcp_range": ["192.168.1.200", "192.168.1.220"]},
+                         ROUTER={"dhcp_range": None})
+        self.assertFalse(handed_out(second, "192.168.1.210", (LAN,)))
+        self.assertTrue(in_another_network(second, (LAN,), second[2]))
+        self.assertFalse(in_another_network(second, (LAN,), second[1]), "the owner of a network is on its own network")
+        self.assertFalse(in_another_network(second, (LAN,), second[0]), "the gateway is on a network nobody describes")
+
+    def test_two_holders_of_one_address_are_named_together(self):
+        clash = records(PRINTER={"ip": "192.168.1.57"})
+        [found] = plan(clash, unknown=[{"ip": "192.168.1.57", "name": "Tablet"}, {"ip": "192.168.1.60", "name": "Speaker"}])
+        self.assertEqual(found["findings"]["shared"], [{"ip": "192.168.1.57", "node_ids": [NAS, PRINTER]}],
+                         "a device seen at a record's address is most often that record under another report")
+        self.assertEqual([item for item in found["addresses"] if item["ip"] == "192.168.1.57"],
+                         [{"ip": "192.168.1.57", "kind": "reserved", "node_id": NAS}], "the address keeps one cell, its first holder's")
+        self.assertEqual(found["findings"]["unknown"], [{"ip": "192.168.1.60", "name": "Speaker"}])
+        self.assertNotIn("shared", plan()[0]["findings"])
+
+    def test_a_network_too_large_for_one_cell_per_address_is_still_described_at_once(self):
+        wide = IPv4Network("10.0.0.0/8")
+        nodes = records(ROUTER={"lan_subnets": "10.0.0.0/8", "ip": "10.0.0.1", "static_ranges": None,
+                                "dhcp_range": ["10.0.0.2", "10.255.255.254"]})
+        [found] = plan(nodes, networks=(wide,))
+        self.assertEqual((found["all_dhcp"], found["grid"], found["size"]), (True, False, 2 ** 24 - 2))
+        nodes = records(ROUTER={"lan_subnets": "10.0.0.0/8", "ip": "10.0.0.1", "static_ranges": None,
+                                "dhcp_range": ["10.0.0.3", "10.255.255.254"]})
+        self.assertFalse(plan(nodes, networks=(wide,))[0]["all_dhcp"], "an address left out of the range is not handed out")
+        self.assertEqual(sweep_scope(nodes, (wide,), []), {wide: 2 ** 24 - 4}, "ranges beyond any sweep are counted, not listed")
+        self.assertGreater(2 ** 24 - 4, SCOPE_LISTED)
 
 
 class SweepTests(TestCase):
@@ -174,12 +208,14 @@ class SweepTests(TestCase):
         self.assertEqual(len(asked), 48 + 150 + 2, "both ranges, plus the two known addresses outside them")
         self.assertTrue({"192.168.1.2", "192.168.1.199", "192.168.1.240", "192.168.1.1"} <= asked)
         self.assertNotIn("192.168.1.200", asked)
-        targets, state = sweep_targets(self.adapters, scope)
-        self.assertEqual((state, len(targets)), ("ok", 199), "the host's own address is still left out")
+        targets, state, bounded = sweep_plan(self.adapters, scope)
+        self.assertEqual((state, len(targets), bounded), ("ok", 253, False),
+                         "a network that fits in one sweep is asked whole: a device nobody knows is found wherever it sits")
+        self.assertIn("192.168.1.200", targets)
+        self.assertNotIn("192.168.1.10", targets, "the host's own address is still left out")
         self.assertEqual(sweep_scope(records(ROUTER={"dhcp_range": None, "static_ranges": None}), (LAN,), []), {},
                          "without a declared range the network is swept whole")
-        whole, _ = sweep_targets(self.adapters, {})
-        self.assertEqual(len(whole), 253)
+        self.assertEqual(sweep_targets(self.adapters, {}), (targets, "ok"))
 
     def test_a_large_network_with_a_declared_range_can_be_swept(self):
         wide = IPv4Network("192.168.0.0/21")
@@ -188,8 +224,11 @@ class SweepTests(TestCase):
         nodes = records(ROUTER={"lan_subnets": "192.168.0.0/21", "ip": "192.168.0.1", "static_ranges": None,
                                 "dhcp_range": ["192.168.1.50", "192.168.1.199"]})
         scope = sweep_scope(nodes, (wide,), [])
-        targets, state = sweep_targets(adapters, scope)
-        self.assertEqual((state, len(targets)), ("ok", 150))
+        targets, state, bounded = sweep_plan(adapters, scope)
+        self.assertEqual((state, len(targets), bounded), ("ok", 150, True), "beyond the limit the declared ranges bound the sweep")
+        known = sweep_scope(nodes, (wide,), ["192.168.5.9"])
+        self.assertIn("192.168.5.9", sweep_plan(adapters, known)[0], "an address already known outside the ranges stays asked")
+        self.assertEqual(sweep_plan(adapters, {wide: 100_000}), ([], "too_large", False), "ranges that are only counted are too large")
         nodes = records(ROUTER={"lan_subnets": "192.168.0.0/21", "ip": "192.168.0.1", "static_ranges": None,
                                 "dhcp_range": ["192.168.1.1", "192.168.3.254"]})
         self.assertEqual(sweep_targets(adapters, sweep_scope(nodes, (wide,), [])), ([], "too_large"), "the limit applies to what is asked")
@@ -204,6 +243,10 @@ class SweepTests(TestCase):
         self.assertEqual(status, {"state": "ok", "addresses": 1, "answered": 1, "unknown": 1, "limited": True})
         self.assertNotIn("limited", sweep_status("ok", ["192.168.1.60"], [], rows))
         self.assertEqual(unknown_devices(rows), [{"ip": "192.168.1.60", "name": "Tablet"}])
+        stated = [{"node": None, "policy": "review", "ips": ["192.168.1.60", "192.168.1.61"], "name": "Tablet",
+                   "ip_rank": {"192.168.1.60": NETWORK, "192.168.1.61": NETWORK + 1}}]
+        self.assertEqual(unknown_devices(stated), [{"ip": "192.168.1.60", "name": "Tablet"}],
+                         "an address a device only stated about itself places nobody on the network")
 
 
 class MonitorTests(unittest.IsolatedAsyncioTestCase):
@@ -214,6 +257,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.entry.runtime_data = self.runtime
         self.enterContext(patch.object(addresses, "address_store", return_value=AsyncMock()))
         self.monitor = AddressMonitor(MagicMock(), self.entry)
+        self.monitor.networks = (LAN,)
 
     def change(self, key, before, after, state):
         record = next(record for record in self.entry.data["nodes"] if record["node_id"] == key)
@@ -233,10 +277,11 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.monitor.nodes = {NAS: {"fixed_change": {"at": 1.0, "before": "a", "after": "b"},
                                     "backbone_change": {"at": 1.0, "before": "a", "after": "b"}}}
         before = self.monitor.readings
-        self.assertEqual(await self.monitor.acknowledge_changes([NAS], "fixed"), 1)
-        self.assertEqual(set(self.monitor.nodes[NAS]), {"backbone_change"}, "each review list is acknowledged on its own")
+        self.assertEqual(await self.monitor.acknowledge_changes([NAS, PRINTER]), 1)
+        self.assertEqual(self.monitor.nodes[NAS], {}, "one acknowledgement takes the change out of To do and out of the plan")
         self.assertEqual(self.monitor.readings, before + 1)
         self.runtime.request_refresh.assert_called_once_with(None)
+        self.assertEqual(await self.monitor.acknowledge_changes([NAS]), 0, "nothing is left to acknowledge")
 
     async def test_the_alert_adds_how_to_fix_a_movable_backbone_address(self):
         self.change(SWITCH, "192.168.1.3", "192.168.1.60", {})
@@ -267,8 +312,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("unknown", runtime._address_plans()[0]["counts"])
         runtime.address_monitor.entry.data = {"nodes": records(NAS={"ip_assignment": None})}
         self.assertEqual(runtime._address_plans()[0]["findings"]["unreserved"], [NAS, PRINTER])
+        runtime.address_monitor.readings = 0
+        self.assertIsNone(runtime._address_plans(), "before the first reading nothing is known of the networks")
         runtime.address_monitor = None
-        self.assertEqual(runtime._address_plans(), [])
+        self.assertIsNone(runtime._address_plans())
 
     async def test_the_alert_says_how_to_keep_the_address(self):
         runtime = self.runtime(records())
@@ -325,6 +372,9 @@ class CommandTests(TestCase):
             (dict(dhcp_range=None, node_id=SWITCH), "not_found"),
             (dict(dhcp_range=None, node_id=str(UUID(int=99))), "not_found"),
         ]
+        # A second router on the network of the first describes no network of its own.
+        self.entry.data = {**self.entry.data, "nodes": records(SWITCH={"node_type": "router"})}
+        self.entry.runtime_data.address_monitor = SimpleNamespace(networks=(LAN,))
         for number, (message, code) in enumerate(refused):
             with self.subTest(message=message):
                 self.call(target, number, **message)

@@ -30,6 +30,8 @@ GRID_LIMIT = 1024
 RANGE_FIELDS = ("dhcp_range", "static_ranges")
 _PRIVATE = tuple(IPv4Network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 _SPAN_LIMIT = 65536
+# Declared ranges are listed address by address up to this many; beyond, only their count is kept.
+SCOPE_LISTED = 2048
 
 
 def _range(value: Any) -> tuple[int, int]:
@@ -94,19 +96,23 @@ def declared(record: Mapping[str, Any]) -> dict[str, Any]:
 
 def _spans(record: Mapping[str, Any]) -> tuple[tuple[int, int] | None, list[tuple[int, int]]]:
     dhcp = record.get("dhcp_range")
-    return (tuple(int(IPv4Address(end)) for end in dhcp) if dhcp else None,  # type: ignore[return-value]
+    return ((int(IPv4Address(dhcp[0])), int(IPv4Address(dhcp[1]))) if dhcp else None,
             [(int(IPv4Address(first)), int(IPv4Address(last))) for first, last in record.get("static_ranges", ())])
 
 
-def handed_out(records: Iterable[Mapping[str, Any]], address: str) -> bool:
-    """Whether an address lies in a declared DHCP range: without a reservation it may be given to another device."""
+def handed_out(records: Iterable[Mapping[str, Any]], address: str, host_networks: Sequence[IPv4Network] = ()) -> bool:
+    """Whether an address lies in the DHCP range declared for its network: without a reservation it may be given to another device.
+
+    Only the record that owns a network counts: ranges kept on another router of the same
+    network describe nothing.
+    """
     try:
-        value = int(IPv4Address(address))
+        ip = IPv4Address(address)
     except ValueError:
         return False
-    for record in records:
-        dhcp, _ = _spans(record) if record.get("node_type") in NETWORK_OWNERS else (None, [])
-        if dhcp is not None and dhcp[0] <= value <= dhcp[1]:
+    for record, network in owners(records, host_networks):
+        dhcp, _ = _spans(record)
+        if dhcp is not None and ip in network and dhcp[0] <= int(ip) <= dhcp[1]:
             return True
     return False
 
@@ -147,10 +153,12 @@ def owners(records: Iterable[Mapping[str, Any]], host_networks: Sequence[IPv4Net
 
 
 def sweep_scope(records: Iterable[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
-                known: Iterable[str]) -> dict[IPv4Network, list[IPv4Address]]:
-    """For each host network whose ranges are declared, the addresses a sweep asks: the ranges, and what is already known outside them.
+                known: Iterable[str]) -> dict[IPv4Network, list[IPv4Address] | int]:
+    """For each host network whose ranges are declared, the addresses a bounded sweep asks: the ranges, and what is already known outside them.
 
-    A network without a declared range is absent: the sweep covers it whole, as before.
+    A network without a declared range is absent: a sweep can only cover it whole. Ranges
+    that hold more addresses than any sweep may ask are given as their count alone, so that
+    nothing that large is ever listed.
     """
     seen = []
     for address in known:
@@ -158,17 +166,31 @@ def sweep_scope(records: Iterable[Mapping[str, Any]], host_networks: Sequence[IP
             seen.append(IPv4Address(address))
         except ValueError:
             continue
-    scope: dict[IPv4Network, list[IPv4Address]] = {}
+    scope: dict[IPv4Network, list[IPv4Address] | int] = {}
     for record, network in owners(records, host_networks):
         dhcp, static = _spans(record)
         spans = [span for span in ([dhcp] if dhcp else []) + static]
         if not spans or network not in host_networks:
             continue
         low, high = int(network.network_address) + 1, int(network.broadcast_address) - 1
+        # Declared ranges never overlap: their sizes add up.
+        declared_size = sum(max(min(last, high) - max(first, low) + 1, 0) for first, last in spans)
+        if declared_size > SCOPE_LISTED:
+            scope[network] = declared_size
+            continue
         asked = {value for first, last in spans for value in range(max(first, low), min(last, high) + 1)}
         asked.update(int(address) for address in seen if address in network and low <= int(address) <= high)
         scope[network] = [IPv4Address(value) for value in sorted(asked)]
     return scope
+
+
+def _covers(span: tuple[int, int], low: int, high: int, own: Any) -> bool:
+    """Whether a range holds every host address of a network but, at most, the router's own at one end."""
+    try:
+        router = int(IPv4Address(own)) if own else None
+    except ValueError:
+        router = None
+    return span[0] <= (low + 1 if router == low else low) and span[1] >= (high - 1 if router == high else high)
 
 
 def _kind(record: Mapping[str, Any], owner: str, tracking: str) -> str:
@@ -180,6 +202,91 @@ def _kind(record: Mapping[str, Any], owner: str, tracking: str) -> str:
     return "unreserved" if tracking == "supervise" else "dynamic"
 
 
+def in_another_network(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
+                       record: Mapping[str, Any]) -> bool:
+    """Whether the record's address lies in a network another router or gateway owns.
+
+    Two routers can sit on one network (a mesh node set up as a router, a second gateway):
+    the plan is drawn for its owner, and ranges declared on the other would describe nothing.
+    """
+    value = _address(record.get("ip"))
+    return value is not None and any(owner["node_id"] != record.get("node_id") and IPv4Address(value) in network
+                                     for owner, network in owners(records, host_networks))
+
+
+def _inside(value: int, span: tuple[int, int] | None) -> bool:
+    return span is not None and span[0] <= value <= span[1]
+
+
+def _address(value: Any) -> int | None:
+    try:
+        return int(IPv4Address(value or ""))
+    except ValueError:
+        return None
+
+
+def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Sequence[Mapping[str, Any]],
+                  unknown: Sequence[Mapping[str, Any]], changes: Mapping[str, Mapping[str, Any]],
+                  tracking: Mapping[str, str]) -> dict[str, Any]:
+    """The plan of one network: who holds which address, and what the declarations contradict."""
+    dhcp, static = _spans(owner)
+    low, high = int(network.network_address) + 1, int(network.broadcast_address) - 1
+    ranged = dhcp is not None or bool(static)
+    findings: dict[str, list[Any]] = {"unreserved": [], "changed": [], "static_in_dhcp": [], "outside": [], "shared": [],
+                                      "unknown": []}
+    # The first holder of an address has its cell; the others are named with it.
+    taken: dict[int, dict[str, Any]] = {}
+    for record in records:
+        value = _address(record.get("ip"))
+        if value is None or IPv4Address(value) not in network:
+            continue
+        key = record["node_id"]
+        if value in taken:
+            taken[value].setdefault("shared", []).append({"node_id": key})
+            continue
+        state = tracking.get(key, "supervise")
+        kind = "ignored" if state == "ignore" else _kind(record, owner["node_id"], state)
+        taken[value] = {"ip": str(IPv4Address(value)), "kind": kind, "node_id": key}
+        if kind == "unreserved":
+            findings["unreserved"].append(key)
+        if kind == "static" and _inside(value, dhcp):
+            findings["static_in_dhcp"].append(key)
+        if ranged and kind not in ("router", "ignored") and not _inside(value, dhcp) and not any(_inside(value, span) for span in static):
+            findings["outside"].append(key)
+        change = changes.get(key)
+        if kind in ("reserved", "static") and change:
+            findings["changed"].append({"node_id": key, "at": change["at"], "before": change["before"], "after": change["after"]})
+    for device in unknown:
+        value = _address(device.get("ip"))
+        if value is None or IPv4Address(value) not in network:
+            continue
+        name = str(device.get("name") or "")[:120]
+        # A device seen at the address of a record is most often that record under another report.
+        if value in taken:
+            continue
+        taken[value] = {"ip": str(IPv4Address(value)), "kind": "unknown", "name": name}
+        findings["unknown"].append({"ip": taken[value]["ip"], "name": name,
+                                    **({"in_static": True} if any(_inside(value, span) for span in static) else {})})
+    # An address two records hold is one to look at: one of them is out of date, or they collide.
+    findings["shared"] = [{"ip": entry["ip"], "node_ids": [entry["node_id"], *(other["node_id"] for other in entry["shared"])]}
+                          for _, entry in sorted(taken.items()) if entry.get("shared")]
+    addresses = [{key: value for key, value in entry.items() if key != "shared"} for _, entry in sorted(taken.items())]
+    kinds = [item["kind"] for item in addresses]
+    size = max(high - low + 1, 0)
+    return {
+        "node_id": owner["node_id"], "network": str(network), "first": str(IPv4Address(low)), "size": size,
+        "grid": size <= GRID_LIMIT,
+        **declared(owner),
+        # The whole network is handed out by DHCP: every address but the router's own lies in the DHCP range.
+        "all_dhcp": dhcp is not None and not static and _covers(dhcp, low, high, owner.get("ip")),
+        "counts": {"occupied": len(addresses), "free": max(size - len(addresses), 0),
+                   **{kind: kinds.count(kind) for kind in ("reserved", "static", "dynamic", "unreserved", "unknown", "ignored")
+                      if kind in kinds}},
+        "addresses": addresses,
+        "findings": {name: found for name, found in findings.items() if found},
+    }
+
+
 def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
                   unknown: Sequence[Mapping[str, Any]], changes: Mapping[str, Mapping[str, Any]],
                   tracking: Mapping[str, str]) -> list[dict[str, Any]]:
@@ -188,67 +295,7 @@ def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[
     `unknown` lists the devices the inventory sees without a record (`ip`, `name`),
     `changes` the fixed addresses that changed (per record: `at`, `before`, `after`) and
     `tracking` how each record is tracked. An ignored record occupies its address without
-    being asked for anything.
+    being asked for anything. An address is the last one each record follows: whether its
+    equipment answers now is the record's status, which the panel reads beside the plan.
     """
-    plans = []
-    for owner, network in owners(records, host_networks):
-        dhcp, static = _spans(owner)
-        low, high = int(network.network_address) + 1, int(network.broadcast_address) - 1
-        ranged = dhcp is not None or bool(static)
-
-        def inside(value: int, span: tuple[int, int] | None) -> bool:
-            return span is not None and span[0] <= value <= span[1]
-
-        addresses: list[dict[str, Any]] = []
-        findings: dict[str, list[Any]] = {"unreserved": [], "changed": [], "static_in_dhcp": [], "outside": [], "unknown": []}
-        taken: set[int] = set()
-        for record in records:
-            try:
-                value = int(IPv4Address(record.get("ip") or ""))
-            except ValueError:
-                continue
-            if not low - 1 <= value <= high + 1 or IPv4Address(value) not in network or value in taken:
-                continue
-            taken.add(value)
-            key = record["node_id"]
-            state = tracking.get(key, "supervise")
-            kind = "ignored" if state == "ignore" else _kind(record, owner["node_id"], state)
-            addresses.append({"ip": str(IPv4Address(value)), "kind": kind, "node_id": key})
-            if kind == "unreserved":
-                findings["unreserved"].append(key)
-            if kind == "static" and inside(value, dhcp):
-                findings["static_in_dhcp"].append(key)
-            if ranged and kind not in ("router", "ignored") and not inside(value, dhcp) and not any(inside(value, span) for span in static):
-                findings["outside"].append(key)
-            change = changes.get(key)
-            if kind in ("reserved", "static") and change:
-                findings["changed"].append({"node_id": key, "at": change["at"], "before": change["before"], "after": change["after"]})
-        for device in unknown:
-            try:
-                value = int(IPv4Address(device.get("ip") or ""))
-            except ValueError:
-                continue
-            if IPv4Address(value) not in network or value in taken:
-                continue
-            taken.add(value)
-            entry = {"ip": str(IPv4Address(value)), "kind": "unknown", "name": str(device.get("name") or "")[:120]}
-            addresses.append(entry)
-            findings["unknown"].append({"ip": entry["ip"], "name": entry["name"],
-                                        **({"in_static": True} if any(inside(value, span) for span in static) else {})})
-        addresses.sort(key=lambda item: int(IPv4Address(item["ip"])))
-        kinds = [item["kind"] for item in addresses]
-        size = max(high - low + 1, 0)
-        plans.append({
-            "node_id": owner["node_id"], "network": str(network), "first": str(IPv4Address(low)), "size": size,
-            "grid": size <= GRID_LIMIT,
-            **declared(owner),
-            # The whole network is handed out by DHCP: every address but the router's own lies in the DHCP range.
-            "all_dhcp": dhcp is not None and not static and all(inside(value, dhcp) for value in range(low, high + 1)
-                                                               if str(IPv4Address(value)) != owner.get("ip")),
-            "counts": {"occupied": len(addresses), "free": max(size - len(addresses), 0),
-                       **{kind: kinds.count(kind) for kind in ("reserved", "static", "dynamic", "unreserved", "unknown", "ignored")
-                          if kind in kinds}},
-            "addresses": addresses,
-            "findings": {name: found for name, found in findings.items() if found},
-        })
-    return plans
+    return [_network_plan(owner, network, records, unknown, changes, tracking) for owner, network in owners(records, host_networks)]

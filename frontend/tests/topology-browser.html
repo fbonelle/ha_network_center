@@ -26,6 +26,13 @@
   }
 </style>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
+<!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
+<script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-de.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-es.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-fr.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-it.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-nl.js" defer></script>
 <network-center-overview-card></network-center-overview-card>
 <script type="module">
   const params = new URLSearchParams(location.search);
@@ -1782,16 +1789,20 @@
         await settle();
         assert(!portAgain.open && window.portWrite.ports===null && !("assignments" in window.portWrite), "Withdrawing must send no ports: "+JSON.stringify(window.portWrite));
         // The address plan stands in the Infrastructure tab, beside the backbone: declared ranges, one cell per address, findings.
-        const planNodes = findingNodes.map((node, index) => index===0 ? {...node, ip:"192.168.50.1"} : index===1 ? {...node, ip:"192.168.50.10", ip_assignment:"reserved"}
-          : index===2 ? {...node, ip:"192.168.50.120"} : index===3 ? {...node, ip:"192.168.50.130", ip_assignment:"static"} : node);
+        const planNodes = findingNodes.map((node, index) => index===0 ? {...node, ip:"192.168.50.1"} : index===1 ? {...node, ip:"192.168.50.110", ip_assignment:"reserved"}
+          : index===2 ? {...node, ip:"192.168.50.120", effective_status:"online"}
+          : index===3 ? {...node, ip:"192.168.50.130", ip_assignment:"static", effective_status:"online"}
+          // A switch that does not answer keeps its last address, outside every declared range.
+          : index===4 ? {...node, ip:"192.168.50.230", ip_assignment:"static", address_missing:undefined, own_status:"offline", effective_status:"offline"} : node);
         const planOf = extra => ({node_id:planNodes[0].node_id, network:"192.168.50.0/24", first:"192.168.50.1", size:254, grid:true,
           dhcp_range:["192.168.50.100","192.168.50.199"], static_ranges:[["192.168.50.2","192.168.50.49"]], all_dhcp:false,
-          counts:{occupied:5, free:249, reserved:1, static:1, unreserved:1, unknown:1},
-          addresses:[{ip:"192.168.50.1", kind:"router", node_id:planNodes[0].node_id}, {ip:"192.168.50.10", kind:"reserved", node_id:planNodes[1].node_id},
+          counts:{occupied:6, free:248, reserved:1, static:2, unreserved:1, unknown:1},
+          addresses:[{ip:"192.168.50.1", kind:"router", node_id:planNodes[0].node_id}, {ip:"192.168.50.110", kind:"reserved", node_id:planNodes[1].node_id},
             {ip:"192.168.50.120", kind:"unreserved", node_id:planNodes[2].node_id}, {ip:"192.168.50.130", kind:"static", node_id:planNodes[3].node_id},
-            {ip:"192.168.50.150", kind:"unknown", name:"printer"}],
-          findings:{unreserved:[planNodes[2].node_id], static_in_dhcp:[planNodes[3].node_id],
-            changed:[{node_id:planNodes[1].node_id, at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.168.50.11", after:"192.168.50.10"}],
+            {ip:"192.168.50.150", kind:"unknown", name:"printer"}, {ip:"192.168.50.230", kind:"static", node_id:planNodes[4].node_id}],
+          findings:{unreserved:[planNodes[2].node_id], static_in_dhcp:[planNodes[3].node_id], outside:[planNodes[4].node_id],
+            changed:[{node_id:planNodes[1].node_id, at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.168.50.11", after:"192.168.50.110"}],
+            shared:[{ip:"192.168.50.130", node_ids:[planNodes[3].node_id, planNodes[5].node_id]}],
             unknown:[{ip:"192.168.50.150", name:"printer"}]}, ...extra});
         const planSnapshot = {...findingSnapshot, revision: 928, nodes: planNodes, address_plans:[planOf({})]};
         publishAll(planSnapshot);
@@ -1806,25 +1817,55 @@
         const planCard = () => infraView.querySelector(".plan-card");
         const cellsOf = kind => planCard().querySelectorAll('.plan-grid .plan-cell[data-kind="'+kind+'"]').length;
         assert(panelRoot.querySelector('nav button[data-view="infrastructure"]').getAttribute("aria-selected")!=="false" && !infraView.querySelector(".infrastructure-table") &&
-          planCard().querySelector(".plan-head h4").textContent==="Réseau de "+planNodes[0].name && planCard().querySelector(".plan-network").textContent==="192.168.50.0/24" &&
-          planCard().querySelectorAll(".plan-grid .plan-cell").length===254 && cellsOf("free")===249 && cellsOf("router")===1 && cellsOf("reserved")===1 &&
-          cellsOf("unreserved")===1 && cellsOf("static")===1 && cellsOf("unknown")===1 &&
+          planCard().querySelector(".plan-head h4").textContent==="Réseau · "+planNodes[0].name && planCard().querySelector(".plan-network").textContent==="192.168.50.0/24" &&
+          planCard().querySelectorAll(".plan-grid .plan-cell").length===254 && cellsOf("free")===248 && cellsOf("router")===1 && cellsOf("reserved")===1 &&
+          cellsOf("unreserved")===1 && cellsOf("static")===2 && cellsOf("unknown")===1 &&
           planCard().querySelectorAll('.plan-grid .plan-cell[data-range="dhcp"]').length===100 && planCard().querySelectorAll('.plan-grid .plan-cell[data-range="static"]').length===48 &&
-          planCard().querySelectorAll(".plan-grid button.plan-cell").length===4,
+          planCard().querySelectorAll(".plan-grid button.plan-cell").length===5,
           "The plan must draw one cell per address, with its kind and its range: "+planCard().querySelector(".plan-head").textContent);
+        // An equipment that does not answer keeps its last address: its cell says so, and the count of addresses in use names it.
+        const silentCells = [...planCard().querySelectorAll(".plan-grid .plan-cell[data-silent]")];
+        assert(silentCells.length===1 && silentCells[0].getAttribute("aria-label")==="192.168.50.230 · Switch A · adresse fixée sur l’appareil · ne répond pas, dernière adresse connue" &&
+          [...planCard().querySelectorAll(".plan-legend li")].at(-1).textContent==="ne répond pas (dernière adresse connue)",
+          "An address whose equipment does not answer must be told apart: "+silentCells.map(cell => cell.getAttribute("aria-label")).join("|"));
         const rangeLines = [...planCard().querySelectorAll(".plan-ranges li")].map(line => line.textContent);
-        assert(rangeLines.length===2 && rangeLines[0]==="Plage DHCP192.168.50.100 – 192.168.50.199 · 100 adresses · 3 occupées · 97 libres" &&
-          rangeLines[1]==="Plage statique192.168.50.2 – 192.168.50.49 · 48 adresses · 1 occupée · 47 libres",
-          "Each declared range must say what it holds: "+rangeLines.join(" | "));
+        assert(rangeLines.length===3 && rangeLines[0]==="Plage DHCP192.168.50.100 – 192.168.50.199 · 100 adresses · 4 occupées · dont 1 réservée · 96 libres" &&
+          rangeLines[1]==="Plage statique192.168.50.2 – 192.168.50.49 · 48 adresses · 0 occupée · 48 libres" && rangeLines[2]==="Hors plages1 occupée",
+          "Each declared range must say what it holds, and the addresses in use outside them must be counted: "+rangeLines.join(" | "));
         const figures = [...planCard().querySelectorAll(".plan-figures div")].map(item => item.textContent);
-        assert(figures.join("|")==="5occupées · 249 libres|1réservée, donc fixe|1fixée sur l’appareil|1supervisé sans réservation|1appareil inconnu",
+        assert(figures.join("|")==="6occupées · 248 libres · dont 1 sans réponse|1réservée, donc fixe|2fixées sur l’appareil|1supervisé sans réservation|1appareil inconnu",
           "The plan must count what is in use by kind: "+figures.join("|"));
         const planFindings = [...planCard().querySelectorAll(".plan-finding")];
         assert(planFindings.map(card => card.querySelector("h4").textContent).join("|")==="1Supervisés sans adresse réservée|1Adresse fixe qui a changé|"+
-          "1Adresse fixée sur l’appareil dans la plage DHCP|1Appareils inconnus de l’inventaire" &&
-          planFindings[1].querySelector("li").textContent===planNodes[1].name+"192.168.50.11 → 192.168.50.10" &&
-          planFindings[3].querySelector("li").textContent==="192.168.50.150printer",
+          "1Adresse portée par plusieurs fiches|1Adresse fixée sur l’appareil dans la plage DHCP|1Adresse hors des plages déclarées|1Appareils inconnus de l’inventaire" &&
+          planFindings[1].querySelector("li").textContent===planNodes[1].name+"192.168.50.11 → 192.168.50.110" &&
+          planFindings[2].querySelector("li").textContent===planNodes[3].name+planNodes[5].name+"192.168.50.130" &&
+          planFindings[2].querySelectorAll("li .nc-link").length===2 &&
+          planFindings[5].querySelector("li").textContent==="192.168.50.150printer",
           "The plan must list what the declarations contradict: "+planFindings.map(card => card.textContent).join(" | "));
+        // The grid is one stop in the tab order: the arrow keys, Home and End move between its equipment.
+        const stops = [...planCard().querySelectorAll(".plan-grid button.plan-cell")];
+        assert(stops.filter(stop => stop.tabIndex===0).length===1 && stops[0].tabIndex===0, "The grid must be a single tab stop");
+        // Where the card is narrower than 480 px the grid gives way to the list of the addresses in use.
+        const gridShown = planCard().clientWidth > 480;
+        assert((getComputedStyle(planCard().querySelector(".plan-grid")).display!=="none")===gridShown,
+          "The grid must show on a wide card only: "+planCard().clientWidth+" px");
+        if (gridShown) {
+          stops[0].focus();
+          const gridKey = key => infraView.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles:true}));
+          gridKey("ArrowRight");
+          assert(infraView.activeElement===stops[1] && stops[1].tabIndex===0 && stops[0].tabIndex===-1, "The right arrow must move to the next equipment of the grid");
+          gridKey("End");
+          assert(infraView.activeElement===stops[4], "End must reach the last equipment of the grid");
+          gridKey("ArrowLeft");gridKey("Home");
+          assert(infraView.activeElement===stops[0], "Home must come back to the first equipment of the grid");
+        }
+        // The same addresses stand ready as a list, shown in place of the grid where its cells would be too small to press.
+        const narrowList = planCard().querySelector(".plan-list[data-narrow]");
+        assert(narrowList && (getComputedStyle(narrowList).display==="none")===gridShown && narrowList.querySelectorAll("li").length===6 &&
+          narrowList.querySelectorAll("li .nc-link").length===5 &&
+          [...narrowList.querySelectorAll("li")].at(-1).textContent==="Switch A192.168.50.230 · adresse fixée sur l’appareil · ne répond pas, dernière adresse connue",
+          "The addresses in use must be ready as a list for a narrow card: "+narrowList?.textContent);
         // A cell of an equipment opens its record beside the plan, without leaving the tab or the plan.
         planCard().querySelector('.plan-grid button[data-kind="reserved"]').click();
         await settle();
@@ -1841,6 +1882,8 @@
         assert(rangeDialog.open && rangeDialog.querySelector(".nc-dialog-title").textContent==="Plages d’adresses du réseau" && rangeSave().disabled &&
           rangeInputs().map(input => input.value).join()==="192.168.50.100,192.168.50.199,192.168.50.2,192.168.50.49",
           "The range window must open on what is declared: "+rangeInputs().map(input => input.value).join());
+        assert(rangeDialog.querySelector("[data-range-sweep]").textContent.startsWith("Ce réseau tient dans un balayage (254 adresses) : le balayage continue d’interroger toutes ses adresses"),
+          "The range window must say that a network that fits in one sweep stays swept whole: "+rangeDialog.querySelector("[data-range-sweep]").textContent);
         typeRange(rangeInputs()[1], "192.168.50.90");
         assert(rangeSave().disabled && rangeDialog.querySelector(".nc-dialog-footer").textContent.includes("Une plage va d’une première adresse à une adresse plus grande."),
           "A range that goes backwards must be named: "+rangeDialog.querySelector(".nc-dialog-footer").textContent);
@@ -1875,24 +1918,50 @@
         window.bulkUpdate = undefined;
         planFindings[0].querySelector(".nc-button").click();
         await settle();
-        const reserveDialog = infraView.querySelector("dialog.nc-reserve-window");
-        assert(reserveDialog.open && reserveDialog.querySelectorAll(".nc-stale-list input:checked").length===1 &&
-          [...reserveDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).textContent==="Déclarer 1 adresse réservée",
-          "The reservation window must name each equipment, ticked: "+reserveDialog.textContent);
+        const reserveDialog = infraView.querySelector("dialog.nc-assign-window");
+        assert(reserveDialog.open && reserveDialog.querySelector(".nc-dialog-title").textContent==="Attribution de l’adresse" &&
+          reserveDialog.querySelector(".nc-assign-choices input:checked")?.value==="reserved" &&
+          [...reserveDialog.querySelectorAll(".nc-assign-choices label span")].map(item => item.textContent).join("|")==="Réservée|Fixée sur l’appareil|Dynamique" &&
+          reserveDialog.querySelector(".nc-dialog-header").textContent.includes(planNodes[2].name+" · 192.168.50.120") && !reserveDialog.querySelector(".nc-stale-list") &&
+          [...reserveDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).textContent==="Déclarer 1 adresse",
+          "From the plan the assignment window must open on a reservation and name its equipment: "+reserveDialog.textContent);
         [...reserveDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
         await settle();
         assert(!reserveDialog.open && JSON.stringify(window.bulkUpdate)===JSON.stringify({type:"ha_network_center/update_nodes", node_ids:[planNodes[2].node_id], ip_assignment:"reserved"}),
           "Declaring reserved addresses must be one write: "+JSON.stringify(window.bulkUpdate));
         infraView.querySelectorAll(".plan-finding")[1].querySelector(".nc-button").click();
         await settle();
-        assert(JSON.stringify(window.addressAck)===JSON.stringify({type:"ha_network_center/acknowledge_address_changes", node_ids:[planNodes[1].node_id], kind:"fixed"}),
-          "A fixed address that changed must be acknowledged as such: "+JSON.stringify(window.addressAck));
+        assert(JSON.stringify(window.addressAck)===JSON.stringify({type:"ha_network_center/acknowledge_address_changes", node_ids:[planNodes[1].node_id]}),
+          "A fixed address that changed must be acknowledged once, for the plan and for To do: "+JSON.stringify(window.addressAck));
         // A network without a declared range says so; one too large for a grid lists its addresses.
         publishAll({...planSnapshot, revision: 929, address_plans:[planOf({dhcp_range:null, static_ranges:[], all_dhcp:false, size:2048, grid:false, network:"10.20.0.0/21", first:"10.20.0.0"})]});
         await settle();
-        assert(planCard().querySelector(".plan-note").textContent==="Aucune plage n’est déclarée : le balayage couvre tout le réseau." && !planCard().querySelector(".plan-grid") &&
-          planCard().querySelectorAll(".plan-list li").length===5 && planCard().querySelector(".plan-head .nc-button").textContent==="Déclarer les plages…",
+        assert(planCard().querySelector(".plan-note").textContent==="Aucune plage n’est déclarée." && !planCard().querySelector(".plan-grid") &&
+          planCard().querySelectorAll(".plan-list li").length===6 && !planCard().querySelector(".plan-list").hasAttribute("data-narrow") &&
+          getComputedStyle(planCard().querySelector(".plan-list")).display!=="none" && planCard().querySelector(".plan-head .nc-button").textContent==="Déclarer les plages…",
           "A large network without ranges must list its addresses and offer to declare the ranges: "+planCard().textContent.slice(0,200));
+        // A network too large for one sweep says what the typed ranges make the sweep ask.
+        planCard().querySelector(".plan-head .nc-button").click();
+        await settle();
+        const largeDialog = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
+        const largeSweep = () => largeDialog.querySelector("[data-range-sweep]").textContent;
+        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage (2\u202f048 adresses) : il n’est balayé qu’une fois des plages de 510 adresses au plus déclarées.",
+          "A large network without a range must say that it is not swept: "+largeSweep());
+        const largeInputs = [...largeDialog.querySelectorAll(".nc-range-row input")];
+        typeRange(largeInputs[0], "10.20.1.1");typeRange(largeInputs[1], "10.20.1.200");
+        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage : le balayage interrogera ces plages, soit 200 adresses, plus les adresses déjà connues en dehors.",
+          "Typed ranges must say how many addresses the sweep will ask: "+largeSweep());
+        typeRange(largeInputs[1], "10.20.4.200");
+        assert(largeSweep()==="Ces plages font 968 adresses, plus qu’un balayage ne peut en interroger : le réseau ne sera pas balayé.",
+          "Ranges beyond the limit must say that the network is not swept: "+largeSweep());
+        largeDialog.querySelector(".nc-dialog-close").click();
+        largeDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // Before the first address reading nothing is known of the networks: the plan says so and stays offered.
+        publishAll({...planSnapshot, revision: 9291, address_plans:null});
+        await settle();
+        assert(!planCard() && infraView.querySelector(".plan-intro").textContent==="Les adresses n’ont pas encore été lues : le plan apparaît après la première lecture d’adresses." &&
+          planMode("plan").getAttribute("aria-pressed")==="true", "Before the first reading the plan must wait, not say that no network exists");
         publishAll({...planSnapshot, revision: 930, address_plans:[planOf({all_dhcp:true, static_ranges:[]})]});
         await settle();
         assert(planCard().querySelector(".plan-chip")?.textContent==="tout en DHCP", "A network whose DHCP range covers it must say so");
@@ -1920,6 +1989,11 @@
           wifiView.querySelector('.wifi-signal[data-level="good"]').title==="−58 dBm · bon · ↓ 866 Mbit/s · ↑ 780 Mbit/s" &&
           wifiView.querySelectorAll('.wifi-signal[data-level="weak"] .signal-bar-empty').length===2,
           "A tile must show the signal of its client, its level and what the radio negotiated: "+signals.join("|"));
+        // The figure is readable without a pointer, and the three levels are explained once.
+        const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-line .wifi-dbm")?.textContent ?? "-");
+        assert(figuresOf.join("|")==="-|−58 dBm|−76 dBm" &&
+          wifiView.querySelector(".wifi-tools .wifi-legend").textContent==="Bon à partir de −60 dBm, correct jusqu’à −70 dBm, faible en dessous.",
+          "A tile must write its signal in dBm and the view must explain the levels: "+figuresOf.join("|"));
         sortChoice("signal").click();
         await settle();
         assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===sortChoice("signal"),
@@ -1958,6 +2032,51 @@
         panel.selection = undefined;
         admin.click();
         await settle();
+        // What the address plans contradict is one To do card, whose findings open over Administration.
+        publishAll({...planSnapshot, revision: 933});
+        await settle();
+        workshopTab("todo").click();
+        await settle();
+        const planTodo = todoCard("Plan d’adressage : 5 points à revoir");
+        assert(planTodo?.querySelector("p").textContent.startsWith("Ce que les plages et les attributions déclarées contredisent"),
+          "The findings of the address plan must be counted in To do: "+[...workshopPanel("todo").querySelectorAll(".nc-todo-card h3")].map(title => title.textContent).join("|"));
+        planTodo.querySelector(".nc-todo-actions button").click();
+        await settle();
+        const planWindow = panelRoot.querySelector("dialog.nc-plan-window");
+        assert(planWindow?.open && panel.view==="administration" && planWindow.querySelector(".nc-dialog-title").textContent==="Plan d’adressage : points à revoir" &&
+          planWindow.querySelectorAll(".plan-finding").length===6 && planWindow.querySelector(".nc-port-heading").textContent==="Réseau · "+planNodes[0].name+" · 192.168.50.0/24",
+          "The findings must open as a window over Administration: "+planWindow?.textContent.slice(0,200));
+        window.addressAck = undefined;
+        [...planWindow.querySelectorAll(".plan-finding")][1].querySelector(".nc-button").click();
+        await settle();
+        assert(!planWindow.open && panel.view==="administration" && window.addressAck?.node_ids.join()===planNodes[1].node_id && !("kind" in window.addressAck),
+          "An acknowledgement from the window must be sent once and leave Administration in view: "+JSON.stringify(window.addressAck));
+        // The selection of the equipment table says how its addresses are assigned, nothing chosen in advance.
+        workshopTab("equipment").click();
+        await settle();
+        // The table is drawn again at each selection: its rows are read again before each click.
+        const assignRow = index => workshopPanel("equipment").querySelectorAll('.nc-row:not(.nc-row-head)')[index].querySelector("input");
+        const untick = () => { for (let ticked; (ticked = workshopPanel("equipment").querySelector('.nc-row:not(.nc-row-head) input:checked'));) ticked.click(); };
+        untick();
+        assignRow(1).click();assignRow(2).click();
+        [...workshopPanel("equipment").querySelectorAll(".nc-selection-bar button")].find(b=>b.textContent==="Adresse…").click();
+        await settle();
+        const assignDialog = [...panelRoot.querySelectorAll("dialog.nc-assign-window")].find(dialog => dialog.open);
+        const assignApply = () => [...assignDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        assert(assignDialog && !assignDialog.querySelector(".nc-assign-choices input:checked") && assignApply().disabled &&
+          assignApply().textContent==="Déclarer 2 adresses" && assignDialog.querySelectorAll(".nc-stale-list input:checked").length===2 &&
+          assignDialog.querySelector(".nc-dialog-footer").textContent.includes("Choisissez comment l’adresse est attribuée."),
+          "From Administration the assignment window must choose nothing in advance: "+assignDialog?.textContent);
+        assignDialog.querySelector('.nc-assign-choices input[value="static"]').click();
+        assignDialog.querySelector(".nc-stale-list input").click();
+        assert(!assignApply().disabled && assignApply().textContent==="Déclarer 1 adresse", "A choice and a ticked equipment must allow the declaration");
+        window.bulkUpdate = undefined;
+        assignApply().click();
+        await settle();
+        assert(!assignDialog.open && window.bulkUpdate?.ip_assignment==="static" && window.bulkUpdate.node_ids.length===1 && panel.view==="administration",
+          "The assignment must be one write for the ticked equipment: "+JSON.stringify(window.bulkUpdate));
+        untick();
+        workshopTab("todo").click();
         publishAll({...waitingSnapshot, revision: 93});
         await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.

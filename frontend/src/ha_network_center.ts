@@ -316,6 +316,8 @@ class LanTopologyView extends HTMLElement {
     waitingNodeIds: () => this.waitingNodeIds(),
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
     openRadios: nodeId => this.openRadios(nodeId),
+    openPlanFindings: () => this.openPlanFindings(),
+    openAssignment: ids => this.declareReserved(ids),
     openPlacement: () => this.openPlacement(),
     // What Administration asks of the inventory opens over Administration.
     openInventory: category => {
@@ -372,6 +374,8 @@ class LanTopologyView extends HTMLElement {
       const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }
       this.config = {...config,max_neighbors: Number.isInteger(config.max_neighbors) && config.max_neighbors! > 0 ? Math.min(100,config.max_neighbors!) : undefined};
+      // A Wi-Fi card can open on the weakest signals; the reader still changes the order in the view.
+      this.wifiSort = config.sort_by === "signal" ? "signal" : "name";
       this.dataset.density = config.density ?? "auto";
       this.toggleAttribute("data-no-badges",config.show_badges===false);
       this.toggleAttribute("data-no-traffic",config.animate_traffic===false);
@@ -443,7 +447,26 @@ class LanTopologyView extends HTMLElement {
     return formatTopologyMessage(message, this.locale.language, values);
   }
 
+  private catalogHass?: TopologyHass;
+  /** True while the reader's language is on its way: the latest hass is applied once it is there. */
+  private awaitCatalog(value: TopologyHass) {
+    const pending = topologyCatalogPending(value.language);
+    if (!pending) return false;
+    const waiting = !!this.catalogHass;
+    this.catalogHass = value;
+    // Before its first hass the view is drawn in English: it stays out of sight until its language is there.
+    if (!this.current) this.toggleAttribute("data-language-pending", true);
+    if (!waiting) void pending.then(() => {
+      const latest = this.catalogHass;
+      this.catalogHass = undefined;
+      this.removeAttribute("data-language-pending");
+      if (latest) this.hass = latest;
+    });
+    return true;
+  }
+
   set hass(value: TopologyHass) {
+    if (this.awaitCatalog(value)) return;
     const previousLocale = this.locale.language;
     if (value.language !== this.current?.language) this.locale = topologyLocale(value.language);
     if (this.current && this.current.connection !== value.connection) {

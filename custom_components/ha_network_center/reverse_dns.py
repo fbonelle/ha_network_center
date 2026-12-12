@@ -60,9 +60,14 @@ def private_resolver(candidates: Iterable[Any], networks: Sequence[IPv4Network])
 
 
 def question(address: str, query_id: int) -> bytes:
-    """One recursive PTR question for an IPv4 address."""
+    """One PTR question for an IPv4 address, without asking for recursion.
+
+    The server is asked for what it knows itself (its own leases and local names): a
+    question it would have to pass on to another server is not to be passed on, so a
+    private address never leaves the network through it.
+    """
     name = b"".join(bytes([len(label)]) + label.encode() for label in (*reversed(address.split(".")), "in-addr", "arpa"))
-    return struct.pack("!HHHHHH", query_id, 0x0100, 1, 0, 0, 0) + name + b"\x00" + struct.pack("!HH", _PTR, _IN)
+    return struct.pack("!HHHHHH", query_id, 0x0000, 1, 0, 0, 0) + name + b"\x00" + struct.pack("!HH", _PTR, _IN)
 
 
 def _name(packet: bytes, offset: int) -> tuple[str, int]:

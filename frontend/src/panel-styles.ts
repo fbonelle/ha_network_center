@@ -1,6 +1,8 @@
 // Style sheet of the panel and its cards, inside their shadow root.
 const panelStyleSheet = `
       :host([hidden]) {display:none!important}
+      /* Out of sight, with its place kept, while the reader's language is on its way. */
+      :host([data-language-pending]) {visibility:hidden}
       /* The browser's default heading and small text sizes fall between the 12, 14, 16 and 20 px
          steps; bring them onto the scale, below any rule that sets its own size. */
       :where(h3) {font-size:var(--nc-font-l)}

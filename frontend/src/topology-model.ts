@@ -194,7 +194,8 @@ interface Snapshot {
   address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number;
     answered?: number; unknown?: number; limited?: boolean};
   /** The address plan of each network: declared ranges, occupancy and what the declarations contradict. */
-  address_plans?: AddressPlan[];
+  // Null until the first address reading: nothing is known of the networks before it.
+  address_plans?: AddressPlan[] | null;
   /** What the reverse DNS probe does: the names it proposes and the counts of its last questions. */
   reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; asked?: number; named?: number};
   // Sources that list equipment as present without its address for a day, and ignored
@@ -471,7 +472,8 @@ interface CardOptions {
   density?: "auto"|"compact";
   orientation?: "auto"|"horizontal"|"vertical";
   max_neighbors?: number;
-  sort_by?: "name"|"status";
+  // `signal` orders the clients of a Wi-Fi card by their weakest signal; the other views read it as `name`.
+  sort_by?: "name"|"status"|"signal";
   areas?: string[];
   ha_labels?: string[];
   include_nodes?: string[];
