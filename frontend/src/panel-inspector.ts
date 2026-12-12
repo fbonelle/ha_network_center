@@ -213,7 +213,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     node.ip ? [lastKnown, origin].filter(Boolean).join(" · ") : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
-    add(a.hostname, node.suggested_name);
+    add(a.hostname, node.suggested_name, node.suggested_name_source === "reverse_dns" ? a.reverse_note : "");
     if (editable) {
       const rename = document.createElement("button");
       rename.type = "button";

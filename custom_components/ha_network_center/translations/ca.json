@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Escombratge d’adreces"
+      },
+      "reverse_dns": {
+        "name": "Noms per DNS invers"
       }
     },
     "device_tracker": {
@@ -528,7 +531,8 @@
           "discovery_notifications": "Notificacions de dispositius nous",
           "supervision_enabled": "Supervisió de la xarxa",
           "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)",
-          "address_sweep": "Escombratge d’adreces (resol cada adreça de les xarxes de Home Assistant)"
+          "address_sweep": "Escombratge d’adreces (resol cada adreça de les xarxes de Home Assistant)",
+          "reverse_dns": "Noms per DNS invers (demana al servidor DNS privat de la xarxa el nom dels equips coneguts només per la seva adreça MAC)"
         }
       },
       "alert_rules": {

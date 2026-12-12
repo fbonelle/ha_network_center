@@ -59,8 +59,9 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
+      reverse_dns: {state: "ok", proposed: 1, asked: 4, named: 1},
       supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 } };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
@@ -1669,6 +1670,26 @@
         [...movedCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
         await settle();
         assert(window.addressAck?.node_ids.join()==="sw1", "The acknowledgement must name the listed equipment: "+JSON.stringify(window.addressAck));
+        // Equipment no source names: the reverse DNS probe, off by default, is offered once from the names card.
+        const anonymousNodes = [...findingNodes, {node_id:"anon", name:"02:00:5E:10:00:99", parent_id:"0", link:"wired", effective_status:"online", ip:"192.0.2.99"}];
+        const controlsBefore = window.controlWrites ?? 0;
+        publishAll({...findingSnapshot, revision: 9261, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: false}});
+        await settle();
+        const namesCard = todoCard("Noms à donner");
+        assert(namesCard?.querySelector("p").textContent==="1 équipement porte encore son adresse MAC comme nom et aucune source ne donne son nom d’hôte. "+
+          "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
+          "An equipment no source names must offer the reverse DNS probe: "+namesCard?.querySelector("p").textContent);
+        [...namesCard.querySelectorAll("button")].find(b=>b.textContent==="Activer le DNS inverse").click();
+        await settle();
+        assert(window.controlWrites===controlsBefore+1 && snapshot.network_controls.reverse_dns===true, "The names card must turn the probe on through its switch");
+        publishAll({...findingSnapshot, revision: 9262, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: true}});
+        await settle();
+        assert(!todoCard("Noms à donner"), "Once the probe is on, the card waits for a name to propose");
+        // The fixture goes back to the probe's default for the checks of Configuration.
+        snapshot.network_controls = {...snapshot.network_controls, reverse_dns: false};
+        window.controlWrites = controlsBefore;
+        publishAll({...findingSnapshot, revision: 9263});
+        await settle();
         // Ignored records no source sees any more: listed, and removed only once confirmed.
         const staleIgnored = todoCard("Fiches ignorées qui ne sont plus vues");
         assert(staleIgnored?.querySelector("p").textContent==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
@@ -1813,9 +1834,10 @@
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
         const switches = [...configPage.querySelectorAll('input[data-control]')];
-        // Five switches, the address sweep last; it is off until an administrator turns it on.
+        // Six switches, the two probes last; both are off until an administrator turns them on.
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
-        assert(controlKeys.length === 5 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep","Wrong control grouping: "+controlKeys);
+        assert(controlKeys.length === 6 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
+          controlKeys[5] === "reverse_dns","Wrong control grouping: "+controlKeys);
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -1849,13 +1871,17 @@
         flowDialog.querySelector("footer button:last-child").click();
         await settle();
         assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
-        assert(switches.length === 5 && switches.map(el=>el.checked).join() === "true,false,false,false,false","Network defaults");
+        assert(switches.length === 6 && switches.map(el=>el.checked).join() === "true,false,false,false,false,false","Network defaults");
         for (const control of switches) {
           control.click();
           await settle();
           assert(!control.disabled && control.checked === (control.dataset.control !== "supervision_enabled"), "Control state was not confirmed");
         }
-        assert(window.controlWrites === 5, "Expected five independent writes");
+        assert(window.controlWrites === 6, "Expected six independent writes");
+        // Once on, the reverse DNS probe says what it asked and obtained.
+        assert(configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent
+          .endsWith("4 noms demandés à la dernière lecture · 1 obtenu"),
+          "The reverse DNS probe must say what it asked: "+configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent);
         // Once on, the sweep says what it covers beside its switch.
         assert(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent
           .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),

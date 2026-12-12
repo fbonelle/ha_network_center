@@ -233,6 +233,15 @@ Pour être prévenu quand cela arrive, activez **Configuration → Supervision e
 
 Un équipement ajouté avant qu’une source le nomme porte son **adresse MAC comme nom**. Quand une source donne ensuite son nom d’hôte, la fiche l’affiche et propose **Renommer en « … »** ; rien n’est renommé sans vous, et **Administration → À faire** liste ces équipements.
 
+**Noms par DNS inverse** aide pour les équipements qui restent anonymes. La sonde est **désactivée par défaut** : activez-la dans **Configuration → Fonctionnement → Noms par DNS inverse**, ou depuis la carte **Noms à donner** d’**Administration → À faire**. Pour chaque équipement encore connu par sa seule adresse MAC, Home Assistant demande alors au serveur de noms de votre réseau (le plus souvent votre routeur) quel nom il a pour cette adresse :
+
+- elle n’interroge que le **serveur de noms privé que votre réseau a donné à Home Assistant** (un serveur de noms de son bail DHCP, sinon sa passerelle), sur un réseau auquel Home Assistant est directement raccordé. Un serveur de noms public n’est jamais interrogé, et sans serveur privé connu rien n’est envoyé ;
+- elle ne demande que pour une adresse privée déjà lue par une source ou par le balayage. Elle ne découvre aucune adresse et n’interroge aucun appareil ;
+- une question par équipement anonyme et par jour, 50 par lecture au plus, avec 2 secondes d’attente ;
+- le nom est **proposé**, comme tout nom d’hôte signalé, avec la mention **obtenu par DNS inverse**. Rien n’est renommé sans vous, un nom d’hôte donné par une source l’emporte toujours, et un nom qui ne fait que réécrire l’adresse est écarté.
+
+À côté de son interrupteur, la sonde dit combien de noms elle a demandés et obtenus lors de ses dernières questions.
+
 ## Interpréter les états
 
 [English](../user-guide.md#interpret-states-and-entities)

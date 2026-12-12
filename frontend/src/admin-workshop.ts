@@ -208,11 +208,29 @@ class AdminWorkshop {
     return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
       + (this.contradictions(snapshot) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
       + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
-      + (snapshot.nodes.some(node => node.suggested_name) ? 1 : 0)
+      + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
       + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
       + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
       + (this.backboneChanges(snapshot).length ? 1 : 0)
       + (this.radiosToComplete(snapshot).length ? 1 : 0);
+  }
+
+  /** Equipment still named by its MAC address that no source names, while the reverse DNS probe is off. */
+  private anonymous(snapshot: Snapshot) {
+    if (snapshot.network_controls?.reverse_dns !== false) return [];
+    return snapshot.nodes.filter(node => namedByMac(node.name) && !node.suggested_name);
+  }
+
+  private async enableReverseDns() {
+    const hass = this.host.hass();
+    if (!hass) return;
+    try {
+      await hass.callWS({type: "ha_network_center/set_network_control", key: "reverse_dns", enabled: true});
+      console.info("[ha_network_center] Reverse DNS turned on from Administration");
+    } catch (error) {
+      console.warn("[ha_network_center] Reverse DNS could not be turned on: code=%s", requestErrorCode(error));
+      this.host.showToast(this.host.messages().addresses.reverse_enable_failed);
+    }
   }
 
   /** Backbone equipment whose IP address changed in the last week and that nobody acknowledged. */
@@ -429,10 +447,16 @@ class AdminWorkshop {
         [this.button(a.todo_stale_action, "secondary", () => this.confirmRemoveIgnored(unseen))]));
     }
     const unnamed = snapshot.nodes.filter(node => node.suggested_name);
-    if (unnamed.length) {
-      const {list, toggle} = listed("names", unnamed, node => node.suggested_name ?? "");
-      cards.push(this.card("info", a.todo_names_title, this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length),
-        [toggle], list));
+    // Equipment no source names: the reverse DNS probe, off by default, can ask the network's name server.
+    const anonymous = this.anonymous(snapshot);
+    if (unnamed.length || anonymous.length) {
+      const {list, toggle} = listed("names", [...unnamed, ...anonymous], node => node.suggested_name
+        ? node.suggested_name + (node.suggested_name_source === "reverse_dns" ? " · " + a.reverse_note : "") : node.ip ?? "");
+      cards.push(this.card("info", a.todo_names_title, [
+        unnamed.length ? this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length) : "",
+        anonymous.length ? this.host.plural(a.todo_anonymous_one, a.todo_anonymous_other, anonymous.length) + " " + a.todo_anonymous_hint : "",
+      ].filter(Boolean).join(" "), [toggle, ...(anonymous.length
+        ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
     }
     if (this.host.sourcesNeedAttention()) {
       cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),

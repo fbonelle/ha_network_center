@@ -19,10 +19,26 @@ _LOGGER = logging.getLogger(__name__)
 NM = "org.freedesktop.NetworkManager"
 
 
-async def host_network() -> dict[str, Any]:
-    """Only NetworkManager's documented primary connection and DHCP lease identify the observer's network."""
+def _lease_name_servers(options: Mapping[str, Any]) -> list[str]:
+    """The IPv4 name servers of a DHCP lease, in the order the lease gives them."""
+    value = options.get("domain_name_servers")
+    servers = []
+    for token in str(getattr(value, "value", value) or "").split():
+        try:
+            servers.append(str(IPv4Address(token)))
+        except ValueError:
+            continue
+    return servers[:8]
+
+
+async def host_network(name_servers: bool = False) -> dict[str, Any]:
+    """Only NetworkManager's documented primary connection and DHCP lease identify the observer's network.
+
+    `gateway` and `dhcp_server` are single addresses. On request, `name_servers` lists the
+    name servers of the DHCP lease, which the reverse DNS probe may ask.
+    """
     bus = None
-    facts = {}
+    facts: dict[str, Any] = {}
     try:
         async with asyncio.timeout(3):
             bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
@@ -41,6 +57,8 @@ async def host_network() -> dict[str, Any]:
                         continue
                     value = await get(path, NM + "." + interface, name)
                     if isinstance(value, dict):
+                        if name_servers and (servers := _lease_name_servers(value)):
+                            facts["name_servers"] = servers
                         value = value.get("dhcp_server_identifier")
                         value = getattr(value, "value", value)
                     try:

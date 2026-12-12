@@ -198,6 +198,15 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
         sweep.unknown ? this.plural(a.sweep_unknown_one, a.sweep_unknown_other, sweep.unknown) : a.sweep_unknown_none] : [];
       if (covered) hint.textContent += " · " + [covered, ...heard].join(" · ");
     }
+    // The reverse DNS probe says what it asked, or why it asks nothing.
+    if (key === "reverse_dns" && state) {
+      const probe = this.snapshot?.reverse_dns, a = this.messages.addresses;
+      const said = probe?.state === "unavailable" ? [a.reverse_unavailable]
+        : probe?.state !== "ok" ? [] : probe.asked == null ? [a.reverse_idle]
+        : [this.plural(a.reverse_asked_one, a.reverse_asked_other, probe.asked),
+          probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none];
+      if (said.length) hint.textContent += " · " + said.join(" · ");
+    }
     input.disabled = input.dataset.pending === "true" || state === undefined;
     input.indeterminate = state === undefined;
     input.checked = state === true;

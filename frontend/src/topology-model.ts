@@ -73,6 +73,8 @@ interface TopologyNode {
   identity?: {manufacturer?: string; manufacturer_source?: string; model?: string; model_source?: string};
   // Host name reported for an equipment that still carries its MAC address as a name.
   suggested_name?: string;
+  /** `reverse_dns` when the proposed name comes from the reverse DNS probe rather than from a source. */
+  suggested_name_source?: "reverse_dns";
   family: string | null;
   effective_status: string;
   own_status?: string;
@@ -187,6 +189,8 @@ interface Snapshot {
   // the inventory neither configures nor ignores.
   address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number;
     answered?: number; unknown?: number};
+  /** What the reverse DNS probe does: the names it proposes and the counts of its last questions. */
+  reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; asked?: number; named?: number};
   // Sources that list equipment as present without its address for a day, and ignored
   // records no source has seen for thirty days (`listed`: Home Assistant still has the device).
   address_findings?: {
@@ -237,6 +241,11 @@ function topologyViewLabel(view: TopologyView, messages: TopologyMessages): stri
 }
 
 /** The MAC addresses of an equipment as they are written on a label: upper case, comma separated. */
+/** Whether a name is only a MAC address: an equipment added before any source named it. */
+function namedByMac(name: string): boolean {
+  return /^([0-9a-f]{2}[-:]){5}[0-9a-f]{2}$/i.test(name.trim());
+}
+
 function macText(node: {mac_addresses?: string[]}): string {
   return (node.mac_addresses ?? []).map(mac => mac.toUpperCase()).join(", ");
 }
@@ -515,7 +524,7 @@ interface SharedFeed {
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
 // The switches of Configuration › Operation, in the order they are listed.
 const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automatic_discovery", "discovery_events",
-  "discovery_notifications", "address_sweep"];
+  "discovery_notifications", "address_sweep", "reverse_dns"];
 
 // What the panel holds for the open record: its details, a failed reading, the number of the
 // selection they belong to, the published row they were read with (a new row reads them

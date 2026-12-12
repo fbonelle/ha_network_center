@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Scansione degli indirizzi"
+      },
+      "reverse_dns": {
+        "name": "Nomi tramite DNS inverso"
       }
     },
     "device_tracker": {
@@ -528,7 +531,8 @@
           "discovery_notifications": "Notifiche dei nuovi dispositivi",
           "supervision_enabled": "Monitoraggio della rete",
           "discovery_notify_targets": "Destinatari delle notifiche (vuoto per Home Assistant)",
-          "address_sweep": "Scansione degli indirizzi (risolve ogni indirizzo delle reti di Home Assistant)"
+          "address_sweep": "Scansione degli indirizzi (risolve ogni indirizzo delle reti di Home Assistant)",
+          "reverse_dns": "Nomi tramite DNS inverso (chiede al server DNS privato della rete il nome dei dispositivi noti solo dal loro indirizzo MAC)"
         }
       },
       "alert_rules": {

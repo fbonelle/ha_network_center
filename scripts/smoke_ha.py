@@ -277,6 +277,25 @@ async def verify_addresses(request, entry, client):
         assert (await request("set_network_control", key="address_sweep", enabled=False))["success"]
         await hass.async_block_till_done()
     assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
+    # The reverse DNS probe is off until an administrator turns it on. Turned on, it reads the
+    # addresses at once; with no anonymous equipment and no private name server it sends nothing.
+    from custom_components.ha_network_center import reverse_dns
+    assert runtime.get_snapshot()["network_controls"]["reverse_dns"] is False
+    assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
+    with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
+            patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)), \
+            patch("custom_components.ha_network_center.infrastructure.host_network", AsyncMock(return_value={})):
+        with patch.object(monitor, "tick", AsyncMock()) as started:
+            assert (await request("set_network_control", key="reverse_dns", enabled=True))["success"]
+            await hass.async_block_till_done(wait_background_tasks=True)
+            started.assert_awaited_once()
+        await monitor.run()
+        question.assert_not_awaited()
+        assert runtime.get_snapshot()["reverse_dns"] == {"state": "unavailable"}
+        assert (await request("set_network_control", key="reverse_dns", enabled=False))["success"]
+        await hass.async_block_till_done()
+        await monitor.run()
+    assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
     # The remaining record has no address and no source reports one: nothing is invented.
     node_id = entry.data["nodes"][0]["node_id"]
     row = next(node for node in runtime.get_snapshot()["nodes"] if node["node_id"] == node_id)

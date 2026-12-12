@@ -232,6 +232,15 @@ To be told when it happens, turn on **Configuration → Supervision and alerts �
 
 An equipment added before any source named it carries its **MAC address as a name**. When a source later reports its host name, the record shows it and offers **Rename to “…”**; nothing is renamed without you, and **Administration → To do** lists those equipment.
 
+**Names by reverse DNS** helps with the equipment that stay anonymous. It is **off by default**: turn it on in **Configuration → Operation → Names by reverse DNS**, or from the **Names to give** card of **Administration → To do**. For each equipment still known by its MAC address only, Home Assistant then asks your network's own name server (most often your router) which name it has for that address:
+
+- it asks only the **private name server your network gave Home Assistant** (a name server of its DHCP lease, else its gateway), on a network Home Assistant is directly attached to. A public name server is never asked, and when no private one is known nothing is sent;
+- it asks only about a private address a source or the sweep already observed. It discovers no address and questions no device;
+- one question per anonymous equipment and per day, 50 per reading at most, with a 2-second wait;
+- the name is **proposed**, like any reported host name, with the note **obtained by reverse DNS**. Nothing is renamed without you, a host name a source reports always wins, and a name that only rewrites the address is set aside.
+
+Beside its switch, the probe says how many names it asked for and obtained at its last questions.
+
 ## Interpret states and entities
 
 [Français](fr/user-guide.md#interpréter-les-états)

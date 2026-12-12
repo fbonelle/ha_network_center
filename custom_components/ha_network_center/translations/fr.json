@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Balayage des adresses"
+      },
+      "reverse_dns": {
+        "name": "Noms par DNS inverse"
       }
     },
     "device_tracker": {
@@ -528,7 +531,8 @@
           "discovery_notifications": "Notifications de nouveaux équipements",
           "supervision_enabled": "Supervision du réseau",
           "discovery_notify_targets": "Destinataires des notifications (vide pour notifier dans Home Assistant)",
-          "address_sweep": "Balayage des adresses (résout chaque adresse des réseaux de Home Assistant)"
+          "address_sweep": "Balayage des adresses (résout chaque adresse des réseaux de Home Assistant)",
+          "reverse_dns": "Noms par DNS inverse (demande au serveur DNS privé du réseau le nom des équipements connus par leur seule adresse MAC)"
         }
       },
       "alert_rules": {

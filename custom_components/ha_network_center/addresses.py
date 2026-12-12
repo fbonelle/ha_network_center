@@ -36,13 +36,14 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .address_alerts import REVIEW_SECONDS, dependents, is_backbone, pending_reviews
-from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
+from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, REVERSE_DNS, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
 from .event import journal_committed, record_change
 from .equipment_edits import tracking
 from .models import named_by_mac
 from .network_info import vendors
 from .network_inventory import NETWORK, arp_neighbors, presentation, preview, readable
 from .provider_settings import DISABLED_SOURCES
+from .reverse_dns import RETRY_SECONDS, is_private, private_resolver, reverse_names
 from .transfer import NODE
 from .wifi_networks import completed_radios
 
@@ -253,6 +254,11 @@ class AddressMonitor:
         self.networks: tuple[IPv4Network, ...] = ()
         # What the readings find beyond the addresses, published only when it changes.
         self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [], "backbone_changes": []}
+        # What the reverse DNS probe does, the name server it asks and the counts of its last questions.
+        self.reverse: dict[str, Any] = {"state": "off"}
+        self.resolver: str | None = None
+        self.reverse_counts: tuple[int, int] | None = None
+        self.reverse_on: bool | None = None
         self.minutes: int | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
@@ -282,15 +288,17 @@ class AddressMonitor:
     def configure(self) -> None:
         """Start the schedule, or restart it when its period changed.
 
-        Turning the sweep on, or changing the period, reads the addresses at once: the
-        panel then says what the sweep covers without waiting for the next period.
+        Turning the sweep or the reverse DNS probe on, or changing the period, reads the
+        addresses at once: the panel then says what they cover without waiting for the next period.
         """
         if self.closed:
             return
         minutes = self.period()
         enabled = bool(self.entry.options.get(ADDRESS_SWEEP))
-        turned_on = enabled and self.sweep_on is False
-        self.sweep_on = enabled
+        asks_names = bool(self.entry.options.get(REVERSE_DNS))
+        # Turning either probe on reads the addresses at once.
+        turned_on = (enabled and self.sweep_on is False) or (asks_names and self.reverse_on is False)
+        self.sweep_on, self.reverse_on = enabled, asks_names
         if not enabled and self.sweep["state"] != "off":
             self._publish_sweep({"state": "off", "addresses": 0})
         first = self.unsubscribe is None
@@ -304,7 +312,7 @@ class AddressMonitor:
                 self.cancel_start = async_at_started(self.hass, self.tick)
             _LOGGER.debug("Address reading scheduled: period_minutes=%d, sweep=%s", minutes, enabled)
         if turned_on or (rescheduled and not first):
-            _LOGGER.debug("Address reading started at once: sweep_turned_on=%s, period_changed=%s",
+            _LOGGER.debug("Address reading started at once: probe_turned_on=%s, period_changed=%s",
                           turned_on, rescheduled and not first)
             self.entry.async_create_background_task(self.hass, self.tick(), "ha_network_center address reading")
 
@@ -395,12 +403,89 @@ class AddressMonitor:
             now = dt_util.utcnow()
             refresh = self._apply(rows, makers, now.timestamp(), now.isoformat())
             await self.store.async_save(self.payload())
+            if await self._ask_names(now.timestamp()):
+                await self.store.async_save(self.payload())
+                refresh = True
             if refresh:
                 runtime.request_refresh(None)
             if self.failed:
                 _LOGGER.info("Address reading recovered")
             self.failed = False
         await self.flush_pending()
+
+    async def _name_server(self) -> str | None:
+        """The private name server the network gave the host: a DHCP name server, else the gateway."""
+        if "network_manager" in self.entry.options.get(DISABLED_SOURCES, ()):
+            return None
+        from .infrastructure import host_network
+
+        host = await host_network(name_servers=True)
+        return private_resolver([*host.get("name_servers", ()), host.get("gateway")], self.networks)
+
+    async def _ask_names(self, now: float) -> bool:
+        """Ask the network's name server for the name of equipment known only by its MAC address.
+
+        Only while the probe is on, for records still named by their MAC address that no
+        source names, at a private address already observed, once a day each. Returns
+        whether a proposed name appeared or went away.
+        """
+        records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
+        changed = False
+        if not self.entry.options.get(REVERSE_DNS):
+            for state in self.nodes.values():
+                # Turned off, the probe keeps nothing: its names are no longer proposed.
+                changed |= state.pop("reverse_name", None) is not None
+                state.pop("reverse_at", None)
+            self.resolver, self.reverse_counts = None, None
+            self._publish_reverse("off")
+            return changed
+        waiting = []
+        for key, state in self.nodes.items():
+            record = records.get(key)
+            if (record is None or tracking(record) == "ignore" or not named_by_mac(record["name"])
+                    or state.get("hostname")):
+                # Named by the administrator or by a source: the probe has nothing to add.
+                changed |= state.pop("reverse_name", None) is not None
+                continue
+            address = record.get("ip")
+            asked_at = state.get("reverse_at")
+            if address and is_private(address) and (asked_at is None or now - asked_at >= RETRY_SECONDS):
+                waiting.append((key, address))
+        if waiting or self.reverse["state"] == "off":
+            # The name server is looked up when there is a question to ask, and once when the probe is turned on.
+            self.resolver = await self._name_server()
+        if self.resolver is None:
+            self._publish_reverse("unavailable")
+            return changed
+        found, asked = await reverse_names(self.resolver, waiting)
+        for key, name in found.items():
+            state = self.nodes[key]
+            state["reverse_at"] = now
+            changed |= name != state.get("reverse_name")
+            if name:
+                state["reverse_name"] = name
+            else:
+                state.pop("reverse_name", None)
+        if asked:
+            self.reverse_counts = (asked, sum(1 for name in found.values() if name))
+            _LOGGER.info("Reverse DNS asked: questions=%d, names=%d, waiting=%d", asked, self.reverse_counts[1],
+                         len(waiting) - asked)
+        self._publish_reverse("ok")
+        return changed
+
+    def _publish_reverse(self, state: str) -> None:
+        """Publish what the probe does: its state, the names it proposes and the counts of its last questions."""
+        status: dict[str, Any] = {"state": state}
+        if state == "ok":
+            status["proposed"] = sum(1 for node in self.nodes.values() if node.get("reverse_name"))
+            if self.reverse_counts:
+                status["asked"], status["named"] = self.reverse_counts
+        if status == self.reverse:
+            return
+        self.reverse = status
+        runtime = getattr(self.entry, "runtime_data", None)
+        if runtime is not None:
+            runtime.publish_reverse_dns(status)
 
     def _apply(self, rows: Sequence[Mapping[str, Any]], makers: Mapping[str, str], now: float, stamp: str) -> bool:
         """Write the followed addresses and MACs, update the observed state and stage the Journal lines.

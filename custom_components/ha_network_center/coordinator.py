@@ -296,6 +296,7 @@ class Runtime(AlertQueue):
         self.identity_profiles: Mapping[str, Mapping[str, str]] = {}
         # What the address sweep covered last, shown in Configuration.
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
+        self.reverse_dns: dict[str, Any] = {"state": "off"}
         # Sources that list equipment without its address, and ignored records no longer seen.
         self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [],
                                                                   "backbone_changes": []}
@@ -864,6 +865,7 @@ class Runtime(AlertQueue):
             "address_alert": self.address_alert,
             "network_controls": self.network_controls,
             "address_sweep": self.address_sweep,
+            "reverse_dns": self.reverse_dns,
             "address_findings": self.address_findings,
             "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
@@ -1048,7 +1050,8 @@ class Runtime(AlertQueue):
         # here can read the MAC address behind it, which has to be typed.
         networks = self.address_monitor.networks if self.address_monitor else ()
         off_link = bool("mac" in missing and ip and networks and not any(IPv4Address(ip) in network for network in networks))
-        hostname = seen.get("hostname")
+        # A host name a source reports always wins over the name the reverse DNS probe obtained.
+        hostname = seen.get("hostname") or seen.get("reverse_name")
         return compact({
             "mac_addresses": list(node.mac_addresses),
             "ip_source": (seen.get("ip_source") if seen.get("ip") == ip else "manual") if ip else None,
@@ -1058,6 +1061,7 @@ class Runtime(AlertQueue):
             "identity": identity or None,
             # Offered as a name while the equipment still carries its MAC address as one.
             "suggested_name": hostname if hostname and named_by_mac(node.name) and hostname != node.name else None,
+            "suggested_name_source": "reverse_dns" if hostname and not seen.get("hostname") and named_by_mac(node.name) else None,
         })
 
     @callback
@@ -1066,6 +1070,13 @@ class Runtime(AlertQueue):
         self.address_sweep = status
         if self.snapshot and self.snapshot.get("address_sweep") != status:
             self._publish({**self.snapshot, "address_sweep": status}, False)
+
+    @callback
+    def publish_reverse_dns(self, status: dict[str, Any]) -> None:
+        """Publish what the reverse DNS probe does when it changes."""
+        self.reverse_dns = status
+        if self.snapshot and self.snapshot.get("reverse_dns") != status:
+            self._publish({**self.snapshot, "reverse_dns": status}, False)
 
     @callback
     def publish_address_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:

@@ -207,6 +207,9 @@
       },
       "address_sweep": {
         "name": "Barrido de direcciones"
+      },
+      "reverse_dns": {
+        "name": "Nombres por DNS inverso"
       }
     },
     "device_tracker": {
@@ -528,7 +531,8 @@
           "discovery_notifications": "Notificaciones de dispositivos nuevos",
           "supervision_enabled": "Supervisión de la red",
           "discovery_notify_targets": "Destinos de notificación (vacío para Home Assistant)",
-          "address_sweep": "Barrido de direcciones (resuelve cada dirección de las redes de Home Assistant)"
+          "address_sweep": "Barrido de direcciones (resuelve cada dirección de las redes de Home Assistant)",
+          "reverse_dns": "Nombres por DNS inverso (pregunta al servidor DNS privado de la red el nombre de los equipos conocidos solo por su dirección MAC)"
         }
       },
       "alert_rules": {

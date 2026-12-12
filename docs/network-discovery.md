@@ -28,6 +28,8 @@ Two limits follow from reading the host's own table. A MAC address can only be r
 
 The same reading publishes `address_findings`: sources that have listed equipment as present without its address for more than a day, and ignored records no source has seen for 30 days. It removes nothing; removal is an administrator's command.
 
+With `reverse_dns` on, the reading ends with the reverse DNS probe ([reverse_dns.py](../custom_components/ha_network_center/reverse_dns.py), [test_reverse_dns.py](../tests/test_reverse_dns.py)): one PTR question over UDP for each record still named by its MAC address that no source names, at a private address already observed, to the private name server NetworkManager reports for the host (a DHCP name server, else the gateway, on a directly attached network). The packet is built and read by the integration itself, without a resolver library and without the system resolver, so a question can never be forwarded to a public server by the host. Limits: once a day per record, 50 questions per reading, 2 s per question, and three unanswered questions in a row end the reading's questions. The name obtained is kept as local state and only proposed.
+
 ## Declared radios
 
 Implementation: [radios.py](../custom_components/ha_network_center/radios.py) (model and validation) and [wifi_networks.py](../custom_components/ha_network_center/wifi_networks.py) (deductions, pure functions of the topology and of one refresh); tests: [test_radios.py](../tests/test_radios.py).

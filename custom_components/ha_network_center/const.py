@@ -57,8 +57,12 @@ SUPERVISION_ENABLED = "supervision_enabled"
 # Address sweep: resolve every address of the host's own private IPv4 networks, so that
 # equipment no source reports still shows its address. Off unless an administrator turns it on.
 ADDRESS_SWEEP = "address_sweep"
+# Reverse DNS: ask the network's own private name server for the name of equipment still known
+# by its MAC address only. Off unless an administrator turns it on.
+REVERSE_DNS = "reverse_dns"
 NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
-                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False}
+                    DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False,
+                    REVERSE_DNS: False}
 
 # Alert when the IP address of a backbone equipment changes: off unless an administrator turns
 # it on, sent to one notify entity or, without one, as a Home Assistant persistent notification.
