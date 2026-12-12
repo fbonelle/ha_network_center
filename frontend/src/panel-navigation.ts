@@ -253,7 +253,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.optionsLink.title = this.messages.opens_in_home_assistant;
   this.sourceSearch.placeholder = this.messages.panel_tasks.filter_list;
   this.sourceSearch.setAttribute("aria-label",this.messages.panel_tasks.filter_list);
-  this.deviceMaintenance.textContent = this.messages.maintenance;
+  this.deviceMaintenance.textContent = this.messages.maintenance + "…";
   this.deviceMaintenance.disabled = this.busy;
   this.workspace.hidden = (admin || inventory || quality || settings || this.view === "journal") && !!this.snapshot;
   this.administration.hidden = !admin || !this.snapshot;
@@ -313,7 +313,7 @@ function lanTopologySettingsSummary(this: LanTopologyView, section: SettingsSect
 // What the panel gives each view it embeds: the actions of a record open the panel's own
 // windows, over the view in use.
 function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyView) {
-  card.detailActions.append(card.deviceMaintenance);
+  card.editEquipment.before(card.deviceMaintenance);
   // Maintenance opens its choice of durations over the card; the toast lands on the panel.
   card.deviceMaintenance.onclick = () => {
     if (card.selection && card.selection !== "wan") this.quickMaintenance(card.selection);

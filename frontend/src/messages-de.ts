@@ -335,7 +335,7 @@ const topologyMessagesDe = {
     "maintenance_more": "Weitere Einstellungen in Verwaltung…",
     "switched_off_done": "„{name}“ gilt als absichtlich ausgeschaltet, bis es wieder antwortet."
   },
-  "record": {
+  "record": {"more": "Mehr", "more_title": "Weitere Befehle", "edit_short": "Bearbeiten", "group_addresses": "Adressen", "group_location": "Standort", "group_hardware": "Hardware", "group_state": "Zustand", 
     "interface_title": "Wahrscheinlich eine weitere Schnittstelle von {name}",
     "interface_text": "Ihre MAC-Adresse folgt auf eine dieses Geräts.",
     "interface_action": "Zuordnen",

@@ -307,8 +307,18 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.editEquipment.onclick = () => {
     if (this.selection && this.selection !== "wan") this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
   };
-  this.detailActions.append(this.viewLinks,this.editEquipment);
-  if (this.manage || this.fixedView === "network_map") this.detailActions.append(this.moveButton);
+  this.editEquipment.className = "primary-action";
+  this.detailExtras.className = "inspector-extras";
+  this.detailExtras.hidden = true;
+  this.detailExtras.append(this.viewLinks);
+  if (this.manage || this.fixedView === "network_map") this.detailExtras.append(this.moveButton);
+  this.moreButton.type = "button";
+  this.moreButton.className = "secondary-action inspector-more";
+  this.moreButton.setAttribute("aria-haspopup", "dialog");
+  this.moreButton.onclick = () => this.openRecordMenu();
+  this.deviceMaintenance.className = "secondary-action record-maintenance";
+  this.deviceMaintenance.setAttribute("aria-haspopup", "dialog");
+  this.detailActions.append(this.detailExtras, this.moreButton, this.editEquipment);
   this.detailActions.className = "inspector-actions";
   this.diagnosticFold.className = "diagnostic-fold";
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);

@@ -335,7 +335,7 @@ const topologyMessagesCa = {
     "maintenance_more": "Altres opcions a Administració…",
     "switched_off_done": "«{name}» compta com a apagat expressament fins que torni a respondre."
   },
-  "record": {
+  "record": {"more": "Més", "more_title": "Altres ordres", "edit_short": "Edita", "group_addresses": "Adreces", "group_location": "Ubicació", "group_hardware": "Maquinari", "group_state": "Estat", 
     "interface_title": "Probablement una altra interfície de {name}",
     "interface_text": "La seva adreça MAC segueix una d’aquest equip.",
     "interface_action": "Vincular-la",

@@ -335,7 +335,7 @@ const topologyMessagesFr = {
     "maintenance_more": "Autres réglages dans Administration…",
     "switched_off_done": "« {name} » compte comme éteint exprès jusqu’à ce qu’il réponde de nouveau."
   },
-  "record": {
+  "record": {"more": "Plus", "more_title": "Autres commandes", "edit_short": "Modifier", "group_addresses": "Adresses", "group_location": "Emplacement", "group_hardware": "Matériel", "group_state": "État", 
     "interface_title": "Probablement une autre interface de {name}",
     "interface_text": "Son adresse MAC suit celle de cet équipement.",
     "interface_action": "La rattacher",

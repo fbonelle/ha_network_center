@@ -44,6 +44,11 @@ class LanTopologyView extends HTMLElement {
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
   detailActions = document.createElement("footer");
+  // The record's footer is one row: More, then the two commands always in view. The commands
+  // behind More wait in a hidden holder; the menu lists those that are offered.
+  detailExtras = document.createElement("div");
+  moreButton = document.createElement("button");
+  recordMenu?: DialogShell;
   equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current);
   diagnosticFold = document.createElement("details");
   diagnosticLabel = document.createElement("summary");
@@ -510,6 +515,8 @@ class LanTopologyView extends HTMLElement {
         if (this.manage) { this.sizePanel(); this.revealPanelTab(); }
         const width = Math.round(this.diagramViewport.parentElement!.getBoundingClientRect().width);
         this.positionInspector();
+        // The record's footer keeps one row at any width.
+        this.syncRecordFooter();
         if (width === this.diagramHostWidth) return;
         this.diagramHostWidth = width;
         this.render();

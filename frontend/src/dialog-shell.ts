@@ -471,6 +471,7 @@ const dialogShellStyles = `
   .nc-menu-list {display:grid;gap:4px}
   .nc-menu-item {min-height:48px;padding:0 16px;border:1px solid var(--divider-color);border-radius:12px;text-align:start;
     font:inherit;font-size:var(--nc-font-m);color:var(--primary-text-color);background:transparent;cursor:pointer}
+  a.nc-menu-item {display:flex;align-items:center;box-sizing:border-box;text-decoration:none}
   .nc-menu-item:hover {background:color-mix(in srgb,var(--primary-color) 8%,transparent)}
   .nc-menu-item:focus-visible,.nc-toast button:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
   .nc-dialog-footer {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--divider-color);

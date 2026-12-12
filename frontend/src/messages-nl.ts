@@ -335,7 +335,7 @@ const topologyMessagesNl = {
     "maintenance_more": "Andere instellingen in Beheer…",
     "switched_off_done": "“{name}” telt als bewust uitgeschakeld tot het weer antwoordt."
   },
-  "record": {
+  "record": {"more": "Meer", "more_title": "Andere opdrachten", "edit_short": "Bewerken", "group_addresses": "Adressen", "group_location": "Locatie", "group_hardware": "Hardware", "group_state": "Status", 
     "interface_title": "Waarschijnlijk een andere interface van {name}",
     "interface_text": "Het MAC-adres volgt op een van dat apparaat.",
     "interface_action": "Koppelen",

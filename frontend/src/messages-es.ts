@@ -335,7 +335,7 @@ const topologyMessagesEs = {
     "maintenance_more": "Otros ajustes en Administración…",
     "switched_off_done": "«{name}» cuenta como apagado a propósito hasta que vuelva a responder."
   },
-  "record": {
+  "record": {"more": "Más", "more_title": "Otros comandos", "edit_short": "Editar", "group_addresses": "Direcciones", "group_location": "Ubicación", "group_hardware": "Hardware", "group_state": "Estado", 
     "interface_title": "Probablemente otra interfaz de {name}",
     "interface_text": "Su dirección MAC sigue a una de ese equipo.",
     "interface_action": "Vincularla",

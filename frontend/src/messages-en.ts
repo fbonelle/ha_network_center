@@ -335,7 +335,7 @@ const topologyMessagesEn = {
     "maintenance_more": "Other settings in Administration…",
     "switched_off_done": "“{name}” counts as switched off on purpose until it answers again."
   },
-  "record": {
+  "record": {"more": "More", "more_title": "Other commands", "edit_short": "Edit", "group_addresses": "Addresses", "group_location": "Location", "group_hardware": "Hardware", "group_state": "State", 
     "interface_title": "Probably another interface of {name}",
     "interface_text": "Its MAC address follows one of that equipment’s.",
     "interface_action": "Attach to it",

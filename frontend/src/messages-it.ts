@@ -335,7 +335,7 @@ const topologyMessagesIt = {
     "maintenance_more": "Altre impostazioni in Amministrazione…",
     "switched_off_done": "«{name}» conta come spento di proposito finché non risponde di nuovo."
   },
-  "record": {
+  "record": {"more": "Altro", "more_title": "Altri comandi", "edit_short": "Modifica", "group_addresses": "Indirizzi", "group_location": "Posizione", "group_hardware": "Hardware", "group_state": "Stato", 
     "interface_title": "Probabilmente un’altra interfaccia di {name}",
     "interface_text": "Il suo indirizzo MAC segue uno di quell’apparato.",
     "interface_action": "Collegarla",

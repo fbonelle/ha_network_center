@@ -6,6 +6,9 @@ interface LanTopologyView {
   renderViewLinks: typeof lanTopologyRenderViewLinks;
   renderRecordTabs: typeof lanTopologyRenderRecordTabs;
   radioBlock: typeof lanTopologyRadioBlock;
+  recordCommands: typeof lanTopologyRecordCommands;
+  syncRecordFooter: typeof lanTopologySyncRecordFooter;
+  openRecordMenu: typeof lanTopologyOpenRecordMenu;
 }
 
 LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
@@ -13,12 +16,21 @@ LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetai
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
 LanTopologyView.prototype.radioBlock = lanTopologyRadioBlock;
+LanTopologyView.prototype.recordCommands = lanTopologyRecordCommands;
+LanTopologyView.prototype.syncRecordFooter = lanTopologySyncRecordFooter;
+LanTopologyView.prototype.openRecordMenu = lanTopologyOpenRecordMenu;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
-  this.editEquipment.textContent = this.messages.discovery.edit;
+  // The footer names the command in one word; its full name is its accessible name.
+  this.editEquipment.textContent = this.messages.record.edit_short;
+  this.editEquipment.setAttribute("aria-label", this.messages.discovery.edit);
+  this.editEquipment.title = this.messages.discovery.edit;
+  this.moreButton.textContent = "⋯ " + this.messages.record.more;
+  this.moreButton.setAttribute("aria-label", this.messages.record.more_title);
   this.editEquipment.hidden = !this.selection || this.selection === "wan" || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
   if (this.selection === "wan" && this.snapshot) {
     this.renderInternetDetails();
+    this.syncRecordFooter();
     return;
   }
   const node = this.snapshot?.nodes.find((item) => item.node_id === this.selection);
@@ -49,9 +61,11 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       this.detailActions.querySelector("a")?.remove();
     }
     this.record.renderKey = reserved ? "empty:" + this.locale.language : "";
+    this.syncRecordFooter();
     return;
   }
-  this.deviceMaintenance.textContent = this.messages.maintenance;
+  // The ellipsis says that a choice of duration follows.
+  this.deviceMaintenance.textContent = this.messages.maintenance + "…";
   // Maintenance is offered where it pauses something: not on observed equipment alone.
   this.deviceMaintenance.hidden = !maintenancePauses(this.snapshot?.nodes ?? [], node.node_id);
   this.deviceSwitchedOff.textContent = this.messages.withdraw_switched_off;
@@ -81,23 +95,44 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
     trackingFacts, this.record.trackingUnreadable,
     (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length]);
-  if (key === this.record.renderKey) return;
+  if (key === this.record.renderKey) {
+    this.syncRecordFooter();
+    return;
+  }
   this.record.renderKey = key;
   const reasons: Record<string, string> = this.messages.reasons;
   this.detailIdentity.replaceChildren(equipmentIcon(node.node_type, node.icon));
   this.detailBadges.replaceChildren(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));
   if (node.link && node.link !== "unknown" || node.wifi_band_ghz) this.appendBand(this.detailBadges, node);
   this.detailBadges.append(topologyRole(downstream,this.locale));
-  const facts = document.createElement("dl");
+  // The facts read in groups, each under its title; a group left empty is not shown.
+  const facts = document.createElement("div");
   facts.className = "inspector-facts";
   const technical = document.createElement("dl");
   let rows = technical;
-  const add = (label: string, value: string | number | null | undefined) => {
+  const group = (title: string) => {
+    const section = document.createElement("section");
+    section.className = "fact-group";
+    const heading = document.createElement("h4");
+    heading.textContent = title;
+    rows = document.createElement("dl");
+    section.append(heading, rows);
+    facts.append(section);
+  };
+  // A value keeps its row to itself; where it comes from, or when it was read, stands on a
+  // quieter second line.
+  const add = (label: string, value: string | number | null | undefined, note = "") => {
     if (value === null || value === undefined) return;
     const term = document.createElement("dt");
     const description = document.createElement("dd");
     term.textContent = label;
     description.textContent = String(value);
+    if (note) {
+      const origin = document.createElement("small");
+      origin.className = "fact-note";
+      origin.textContent = note;
+      description.append(origin);
+    }
     rows.append(term, description);
   };
   if (node.own_status !== node.effective_status) add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
@@ -137,8 +172,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
         [observation.value, observation.entity,formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
     }
   }
-  rows = facts;
   // The addresses come first: the MAC address identifies the equipment, its IP address follows it.
+  group(this.messages.record.group_addresses);
   const a = this.messages.addresses;
   const lacks = new Set(node.address_missing ?? []);
   const editable = this.manage || this.hasAttribute("data-embedded") || !!this.config.editable;
@@ -170,8 +205,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     : node.ip_source ? this.format(a.source, {source: addressSourceLabel(this.messages, node.ip_source)}) : "";
   const lastKnown = node.ip && node.effective_status !== "online" && seenAt
     ? this.format(a.last_known, {when: formatTopologyMoment(this.locale.language, seenAt * 1000)}) : "";
-  add(this.messages.ip_address, node.ip ? [node.ip, lastKnown, origin].filter(Boolean).join(" · ")
-    : node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen);
+  add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen),
+    node.ip ? [lastKnown, origin].filter(Boolean).join(" · ") : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
     add(a.hostname, node.suggested_name);
@@ -185,6 +220,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
       rows.lastElementChild?.append(" ", rename);
     }
   }
+  group(this.messages.record.group_location);
   add(this.messages.physical_parent, parent?.name);
   // Outside the views of the Network tab nothing shows where the equipment stands: the
   // record names the path from the root down to its parent.
@@ -200,22 +236,12 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   add(this.messages.room, org?.area);
   add(this.messages.floor_name, org?.floor);
   add(this.messages.ha_labels, org?.labels?.join(", ") || null);
-  // Manufacturer and model: what an administrator typed, else what the most precise source reports.
-  const identity = node.identity;
-  const hardware = [identity?.manufacturer ?? org?.manufacturer, identity?.model ?? org?.model].filter(Boolean).join(" · ");
-  const origins = [...new Set([identity?.manufacturer_source, identity?.model_source].filter((value): value is string => !!value))];
-  const reported = origins.filter(value => value !== "manual");
-  const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
-    : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
-  add(this.messages.hardware_model, hardware ? [hardware, filled].filter(Boolean).join(" · ") : null);
-
   if (!node.access_point_unknown || node.parent_id) add(this.messages.network_router, router?.name);
   if (ap) add(node.observed_wifi_parent_id ? this.messages.wifi_observed : estimatedLabel(this.messages, node), ap.name);
   // The last access point observed, with its time, while nothing current places the client.
   const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
-  if (lastAp) add(this.messages.wifi_last_known, [lastAp.name, node.last_wifi_at == null ? ""
-    : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000)]
-    .filter(Boolean).join(" · "));
+  if (lastAp) add(this.messages.wifi_last_known, lastAp.name,
+    node.last_wifi_at == null ? "" : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000));
   // A Wi-Fi client its router places on its network without naming the access point: the
   // record says so and offers the same question as the clients to place.
   if (!ap && !lastAp && !parent && router && node.link === "wifi" && !node.access_point_unknown) {
@@ -261,8 +287,18 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     }
   }
 
-  add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
   add(this.messages.declared_speed, this.linkSpeed(node));
+  group(this.messages.record.group_hardware);
+  // Manufacturer and model: what an administrator typed, else what the most precise source reports.
+  const identity = node.identity;
+  const hardware = [identity?.manufacturer ?? org?.manufacturer, identity?.model ?? org?.model].filter(Boolean).join(" · ");
+  const origins = [...new Set([identity?.manufacturer_source, identity?.model_source].filter((value): value is string => !!value))];
+  const reported = origins.filter(value => value !== "manual");
+  const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
+    : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
+  add(this.messages.hardware_model, hardware || null, filled);
+  add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  group(this.messages.record.group_state);
   add(this.messages.measured_link_rate,
     node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
   if (node.maintenance_inherited) add(this.messages.maintenance, this.messages.inherited);
@@ -328,6 +364,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     const description = [entity, quality && qualities[quality]].filter(Boolean).join(" · ");
     if (description) add(label, description);
   }
+  for (const section of Array.from(facts.children)) if (!section.querySelector("dt")) section.remove();
   this.detailContent.replaceChildren(facts);
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
   if (["access_point", "router", "gateway"].includes(node.node_type ?? "")) this.detailContent.append(this.radioBlock(node, editable));
@@ -424,8 +461,89 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     // This link leaves Network Center for a page of Home Assistant, and says so.
     link.dataset.external = "";
     link.title = this.messages.opens_in_home_assistant;
-    this.detailActions.prepend(link);
+    this.detailExtras.prepend(link);
   }
+  this.syncRecordFooter();
+}
+
+// The commands the record keeps behind More, in the order the menu lists them: those of the
+// hidden holder that are offered, then what the state of the equipment allows.
+function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?: () => void; href?: string}[] {
+  const node = this.selection && this.selection !== "wan" ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
+  const commands: {label: string; run?: () => void; href?: string}[] = [];
+  if (!node) return commands;
+  const offered = (button: HTMLButtonElement) => button.parentElement === this.detailExtras && !button.hidden;
+  // In a record too narrow for its row, Maintenance waits behind More with the others.
+  if (this.detailActions.hasAttribute("data-narrow") && this.deviceMaintenance.parentElement === this.detailActions && !this.deviceMaintenance.hidden) {
+    commands.push({label: this.deviceMaintenance.textContent ?? "", run: () => this.deviceMaintenance.click()});
+  }
+  if (offered(this.moveButton)) commands.push({label: this.moveButton.textContent + "…", run: () => this.moveButton.click()});
+  // Switched off on purpose: declared while the equipment does not answer, withdrawn afterwards.
+  if (offered(this.deviceSwitchedOff)) commands.push({label: this.deviceSwitchedOff.textContent ?? "", run: () => this.deviceSwitchedOff.click()});
+  else if ((this.manage || this.hasAttribute("data-embedded")) && !node.switched_off && (node.own_status ?? node.effective_status) === "offline"
+    && (node.setup?.tracking ?? "supervise") === "supervise") {
+    commands.push({label: this.messages.mark_switched_off, run: () => void this.quickSwitchedOff(node.node_id)});
+  }
+  if (!this.viewLinks.hidden) {
+    for (const link of Array.from(this.viewLinks.querySelectorAll("button"))) commands.push({label: link.textContent ?? "", run: () => link.click()});
+  }
+  const device = this.detailExtras.querySelector("a");
+  if (device) commands.push({label: device.textContent ?? "", href: device.getAttribute("href") ?? ""});
+  return commands;
+}
+
+// One row, whatever the record offers: More when a command waits behind it, and the footer
+// itself only while it has a command to show.
+function lanTopologySyncRecordFooter(this: LanTopologyView) {
+  // The Internet access and an empty record have nothing to pause or to declare.
+  if (!this.selection || this.selection === "wan") this.deviceMaintenance.hidden = this.deviceSwitchedOff.hidden = true;
+  const row = this.detailActions, buttons = [this.moreButton, this.deviceMaintenance, this.editEquipment];
+  row.removeAttribute("data-narrow");
+  this.moreButton.hidden = !this.recordCommands().length;
+  row.hidden = !buttons.some(button => button.parentElement === row && !button.hidden);
+  // A command cut short means the row is too narrow for its three commands: Maintenance
+  // then joins the menu, and More and Edit keep their whole names.
+  if (buttons.some(button => button.parentElement === row && !button.hidden && button.scrollWidth > button.clientWidth + 1)) {
+    row.setAttribute("data-narrow", "");
+    this.moreButton.hidden = !this.recordCommands().length;
+  }
+}
+
+// More opens the commands as a short window over the view, like the choice of a maintenance.
+function lanTopologyOpenRecordMenu(this: LanTopologyView) {
+  const commands = this.recordCommands();
+  if (!commands.length) return;
+  const m = this.messages;
+  const menu = this.recordMenu ??= new DialogShell("record-menu", m.record.close);
+  menu.setHeader({icon: "mdi:dots-horizontal", title: this.detailTitle.textContent ?? "", subtitle: m.record.more_title});
+  const list = document.createElement("div");
+  list.className = "nc-menu-list";
+  for (const command of commands) {
+    if (command.href) {
+      // The one way out of the panel: a page of Home Assistant, marked as such.
+      const link = document.createElement("a");
+      link.className = "nc-menu-item";
+      link.href = command.href;
+      link.dataset.external = "";
+      link.title = m.opens_in_home_assistant;
+      link.textContent = command.label;
+      list.append(link);
+      continue;
+    }
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "nc-menu-item";
+    item.textContent = command.label;
+    item.onclick = () => {
+      menu.dialog.close();
+      command.run?.();
+    };
+    list.append(item);
+  }
+  menu.clearBanner();
+  menu.body.replaceChildren(list);
+  menu.setActions([{label: m.placement.close, kind: "secondary", onClick: () => menu.dialog.close()}]);
+  menu.show(this.shadowRoot!);
 }
 
 // The record reads in tabs: its overview, its diagnostics and its last 24 hours. The tab list

@@ -672,7 +672,7 @@
         recordTab("diagnostic").click();
         await settle();
         assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
-          !details.querySelector(".inspector-body > dl").getClientRects().length, "The diagnostics tab must show the diagnostics alone");
+          !details.querySelector(".inspector-body > .inspector-facts").getClientRects().length, "The diagnostics tab must show the diagnostics alone");
         recordTab("history").click();
         assert(diagnosis.querySelector("ol").getClientRects().length && !diagnosis.querySelector("button").getClientRects().length,
           "The last 24 hours tab must show the history alone");
@@ -1264,7 +1264,64 @@
         const listView=panelRoot.querySelector("network-center-tree-card:not([data-record-window])").shadowRoot;
         listView.querySelector('[data-tree-control="node:2"]').click();
         await settle();
-        [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Modifier l’équipement").click();
+        // The record: facts in titled groups, an origin on its own quieter line, header labels of one shape.
+        const recordFacts = listView.querySelector(".inspector-body > .inspector-facts");
+        const groupTitles = [...recordFacts.querySelectorAll(".fact-group > h4")].map(title=>title.textContent);
+        assert(groupTitles[0]==="Adresses" && groupTitles.every(title=>["Adresses","Emplacement","Matériel","État"].includes(title)) &&
+          [...recordFacts.querySelectorAll(".fact-group")].every(part=>part.querySelector("dl > dt")),
+          "The facts of a record must read in titled groups, none empty: "+groupTitles.join());
+        const factRows = [...recordFacts.querySelectorAll("dt")];
+        assert(new Set(factRows.map(term=>getComputedStyle(term).paddingTop+"/"+getComputedStyle(term).paddingBottom)).size===1,
+          "Every row of a record must keep the same padding");
+        const labelShapes = [...listView.querySelectorAll(".inspector-badges > *")].map(label=>
+          [getComputedStyle(label).borderTopLeftRadius,getComputedStyle(label).borderTopWidth,getComputedStyle(label).fontWeight,getComputedStyle(label).minHeight].join());
+        assert(labelShapes.length>=2 && new Set(labelShapes).size===1, "The labels of a record header must share one shape: "+labelShapes.join(" | "));
+        // The footer is one row: More on the left, then Maintenance and Edit, of one height.
+        const listCard = listView.host, recordBox = listView.querySelector(".inspector");
+        recordBox.style.inlineSize = "460px";
+        listCard.syncRecordFooter();
+        const footerRow = [...listView.querySelectorAll(".inspector-actions > button:not([hidden])")];
+        assert(footerRow.map(b=>b.textContent).join("|")==="⋯ Plus|Maintenance…|Modifier" &&
+          new Set(footerRow.map(b=>Math.round(b.getBoundingClientRect().top))).size===1 &&
+          new Set(footerRow.map(b=>Math.round(b.getBoundingClientRect().height))).size===1 &&
+          !listView.querySelector(".inspector-actions > a") && !listView.querySelector(".inspector-extras").getClientRects().length,
+          "The footer of a record must hold one row of commands: "+footerRow.map(b=>b.textContent+"@"+Math.round(b.getBoundingClientRect().top)).join("|"));
+        // More lists the other commands in a window over the view; a choice closes it and runs.
+        footerRow[0].focus();
+        footerRow[0].click();
+        const recordMenu = listView.querySelector("dialog.record-menu");
+        const menuItems = () => [...recordMenu.querySelectorAll(".nc-menu-item")];
+        assert(recordMenu.open && recordMenu.matches(":modal") && recordMenu.querySelector(".nc-dialog-title").textContent===listView.querySelector(".inspector-heading h3").textContent &&
+          recordMenu.querySelector(".nc-dialog-subtitle").textContent==="Autres commandes" &&
+          ["Voir dans l’explorateur","Voir sur le schéma","Voir dans la constellation"].every(label=>menuItems().some(item=>item.textContent===label)),
+          "More must list the commands the footer no longer shows: "+menuItems().map(item=>item.textContent).join("|"));
+        recordMenu.close();
+        await settle();
+        assert(listView.activeElement===footerRow[0], "Closing the menu must give the focus back to More");
+        const heldLink = listView.querySelector('.inspector-extras [data-view-link="diagram"]'), heldAction = heldLink.onclick;
+        let ranFromMenu = false;
+        heldLink.onclick = () => { ranFromMenu = true; };
+        footerRow[0].click();
+        menuItems().find(item=>item.textContent==="Voir sur le schéma").click();
+        heldLink.onclick = heldAction;
+        assert(ranFromMenu && !recordMenu.open, "A choice of the menu must close it and run its command");
+        // Too narrow for three commands, the row keeps More and Edit whole and Maintenance joins the menu.
+        recordBox.style.inlineSize = "250px";
+        listCard.syncRecordFooter();
+        const narrowRow = [...listView.querySelectorAll(".inspector-actions > button")].filter(b=>b.getClientRects().length);
+        assert(listView.querySelector(".inspector-actions").hasAttribute("data-narrow") && narrowRow.map(b=>b.textContent).join("|")==="⋯ Plus|Modifier" &&
+          narrowRow.every(b=>b.scrollWidth<=b.clientWidth+1) && new Set(narrowRow.map(b=>Math.round(b.getBoundingClientRect().top))).size===1,
+          "A narrow record must keep one row of whole commands: "+narrowRow.map(b=>b.textContent).join("|"));
+        narrowRow[0].click();
+        assert(menuItems()[0].textContent==="Maintenance…", "In a narrow record Maintenance must wait behind More: "+menuItems().map(item=>item.textContent).join("|"));
+        recordMenu.close();
+        recordBox.style.inlineSize = "460px";
+        listCard.syncRecordFooter();
+        assert(!listView.querySelector(".inspector-actions").hasAttribute("data-narrow") &&
+          [...listView.querySelectorAll(".inspector-actions > button")].filter(b=>b.getClientRects().length).length===3, "A record wide again must show its three commands");
+        recordBox.style.inlineSize = "";
+        listCard.syncRecordFooter();
+        footerRow[2].click();
         await settle();
         const equipmentEditor = listView.querySelector("dialog.panel-options");
         const form = equipmentEditor.querySelector("ha-form");
@@ -1280,7 +1337,7 @@
         await settle();
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
         // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
-        const recordMaintenance = [...listView.querySelectorAll(".inspector-actions button")].find(b=>b.textContent==="Maintenance");
+        const recordMaintenance = [...listView.querySelectorAll(".inspector-actions > button")].find(b=>b.textContent==="Maintenance…");
         publishAll({...snapshot, revision: 80, nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"observe"}} : node)});
         await settle();
         assert(recordMaintenance.hidden, "Maintenance must leave the record of observed equipment that carries nothing supervised");
