@@ -28,6 +28,7 @@ from ipaddress import IPv4Interface, IPv4Network
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+import probatio as vol
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
@@ -36,11 +37,13 @@ from homeassistant.util import dt as dt_util
 
 from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
 from .event import journal_committed, record_change
+from .equipment_edits import tracking
 from .models import named_by_mac
 from .network_info import vendors
 from .network_inventory import NETWORK, arp_neighbors, presentation, preview, readable
 from .provider_settings import DISABLED_SOURCES
 from .transfer import NODE
+from .wifi_networks import completed_radios
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -57,11 +60,32 @@ SWEEP_PORT = 9
 _PRIVATE_BLOCKS = tuple(IPv4Network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 _CONTAINER_ADAPTER = re.compile(r"(?:lo|hassio|docker[0-9]+|br-[a-fA-F0-9]{12}|veth[a-fA-F0-9]+)")
 IDENTITY_FIELDS = ("manufacturer", "model")
+# The fields of the observed state that move at every reading without changing what the panel shows.
+_READING_TIMES = frozenset({"ip_at", "seen_at"})
+# An ignored record that no source has seen for this long is offered for removal.
+STALE_IGNORED_SECONDS = 30 * 86400
+# A source that lists an equipment as present without its address for this long is reported.
+ADDRESS_GAP_SECONDS = 86400
+JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned")
 
 
 def address_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """The private store of observed addresses and identities of one entry."""
     return Store(hass, 1, f"ha_network_center.{entry_id}.addresses", private=True)
+
+
+def host_interfaces(adapters: Iterable[Mapping[str, Any]]) -> list[IPv4Interface]:
+    """The IPv4 addresses of the host's enabled adapters, container networks left out."""
+    interfaces = []
+    for adapter in adapters:
+        if not adapter.get("enabled") or _CONTAINER_ADAPTER.fullmatch(str(adapter.get("name", ""))):
+            continue
+        for address in adapter.get("ipv4") or ():
+            try:
+                interfaces.append(IPv4Interface(f"{address['address']}/{address['network_prefix']}"))
+            except (KeyError, ValueError):
+                continue
+    return interfaces
 
 
 def sweep_targets(adapters: Iterable[Mapping[str, Any]]) -> tuple[list[str], str]:
@@ -70,19 +94,10 @@ def sweep_targets(adapters: Iterable[Mapping[str, Any]]) -> tuple[list[str], str
     Only the private IPv4 networks an enabled adapter of the host is directly attached to
     count; container networks and the host's own addresses are left out.
     """
-    networks = set()
-    own = set()
-    for adapter in adapters:
-        if not adapter.get("enabled") or _CONTAINER_ADAPTER.fullmatch(str(adapter.get("name", ""))):
-            continue
-        for address in adapter.get("ipv4") or ():
-            try:
-                interface = IPv4Interface(f"{address['address']}/{address['network_prefix']}")
-            except (KeyError, ValueError):
-                continue
-            if any(interface.ip in block for block in _PRIVATE_BLOCKS):
-                own.add(interface.ip)
-                networks.add(interface.network)
+    private = [interface for interface in host_interfaces(adapters)
+               if any(interface.ip in block for block in _PRIVATE_BLOCKS)]
+    own = {interface.ip for interface in private}
+    networks = {interface.network for interface in private}
     if not networks:
         return [], "no_network"
     if sum(max(network.num_addresses - 2, 0) for network in networks) > SWEEP_LIMIT:
@@ -190,6 +205,21 @@ def reported_identity(hass: HomeAssistant, row: Mapping[str, Any], record: Mappi
     return found
 
 
+def sweep_status(state: str, targets: Sequence[str], neighbors: Iterable[Any] | None,
+                 rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """What one sweep covered: the addresses asked, those that answered, and the unknown devices among them.
+
+    An address answered when the host's neighbour table holds it after the sweep. A device is
+    unknown when its inventory record is neither configured nor ignored.
+    """
+    if state != "ok":
+        return {"state": state, "addresses": 0}
+    asked = set(targets)
+    answered = {ip for _, ip in neighbors or () if ip in asked}
+    unknown = sum(1 for row in rows if not row.get("node") and row["policy"] != "ignore" and answered & set(row["ips"]))
+    return {"state": "ok", "addresses": len(asked), "answered": len(answered), "unknown": unknown}
+
+
 def reported_hostname(row: Mapping[str, Any]) -> str | None:
     """The most recent host name a source reports for this equipment."""
     names = [fact for source in (row, *row.get("reports", ())) for fact in source.get("identity", ())
@@ -208,12 +238,20 @@ class AddressMonitor:
         self.store = address_store(hass, entry.entry_id)
         self.lock = Lock()
         # Per equipment UUID: the last address observed with its source and time, the
-        # reported manufacturer and model with their source, and the reported host name.
+        # reported manufacturer and model with their source, the reported host name, when
+        # a source last saw the equipment, and since when a source lists it without its address.
         self.nodes: dict[str, dict[str, Any]] = {}
         # Journal records saved with the state and replayed until the Recorder holds them.
         self.pending: list[dict[str, Any]] = []
         # What the last sweep covered, published only when it changes.
         self.sweep: dict[str, Any] = {"state": "off", "addresses": 0}
+        # Whether the sweep was on at the last configuration: turning it on reads at once.
+        self.sweep_on: bool | None = None
+        # The IPv4 networks the host is directly attached to: an address outside them is
+        # routed, and its MAC address cannot be read from here.
+        self.networks: tuple[IPv4Network, ...] = ()
+        # What the readings find beyond the addresses, published only when it changes.
+        self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": []}
         self.minutes: int | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
@@ -230,7 +268,7 @@ class AddressMonitor:
         pending = data.get("pending")
         if isinstance(pending, list):
             self.pending = [item for item in pending if isinstance(item, dict) and isinstance(item.get("change_id"), str)
-                            and item.get("kind") in ("ip_changed", "identity_updated")
+                            and item.get("kind") in JOURNAL_KINDS
                             and all(isinstance(item.get(k), str) for k in ("key", "name", "occurred_at"))
                             and isinstance(item.get("sources"), list)]
 
@@ -241,23 +279,33 @@ class AddressMonitor:
         return value if valid else SUPERVISION_DEFAULTS[ADDRESS_SWEEP_MINUTES]
 
     def configure(self) -> None:
-        """Start the schedule, or restart it when its period changed."""
+        """Start the schedule, or restart it when its period changed.
+
+        Turning the sweep on, or changing the period, reads the addresses at once: the
+        panel then says what the sweep covers without waiting for the next period.
+        """
         if self.closed:
             return
         minutes = self.period()
-        if not self.entry.options.get(ADDRESS_SWEEP) and self.sweep["state"] != "off":
+        enabled = bool(self.entry.options.get(ADDRESS_SWEEP))
+        turned_on = enabled and self.sweep_on is False
+        self.sweep_on = enabled
+        if not enabled and self.sweep["state"] != "off":
             self._publish_sweep({"state": "off", "addresses": 0})
-        if minutes == self.minutes and self.unsubscribe:
-            return
         first = self.unsubscribe is None
-        if self.unsubscribe:
-            self.unsubscribe()
-        self.minutes = minutes
-        self.unsubscribe = async_track_time_interval(self.hass, self.tick, timedelta(minutes=minutes))
-        if first:
-            self.cancel_start = async_at_started(self.hass, self.tick)
-        _LOGGER.debug("Address reading scheduled: period_minutes=%d, sweep=%s", minutes,
-                      bool(self.entry.options.get(ADDRESS_SWEEP)))
+        rescheduled = first or minutes != self.minutes
+        if rescheduled:
+            if self.unsubscribe:
+                self.unsubscribe()
+            self.minutes = minutes
+            self.unsubscribe = async_track_time_interval(self.hass, self.tick, timedelta(minutes=minutes))
+            if first:
+                self.cancel_start = async_at_started(self.hass, self.tick)
+            _LOGGER.debug("Address reading scheduled: period_minutes=%d, sweep=%s", minutes, enabled)
+        if turned_on or (rescheduled and not first):
+            _LOGGER.debug("Address reading started at once: sweep_turned_on=%s, period_changed=%s",
+                          turned_on, rescheduled and not first)
+            self.entry.async_create_background_task(self.hass, self.tick(), "ha_network_center address reading")
 
     def stop(self) -> None:
         self.closed = True
@@ -292,29 +340,36 @@ class AddressMonitor:
         if runtime is not None:
             runtime.publish_address_sweep(status)
 
-    async def _sweep(self) -> None:
-        """Resolve the addresses of the host's own networks, when the sweep is on."""
-        if not self.entry.options.get(ADDRESS_SWEEP):
-            self._publish_sweep({"state": "off", "addresses": 0})
-            return
-        if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) or "network" not in self.hass.config.components:
-            # Without the ARP reader a sweep would have no effect to read.
-            self._publish_sweep({"state": "unavailable", "addresses": 0})
-            return
-        from homeassistant.components import network
+    async def _sweep(self) -> tuple[list[str], str]:
+        """Resolve the addresses of the host's own networks, when the sweep is on.
 
-        targets, state = sweep_targets(await network.async_get_adapters(self.hass))
+        Returns the addresses asked and the state of the sweep. The host's networks are
+        read whether the sweep is on or not.
+        """
+        adapters = None
+        if "network" in self.hass.config.components:
+            from homeassistant.components import network
+
+            adapters = await network.async_get_adapters(self.hass)
+            self.networks = tuple(sorted({interface.network for interface in host_interfaces(adapters)},
+                                         key=lambda item: (int(item.network_address), item.prefixlen)))
+        if not self.entry.options.get(ADDRESS_SWEEP):
+            return [], "off"
+        if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) or adapters is None:
+            # Without the ARP reader a sweep would have no effect to read.
+            return [], "unavailable"
+        targets, state = sweep_targets(adapters)
         if targets:
             sent = await resolve_addresses(targets)
             _LOGGER.debug("Address sweep finished: addresses=%d, sent=%d", len(targets), sent)
-        self._publish_sweep({"state": state, "addresses": len(targets)})
+        return targets, state
 
     async def run(self) -> None:
         """One reading: sweep if asked to, read the evidence, write the changes."""
         async with self.lock:
             if self.closed:
                 return
-            await self._sweep()
+            targets, state = await self._sweep()
             disabled = self.entry.options.get(DISABLED_SOURCES, ())
             neighbors: Sequence[Any] | None = () if "arp" in disabled else await self.hass.async_add_executor_job(partial(
                 arp_neighbors, include_virtual=self.entry.options.get(VIRTUAL_NEIGHBORS, False)))
@@ -322,6 +377,7 @@ class AddressMonitor:
             if self.closed or runtime is None:
                 return
             rows = presentation(preview(self.hass, self.entry, neighbors), include_optional=True)["rows"]
+            self._publish_sweep(sweep_status(state, targets, neighbors, rows))
             # The vendor of a MAC prefix is read from a file: look it up before the records
             # are touched, so that reading and writing them happen in one step.
             makers: dict[str, str] = {}
@@ -352,8 +408,6 @@ class AddressMonitor:
         meanwhile is never undone. Returns whether the panel needs a refresh that the write
         did not already cause.
         """
-        from .coordinator import parse_nodes
-
         runtime = self.entry.runtime_data
         records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
         wanted = followed_addresses(rows, records)
@@ -366,6 +420,7 @@ class AddressMonitor:
                 continue
             record = records[key]
             state = nodes.setdefault(key, {})
+            self._note_presence(state, row, now)
             macs = sorted(row["macs"])
             if macs and not row.get("conflict") and set(macs) > set(record.get("mac_addresses", ())):
                 changed[key]["mac_addresses"] = macs
@@ -379,6 +434,7 @@ class AddressMonitor:
                                       "name": record["name"], "node": key, "device": record.get("device_id"),
                                       "before": before, "after": ip, "sources": list(sources)})
                 state.update(ip=ip, ip_source=sources[0] if sources else None, ip_at=now)
+                state["gave"] = sorted({*state.get("gave", ()), *sources})
             identity = reported_identity(self.hass, row, record)
             if "manufacturer" not in identity and key in makers:
                 identity["manufacturer"] = {"value": makers[key], "source": "oui"}
@@ -394,24 +450,124 @@ class AddressMonitor:
                               "before": old, "after": new, "sources": list(dict.fromkeys(origin))})
             if hostname := reported_hostname(row):
                 state["hostname"] = hostname
+        learned = self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ()))
         if changed:
-            stored = [NODE({**record, **changed[record["node_id"]]}) if record["node_id"] in changed else record
-                      for record in self.entry.data.get("nodes", [])]
-            topology = parse_nodes(stored)
-            self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, "nodes": stored})
-            runtime.update_topology(topology, runtime.observer_id)
-            _LOGGER.info("Followed equipment addresses: records=%d, address_changes=%d", len(changed),
-                         sum(item["kind"] == "ip_changed" for item in batch))
+            topology, stored = self._written(changed)
+            if topology is None and learned:
+                # A learned BSSID that the graph refuses is left out; the addresses are still written.
+                for key in list(changed):
+                    changed[key].pop("wifi_radios", None)
+                    if not changed[key]:
+                        del changed[key]
+                learned = []
+                topology, stored = self._written(changed) if changed else (None, [])
+            if topology is not None:
+                batch.extend(learned)
+                self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, "nodes": stored})
+                runtime.update_topology(topology, runtime.observer_id)
+                _LOGGER.info("Followed equipment addresses: records=%d, address_changes=%d, learned_bssids=%d",
+                             len(changed), sum(item["kind"] == "ip_changed" for item in batch), len(learned))
+            else:
+                changed.clear()
         # The time of the last observation moves at every reading; what the panel shows does not.
         def shown(states: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-            return {key: {field: value for field, value in state.items() if field != "ip_at"} for key, state in states.items()}
+            return {key: {field: value for field, value in state.items() if field not in _READING_TIMES}
+                    for key, state in states.items()}
 
         differs = shown(self.nodes) != shown(nodes)
         self.nodes = nodes
         self.pending = [*self.pending, *batch]
         if batch:
             _LOGGER.info("Recorded address and identity changes: count=%d", len(batch))
+        self._publish_findings(self._findings(records, now))
         return differs and not changed
+
+    @staticmethod
+    def _note_presence(state: dict[str, Any], row: Mapping[str, Any], now: float) -> None:
+        """Keep when a source last saw the equipment, and since when one lists it without its address."""
+        state.setdefault("known_since", now)
+        gaps = row.get("address_gaps") or ()
+        if gaps or any(rank == NETWORK for rank, _ in _readings(row).values()):
+            state["seen_at"] = now
+        if gaps:
+            if not isinstance(state.get("gap"), dict) or state["gap"].get("source") not in gaps:
+                state["gap"] = {"source": gaps[0], "since": now}
+        else:
+            state.pop("gap", None)
+
+    def _learned_radios(self, records: Mapping[str, Mapping[str, Any]], changed: dict[str, dict[str, Any]], stamp: str,
+                        fills: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        """Complete the declared radios with the BSSIDs the clients report without ambiguity."""
+        learned = []
+        for fill in fills:
+            key = fill["node_id"]
+            record = records.get(key)
+            if record is None:
+                continue
+            radios = completed_radios({**record, **changed.get(key, {})}, fill["ssid"], fill["bssid"], fill.get("band_ghz"))
+            if radios is None:
+                continue
+            changed[key]["wifi_radios"] = radios
+            learned.append({"kind": "bssid_learned", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
+                            "name": record["name"], "node": key, "device": record.get("device_id"), "before": None,
+                            "after": f"{fill['ssid']} · {fill['bssid']}",
+                            "sources": [fill["entity"]] if fill.get("entity") else []})
+        return learned
+
+    def _written(self, changed: Mapping[str, Mapping[str, Any]]) -> tuple[Any, list[dict[str, Any]]]:
+        """The records with their changes and the topology they describe, or None when the graph refuses them."""
+        from .coordinator import parse_nodes
+
+        stored = []
+        try:
+            for record in self.entry.data.get("nodes", []):
+                change = changed.get(record["node_id"])
+                if change is None:
+                    stored.append(record)
+                    continue
+                # Radios described with their networks replace the two older lists.
+                kept = {field: value for field, value in record.items()
+                        if "wifi_radios" not in change or field not in ("radio_bssids", "broadcast_ssids")}
+                stored.append(NODE({**kept, **change}))
+            return parse_nodes(stored), stored
+        except (ValueError, vol.Invalid):
+            _LOGGER.debug("Address reading: the changed records were refused by the graph")
+            return None, []
+
+    def _findings(self, records: Mapping[str, Mapping[str, Any]], now: float) -> dict[str, list[dict[str, Any]]]:
+        """Sources that list equipment without its address, and ignored records no source sees any more."""
+        registry = dr.async_get(self.hass)
+        gaps: dict[str, dict[str, Any]] = {}
+        stale = []
+        for key, state in self.nodes.items():
+            record = records.get(key)
+            if record is None:
+                continue
+            ignored = tracking(record) == "ignore"
+            gap = state.get("gap")
+            if not ignored and isinstance(gap, dict) and now - gap.get("since", now) >= ADDRESS_GAP_SECONDS:
+                item = gaps.setdefault(gap["source"], {"source": gap["source"], "node_ids": [], "lost": 0})
+                item["node_ids"].append(key)
+                # The same source gave this equipment's address before.
+                item["lost"] += gap["source"] in state.get("gave", ())
+            last = state.get("seen_at") or state.get("known_since") or now
+            if ignored and now - last >= STALE_IGNORED_SECONDS:
+                device = registry.async_get(record["device_id"]) if record.get("device_id") else None
+                stale.append({"node_id": key, "name": record["name"], "seen_at": state.get("seen_at"),
+                              # Home Assistant still lists the device: once removed here it would come back as new.
+                              "listed": device is not None})
+        return {"address_gaps": sorted(gaps.values(), key=lambda item: item["source"]),
+                "stale_ignored": sorted(stale, key=lambda item: (item["name"].casefold(), item["node_id"]))}
+
+    def _publish_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
+        if findings == self.findings:
+            return
+        _LOGGER.debug("Address findings changed: gap_sources=%d, stale_ignored=%d",
+                      len(findings["address_gaps"]), len(findings["stale_ignored"]))
+        self.findings = findings
+        runtime = getattr(self.entry, "runtime_data", None)
+        if runtime is not None:
+            runtime.publish_address_findings(findings)
 
     def payload(self) -> dict[str, Any]:
         return {"nodes": self.nodes, "pending": self.pending}

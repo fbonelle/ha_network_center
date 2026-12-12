@@ -13,6 +13,8 @@ from dbus_fast.aio import MessageBus
 from dbus_fast.constants import MessageType
 from dbus_fast.errors import AuthError, InvalidAddressError
 
+from .radios import legacy_strings, radios_of
+
 _LOGGER = logging.getLogger(__name__)
 NM = "org.freedesktop.NetworkManager"
 
@@ -65,7 +67,7 @@ def infrastructure_sample(current: Mapping[str, Any], nodes: Iterable[Mapping[st
         if role in last and last[role] != value:
             changes.append((role, None, last[role], value, ["NetworkManager"]))
         last[role] = value
-    known_ssids = {s for r in records for s in r.get("broadcast_ssids", "").splitlines() if s}
+    known_ssids = {s for r in records for s in legacy_strings(radios_of(r))[1].splitlines() if s}
     radios = {s: set(v) for s, v in prior.get("radios", {}).items() if s in known_ssids}
     observed: dict[str, dict[str, Mapping[str, Any]]] = {}
     for node in nodes:

@@ -12,6 +12,7 @@ import probatio as vol
 from homeassistant.util import slugify
 
 from .equipment_edits import tracking
+from .radios import radios_of, validated_radios
 
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,119}$")
 PATHS = {
@@ -22,6 +23,7 @@ PATHS = {
     "lan_subnets": "network.subnets", "wifi_subnets": "wifi.subnets",
     "usual_ssid": "wifi.usual_ssid", "broadcast_ssids": "wifi.broadcast_ssids",
     "radio_bssids": "wifi.radios", "reported_ap_name": "wifi.reported_ap_name",
+    "mesh_role": "wifi.mesh_role", "backhaul": "wifi.backhaul",
     "access_point_unknown": "wifi.access_point_unknown",
     "inventory_tracker": "sources.inventory_tracker",
     "inventory_hidden": "home_assistant.inventory_hidden", "inventory_entities": "home_assistant.inventory_entities",
@@ -39,11 +41,27 @@ PATHS = {
                                                "absence_alert_minutes", "absence_notify_recovery", "absence_notify_target")},
 }
 FIELDS = {path: field for field, path in PATHS.items()}
+# A value equal to what an absent field means is not written: a record saved by a form
+# carries these explicitly, and the export stays the same as before the save.
+EXPORT_DEFAULTS: dict[str, Any] = {
+    "is_root": False, "link_confirmed": False, "unmanaged": False, "access_point_unknown": False,
+    "strict": False, "sleepy": False, "absence_notify_recovery": False, "checkin_tolerance": 0,
+    "importance": "normal", "node_type": "device", "link": "unknown",
+}
+_UNSET = object()
 # How an equipment is tracked, written as one word. It replaces `importance: ignored`
 # (observed only) and `inventory_hidden` (ignored) in exports; both are still read.
 TRACKING_PATH = "supervision.tracking"
 FIELDS[TRACKING_PATH] = "tracking"
 REFERENCES = {"assigned_router_id", "tracker_router_id", "parent_id"}
+# The radios are written once, as `wifi.radios` with the networks of each radio. A document
+# may still give them the older way: `wifi.radios` as a list of BSSIDs and `wifi.broadcast_ssids`.
+RADIO_FIELDS = frozenset({"radio_bssids", "broadcast_ssids", "wifi_radios"})
+
+
+def described_radios(value: Any) -> bool:
+    """Whether `wifi.radios` lists radios with their networks, not the older list of BSSIDs."""
+    return isinstance(value, list) and any(not isinstance(radio, dict) or "bssid" not in radio for radio in value)
 
 
 def keyed(records: Collection[Mapping[str, Any]]) -> list[Any]:
@@ -142,11 +160,18 @@ def unpack(raw: Any, existing: Any, validate: Callable[[dict[str, Any]], dict[st
                     record["inventory_hidden"] = True
                 elif value == "observe":
                     record["importance"] = "ignored"
+            elif field == "radio_bssids" and described_radios(value):
+                try:
+                    record["wifi_radios"] = validated_radios(value)
+                except vol.Invalid as err:
+                    raise ValueError(f"nodes.{key}.wifi.radios: invalid value") from err
             elif field != "node_id":
                 try:
                     record[field] = decode_value(field, value, refs)
                 except ValueError as err:
                     raise ValueError(f"nodes.{key}.{PATHS[field]}: {err}") from err
+        if "wifi_radios" in record and "broadcast_ssids" in record:
+            raise ValueError(f"nodes.{key}.wifi.broadcast_ssids: invalid value")
         if "speed_mbps" in record and record.get("link") != "wired":
             raise ValueError(f"nodes.{key}.uplink.speed_mbps requires ethernet")
         try:
@@ -194,14 +219,16 @@ def pack(document: Mapping[str, Any]) -> dict[str, Any]:
         nodes[record["yaml_key"]] = node
         choice = tracking(record)
         for field, path in PATHS.items():
-            if field not in record or (field == "inventory_hidden" and choice == "ignore") or (
-                    field == "importance" and choice == "observe"):
+            if field not in record or field in RADIO_FIELDS or (field == "inventory_hidden" and choice == "ignore") or (
+                    field == "importance" and choice == "observe") or record[field] == EXPORT_DEFAULTS.get(field, _UNSET):
                 continue
             target = node
             *groups, leaf = path.split(".")
             for group in groups:
                 target = target.setdefault(group, {})
             target[leaf] = encode_value(field, record[field], keys)
+        if radios := radios_of(record):
+            node.setdefault("wifi", {})["radios"] = radios
         if choice != "supervise":
             node.setdefault("supervision", {})["tracking"] = choice
         pending.extend(reversed(ordered(children[record["node_id"]])))

@@ -42,7 +42,7 @@ FLAPPING_TRANSITIONS = 6
 EVENT_FAMILIES = {
     "device_discovered": "discovery", "source_discovered": "discovery",
     "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
-    "ip_changed": "wifi", "identity_updated": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
+    "ip_changed": "wifi", "identity_updated": "wifi", "bssid_learned": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
     "ap_named_changed": "wifi",
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",

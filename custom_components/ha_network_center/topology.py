@@ -29,8 +29,8 @@ class Topology:
                 raise ValueError("Invalid absence alert delay")
             if node.grace_period is not None and node.grace_period < 0:
                 raise ValueError("Negative grace period")
-            if node.broadcast_ssids and node.node_type not in _ACCESS_POINTS:
-                raise ValueError("Broadcast SSIDs require a router or access point")
+            if (node.broadcast_ssids or node.wifi_radios or node.mesh_role or node.backhaul) and node.node_type not in _ACCESS_POINTS:
+                raise ValueError("Broadcast SSIDs and radios require a router or access point")
             if any(len(name.encode("utf-8")) > 32 for name in [node.usual_ssid, *node.broadcast_ssids.splitlines()]):
                 raise ValueError("SSID exceeds 32 octets")
             by_id[node.node_id] = node

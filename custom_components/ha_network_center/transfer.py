@@ -31,6 +31,7 @@ from .discovery import EXCLUDED_DEVICES
 from .icons import ICON_PATTERN
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
+from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .tree_yaml import KEY, keyed, pack, unpack
 from .wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
 
@@ -66,7 +67,7 @@ def _ip(value: Any) -> str:
         raise vol.Invalid("Invalid IPv4 address") from err
 
 
-NODE = vol.Schema({
+NODE_FIELDS = vol.Schema({
     vol.Required("node_id"): vol.All(str, _uuid),
     vol.Required("name"): vol.All(str, vol.Length(min=1, max=120)),
     vol.Optional("area_id"): vol.All(str, vol.Length(min=1, max=255)),
@@ -94,6 +95,9 @@ NODE = vol.Schema({
     vol.Optional("broadcast_ssids"): vol.All(str, vol.Length(max=2048)),
     vol.Optional("bssid_entity"): vol.Match(r"^sensor\.[a-z0-9_]+$"),
     vol.Optional("radio_bssids"): vol.All(str, vol.Length(max=512)),
+    vol.Optional("wifi_radios"): validated_radios,
+    vol.Optional("mesh_role"): vol.In(MESH_ROLES),
+    vol.Optional("backhaul"): vol.In(BACKHAULS),
     vol.Optional("reported_ap_name"): vol.All(str, vol.Length(max=120)),
     vol.Optional("access_point_unknown"): bool,
     vol.Optional("network_max_age"): vol.All(int, vol.Range(min=1, max=MAX_CONNECTIVITY_MAX_AGE)),
@@ -119,6 +123,16 @@ NODE = vol.Schema({
     vol.Optional("absence_notify_target"): vol.Match(r"^notify\.[a-z0-9_]+$"),
     vol.Optional("grace_period"): vol.All(int, vol.Range(min=0, max=86400)),
 })
+
+
+def _one_radio_form(record: dict[str, Any]) -> dict[str, Any]:
+    """A record describes its radios once: as `wifi_radios`, or with the two older lists."""
+    if "wifi_radios" in record and ("radio_bssids" in record or "broadcast_ssids" in record):
+        raise vol.Invalid("Radios are declared twice", path=["wifi_radios"])
+    return record
+
+
+NODE = vol.All(NODE_FIELDS, _one_radio_form)
 
 
 DOCUMENT = vol.Schema({

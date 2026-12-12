@@ -548,6 +548,11 @@ class TopologyOptions(config_entries.OptionsFlow):
                 and not any(self.original.get(key) for key in radios)):
             for key in radios:
                 fields.pop(vol.Optional(key), None)
+        # Once the radios are described with their networks (the panel's window), the two
+        # older lists no longer say everything: they are not offered, and the radios are kept.
+        if "wifi_radios" in self.original:
+            for key in ("broadcast_ssids", "radio_bssids"):
+                fields.pop(vol.Optional(key), None)
 
     def _device_error(self, proposed: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]], node_id: str) -> str | None:
         """Refuse an unknown Home Assistant device, or one another record already holds by id or MAC."""

@@ -273,7 +273,7 @@ class _Readings:
     def _measure(self, role: str, row: Any, stamp: float) -> None:
         if (value := _measured_value(role, row, self.units.get(role))) is None:
             return
-        if role == "latency" and isfinite(value) and value > LATENCY_CEILING_MS:
+        if role == "latency" and isfinite(value) and value >= LATENCY_CEILING_MS:
             self.discarded.setdefault(role, []).append(stamp)
             return
         if isfinite(value) and value >= 0:

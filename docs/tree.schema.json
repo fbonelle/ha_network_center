@@ -173,26 +173,121 @@
               },
               "radios": {
                 "type": "array",
+                "maxItems": 8,
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "bssid": {
-                      "type": "string",
-                      "pattern": "^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "band_ghz": {
+                          "enum": [
+                            2.4,
+                            5,
+                            6
+                          ]
+                        },
+                        "standard": {
+                          "enum": [
+                            "wifi4",
+                            "wifi5",
+                            "wifi6",
+                            "wifi6e",
+                            "wifi7"
+                          ]
+                        },
+                        "max_rate_mbps": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000000
+                        },
+                        "channel_width_mhz": {
+                          "enum": [
+                            20,
+                            40,
+                            80,
+                            160,
+                            320
+                          ]
+                        },
+                        "networks": {
+                          "type": "array",
+                          "maxItems": 16,
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ssid": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 32
+                              },
+                              "bssid": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$"
+                              },
+                              "purpose": {
+                                "enum": [
+                                  "main",
+                                  "iot",
+                                  "guest"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "ssid"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "bssid"
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "networks"
+                      ]
                     },
-                    "band_ghz": {
-                      "enum": [
-                        2.4,
-                        5,
-                        6
+                    {
+                      "type": "object",
+                      "properties": {
+                        "bssid": {
+                          "type": "string",
+                          "pattern": "^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$"
+                        },
+                        "band_ghz": {
+                          "enum": [
+                            2.4,
+                            5,
+                            6
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "bssid"
                       ]
                     }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "bssid"
                   ]
                 }
+              },
+              "mesh_role": {
+                "enum": [
+                  "controller",
+                  "agent",
+                  "standalone"
+                ]
+              },
+              "backhaul": {
+                "enum": [
+                  "wired",
+                  "wireless"
+                ]
               },
               "reported_ap_name": {
                 "type": "string",

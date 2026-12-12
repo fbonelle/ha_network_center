@@ -1,0 +1,148 @@
+"""Panel commands that write one part of the equipment records: declared radios, stale ignored records.
+
+Both are for administrators, validate the whole graph before writing and change nothing on
+refusal. They are registered with the other commands of the `ha_network_center/` namespace.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+import probatio as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import callback
+
+from .coordinator import parse_nodes
+from .equipment_edits import still_referenced, tracking
+from .event import record_change
+from .radios import BACKHAULS, MESH_ROLES, radios_of, validated_radios
+from .transfer import NODE, configuration
+from .websocket_api import _entry
+
+if TYPE_CHECKING:
+    from homeassistant.components.websocket_api import ActiveConnection
+    from homeassistant.core import HomeAssistant
+
+_LOGGER = logging.getLogger(__name__)
+RADIO_TYPES = ("access_point", "router", "gateway")
+
+
+def _uuid(value: Any) -> str:
+    try:
+        return str(UUID(value))
+    except (AttributeError, TypeError, ValueError) as err:
+        raise vol.Invalid("Invalid node ID") from err
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_wifi_radios",
+    vol.Required("node_id"): vol.All(str, _uuid),
+    vol.Required("radios"): list,
+    # The radios the window was opened with: the write is refused when they changed meanwhile.
+    vol.Required("previous"): list,
+    vol.Optional("mesh_role"): vol.Any(None, vol.In(MESH_ROLES)),
+    vol.Optional("backhaul"): vol.Any(None, vol.In(BACKHAULS)),
+})
+@websocket_api.require_admin
+@callback
+def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Declare the radios of an access point, router or gateway, with the networks each broadcasts.
+
+    The record then holds `wifi_radios`; the two older lists are dropped, since the radios
+    say the same and more. A radio or a BSSID the graph refuses (a BSSID another equipment
+    declares, a standard that does not exist on a band) answers `invalid_radios`; radios
+    that changed since the window was opened answer `settings_changed`.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    current = configuration(entry.data)
+    records = {node["node_id"]: node for node in current["nodes"]}
+    record = records.get(msg["node_id"])
+    if record is None or record.get("node_type") not in RADIO_TYPES:
+        _LOGGER.debug("Radio declaration rejected: the record is absent or is not a radio equipment")
+        connection.send_error(msg["id"], "not_found", "Radio equipment does not exist")
+        return
+    try:
+        radios = validated_radios(msg["radios"])
+        previous = validated_radios(msg["previous"])
+    except vol.Invalid:
+        _LOGGER.warning("Radio declaration rejected: reason=invalid_radios")
+        connection.send_error(msg["id"], "invalid_radios", "The radios are invalid")
+        return
+    if previous != validated_radios(radios_of(record)):
+        _LOGGER.debug("Radio declaration rejected: the radios changed since the window was opened")
+        connection.send_error(msg["id"], "settings_changed", "The radios changed meanwhile")
+        return
+    proposed = {key: value for key, value in record.items() if key not in ("radio_bssids", "broadcast_ssids", "wifi_radios")}
+    if radios:
+        proposed["wifi_radios"] = radios
+    for field in ("mesh_role", "backhaul"):
+        if field in msg:
+            if msg[field] is None:
+                proposed.pop(field, None)
+            else:
+                proposed[field] = msg[field]
+    try:
+        records[msg["node_id"]] = NODE(proposed)
+        topology = parse_nodes(records.values())
+    except (ValueError, vol.Invalid):
+        _LOGGER.warning("Radio declaration rejected: reason=invalid_radios")
+        connection.send_error(msg["id"], "invalid_radios", "The radios are invalid")
+        return
+    # No await between reading, validating and replacing the config entry.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": list(records.values())})
+    entry.runtime_data.update_topology(topology, entry.runtime_data.observer_id)
+    _LOGGER.info("Declared equipment radios: radios=%d, networks=%d, mesh_role=%s, backhaul=%s", len(radios),
+                 sum(len(radio["networks"]) for radio in radios), proposed.get("mesh_role", "unset"),
+                 proposed.get("backhaul", "unset"))
+    connection.send_result(msg["id"], {"radios": radios})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/remove_ignored",
+    vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
+})
+@websocket_api.require_admin
+@callback
+def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Remove ignored records the administrator confirmed, in one write.
+
+    Only records whose tracking is `ignore` are accepted (`invalid_format` otherwise), and a
+    record another one still refers to is refused as `in_use`. A device Home Assistant still
+    lists comes back among the new devices of the inventory.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    current = configuration(entry.data)
+    records = {node["node_id"]: node for node in current["nodes"]}
+    selected = msg["node_ids"]
+    if any(uid not in records for uid in selected):
+        _LOGGER.debug("Removal of ignored records rejected: a record is absent from the current graph")
+        connection.send_error(msg["id"], "not_found", "Node does not exist")
+        return
+    if any(tracking(records[uid]) != "ignore" for uid in selected):
+        _LOGGER.debug("Removal of ignored records rejected: a record is not ignored")
+        connection.send_error(msg["id"], "invalid_format", "Only ignored records can be removed here")
+        return
+    if still_referenced(current.get("observer_node_id"), records, selected):
+        _LOGGER.debug("Removal of ignored records rejected: a record is still referenced")
+        connection.send_error(msg["id"], "in_use", "Other records depend on a selected record")
+        return
+    kept = [record for uid, record in records.items() if uid not in selected]
+    try:
+        topology = parse_nodes(kept)
+    except (ValueError, vol.Invalid):
+        connection.send_error(msg["id"], "invalid_topology", "The change would make the topology invalid")
+        return
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": kept})
+    runtime = entry.runtime_data
+    runtime.update_topology(topology, runtime.observer_id)
+    runtime.publish_address_findings({**runtime.address_findings, "stale_ignored": [
+        item for item in runtime.address_findings["stale_ignored"] if item["node_id"] not in selected]})
+    for uid in selected:
+        record_change(hass, entry.entry_id, "equipment_removed", key=uid, name=records[uid]["name"], sources=["panel"],
+                      node=uid)
+    _LOGGER.info("Removed ignored records: count=%d", len(selected))
+    connection.send_result(msg["id"], {"removed": len(selected)})

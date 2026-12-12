@@ -166,6 +166,9 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
                     _note_address(item, ip, entity.platform)
                 else:
                     item["declared"].append((LAST_KNOWN, ip, entity.platform))
+            elif state.attributes.get("source_type") == "router" and state.state == "home" and entity.platform not in item["address_gaps"]:
+                # The router lists the client as present without the address it normally gives.
+                item["address_gaps"].append(entity.platform)
             item["observations"][entity.platform] = max(item["observations"].get(entity.platform, 0), state.last_reported.timestamp())
     if not isinstance(dev, dr.ChildDeviceEntry):
         for ip, source in declared_addresses(hass, dev, members):
@@ -250,7 +253,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
         item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
                     device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False,
-                    publish=[], providers=[], identity=[], observations={})
+                    publish=[], providers=[], identity=[], observations={}, address_gaps=[])
         rows[key] = item
         for mac in macs:
             owners[mac].add(key)
@@ -336,7 +339,7 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
             rows[key]["report_review"] = review
     return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
             "arp_available": neighbors is not None,
-            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank"}}
+            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps"}}
                                            for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
 
 
