@@ -61,7 +61,7 @@ test("keeps locale keys and named placeholders aligned across the frontend and n
 
 test("every merge conflict and nested alert setting has a standalone label in all seven languages", () => {
   const present = runInNewContext(bundle+"\nmergePresentation", {HTMLElement:class {}, customElements:{get(){},define(){}}});
-  const schema = readFileSync(new URL("transfer.py", component),"utf8").split("NODE = vol.Schema({")[1].split("\n})")[0];
+  const schema = readFileSync(new URL("transfer.py", component),"utf8").split("NODE_FIELDS = vol.Schema({")[1].split("\n})")[0];
   const excluded = new Set(["node_id","yaml_key","name","label_ids","inventory_entities","mac_addresses","service_entities"]);
   const fields = [...schema.matchAll(/vol\.(?:Optional|Required)\("([^"]+)"\)/g)].map(match=>match[1]).filter(key=>!excluded.has(key));
   assert.ok(fields.includes("absence_alert_minutes") && fields.includes("inventory_tracker"));

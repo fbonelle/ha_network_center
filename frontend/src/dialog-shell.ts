@@ -537,6 +537,64 @@ const dialogShellStyles = `
   .nc-choice > label {display:flex;align-items:flex-start;gap:12px;padding:14px 16px;cursor:pointer}
   .nc-choice input[type=radio] {width:20px;height:20px;margin:2px 0 0;accent-color:var(--topology-accent);flex:none}
   /* Touch: check boxes and radio buttons keep a target of at least 24 px. */
+  /* Ignored records offered for removal: one ticked line each. */
+  .nc-stale-list {margin:0;padding:0;list-style:none;display:grid;gap:2px}
+  .nc-stale-list label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
+  .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
+  .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* Radios and networks of an access point: one card per radio, then a grid of names by radio. */
+  .nc-dialog.nc-radio-window {width:min(60rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
+  .nc-radio-window .nc-dialog-body {container-type:inline-size}
+  .nc-radio-section {display:flex;flex-direction:column;gap:8px;min-width:0}
+  .nc-radio-section > .nc-button {align-self:flex-start}
+  .nc-radio-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px}
+  .nc-radio-card {display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--divider-color);border-radius:16px;min-width:0}
+  .nc-radio-card-head {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--nc-font-l)}
+  .nc-radio-card-head select {font-weight:500}
+  .nc-radio-field {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--nc-font-m);
+    color:var(--secondary-text-color)}
+  .nc-radio-window :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
+    border-radius:10px;font:inherit;font-size:var(--nc-font-m);color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
+  .nc-radio-window :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
+  .nc-radio-field select {width:9.5rem}
+  .nc-radio-rate {display:flex;align-items:center;gap:6px}
+  .nc-radio-rate input {width:7.5rem;text-align:end}
+  .nc-radio-grid {width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
+  .nc-radio-grid th {padding:8px 10px;text-align:start;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color);
+    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+  .nc-radio-grid td {padding:8px 10px;border-top:1px solid var(--divider-color);vertical-align:top}
+  .nc-radio-grid td:first-child input {width:100%;min-width:8rem}
+  .nc-radio-grid td:last-child {width:44px;padding-inline:0}
+  .nc-radio-grid td select {min-width:11rem}
+  .nc-radio-cell {display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--nc-font-m)}
+  .nc-radio-cell input {width:20px;height:20px;accent-color:var(--topology-accent)}
+  .nc-radio-cell-band {display:none}
+  .nc-radio-bssid {width:100%;min-width:9.5rem;font-family:var(--ha-font-family-code,ui-monospace,monospace);font-size:var(--nc-font-s)!important}
+  .nc-radio-grid [data-proposed] :is(input[type=text],select) {border-style:dashed;border-color:var(--topology-accent)}
+  .nc-radio-place {display:flex;flex-wrap:wrap;gap:12px 24px}
+  .nc-radio-place select {width:13rem}
+  .nc-radio-proposals {display:flex;flex-direction:column;gap:8px;padding:12px 16px;border:1px dashed var(--topology-accent);border-radius:16px;
+    background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
+  .nc-radio-proposals p {margin:0;font-size:var(--nc-font-m);line-height:20px}
+  .nc-radio-proposals ul {margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+  .nc-radio-proposals li {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--nc-font-m);overflow-wrap:anywhere}
+  .nc-radio-proposals > .nc-button {align-self:flex-start}
+  @container (max-width:640px) {
+    /* Each network becomes a block: its name, one line per radio, its purpose. */
+    .nc-radio-grid,.nc-radio-grid tbody,.nc-radio-grid tr,.nc-radio-grid td {display:block}
+    .nc-radio-grid thead {display:none}
+    .nc-radio-grid {border:0;border-radius:0;overflow:visible}
+    .nc-radio-grid tr {position:relative;margin-bottom:12px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:16px}
+    .nc-radio-grid tr[data-proposed] {border-style:dashed;border-color:var(--topology-accent)}
+    .nc-radio-grid td {padding:4px 0;border:0}
+    .nc-radio-grid td:first-child {padding-inline-end:44px}
+    .nc-radio-grid td:last-child {position:absolute;top:8px;inset-inline-end:4px;width:auto}
+    .nc-radio-cell-band {display:inline}
+    .nc-radio-grid td[data-label]:not(:has(.nc-radio-cell))::before {content:attr(data-label);display:block;font-size:var(--nc-font-s);
+      color:var(--secondary-text-color)}
+    .nc-radio-field select,.nc-radio-place select {width:auto;flex:1;min-width:0}
+    .nc-radio-place label {flex:1 1 100%}
+  }
   @media (pointer:coarse),(max-width:600px) {
     input:is([type=checkbox]:not([role=switch]),[type=radio]) {min-width:24px;min-height:24px}
   }

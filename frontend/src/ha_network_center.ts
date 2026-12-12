@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.2.1";
+  static readonly integrationVersion = "2026.12.2.2";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -307,6 +307,7 @@ class LanTopologyView extends HTMLElement {
     showToast: (text, follow) => this.showToast(text, follow),
     waitingNodeIds: () => this.waitingNodeIds(),
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
+    openRadios: nodeId => this.openRadios(nodeId),
     openPlacement: () => this.openPlacement(),
     // What Administration asks of the inventory opens over Administration.
     openInventory: category => {

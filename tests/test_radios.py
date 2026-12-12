@@ -12,6 +12,7 @@ import yaml
 
 from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime, parse_nodes
 from custom_components.ha_network_center.equipment_edits import edited_record
+from custom_components.ha_network_center.equipment_merge import _merged_fields
 from custom_components.ha_network_center.radios import (
     legacy_strings,
     names_of,
@@ -124,6 +125,26 @@ class OlderListsTests(TestCase):
         self.assertEqual(validated_radios(radios), radios)
         self.assertEqual(legacy_strings(radios), ("02:00:00:00:00:03@2.4 02:00:00:00:00:02@5 02:00:00:00:00:04", "home\nguests"))
         self.assertEqual(radios_of({}), [])
+
+    def test_a_merge_treats_the_radios_as_one_declaration(self):
+        described = {"name": "a", "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "home"}]}]}
+        older = {"name": "b", "radio_bssids": "02:00:00:00:00:02@5", "broadcast_ssids": "home"}
+        # A record without radios takes the other record's, in the described form.
+        merged, conflicts = _merged_fields({"name": "a"}, older, {})
+        self.assertEqual(conflicts, {})
+        self.assertEqual(merged["wifi_radios"], radios_of(older))
+        self.assertNotIn("radio_bssids", merged)
+        # Two different declarations are one choice, whatever form holds each.
+        merged, conflicts = _merged_fields(described, older, {})
+        self.assertEqual(conflicts, {"wifi_radios": [described["wifi_radios"], radios_of(older)]})
+        self.assertEqual(merged["wifi_radios"], described["wifi_radios"])
+        merged, _ = _merged_fields(described, older, {"wifi_radios": "secondary"})
+        self.assertEqual(merged["wifi_radios"], radios_of(older))
+        merged, _ = _merged_fields(older, described, {"wifi_radios": "secondary"})
+        self.assertEqual(merged["wifi_radios"], described["wifi_radios"])
+        self.assertNotIn("broadcast_ssids", merged)
+        # The same declaration on both sides asks nothing.
+        self.assertEqual(_merged_fields(described, dict(described, name="b"), {})[1], {})
 
     def test_the_topology_reads_both_forms_the_same_way(self):
         topology = house()

@@ -441,7 +441,7 @@ class NetworkMap {
         const description = name.querySelector(".radio-band")?.textContent;
         if (description) details.push(description);
       }
-      if (node.mapAssociation === "estimated") details.push(m.wifi_estimated_by_ip);
+      if (node.mapAssociation === "estimated") details.push(estimatedLabel(m, node));
       if (node.mapAssociation === "last_known") details.push(m.wifi_last_known);
       element.setAttribute("aria-label",node.name + " · " + details.join(" · "));
       element.onclick = () => {

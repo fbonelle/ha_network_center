@@ -38,7 +38,7 @@ entities match it works without code. Freshness is judged on `last_reported`. A 
 | --- | --- | --- |
 | Internet connectivity | Network sources → Internet connection (WAN) | A `binary_sensor` with device class `connectivity`, `on` or `off`. Allowed age 300 s by default. An optional `link_type` attribute names the access type (for example `ftth`). |
 | Download and upload | Same form | A `sensor` with a data-rate unit; it is converted to Mbit/s. Allowed age 7,200 s by default. The panel names them Traffic ↓ and Traffic ↑: bind the traffic through the gateway, or the result of the last speed test, and never a cumulative counter of bytes. |
-| Latency | Same form | A `sensor` with a duration unit; it is converted to ms. The quality report treats a reading above 10,000 ms as a failed measurement. |
+| Latency | Same form | A `sensor` with a duration unit; it is converted to ms. The quality report treats a reading of 5,000 ms or more as a failed measurement, which is what a speed test that times out reports. |
 | Line measurements | Same form, up to 16 entities | Any entity; it is shown as published, for example the received optical power. |
 | Host reachability | Equipment editor → presence source | A `binary_sensor` with device class `connectivity` (`on` or `off`), or a Ping entity, or an Uptime Kuma monitor used as reachability, or an entity of an MQTT device (recent message: connected; unavailable through its last will: disconnected). |
 | Application service | Equipment editor → service monitors | An Uptime Kuma status sensor (`enum`: `up`, `down`, `pending`, `maintenance`). A failed service never makes the host offline. |

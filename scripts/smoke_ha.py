@@ -264,11 +264,16 @@ async def verify_addresses(request, entry, client):
         await monitor.run()
         sent.assert_not_awaited()
         assert runtime.get_snapshot()["address_sweep"] == {"state": "off", "addresses": 0}
-        assert (await request("set_network_control", key="address_sweep", enabled=True))["success"]
-        await hass.async_block_till_done()
+        # Turning the sweep on reads the addresses at once, without waiting for the period.
+        with patch.object(monitor, "tick", AsyncMock()) as started:
+            assert (await request("set_network_control", key="address_sweep", enabled=True))["success"]
+            await hass.async_block_till_done(wait_background_tasks=True)
+            started.assert_awaited_once()
         await monitor.run()
         swept = runtime.get_snapshot()["address_sweep"]
         assert swept["state"] in ("ok", "no_network", "too_large") and (swept["state"] == "ok") == bool(sent.await_count)
+        # A sweep that ran says how many addresses answered and how many unknown devices it found.
+        assert swept["state"] != "ok" or (0 <= swept["unknown"] <= swept["answered"] <= swept["addresses"])
         assert (await request("set_network_control", key="address_sweep", enabled=False))["success"]
         await hass.async_block_till_done()
     assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
@@ -281,6 +286,34 @@ async def verify_addresses(request, entry, client):
     assert entry.data["nodes"][0]["name"] == "Renamed equipment"
     assert (await request("update_nodes", node_ids=[node_id, client], name="Both"))["error"]["code"] == "invalid_format"
     assert (await request("update_nodes", node_ids=[node_id], name=name))["success"]
+    # An unmanaged switch is declared without an address, and the declaration is withdrawn the same way.
+    assert (await request("update_nodes", node_ids=[node_id], unmanaged=True))["success"]
+    assert entry.data["nodes"][0]["unmanaged"] is True
+    assert (await request("update_nodes", node_ids=[node_id], unmanaged=False))["success"]
+    # Radios are declared on a radio equipment only, against the radios the window was opened with.
+    declared = [{"band_ghz": 5, "standard": "wifi6", "max_rate_mbps": 2402,
+                 "networks": [{"ssid": "Synthetic", "bssid": "02:00:00:00:77:05", "purpose": "main"}]}]
+    assert (await request("set_wifi_radios", node_id=client, radios=declared, previous=[]))["error"]["code"] == "not_found"
+    kind = entry.data["nodes"][0].get("node_type")
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "access_point"}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    assert (await request("set_wifi_radios", node_id=node_id, radios=declared, previous=declared))["error"]["code"] == "settings_changed"
+    refused = [{"band_ghz": 6, "standard": "wifi5", "networks": []}]
+    assert (await request("set_wifi_radios", node_id=node_id, radios=refused, previous=[]))["error"]["code"] == "invalid_radios"
+    assert (await request("set_wifi_radios", node_id=node_id, radios=declared, previous=[], mesh_role="standalone"))["success"]
+    await hass.async_block_till_done()
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["wifi_radios"] == declared and row["mesh_role"] == "standalone", row
+    assert (await request("set_wifi_radios", node_id=node_id, radios=[], previous=row["wifi_radios"], mesh_role=None))["success"]
+    await hass.async_block_till_done()
+    restored = {key: value for key, value in entry.data["nodes"][0].items() if key != "node_type"}
+    assert "wifi_radios" not in restored and "mesh_role" not in restored
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    # Only an ignored record nothing refers to is removed by the cleanup of ignored records.
+    assert (await request("remove_ignored", node_ids=[node_id]))["error"]["code"] == "invalid_format"
 
 async def verify_native_localization(hass):
     names = {

@@ -191,7 +191,12 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
       const covered = sweep?.state === "ok" ? this.plural(a.sweep_ok_one, a.sweep_ok_other, sweep.addresses)
         : sweep?.state === "too_large" ? a.sweep_too_large : sweep?.state === "no_network" ? a.sweep_no_network
         : sweep?.state === "unavailable" ? a.sweep_unavailable : "";
-      if (covered) hint.textContent += " · " + covered;
+      // Once a sweep has run it also says how many addresses answered, and whether a device
+      // among them is unknown to the inventory.
+      const heard = sweep?.state === "ok" && sweep.answered != null ? [
+        this.plural(a.sweep_answered_one, a.sweep_answered_other, sweep.answered),
+        sweep.unknown ? this.plural(a.sweep_unknown_one, a.sweep_unknown_other, sweep.unknown) : a.sweep_unknown_none] : [];
+      if (covered) hint.textContent += " · " + [covered, ...heard].join(" · ");
     }
     input.disabled = input.dataset.pending === "true" || state === undefined;
     input.indeterminate = state === undefined;

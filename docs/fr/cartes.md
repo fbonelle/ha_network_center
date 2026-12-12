@@ -58,7 +58,7 @@ Dans l’arbre des équipements, le chemin de la branche reste visible pendant l
 
 ## Explorateur réseau
 
-Parcourez une branche de haut en bas en colonnes côte à côte. Chaque colonne liste les appareils rattachés à un équipement ; son en-tête rappelle cet équipement, sa liaison montante et le nombre d’appareils qu’il dessert directement et au total. Sélectionner une ligne ouvre sa fiche : une branche ouvre aussi sa colonne, un client reste en évidence dans la sienne. Le nom en tête de colonne sélectionne l’équipement correspondant. Jusqu’à trois niveaux restent ouverts en colonnes ; les niveaux supérieurs se replient en rails étroits portant l’icône et le nom de l’équipement, et sélectionner un rail rouvre son niveau. Le chemin au-dessus des colonnes sélectionne n’importe quel ancêtre et les colonnes y reviennent. Une carte étroite affiche une colonne et un rail. Chaque ligne porte une ligne d’information avec le type de liaison et la vitesse déclarée ; un état autre qu’en ligne est écrit à droite. Le glissement respecte le réglage d’animation de la carte et la préférence système de réduction des animations. Les clients dont le routeur est identifié mais pas la borne sont regroupés sous **Sans borne identifiée**. Une pastille sur chaque icône donne l’état de l’appareil ; le libellé de statut n’apparaît que pour les états anormaux, sauf si `status_labels` vaut `all_devices`. Fermer la fiche ramène à la même ligne et à la même position. Les branches passent avant les clients et chaque groupe suit le tri alphabétique de Home Assistant.
+Parcourez une branche de haut en bas en colonnes côte à côte. Chaque colonne liste les appareils rattachés à un équipement ; son en-tête rappelle cet équipement, sa liaison montante et le nombre d’appareils qu’il dessert directement et au total. Sélectionner une ligne ouvre sa fiche : une branche ouvre aussi sa colonne, un client reste en évidence dans la sienne. Le nom en tête de colonne sélectionne l’équipement correspondant. Jusqu’à trois niveaux restent ouverts en colonnes ; les niveaux supérieurs se replient en rails étroits portant l’icône et le nom de l’équipement, et sélectionner un rail rouvre son niveau. Le chemin au-dessus des colonnes sélectionne n’importe quel ancêtre et les colonnes y reviennent. Une carte étroite affiche une colonne et un rail. Chaque ligne porte une ligne d’information avec le type de liaison et la vitesse déclarée ; un état autre qu’en ligne est écrit à droite. Le glissement respecte le réglage d’animation de la carte et la préférence système de réduction des animations. Les clients dont le routeur est identifié mais pas la borne sont regroupés sous **Sans borne identifiée**. Une pastille sur chaque icône donne l’état de l’appareil ; le libellé de statut n’apparaît que pour les états anormaux, sauf si `status_labels` vaut `all_devices`. Fermer la fiche ramène à la même ligne et à la même position. Les branches passent avant les clients et chaque groupe suit le tri alphabétique de Home Assistant. Chaque ligne commence par l’adresse IP de son équipement, ou son adresse MAC quand aucune IP n’est connue.
 
 ![Explorateur réseau](../screenshots/explorer-fr.png)
 
@@ -99,7 +99,7 @@ Le bouton à côté de l’icône du switch replie sa branche. Le nombre affich�
 
 ## Wi-Fi
 
-Le nom de la borne reste visible pendant le défilement de ses clients. Si seul le routeur est connu, la borne est indiquée comme inconnue.
+Le nom de la borne reste visible pendant le défilement de ses clients, et donne la norme Wi-Fi la plus récente et les bandes de la borne une fois [ses radios déclarées](user-guide.md#radios-et-réseaux-wi-fi-dune-borne). Si seul le routeur est connu, la borne est indiquée comme inconnue. Un client placé d’après le nom de réseau qu’il rapporte le dit dans l’origine de son groupe.
 
 [English](../cards.md#wi-fi)
 
@@ -368,7 +368,9 @@ La carte `custom:network-center-conflicts-card` liste les écarts à examiner. S
 
 Dans le panneau latéral, ouvrez **Configuration → Sources réseau → Sources Wi-Fi**. Filtrez par SSID ou BSSID, sélectionnez les entrées désactivées, puis activez la sélection. L’inventaire inclut les attributs des traceurs et affiche la dernière valeur, sa date et les associations configurées. Actualisez après réception des premières mesures. Si le capteur est absent, activez sa publication sur l’appareil source.
 
-Dans les options de l’équipement, associez son capteur SSID et indiquez éventuellement son SSID habituel. Sur un routeur ou une borne, saisissez un SSID diffusé par ligne ou associez le capteur SSID de sa radio. Un SSID commun à plusieurs bornes peut identifier leur routeur commun. La borne précise exige une autre observation.
+La liste contient aussi un client vu sur un réseau, ou sur une bande, que sa borne ne déclare pas : complétez les radios de la borne, ou vérifiez le rattachement du client.
+
+Dans les options de l’équipement, associez son capteur SSID et indiquez éventuellement son SSID habituel. Sur un routeur ou une borne, déclarez les radios et leurs réseaux dans la fenêtre **Radios et réseaux Wi-Fi** de la fiche, ou associez le capteur SSID de sa radio. Un SSID commun à plusieurs bornes peut identifier leur routeur commun. La borne précise exige une autre observation.
 
 La vitesse Ethernet déclarée apparaît dans les pastilles de la liste, de l’explorateur et de la carte ; le Diagramme la masque par défaut. Réglez `show_link_speed` pour imposer l’un ou l’autre comportement. La carte Wi-Fi liste des clients sans fil et n’a pas de vitesse à afficher : son éditeur ne propose pas ce réglage. La fiche affiche aussi la vitesse déclarée lorsqu’elle est configurée.
 

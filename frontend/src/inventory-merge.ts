@@ -14,6 +14,7 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const locale=topologyLocale(language).language;
   const catalog=mergeFormCatalogs[new Intl.Locale(locale).language];
   const fields:Record<string,string>={...catalog.node,...m.merge_fields,hostname:m.insights.hostname,
+    wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,
     device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · LAN"};
   const ruleFields:Record<string,string>={...catalog.rule,minutes:m.merge_fields.absence_alert_minutes};
   const numbers=new Intl.NumberFormat(locale);
@@ -24,7 +25,15 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
     if ((field==="device_alert_rule" || field==="network_alert_rule") && typeof raw==="object") {
       return Object.entries(raw).map(([key,v])=>(ruleFields[key] ?? m.unknown)+" · "+value(key,v)).join(", ");
     }
+    // The radios of a record: one line per radio, its band, its standard and its networks.
+    if (field==="wifi_radios" && Array.isArray(raw)) {
+      return (raw as WifiRadio[]).map(radio=>[radio.band_ghz==null ? m.radios.band_unknown : bandText(locale,radio.band_ghz),
+        radio.standard ? m.radios.standards[radio.standard] : "",
+        radio.networks.map(network=>network.ssid ?? network.bssid ?? "").filter(Boolean).join(", ")].filter(Boolean).join(" · ")).join(" ; ");
+    }
     const text=String(raw);
+    if (field==="mesh_role") return (m.radios.mesh_roles as Record<string,string>)[text] ?? text;
+    if (field==="backhaul") return (m.radios.backhauls as Record<string,string>)[text] ?? text;
     if (["node_type","link","state_source","importance","kuma_mode"].includes(field)) return catalog.values[text] ?? text;
     return text;
   }

@@ -201,7 +201,8 @@ class NetworkInfrastructure {
     const wired = attached.filter(child => child.link !== "wifi" && !isInfrastructure(child, children)).length;
     const carries = row.insertCell();
     carries.className = "infrastructure-carries";
-    carries.textContent = [network ? count(m.addresses.equipment_one, m.addresses.equipment_other, network) : "",
+    // A radio equipment first says its newest Wi-Fi standard and its bands.
+    carries.textContent = [radioSummary(m, locale.language, node), network ? count(m.addresses.equipment_one, m.addresses.equipment_other, network) : "",
       wireless ? count(m.home.wifi_clients_one, m.home.wifi_clients_other, wireless) : "",
       unknownAp ? count(m.home.unknown_ap_clients_one, m.home.unknown_ap_clients_other, unknownAp) : "",
       wired ? count(m.home.wired_clients_one, m.home.wired_clients_other, wired) : ""]

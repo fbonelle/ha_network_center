@@ -224,6 +224,7 @@
               "source_discovered": "Nouvelle source",
               "ip_changed": "Adresse IP modifiée",
               "identity_updated": "Fabricant ou modèle mis à jour",
+              "bssid_learned": "BSSID appris pour un réseau déclaré",
               "infra_gateway": "Changement de passerelle par défaut",
               "infra_gateway_mac": "Changement de MAC de la passerelle",
               "infra_dhcp_server": "Changement de serveur DHCP",

@@ -224,6 +224,7 @@
               "source_discovered": "Font nova",
               "ip_changed": "Canvi d’IP",
               "identity_updated": "Fabricant o model actualitzat",
+              "bssid_learned": "BSSID après per a una xarxa declarada",
               "infra_gateway": "Canvi de passarel·la",
               "infra_gateway_mac": "Canvi de MAC de la passarel·la",
               "infra_dhcp_server": "Canvi de servidor DHCP",

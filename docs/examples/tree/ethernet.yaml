@@ -19,7 +19,17 @@ nodes:
       type: ethernet
       confirmed: true
     wifi:
-      broadcast_ssids: [Lab]
+      mesh_role: standalone
       radios:
-        - bssid: "02:00:00:00:00:10"
-          band_ghz: 5
+        - band_ghz: 2.4
+          standard: wifi6
+          max_rate_mbps: 574
+          networks:
+            - {ssid: Lab, purpose: main}
+            - {ssid: Lab-IoT, purpose: iot}
+        - band_ghz: 5
+          standard: wifi6
+          max_rate_mbps: 2402
+          channel_width_mhz: 80
+          networks:
+            - {ssid: Lab, bssid: "02:00:00:00:00:10", purpose: main}

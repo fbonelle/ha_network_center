@@ -72,12 +72,26 @@ Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufa
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
+// Declared radios: the router and the two access points say what they broadcast. The hall
+// access point still has one name without its band, and its clients report a guest network.
+const radio = (band_ghz, standard, max_rate_mbps, networks) => ({band_ghz, standard, max_rate_mbps, networks});
+Object.assign(nodes.find(node => node.node_id === "router"), {mesh_role: "controller", wifi_radios: [
+  radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:01", purpose: "main"}]),
+  radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:02", purpose: "main"}])]});
+Object.assign(nodes.find(node => node.node_id === "ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
+  radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:11", purpose: "main"}, {ssid: "Demo-IoT", bssid: "02:00:5e:20:00:12", purpose: "iot"}]),
+  {...radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:13", purpose: "main"}]), channel_width_mhz: 80},
+  {band_ghz: 6, standard: "wifi6e", networks: [{ssid: "Demo"}]}]});
+Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
+  radio(2.4, "wifi4", 300, [{ssid: "Demo", bssid: "02:00:5e:20:00:21", purpose: "main"}]),
+  radio(5, "wifi5", 867, [{ssid: "Demo", bssid: "02:00:5e:20:00:22", purpose: "main"}])]});
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
     address_sweep: true},
-  address_sweep: {state: "ok", addresses: 253},
+  address_sweep: {state: "ok", addresses: 253, answered: 27, unknown: 2},
+  wifi_proposals: [{node_id: "ap", ssid: "Demo-Guests", bssid: "02:00:5e:20:00:14", band_ghz: 5, client_id: "client2", ambiguous: false}],
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
     incident_retention_days: 30, incident_history_limit: 500},
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
@@ -263,7 +277,7 @@ if (cardViews[view]) {
   const root = panel.shadowRoot;
   // Configuration shots open one section each; network shots pick a view of the Network tab.
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
-    diagram: "topology", explorer: "topology", placement: "wifi"};
+    diagram: "topology", explorer: "topology", placement: "wifi", radios: "infrastructure"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
   if (view === "diagram" || view === "explorer") {
@@ -308,6 +322,12 @@ if (cardViews[view]) {
     if (!dialog?.open) throw new Error("The placement dialog did not open");
     dialog.querySelector('.nc-waiting-choices input[value="ap"]').click();
     await settle(100);
+  }
+  if (view === "radios") {
+    // The record of an access point opens the window that declares its radios and networks.
+    panel.openRadios("ap");
+    await settle(300);
+    if (!root.querySelector("dialog.nc-radio-window[open]")) throw new Error("The radio window did not open");
   }
   if (view === "configuration") {
     // Supervision and alerts: the thresholds with their units, then the alert rules.

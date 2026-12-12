@@ -58,7 +58,7 @@ The list keeps the current path visible while scrolling. Select an ancestor to r
 
 ## Network explorer
 
-Follow a branch from upstream to downstream in side-by-side columns. Each column lists the devices attached to one piece of equipment; its header shows that equipment, its uplink and how many devices it serves directly and in total. Selecting a row opens its details: a branch also opens its column, a client stays highlighted in its own. The name at the top of a column selects that equipment. Up to three levels stay open as columns; the levels above fold into narrow rails showing the equipment’s icon and name, and selecting a rail reopens its level. The path above the columns selects any ancestor and the columns move back to it. Narrow cards show one column and one rail. Each row has one information line with the link medium and declared speed; a state other than online is written on the right. Navigation follows the card’s animation setting and the system’s reduced-motion preference. Clients with an identified router but no identified access point are grouped under **No identified access point**. A status dot on each icon gives the device state; the status label appears only for abnormal states unless `status_labels` is set to `all_devices`. Closing details returns to the same row and scroll position. Branches come first, with natural alphabetical sorting within each group.
+Follow a branch from upstream to downstream in side-by-side columns. Each column lists the devices attached to one piece of equipment; its header shows that equipment, its uplink and how many devices it serves directly and in total. Selecting a row opens its details: a branch also opens its column, a client stays highlighted in its own. The name at the top of a column selects that equipment. Up to three levels stay open as columns; the levels above fold into narrow rails showing the equipment’s icon and name, and selecting a rail reopens its level. The path above the columns selects any ancestor and the columns move back to it. Narrow cards show one column and one rail. Each row has one information line with the link medium and declared speed; a state other than online is written on the right. Navigation follows the card’s animation setting and the system’s reduced-motion preference. Clients with an identified router but no identified access point are grouped under **No identified access point**. A status dot on each icon gives the device state; the status label appears only for abnormal states unless `status_labels` is set to `all_devices`. Closing details returns to the same row and scroll position. Branches come first, with natural alphabetical sorting within each group. Each row starts with the IP address of its equipment, or its MAC address when no IP is known.
 
 ![Network explorer](screenshots/explorer-en.png)
 
@@ -99,7 +99,7 @@ Switches have a fold button beside their icon. The number on a folded switch cou
 
 ## Wi-Fi
 
-Access point headings stay visible while scrolling their clients. Router-only evidence is marked as an unknown access point.
+Access point headings stay visible while scrolling their clients, and name the newest Wi-Fi standard and the bands of the access point once [its radios are declared](user-guide.md#radios-and-wi-fi-networks-of-an-access-point). Router-only evidence is marked as an unknown access point. A client placed from the network name it reports says so in the origin of its group.
 
 [Français](fr/cartes.md#wi-fi)
 
@@ -368,7 +368,9 @@ The `custom:network-center-conflicts-card` lists discrepancies for review. Open 
 
 In the sidebar, open **Configuration → Network sources → Wi-Fi sources**. Filter by SSID or BSSID, select disabled entries and enable the selection. The inventory includes tracker attributes, the latest value and timestamp, and configured assignments. Refresh after the first observation arrives. If a sensor is absent, enable reporting on its source device.
 
-In device options, select an SSID sensor and optionally set a usual SSID. On routers and access points, enter one advertised SSID per line or select the radio's SSID sensor. A shared SSID can identify a common router. Identifying the access point requires additional evidence.
+The list also holds a client seen on a network, or on a band, that its access point does not declare: complete the access point's radios, or check where the client is attached.
+
+In device options, select an SSID sensor and optionally set a usual SSID. On routers and access points, declare the radios and their networks in the record's **Radios and Wi-Fi networks** window, or select the radio's SSID sensor. A shared SSID can identify a common router. Identifying the access point requires additional evidence.
 
 Declared Ethernet speeds appear on equipment badges in the list, explorer and map; the Diagram hides them by default. Set `show_link_speed` to force either behaviour. The Wi-Fi card lists wireless clients and has no speed to show: its editor does not offer the setting. Equipment details also show the declared speed when configured.
 

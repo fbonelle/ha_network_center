@@ -60,7 +60,7 @@
     let holdCritical = false;
     let completeCritical;
     const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
-      address_sweep: {state: "ok", addresses: 253},
+      address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 } };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
@@ -172,6 +172,12 @@
         }
         if (type === "ha_network_center/open_equipment_options") {window.optionsTarget=message.target;return "demo";}
         if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;return {updated:message.node_ids.length};}
+        if (type === "ha_network_center/set_wifi_radios") {
+          window.radioWrite=message;
+          if (window.radioRefusal) throw {code:window.radioRefusal};
+          return {radios:message.radios};
+        }
+        if (type === "ha_network_center/remove_ignored") {window.ignoredRemoval=message;return {removed:message.node_ids.length};}
         if (type === "ha_network_center/alert_rules") {
           window.ruleReads = (window.ruleReads ?? 0) + 1;
           return {rules:[{scope:"device:2",kind:"device",name:"Leaf",known:true,minutes:5,target:"notify.demo",recovery:true},
@@ -1489,6 +1495,111 @@
         assert(staleCard?.querySelector("h3").textContent==="En panne depuis plus de 3 jours" &&
           /^2 équipements ne répondent plus, le plus ancien depuis le \d+ \p{L}+\. S’ils/u.test(staleCard.querySelector("p").textContent) &&
           !staleCard.querySelector("p").textContent.includes(".."), "The lasting faults card must read as one clean sentence: "+staleCard?.querySelector("p").textContent);
+        // To do: what the address readings and the declared radios leave to the administrator.
+        const findingNodes = [
+          {...nodes[0], is_root:true, link:"unknown", node_type:"router", mesh_role:"controller", wifi_radios:[
+            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
+            {networks:[{ssid:"Demo-IoT"}]}]},
+          {...nodes[1], node_type:"access_point"}, nodes[2], nodes[3],
+          {node_id:"sw1", name:"Switch A", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
+          {node_id:"sw2", name:"Switch B", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
+          {node_id:"box", name:"Box", parent_id:"0", link:"wired", node_type:"gateway", effective_status:"online", ip:"192.0.2.129",
+           address_missing:["mac"], mac_off_link:true}];
+        const findingSnapshot = {...snapshot, revision: 926, nodes: findingNodes,
+          address_findings:{address_gaps:[{source:"tplink_router", node_ids:["2","3"], lost:1}],
+            stale_ignored:[{node_id:"old1", name:"Ancienne tablette", seen_at:Date.UTC(2026, 9, 2, 12)/1000, listed:false},
+              {node_id:"old2", name:"Vieux capteur", seen_at:null, listed:true}]},
+          wifi_proposals:[{node_id:"0", ssid:"Demo-Guests", bssid:"02:00:00:00:00:26", band_ghz:2.4, client_id:"2", ambiguous:false}]};
+        publishAll(findingSnapshot);
+        await settle();
+        workshopTab("todo").click();
+        await settle();
+        const todoCard = title => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h3").textContent===title);
+        const addressCard = todoCard("Adresses manquantes");
+        assert(addressCard?.querySelector("p").textContent.endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
+          "The missing addresses card must say why a routed address has no MAC: "+addressCard?.querySelector("p").textContent);
+        const declare = [...addressCard.querySelectorAll("button")].find(b=>b.textContent==="Déclarer 2 switches sans adresse");
+        assert(declare, "Two switches without any address must be declared in one action");
+        declare.click();
+        const unmanagedDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        assert(unmanagedDialog?.open && unmanagedDialog.querySelector(".nc-dialog-title").textContent==="Switches sans adresse réseau" &&
+          [...unmanagedDialog.querySelectorAll(".nc-merge-carried li")].map(li=>li.textContent).join()==="Switch A,Switch B",
+          "The declaration must name its switches before applying");
+        [...unmanagedDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(!unmanagedDialog.open && window.bulkUpdate.unmanaged===true && window.bulkUpdate.node_ids.join()==="sw1,sw2",
+          "The declaration must write both switches in one command: "+JSON.stringify(window.bulkUpdate));
+        const gapCard = todoCard("Adresses qu’une source ne donne plus");
+        assert(gapCard?.querySelector("p").textContent==="2 équipements sont listés présents sans leur adresse depuis plus d’un jour (source : routeur). "+
+          "La même source donnait cette adresse auparavant pour 1 d’entre eux. Vérifiez cette source, ou rechargez son intégration.",
+          "A source that stopped giving an address must be named: "+gapCard?.querySelector("p").textContent);
+        const radioCard = todoCard("Bornes à compléter");
+        assert(radioCard?.querySelector("li small").textContent==="1 réseau proposé" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
+          "An equipment whose clients report an undeclared network must be listed: "+radioCard?.textContent);
+        // The radio window: one column per radio, one row per network, the proposal shown until saved.
+        [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
+        await settle();
+        const radioDialog = panelRoot.querySelector("dialog.nc-radio-window");
+        const radioSave = () => [...radioDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        const gridRows = () => [...radioDialog.querySelectorAll(".nc-radio-grid tbody tr")];
+        assert(radioDialog?.open && radioDialog.matches(":modal") && radioDialog.querySelector(".nc-dialog-title").textContent==="Radios et réseaux Wi-Fi" &&
+          workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo", "The radio window must open over Administration");
+        assert([...radioDialog.querySelectorAll(".nc-radio-grid thead th")].map(th=>th.textContent).join("|")==="Réseau (SSID)|5 GHz|Bande non précisée|Usage|" &&
+          gridRows().length===2 && gridRows()[0].querySelector(".nc-radio-bssid").value==="02:00:00:00:00:05" && radioSave().disabled,
+          "The grid must read the declared radios and offer nothing to save yet: "+radioDialog.querySelector(".nc-radio-grid")?.textContent);
+        assert(/^Demo-Guests · 2,4 GHz · 02:00:00:00:00:26 · vu par /.test(radioDialog.querySelector(".nc-radio-proposals li span").textContent),
+          "A proposal must name its network, band, BSSID and the client that reports it");
+        radioDialog.querySelector(".nc-radio-proposals li button").click();
+        assert(gridRows().length===3 && gridRows()[2].hasAttribute("data-proposed") && !radioDialog.querySelector(".nc-radio-proposals") &&
+          radioDialog.querySelectorAll(".nc-radio-card").length===3 && !radioSave().disabled, "An accepted proposal must add its radio and its network, dashed until saved");
+        // A wrong BSSID keeps the grid from being saved, and says why.
+        const proposedAddress = gridRows()[2].querySelector(".nc-radio-bssid:not([hidden])");
+        proposedAddress.value = "03:00:00:00:00:26";
+        proposedAddress.dispatchEvent(new Event("input"));
+        assert(radioSave().disabled && radioDialog.querySelector(".nc-dialog-footer").textContent.includes("Un BSSID n’est pas une adresse valide."),
+          "A multicast BSSID must be refused before saving");
+        proposedAddress.value = "02:00:00:00:00:26";
+        proposedAddress.dispatchEvent(new Event("input"));
+        // The standard follows the band: 2.4 GHz offers no Wi-Fi 5.
+        const newCard = [...radioDialog.querySelectorAll(".nc-radio-card")].find(card => card.querySelector("select")?.value==="2.4");
+        const standardChoice = newCard.querySelectorAll("select")[1];
+        assert([...standardChoice.options].map(option=>option.value).join()===",wifi4,wifi6,wifi7", "A 2.4 GHz radio must not offer Wi-Fi 5 or 6E");
+        standardChoice.value = "wifi6";
+        standardChoice.dispatchEvent(new Event("change"));
+        // A refusal stays in the window; a second Save applies.
+        window.radioRefusal = "settings_changed";
+        radioSave().click();
+        await settle();
+        assert(radioDialog.open && radioDialog.querySelector(".nc-dialog-banner").textContent.includes("Les radios ont changé entre-temps"),
+          "A refused write must be explained inside the window");
+        window.radioRefusal = "";
+        radioSave().click();
+        await settle();
+        assert(!radioDialog.open && window.radioWrite.node_id==="0" && window.radioWrite.mesh_role==="controller" && window.radioWrite.backhaul===null &&
+          JSON.stringify(window.radioWrite.previous)===JSON.stringify(findingNodes[0].wifi_radios) &&
+          JSON.stringify(window.radioWrite.radios)===JSON.stringify([
+            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
+            {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
+            {networks:[{ssid:"Demo-IoT"}]}]),
+          "Saving must send the radios once, with what the window was opened on: "+JSON.stringify(window.radioWrite));
+        // Ignored records no source sees any more: listed, and removed only once confirmed.
+        const staleIgnored = todoCard("Fiches ignorées qui ne sont plus vues");
+        assert(staleIgnored?.querySelector("p").textContent==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
+          "The ignored records no longer seen must be counted: "+staleIgnored?.textContent);
+        staleIgnored.querySelector("button").click();
+        const staleDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        const staleTicks = [...staleDialog.querySelectorAll(".nc-stale-list input")];
+        const staleRemove = () => [...staleDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        assert(staleDialog.open && staleTicks.map(tick=>tick.checked).join()==="true,false" && staleRemove().textContent==="Retirer 1 fiche" &&
+          /Home Assistant la liste encore/.test(staleDialog.querySelectorAll(".nc-stale-list small")[1].textContent) &&
+          /^vue pour la dernière fois le 2 oct\.? 2026$/.test(staleDialog.querySelectorAll(".nc-stale-list small")[0].textContent),
+          "A record Home Assistant still lists must not be ticked in advance: "+staleDialog.querySelector(".nc-stale-list").textContent);
+        staleTicks[0].click();
+        assert(staleRemove().disabled, "Nothing ticked leaves nothing to remove");
+        staleTicks[0].click();
+        staleRemove().click();
+        await settle();
+        assert(!staleDialog.open && window.ignoredRemoval.node_ids.join()==="old1", "Only the ticked record is removed: "+JSON.stringify(window.ignoredRemoval));
         publishAll({...waitingSnapshot, revision: 93});
         await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
@@ -1597,8 +1708,9 @@
         }
         assert(window.controlWrites === 5, "Expected five independent writes");
         // Once on, the sweep says what it covers beside its switch.
-        assert(/253/.test(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent),
-          "The address sweep must say what it covers");
+        assert(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent
+          .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),
+          "The address sweep must say what it covers and what answered: "+configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent);
         // Durations take a number and a unit, shown in the most readable unit; edits wait for the save bar.
         const grace = supervision.querySelector('input[data-setting="failure_grace_seconds"]');
         const graceUnit = supervision.querySelector('select[data-unit="failure_grace_seconds"]');

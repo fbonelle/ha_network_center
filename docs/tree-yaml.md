@@ -31,8 +31,11 @@ All fields below are optional except `name`. Missing source or identity fields s
 | `icon`, `family`, `root` | Icon such as `mdi:nas`, optional grouping text, and root flag (default false). A root has no physical parent. |
 | `uplink.parent`, `type`, `confirmed`, `speed_mbps` | Parent key, medium (`ethernet`, `wifi`, `mesh`, `unknown`), manually verified link (default false) and optional declared Ethernet speed. |
 | `network.ip`, `hostname`, `router`, `subnets` | IPv4, host name, logical router key for a client, list of LAN IPv4 CIDRs advertised by a router or gateway. |
-| `wifi.subnets`, `usual_ssid`, `broadcast_ssids` | List of IPv4 CIDRs for attachment estimates, client's usual SSID, list of SSIDs broadcast by a router or AP. Quote numeric SSIDs. Each SSID is limited to 32 UTF-8 bytes. |
-| `wifi.radios`, `reported_ap_name` | List of radio objects with a unicast `bssid` and optional numeric `band_ghz` (2.4, 5 or 6). The AP name can match a name reported by the router. |
+| `wifi.subnets`, `usual_ssid` | List of IPv4 CIDRs for attachment estimates, client's usual SSID (at most 32 UTF-8 bytes; quote a numeric SSID). |
+| `wifi.radios` | What a router, gateway or access point broadcasts: at most 8 radios. A radio has a `band_ghz` (2.4, 5 or 6), an optional `standard` (`wifi4`, `wifi5`, `wifi6`, `wifi6e`, `wifi7`; it must exist on the band: Wi-Fi 5 on 5 GHz only, Wi-Fi 6E on 6 GHz only), an optional `max_rate_mbps` (1–10,000,000, a declared capacity, never a measurement), an optional `channel_width_mhz` (20 or 40 on 2.4 GHz; up to 160 on 5 GHz; up to 320 on 6 GHz, 320 needing Wi-Fi 7) and its `networks` (at most 16). A network has an `ssid` (at most 32 UTF-8 bytes, once per radio; quote a numeric one), an optional unicast `bssid`, unique in the tree, and an optional `purpose` (`main`, `iot`, `guest`). One radio at most may omit `band_ghz`: it lists the names and BSSIDs whose band is not known yet, and takes no standard, rate or width. See [the example](#radios-of-an-access-point). |
+| `wifi.mesh_role`, `backhaul` | Place of a router, gateway or access point in a mesh (`controller`, `agent`, `standalone`) and its link to the network (`wired`, `wireless`). |
+| `wifi.broadcast_ssids`, `wifi.radios` as BSSIDs | Older form, still read: a list of SSIDs, and radios given as a unicast `bssid` with an optional `band_ghz`. It means the same radios; an export writes the form above. Do not give both forms for one equipment. |
+| `wifi.reported_ap_name` | The access point name a router reports for its clients, when it differs from the equipment name. |
 | `wifi.access_point_unknown` | Boolean, default false. For a client known only on its router's network: no source names its access point, and the panel stops offering to place it. Placing the client under an access point clears it. |
 | `home_assistant.device_id`, `area_id`, `label_ids` | Registry device ID, area ID and list of label IDs. |
 | `sources.router_tracker.entity_id`, `router` | Client device tracker and key of the router reporting it. |
@@ -44,6 +47,36 @@ All fields below are optional except `name`. Missing source or identity fields s
 | `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Delay in minutes (1–43200, zero disables the individual alert, omission inherits the applicable rule), optional `notify.*` recipient. Defaults to a persistent HA notification. |
 | `supervision.absence_notify_recovery` | Boolean, default false. Also notify on confirmed recovery after an alert. |
 | `supervision.expected_checkin_interval`, `checkin_tolerance`, `grace_period` | Expected check-in (1–604800), allowed lateness (0–604800) and grace period (0–86400). Omit to use the engine defaults. |
+
+## Radios of an access point
+
+A router, gateway or access point says what it broadcasts: each radio with its band, and each network name with the radios that carry it. Standard, rate, channel width, BSSID and purpose are optional; leave out what you do not know rather than guessing it.
+
+```yaml
+access-point:
+  name: Access point
+  role: access_point
+  uplink: {parent: office-switch, type: ethernet}
+  wifi:
+    mesh_role: standalone
+    radios:
+      - band_ghz: 2.4
+        standard: wifi6
+        max_rate_mbps: 574
+        networks:
+          - {ssid: Lab, purpose: main}
+          - {ssid: Lab-IoT, purpose: iot}
+      - band_ghz: 5
+        standard: wifi6
+        max_rate_mbps: 2402
+        channel_width_mhz: 80
+        networks:
+          - {ssid: Lab, bssid: "02:00:00:00:00:10", purpose: main}
+```
+
+What the clients gain from it, without anything written on them: a client seen on `Lab-IoT` is on 2.4 GHz, since that name is declared on one band; a client seen on a name a single access point declares is placed under that access point; a client that reports the BSSID `02:00:00:00:00:10` is on the Wi-Fi 6 radio at 2,402 Mbit/s. A BSSID left out fills in by itself when a client reports it without ambiguity. The panel edits the same declaration in the **Radios and Wi-Fi networks** window of the equipment's record.
+
+An export leaves out a value equal to its default (`role: device`, `type: unknown`, a boolean left off, normal importance), so a tree saved through a form exports like the same tree written by hand.
 
 ## Preview and validate
 

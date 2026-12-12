@@ -224,6 +224,7 @@
               "source_discovered": "Nieuwe bron",
               "ip_changed": "IP-adres gewijzigd",
               "identity_updated": "Fabrikant of model bijgewerkt",
+              "bssid_learned": "BSSID geleerd voor een opgegeven netwerk",
               "infra_gateway": "Standaardgateway gewijzigd",
               "infra_gateway_mac": "MAC-adres van gateway gewijzigd",
               "infra_dhcp_server": "DHCP-server gewijzigd",

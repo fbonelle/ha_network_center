@@ -15,7 +15,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     if (!matching?.has(node.node_id)) continue;
     const station = node.parent_id && parents.has(node.parent_id) ? node.parent_id : "";
     const hint = node.mapAssociation === "network" ? this.messages.network_only
-      : node.mapAssociation === "estimated" ? this.messages.wifi_estimated_by_ip
+      : node.mapAssociation === "estimated" ? estimatedLabel(this.messages, node)
       : node.mapAssociation === "last_known" ? this.messages.wifi_last_known
       : node.observed_wifi_parent_id === station ? this.messages.wifi_observed : "";
     const key = JSON.stringify([station,hint === this.messages.network_only]);
@@ -36,9 +36,11 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     const plural = new Intl.PluralRules(this.locale.language).select(members.length) === "one";
     const clients = this.format(plural ? this.messages.home.wifi_clients_one : this.messages.home.wifi_clients_other,
       {count: members.length.toLocaleString(this.locale.language)});
+    // An access point also names its newest Wi-Fi standard and its bands, once its radios are declared.
+    const radios = parents.has(station) ? radioSummary(this.messages, this.locale.language, parents.get(station)!) : "";
     heading.textContent = hint === this.messages.network_only
       ? [this.format(this.messages.home.network_tile, {router: stationName(station)}), this.messages.home.access_point_unknown, clients].join(" · ")
-      : [stationName(station), clients].join(" · ");
+      : [stationName(station), radios, clients].filter(Boolean).join(" · ");
     // Each group says where its attachment comes from; clients whose access point is
     // unknown can be given one from here, with the grouped placement editor.
     const groups = this.messages.wifi_groups;
@@ -47,12 +49,14 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     const unplaced = !station || hint === this.messages.network_only;
     const origin = (value: string) => value === this.messages.wifi_observed ? groups.origin_observed
       : value === this.messages.wifi_estimated_by_ip ? groups.origin_estimated
+      : value === this.messages.radios.deduced_ap ? this.messages.radios.origin_deduced
       : value === this.messages.wifi_last_known ? groups.origin_last_known : groups.origin_declared;
     explanation.textContent = hints.size > 1
       ? this.format(groups.mixed, {origins: [...hints].map(([value, count]) =>
         origin(value) + " (" + count.toLocaleString(this.locale.language) + ")").join(", ")})
       : hint === this.messages.wifi_observed ? groups.observed
       : hint === this.messages.wifi_estimated_by_ip ? groups.estimated
+      : hint === this.messages.radios.deduced_ap ? this.messages.radios.group_deduced
       : hint === this.messages.wifi_last_known ? groups.last_known
       : hint === this.messages.network_only ? groups.network
       : station ? groups.declared : groups.unknown;

@@ -356,6 +356,23 @@ const panelStyleSheet = `
       .inspector-facts dt,.inspector-facts dd {padding:8px 0;border-bottom:1px solid var(--divider-color);line-height:1.35}
       .inspector dt {font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
       .inspector dd {font-size:var(--nc-font-m)}
+      .inspector-note {display:block;margin-top:2px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+      /* What a radio equipment broadcasts: one column per radio, one row per network name. */
+      .record-radios {display:flex;flex-direction:column;gap:8px;padding-block:10px;border-bottom:1px solid var(--divider-color);min-width:0}
+      .record-radios-head {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .record-radios-head strong {font-weight:500}
+      .record-radios-role {font-size:var(--nc-font-s);padding:2px 8px;border:1px solid var(--divider-color);border-radius:999px;
+        color:var(--secondary-text-color)}
+      .record-radios table {width:100%;border-collapse:collapse;font-size:var(--nc-font-s);table-layout:fixed}
+      .record-radios :is(th,td) {padding:6px 4px;text-align:start;vertical-align:top;border-top:1px solid var(--divider-color);overflow-wrap:anywhere}
+      .record-radios thead :is(th,td) {border-top:0}
+      .record-radios thead th strong {display:block;font-weight:500;font-size:var(--nc-font-m)}
+      .record-radios th small {display:block;font-weight:400;color:var(--secondary-text-color)}
+      .record-radios tbody th {font-weight:500}
+      .record-radios td[data-empty] {color:var(--secondary-text-color)}
+      .record-radios :is(.record-radios-none,.record-radios-proposed) {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .record-radios .record-radios-proposed {color:var(--lt-accent-ink,var(--topology-accent))}
+      .record-radios > button {align-self:flex-start}
       .inspector-services {padding-block:8px;border-bottom:1px solid var(--divider-color)}
       .inspector-services h4 {margin:0 0 3px;font-size:var(--nc-font-s);color:var(--secondary-text-color);font-weight:500}
       .inspector-services > div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;overflow-wrap:anywhere}

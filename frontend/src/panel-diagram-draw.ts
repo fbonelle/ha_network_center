@@ -151,7 +151,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   const key = JSON.stringify([this.locale.language, query, this.statusFilter.value, this.linkFilter.value,
     grouped, [...grouping?.packed ?? []], [...groupInfo.values()].map(info => [info.silent, info.members.length]),
     this.selection, upstream?.node_id, snapshot.observer_node_id, this.showObserverPath, labels, mobileBranches, orientation, rows ? available : 0, compactWidth, [...branches.descendants], nodes.map((node) => [
-    node.node_id, node.parent_id, node.network_router_id, node.observed_wifi_parent_id, node.wifi_band_ghz, node.estimated_wifi_parent_id, node.last_wifi_parent_id, node.name, node.link, node.speed_mbps, this.config.show_link_speed, node.wifi_issues, node.effective_status, node.ip, node.family, node.is_root, node.node_type, node.icon, (node.traffic_mbps ?? 0) > 0,
+    node.node_id, node.parent_id, node.network_router_id, node.observed_wifi_parent_id, node.wifi_band_ghz, node.estimated_wifi_parent_id, node.estimated_wifi_source, node.last_wifi_parent_id, node.name, node.link, node.speed_mbps, this.config.show_link_speed, node.wifi_issues, node.effective_status, node.ip, node.family, node.is_root, node.node_type, node.icon, (node.traffic_mbps ?? 0) > 0,
   ])]);
   const anchor = this.selection ?? nodes.find(node => node.is_root)?.node_id ?? nodes[0]?.node_id;
   const positionFrame = (): number => {
@@ -450,7 +450,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     else if (snapshot.observer_node_id === node.node_id) annotation = this.messages.observer;
     else if (node.link !== "wired" && node.observed_wifi_parent_id) annotation = this.messages.wifi_observed;
     else if (node.mapAssociation === "estimated") {
-      annotation = this.messages.wifi_estimated_by_ip;
+      annotation = estimatedLabel(this.messages, node);
       button.title = annotation;
     }
     else if (node.mapAssociation === "last_known") annotation = this.messages.wifi_last_known;
