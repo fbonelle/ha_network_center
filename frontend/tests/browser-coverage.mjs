@@ -30,7 +30,7 @@ let closeBrowser;
 browser.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-3000); });
 
 async function untilReady(read, description, limit = 10_000) {
-  // About ten seconds by default: the interactions fixture includes timed reconnection scenarios.
+  // About ten seconds by default; a caller whose page runs longer passes its own limit.
   for (let attempt = 0; attempt < limit / 50; attempt++) {
     const result = await read();
     if (result) return result;
@@ -108,7 +108,9 @@ try {
           returnByValue: true,
         });
         return evaluation.result.value;
-      }, `${language} ${view} fixture`);
+      // The interactions fixture runs every scenario in one page, timed reconnections
+      // included: about eleven seconds on a fast machine, so it gets a wider limit.
+      }, `${language} ${view} fixture`, view === "interactions" ? 40_000 : 10_000);
       assert.equal(result.result, "passed", `${language} ${view}: ${result}`);
       if (view === "interactions") {
         // Full screen needs a user gesture, which only the debugging protocol can give the
