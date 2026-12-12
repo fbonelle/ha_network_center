@@ -23,6 +23,7 @@ PATHS = {
     "port_count": "ports.count", "port_speed_mbps": "ports.speed_mbps", "fast_port_count": "ports.fast.count",
     "fast_port_speed_mbps": "ports.fast.speed_mbps", "uplink_port": "ports.uplink",
     "ip": "network.ip", "hostname": "network.hostname", "assigned_router_id": "network.router",
+    "ip_assignment": "network.assignment", "dhcp_range": "network.dhcp_range", "static_ranges": "network.static_ranges",
     "lan_subnets": "network.subnets", "wifi_subnets": "wifi.subnets",
     "usual_ssid": "wifi.usual_ssid", "broadcast_ssids": "wifi.broadcast_ssids",
     "radio_bssids": "wifi.radios", "reported_ap_name": "wifi.reported_ap_name",
@@ -49,7 +50,7 @@ FIELDS = {path: field for field, path in PATHS.items()}
 EXPORT_DEFAULTS: dict[str, Any] = {
     "is_root": False, "link_confirmed": False, "unmanaged": False, "access_point_unknown": False,
     "strict": False, "sleepy": False, "absence_notify_recovery": False, "checkin_tolerance": 0,
-    "importance": "normal", "node_type": "device", "link": "unknown",
+    "importance": "normal", "node_type": "device", "link": "unknown", "ip_assignment": "dynamic",
 }
 _UNSET = object()
 # How an equipment is tracked, written as one word. It replaces `importance: ignored`

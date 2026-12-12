@@ -215,6 +215,7 @@ An equipment that **answers without a known MAC or IP address** says so in orang
 - it stays inside the private IPv4 networks Home Assistant is directly attached to, and never goes beyond them; the networks of containers are left out;
 - it sends one empty datagram per address, which makes Home Assistant ask “who has this address?” (ARP). No port is opened and no device is logged into;
 - networks that together hold more than 510 addresses are not swept; the switch then says so;
+- on a network whose address ranges you declared in the [address plan](#address-plan), it asks those ranges and the addresses already known outside them, not every address. The limit of 510 then applies to what is asked, so a larger network can be swept once its ranges are declared;
 - it needs the **ARP** source, in **Configuration → Network sources**.
 
 The period of the readings, 5 minutes by default, is set in **Configuration → Supervision and alerts → Read the addresses again every**. Turning the sweep on, or changing that period, starts a reading at once. Beside its switch, the sweep then says what it does: the addresses asked at each reading, how many answered, and how many of those belong to a device the inventory does not know yet. The same switch exists as a Home Assistant entity, **Address sweep**, for your automations.
@@ -404,6 +405,39 @@ The **network inconsistencies** (Inventory → Inconsistencies) list what the de
 The record of any device also gives its **End-to-end rate**: “at most” the smallest capacity declared between the device and the top of the network. It reads the declared speed of each cable and, for a Wi-Fi client, the declared rate of the radio that serves it (see the radios of an access point). Each link is listed from the top down, the one that limits is marked, and a link without a declared capacity is left out and counted. It is never a measurement: measured traffic stays in **State**, and nothing is shown when no capacity is declared on the path.
 
 In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see the [tree reference](tree-yaml.md#field-reference).
+
+## Address plan
+
+[Français](fr/user-guide.md#plan-dadressage)
+
+![Address plan in the Infrastructure tab](screenshots/address-plan-en.png)
+
+The **Infrastructure** tab of the panel has two views: **Backbone**, its table, and **Address plan**. The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
+
+Each network gives its figures (addresses in use and free, reserved, set on the device, dynamic, supervised without a reservation, unknown devices), then **one cell per address** up to 1,024 addresses, coloured by kind. A cell names its address and its holder; the cell of a configured equipment opens its record beside the plan. A larger network lists its addresses in use instead.
+
+**Declare the ranges** with **Edit the ranges…**:
+
+![Address ranges of the network](screenshots/address-ranges-window-en.png)
+
+- **DHCP range**: the one your router hands out, copied from its settings. It may cover the whole network: a network where everything is in DHCP is a normal case, and the plan then reads “all DHCP”.
+- **Static ranges**, optional: the addresses you keep for equipment whose address is set on the device itself.
+
+Without a declared range nothing changes. Once ranges are declared, the address sweep asks those ranges and the addresses already known outside them instead of the whole network.
+
+**Say how an equipment gets its address** in **Edit → Presence → IP address assignment**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. The record then says so under its IP address.
+
+The plan lists what to look at:
+
+- **Supervised without a reserved address.** Their address can change at every lease. Reserve it on the router, then **Declare N reserved addresses…** here: the window names each equipment and declares the ticked ones at once.
+- **Fixed address that changed.** An address declared reserved or set on the device should not move: the reservation is missing on the router, or aims at another MAC address. **Got it** takes the line away.
+- **Address set on the device inside the DHCP range.** The router can hand that address to another device.
+- **Address outside the declared ranges**, once a range is declared.
+- **Devices unknown to the inventory**: they answer on the network and no record holds them, with their address and the name they report.
+
+When the [backbone address alert](#addresses-mac-ip-and-the-address-sweep) fires for an equipment whose new address lies in the DHCP range, its text adds that a reservation on the router would keep the address from changing.
+
+In a YAML tree, a router writes `network.dhcp_range` and `network.static_ranges`, and any equipment `network.assignment`: see the [tree reference](tree-yaml.md#field-reference).
 
 ## Place network clients
 

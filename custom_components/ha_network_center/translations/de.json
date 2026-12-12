@@ -267,6 +267,9 @@
     },
     "address_alert_dependents": {
       "message": "Davon abhängige Geräte: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Die Adresse liegt im DHCP-Bereich: Reservieren Sie eine am Router, damit sie sich nicht mehr ändert"
     }
   },
   "options": {
@@ -356,13 +359,15 @@
               "sleepy": "Gerät mit Ruhezustand",
               "expected_checkin_interval": "Erwartetes Meldeintervall (Sekunden)",
               "checkin_tolerance": "Zusätzliche Toleranz (Sekunden)",
-              "strict": "Nur die ausgewählte Quelle verwenden"
+              "strict": "Nur die ausgewählte Quelle verwenden",
+              "ip_assignment": "Zuweisung der IP-Adresse"
             },
             "data_description": {
               "state_entity": "Eine MQTT-Entität des Geräts dient als Anwesenheit: Eine aktuelle Nachricht bedeutet verbunden, eine nicht verfügbare Entität (Last Will) getrennt.",
               "mac_addresses": "Die MAC-Adresse identifiziert das Gerät. Die Quellen tragen sie ein; geben Sie nur für ein Gerät eine ein, das keine Quelle meldet.",
               "ip": "Folgt der Adresse, die die Quellen für die MAC-Adresse melden. Eine eingegebene Adresse wird ersetzt, sobald eine Quelle eine meldet.",
-              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt."
+              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt.",
+              "ip_assignment": "Eine Angabe, keine Messung. Eine reservierte Adresse ist immer dieselbe, wo auch immer sie im DHCP-Bereich liegt."
             }
           },
           "services": {
@@ -612,7 +617,10 @@
         "reachability": "Erreichbarkeit des Geräts",
         "integration": "Netzwerkzentrale",
         "home_assistant": "Home-Assistant-Design",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamisch (per DHCP vergeben, kann sich ändern)",
+        "reserved": "Reserviert (per DHCP am Router festgelegt)",
+        "static": "Am Gerät eingestellt (außerhalb von DHCP)"
       }
     }
   },

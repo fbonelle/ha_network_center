@@ -94,8 +94,39 @@ Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {parent_port: 3}
 Object.assign(nodes.find(node => node.node_id === "client1"), {wifi_standard: "wifi6", wifi_rate_mbps: 2402,
   path_rate: {mbps: 2402, limit: "client1", hops: [{node_id: "client1", mbps: 2402}, {node_id: "ap", mbps: 2500},
     {node_id: "hall", mbps: 10000}, {node_id: "office", mbps: 10000}, {node_id: "router", mbps: 10000}]}});
+// The address plan pictures use a private network: the router hands out one DHCP range, the
+// backbone sits in a static range, and the plan shows what the declarations contradict.
+const planView = view === "plan" || view === "planwindow";
+const planAddresses = [];
+if (planView) {
+  const place = (id, host, kind, assignment) => {
+    const node = nodes.find(item => item.node_id === id);
+    Object.assign(node, {ip: "192.168.50." + host, ...(assignment ? {ip_assignment: assignment} : {})});
+    planAddresses.push({ip: node.ip, kind, node_id: id});
+  };
+  place("router", 1, "router");
+  place("office", 3, "static", "static");
+  place("ap", 5, "static", "static");
+  place("cellar-ap", 6, "static", "static");
+  place("nas", 100, "reserved", "reserved");
+  place("printer", 101, "reserved", "reserved");
+  place("sensor", 140, "unreserved");
+  for (let i = 1; i <= 9; i++) place("client" + i, 110 + i * 3, i === 4 ? "unreserved" : "dynamic");
+  for (let i = 1; i <= 3; i++) place("phone" + i, 150 + i * 4, "dynamic");
+  planAddresses.push({ip: "192.168.50.171", kind: "unknown", name: "esp-7f3a"}, {ip: "192.168.50.44", kind: "unknown", name: ""});
+  planAddresses.sort((a, b) => Number(a.ip.split(".")[3]) - Number(b.ip.split(".")[3]));
+}
+const kindCount = kind => planAddresses.filter(item => item.kind === kind).length;
+const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24", first: "192.168.50.1", size: 254, grid: true,
+  dhcp_range: ["192.168.50.100", "192.168.50.199"], static_ranges: [["192.168.50.2", "192.168.50.49"]], all_dhcp: false,
+  counts: {occupied: planAddresses.length, free: 254 - planAddresses.length, reserved: kindCount("reserved"), static: kindCount("static"),
+    dynamic: kindCount("dynamic"), unreserved: kindCount("unreserved"), unknown: kindCount("unknown")},
+  addresses: planAddresses,
+  findings: {unreserved: ["client4", "sensor"],
+    changed: [{node_id: "printer", at: Math.floor(Date.now() / 1000) - 7200, before: "192.168.50.102", after: "192.168.50.101"}],
+    unknown: [{ip: "192.168.50.44", name: "", in_static: true}, {ip: "192.168.50.171", name: "esp-7f3a"}]}}] : [];
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
-const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
     address_sweep: true, reverse_dns: true},
@@ -287,7 +318,8 @@ if (cardViews[view]) {
   const root = panel.shadowRoot;
   // Configuration shots open one section each; network shots pick a view of the Network tab.
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
-    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure"};
+    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
+    plan: "infrastructure", planwindow: "infrastructure"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
   if (view === "diagram" || view === "explorer" || view === "pathrate") {
@@ -363,6 +395,17 @@ if (cardViews[view]) {
     panel.openPorts("hall");
     await settle(300);
     if (!root.querySelector("dialog.nc-port-window[open]")) throw new Error("The port window did not open");
+  }
+  if (planView) {
+    // The address plan stands in the Infrastructure tab, beside the backbone.
+    deep('[data-plan-mode="plan"]').click();
+    await settle(300);
+    if (!deep(".plan-card .plan-grid")) throw new Error("The address plan did not draw its grid");
+    if (view === "planwindow") {
+      deep(".plan-head .nc-button").click();
+      await settle(300);
+      if (!deep("dialog.nc-range-window[open]")) throw new Error("The range window did not open");
+    }
   }
   if (view === "pathrate") {
     const block = deep(".record-path-rate");

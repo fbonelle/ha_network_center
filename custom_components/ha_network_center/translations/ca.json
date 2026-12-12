@@ -267,6 +267,9 @@
     },
     "address_alert_dependents": {
       "message": "Equips que en depenen: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "L’adreça és a l’interval DHCP: reserveu-ne una a l’encaminador perquè deixi de canviar"
     }
   },
   "options": {
@@ -356,13 +359,15 @@
               "sleepy": "Dispositiu que pot entrar en repòs",
               "expected_checkin_interval": "Interval de comunicació previst (segons)",
               "checkin_tolerance": "Tolerància addicional (segons)",
-              "strict": "Utilitza només la font seleccionada"
+              "strict": "Utilitza només la font seleccionada",
+              "ip_assignment": "Assignació de l’adreça IP"
             },
             "data_description": {
               "state_entity": "Una entitat MQTT del dispositiu serveix de presència: un missatge recent indica que està connectat i una entitat no disponible (última voluntat), que està desconnectat.",
               "mac_addresses": "L’adreça MAC identifica l’equip. L’omplen les fonts; escriviu-ne una només per a un equip que cap font no assenyala.",
               "ip": "Segueix l’adreça que les fonts donen per a l’adreça MAC. Una adreça escrita se substitueix tan bon punt una font n’assenyala una.",
-              "unmanaged": "Per a un equip que no té adreça MAC ni IP pròpia: mai no s’assenyala que li’n falti."
+              "unmanaged": "Per a un equip que no té adreça MAC ni IP pròpia: mai no s’assenyala que li’n falti.",
+              "ip_assignment": "Una declaració, no una lectura. Una adreça reservada és sempre la mateixa, sigui on sigui dins l’interval DHCP."
             }
           },
           "services": {
@@ -612,7 +617,10 @@
         "reachability": "Accessibilitat del dispositiu",
         "integration": "Centre de xarxa",
         "home_assistant": "Tema de Home Assistant",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dinàmica (donada per DHCP, pot canviar)",
+        "reserved": "Reservada (fixada per DHCP a l’encaminador)",
+        "static": "Fixada a l’equip (fora de DHCP)"
       }
     }
   },

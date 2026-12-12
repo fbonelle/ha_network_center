@@ -196,7 +196,9 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
       const heard = sweep?.state === "ok" && sweep.answered != null ? [
         this.plural(a.sweep_answered_one, a.sweep_answered_other, sweep.answered),
         sweep.unknown ? this.plural(a.sweep_unknown_one, a.sweep_unknown_other, sweep.unknown) : a.sweep_unknown_none] : [];
-      if (covered) hint.textContent += " · " + [covered, ...heard].join(" · ");
+      // Declared address ranges bound what the sweep asks.
+      const bounded = sweep?.state === "ok" && sweep.limited ? [this.messages.plan.sweep_limited] : [];
+      if (covered) hint.textContent += " · " + [covered, ...bounded, ...heard].join(" · ");
     }
     // The reverse DNS probe says what it asked, or why it asks nothing.
     if (key === "reverse_dns" && state) {

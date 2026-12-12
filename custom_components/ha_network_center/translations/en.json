@@ -267,6 +267,9 @@
     },
     "address_alert_dependents": {
       "message": "Devices that depend on it: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "The address is in the DHCP range: reserve one on the router so that it stops changing"
     }
   },
   "options": {
@@ -356,13 +359,15 @@
               "sleepy": "Sleeping device",
               "expected_checkin_interval": "Expected check-in interval (seconds)",
               "checkin_tolerance": "Additional tolerance (seconds)",
-              "strict": "Strict source"
+              "strict": "Strict source",
+              "ip_assignment": "IP address assignment"
             },
             "data_description": {
               "state_entity": "An MQTT entity of the device counts as presence: a recent message means connected, an unavailable entity (last will) means disconnected.",
               "mac_addresses": "The MAC address identifies the equipment. It is filled from the sources; type one only for equipment no source reports.",
               "ip": "Follows the address the sources report for the MAC address. A typed address is replaced as soon as a source reports one.",
-              "unmanaged": "For equipment that has no MAC or IP address of its own: it is never listed as lacking one."
+              "unmanaged": "For equipment that has no MAC or IP address of its own: it is never listed as lacking one.",
+              "ip_assignment": "A declaration, not a reading. A reserved address is always the same, wherever it lies in the DHCP range."
             }
           },
           "services": {
@@ -612,7 +617,10 @@
         "reachability": "Host reachability",
         "integration": "Network Center",
         "home_assistant": "Home Assistant theme",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamic (given by DHCP, it can change)",
+        "reserved": "Reserved (fixed by DHCP on the router)",
+        "static": "Set on the device (outside DHCP)"
       }
     }
   },

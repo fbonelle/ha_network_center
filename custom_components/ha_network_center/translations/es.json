@@ -267,6 +267,9 @@
     },
     "address_alert_dependents": {
       "message": "Equipos que dependen de él: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "La dirección está en el rango DHCP: reserve una en el router para que deje de cambiar"
     }
   },
   "options": {
@@ -356,13 +359,15 @@
               "sleepy": "Dispositivo en reposo",
               "expected_checkin_interval": "Intervalo de comunicación esperado (segundos)",
               "checkin_tolerance": "Tolerancia adicional (segundos)",
-              "strict": "Usar solo la fuente seleccionada"
+              "strict": "Usar solo la fuente seleccionada",
+              "ip_assignment": "Asignación de la dirección IP"
             },
             "data_description": {
               "state_entity": "Una entidad MQTT del dispositivo sirve como presencia: un mensaje reciente indica que está conectado y una entidad no disponible (última voluntad), que está desconectado.",
               "mac_addresses": "La dirección MAC identifica el equipo. La rellenan las fuentes; escriba una solo para un equipo que ninguna fuente señala.",
               "ip": "Sigue la dirección que las fuentes dan para la dirección MAC. Una dirección escrita se sustituye en cuanto una fuente señala una.",
-              "unmanaged": "Para un equipo que no tiene dirección MAC ni IP propia: nunca se señala que le falte."
+              "unmanaged": "Para un equipo que no tiene dirección MAC ni IP propia: nunca se señala que le falte.",
+              "ip_assignment": "Una declaración, no una lectura. Una dirección reservada es siempre la misma, esté donde esté en el rango DHCP."
             }
           },
           "services": {
@@ -612,7 +617,10 @@
         "reachability": "Accesibilidad del dispositivo",
         "integration": "Centro de red",
         "home_assistant": "Tema de Home Assistant",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dinámica (dada por DHCP, puede cambiar)",
+        "reserved": "Reservada (fijada por DHCP en el router)",
+        "static": "Fijada en el equipo (fuera de DHCP)"
       }
     }
   },

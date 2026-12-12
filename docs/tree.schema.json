@@ -192,6 +192,31 @@
               },
               "unmanaged": {
                 "type": "boolean"
+              },
+              "assignment": {
+                "enum": ["dynamic", "reserved", "static"]
+              },
+              "dhcp_range": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "ipv4"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "static_ranges": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "ipv4"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "maxItems": 8
               }
             },
             "additionalProperties": false

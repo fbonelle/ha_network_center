@@ -216,6 +216,7 @@ Un équipement qui **répond sans adresse MAC ou IP connue** le dit en orange su
 - il reste dans les réseaux IPv4 privés auxquels Home Assistant est directement raccordé, et ne va jamais au-delà ; les réseaux des conteneurs sont laissés de côté ;
 - il envoie un datagramme vide par adresse, ce qui fait demander à Home Assistant « qui a cette adresse ? » (ARP). Aucun port n’est ouvert et aucun appareil n’est interrogé au-delà ;
 - les réseaux qui totalisent plus de 510 adresses ne sont pas balayés ; l’interrupteur le dit alors ;
+- sur un réseau dont vous avez déclaré les plages dans le [plan d’adressage](#plan-dadressage), il interroge ces plages et les adresses déjà connues en dehors, pas toutes les adresses. La limite de 510 s’applique alors à ce qui est interrogé : un réseau plus grand peut être balayé une fois ses plages déclarées ;
 - il a besoin de la source **ARP**, dans **Configuration → Sources réseau**.
 
 La période des lectures, 5 minutes par défaut, se règle dans **Configuration → Supervision et alertes → Relire les adresses toutes les**. Activer le balayage, ou changer cette période, lance une lecture tout de suite. À côté de son interrupteur, le balayage dit alors ce qu’il fait : les adresses interrogées à chaque lecture, combien ont répondu, et combien appartiennent à un appareil que l’inventaire ne connaît pas encore. Le même interrupteur existe comme entité Home Assistant, **Balayage des adresses**, pour vos automatisations.
@@ -405,6 +406,39 @@ Les **incohérences réseau** (Inventaire → Incohérences) listent ce que les 
 La fiche de tout équipement donne aussi son **Débit de bout en bout** : « au plus » la plus petite capacité déclarée entre l’équipement et le haut du réseau. Il lit le débit déclaré de chaque câble et, pour un client Wi-Fi, le débit déclaré de la radio qui le sert (voir les radios d’une borne). Chaque lien est listé du haut vers le bas, celui qui limite est marqué, et un lien sans débit déclaré est ignoré et compté. Ce n’est jamais une mesure : le trafic mesuré reste dans **État**, et rien n’est affiché quand aucune capacité n’est déclarée sur le chemin.
 
 Dans un arbre YAML, un switch écrit `ports` et un équipement branché `uplink.port` : voir la [référence de l’arbre](arbre-yaml.md#référence-des-champs).
+
+## Plan d’adressage
+
+[English](../user-guide.md#address-plan)
+
+![Plan d’adressage dans l’onglet Infrastructure](../screenshots/address-plan-fr.png)
+
+L’onglet **Infrastructure** du panneau a deux vues : **Ossature**, son tableau, et **Plan d’adressage**. Le plan montre, pour le réseau de chaque routeur, quelles adresses sont occupées, par quoi, et ce qui ne correspond pas à ce que vous avez déclaré. Il est **en lecture seule pour votre réseau** : Centre réseau ne lit aucune réservation sur un routeur et n’y configure rien. Vous déclarez les plages et les réservations ; l’occupation vient des lectures d’adresses.
+
+Chaque réseau donne ses chiffres (adresses occupées et libres, réservées, fixées sur l’appareil, dynamiques, supervisés sans réservation, appareils inconnus), puis **une case par adresse** jusqu’à 1 024 adresses, colorée selon sa nature. Une case nomme son adresse et son occupant ; la case d’un équipement configuré ouvre sa fiche à côté du plan. Un réseau plus grand liste ses adresses occupées à la place.
+
+**Déclarez les plages** avec **Modifier les plages…** :
+
+![Plages d’adresses du réseau](../screenshots/address-ranges-window-fr.png)
+
+- **Plage DHCP** : celle que distribue votre routeur, recopiée depuis ses réglages. Elle peut couvrir tout le réseau : un réseau où tout est en DHCP est un cas normal, et le plan indique alors « tout en DHCP ».
+- **Plages statiques**, facultatives : les adresses que vous gardez pour les équipements dont l’adresse est fixée sur l’appareil lui-même.
+
+Sans plage déclarée, rien ne change. Une fois des plages déclarées, le balayage des adresses interroge ces plages et les adresses déjà connues en dehors, au lieu de tout le réseau.
+
+**Dites comment un équipement obtient son adresse** dans **Modifier → Présence → Attribution de l’adresse IP** : **Dynamique** (par défaut), **Réservée** (une réservation sur le serveur DHCP du routeur, donc une adresse fixe distribuée par DHCP) ou **Fixée sur l’appareil**. La fiche le dit ensuite sous son adresse IP.
+
+Le plan liste ce qu’il faut regarder :
+
+- **Supervisés sans adresse réservée.** Leur adresse peut changer à chaque bail. Réservez-la sur le routeur, puis **Déclarer N adresses réservées…** ici : la fenêtre nomme chaque équipement et déclare d’un coup ceux qui restent cochés.
+- **Adresse fixe qui a changé.** Une adresse déclarée réservée ou fixée sur l’appareil ne devrait pas bouger : la réservation manque sur le routeur, ou vise une autre adresse MAC. **J’ai compris** retire la ligne.
+- **Adresse fixée sur l’appareil dans la plage DHCP.** Le routeur peut donner cette adresse à un autre appareil.
+- **Adresse hors des plages déclarées**, une fois une plage déclarée.
+- **Appareils inconnus de l’inventaire** : ils répondent sur le réseau et aucune fiche ne les porte, avec leur adresse et le nom qu’ils rapportent.
+
+Quand l’[alerte d’adresse de l’ossature](#adresses--mac-ip-et-balayage) se déclenche pour un équipement dont la nouvelle adresse est dans la plage DHCP, son texte ajoute qu’une réservation sur le routeur empêcherait l’adresse de changer.
+
+Dans un arbre YAML, un routeur écrit `network.dhcp_range` et `network.static_ranges`, et tout équipement `network.assignment` : voir la [référence de l’arbre](arbre-yaml.md#référence-des-champs).
 
 ## Rattacher des clients au réseau
 

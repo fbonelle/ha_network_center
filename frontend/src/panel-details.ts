@@ -19,6 +19,9 @@ interface LanTopologyView {
   openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
   openRadios: typeof lanTopologyOpenRadios;
   openPorts: typeof lanTopologyOpenPorts;
+  openRanges: typeof lanTopologyOpenRanges;
+  declareReserved: typeof lanTopologyDeclareReserved;
+  acknowledgeFixed: typeof lanTopologyAcknowledgeFixed;
 }
 
 LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
@@ -39,6 +42,9 @@ LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
 LanTopologyView.prototype.openRadios = lanTopologyOpenRadios;
 LanTopologyView.prototype.openPorts = lanTopologyOpenPorts;
+LanTopologyView.prototype.openRanges = lanTopologyOpenRanges;
+LanTopologyView.prototype.declareReserved = lanTopologyDeclareReserved;
+LanTopologyView.prototype.acknowledgeFixed = lanTopologyAcknowledgeFixed;
 
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
@@ -255,6 +261,32 @@ function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
 
 // The radios of an access point, router or gateway and the networks each broadcasts, in a
 // window over the page that asked for it.
+/** Opens the window that declares the address ranges of a network, over the view in use. */
+function lanTopologyOpenRanges(this: LanTopologyView, nodeId: string) {
+  if (!this.current || !this.snapshot) return;
+  showRangeWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId, () => this.showToast(this.messages.plan.saved));
+}
+
+/** Opens the window that declares several addresses as reserved on the router. */
+function lanTopologyDeclareReserved(this: LanTopologyView, nodeIds: string[]) {
+  if (!this.current || !this.snapshot) return;
+  const wanted = new Set(nodeIds);
+  showReserveWindow(this.shadowRoot!, this.current, this.snapshot.nodes.filter(node => wanted.has(node.node_id)), this.locale,
+    text => this.showToast(text));
+}
+
+/** Takes fixed addresses that changed out of the address plan: the new address is the one to keep. */
+async function lanTopologyAcknowledgeFixed(this: LanTopologyView, nodeIds: string[]) {
+  if (!this.current) return;
+  try {
+    await this.current.callWS({type: "ha_network_center/acknowledge_address_changes", node_ids: nodeIds, kind: "fixed"});
+    console.info("[ha_network_center] Acknowledged fixed address changes: count=%d", nodeIds.length);
+  } catch (error) {
+    console.warn("[ha_network_center] Acknowledgement of fixed addresses refused: code=%s", requestErrorCode(error));
+    this.showToast(this.messages.plan.f_changed_failed);
+  }
+}
+
 /** Opens the window that declares the ports of a switch, over the view in use. */
 function lanTopologyOpenPorts(this: LanTopologyView, nodeId: string) {
   if (!this.current || !this.snapshot) return;

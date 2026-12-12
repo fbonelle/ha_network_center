@@ -117,6 +117,12 @@ class Node:
     uplink_port: int | None = None
     # The port of its parent switch this equipment is plugged into, when the administrator names it.
     parent_port: int | None = None
+    # What a router or gateway declares about its network: the range its DHCP server hands
+    # out, and the ranges kept for addresses set by hand. Never read from the router.
+    dhcp_range: tuple[str, str] | None = None
+    static_ranges: tuple[tuple[str, str], ...] = ()
+    # How the equipment gets its address: `dynamic`, `reserved` (fixed by DHCP) or `static` (set on the equipment).
+    ip_assignment: str = "dynamic"
 
 
 @dataclass(frozen=True, slots=True)

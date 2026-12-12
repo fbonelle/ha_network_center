@@ -267,6 +267,9 @@
     },
     "address_alert_dependents": {
       "message": "Équipements qui en dépendent : {count}"
+    },
+    "address_alert_reserve": {
+      "message": "L’adresse est dans la plage DHCP : réservez-en une sur le routeur pour qu’elle ne change plus"
     }
   },
   "options": {
@@ -356,13 +359,15 @@
               "sleepy": "Équipement en veille",
               "expected_checkin_interval": "Intervalle de retour attendu (secondes)",
               "checkin_tolerance": "Tolérance supplémentaire (secondes)",
-              "strict": "Source stricte"
+              "strict": "Source stricte",
+              "ip_assignment": "Attribution de l’adresse IP"
             },
             "data_description": {
               "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
               "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
               "ip": "Suit l’adresse que les sources donnent pour l’adresse MAC. Une adresse saisie est remplacée dès qu’une source en signale une.",
-              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant."
+              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant.",
+              "ip_assignment": "Une déclaration, pas une lecture. Une adresse réservée est toujours la même, où qu’elle soit dans la plage DHCP."
             }
           },
           "services": {
@@ -612,7 +617,10 @@
         "reachability": "Joignabilité de l’équipement",
         "integration": "Centre réseau",
         "home_assistant": "Thème Home Assistant",
-        "mqtt": "MQTT"
+        "mqtt": "MQTT",
+        "dynamic": "Dynamique (donnée par DHCP, elle peut changer)",
+        "reserved": "Réservée (fixée par DHCP sur le routeur)",
+        "static": "Fixée sur l’appareil (hors DHCP)"
       }
     }
   },

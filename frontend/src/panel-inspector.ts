@@ -210,7 +210,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const lastKnown = node.ip && node.effective_status !== "online" && seenAt
     ? this.format(a.last_known, {when: formatTopologyMoment(this.locale.language, seenAt * 1000)}) : "";
   add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen),
-    node.ip ? [lastKnown, origin].filter(Boolean).join(" · ") : "");
+    node.ip ? [lastKnown, origin, node.ip_assignment ? this.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
+      .filter(Boolean).join(" · ") : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
     add(a.hostname, node.suggested_name, node.suggested_name_source === "reverse_dns" ? a.reverse_note : "");

@@ -1,0 +1,346 @@
+"""The address plan: declared ranges, how addresses are assigned, occupancy, findings and the sweep it bounds."""
+import unittest
+from ipaddress import IPv4Address, IPv4Network
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
+
+import probatio as vol
+import yaml
+
+from custom_components.ha_network_center import addresses
+from custom_components.ha_network_center.address_plan import (
+    address_plans, declared, handed_out, owners, plan_network, sweep_scope, validated_ranges, without_ranges,
+)
+from custom_components.ha_network_center.addresses import AddressMonitor, sweep_status, sweep_targets, unknown_devices
+from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.equipment_edits import edited_record
+from custom_components.ha_network_center.transfer import NODE, export_yaml, parse_import_yaml
+
+ROUTER, GATEWAY, NAS, PRINTER, PHONE, CAMERA, OLD, SWITCH = (str(UUID(int=n)) for n in range(1, 9))
+LAN = IPv4Network("192.168.1.0/24")
+
+
+def records(**changes):
+    """A synthetic network: a router that owns 192.168.1.0/24, behind a gateway on another network."""
+    base = {
+        GATEWAY: {"name": "Gateway", "node_type": "gateway", "is_root": True, "ip": "192.168.10.1"},
+        ROUTER: {"name": "Router", "node_type": "router", "parent_id": GATEWAY, "ip": "192.168.1.1",
+                 "dhcp_range": ["192.168.1.50", "192.168.1.199"], "static_ranges": [["192.168.1.2", "192.168.1.49"]]},
+        SWITCH: {"name": "Switch", "node_type": "switch", "parent_id": ROUTER, "ip": "192.168.1.3", "ip_assignment": "static"},
+        NAS: {"name": "NAS", "parent_id": SWITCH, "ip": "192.168.1.57", "ip_assignment": "reserved"},
+        PRINTER: {"name": "Printer", "parent_id": SWITCH, "ip": "192.168.1.88"},
+        PHONE: {"name": "Phone", "ip": "192.168.1.94", "importance": "ignored"},
+        CAMERA: {"name": "Camera", "parent_id": SWITCH, "ip": "192.168.1.120", "ip_assignment": "static"},
+        OLD: {"name": "Old tablet", "ip": "192.168.1.240", "inventory_hidden": True},
+    }
+    for key, change in changes.items():
+        key = globals()[key]
+        base[key] = {field: value for field, value in {**base[key], **change}.items() if value is not None}
+    return [{"node_id": key, **record} for key, record in base.items()]
+
+
+def tracking_of(nodes):
+    return {record["node_id"]: "ignore" if record.get("inventory_hidden")
+            else "observe" if record.get("importance") == "ignored" else "supervise" for record in nodes}
+
+
+def plan(nodes=None, unknown=(), changes=None, networks=(LAN,)):
+    nodes = nodes if nodes is not None else records()
+    return address_plans(nodes, networks, list(unknown), changes or {}, tracking_of(nodes))
+
+
+class ValidationTests(TestCase):
+    def test_ranges_are_private_ordered_and_apart(self):
+        router = {"node_type": "router", "dhcp_range": ["192.168.001.50".replace("001", "1"), "192.168.1.199"],
+                  "static_ranges": [["192.168.1.2", "192.168.1.49"], ["192.168.1.200", "192.168.1.220"]]}
+        self.assertEqual(validated_ranges(dict(router))["dhcp_range"], ["192.168.1.50", "192.168.1.199"])
+        self.assertEqual(validated_ranges({"ip_assignment": "reserved"}), {"ip_assignment": "reserved"})
+        refused = [
+            ({"node_type": "switch", "dhcp_range": ["192.168.1.2", "192.168.1.9"]}, "dhcp_range"),
+            ({"node_type": "router", "dhcp_range": ["192.168.1.9", "192.168.1.2"]}, "dhcp_range"),
+            ({"node_type": "router", "dhcp_range": ["192.168.1.9"]}, "dhcp_range"),
+            ({"node_type": "router", "dhcp_range": ["192.168.1.9", 12]}, "dhcp_range"),
+            ({"node_type": "router", "dhcp_range": ["8.8.8.1", "8.8.8.9"]}, "dhcp_range"),
+            ({"node_type": "router", "dhcp_range": ["10.0.0.1", "192.168.1.9"]}, "dhcp_range"),
+            ({"node_type": "router", "dhcp_range": ["10.0.0.1", "10.2.0.1"]}, "dhcp_range"),
+            ({"node_type": "gateway", "static_ranges": [["192.168.1.2", "bad"]]}, "static_ranges"),
+            ({"node_type": "gateway", "static_ranges": [["192.168.1.2", "192.168.1.9"]] * 9}, "static_ranges"),
+            ({"node_type": "router", "dhcp_range": ["192.168.1.50", "192.168.1.99"],
+              "static_ranges": [["192.168.1.90", "192.168.1.120"]]}, "static_ranges"),
+            ({"ip_assignment": "sometimes"}, "ip_assignment"),
+        ]
+        for record, field in refused:
+            with self.subTest(record=record), self.assertRaises(vol.Invalid) as raised:
+                validated_ranges(record)
+            self.assertEqual(raised.exception.path, [field])
+        with self.assertRaises(vol.Invalid):
+            NODE({"node_id": ROUTER, "name": "Router", "node_type": "router", "dhcp_range": ["192.168.1.9", "192.168.1.2"]})
+
+    def test_edits_keep_the_declarations_that_still_mean_something(self):
+        router = next(record for record in records() if record["node_id"] == ROUTER)
+        self.assertEqual(without_ranges(dict(router)), router)
+        self.assertFalse({"dhcp_range", "static_ranges"} & set(without_ranges({**router, "node_type": "switch"})))
+        nas = next(record for record in records() if record["node_id"] == NAS)
+        self.assertNotIn("ip_assignment", edited_record(nas, {"ip_assignment": "dynamic"}))
+        self.assertEqual(edited_record(nas, {"ip_assignment": "static"})["ip_assignment"], "static")
+        self.assertEqual(edited_record(nas, {"name": "Storage"})["ip_assignment"], "reserved")
+        self.assertEqual(declared(router), {"dhcp_range": ["192.168.1.50", "192.168.1.199"], "static_ranges": [["192.168.1.2", "192.168.1.49"]]})
+        self.assertEqual(declared({}), {"dhcp_range": None, "static_ranges": []})
+
+    def test_ranges_and_assignments_round_trip_through_a_tree(self):
+        document = yaml.safe_load(export_yaml({"schema_version": 1, "nodes": records(), "observer_node_id": None}))
+        network = document["nodes"]["router"]["network"]
+        self.assertEqual((network["dhcp_range"], network["static_ranges"]),
+                         (["192.168.1.50", "192.168.1.199"], [["192.168.1.2", "192.168.1.49"]]))
+        self.assertEqual(document["nodes"]["nas"]["network"]["assignment"], "reserved")
+        self.assertNotIn("assignment", document["nodes"]["printer"]["network"], "dynamic is what an absent value means")
+        parsed = {record["node_id"]: record for record in parse_import_yaml(yaml.safe_dump(document))["nodes"]}
+        self.assertEqual(parsed[ROUTER]["dhcp_range"], ["192.168.1.50", "192.168.1.199"])
+        self.assertEqual(parsed[CAMERA]["ip_assignment"], "static")
+        document["nodes"]["router"]["network"]["dhcp_range"] = ["192.168.1.99", "192.168.1.50"]
+        with self.assertRaises(ValueError) as raised:
+            parse_import_yaml(yaml.safe_dump(document))
+        self.assertIn("nodes.router.network.dhcp_range", str(raised.exception))
+        node = parse_nodes(records()).nodes[UUID(ROUTER)]
+        self.assertEqual((node.dhcp_range, node.static_ranges), (("192.168.1.50", "192.168.1.199"), (("192.168.1.2", "192.168.1.49"),)))
+
+
+class PlanTests(TestCase):
+    def test_a_network_belongs_to_the_router_whose_address_it_holds(self):
+        by_id = {record["node_id"]: record for record in records()}
+        self.assertEqual(plan_network(by_id[ROUTER], (LAN,)), LAN)
+        self.assertIsNone(plan_network(by_id[GATEWAY], (LAN,)), "a gateway on a network nobody describes has no plan")
+        self.assertEqual(plan_network({**by_id[GATEWAY], "lan_subnets": "192.168.10.0/24"}, (LAN,)), IPv4Network("192.168.10.0/24"))
+        self.assertEqual(plan_network({"lan_subnets": "bad 10.0.0.0/24"}, ()), IPv4Network("10.0.0.0/24"))
+        self.assertIsNone(plan_network({"ip": "not-an-address"}, (LAN,)))
+        twins = [*records(), {"node_id": str(UUID(int=20)), "name": "A second router", "node_type": "router", "ip": "192.168.1.254"}]
+        self.assertEqual([(owner["name"], str(network)) for owner, network in owners(twins, (LAN,))],
+                         [("A second router", "192.168.1.0/24")], "a network two routers could own goes to the first by name")
+
+    def test_occupancy_kinds_counts_and_findings(self):
+        unknown = [{"ip": "192.168.1.37", "name": "02:00:00:00:00:99"}, {"ip": "192.168.1.143", "name": "Tablet"},
+                   {"ip": "192.168.9.9", "name": "Elsewhere"}, {"ip": "192.168.1.57", "name": "Duplicate of the NAS"}]
+        changed = {NAS: {"at": 500.0, "before": "192.168.1.57", "after": "192.168.1.61"}, PRINTER: {"at": 1.0, "before": "a", "after": "b"}}
+        [found] = plan(unknown=unknown, changes=changed)
+        self.assertEqual((found["node_id"], found["network"], found["first"], found["size"], found["grid"]),
+                         (ROUTER, "192.168.1.0/24", "192.168.1.1", 254, True))
+        kinds = {item["ip"]: item["kind"] for item in found["addresses"]}
+        self.assertEqual(kinds, {"192.168.1.1": "router", "192.168.1.3": "static", "192.168.1.37": "unknown",
+                                 "192.168.1.57": "reserved", "192.168.1.88": "unreserved", "192.168.1.94": "dynamic",
+                                 "192.168.1.120": "static", "192.168.1.143": "unknown", "192.168.1.240": "ignored"})
+        self.assertEqual(found["counts"], {"occupied": 9, "free": 245, "reserved": 1, "static": 2, "dynamic": 1,
+                                           "unreserved": 1, "unknown": 2, "ignored": 1})
+        self.assertEqual(found["findings"], {
+            "unreserved": [PRINTER],
+            "changed": [{"node_id": NAS, "at": 500.0, "before": "192.168.1.57", "after": "192.168.1.61"}],
+            "static_in_dhcp": [CAMERA],
+            "unknown": [{"ip": "192.168.1.37", "name": "02:00:00:00:00:99", "in_static": True},
+                        {"ip": "192.168.1.143", "name": "Tablet"}],
+        })
+        self.assertFalse(found["all_dhcp"])
+
+    def test_a_network_handed_out_entirely_by_dhcp(self):
+        nodes = records(ROUTER={"dhcp_range": ["192.168.1.2", "192.168.1.254"], "static_ranges": None})
+        [found] = plan(nodes)
+        self.assertTrue(found["all_dhcp"])
+        self.assertEqual(found["findings"], {"unreserved": [PRINTER], "static_in_dhcp": [SWITCH, CAMERA]})
+        self.assertNotIn("outside", found["findings"], "the router's own address is not asked to be in a range")
+
+    def test_an_address_outside_every_declared_range_and_a_network_without_ranges(self):
+        [found] = plan(records(PRINTER={"ip": "192.168.1.230"}))
+        self.assertEqual(found["findings"]["outside"], [PRINTER])
+        [bare] = plan(records(ROUTER={"dhcp_range": None, "static_ranges": None}))
+        self.assertEqual((bare["dhcp_range"], bare["static_ranges"], bare["all_dhcp"]), (None, [], False))
+        self.assertEqual(set(bare["findings"]), {"unreserved"}, "without ranges nothing can be outside them")
+        self.assertEqual(plan(networks=()), [], "a router whose network is not known has no plan")
+        large = plan(records(ROUTER={"lan_subnets": "192.168.0.0/21", "dhcp_range": None, "static_ranges": None}), networks=())
+        self.assertEqual((large[0]["size"], large[0]["grid"]), (2046, False), "a large network is described without one cell per address")
+
+    def test_the_alert_knows_an_address_dhcp_hands_out(self):
+        self.assertTrue(handed_out(records(), "192.168.1.120"))
+        self.assertFalse(handed_out(records(), "192.168.1.3"))
+        self.assertFalse(handed_out(records(), "bad"))
+        self.assertFalse(handed_out(records(ROUTER={"dhcp_range": None}), "192.168.1.120"))
+
+
+class SweepTests(TestCase):
+    adapters = [{"name": "eth0", "enabled": True, "ipv4": [{"address": "192.168.1.10", "network_prefix": 24}]}]
+
+    def test_declared_ranges_bound_the_sweep_and_known_addresses_stay_asked(self):
+        scope = sweep_scope(records(), (LAN,), ["192.168.1.240", "192.168.1.1", "192.168.9.9", "bad"])
+        asked = {str(address) for address in scope[LAN]}
+        self.assertEqual(len(asked), 48 + 150 + 2, "both ranges, plus the two known addresses outside them")
+        self.assertTrue({"192.168.1.2", "192.168.1.199", "192.168.1.240", "192.168.1.1"} <= asked)
+        self.assertNotIn("192.168.1.200", asked)
+        targets, state = sweep_targets(self.adapters, scope)
+        self.assertEqual((state, len(targets)), ("ok", 199), "the host's own address is still left out")
+        self.assertEqual(sweep_scope(records(ROUTER={"dhcp_range": None, "static_ranges": None}), (LAN,), []), {},
+                         "without a declared range the network is swept whole")
+        whole, _ = sweep_targets(self.adapters, {})
+        self.assertEqual(len(whole), 253)
+
+    def test_a_large_network_with_a_declared_range_can_be_swept(self):
+        wide = IPv4Network("192.168.0.0/21")
+        adapters = [{"name": "eth0", "enabled": True, "ipv4": [{"address": "192.168.0.10", "network_prefix": 21}]}]
+        self.assertEqual(sweep_targets(adapters), ([], "too_large"))
+        nodes = records(ROUTER={"lan_subnets": "192.168.0.0/21", "ip": "192.168.0.1", "static_ranges": None,
+                                "dhcp_range": ["192.168.1.50", "192.168.1.199"]})
+        scope = sweep_scope(nodes, (wide,), [])
+        targets, state = sweep_targets(adapters, scope)
+        self.assertEqual((state, len(targets)), ("ok", 150))
+        nodes = records(ROUTER={"lan_subnets": "192.168.0.0/21", "ip": "192.168.0.1", "static_ranges": None,
+                                "dhcp_range": ["192.168.1.1", "192.168.3.254"]})
+        self.assertEqual(sweep_targets(adapters, sweep_scope(nodes, (wide,), [])), ([], "too_large"), "the limit applies to what is asked")
+        # A range of a network the host is not attached to bounds nothing.
+        self.assertEqual(sweep_scope(records(), (IPv4Network("10.0.0.0/24"),), []), {})
+
+    def test_the_status_says_when_ranges_bound_the_sweep(self):
+        rows = [{"node": None, "policy": "review", "ips": ["192.168.1.60"], "name": "Tablet"},
+                {"node": None, "policy": "ignore", "ips": ["192.168.1.61"], "name": "Ignored"},
+                {"node": NAS, "policy": "supervise", "ips": ["192.168.1.57"], "name": "NAS"}]
+        status = sweep_status("ok", ["192.168.1.60"], [("02:00:00:00:00:01", "192.168.1.60")], rows, True)
+        self.assertEqual(status, {"state": "ok", "addresses": 1, "answered": 1, "unknown": 1, "limited": True})
+        self.assertNotIn("limited", sweep_status("ok", ["192.168.1.60"], [], rows))
+        self.assertEqual(unknown_devices(rows), [{"ip": "192.168.1.60", "name": "Tablet"}])
+
+
+class MonitorTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.entry = SimpleNamespace(entry_id="test", options={}, data={"nodes": records()})
+        self.runtime = MagicMock()
+        self.runtime.alert_address_change.return_value = False
+        self.entry.runtime_data = self.runtime
+        self.enterContext(patch.object(addresses, "address_store", return_value=AsyncMock()))
+        self.monitor = AddressMonitor(MagicMock(), self.entry)
+
+    def change(self, key, before, after, state):
+        record = next(record for record in self.entry.data["nodes"] if record["node_id"] == key)
+        return self.monitor._address_change(record, state, before, after, ["dhcp"], {SWITCH: 3}, 100.0, "stamp")
+
+    async def test_a_fixed_address_that_changes_stays_to_review_until_it_comes_back_or_is_acknowledged(self):
+        state = {}
+        self.change(NAS, "192.168.1.57", "192.168.1.61", state)
+        self.assertEqual(state["fixed_change"], {"at": 100.0, "before": "192.168.1.57", "after": "192.168.1.61"})
+        self.change(NAS, "192.168.1.61", "192.168.1.62", state)
+        self.assertEqual(state["fixed_change"]["before"], "192.168.1.57", "the address it should have had is kept")
+        self.change(NAS, "192.168.1.62", "192.168.1.57", state)
+        self.assertNotIn("fixed_change", state, "an address that came back has not changed")
+        dynamic = {}
+        self.change(PRINTER, "192.168.1.88", "192.168.1.89", dynamic)
+        self.assertEqual(dynamic, {}, "a dynamic address is free to change")
+        self.monitor.nodes = {NAS: {"fixed_change": {"at": 1.0, "before": "a", "after": "b"},
+                                    "backbone_change": {"at": 1.0, "before": "a", "after": "b"}}}
+        before = self.monitor.readings
+        self.assertEqual(await self.monitor.acknowledge_changes([NAS], "fixed"), 1)
+        self.assertEqual(set(self.monitor.nodes[NAS]), {"backbone_change"}, "each review list is acknowledged on its own")
+        self.assertEqual(self.monitor.readings, before + 1)
+        self.runtime.request_refresh.assert_called_once_with(None)
+
+    async def test_the_alert_adds_how_to_fix_a_movable_backbone_address(self):
+        self.change(SWITCH, "192.168.1.3", "192.168.1.60", {})
+        self.assertFalse(self.runtime.alert_address_change.call_args.args[5], "an address set on the equipment is not handed out")
+        self.entry.data = {"nodes": records(SWITCH={"ip_assignment": None})}
+        self.change(SWITCH, "192.168.1.3", "192.168.1.60", {})
+        self.assertTrue(self.runtime.alert_address_change.call_args.args[5])
+        self.change(SWITCH, "192.168.1.3", "192.168.1.20", {})
+        self.assertFalse(self.runtime.alert_address_change.call_args.args[5], "outside the DHCP range nothing hands it out")
+
+
+class RuntimeTests(unittest.IsolatedAsyncioTestCase):
+    def runtime(self, nodes):
+        with patch("custom_components.ha_network_center.storage.Store"):
+            runtime = Runtime(MagicMock(), parse_nodes(nodes), "synthetic-entry", None)
+        runtime.address_monitor = SimpleNamespace(entry=SimpleNamespace(data={"nodes": nodes}), networks=(LAN,), readings=1,
+                                                  unknown=[{"ip": "192.168.1.37", "name": "Tablet"}],
+                                                  nodes={NAS: {"fixed_change": {"at": 5.0, "before": "a", "after": "b"}}})
+        return runtime
+
+    async def test_the_plans_follow_the_records_and_the_readings(self):
+        runtime = self.runtime(records())
+        first = runtime._address_plans()
+        self.assertEqual((len(first), first[0]["counts"]["unknown"], first[0]["findings"]["changed"][0]["node_id"]), (1, 1, NAS))
+        self.assertIs(runtime._address_plans(), first, "an unchanged tree and reading are not computed again")
+        runtime.address_monitor.readings = 2
+        runtime.address_monitor.unknown = []
+        self.assertNotIn("unknown", runtime._address_plans()[0]["counts"])
+        runtime.address_monitor.entry.data = {"nodes": records(NAS={"ip_assignment": None})}
+        self.assertEqual(runtime._address_plans()[0]["findings"]["unreserved"], [NAS, PRINTER])
+        runtime.address_monitor = None
+        self.assertEqual(runtime._address_plans(), [])
+
+    async def test_the_alert_says_how_to_keep_the_address(self):
+        runtime = self.runtime(records())
+        runtime.absence_store = AsyncMock()
+        runtime.hass.async_create_task = MagicMock(side_effect=lambda job, *args: job.close())
+        runtime.address_alert = {"enabled": True, "target": None}
+        self.assertTrue(runtime.alert_address_change(SWITCH, "Switch", "192.168.1.3", "192.168.1.60", 0, True))
+        message = next(iter(runtime.pending_absences.values()))["message"]
+        self.assertEqual(message, "192.168.1.3 → 192.168.1.60 · The address is in the DHCP range: reserve one on the router so that it stops changing")
+
+
+class CommandTests(TestCase):
+    def setup(self):
+        from homeassistant.config_entries import ConfigEntryState
+
+        runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None)
+        self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="entry",
+                                     data={"nodes": records(), "observer_node_id": None})
+        self.hass = MagicMock()
+        self.hass.config_entries.async_entries.return_value = [self.entry]
+        self.hass.config_entries.async_update_entry.side_effect = lambda entry, data: setattr(entry, "data", data)
+        target = MagicMock()
+        target.user.is_admin = True
+        return target
+
+    def stored(self, key):
+        return next(node for node in self.entry.data["nodes"] if node["node_id"] == key)
+
+    def call(self, target, number, node_id=ROUTER, **message):
+        from custom_components.ha_network_center import equipment_commands as commands
+
+        commands.set_address_ranges.__wrapped__(self.hass, target, {
+            "id": number, "node_id": node_id, "static_ranges": [], "previous": declared(self.stored(ROUTER)), **message})
+
+    def test_ranges_are_declared_once_validated_and_withdrawn_the_same_way(self):
+        target = self.setup()
+        self.call(target, 1, dhcp_range=["192.168.1.2", "192.168.1.254"])
+        router = self.stored(ROUTER)
+        self.assertEqual(router["dhcp_range"], ["192.168.1.2", "192.168.1.254"])
+        self.assertNotIn("static_ranges", router)
+        target.send_result.assert_called_once_with(1, {"dhcp_range": ["192.168.1.2", "192.168.1.254"], "static_ranges": []})
+        self.entry.runtime_data.update_topology.assert_called_once()
+        self.call(target, 2, dhcp_range=None)
+        self.assertFalse({"dhcp_range", "static_ranges"} & set(self.stored(ROUTER)))
+
+    def test_what_cannot_be_a_range_or_changed_meanwhile_is_refused(self):
+        from custom_components.ha_network_center import equipment_commands as commands
+
+        target = self.setup()
+        refused = [
+            (dict(dhcp_range=["192.168.1.99", "192.168.1.50"]), "invalid_ranges"),
+            (dict(dhcp_range=["192.168.1.50", "192.168.1.99"], static_ranges=[["192.168.1.90", "192.168.1.120"]]), "invalid_ranges"),
+            (dict(dhcp_range=["1.1.1.1", "1.1.1.9"]), "invalid_ranges"),
+            (dict(dhcp_range=None, node_id=SWITCH), "not_found"),
+            (dict(dhcp_range=None, node_id=str(UUID(int=99))), "not_found"),
+        ]
+        for number, (message, code) in enumerate(refused):
+            with self.subTest(message=message):
+                self.call(target, number, **message)
+                self.assertEqual(target.send_error.call_args.args[:2], (number, code))
+        commands.set_address_ranges.__wrapped__(self.hass, target, {
+            "id": 20, "node_id": ROUTER, "dhcp_range": None, "static_ranges": [], "previous": {"dhcp_range": None, "static_ranges": []}})
+        self.assertEqual(target.send_error.call_args.args[:2], (20, "settings_changed"))
+        self.hass.config_entries.async_update_entry.assert_not_called()
+
+    def test_addresses_are_declared_reserved_in_one_write(self):
+        from custom_components.ha_network_center import websocket_api
+
+        target = self.setup()
+        self.entry.runtime_data.snapshot = {}
+        with patch.object(websocket_api, "record_change"):
+            websocket_api.update_nodes.__wrapped__(self.hass, target, {"id": 1, "node_ids": [PRINTER, CAMERA], "ip_assignment": "reserved"})
+        self.assertEqual([self.stored(key)["ip_assignment"] for key in (PRINTER, CAMERA)], ["reserved", "reserved"])
+        self.assertEqual(self.hass.config_entries.async_update_entry.call_count, 1)
+        self.assertEqual(IPv4Address(self.stored(PRINTER)["ip"]), IPv4Address("192.168.1.88"))

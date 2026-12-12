@@ -4,9 +4,18 @@ nodes:
   router:
     name: Lab router
     role: router
+    network:
+      ip: 192.168.50.1
+      subnets: [192.168.50.0/24]
+      dhcp_range: [192.168.50.100, 192.168.50.199]
+      static_ranges:
+        - [192.168.50.2, 192.168.50.49]
   office-switch:
     name: Office switch
     role: switch
+    network:
+      ip: 192.168.50.3
+      assignment: static
     uplink:
       parent: router
       type: ethernet

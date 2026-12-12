@@ -115,13 +115,29 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(told), {SWITCH, PRINTER}, "a first address is a starting point, on the backbone too")
         self.assertEqual(told[SWITCH]["flags"], ["backbone", "alerted"])
         self.assertNotIn("flags", told[PRINTER], "an end device changes address without a mark")
-        self.runtime.alert_address_change.assert_called_once_with(SWITCH, "Office switch", "192.168.1.3", "192.168.1.57", 3)
+        self.runtime.alert_address_change.assert_called_once_with(SWITCH, "Office switch", "192.168.1.3", "192.168.1.57", 3, False)
         self.assertEqual(self.findings(), [{"node_id": SWITCH, "at": self.now, "before": "192.168.1.3", "after": "192.168.1.57"}])
 
         self.assertEqual(await monitor.acknowledge_changes([SWITCH, PRINTER]), 1)
         self.assertEqual(self.findings(), [], "an acknowledged change leaves the review list")
         self.assertNotIn("backbone_change", self.store.async_save.call_args.args[0]["nodes"][SWITCH])
         self.assertEqual(await monitor.acknowledge_changes([SWITCH]), 0)
+
+    async def test_a_dynamic_address_inside_the_dhcp_range_asks_for_a_reservation(self):
+        router = {"node_id": CAMERA, "name": "Router", "node_type": "router", "dhcp_range": ["192.168.1.100", "192.168.1.199"]}
+        self.entry.data = {"nodes": [*(node for node in self.entry.data["nodes"] if node["node_id"] != CAMERA), router]}
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(SWITCH, "192.168.1.150")]
+        await monitor.run()
+        self.runtime.alert_address_change.assert_called_once_with(SWITCH, "Office switch", "192.168.1.3", "192.168.1.150", 2, True)
+        # An address declared fixed is not asked for a reservation: its change is a finding of the address plan.
+        self.runtime.alert_address_change.reset_mock()
+        self.entry.data = {"nodes": [{**node, "ip_assignment": "reserved"} if node["node_id"] == SWITCH else node
+                                     for node in self.entry.data["nodes"]]}
+        self.rows[:] = [row(SWITCH, "192.168.1.151")]
+        self.now += 600
+        await monitor.run()
+        self.assertFalse(self.runtime.alert_address_change.call_args.args[5])
 
     async def test_an_alert_that_is_off_leaves_the_mark_and_a_week_ends_the_review(self):
         self.runtime.alert_address_change.return_value = False
@@ -180,6 +196,11 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             await runtime.flush_absences()
             persist.assert_called_once_with(runtime.hass, "192.168.1.9 → 192.168.1.10", title="Media box · IP address changed",
                                             notification_id=f"ha_network_center_address_synthetic-entry_{HUB}")
+            # A dynamic address inside the declared DHCP range can move again: the alert says how to keep it.
+            self.assertTrue(runtime.alert_address_change(HUB, "Media box", "192.168.1.10", "192.168.1.120", 0, True))
+            await runtime.flush_absences()
+            self.assertEqual(persist.call_args.args[1], "192.168.1.10 → 192.168.1.120 · " + runtime.address_alert_text["reserve"])
+            self.assertIn("reserve", runtime.address_alert_text["reserve"].lower())
         self.assertFalse(runtime.pending_absences)
 
 
@@ -221,5 +242,5 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
         target = self.setup()
         await commands.acknowledge_address_changes.__wrapped__.__wrapped__(self.hass, target, {"id": 1, "node_ids": [SWITCH]})
-        self.entry.runtime_data.address_monitor.acknowledge_changes.assert_awaited_once_with([SWITCH])
+        self.entry.runtime_data.address_monitor.acknowledge_changes.assert_awaited_once_with([SWITCH], "backbone")
         target.send_result.assert_called_once_with(1, {"acknowledged": 1})

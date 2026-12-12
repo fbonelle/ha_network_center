@@ -37,7 +37,7 @@
     "src/network-quality.ts", "src/network-overview.ts", "src/network-infrastructure.ts",
     "src/placement.ts",
     "src/waiting-placement.ts",
-    "src/radio-window.ts", "src/port-window.ts",
+    "src/radio-window.ts", "src/port-window.ts", "src/address-plan.ts",
     "src/topology-model.ts",
     "src/topology-feed.ts",
     "src/topology-styles.ts",

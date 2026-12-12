@@ -31,6 +31,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .absence_alerts import Absence, absence_store, restore_episodes, valid_group_intent
 from .address_alerts import silenced
+from .address_plan import address_plans
 from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
@@ -56,6 +57,7 @@ from .const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
+from .equipment_edits import tracking
 from .event import record_change
 from .health import Health, evaluate
 from .icons import equipment_icon
@@ -112,6 +114,9 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
         data["service_entities"] = tuple(data.get("service_entities", ()))
         data["inventory_entities"] = tuple(data.get("inventory_entities", ()))
         data["mac_addresses"] = tuple(data.get("mac_addresses", ()))
+        if data.get("dhcp_range"):
+            data["dhcp_range"] = tuple(data["dhcp_range"])
+        data["static_ranges"] = tuple(tuple(span) for span in data.get("static_ranges", ()))
         radios = radios_of(raw)
         if "wifi_radios" in raw:
             # The flat lists the Wi-Fi evidence reads are derived from the declared radios.
@@ -297,12 +302,14 @@ class Runtime(AlertQueue):
         # What the address sweep covered last, shown in Configuration.
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
         self.reverse_dns: dict[str, Any] = {"state": "off"}
+        self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
         # Sources that list equipment without its address, and ignored records no longer seen.
         self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [],
                                                                   "backbone_changes": []}
         # Alert on a backbone address change: the switch and its recipient, and the words of the notification.
         self.address_alert: dict[str, Any] = {"enabled": False, "target": None}
-        self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}"}
+        self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}",
+                                   "reserve": "The address is in the DHCP range: reserve one on the router so that it stops changing"}
 
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
@@ -318,6 +325,8 @@ class Runtime(AlertQueue):
                                   self.address_alert_text["changed"]),
             "dependents": messages.get(f"component.{DOMAIN}.exceptions.address_alert_dependents.message",
                                        self.address_alert_text["dependents"]),
+            "reserve": messages.get(f"component.{DOMAIN}.exceptions.address_alert_reserve.message",
+                                    self.address_alert_text["reserve"]),
         }
         self.rule_text = {key: labels.get(f"component.{DOMAIN}.options.step.edit_alert_rule.data.{key}", key)
                           for key in ("connected", "recovery", "minutes", "digest")}
@@ -866,6 +875,7 @@ class Runtime(AlertQueue):
             "network_controls": self.network_controls,
             "address_sweep": self.address_sweep,
             "reverse_dns": self.reverse_dns,
+            "address_plans": self._address_plans(),
             "address_findings": self.address_findings,
             "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
@@ -1056,6 +1066,7 @@ class Runtime(AlertQueue):
             "mac_addresses": list(node.mac_addresses),
             "ip_source": (seen.get("ip_source") if seen.get("ip") == ip else "manual") if ip else None,
             "unmanaged": node.unmanaged,
+            "ip_assignment": node.ip_assignment if node.ip_assignment != "dynamic" else None,
             "address_missing": missing,
             "mac_off_link": off_link,
             "identity": identity or None,
@@ -1070,6 +1081,24 @@ class Runtime(AlertQueue):
         self.address_sweep = status
         if self.snapshot and self.snapshot.get("address_sweep") != status:
             self._publish({**self.snapshot, "address_sweep": status}, False)
+
+    def _address_plans(self) -> list[dict[str, Any]]:
+        """The address plan of each network, computed again when the records or the address readings changed."""
+        monitor = self.address_monitor
+        if monitor is None:
+            return []
+        records = monitor.entry.data.get("nodes", [])
+        key = (id(records), monitor.readings, monitor.networks)
+        if self._plan_cache[0] != key:
+            changes = {node: state["fixed_change"] for node, state in monitor.nodes.items()
+                       if isinstance(state.get("fixed_change"), dict)}
+            plans = address_plans(records, monitor.networks, monitor.unknown, changes,
+                                  {record["node_id"]: tracking(record) for record in records})
+            # The records are kept with the key: a list of the same identity is the same list.
+            self._plan_cache = (key, plans, records)
+            _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),
+                          sum(plan["counts"]["occupied"] for plan in plans))
+        return self._plan_cache[1]
 
     @callback
     def publish_reverse_dns(self, status: dict[str, Any]) -> None:
@@ -1086,13 +1115,19 @@ class Runtime(AlertQueue):
             self._publish({**self.snapshot, "address_findings": findings}, False)
 
     @callback
-    def alert_address_change(self, key: str, name: str, before: str, after: str, carried: int) -> bool:
-        """Queue the alert of one backbone address change; False when the alert is off or silenced."""
+    def alert_address_change(self, key: str, name: str, before: str, after: str, carried: int, movable: bool = False) -> bool:
+        """Queue the alert of one backbone address change; False when the alert is off or silenced.
+
+        `movable`: the new address is dynamic and lies in a declared DHCP range, so the
+        alert adds that a reservation on the router would keep it from changing again.
+        """
         if not self.address_alert["enabled"] or silenced(self.snapshot, key):
             return False
         message = f"{before} → {after}"
         if carried:
             message += " · " + self.address_alert_text["dependents"].replace("{count}", str(carried))
+        if movable:
+            message += " · " + self.address_alert_text["reserve"]
         self.queue_notification(self.address_alert["target"], f"ha_network_center_address_{self.entry_id}_{key}",
                                 f"{name} · {self.address_alert_text['changed']}", message, "address")
         _LOGGER.info("Queued a backbone address alert: external=%s", bool(self.address_alert["target"]))

@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 # The fields of a bulk change, as the update_nodes command accepts them.
-CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown", "name", "unmanaged"})
+CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown", "name", "unmanaged", "ip_assignment"})
 
 
 def tracking(record: Mapping[str, Any]) -> str:
@@ -66,6 +66,11 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
         result["unmanaged"] = True
     elif "unmanaged" in change:
         result.pop("unmanaged", None)
+    if change.get("ip_assignment") == "dynamic":
+        # Dynamic is what an absent field means.
+        result.pop("ip_assignment", None)
+    elif "ip_assignment" in change:
+        result["ip_assignment"] = change["ip_assignment"]
     _apply_tracking(result, change.get("tracking"))
     return result
 

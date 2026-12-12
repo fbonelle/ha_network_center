@@ -14,7 +14,7 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const locale=topologyLocale(language).language;
   const catalog=mergeFormCatalogs[new Intl.Locale(locale).language];
   const fields:Record<string,string>={...catalog.node,...m.merge_fields,hostname:m.insights.hostname,
-    wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,
+    wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,...m.plan.fields,
     device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · LAN"};
   const ruleFields:Record<string,string>={...catalog.rule,minutes:m.merge_fields.absence_alert_minutes};
   const numbers=new Intl.NumberFormat(locale);
@@ -31,7 +31,11 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
         radio.standard ? m.radios.standards[radio.standard] : "",
         radio.networks.map(network=>network.ssid ?? network.bssid ?? "").filter(Boolean).join(", ")].filter(Boolean).join(" · ")).join(" ; ");
     }
+    // Address ranges: each as its two addresses.
+    if (field==="dhcp_range" && Array.isArray(raw)) return raw.join(" – ");
+    if (field==="static_ranges" && Array.isArray(raw)) return (raw as string[][]).map(span=>span.join(" – ")).join(" ; ");
     const text=String(raw);
+    if (field==="ip_assignment") return (m.plan.assignments as Record<string,string>)[text] ?? text;
     if (field==="mesh_role") return (m.radios.mesh_roles as Record<string,string>)[text] ?? text;
     if (field==="backhaul") return (m.radios.backhauls as Record<string,string>)[text] ?? text;
     if (["node_type","link","state_source","importance","kuma_mode"].includes(field)) return catalog.values[text] ?? text;

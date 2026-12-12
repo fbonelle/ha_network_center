@@ -349,6 +349,47 @@ async def verify_addresses(request, entry, client):
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
         {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
     await hass.async_block_till_done()
+    # Address ranges are declared on a router or a gateway only, against the ranges the window was opened with.
+    no_range = {"dhcp_range": None, "static_ranges": []}
+    pool = ["192.168.50.100", "192.168.50.199"]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "switch"}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[], previous=no_range
+                          ))["error"]["code"] == "not_found"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "router", "ip": "192.168.50.1", "lan_subnets": "192.168.50.0/24"},
+        *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[],
+                          previous={"dhcp_range": pool, "static_ranges": []}))["error"]["code"] == "settings_changed"
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[["192.168.50.150", "192.168.50.160"]],
+                          previous=no_range))["error"]["code"] == "invalid_ranges"
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=["192.0.2.10", "192.0.2.20"], static_ranges=[],
+                          previous=no_range))["error"]["code"] == "invalid_ranges"
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=pool, static_ranges=[["192.168.50.2", "192.168.50.49"]],
+                          previous=no_range))["success"]
+    await hass.async_block_till_done()
+    plan = next(item for item in entry.runtime_data.get_snapshot()["address_plans"] if item["node_id"] == node_id)
+    assert plan["network"] == "192.168.50.0/24" and plan["size"] == 254 and plan["grid"] and not plan["all_dhcp"], plan
+    assert plan["dhcp_range"] == pool and plan["static_ranges"] == [["192.168.50.2", "192.168.50.49"]]
+    assert {"ip": "192.168.50.1", "kind": "router", "node_id": node_id} in plan["addresses"]
+    # How an equipment gets its address is one word on its record; dynamic is the absence of the word.
+    assert (await request("update_nodes", node_ids=[node_id], ip_assignment="reserved"))["success"]
+    await hass.async_block_till_done()
+    assert entry.data["nodes"][0]["ip_assignment"] == "reserved"
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["ip_assignment"] == "reserved", row
+    assert (await request("update_nodes", node_ids=[node_id], ip_assignment="dynamic"))["success"]
+    await hass.async_block_till_done()
+    assert "ip_assignment" not in entry.data["nodes"][0]
+    assert (await request("set_address_ranges", node_id=node_id, dhcp_range=None, static_ranges=[],
+                          previous={"dhcp_range": pool, "static_ranges": [["192.168.50.2", "192.168.50.49"]]}))["success"]
+    await hass.async_block_till_done()
+    assert "dhcp_range" not in entry.data["nodes"][0] and "static_ranges" not in entry.data["nodes"][0]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
     # Only an ignored record nothing refers to is removed by the cleanup of ignored records.
     assert (await request("remove_ignored", node_ids=[node_id]))["error"]["code"] == "invalid_format"
     # The backbone address alert is off until an administrator turns it on, and each part is saved on its own.

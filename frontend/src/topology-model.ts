@@ -72,6 +72,8 @@ interface TopologyNode {
   // Manufacturer and model, each with its source: `manual`, or the source that reported it.
   identity?: {manufacturer?: string; manufacturer_source?: string; model?: string; model_source?: string};
   // Host name reported for an equipment that still carries its MAC address as a name.
+  /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
+  ip_assignment?: "reserved" | "static";
   suggested_name?: string;
   /** `reverse_dns` when the proposed name comes from the reverse DNS probe rather than from a source. */
   suggested_name_source?: "reverse_dns";
@@ -188,7 +190,9 @@ interface Snapshot {
   // `answered` counts the addresses that answered, `unknown` the devices among them that
   // the inventory neither configures nor ignores.
   address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number;
-    answered?: number; unknown?: number};
+    answered?: number; unknown?: number; limited?: boolean};
+  /** The address plan of each network: declared ranges, occupancy and what the declarations contradict. */
+  address_plans?: AddressPlan[];
   /** What the reverse DNS probe does: the names it proposes and the counts of its last questions. */
   reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; asked?: number; named?: number};
   // Sources that list equipment as present without its address for a day, and ignored

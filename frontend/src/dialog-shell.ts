@@ -546,15 +546,19 @@ const dialogShellStyles = `
   /* Radios and networks of an access point: one card per radio, then a grid of names by radio. */
   .nc-dialog.nc-radio-window {width:min(60rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
   .nc-radio-window .nc-dialog-body {container-type:inline-size}
-  .nc-dialog.nc-port-window {width:min(40rem,calc(100vw - 2rem))}
+  .nc-dialog:is(.nc-port-window,.nc-range-window) {width:min(40rem,calc(100vw - 2rem))}
+  .nc-range-row {display:flex;align-items:flex-end;gap:12px;margin-block-end:8px}
+  .nc-range-row .nc-port-field {flex:1 1 0;min-width:0}
+  .nc-range-list {display:flex;flex-direction:column;align-items:flex-start}
+  .nc-range-list .nc-range-row {align-self:stretch}
   .nc-port-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px}
   .nc-port-field,.nc-port-assignment {display:flex;flex-direction:column;gap:4px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .nc-port-assignments {display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px}
   .nc-port-assignment > span {overflow-wrap:anywhere}
   .nc-port-heading {margin:8px 0 0;font-size:var(--nc-font-m);font-weight:500}
-  .nc-port-window :is(select,input[type=text]) {box-sizing:border-box;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
+  :is(.nc-port-window,.nc-range-window) :is(select,input[type=text]) {box-sizing:border-box;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
     border-radius:10px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color)}
-  .nc-port-window :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
+  :is(.nc-port-window,.nc-range-window) :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-radio-section {display:flex;flex-direction:column;gap:8px;min-width:0}
   .nc-radio-section > .nc-button {align-self:flex-start}
   .nc-radio-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px}

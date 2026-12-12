@@ -15,6 +15,8 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
+from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS
+from .address_plan import declared as declared_ranges
 from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
 from .coordinator import parse_nodes
 from .equipment_edits import still_referenced, tracking
@@ -187,16 +189,19 @@ def set_address_alert(hass: HomeAssistant, connection: ActiveConnection, msg: di
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/acknowledge_address_changes",
     vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
+    # `backbone` (default): the backbone addresses that changed; `fixed`: the reserved or static addresses that changed.
+    vol.Optional("kind"): vol.In(("backbone", "fixed")),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Take backbone address changes out of the review list; the Journal keeps its lines."""
+    """Take address changes out of a review list; the Journal keeps its lines."""
     if not (entry := _entry(hass, connection, msg)):
         return
     monitor = entry.runtime_data.address_monitor
-    count = await monitor.acknowledge_changes(msg["node_ids"]) if monitor else 0
-    _LOGGER.info("Acknowledged backbone address changes: count=%d", count)
+    kind = msg.get("kind", "backbone")
+    count = await monitor.acknowledge_changes(msg["node_ids"], kind) if monitor else 0
+    _LOGGER.info("Acknowledged address changes: kind=%s, count=%d", kind, count)
     connection.send_result(msg["id"], {"acknowledged": count})
 
 
@@ -260,4 +265,61 @@ def set_switch_ports(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     result = declared_ports(records, msg["node_id"])
     _LOGGER.info("Declared switch ports: declared=%s, ports=%d, numbered=%d", result["ports"] is not None,
                  (result["ports"] or {}).get("count", 0), len(result["assignments"]))
+    connection.send_result(msg["id"], result)
+
+
+_RANGE = vol.All([str], vol.Length(min=2, max=2))
+_RANGES = vol.Schema({vol.Required("dhcp_range"): vol.Any(None, _RANGE),
+                      vol.Required("static_ranges"): vol.All([_RANGE], vol.Length(max=MAX_STATIC_RANGES))})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_address_ranges",
+    vol.Required("node_id"): vol.All(str, _uuid),
+    vol.Required("dhcp_range"): vol.Any(None, _RANGE),
+    vol.Required("static_ranges"): vol.All([_RANGE], vol.Length(max=MAX_STATIC_RANGES)),
+    # The ranges the window was opened with: the write is refused when they changed meanwhile.
+    vol.Required("previous"): _RANGES,
+})
+@websocket_api.require_admin
+@callback
+def set_address_ranges(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Declare the address ranges of the network a router or gateway owns.
+
+    The DHCP range is the one the router hands out, which may cover the whole network; the
+    static ranges are optional. Nothing is read from the router or written to it. Ranges
+    that are not private IPv4 addresses, run backwards or overlap answer `invalid_ranges`;
+    ranges that changed since the window was opened answer `settings_changed`.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    current = configuration(entry.data)
+    records = {node["node_id"]: node for node in current["nodes"]}
+    record = records.get(msg["node_id"])
+    if record is None or record.get("node_type") not in NETWORK_OWNERS:
+        _LOGGER.debug("Range declaration rejected: the record is absent or owns no network")
+        connection.send_error(msg["id"], "not_found", "Router does not exist")
+        return
+    if msg["previous"] != declared_ranges(record):
+        _LOGGER.debug("Range declaration rejected: the ranges changed since the window was opened")
+        connection.send_error(msg["id"], "settings_changed", "The ranges changed meanwhile")
+        return
+    proposed = {key: value for key, value in record.items() if key not in RANGE_FIELDS}
+    if msg["dhcp_range"]:
+        proposed["dhcp_range"] = msg["dhcp_range"]
+    if msg["static_ranges"]:
+        proposed["static_ranges"] = msg["static_ranges"]
+    try:
+        records[msg["node_id"]] = NODE(proposed)
+        topology = parse_nodes(records.values())
+    except (ValueError, vol.Invalid):
+        _LOGGER.warning("Range declaration rejected: reason=invalid_ranges")
+        connection.send_error(msg["id"], "invalid_ranges", "The ranges are invalid")
+        return
+    # No await between reading, validating and replacing the config entry.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": list(records.values())})
+    entry.runtime_data.update_topology(topology, entry.runtime_data.observer_id)
+    result = declared_ranges(records[msg["node_id"]])
+    _LOGGER.info("Declared network address ranges: dhcp=%s, static_ranges=%d", result["dhcp_range"] is not None,
+                 len(result["static_ranges"]))
     connection.send_result(msg["id"], result)

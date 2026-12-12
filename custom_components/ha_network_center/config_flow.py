@@ -44,6 +44,7 @@ from .lifecycle import ENTITY_FIELDS
 from .measurements import MEASUREMENTS
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .organization import missing_organization
+from .address_plan import ASSIGNMENTS, without_ranges
 from .ports import without_switch_ports
 from .provider_settings import DISABLED_SOURCES, source_catalog
 from .source_repairs import REPAIR_TARGET
@@ -85,7 +86,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 NODE_SECTIONS: dict[str, tuple[str, ...]] = {
     "identity": ("name", "node_type", "area_id", "label_ids", "icon", "family", "device_id", "is_root"),
     "position": ("parent_id", "link", "speed_mbps", "link_confirmed"),
-    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "unmanaged",
+    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "ip_assignment", "unmanaged",
                  "router_tracker", "tracker_router_id",
                  "grace_period", "sleepy", "expected_checkin_interval", "checkin_tolerance", "strict"),
     "services": ("service_entities", "kuma_mode"),
@@ -638,6 +639,7 @@ class TopologyOptions(config_entries.OptionsFlow):
             vol.Optional("ip"): selector.TextSelector(),
             vol.Optional("mac_addresses"): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
             vol.Optional("unmanaged", default=False): selector.BooleanSelector(),
+            vol.Optional("ip_assignment", default="dynamic"): _select(list(ASSIGNMENTS), translate=True),
             vol.Optional("router_tracker"): _entity("device_tracker"),
             vol.Optional("tracker_router_id"): _select([p for p in parents if p["value"] in router_ids]),
             vol.Optional("ssid_entity"): _entity("sensor"),
@@ -710,6 +712,10 @@ class TopologyOptions(config_entries.OptionsFlow):
             if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
                 proposed.pop("parent_port", None)
             without_switch_ports(proposed)
+            # Address ranges are declared in the address plan: they leave with the role that owns a network.
+            without_ranges(proposed)
+            if proposed.get("ip_assignment") == "dynamic":
+                proposed.pop("ip_assignment", None)
             if not proposed.get("parent_id"):
                 proposed.pop("uplink_port", None)
             errors.update(_whole_numbers(proposed))
