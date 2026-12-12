@@ -6,6 +6,8 @@ interface LanTopologyView {
   renderViewLinks: typeof lanTopologyRenderViewLinks;
   renderRecordTabs: typeof lanTopologyRenderRecordTabs;
   radioBlock: typeof lanTopologyRadioBlock;
+  portsBlock: typeof lanTopologyPortsBlock;
+  pathRateBlock: typeof lanTopologyPathRateBlock;
   recordCommands: typeof lanTopologyRecordCommands;
   syncRecordFooter: typeof lanTopologySyncRecordFooter;
   openRecordMenu: typeof lanTopologyOpenRecordMenu;
@@ -16,6 +18,8 @@ LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetai
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
 LanTopologyView.prototype.radioBlock = lanTopologyRadioBlock;
+LanTopologyView.prototype.portsBlock = lanTopologyPortsBlock;
+LanTopologyView.prototype.pathRateBlock = lanTopologyPathRateBlock;
 LanTopologyView.prototype.recordCommands = lanTopologyRecordCommands;
 LanTopologyView.prototype.syncRecordFooter = lanTopologySyncRecordFooter;
 LanTopologyView.prototype.openRecordMenu = lanTopologyOpenRecordMenu;
@@ -288,6 +292,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
 
   add(this.messages.declared_speed, this.linkSpeed(node));
+  if (node.parent_port != null) add(this.messages.ports.parent_port, this.format(this.messages.ports.port, {number: node.parent_port}));
   group(this.messages.record.group_hardware);
   // Manufacturer and model: what an administrator typed, else what the most precise source reports.
   const identity = node.identity;
@@ -368,6 +373,9 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.detailContent.replaceChildren(facts);
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
   if (["access_point", "router", "gateway"].includes(node.node_type ?? "")) this.detailContent.append(this.radioBlock(node, editable));
+  // A switch shows its declared ports; any equipment, the smallest declared capacity on its path.
+  if (node.node_type === "switch") this.detailContent.append(this.portsBlock(node, editable));
+  if (node.path_rate) this.detailContent.append(this.pathRateBlock(node));
   // In the panel the record says how the equipment is tracked and opens the window that
   // changes it: the one a configured row of the inventory opens, over the view in use.
   const trackingWindow = this.trackingWindow;
@@ -776,5 +784,165 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
     edit.onclick = () => this.openRadios(node.node_id);
     block.append(edit);
   }
+  return block;
+}
+
+/** The ports of a switch: those in use, deduced from what is declared under it, and the way to declare them. */
+function lanTopologyPortsBlock(this: LanTopologyView, node: TopologyNode, editable: boolean): HTMLElement {
+  const words = this.messages.ports, language = this.locale.language, ports = node.ports;
+  const block = document.createElement("div");
+  block.className = "record-ports";
+  const head = document.createElement("div");
+  head.className = "record-radios-head";
+  const title = document.createElement("strong");
+  title.textContent = words.title;
+  head.append(title);
+  const chip = (text: string, tone = "") => {
+    const item = document.createElement("span");
+    item.className = "record-radios-role";
+    if (tone) item.dataset.tone = tone;
+    item.textContent = text;
+    head.append(item);
+  };
+  block.append(head);
+  if (!ports) {
+    const none = document.createElement("p");
+    none.className = "record-radios-none";
+    none.textContent = words.undeclared;
+    block.append(none);
+  } else {
+    const free = ports.count - ports.used;
+    if (ports.plugged > ports.count) chip(this.format(words.overflow, {plugged: ports.plugged, count: ports.count}), "warning");
+    else {
+      chip(this.format(new Intl.PluralRules(language).select(ports.used) === "one" ? words.used_one : words.used_other,
+        {used: ports.used, count: ports.count}));
+      if (free) chip(this.plural(words.free_one, words.free_other, free));
+    }
+    const speeds = [ports.speed_mbps ? rateText(language, ports.speed_mbps) : "",
+      ports.fast ? ports.fast.count.toLocaleString(language) + " × " + rateText(language, ports.fast.speed_mbps) : ""].filter(Boolean);
+    if (speeds.length) chip(speeds.join(" · "));
+    const cell = (label: string, name: string, speed: string, kind: "uplink" | "used" | "free") => {
+      const item = document.createElement("li");
+      item.dataset.kind = kind;
+      const port = document.createElement("small");
+      port.textContent = label;
+      item.append(port);
+      if (name) {
+        const who = document.createElement("span");
+        who.textContent = name;
+        item.append(who);
+      }
+      if (speed) {
+        const rate = document.createElement("small");
+        rate.textContent = speed;
+        item.append(rate);
+      }
+      return item;
+    };
+    const snapshot = this.snapshot!;
+    const parent = node.parent_id && takesPort(node) ? snapshot.nodes.find(item => item.node_id === node.parent_id) : undefined;
+    const assigned = ports.assigned ?? {};
+    // Numbered ports first, in order; then those in use whose number was not given; then the free ones.
+    const numbered: [number, HTMLElement][] = [];
+    const loose: HTMLElement[] = [];
+    const speedOf = (item: TopologyNode) => item.link === "wired" && item.speed_mbps ? rateText(language, item.speed_mbps) : "";
+    if (parent) {
+      const label = (ports.uplink_port ? this.format(words.port, {number: ports.uplink_port}) : words.unnumbered) + " · " + words.uplink;
+      const item = cell(label, parent.name, speedOf(node), "uplink");
+      if (ports.uplink_port) numbered.push([ports.uplink_port, item]); else loose.push(item);
+    }
+    for (const child of switchPlugged(snapshot, node.node_id, language)) {
+      const number = assigned[child.node_id];
+      const item = cell(number ? this.format(words.port, {number}) : words.unnumbered, child.name, speedOf(child), "used");
+      if (number) numbered.push([number, item]); else loose.push(item);
+    }
+    numbered.sort((a, b) => a[0] - b[0]);
+    const grid = document.createElement("ul");
+    grid.className = "record-ports-grid";
+    grid.append(...numbered.map(([, item]) => item), ...loose);
+    if (free > 0) {
+      const taken = new Set(numbered.map(([number]) => number));
+      // Free ports carry their number only when every port in use has one; a large switch counts them on one cell.
+      if (!loose.length && ports.count <= 24) {
+        for (let number = 1; number <= ports.count; number++) {
+          if (!taken.has(number)) numbered.push([number, cell(this.format(words.port, {number}), words.free, "", "free")]);
+        }
+        numbered.sort((a, b) => a[0] - b[0]);
+        grid.replaceChildren(...numbered.map(([, item]) => item));
+      } else grid.append(cell(this.plural(words.free_one, words.free_other, free), "", "", "free"));
+    }
+    block.append(grid);
+  }
+  const note = document.createElement("p");
+  note.className = "record-radios-none";
+  note.textContent = words.note;
+  block.append(note);
+  if (editable) {
+    const declare = document.createElement("button");
+    declare.type = "button";
+    declare.className = "secondary-action";
+    declare.setAttribute("aria-haspopup", "dialog");
+    declare.textContent = words.declare;
+    declare.disabled = this.busy;
+    declare.onclick = () => this.openPorts(node.node_id);
+    block.append(declare);
+  }
+  return block;
+}
+
+/** The smallest declared capacity on the path to an equipment, with each link from the top of the network down. */
+function lanTopologyPathRateBlock(this: LanTopologyView, node: TopologyNode): HTMLElement {
+  const words = this.messages.ports, language = this.locale.language, rate = node.path_rate!;
+  const byId = new Map(this.snapshot!.nodes.map(item => [item.node_id, item]));
+  const above = (item: TopologyNode) => byId.get(item.parent_id ?? item.observed_wifi_parent_id ?? item.estimated_wifi_parent_id ?? "");
+  const medium = (item: TopologyNode) => item.link === "wired" ? "wired"
+    : item.link === "wifi" || item.link === "mesh" || !item.parent_id ? "wifi" : "other";
+  const block = document.createElement("div");
+  block.className = "record-path-rate";
+  const head = document.createElement("div");
+  head.className = "record-radios-head";
+  const title = document.createElement("strong");
+  title.textContent = words.path_title;
+  const most = document.createElement("span");
+  most.className = "record-radios-role";
+  most.dataset.tone = "warning";
+  most.textContent = this.format(words.at_most, {rate: rateText(language, rate.mbps)});
+  head.append(title, most);
+  const list = document.createElement("ol");
+  const line = (name: string, link: string, value: string, limit: boolean) => {
+    const item = document.createElement("li");
+    item.toggleAttribute("data-limit", limit);
+    const text = document.createElement("span");
+    const who = document.createElement("span");
+    who.textContent = name;
+    const how = document.createElement("small");
+    how.textContent = link;
+    text.append(who, how);
+    const figure = document.createElement("span");
+    figure.textContent = value;
+    item.append(text, figure);
+    return item;
+  };
+  // The hops come from the equipment upwards; the path reads from the top of the network down.
+  const hops = rate.hops.flatMap(hop => byId.has(hop.node_id) ? [{node: byId.get(hop.node_id)!, mbps: hop.mbps}] : []);
+  const top = hops.length ? above(hops[hops.length - 1].node) : undefined;
+  if (top?.is_root) list.append(line(top.name, words.hop_internet, "—", false));
+  let limited = "";
+  for (const hop of [...hops].reverse()) {
+    const parent = above(hop.node), kind = medium(hop.node);
+    const to = this.format(kind === "wired" ? words.hop_wired : kind === "wifi" ? words.hop_wifi : words.hop_other, {parent: parent?.name ?? "—"});
+    const details = kind === "wifi" ? [hop.node.wifi_standard ? this.messages.radios.standards[hop.node.wifi_standard] : "",
+      hop.node.wifi_band_ghz ? bandText(language, hop.node.wifi_band_ghz) : "", hop.mbps ? words.radio_rate : ""]
+      : [hop.node.parent_port != null ? this.format(words.hop_port, {number: hop.node.parent_port}) : ""];
+    const limit = hop.node.node_id === rate.limit;
+    if (limit) limited = this.format(kind === "wifi" ? words.limited_wifi : words.limited_wired, {parent: parent?.name ?? "—"});
+    list.append(line(hop.node.name, [to, ...details].filter(Boolean).join(" · "), hop.mbps ? rateText(language, hop.mbps) : words.not_declared, limit));
+  }
+  const undeclared = hops.filter(hop => !hop.mbps).length;
+  const note = document.createElement("p");
+  note.className = "record-radios-none";
+  note.textContent = [limited, undeclared ? this.plural(words.undeclared_one, words.undeclared_other, undeclared) : "", words.path_note]
+    .filter(Boolean).join(" ");
+  block.append(head, list, note);
   return block;
 }

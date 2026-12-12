@@ -18,6 +18,7 @@ interface LanTopologyView {
   openPlacement: typeof lanTopologyOpenPlacement;
   openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
   openRadios: typeof lanTopologyOpenRadios;
+  openPorts: typeof lanTopologyOpenPorts;
 }
 
 LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
@@ -37,6 +38,7 @@ LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
 LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
 LanTopologyView.prototype.openRadios = lanTopologyOpenRadios;
+LanTopologyView.prototype.openPorts = lanTopologyOpenPorts;
 
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
@@ -253,6 +255,12 @@ function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
 
 // The radios of an access point, router or gateway and the networks each broadcasts, in a
 // window over the page that asked for it.
+/** Opens the window that declares the ports of a switch, over the view in use. */
+function lanTopologyOpenPorts(this: LanTopologyView, nodeId: string) {
+  if (!this.current || !this.snapshot) return;
+  showPortWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId, text => this.showToast(text));
+}
+
 function lanTopologyOpenRadios(this: LanTopologyView, nodeId: string) {
   if (!this.current || !this.snapshot) return;
   showRadioWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId,

@@ -11,12 +11,18 @@ nodes:
       parent: router
       type: ethernet
       speed_mbps: 10000
+    ports:
+      count: 8
+      speed_mbps: 2500
+      fast: {count: 1, speed_mbps: 10000}
+      uplink: 1
   access-point:
     name: Access point
     role: access_point
     uplink:
       parent: office-switch
       type: ethernet
+      port: 2
       confirmed: true
     wifi:
       mesh_role: standalone

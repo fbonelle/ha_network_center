@@ -33,6 +33,7 @@ from .discovery import EXCLUDED_DEVICES
 from .icons import ICON_PATTERN
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
+from .ports import validated_ports
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .tree_yaml import KEY, keyed, pack, unpack
 from .wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
@@ -87,6 +88,12 @@ NODE_FIELDS = vol.Schema({
     vol.Optional("hostname"): vol.All(str, vol.Length(min=1, max=253)),
     vol.Optional("unmanaged"): bool,
     vol.Optional("speed_mbps"): _speed,
+    vol.Optional("port_count"): int,
+    vol.Optional("port_speed_mbps"): int,
+    vol.Optional("fast_port_count"): int,
+    vol.Optional("fast_port_speed_mbps"): int,
+    vol.Optional("uplink_port"): int,
+    vol.Optional("parent_port"): int,
     vol.Optional("link_confirmed"): bool,
     vol.Optional("family"): vol.All(str, vol.Length(max=120)),
     vol.Optional("router_tracker"): vol.Match(r"^device_tracker\.[a-z0-9_]+$"),
@@ -134,7 +141,7 @@ def _one_radio_form(record: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-NODE = vol.All(NODE_FIELDS, _one_radio_form)
+NODE = vol.All(NODE_FIELDS, _one_radio_form, validated_ports)
 
 
 DOCUMENT = vol.Schema({

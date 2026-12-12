@@ -19,6 +19,9 @@ from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
 from .coordinator import parse_nodes
 from .equipment_edits import still_referenced, tracking
 from .event import record_change
+from .ports import MAX_PORTS, port_errors
+from .ports import applied as applied_ports
+from .ports import declared as declared_ports
 from .radios import BACKHAULS, MESH_ROLES, radios_of, validated_radios
 from .transfer import NODE, configuration
 from .websocket_api import _entry
@@ -195,3 +198,66 @@ async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveCon
     count = await monitor.acknowledge_changes(msg["node_ids"]) if monitor else 0
     _LOGGER.info("Acknowledged backbone address changes: count=%d", count)
     connection.send_result(msg["id"], {"acknowledged": count})
+
+
+_PORT_NUMBER = vol.All(int, vol.Range(min=1, max=MAX_PORTS))
+_PORTS = vol.Any(None, vol.Schema({
+    vol.Required("count"): _PORT_NUMBER,
+    vol.Optional("speed_mbps"): vol.Any(None, int),
+    vol.Optional("fast"): vol.Any(None, vol.Schema({vol.Required("count"): int, vol.Required("speed_mbps"): int})),
+    vol.Optional("uplink_port"): vol.Any(None, int),
+}))
+_ASSIGNMENTS = vol.Schema({vol.All(str, _uuid): vol.Any(None, int)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_switch_ports",
+    vol.Required("node_id"): vol.All(str, _uuid),
+    vol.Required("ports"): _PORTS,
+    vol.Optional("assignments"): _ASSIGNMENTS,
+    # What the window was opened with (`ports` and `assignments`): the write is refused when it changed meanwhile.
+    vol.Required("previous"): vol.Schema({vol.Required("ports"): _PORTS, vol.Required("assignments"): _ASSIGNMENTS}),
+})
+@websocket_api.require_admin
+@callback
+def set_switch_ports(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Declare the ports of a switch, and the port of the records plugged into it.
+
+    `ports: null` withdraws the declaration and the port numbers given on that switch. A
+    count or a speed out of range, a port that does not exist, one used twice or one given to
+    a record that is not declared under the switch answers `invalid_ports`; a declaration
+    that changed since the window was opened answers `settings_changed`.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    current = configuration(entry.data)
+    records = {node["node_id"]: node for node in current["nodes"]}
+    record = records.get(msg["node_id"])
+    if record is None or record.get("node_type") != "switch":
+        _LOGGER.debug("Port declaration rejected: the record is absent or is not a switch")
+        connection.send_error(msg["id"], "not_found", "Switch does not exist")
+        return
+    if msg["previous"] != declared_ports(records, msg["node_id"]):
+        _LOGGER.debug("Port declaration rejected: the ports changed since the window was opened")
+        connection.send_error(msg["id"], "settings_changed", "The ports changed meanwhile")
+        return
+    try:
+        changed = applied_ports(records, msg["node_id"], msg["ports"], msg.get("assignments", {}))
+        for key, proposed in changed.items():
+            records[key] = NODE(proposed)
+        # A contradiction on the switch or on any record plugged into it refuses the whole declaration.
+        if any(key == msg["node_id"] or records[key].get("parent_id") == msg["node_id"]
+               for key, _ in port_errors(records.values())):
+            raise ValueError("The ports contradict the tree")
+        topology = parse_nodes(records.values())
+    except (ValueError, vol.Invalid):
+        _LOGGER.warning("Port declaration rejected: reason=invalid_ports")
+        connection.send_error(msg["id"], "invalid_ports", "The ports are invalid")
+        return
+    # No await between reading, validating and replacing the config entry.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": list(records.values())})
+    entry.runtime_data.update_topology(topology, entry.runtime_data.observer_id)
+    result = declared_ports(records, msg["node_id"])
+    _LOGGER.info("Declared switch ports: declared=%s, ports=%d, numbered=%d", result["ports"] is not None,
+                 (result["ports"] or {}).get("count", 0), len(result["assignments"]))
+    connection.send_result(msg["id"], result)

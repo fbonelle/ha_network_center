@@ -373,6 +373,26 @@ const panelStyleSheet = `
       .record-radios :is(.record-radios-none,.record-radios-proposed) {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
       .record-radios .record-radios-proposed {color:var(--lt-accent-ink,var(--topology-accent))}
       .record-radios > button {align-self:flex-start}
+      :is(.record-ports,.record-path-rate) {display:flex;flex-direction:column;gap:8px;padding-block:10px;border-bottom:1px solid var(--divider-color);min-width:0}
+      :is(.record-ports,.record-path-rate) .record-radios-none {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .record-ports > button {align-self:flex-start}
+      .record-radios-role[data-tone=warning] {border-color:transparent;color:var(--lt-warning-ink,#7a5200);background:var(--lt-warning-bg,rgba(240,180,41,.22))}
+      .record-ports-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:6px;margin:0;padding:0;list-style:none}
+      .record-ports-grid li {display:flex;flex-direction:column;gap:1px;min-width:0;padding:6px 8px;border:1px solid var(--divider-color);
+        border-radius:10px;font-size:var(--nc-font-s);overflow-wrap:anywhere}
+      .record-ports-grid li small {color:var(--secondary-text-color)}
+      .record-ports-grid li[data-kind=used] {border-color:var(--topology-accent)}
+      .record-ports-grid li[data-kind=uplink] {border-style:double;border-width:3px;border-color:var(--topology-accent)}
+      .record-ports-grid li[data-kind=free] {border-style:dashed;color:var(--secondary-text-color)}
+      .record-path-rate ol {display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+      .record-path-rate li {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px;
+        border-inline-start:3px solid var(--divider-color);font-size:var(--nc-font-s)}
+      .record-path-rate li > span:first-child {display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+      .record-path-rate li > span:first-child > span {font-size:var(--nc-font-m)}
+      .record-path-rate li small {color:var(--secondary-text-color)}
+      .record-path-rate li > span:last-child {flex:none;font-variant-numeric:tabular-nums}
+      .record-path-rate li[data-limit] {border-inline-start-color:var(--warning-color,#f0b429);background:var(--lt-warning-bg,rgba(240,180,41,.14))}
+      .record-path-rate li[data-limit] > span:last-child {font-weight:500}
       .inspector-services {padding-block:12px 8px;border-bottom:1px solid var(--divider-color)}
       .inspector-services h4 {margin:0 0 4px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary-text-color)}
       .inspector-services > div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;overflow-wrap:anywhere}

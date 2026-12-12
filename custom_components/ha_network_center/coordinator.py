@@ -66,6 +66,7 @@ from .models import Node, Source, Status, named_by_mac
 from .network_sources import RADIO_NODES, NetworkSources, client_band
 from .node_entities import NodeEntities
 from .organization import organization
+from .ports import path_rates, port_facts
 from .provider_settings import DISABLED_SOURCES, SourceStates
 from .radios import legacy_strings, radio_objects, radio_payload, radios_of
 from .source_repairs import SourceRepairs
@@ -160,6 +161,9 @@ class RefreshReadings:
     # What the clients' readings complete or propose on the declared radios.
     radio_fills: list[dict[str, Any]] = field(default_factory=list)
     radio_proposals: list[dict[str, Any]] = field(default_factory=list)
+    # The declared ports of each switch, and the smallest declared capacity on the path to each equipment.
+    ports: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    path_rates: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     # Clients their tracker no longer reports, kept on the network of the router declared for it.
     kept_on_router: int = 0
 
@@ -278,6 +282,9 @@ class Runtime(AlertQueue):
         self._wired_without_candidate = 0
         self._deduced_wifi: set[UUID] = set()
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
+        self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
+        self._ports: dict[UUID, dict[str, Any]] = {}
+        self._path_rates: dict[UUID, dict[str, Any]] = {}
         # BSSIDs the clients report that complete a declared radio without ambiguity: the
         # address reading writes them into the records.
         self.radio_fills: list[dict[str, Any]] = []
@@ -602,6 +609,7 @@ class Runtime(AlertQueue):
             self._place_node(node, readings, entities, now)
             self._read_node(node, readings, entities, now, observer_root)
         self._deduce_from_networks(readings)
+        self._read_ports(readings)
         self._remember_radios(readings, now)
         return readings
 
@@ -647,6 +655,21 @@ class Runtime(AlertQueue):
                                 "access_point": named if named and not info.get("radio_ap") else None,
                                 "entity": info["wifi_evidence"].get("bssid", {}).get("entity")})
         readings.radio_fills, readings.radio_proposals = radio_findings(topology, clients)
+
+    def _read_ports(self, readings: RefreshReadings) -> None:
+        """Add what the declared ports say: the ports of each switch, their contradictions, the capacity of each path."""
+        topology = self.topology
+        if self._port_facts[0] is not topology:
+            # The declarations only change with the topology: they are read once for each.
+            self._port_facts = (topology, *port_facts(topology))
+            _LOGGER.debug("Declared ports read: switches=%d, flagged_records=%d",
+                          len(self._port_facts[1]), len(self._port_facts[2]))
+        _, readings.ports, issues = self._port_facts
+        for key, found in issues.items():
+            if key in readings.wifi:
+                readings.wifi[key]["wifi_issues"] = [*readings.wifi[key]["wifi_issues"], *found]
+        rates = {key: link["wifi_rate_mbps"] for key, link in readings.wifi_links.items() if link.get("wifi_rate_mbps")}
+        readings.path_rates = path_rates(topology, {**readings.estimated_wifi, **readings.observed_wifi}, rates)
 
     def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
         """Keep each client's last observed access point, and offer it when nothing places it now.
@@ -828,6 +851,7 @@ class Runtime(AlertQueue):
         self._candidate_memo = {}
         self._wired_without_candidate = 0
         self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
+        self._ports, self._path_rates = readings.ports, readings.path_rates
         self.radio_fills = readings.radio_fills
         payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -957,6 +981,8 @@ class Runtime(AlertQueue):
             "network_router_id": network_routers.get(node.node_id),
             "estimated_wifi_parent_id": estimated_wifi.get(node.node_id),
             **self._radio_payload(node, estimated_wifi),
+            **compact({"ports": self._ports.get(node.node_id), "parent_port": node.parent_port,
+                       "path_rate": self._path_rates.get(node.node_id)}),
             "organization": self._organization(node),
             "is_root": node.is_root, "icon": equipment_icon(node, entities),
             "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,

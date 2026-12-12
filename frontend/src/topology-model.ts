@@ -28,6 +28,13 @@ interface TopologyNode {
   // The Wi-Fi standard and the declared capacity of the radio the client is on.
   wifi_standard?: WifiStandard;
   wifi_rate_mbps?: number;
+  /** A switch: its declared ports, how many are in use, and the port numbers given on it. */
+  ports?: {count: number; used: number; plugged: number; speed_mbps?: number; fast?: {count: number; speed_mbps: number};
+    uplink_port?: number; assigned?: Record<string, number>};
+  /** The port of its parent switch this equipment is plugged into, when declared. */
+  parent_port?: number;
+  /** The smallest declared capacity between this equipment and the top of its network, with the hops upwards. */
+  path_rate?: {mbps: number; limit: string; hops: {node_id: string; mbps?: number}[]};
   // An access point, router or gateway: its radios with the networks each broadcasts, its
   // place in a mesh and how it reaches the wired network.
   wifi_radios?: WifiRadio[];

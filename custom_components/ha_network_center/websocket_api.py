@@ -1253,10 +1253,12 @@ def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
 
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
-    from .equipment_commands import acknowledge_address_changes, remove_ignored, set_address_alert, set_wifi_radios
+    from .equipment_commands import (
+        acknowledge_address_changes, remove_ignored, set_address_alert, set_switch_ports, set_wifi_radios,
+    )
 
     for command in (
-        set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes,
+        set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
         get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):

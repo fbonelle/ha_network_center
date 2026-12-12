@@ -108,6 +108,15 @@ class Node:
     network_max_age: int = DEFAULT_CONNECTIVITY_MAX_AGE
     yaml_key: str | None = None
     speed_mbps: int | None = None
+    # What a switch declares about its ports: how many, their speed, how many are faster
+    # and the port it uses towards its parent. An unmanaged switch reports none of it.
+    port_count: int | None = None
+    port_speed_mbps: int | None = None
+    fast_port_count: int | None = None
+    fast_port_speed_mbps: int | None = None
+    uplink_port: int | None = None
+    # The port of its parent switch this equipment is plugged into, when the administrator names it.
+    parent_port: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

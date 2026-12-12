@@ -374,6 +374,29 @@ Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID
 
 Un client vu sur un réseau, ou sur une bande, que sa borne ne déclare pas est listé dans **Inventaire → Incohérences** : soit la déclaration est incomplète, soit le client n’est pas là où l’arbre le dit.
 
+## Ports d’un switch et débit de bout en bout
+
+[English](../user-guide.md#ports-of-a-switch-and-end-to-end-rate)
+
+![Ports d’un switch dans sa fiche](../screenshots/switch-ports-fr.png)
+
+Un switch non manageable ne dit rien de ses ports : Centre réseau vous laisse donc les **déclarer**. Ouvrez la fiche d’un switch et choisissez **Déclarer les ports…** :
+
+![Déclarer les ports](../screenshots/switch-ports-window-fr.png)
+
+- **Nombre de ports** est la seule valeur obligatoire. Le **débit des ports** et les **ports plus rapides** (combien, à quel débit) sont facultatifs, en Mbit/s entiers ; rien n’est pré-rempli avec une valeur typique.
+- **Port de chaque équipement** est facultatif : indiquez le port du lien montant et des équipements branchés sur le switch quand vous les connaissez.
+
+La fiche montre alors les **Ports** du switch. Les ports utilisés sont déduits, pas saisis : le lien montant, plus chaque équipement déclaré sous le switch par un lien qui n’est pas un lien Wi-Fi. Un port dont vous avez donné le numéro l’affiche ; les autres se lisent **port non précisé**. Rattacher un équipement à un autre parent libère son numéro de port.
+
+Les **incohérences réseau** (Inventaire → Incohérences) listent ce que les déclarations contredisent : plus d’équipements que de ports, un lien déclaré plus rapide que tous les ports de son switch, un port qui n’existe pas sur le parent, un port utilisé deux fois.
+
+![Débit de bout en bout d’un équipement](../screenshots/path-rate-fr.png)
+
+La fiche de tout équipement donne aussi son **Débit de bout en bout** : « au plus » la plus petite capacité déclarée entre l’équipement et le haut du réseau. Il lit le débit déclaré de chaque câble et, pour un client Wi-Fi, le débit déclaré de la radio qui le sert (voir les radios d’une borne). Chaque lien est listé du haut vers le bas, celui qui limite est marqué, et un lien sans débit déclaré est ignoré et compté. Ce n’est jamais une mesure : le trafic mesuré reste dans **État**, et rien n’est affiché quand aucune capacité n’est déclarée sur le chemin.
+
+Dans un arbre YAML, un switch écrit `ports` et un équipement branché `uplink.port` : voir la [référence de l’arbre](arbre-yaml.md#référence-des-champs).
+
 ## Rattacher des clients au réseau
 
 Dans **Administration → Rattachements → Coller une liste de clients**, choisissez la provenance de la liste. Pour une table DHCP, sélectionnez **Réseau du routeur uniquement**. Pour une liste de stations associées à une borne, sélectionnez **Wi-Fi** et cette borne. Pour une liste de clients Ethernet dont la liaison est connue, sélectionnez **Filaire** et leur parent physique.

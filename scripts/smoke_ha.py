@@ -307,8 +307,26 @@ async def verify_addresses(request, entry, client):
     assert row["wifi_radios"] == declared and row["mesh_role"] == "standalone", row
     assert (await request("set_wifi_radios", node_id=node_id, radios=[], previous=row["wifi_radios"], mesh_role=None))["success"]
     await hass.async_block_till_done()
+    # Ports are declared on a switch only, against the declaration the window was opened with.
+    nothing = {"ports": None, "assignments": {}}
+    assert (await request("set_switch_ports", node_id=node_id, ports={"count": 8}, previous=nothing))["error"]["code"] == "not_found"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        {**entry.data["nodes"][0], "node_type": "switch"}, *entry.data["nodes"][1:]]})
+    await hass.async_block_till_done()
+    eight = {"count": 8, "speed_mbps": 1000, "fast": {"count": 2, "speed_mbps": 10000}}
+    assert (await request("set_switch_ports", node_id=node_id, ports=eight, previous={"ports": eight, "assignments": {}}
+                          ))["error"]["code"] == "settings_changed"
+    assert (await request("set_switch_ports", node_id=node_id, ports={"count": 8, "fast": {"count": 9, "speed_mbps": 10000}},
+                          previous=nothing))["error"]["code"] == "invalid_ports"
+    assert (await request("set_switch_ports", node_id=node_id, ports=eight, previous=nothing))["result"]["ports"] == eight
+    await hass.async_block_till_done()
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["ports"]["count"] == 8 and row["ports"]["fast"] == {"count": 2, "speed_mbps": 10000}, row
+    assert row["ports"]["used"] == row["ports"]["plugged"] <= 8
+    assert (await request("set_switch_ports", node_id=node_id, ports=None, previous={"ports": eight, "assignments": {}}))["success"]
+    await hass.async_block_till_done()
     restored = {key: value for key, value in entry.data["nodes"][0].items() if key != "node_type"}
-    assert "wifi_radios" not in restored and "mesh_role" not in restored
+    assert "wifi_radios" not in restored and "mesh_role" not in restored and "port_count" not in restored
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
         {**restored, **({"node_type": kind} if kind else {})}, *entry.data["nodes"][1:]]})
     await hass.async_block_till_done()

@@ -44,6 +44,7 @@ from .lifecycle import ENTITY_FIELDS
 from .measurements import MEASUREMENTS
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .organization import missing_organization
+from .ports import without_switch_ports
 from .provider_settings import DISABLED_SOURCES, source_catalog
 from .source_repairs import REPAIR_TARGET
 from .sources import is_kuma_status
@@ -704,6 +705,13 @@ class TopologyOptions(config_entries.OptionsFlow):
             node_id = self.node_id or str(uuid4())
             proposed = {key: value for key, value in self.original.items() if key not in fields_names}
             proposed.update(user_input)
+            # Ports are declared in the panel: the form keeps them, unless its answers make them
+            # meaningless (another parent, a link that is no longer a cable, a role that is not a switch).
+            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
+                proposed.pop("parent_port", None)
+            without_switch_ports(proposed)
+            if not proposed.get("parent_id"):
+                proposed.pop("uplink_port", None)
             errors.update(_whole_numbers(proposed))
             errors.update(_normalized_macs(proposed))
             proposed["node_id"] = node_id

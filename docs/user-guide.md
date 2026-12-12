@@ -373,6 +373,29 @@ Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is
 
 A client seen on a network, or on a band, that its access point does not declare is listed in **Inventory → Inconsistencies**: either the declaration is incomplete, or the client is not where the tree says.
 
+## Ports of a switch and end-to-end rate
+
+[Français](fr/user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)
+
+![Ports of a switch in its record](screenshots/switch-ports-en.png)
+
+An unmanaged switch says nothing about its ports, so Network Center lets you **declare** them. Open the record of a switch and choose **Declare the ports…**:
+
+![Declare the ports](screenshots/switch-ports-window-en.png)
+
+- **Number of ports** is the only required value. **Port speed** and the **faster ports** (how many, at what speed) are optional, in whole Mbit/s; nothing is pre-filled with a typical value.
+- **Port of each device** is optional: name the port of the uplink and of the devices plugged into the switch when you know them.
+
+The record then shows the **Ports** of the switch. The ports in use are deduced, not typed: the uplink, plus every device declared under the switch by a link that is not a Wi-Fi link. A port whose number you gave shows it; the others read **port not specified**. Moving a device to another parent frees its port number.
+
+The **network inconsistencies** (Inventory → Inconsistencies) list what the declarations contradict: more devices than ports, a link declared faster than every port of its switch, a port that does not exist on the parent, a port used twice.
+
+![End-to-end rate of a device](screenshots/path-rate-en.png)
+
+The record of any device also gives its **End-to-end rate**: “at most” the smallest capacity declared between the device and the top of the network. It reads the declared speed of each cable and, for a Wi-Fi client, the declared rate of the radio that serves it (see the radios of an access point). Each link is listed from the top down, the one that limits is marked, and a link without a declared capacity is left out and counted. It is never a measurement: measured traffic stays in **State**, and nothing is shown when no capacity is declared on the path.
+
+In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see the [tree reference](tree-yaml.md#field-reference).
+
 ## Place network clients
 
 In **Administration → Attachments → Paste client list**, choose what the list represents. For a DHCP table, select **Router network only**. For stations associated with a specific access point, select **Wi-Fi** and that access point. For known Ethernet clients, select **Wired** and their physical parent.

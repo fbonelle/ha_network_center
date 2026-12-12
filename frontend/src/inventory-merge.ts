@@ -14,7 +14,7 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const locale=topologyLocale(language).language;
   const catalog=mergeFormCatalogs[new Intl.Locale(locale).language];
   const fields:Record<string,string>={...catalog.node,...m.merge_fields,hostname:m.insights.hostname,
-    wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,
+    wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,
     device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · LAN"};
   const ruleFields:Record<string,string>={...catalog.rule,minutes:m.merge_fields.absence_alert_minutes};
   const numbers=new Intl.NumberFormat(locale);

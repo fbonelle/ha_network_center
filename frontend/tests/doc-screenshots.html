@@ -85,6 +85,15 @@ Object.assign(nodes.find(node => node.node_id === "ap"), {mesh_role: "agent", ba
 Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
   radio(2.4, "wifi4", 300, [{ssid: "Demo", bssid: "02:00:5e:20:00:21", purpose: "main"}]),
   radio(5, "wifi5", 867, [{ssid: "Demo", bssid: "02:00:5e:20:00:22", purpose: "main"}])]});
+// Declared ports: the hall switch has eight ports, one of them faster, and names the port of its
+// uplink and of its two access points. A client says the smallest declared capacity on its path.
+Object.assign(nodes.find(node => node.node_id === "hall"), {ports: {count: 8, used: 3, plugged: 3, speed_mbps: 2500,
+  fast: {count: 1, speed_mbps: 10000}, uplink_port: 1, assigned: {ap: 2, "cellar-ap": 3}}});
+Object.assign(nodes.find(node => node.node_id === "ap"), {parent_port: 2});
+Object.assign(nodes.find(node => node.node_id === "cellar-ap"), {parent_port: 3});
+Object.assign(nodes.find(node => node.node_id === "client1"), {wifi_standard: "wifi6", wifi_rate_mbps: 2402,
+  path_rate: {mbps: 2402, limit: "client1", hops: [{node_id: "client1", mbps: 2402}, {node_id: "ap", mbps: 2500},
+    {node_id: "hall", mbps: 10000}, {node_id: "office", mbps: 10000}, {node_id: "router", mbps: 10000}]}});
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 const snapshot = {revision: 1, nodes, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
@@ -277,16 +286,17 @@ if (cardViews[view]) {
   const root = panel.shadowRoot;
   // Configuration shots open one section each; network shots pick a view of the Network tab.
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
-    diagram: "topology", explorer: "topology", placement: "wifi", radios: "infrastructure"};
+    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
-  if (view === "diagram" || view === "explorer") {
-    root.querySelector('.view-switch [data-view-mode="' + view + '"]').click();
+  if (view === "diagram" || view === "explorer" || view === "pathrate") {
+    root.querySelector('.view-switch [data-view-mode="' + (view === "pathrate" ? "explorer" : view) + '"]').click();
     await settle(view === "diagram" ? 1500 : 400);
   }
-  if (view === "explorer") {
+  if (view === "explorer" || view === "pathrate") {
     const explorer = root.querySelector("network-center-explorer-card").shadowRoot;
-    for (const id of ["router", "office", "hall"]) {
+    // The path picture goes down to a Wi-Fi client, whose record says its end-to-end rate.
+    for (const id of ["router", "office", "hall", ...(view === "pathrate" ? ["ap", "client1"] : [])]) {
       explorer.querySelector('[data-explorer-node="' + id + '"]')?.click();
       await settle(120);
     }
@@ -328,6 +338,36 @@ if (cardViews[view]) {
     panel.openRadios("ap");
     await settle(300);
     if (!root.querySelector("dialog.nc-radio-window[open]")) throw new Error("The radio window did not open");
+  }
+  // The blocks of a record live in the shadow tree of the view that shows it.
+  const deep = (selector, from = root) => {
+    for (const element of from.querySelectorAll("*")) {
+      if (element.matches(selector)) return element;
+      const found = element.shadowRoot && deep(selector, element.shadowRoot);
+      if (found) return found;
+    }
+    return null;
+  };
+  if (view === "ports") {
+    // The record of a switch shows its ports: those in use are deduced from what is declared under it.
+    deep('tr[data-live-node="hall"] .infrastructure-name').click();
+    await settle(400);
+    const block = deep(".record-ports");
+    if (!block) throw new Error("The record of the switch does not show its ports");
+    block.scrollIntoView({block: "center"});
+    await settle(200);
+  }
+  if (view === "portswindow") {
+    // The record of a switch opens the window that declares its ports.
+    panel.openPorts("hall");
+    await settle(300);
+    if (!root.querySelector("dialog.nc-port-window[open]")) throw new Error("The port window did not open");
+  }
+  if (view === "pathrate") {
+    const block = deep(".record-path-rate");
+    if (!block) throw new Error("The record of the client does not show its end-to-end rate");
+    block.scrollIntoView({block: "center"});
+    await settle(200);
   }
   if (view === "configuration") {
     // Supervision and alerts: the thresholds with their units, then the alert rules.

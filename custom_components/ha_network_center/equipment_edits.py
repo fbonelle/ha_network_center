@@ -35,6 +35,9 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
     """Apply one bulk change to a copy of a record, leaving the fields it does not name."""
     result = dict(record)
     if "parent_id" in change:
+        if change["parent_id"] != record.get("parent_id"):
+            # Attached elsewhere, the record is no longer on its former port.
+            result.pop("parent_port", None)
         if change["parent_id"] is None:
             result.pop("parent_id", None)
         else:
@@ -51,6 +54,8 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
         # A declared speed describes a cable only.
         if change["link"] != "wired":
             result.pop("speed_mbps", None)
+        if change["link"] in ("wifi", "mesh"):
+            result.pop("parent_port", None)
     if change.get("access_point_unknown") is True:
         result["access_point_unknown"] = True
     elif "access_point_unknown" in change:

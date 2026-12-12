@@ -12,13 +12,16 @@ import probatio as vol
 from homeassistant.util import slugify
 
 from .equipment_edits import tracking
+from .ports import port_errors
 from .radios import radios_of, validated_radios
 
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,119}$")
 PATHS = {
     "node_id": "id", "name": "name", "node_type": "role", "icon": "icon", "family": "family",
     "is_root": "root", "parent_id": "uplink.parent", "link": "uplink.type",
-    "link_confirmed": "uplink.confirmed", "speed_mbps": "uplink.speed_mbps",
+    "link_confirmed": "uplink.confirmed", "speed_mbps": "uplink.speed_mbps", "parent_port": "uplink.port",
+    "port_count": "ports.count", "port_speed_mbps": "ports.speed_mbps", "fast_port_count": "ports.fast.count",
+    "fast_port_speed_mbps": "ports.fast.speed_mbps", "uplink_port": "ports.uplink",
     "ip": "network.ip", "hostname": "network.hostname", "assigned_router_id": "network.router",
     "lan_subnets": "network.subnets", "wifi_subnets": "wifi.subnets",
     "usual_ssid": "wifi.usual_ssid", "broadcast_ssids": "wifi.broadcast_ssids",
@@ -179,10 +182,17 @@ def unpack(raw: Any, existing: Any, validate: Callable[[dict[str, Any]], dict[st
         except vol.Invalid as err:
             path = getattr(err, "path", [])
             raise ValueError(f"nodes.{key}.{PATHS.get(path[0], 'name') if path else 'name'}: invalid value") from err
+    _check_ports(records, reverse)
     observer = raw.get("observer")
     if observer is not None and (not isinstance(observer, str) or observer not in refs):
         raise ValueError("Unknown observer")
     return {"schema_version": 1, "nodes": records, "observer_node_id": refs.get(observer)}
+
+
+def _check_ports(records: Collection[Mapping[str, Any]], keys: Mapping[str, str]) -> None:
+    """A written tree is checked as a whole: ports belong to a switch, and a port number exists on the parent switch and is used once."""
+    for node_id, field in port_errors(records):
+        raise ValueError(f"nodes.{keys[node_id]}.{PATHS[field]}: invalid value")
 
 
 def encode_value(field: str, value: Any, keys: Mapping[str, str]) -> Any:

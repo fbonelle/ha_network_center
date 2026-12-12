@@ -178,6 +178,11 @@
           return {radios:message.radios};
         }
         if (type === "ha_network_center/remove_ignored") {window.ignoredRemoval=message;return {removed:message.node_ids.length};}
+        if (type === "ha_network_center/set_switch_ports") {
+          window.portWrite=message;
+          if (window.portRefusal) throw {code:window.portRefusal};
+          return {ports:message.ports, assignments:message.assignments ?? {}};
+        }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/set_address_alert") {
           window.addressAlertWrites = [...(window.addressAlertWrites ?? []), message];
@@ -1682,6 +1687,68 @@
         staleRemove().click();
         await settle();
         assert(!staleDialog.open && window.ignoredRemoval.node_ids.join()==="old1", "Only the ticked record is removed: "+JSON.stringify(window.ignoredRemoval));
+        // A switch declares its ports in a window; its record shows those in use, and an equipment the capacity of its path.
+        const portNodes = findingNodes.map(node => node.node_id==="sw1" ? {...node, ports:{count:4, used:2, plugged:2, speed_mbps:1000, uplink_port:1}}
+          : node.node_id===findingNodes[2].node_id ? {...node, parent_id:"sw1", link:"wired", speed_mbps:1000,
+            path_rate:{mbps:1000, limit:node.node_id, hops:[{node_id:node.node_id, mbps:1000},{node_id:"sw1"}]}} : node);
+        const plugged = portNodes.find(node => node.parent_id==="sw1");
+        publishAll({...findingSnapshot, revision: 927, nodes: portNodes});
+        await settle();
+        const portsBlock = panel.portsBlock(portNodes.find(node => node.node_id==="sw1"), true);
+        const portCells = [...portsBlock.querySelectorAll(".record-ports-grid li")].map(cell => [...cell.children].map(part => part.textContent).join(" / "));
+        assert([...portsBlock.querySelectorAll(".record-radios-role")].map(chip => chip.textContent).join("|")==="2 utilisés sur 4|2 libres|1 Gbit/s" &&
+          portCells.join(" ; ")==="Port 1 · montant / "+portNodes[0].name+" ; port non précisé / "+plugged.name+" / 1 Gbit/s ; 2 libres",
+          "The record of a switch must show its ports, numbered or not, and the free ones: "+portCells.join(" ; "));
+        const rateBlock = panel.pathRateBlock(plugged);
+        const rateLines = [...rateBlock.querySelectorAll("li")].map(line => line.textContent+(line.hasAttribute("data-limit") ? " !" : ""));
+        assert(rateBlock.querySelector(".record-radios-role").textContent==="au plus 1 Gbit/s" && rateLines.length===3 &&
+          rateLines[0].startsWith(portNodes[0].name+"accès Internet") && rateLines[1].endsWith("non déclaré") && rateLines[2].endsWith("1 Gbit/s !") &&
+          rateBlock.querySelector("p").textContent==="Limité par le lien filaire vers Switch A. 1 lien sans débit déclaré est ignoré. "+
+            "C’est la plus petite des capacités déclarées sur le chemin, jamais une mesure.",
+          "The end-to-end rate must name its hops, its limit and what it leaves out: "+rateLines.join(" ; ")+" / "+rateBlock.querySelector("p").textContent);
+        panel.openPorts("sw1");
+        await settle();
+        const portDialog = panelRoot.querySelector("dialog.nc-port-window");
+        const portSave = () => [...portDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
+        const portSelects = () => [...portDialog.querySelectorAll(".nc-port-assignment")];
+        assert(portDialog.open && portDialog.querySelector(".nc-dialog-title").textContent==="Déclarer les ports" &&
+          portDialog.querySelector(".nc-port-field input").value==="4" && portSave().disabled &&
+          portSelects().map(line => line.querySelector("span").textContent+"="+line.querySelector("select").value).join("|")===
+            "Lien montant vers "+portNodes[0].name+"=1|"+plugged.name+"=",
+          "The port window must open on what the switch declares: "+portSelects().map(line => line.textContent).join("|"));
+        choose(portSelects()[1].querySelector("select"), "1");
+        assert(portSave().disabled && portDialog.querySelector(".nc-dialog-footer").textContent.includes("Le port 1 est donné deux fois."),
+          "A port given twice must keep the declaration from being saved: "+portDialog.querySelector(".nc-dialog-footer").textContent);
+        choose(portSelects()[1].querySelector("select"), "2");
+        assert(!portSave().disabled, "A valid declaration must be offered for saving");
+        portSave().click();
+        await settle();
+        assert(!portDialog.open && JSON.stringify(window.portWrite)===JSON.stringify({type:"ha_network_center/set_switch_ports", node_id:"sw1",
+          previous:{ports:{count:4, speed_mbps:1000, uplink_port:1}, assignments:{}}, ports:{count:4, speed_mbps:1000, uplink_port:1},
+          assignments:{[plugged.node_id]:2}}), "Saving must send the ports once, with what the window was opened on: "+JSON.stringify(window.portWrite));
+        window.portRefusal = "settings_changed";
+        panel.openPorts("sw1");
+        await settle();
+        const portAgain = [...panelRoot.querySelectorAll("dialog.nc-port-window")].find(dialog => dialog.open);
+        const count = portAgain.querySelector(".nc-port-field input");
+        count.value = "1";
+        count.dispatchEvent(new Event("input"));
+        assert(portAgain.querySelector(".nc-dialog-footer").textContent.includes("Le port 2 n’existe pas.") === false &&
+          [...portAgain.querySelectorAll(".nc-dialog-footer button")].at(-1).disabled === false,
+          "Fewer ports than the uplink port alone still leaves the count valid: "+portAgain.querySelector(".nc-dialog-footer").textContent);
+        count.value = "0";
+        count.dispatchEvent(new Event("input"));
+        assert(portAgain.querySelector(".nc-dialog-footer").textContent.includes("Le nombre de ports va de 1 à 256."), "An impossible count must be named");
+        count.value = "6";
+        count.dispatchEvent(new Event("input"));
+        [...portAgain.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(portAgain.open && portAgain.textContent.includes("Les ports ont changé entre-temps. Rouvrez la fenêtre."),
+          "A declaration that changed meanwhile must be refused inside the window");
+        window.portRefusal = "";
+        [...portAgain.querySelectorAll(".nc-dialog-footer button")].find(b => b.textContent==="Retirer la déclaration").click();
+        await settle();
+        assert(!portAgain.open && window.portWrite.ports===null && !("assignments" in window.portWrite), "Withdrawing must send no ports: "+JSON.stringify(window.portWrite));
         publishAll({...waitingSnapshot, revision: 93});
         await settle();
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
