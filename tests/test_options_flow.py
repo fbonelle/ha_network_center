@@ -12,8 +12,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from custom_components.ha_network_center import config_flow
 from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
 from custom_components.ha_network_center.const import (
-    DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, SUPERVISION_DEFAULTS,
-    VIRTUAL_NEIGHBORS,
+    BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, SHOW_SIDEBAR_PANEL,
+    STATUS_ANIMATIONS, SUPERVISION_DEFAULTS, VIRTUAL_NEIGHBORS,
 )
 from custom_components.ha_network_center.source_repairs import REPAIR_TARGET
 
@@ -194,9 +194,16 @@ class SettingsTests(unittest.TestCase):
         saved = run(flow.async_step_sidebar({SHOW_SIDEBAR_PANEL: False, STATUS_ANIMATIONS: True}))
         self.assertEqual(saved["data"], {"kept": True, SHOW_SIDEBAR_PANEL: False, STATUS_ANIMATIONS: True})
         form = run(flow.async_step_supervision())
-        self.assertEqual(set(form["data_schema"].schema), set(SUPERVISION_DEFAULTS))
-        saved = run(flow.async_step_supervision({key: float(value) for key, value in SUPERVISION_DEFAULTS.items()}))
+        self.assertEqual(set(form["data_schema"].schema), {*SUPERVISION_DEFAULTS, BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET})
+        values = {key: float(value) for key, value in SUPERVISION_DEFAULTS.items()}
+        saved = run(flow.async_step_supervision({**values, BACKBONE_IP_ALERT: True, BACKBONE_IP_ALERT_TARGET: "notify.synthetic"}))
         self.assertTrue(all(type(saved["data"][key]) is int for key in SUPERVISION_DEFAULTS))
+        self.assertEqual((saved["data"][BACKBONE_IP_ALERT], saved["data"][BACKBONE_IP_ALERT_TARGET]), (True, "notify.synthetic"))
+        # An emptied recipient is removed: the alert is then a persistent notification.
+        entry.options = saved["data"]
+        saved = run(flow.async_step_supervision({**values, BACKBONE_IP_ALERT: True}))
+        self.assertNotIn(BACKBONE_IP_ALERT_TARGET, saved["data"])
+        self.assertTrue(saved["data"]["kept"])
 
     def test_inventory_settings_keep_unlisted_values(self):
         flow, _ = options_flow(options={DISCOVERY_NOTIFY_TARGETS: ["notify.synthetic"]})

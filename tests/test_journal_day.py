@@ -84,7 +84,8 @@ class SourceTests(unittest.TestCase):
         maintenance = {SWITCH: [(START - 1, "off"), (START + 1000, "on"), (START + 1600, "off")]}
         events = [
             (START + 50, "2026-01-01T00:00:50", {"event_type": "ip_changed", "node_id": NAS, "change_id": "c1", "equipment_key": NAS,
-                                                  "equipment_name": "NAS", "before": "192.0.2.2", "after": "192.0.2.3"}),
+                                                  "equipment_name": "NAS", "before": "192.0.2.2", "after": "192.0.2.3",
+                                                  "flags": ["backbone", "alerted"]}),
             (START + 51, "2026-01-01T00:00:50", {"event_type": "ip_changed", "node_id": NAS, "change_id": "c1"}),
         ]
         result = day(wan=wan, maintenance=maintenance, events=events)
@@ -94,6 +95,8 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result["entries"][0]["detail"]["duration"], 600)
         self.assertEqual(result["entries"][1]["detail"]["duration"], 600)
         self.assertEqual(result["entries"][3]["detail"]["after"], "192.0.2.3")
+        self.assertEqual(result["entries"][3]["detail"]["flags"], ["backbone", "alerted"],
+                         "a backbone address change keeps its mark and whether its alert was sent")
 
     def test_a_return_after_a_long_absence_is_a_note_on_its_line(self):
         status = {NAS: [(START - 90_000, "offline"), (START + 500, "online")]}

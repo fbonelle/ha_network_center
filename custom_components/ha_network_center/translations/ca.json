@@ -261,6 +261,9 @@
   "exceptions": {
     "invalid_stored_configuration": {
       "message": "La configuració desada de la topologia de xarxa no és vàlida."
+    },
+    "address_alert_dependents": {
+      "message": "Equips que en depenen: {count}"
     }
   },
   "options": {
@@ -502,7 +505,9 @@
           "incident_retention_days": "Conservació de les incidències resoltes (dies)",
           "incident_history_limit": "Nombre màxim d’incidències resoltes",
           "stale_fault_days": "Dies abans que una avaria persistent aparegui com a pendent",
-          "address_sweep_minutes": "Minuts entre dues lectures de les adreces"
+          "address_sweep_minutes": "Minuts entre dues lectures de les adreces",
+          "backbone_ip_alert": "Alerta quan canviï l’adreça IP d’un equip troncal",
+          "backbone_ip_alert_target": "Destinatari de l’alerta d’adreça"
         },
         "data_description": {
           "failure_grace_seconds": "Temps que un equip pot deixar de respondre abans de quedar absent i obrir una incidència.",

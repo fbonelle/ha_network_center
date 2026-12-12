@@ -40,6 +40,8 @@ class TransferTests(unittest.TestCase):
             "failure_grace_seconds": 300,
             "incident_history_limit": 1000,
             "discovery_excluded_devices": ["synthetic-device"],
+            "backbone_ip_alert": True,
+            "backbone_ip_alert_target": "notify.synthetic",
         }
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={**options, "unrelated_runtime_option": True})

@@ -17,6 +17,8 @@ from homeassistant.helpers.storage import Store
 from .const import (
     APPEARANCE,
     APPEARANCES,
+    BACKBONE_IP_ALERT,
+    BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     MERGED_NODES,
     NETWORK_CONTROLS,
@@ -271,7 +273,8 @@ def recovery_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
-            *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS)
+            *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET)
     return {"backup_version": 1, "topology": configuration(entry.data),
             "supervision": {k: entry.options[k] for k in keys if k in entry.options}}
 
@@ -299,6 +302,8 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(DISABLED_SOURCES)] = vol.All([vol.Match(r"^[a-z0-9_]+$")], vol.Unique())
         options[vol.Optional(VIRTUAL_NEIGHBORS)] = bool
         options[vol.Optional(DISCOVERY_NOTIFY_TARGETS)] = [vol.Match(r"^notify\.[a-z0-9_]+$")]
+        options[vol.Optional(BACKBONE_IP_ALERT)] = bool
+        options[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = vol.Match(r"^notify\.[a-z0-9_]+$")
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})
         options[vol.Optional(STATUS_ANIMATIONS)] = bool
         options[vol.Optional(APPEARANCE)] = vol.In(APPEARANCES)

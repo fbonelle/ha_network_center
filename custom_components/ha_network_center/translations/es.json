@@ -261,6 +261,9 @@
   "exceptions": {
     "invalid_stored_configuration": {
       "message": "La configuración guardada de la topología de red no es válida."
+    },
+    "address_alert_dependents": {
+      "message": "Equipos que dependen de él: {count}"
     }
   },
   "options": {
@@ -502,7 +505,9 @@
           "incident_retention_days": "Conservación de incidencias resueltas (días)",
           "incident_history_limit": "Número máximo de incidencias resueltas",
           "stale_fault_days": "Días antes de que una avería persistente aparezca como pendiente",
-          "address_sweep_minutes": "Minutos entre dos lecturas de las direcciones"
+          "address_sweep_minutes": "Minutos entre dos lecturas de las direcciones",
+          "backbone_ip_alert": "Alertar cuando cambie la dirección IP de un equipo troncal",
+          "backbone_ip_alert_target": "Destinatario de la alerta de dirección"
         },
         "data_description": {
           "failure_grace_seconds": "Tiempo que un equipo puede dejar de responder antes de quedar ausente y abrir una incidencia.",

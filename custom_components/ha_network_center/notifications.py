@@ -49,7 +49,7 @@ def _record(hass: HomeAssistant, purpose: str, outcome: str) -> None:
 async def send_message(hass: HomeAssistant, targets: Sequence[str], message: str, purpose: str) -> bool:
     """Send one message to notify entities; return False when the caller must notify locally instead.
 
-    ``purpose`` names the flow (discovery, absence or group) in the log line; recipients, names
+    ``purpose`` names the flow (discovery, absence, group or address) in the log line; recipients, names
     and the raw error text stay out of the logs.
     """
     try:

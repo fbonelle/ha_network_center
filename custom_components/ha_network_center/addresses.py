@@ -21,7 +21,7 @@ import re
 import socket
 from asyncio import Lock
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import timedelta
 from functools import partial
 from ipaddress import IPv4Interface, IPv4Network
@@ -35,6 +35,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .address_alerts import REVIEW_SECONDS, dependents, is_backbone, pending_reviews
 from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
 from .event import journal_committed, record_change
 from .equipment_edits import tracking
@@ -251,7 +252,7 @@ class AddressMonitor:
         # routed, and its MAC address cannot be read from here.
         self.networks: tuple[IPv4Network, ...] = ()
         # What the readings find beyond the addresses, published only when it changes.
-        self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": []}
+        self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [], "backbone_changes": []}
         self.minutes: int | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
@@ -414,6 +415,11 @@ class AddressMonitor:
         nodes = {key: dict(value) for key, value in self.nodes.items() if key in records}
         batch: list[dict[str, Any]] = []
         changed: dict[str, dict[str, Any]] = defaultdict(dict)
+        carried = dependents(records)
+        for state in nodes.values():
+            # A backbone change nobody acknowledged leaves the review list after a week.
+            if isinstance(change := state.get("backbone_change"), dict) and now - change.get("at", 0) >= REVIEW_SECONDS:
+                del state["backbone_change"]
         for row in rows:
             key = row.get("node")
             if not isinstance(key, str) or key not in records:
@@ -430,9 +436,7 @@ class AddressMonitor:
                 if before != ip:
                     changed[key]["ip"] = ip
                     if before:
-                        batch.append({"kind": "ip_changed", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
-                                      "name": record["name"], "node": key, "device": record.get("device_id"),
-                                      "before": before, "after": ip, "sources": list(sources)})
+                        batch.append(self._address_change(record, state, before, ip, sources, carried, now, stamp))
                 state.update(ip=ip, ip_source=sources[0] if sources else None, ip_at=now)
                 state["gave"] = sorted({*state.get("gave", ()), *sources})
             identity = reported_identity(self.hass, row, record)
@@ -481,6 +485,23 @@ class AddressMonitor:
             _LOGGER.info("Recorded address and identity changes: count=%d", len(batch))
         self._publish_findings(self._findings(records, now))
         return differs and not changed
+
+    def _address_change(self, record: Mapping[str, Any], state: dict[str, Any], before: str, after: str,
+                        sources: Sequence[str], carried: Mapping[str, int], now: float, stamp: str) -> dict[str, Any]:
+        """The Journal line of a replaced address; on the backbone it is marked, kept to review and alerted."""
+        key = record["node_id"]
+        item = {"kind": "ip_changed", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
+                "name": record["name"], "node": key, "device": record.get("device_id"),
+                "before": before, "after": after, "sources": list(sources)}
+        if is_backbone(record, carried):
+            # Probes and bookmarks aim at a backbone address: its change is marked, kept to
+            # review, and notified when the administrator asked for it.
+            state["backbone_change"] = {"at": now, "before": before, "after": after}
+            item["flags"] = ["backbone"]
+            alert = getattr(self.entry.runtime_data, "alert_address_change", None)
+            if alert and alert(key, record["name"], before, after, carried.get(key, 0)):
+                item["flags"].append("alerted")
+        return item
 
     @staticmethod
     def _note_presence(state: dict[str, Any], row: Mapping[str, Any], now: float) -> None:
@@ -557,17 +578,29 @@ class AddressMonitor:
                               # Home Assistant still lists the device: once removed here it would come back as new.
                               "listed": device is not None})
         return {"address_gaps": sorted(gaps.values(), key=lambda item: item["source"]),
-                "stale_ignored": sorted(stale, key=lambda item: (item["name"].casefold(), item["node_id"]))}
+                "stale_ignored": sorted(stale, key=lambda item: (item["name"].casefold(), item["node_id"])),
+                "backbone_changes": pending_reviews(self.nodes, records, now)}
 
     def _publish_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
         if findings == self.findings:
             return
-        _LOGGER.debug("Address findings changed: gap_sources=%d, stale_ignored=%d",
-                      len(findings["address_gaps"]), len(findings["stale_ignored"]))
+        _LOGGER.debug("Address findings changed: gap_sources=%d, stale_ignored=%d, backbone_changes=%d",
+                      len(findings["address_gaps"]), len(findings["stale_ignored"]), len(findings["backbone_changes"]))
         self.findings = findings
         runtime = getattr(self.entry, "runtime_data", None)
         if runtime is not None:
             runtime.publish_address_findings(findings)
+
+    async def acknowledge_changes(self, node_ids: Collection[str]) -> int:
+        """Take backbone address changes out of the review list, at the administrator's word."""
+        async with self.lock:
+            done = [key for key in node_ids if isinstance(self.nodes.get(key), dict) and self.nodes[key].pop("backbone_change", None)]
+            if done:
+                await self.store.async_save(self.payload())
+                records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
+                self._publish_findings({**self.findings, "backbone_changes": pending_reviews(
+                    self.nodes, records, dt_util.utcnow().timestamp())})
+            return len(done)
 
     def payload(self) -> dict[str, Any]:
         return {"nodes": self.nodes, "pending": self.pending}

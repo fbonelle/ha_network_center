@@ -113,7 +113,7 @@
               line(2400,"faults","absence_alert",message.node_id,devices[2],{key:message.node_id,sources:["ping_entity"]}),
               line(600,"availability","offline",message.node_id,devices[2],{until:base+900,duration:300})]);
           }
-          const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"]});
+          const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"],flags:["backbone","alerted"]});
           if (window.journalFixture==="removed") return day([{...change,node_id:"former",detail:{...change.detail,key:"former"}}]);
           if (window.journalFixture==="error") throw Error("synthetic journal failure");
           if (window.journalFixture==="empty") return day([],{quiet:{online_all_day:3,supervised:4,internet:"available"}});
@@ -178,6 +178,15 @@
           return {radios:message.radios};
         }
         if (type === "ha_network_center/remove_ignored") {window.ignoredRemoval=message;return {removed:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/set_address_alert") {
+          window.addressAlertWrites = [...(window.addressAlertWrites ?? []), message];
+          if (window.addressAlertRefusal) throw {code:"unknown_recipient"};
+          const current = snapshot.address_alert ?? {enabled:false, target:null};
+          snapshot.address_alert = {enabled: message.enabled ?? current.enabled, target: "target" in message ? message.target : current.target};
+          publishAll({...snapshot, revision:++snapshot.revision});
+          return null;
+        }
         if (type === "ha_network_center/alert_rules") {
           window.ruleReads = (window.ruleReads ?? 0) + 1;
           return {rules:[{scope:"device:2",kind:"device",name:"Leaf",known:true,minutes:5,target:"notify.demo",recovery:true},
@@ -556,6 +565,9 @@
       const shown=()=>[...journal.querySelectorAll("ol li")].filter(li=>li.getClientRects().length).map(li=>li.dataset.kind).join();
       const leaks=()=>[...journal.querySelectorAll("[hidden]")].filter(el=>el.getClientRects().length).length;
       assert(shown()==="fault,internet_down,ip_changed,infra_new_radio" && !leaks(),"Routine shown by default: "+shown());
+      assert(/192\.0\.2\.2 → 192\.0\.2\.42/.test(journal.querySelector('li[data-kind="ip_changed"]').textContent) &&
+        /ossature · alerte envoyée/.test(journal.querySelector('li[data-kind="ip_changed"]').textContent),
+        "A backbone address change must say so and that its alert was sent: "+journal.querySelector('li[data-kind="ip_changed"]').textContent);
       assert(journal.textContent.includes("Nouvelle borne radio sur Synthetic SSID · 02:00:00:00:00:21") &&
         !journal.textContent.includes("Synthetic SSID →"),"New radio wording");
       assert(/pendant 30\s*min/.test(journal.textContent) && journal.textContent.includes("critique") &&
@@ -1565,7 +1577,9 @@
         const findingSnapshot = {...snapshot, revision: 926, nodes: findingNodes,
           address_findings:{address_gaps:[{source:"tplink_router", node_ids:["2","3"], lost:1}],
             stale_ignored:[{node_id:"old1", name:"Ancienne tablette", seen_at:Date.UTC(2026, 9, 2, 12)/1000, listed:false},
-              {node_id:"old2", name:"Vieux capteur", seen_at:null, listed:true}]},
+              {node_id:"old2", name:"Vieux capteur", seen_at:null, listed:true}],
+            backbone_changes:[{node_id:"sw1", at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.0.2.3", after:"192.0.2.57"},
+              {node_id:"gone", at:Date.UTC(2026, 11, 10, 13, 40)/1000, before:"192.0.2.4", after:"192.0.2.58"}]},
           wifi_proposals:[{node_id:"0", ssid:"Demo-Guests", bssid:"02:00:00:00:00:26", band_ghz:2.4, client_id:"2", ambiguous:false}]};
         publishAll(findingSnapshot);
         await settle();
@@ -1639,6 +1653,17 @@
             {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
             {networks:[{ssid:"Demo-IoT"}]}]),
           "Saving must send the radios once, with what the window was opened on: "+JSON.stringify(window.radioWrite));
+        // A backbone address that changed stays to review until the administrator acknowledges it.
+        const movedCard = todoCard("Ossature dont l’adresse a changé");
+        assert(movedCard?.querySelector("p").textContent==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+
+          "Une adresse qui bouge sur un switch ou une borne casse les sondes qui la visent.",
+          "A backbone address change must be counted for the equipment the tree still holds: "+movedCard?.querySelector("p").textContent);
+        assert(movedCard.querySelector("li .nc-link").textContent==="Switch A" &&
+          movedCard.querySelector("li small").textContent.startsWith("192.0.2.3 → 192.0.2.57 · "),
+          "The card must name the equipment with both addresses: "+movedCard.querySelector("li")?.textContent);
+        [...movedCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
+        await settle();
+        assert(window.addressAck?.node_ids.join()==="sw1", "The acknowledgement must name the listed equipment: "+JSON.stringify(window.addressAck));
         // Ignored records no source sees any more: listed, and removed only once confirmed.
         const staleIgnored = todoCard("Fiches ignorées qui ne sont plus vues");
         assert(staleIgnored?.querySelector("p").textContent==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
@@ -1795,6 +1820,28 @@
         await settle();
         assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(delivery.textContent),
           "A test send must reach the integration and report its outcome");
+        // The alert on a backbone address change: off by default, its recipient editable meanwhile.
+        const addressAlert = settingsPanel("supervision").querySelector(".nc-address-alert");
+        const alertSwitch = () => addressAlert.querySelector('[role="switch"]');
+        assert(addressAlert.querySelector("h4").textContent==="Changement d’adresse de l’ossature" &&
+          alertSwitch().getAttribute("aria-checked")==="false" && addressAlert.querySelector("select").value==="" &&
+          addressAlert.querySelector("select option").textContent==="Notification persistante de Home Assistant",
+          "The address alert must be off by default, as a persistent notification: "+addressAlert.textContent);
+        alertSwitch().click();
+        await settle();
+        choose(addressAlert.querySelector("select"), "notify.demo");
+        await settle();
+        assert(JSON.stringify(window.addressAlertWrites)===JSON.stringify([{type:"ha_network_center/set_address_alert", enabled:true},
+          {type:"ha_network_center/set_address_alert", target:"notify.demo"}]) && alertSwitch().getAttribute("aria-checked")==="true" &&
+          addressAlert.querySelector("select").value==="notify.demo",
+          "Each part of the address alert must be saved on its own and shown as stored: "+JSON.stringify(window.addressAlertWrites));
+        window.addressAlertRefusal = true;
+        alertSwitch().click();
+        await settle();
+        assert(alertSwitch().getAttribute("aria-checked")==="true" &&
+          panelRoot.querySelector(".nc-toast")?.textContent.includes("Le réglage n’a pas pu être enregistré."),
+          "A refused setting must be shown as it is stored, with its refusal: "+panelRoot.querySelector(".nc-toast")?.textContent);
+        window.addressAlertRefusal = false;
         // Configuration › Display stores the animation switch for the whole integration.
         settingsTab("display").click();
         const display = settingsPanel("display").querySelector(":scope > details");

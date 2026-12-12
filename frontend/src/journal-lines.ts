@@ -120,6 +120,10 @@ class JournalWording {
     if (Array.isArray(detail.affected) && detail.affected.length) parts.push(this.format(d.also, {names: detail.affected.join(", ")}));
     if (typeof detail.absence_alert === "number") parts.push(this.format(d.alert_sent, {time: this.time(detail.absence_alert)}));
     if (detail.long_absence) parts.push(d.long_absence);
+    // A backbone address change says so, and whether its alert was sent.
+    const flags = Array.isArray(detail.flags) ? detail.flags : [];
+    if (flags.includes("backbone")) parts.push(d.backbone);
+    if (flags.includes("alerted")) parts.push(d.address_alert_sent);
     if (typeof detail.first === "number" && typeof detail.last === "number" && detail.last > detail.first) {
       // A range within one day gives its two times; the last 24 hours of an equipment can
       // cross midnight, and the range then names its days, so that it never reads backwards.

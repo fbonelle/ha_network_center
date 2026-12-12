@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 from sqlalchemy.exc import SQLAlchemyError
 
 from .absence_alerts import Absence, absence_store, restore_episodes, valid_group_intent
+from .address_alerts import silenced
 from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
@@ -38,6 +39,8 @@ from .const import (
     APPEARANCE,
     APPEARANCES,
     CONNECTIVITY_DEFAULT_AGE,
+    BACKBONE_IP_ALERT,
+    BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
     FAILURE_GRACE,
@@ -287,7 +290,11 @@ class Runtime(AlertQueue):
         # What the address sweep covered last, shown in Configuration.
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
         # Sources that list equipment without its address, and ignored records no longer seen.
-        self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": []}
+        self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [],
+                                                                  "backbone_changes": []}
+        # Alert on a backbone address change: the switch and its recipient, and the words of the notification.
+        self.address_alert: dict[str, Any] = {"enabled": False, "target": None}
+        self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}"}
 
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
@@ -297,6 +304,13 @@ class Runtime(AlertQueue):
         self.recovery_label = events.get(
             f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.absence_recovered",
             "Back online after absence alert")
+        messages = await async_get_translations(self.hass, self.hass.config.language, "exceptions", [DOMAIN])
+        self.address_alert_text = {
+            "changed": events.get(f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.ip_changed",
+                                  self.address_alert_text["changed"]),
+            "dependents": messages.get(f"component.{DOMAIN}.exceptions.address_alert_dependents.message",
+                                       self.address_alert_text["dependents"]),
+        }
         self.rule_text = {key: labels.get(f"component.{DOMAIN}.options.step.edit_alert_rule.data.{key}", key)
                           for key in ("connected", "recovery", "minutes", "digest")}
         self.digests.restore(await self.digests.store.async_load())
@@ -823,6 +837,7 @@ class Runtime(AlertQueue):
             "display": {"animations": self.animations, "appearance": self.appearance},
             "last_export": self.last_export,
             "discovery_settings": self.discovery_settings,
+            "address_alert": self.address_alert,
             "network_controls": self.network_controls,
             "address_sweep": self.address_sweep,
             "address_findings": self.address_findings,
@@ -1033,6 +1048,19 @@ class Runtime(AlertQueue):
         if self.snapshot and self.snapshot.get("address_findings") != findings:
             self._publish({**self.snapshot, "address_findings": findings}, False)
 
+    @callback
+    def alert_address_change(self, key: str, name: str, before: str, after: str, carried: int) -> bool:
+        """Queue the alert of one backbone address change; False when the alert is off or silenced."""
+        if not self.address_alert["enabled"] or silenced(self.snapshot, key):
+            return False
+        message = f"{before} → {after}"
+        if carried:
+            message += " · " + self.address_alert_text["dependents"].replace("{count}", str(carried))
+        self.queue_notification(self.address_alert["target"], f"ha_network_center_address_{self.entry_id}_{key}",
+                                f"{name} · {self.address_alert_text['changed']}", message, "address")
+        _LOGGER.info("Queued a backbone address alert: external=%s", bool(self.address_alert["target"]))
+        return True
+
     def _organization(self, node: Node) -> dict[str, Any]:
         """The equipment's organisation for the snapshot, without the fields left empty."""
         if (known := self._organizations.get(node.node_id)) is None:
@@ -1241,7 +1269,11 @@ class Runtime(AlertQueue):
         self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
         self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
                                    "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
-        panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls}
+        target = options.get(BACKBONE_IP_ALERT_TARGET)
+        self.address_alert = {"enabled": options.get(BACKBONE_IP_ALERT) is True,
+                              "target": target if isinstance(target, str) else None}
+        panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls,
+                          "address_alert": self.address_alert}
         enabled = self.network_controls[SUPERVISION_ENABLED]
         if enabled and not refresh:
             self.resumed_at = options.get(SUPERVISION_CHANGED_AT, 0)

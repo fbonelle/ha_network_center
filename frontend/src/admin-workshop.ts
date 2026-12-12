@@ -211,7 +211,29 @@ class AdminWorkshop {
       + (snapshot.nodes.some(node => node.suggested_name) ? 1 : 0)
       + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
       + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
+      + (this.backboneChanges(snapshot).length ? 1 : 0)
       + (this.radiosToComplete(snapshot).length ? 1 : 0);
+  }
+
+  /** Backbone equipment whose IP address changed in the last week and that nobody acknowledged. */
+  private backboneChanges(snapshot: Snapshot) {
+    const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
+    return (snapshot.address_findings?.backbone_changes ?? []).flatMap(change => {
+      const node = byId.get(change.node_id);
+      return node ? [{node, change}] : [];
+    });
+  }
+
+  private async acknowledgeAddressChanges(nodeIds: string[]) {
+    const hass = this.host.hass();
+    if (!hass) return;
+    try {
+      await hass.callWS({type: "ha_network_center/acknowledge_address_changes", node_ids: nodeIds});
+      console.info("[ha_network_center] Acknowledged backbone address changes: count=%d", nodeIds.length);
+    } catch (error) {
+      console.warn("[ha_network_center] Acknowledgement of address changes refused: code=%s", requestErrorCode(error));
+      this.host.showToast(this.host.messages().addresses.todo_backbone_failed);
+    }
   }
 
   /** Radio equipment whose declaration can be completed: a network the clients report, or a name without its band. */
@@ -315,7 +337,7 @@ class AdminWorkshop {
     // Equipment that answers without a known address, and equipment still named by its MAC
     // address: each line opens the record, where the address is typed or the name taken.
     const a = m.addresses;
-    const listed = (key: "addresses" | "names" | "gaps", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
+    const listed = (key: "addresses" | "names" | "gaps" | "backbone", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
       const list = document.createElement("ul");
       list.className = "nc-todo-list";
       list.hidden = !this.expandedLists.has(key);
@@ -364,6 +386,18 @@ class AdminWorkshop {
         [this.host.plural(a.todo_gap_one, a.todo_gap_other, silent.length).replace("{source}", sources),
           lost ? this.host.plural(a.todo_gap_lost_one, a.todo_gap_lost_other, lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
         [toggle, this.button(m.open_sources, "quiet", () => this.host.openSources())], list));
+    }
+    // Backbone equipment whose address changed: probes and bookmarks may still aim at the old one.
+    const moved = this.backboneChanges(snapshot);
+    if (moved.length) {
+      const changes = new Map(moved.map(({node, change}) => [node.node_id, change]));
+      const {list, toggle} = listed("backbone", moved.map(item => item.node), node => {
+        const change = changes.get(node.node_id)!;
+        return change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone());
+      });
+      cards.push(this.card("warning", a.todo_backbone_title,
+        this.host.plural(a.todo_backbone_one, a.todo_backbone_other, moved.length) + " " + a.todo_backbone_hint,
+        [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
     }
     // Radio equipment whose declaration the clients' readings can complete.
     const radios = this.radiosToComplete(snapshot);

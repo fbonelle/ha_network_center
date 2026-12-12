@@ -203,8 +203,13 @@ class AlertQueue:
 
     def _deliver_group(self, scope: str, notification_id: str, title: str, message: str) -> None:
         """Queue an alert-rule notification with the absence alerts, so that it survives a restart."""
+        self.queue_notification(self.alert_rules[scope].get("target"), notification_id, title, message)
+
+    def queue_notification(self, target: str | None, notification_id: str, title: str, message: str,
+                           purpose: str = "group") -> None:
+        """Queue one notification behind the alerts already waiting; ``purpose`` names its flow in the delivery record."""
         self.pending_absences[uuid4().hex] = {
-            "kind": "group", "target": self.alert_rules[scope].get("target"), "notification_id": notification_id,
+            "kind": "group", "target": target, "notification_id": notification_id, "purpose": purpose,
             "title": title, "message": message, "at": dt_util.utcnow().isoformat(), "phase": "ready",
         }
         self.schedule_delivery()
@@ -218,7 +223,8 @@ class AlertQueue:
         elif target:
             intent["phase"] = "sending"
             await self.absence_store.async_save(self.absence_payload())
-        if target and await send_message(self.hass, target, f"{intent['title']} · {intent['message']}", "group"):
+        purpose = "address" if intent.get("purpose") == "address" else "group"
+        if target and await send_message(self.hass, target, f"{intent['title']} · {intent['message']}", purpose):
             return
         persistent_notification.async_create(self.hass, intent["message"], title=intent["title"],
                                              notification_id=intent["notification_id"])

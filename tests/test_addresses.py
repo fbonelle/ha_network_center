@@ -373,7 +373,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                         {**row(guest, ["192.168.1.90"]), "policy": "ignore"}]
         with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
             await monitor.run()
-            self.assertEqual(monitor.findings, {"address_gaps": [], "stale_ignored": []})
+            self.assertEqual(monitor.findings, {"address_gaps": [], "stale_ignored": [], "backbone_changes": []})
             self.rows[0] = silent
             start = addresses.dt_util.utcnow()
             with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(hours=1)):

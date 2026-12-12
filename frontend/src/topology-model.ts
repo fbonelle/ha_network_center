@@ -172,6 +172,8 @@ interface Snapshot {
   last_export?: number | null;
   // Supervision settings shared by every equipment (Configuration › Supervision).
   discovery_settings?: {targets: string[]; virtual_neighbors: boolean};
+  /** Alert on a backbone address change: its switch and its recipient (none: a persistent notification). */
+  address_alert?: {enabled: boolean; target: string | null};
   network_controls?: Record<NetworkControlKey,boolean>;
   // What the address sweep covers: its state and how many addresses one sweep resolves.
   // `answered` counts the addresses that answered, `unknown` the devices among them that
@@ -183,6 +185,8 @@ interface Snapshot {
   address_findings?: {
     address_gaps: {source: string; node_ids: string[]; lost: number}[];
     stale_ignored: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[];
+    /** Backbone equipment whose IP address changed in the last week, until acknowledged. */
+    backbone_changes?: {node_id: string; at: number; before: string; after: string}[];
   };
   // Networks the clients report that an access point does not declare yet.
   wifi_proposals?: WifiProposal[];

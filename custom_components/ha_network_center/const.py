@@ -60,6 +60,11 @@ ADDRESS_SWEEP = "address_sweep"
 NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
                     DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False}
 
+# Alert when the IP address of a backbone equipment changes: off unless an administrator turns
+# it on, sent to one notify entity or, without one, as a Home Assistant persistent notification.
+BACKBONE_IP_ALERT = "backbone_ip_alert"
+BACKBONE_IP_ALERT_TARGET = "backbone_ip_alert_target"
+
 VIRTUAL_NEIGHBORS = "inventory_virtual_neighbors"
 DISCOVERY_NOTIFY_TARGETS = "discovery_notify_targets"
 SUPERVISION_CHANGED_AT = "supervision_changed_at"

@@ -1,7 +1,8 @@
-"""Panel commands that write one part of the equipment records: declared radios, stale ignored records.
+"""Panel commands that write one part of the configuration: declared radios, stale ignored records,
+the backbone address alert and the acknowledgement of its changes.
 
-Both are for administrators, validate the whole graph before writing and change nothing on
-refusal. They are registered with the other commands of the `ha_network_center/` namespace.
+All are for administrators. Those that write records validate the whole graph first and change
+nothing on refusal. They are registered with the other commands of the `ha_network_center/` namespace.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
+from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
 from .coordinator import parse_nodes
 from .equipment_edits import still_referenced, tracking
 from .event import record_change
@@ -146,3 +148,50 @@ def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
                       node=uid)
     _LOGGER.info("Removed ignored records: count=%d", len(selected))
     connection.send_result(msg["id"], {"removed": len(selected)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_address_alert",
+    vol.Optional("enabled"): bool,
+    vol.Optional("target"): vol.Any(None, vol.Match(r"^notify\.[a-z0-9_]+$")),
+})
+@websocket_api.require_admin
+@callback
+def set_address_alert(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Turn the backbone address alert on or off, or choose its recipient (null: a persistent notification)."""
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    options = dict(entry.options)
+    if "enabled" in msg:
+        options[BACKBONE_IP_ALERT] = msg["enabled"]
+    if "target" in msg:
+        target = msg["target"]
+        if target and target != entry.options.get(BACKBONE_IP_ALERT_TARGET) and not hass.states.get(target):
+            connection.send_error(msg["id"], "unknown_recipient", "Unknown notification recipient")
+            return
+        if target:
+            options[BACKBONE_IP_ALERT_TARGET] = target
+        else:
+            options.pop(BACKBONE_IP_ALERT_TARGET, None)
+    if options != dict(entry.options):
+        # The options listener publishes the setting to every open panel.
+        hass.config_entries.async_update_entry(entry, options=options)
+        _LOGGER.info("Backbone address alert saved: enabled=%s, external=%s", options.get(BACKBONE_IP_ALERT, False),
+                     BACKBONE_IP_ALERT_TARGET in options)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/acknowledge_address_changes",
+    vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Take backbone address changes out of the review list; the Journal keeps its lines."""
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    monitor = entry.runtime_data.address_monitor
+    count = await monitor.acknowledge_changes(msg["node_ids"]) if monitor else 0
+    _LOGGER.info("Acknowledged backbone address changes: count=%d", count)
+    connection.send_result(msg["id"], {"acknowledged": count})

@@ -314,6 +314,27 @@ async def verify_addresses(request, entry, client):
     await hass.async_block_till_done()
     # Only an ignored record nothing refers to is removed by the cleanup of ignored records.
     assert (await request("remove_ignored", node_ids=[node_id]))["error"]["code"] == "invalid_format"
+    # The backbone address alert is off until an administrator turns it on, and each part is saved on its own.
+    assert runtime.get_snapshot()["address_alert"] == {"enabled": False, "target": None}
+    assert runtime.get_snapshot()["address_findings"]["backbone_changes"] == []
+    assert (await request("set_address_alert", enabled=True))["success"]
+    assert (await request("set_address_alert", target="notify.absent_recipient"))["error"]["code"] == "unknown_recipient"
+    await hass.async_block_till_done()
+    assert runtime.get_snapshot()["address_alert"] == {"enabled": True, "target": None}
+    assert runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
+    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # Without a recipient the alert is a Home Assistant persistent notification, through the queue of the other alerts.
+    from homeassistant.components import persistent_notification
+    posted = persistent_notification._async_get_or_create_notifications(hass)
+    alert = posted[f"ha_network_center_address_{entry.entry_id}_{node_id}"]
+    assert alert["message"] == "192.0.2.3 → 192.0.2.57" and alert["title"].startswith("Synthetic · ")
+    assert not runtime.pending_absences
+    assert (await request("set_address_alert", enabled=False))["success"]
+    await hass.async_block_till_done()
+    assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
+    # Acknowledging a change that is not listed changes nothing.
+    assert (await request("acknowledge_address_changes", node_ids=[node_id]))["result"] == {"acknowledged": 0}
 
 async def verify_native_localization(hass):
     names = {
@@ -344,6 +365,8 @@ async def verify_native_localization(hass):
         assert "{references}" in issues[f"{prefix}.issues.missing_sources.fix_flow.step.init.description"]
         errors = await async_get_translations(hass, language, "exceptions", [DOMAIN])
         assert errors[f"{prefix}.exceptions.invalid_stored_configuration.message"]
+        assert "{count}" in errors[f"{prefix}.exceptions.address_alert_dependents.message"]
+        assert options[f"{prefix}.options.step.supervision.data.backbone_ip_alert"]
     print("Home Assistant loaded native entity, options, exception and Repairs catalogs for seven locales")
 
 

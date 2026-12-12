@@ -24,6 +24,8 @@ from .branding import async_display_name
 from .const import (
     APPEARANCE,
     APPEARANCES,
+    BACKBONE_IP_ALERT,
+    BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
     NETWORK_CONTROLS,
@@ -883,13 +885,23 @@ class TopologyOptions(config_entries.OptionsFlow):
         options = self.config_entry.options
         if user_input is not None:
             _LOGGER.debug("Saved supervision settings from the options flow")
-            return self.async_create_entry(title="", data={**options, **{k: int(v) for k, v in user_input.items()}})
+            saved = {key: value for key, value in options.items() if key != BACKBONE_IP_ALERT_TARGET}
+            saved.update({key: int(user_input[key]) for key in SUPERVISION_RANGES})
+            saved[BACKBONE_IP_ALERT] = bool(user_input.get(BACKBONE_IP_ALERT))
+            if target := user_input.get(BACKBONE_IP_ALERT_TARGET):
+                saved[BACKBONE_IP_ALERT_TARGET] = target
+            return self.async_create_entry(title="", data=saved)
         fields: dict[Any, Any] = {}
         for key, (low, high) in SUPERVISION_RANGES.items():
             fields[vol.Required(key, default=options.get(key, SUPERVISION_DEFAULTS[key]))] = vol.All(
                 selector.NumberSelector(selector.NumberSelectorConfig(min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX)),
                 vol.Coerce(int))
-        return self.async_show_form(step_id="supervision", data_schema=vol.Schema(fields))
+        # The alert on a backbone address change: off by default; without a recipient it is a persistent notification.
+        fields[vol.Required(BACKBONE_IP_ALERT, default=options.get(BACKBONE_IP_ALERT) is True)] = selector.BooleanSelector()
+        fields[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = selector.EntitySelector(selector.EntitySelectorConfig(domain="notify"))
+        suggested = {BACKBONE_IP_ALERT_TARGET: options.get(BACKBONE_IP_ALERT_TARGET)}
+        return self.async_show_form(step_id="supervision",
+                                    data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), suggested))
 
     async def async_step_wan(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors = {}
