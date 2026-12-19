@@ -288,6 +288,8 @@ Select **Save** to apply the four values at once; every card and the panel follo
 
 [Français](fr/user-guide.md#seuils)
 
+![Configuration, Thresholds section, with one changed value waiting to be saved](screenshots/thresholds-en.png)
+
 Wherever Network Center calls a reading good, slow, old or unstable, the limit is a threshold you can change. **Configuration → Thresholds** lists them in four groups, each with its unit, its allowed range and its default. A value you changed says so, names the default and offers **Restore**; your edits wait behind one bar, **Discard** or **Save**. A threshold applies from the next reading. Changing one creates no Journal line, no incident and no alert. The changed thresholds are part of the full backup. The section is in the panel only.
 
 | Group | Threshold | Default |

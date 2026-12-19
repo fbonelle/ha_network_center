@@ -289,6 +289,8 @@ Sélectionnez **Enregistrer** pour appliquer les valeurs modifiées d’un coup 
 
 [English](../user-guide.md#thresholds)
 
+![Configuration, rubrique Seuils, avec une valeur modifiée en attente d’enregistrement](../screenshots/thresholds-fr.png)
+
 Partout où Centre réseau qualifie une lecture de bonne, lente, ancienne ou instable, la limite est un seuil que vous pouvez changer. **Configuration → Seuils** les présente en quatre groupes, chacun avec son unité, sa plage autorisée et sa valeur par défaut. Une valeur que vous avez changée le dit, rappelle la valeur par défaut et propose **Rétablir** ; vos modifications attendent derrière une seule barre, **Annuler** ou **Enregistrer**. Un seuil s’applique dès la lecture suivante. En changer un ne crée ni ligne de Journal, ni incident, ni alerte. Les seuils modifiés font partie de la sauvegarde complète. La rubrique n’existe que dans le panneau.
 
 | Groupe | Seuil | Par défaut |
