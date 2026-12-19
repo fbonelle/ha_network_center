@@ -25,7 +25,8 @@ def connectivity(state: State | None, now: float, max_age: float) -> tuple[str, 
 # A latency of this much or more is a failed measurement, not a round trip: a speed test whose
 # probe timed out reports the wait (five seconds and its usual few milliseconds, or half an
 # hour). The current reading is shown as failed, and the quality report counts it as
-# discarded and keeps it out of medians, charts and patterns.
+# discarded and keeps it out of medians, charts and patterns. This is the default of the
+# threshold an administrator may change (Configuration › Thresholds).
 LATENCY_CEILING_MS = 5_000.0
 
 MEASUREMENTS = {
@@ -37,7 +38,9 @@ MEASUREMENTS = {
 }
 
 
-def measurement(state: State | None, kind: str, now: float, max_age: float) -> tuple[float | None, str]:
+def measurement(state: State | None, kind: str, now: float, max_age: float,
+                ceiling: float = LATENCY_CEILING_MS) -> tuple[float | None, str]:
+    """Read one measurement in its normalized unit; ``ceiling`` is the latency that counts as failed."""
     issue = observation_issue(state, now, max_age)
     if issue is not None or state is None:
         return None, issue or "missing"
@@ -49,7 +52,7 @@ def measurement(state: State | None, kind: str, now: float, max_age: float) -> t
         value = float(state.state)
         if math.isfinite(value) and value >= 0:
             normalized = converter.convert(value, unit, target)
-            if kind == "latency" and math.isfinite(normalized) and normalized >= LATENCY_CEILING_MS:
+            if kind == "latency" and math.isfinite(normalized) and normalized >= ceiling:
                 return None, "failed_measurement"
             if math.isfinite(normalized):
                 return round(normalized, 3), "observed"

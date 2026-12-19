@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from ipaddress import IPv4Address
 from uuid import UUID
 
+from homeassistant.components import persistent_notification
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -48,6 +49,7 @@ from .const import (
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
     NETWORK_CONTROLS,
+    REFUSED_PROPOSALS,
     SCHEMA_VERSION,
     STATUS_ANIMATIONS,
     SUPERVISION_CHANGED_AT,
@@ -76,6 +78,9 @@ from .source_repairs import SourceRepairs
 from .sources import inventory_observation, read_connectivity, read_services
 from .storage import IncidentJournal, maintenance_store
 from .summary import summarize
+from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
+from .thresholds import LAST_RADIO_DAYS, LATENCY_FAILED_MS, THRESHOLDS
+from .thresholds import resolve as resolve_thresholds
 from .topology import Topology
 from .updates import snapshot_delta
 from .wan import WAN_FIELDS, WAN_LINE, read_wan, wan_entities, wan_settings
@@ -88,10 +93,16 @@ if TYPE_CHECKING:
     from .inventory_monitor import InventoryMonitor
     from .summary import Summary
 
+# The fields of a record that change how its presence is read or whether its absence counts.
+# Changing one re-evaluates the equipment at once from the evidence at hand (see
+# ``Runtime.update_topology``); every other field leaves its state, its grace, its incident
+# and its absence alert as they are.
+PRESENCE_FIELDS = ("state_source", "state_entity", "connectivity_max_age", "network_max_age", "kuma_mode", "strict",
+                   "sleepy", "expected_checkin_interval", "checkin_tolerance", "router_tracker", "inventory_tracker",
+                   "device_id", "inventory_hidden")
+
 # Evidence fields served per equipment by get_node rather than published in every snapshot.
 EVIDENCE_FIELDS = ("wifi_evidence", "wifi_diagnostics")
-# How long a client keeps its last observed access point without a new observation.
-LAST_RADIO_SECONDS = 30 * 86400
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -208,12 +219,22 @@ class Runtime(AlertQueue):
         self.topology = topology
         self.observer_id = observer_id
         self.health: dict[UUID, Any] = {}
+        # Equipment whose way of reading presence an administrator just changed, with the
+        # fields changed and the state held before: read again at the next refresh.
+        self.reassess: dict[UUID, tuple[tuple[str, ...], str]] = {}
+        # The equipment whose state the last refresh changed because of such a setting: their
+        # transition is no departure, no return and no alert.
+        self.setting_changes: frozenset[UUID] = frozenset()
         self.journal = IncidentJournal(hass, entry_id)
         # Supervision settings shared by every equipment (Configuration › Supervision).
         self.source_states = SourceStates(hass, set())
         self.discovery_settings = {"targets": [], "virtual_neighbors": False}
         self.network_controls = dict(NETWORK_CONTROLS)
         self.supervision = dict(SUPERVISION_DEFAULTS)
+        # Networks proposed for an access point that an administrator refused: (node, name, BSSID or None).
+        self.refused_proposals: frozenset[tuple[str, str, str | None]] = frozenset()
+        # Thresholds an administrator may change (Configuration › Thresholds), as resolved from the options.
+        self.thresholds: dict[str, float] = dict(THRESHOLD_DEFAULTS)
         self.diagnostic_lock = Lock()
         self.quality_reads: dict[tuple[int, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
         # Recent quality reports and Journal views of the present, with when they were read.
@@ -610,16 +631,44 @@ class Runtime(AlertQueue):
         self._trace_sources(readings)
         self._track_attachments(readings, now)
         self.node_power = published_power(self.node_power, readings.node_power)
-        self.link_quality = published_links(self.link_quality, readings.link_quality)
+        self.link_quality = published_links(self.link_quality, readings.link_quality, now, self.thresholds)
         self.health = evaluate(
-            self.topology, [obs for obs in readings.observations if obs.observed_at >= self.resumed_at], now=now,
+            self.topology, readings.observations, now=now,
             previous=self.health,
             checkins={key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
                       if (values["connectivity"].get("last_checkin") or 0) > self.resumed_at},
             maintenance=self.maintenance.keys(), powered_off=readings.powered_off,
             global_maintenance=self.global_maintenance, grace_period=self.supervision[FAILURE_GRACE],
+            settled=self.reassess.keys(),
         )
+        self._apply_settings(now)
         self._publish_refresh(readings, entities, now, trace)
+
+    def _apply_settings(self, now: float) -> None:
+        """Tell the states a changed setting gave, as a setting and never as an event of the network.
+
+        An equipment whose presence is read differently was just evaluated from the evidence at
+        hand. When its state differs from the one it held, the Journal gets one intervention
+        line; the absence alert it had ends without a return, and its transition is neither a
+        departure nor a reconnection (see ``setting_changes``).
+        """
+        changed = set()
+        for node_id, (fields, before) in self.reassess.items():
+            node, state = self.topology.nodes.get(node_id), self.health.get(node_id)
+            if node is None or state is None or state.own.value == before:
+                continue
+            changed.add(node_id)
+            episode = self.absences.pop(node_id, None)
+            if episode is not None and episode.notified_at is not None:
+                persistent_notification.async_dismiss(self.hass, f"ha_network_center_absence_{self.entry_id}_{node_id}")
+            self.offline_since.pop(str(node_id), None)
+            _LOGGER.info("Equipment state follows a setting: fields=%s, before=%s, after=%s",
+                         ",".join(fields), before, state.own.value)
+            record_change(self.hass, self.entry_id, "setting_applied", key=str(node_id), name=node.name, sources=[],
+                          node=str(node_id), device=node.device_id, before=before, after=state.own.value,
+                          facts={"setting": list(fields)})
+        self.reassess = {}
+        self.setting_changes = frozenset(changed)
 
     def _read_sources(self, entities: Any, now: float, trace: bool) -> RefreshReadings:
         """Read the WAN, Wi-Fi and every equipment's sources for one refresh."""
@@ -740,7 +789,7 @@ class Runtime(AlertQueue):
             node = self.topology.nodes.get(node_id)
             access_point = UUID(ap)
             if (node is None or node_id in readings.observed_wifi or node.parent_id or node.is_root
-                    or node.link == "wired" or access_point not in self.topology.nodes or now - at >= LAST_RADIO_SECONDS):
+                    or node.link == "wired" or access_point not in self.topology.nodes or now - at >= self.thresholds[LAST_RADIO_DAYS] * 86400):
                 continue
             router = readings.network_routers.get(node_id)
             if router and str(serving_router(self.topology, access_point)) != router:
@@ -810,7 +859,11 @@ class Runtime(AlertQueue):
             readings.inventory_values[node.node_id] = {
                 "band": readings.wifi_bands.get(node.node_id, (None, None))[0],
                 "access_point": ap.name if ap else None,
-                "presence": True if present else None,
+                # Absent once a source says so: the router that reports the client away, or its own
+                # host reachability. Without either, nothing is known.
+                "presence": True if present else False if (
+                    (tracker_observation is not None and tracker_observation.reachable is False)
+                    or (observation is not None and observation.reachable is False and not observation.service)) else None,
             }
         readings.node_sources[node.node_id] = diagnostics
         if observation is not None:
@@ -855,7 +908,7 @@ class Runtime(AlertQueue):
             return
         if (sources := self._link_sources.get(node.node_id)) is None:
             sources = self._link_sources[node.node_id] = link_sources(node, entities, readings.devices)
-        if not (link := read_link_from(node, self.source_states, sources, now)):
+        if not (link := read_link_from(node, self.source_states, sources, now, self.thresholds)):
             return
         readings.link_quality[node.node_id] = link
         if readings.sources is not None:
@@ -896,15 +949,15 @@ class Runtime(AlertQueue):
         if self.paused_since is None:
             if self.alerts_ready:
                 self._advance_absences(now, observations, network_routers)
-            self.incidents, changes = reconcile(self.topology, self.health, self.incidents, now)
+            self.incidents, changes = reconcile(self.topology, self.health, self.incidents, now, self.setting_changes)
             self.journal.update(self.incidents, changes, now)
         previous_lan = self.lan_summary.status if self.lan_summary else None
         self.lan_summary, self.branches = summarize(
             self.topology, self.health, self.incidents, global_maintenance=self.global_maintenance,
         )
         if previous_lan != self.lan_summary.status:
-            _LOGGER.info("LAN summary changed: previous=%s, current=%s, observed=%d, supervised=%d",
-                         previous_lan, self.lan_summary.status, self.lan_summary.counts["observed"],
+            _LOGGER.info("LAN summary changed: previous=%s, current=%s, known=%d, supervised=%d",
+                         previous_lan, self.lan_summary.status, self.lan_summary.counts["known"],
                          self.lan_summary.counts["supervised"])
         self._announce_incidents(changes, old_ids)
         self._wired_without_candidate = 0
@@ -929,8 +982,13 @@ class Runtime(AlertQueue):
                 self.topology, self.source_states, entities, self._entry_options),
             # Networks the clients report that an access point does not declare yet.
             "wifi_proposals": [{key: value for key, value in item.items() if key != "entity"}
-                               for item in readings.radio_proposals],
+                               for item in readings.radio_proposals
+                               if (item["node_id"], item["ssid"], item.get("bssid")) not in self.refused_proposals],
+            # The proposals an administrator refused: they are no longer made, and can be offered again.
+            "wifi_refusals": [{"node_id": node_id, "ssid": ssid, **({"bssid": bssid} if bssid else {})}
+                              for node_id, ssid, bssid in sorted(self.refused_proposals, key=lambda item: (item[0], item[1], item[2] or ""))],
             "supervision": dict(self.supervision),
+            "thresholds": dict(self.thresholds),
             "paused_since": self.paused_since,
             "global_maintenance": self.global_maintenance,
             "global_maintenance_until": self.global_maintenance_until,
@@ -954,7 +1012,9 @@ class Runtime(AlertQueue):
         previous_evidence, self.node_evidence = self.node_evidence, {
             str(node.node_id): {"wifi_evidence": wifi[node.node_id]["wifi_evidence"],
                                 "wifi_diagnostics": wifi[node.node_id]["wifi_diagnostics"],
-                                "source_diagnostics": node_sources[node.node_id]}
+                                "source_diagnostics": node_sources[node.node_id],
+                                # When the signal was measured: it changes at every report, so only an open record reads it.
+                                **({"signal_at": at} if (at := readings.link_quality.get(node.node_id, {}).get("signal_at")) else {})}
             for node in self.topology.nodes.values()}
         for item in payload["nodes"]:
             if values := inventory_values.get(UUID(item["node_id"])):
@@ -970,7 +1030,7 @@ class Runtime(AlertQueue):
     def _read_wan(self, now: float) -> None:
         """Read the Internet access and log status changes once, not on every refresh."""
         previous_wan = self.wan
-        self.wan = read_wan(self.source_states, self.wan_settings, now)
+        self.wan = read_wan(self.source_states, self.wan_settings, now, self.thresholds[LATENCY_FAILED_MS])
         if self.source_states.disabled:
             registry = er.async_get(self.hass)
             self.wan["line_entities"] = [key for key in self.wan["line_entities"]
@@ -1003,7 +1063,8 @@ class Runtime(AlertQueue):
         """Tell the Journal when a client's band, medium or router-named access point changes and holds.
 
         Changes one router reported for many of its clients at about the same moment are told
-        as one event of that router, and none of its clients is told (see ``attachment_changes``).
+        as one event of that router, with its start and its end, and none of its clients is
+        told unless it leaves the event for another value (see ``attachment_changes``).
         """
         if self.paused_since is not None:
             return
@@ -1018,16 +1079,29 @@ class Runtime(AlertQueue):
                       "medium": readings.wifi[node.node_id].get("reported_medium") if node.router_tracker else None,
                       "access_point": ap.name if ap else None}
             source = readings.network_routers.get(node.node_id) if node.router_tracker else None
+            # The router answers about this client, present or not: a reading it no longer gives has ended.
+            tracker = self.source_states.get(node.router_tracker) if node.router_tracker else None
+            answered = tracker is not None and tracker.state in ("home", "not_home")
             for name, value in values.items():
-                if (change := self.attachments.observe(node.node_id, name, value, now, source)) is not None:
+                if (change := self.attachments.observe(node.node_id, name, value, now, source, answered)) is not None:
                     confirmed.append(change)
         bursts, single = self.attachments.settle(confirmed, now)
         for burst in bursts:
             router = self.topology.nodes.get(UUID(burst.source))
-            _LOGGER.info("Wi-Fi attachment burst of one source told once: field=%s, clients=%d", burst.field, len(burst.nodes))
+            _LOGGER.info("Wi-Fi attachment burst of one source started: field=%s, clients=%d", burst.field, burst.total)
             # The router is the subject of the line: its clients' trackers are not listed.
             record_change(self.hass, self.entry_id, "clients_reassigned", key=burst.source, name=router.name if router else "",
-                          sources=[], node=burst.source, after=burst.after, field=burst.field, count=len(burst.nodes))
+                          sources=[], node=burst.source, after=burst.after, field=burst.field, count=burst.total,
+                          facts={"burst": burst.burst_id})
+        for burst in self.attachments.progress(now):
+            router = self.topology.nodes.get(UUID(burst.source))
+            _LOGGER.info("Wi-Fi attachment burst of one source ended: field=%s, clients=%d, returned=%d, moved=%d",
+                         burst.field, burst.total, burst.count("returned"), burst.count("moved"))
+            record_change(self.hass, self.entry_id, "clients_reassigned_ended", key=str(burst.source),
+                          name=router.name if router else "", sources=[], node=str(burst.source) if router else None,
+                          after=burst.after, field=burst.field, count=burst.total, occurred_at=burst.ended,
+                          facts={"burst": burst.burst_id, "started": burst.started,
+                                 "returned": burst.count("returned"), "moved": burst.count("moved")})
         for change in single:
             if (client := self.topology.nodes.get(change.node)) is None or not self.attachments.tell(change.node, now):
                 continue
@@ -1210,7 +1284,7 @@ class Runtime(AlertQueue):
         if movable:
             message += " · " + self.address_alert_text["reserve"]
         self.queue_notification(self.address_alert["target"], f"ha_network_center_address_{self.entry_id}_{key}",
-                                f"{name} · {self.address_alert_text['changed']}", message, "address")
+                                f"{name} · {self.address_alert_text['changed']}", message, "address", "address")
         _LOGGER.info("Queued a backbone address alert: external=%s", bool(self.address_alert["target"]))
         return True
 
@@ -1312,7 +1386,7 @@ class Runtime(AlertQueue):
         self.last_answer = {node_id: at for node_id, at in self.last_answer.items() if node_id in self.topology.nodes}
         self.last_radio = {node_id: (ap, at) for node_id, (ap, at) in self.last_radio.items()
                            if node_id in self.topology.nodes and UUID(ap) in self.topology.nodes
-                           and now - at < LAST_RADIO_SECONDS}
+                           and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
         declared = {node_id: since for node_id, since in self.switched_off.items() if node_id in self.topology.nodes}
         if declared != self.switched_off:
             _LOGGER.info("Intentional power off removed with its equipment: count=%d", len(self.switched_off) - len(declared))
@@ -1405,6 +1479,17 @@ class Runtime(AlertQueue):
         self.refresh()
 
     @callback
+    def forget_assembled_days(self, _event: Any = None) -> None:
+        """Drop the Journal days and quality reports kept assembled, so that they are read again.
+
+        They depend on the thresholds and on Home Assistant's time zone: a day cut at another
+        midnight, or counted with another threshold, is no longer the day to show.
+        """
+        self.quality_cache.clear()
+        self.journal_recent.clear()
+        self.journal_days.clear()
+
+    @callback
     def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:
         """Apply the supervision settings shared by every equipment.
 
@@ -1412,6 +1497,23 @@ class Runtime(AlertQueue):
         never stops supervision.
         """
         self.alert_rules = options.get("alert_rules", {})
+        limits = resolve_thresholds(options.get(THRESHOLDS))
+        if limits != self.thresholds:
+            # A threshold applies from the next reading. It changes how readings are told, never
+            # what happened: the reports and Journal days already assembled are read again.
+            self.thresholds = limits
+            self.attachments.limits = limits
+            self.forget_assembled_days()
+            _LOGGER.info("Thresholds applied: changed=%d", sum(limits[key] != THRESHOLD_DEFAULTS[key] for key in limits))
+            if refresh:
+                self.request_refresh(None)
+        refused = frozenset((item[0], item[1], item[2]) for item in options.get(REFUSED_PROPOSALS, ())
+                            if isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and isinstance(item[1], str)
+                            and (item[2] is None or isinstance(item[2], str)))
+        if refused != self.refused_proposals:
+            self.refused_proposals = refused
+            if refresh:
+                self.request_refresh(None)
         profiles = options.get("identity_profiles", {})
         if profiles != self.identity_profiles:
             self.identity_profiles = profiles
@@ -1447,8 +1549,9 @@ class Runtime(AlertQueue):
             self.offline_since.clear()
             self.paused_since = None if enabled else now
             if enabled:
+                # The equipment keep the state they held: they are read again at once from what
+                # Home Assistant holds now, and a state that changed during the pause is told then.
                 self.resumed_at = now
-                self.health.clear()
             if refresh:
                 self.stop()
                 if not enabled and self.snapshot:
@@ -1487,7 +1590,16 @@ class Runtime(AlertQueue):
 
     @callback
     def update_topology(self, topology: Topology, observer_id: UUID | None  =  None) -> None:
-        """Switch to a new topology, keeping health only for unchanged equipment."""
+        """Switch to a new topology: a setting never invents an event.
+
+        A record edited without changing how its presence is read (its name, its parent,
+        its link, its ports, its radios, its importance, its delays) keeps its state, its
+        grace, its incident and its absence alert. A record whose presence is read
+        differently (``PRESENCE_FIELDS``) keeps its state too, and is evaluated at once from
+        the evidence at hand at the next refresh, without grace and without waiting as
+        unknown. Another observer changes who sees a failure, not what is known: nothing is
+        forgotten.
+        """
         _LOGGER.info("Topology configuration changed: previous_nodes=%d, nodes=%d, observer_changed=%s",
                      len(self.topology.nodes), len(topology.nodes), observer_id != self.observer_id)
         _LOGGER.debug("Configured application monitors: count=%d",
@@ -1495,23 +1607,25 @@ class Runtime(AlertQueue):
         self.stop()
         for key, node in topology.nodes.items():
             previous = self.topology.nodes.get(key)
-            # A followed address, like a label or an icon, leaves the equipment's health as it is.
-            if previous is None or replace(previous, service_entities=node.service_entities, icon=node.icon,
-                                           area_id=node.area_id, label_ids=node.label_ids, absence_notify_recovery=node.absence_notify_recovery,
-                                           absence_notify_target=node.absence_notify_target, ip=node.ip,
-                                           mac_addresses=node.mac_addresses, unmanaged=node.unmanaged) != node:
-                self.health.pop(key, None)
-                self.absences.pop(key, None)
+            earlier = self.health.get(key)
+            if previous is None or earlier is None:
+                continue
+            fields = tuple(name for name in PRESENCE_FIELDS if getattr(previous, name) != getattr(node, name))
+            # Observing instead of supervising, or the reverse, changes whether an absence counts.
+            if (previous.importance == "ignored") != (node.importance == "ignored"):
+                fields = (*fields, "tracking")
+            if fields:
+                # The new reading is judged on its own evidence, not on a failure window of the old one.
+                self.health[key] = replace(earlier, pending_since=None, failure_key=())
+                self.reassess[key] = (fields, self.reassess.get(key, (None, earlier.own.value))[1])
         self.ssid_history = {key: value for key, value in self.ssid_history.items() if key in topology.nodes}
         self.topology = topology
         self._candidate_memo = {}
         self._link_sources = {}
         self.configuration_revision += 1
-        if observer_id != self.observer_id:
-            self.absences.clear()
-            self.health = {}
         self.observer_id = observer_id
         self.health = {key: value for key, value in self.health.items() if key in topology.nodes}
+        self.reassess = {key: value for key, value in self.reassess.items() if key in topology.nodes}
         self.start()
         self.node_entities.request_sync()
 

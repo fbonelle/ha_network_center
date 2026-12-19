@@ -63,12 +63,15 @@ class SummaryTests(unittest.TestCase):
         self.states[OTHER] = health(Status.SLEEPING)
         lan, branches = self.evaluate()
         self.assertEqual(lan.status, "degraded")
-        self.assertEqual(branches[BRANCH].counts["observed"], 1)
-        self.assertEqual(lan.counts["observed"], 2)
+        self.assertEqual(branches[BRANCH].counts["known"], 1)
+        self.assertEqual(lan.counts["known"], 2)
         self.assertEqual(lan.counts["supervised"], 3)
         self.assertEqual(lan.counts["total"], 5)
         self.assertEqual(lan.counts["sleeping"], 1)
-        self.assertEqual(lan.counts["ignored"], 1)
+        self.assertEqual(lan.counts["observe_only"], 1)
+        # The former names said something else than what they counted: they are gone.
+        self.assertNotIn("observed", lan.counts)
+        self.assertNotIn("ignored", lan.counts)
         self.assertEqual(lan.counts["unknown"], 1)
 
     def test_maintenance_does_not_hide_another_root_failure(self):

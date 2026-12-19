@@ -47,6 +47,9 @@ class TransferTests(unittest.TestCase):
                                                       "quiet_end": "07:00", "recovery": True, "connected": False, "digest": True},
                             "device:" + ROOT: {"minutes": 0, "recovery": False, "connected": True, "digest": False}},
             "identity_profiles": {"mac:02:00:00:00:00:01": {"manufacturer": "Synthetic Co.", "model": "Box 2"}},
+            # Only the changed thresholds are stored; a refused Wi-Fi proposal is a decision to keep.
+            "thresholds": {"signal_good_dbm": -55, "availability_good_percent": 99.5},
+            "refused_wifi_proposals": [[ROOT, "Synthetic guests", None], [ROOT, "Synthetic", "02:00:00:00:00:0a"]],
         }
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={**options, "unrelated_runtime_option": True})

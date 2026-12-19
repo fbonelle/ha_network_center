@@ -44,8 +44,10 @@ class AlertQueue:
     health: dict[UUID, Any]
     snapshot: dict[str, Any]
     node_evidence: dict[str, dict[str, Any]]
+    setting_changes: frozenset[UUID]
     offline_since: dict[str, float]
     alert_rules: dict[str, Any]
+    address_alert: dict[str, Any]
     rule_scopes: dict[UUID, str]
     rule_text: dict[str, str]
     digests: DailyDigests
@@ -119,7 +121,12 @@ class AlertQueue:
             self.digests.record(scope, "minutes" if elapsed is None else "recovery", dt_util.now().date().isoformat())
         if node.individual_delay:
             rule = {}
+        # Where the recipient comes from: a rule, or the record itself. It is read again when the
+        # alert is sent, so an alert that waited goes to the recipient in place then.
+        own = self.topology.nodes[node.node_id]
+        origin = scope if scope and not (own.individual_delay or own.absence_alert_minutes) else None
         self.pending_absences[uuid4().hex] = {
+            "origin": origin,
             "node": key, "elapsed": elapsed, "at": dt_util.utcnow().isoformat(),
             "source": state.source or "supervision", "minutes": node.absence_alert_minutes,
             "target": node.absence_notify_target, "recovery": node.absence_notify_recovery,
@@ -180,7 +187,7 @@ class AlertQueue:
             if elapsed is not None:
                 persistent_notification.async_dismiss(self.hass, f"ha_network_center_absence_{self.entry_id}_{node.node_id}")
             return
-        target = intent.get("target")
+        target = self._recipient(intent, node)
         if target and intent["phase"] == "sending":
             # The external recipient may already have received the message. Recover locally.
             target = None
@@ -190,6 +197,24 @@ class AlertQueue:
         effective = replace(node, absence_notify_target=target, absence_alert_minutes=intent["minutes"],
                             absence_notify_recovery=intent.get("recovery", False))
         await deliver_alert(self.hass, self.entry_id, effective, self.absence_label if elapsed is None else self.recovery_label, elapsed)
+
+    def _recipient(self, intent: Mapping[str, Any], node: Node | None = None) -> str | None:
+        """The recipient of a queued notification as it is set now.
+
+        A notification can wait in the queue (an unavailable recipient, a restart): the
+        recipient changed meanwhile is the one that gets it. An intent queued before the
+        origin of its recipient was kept, or already being sent, keeps the recipient it has.
+        """
+        if intent.get("phase") != "ready" or "origin" not in intent:
+            return intent.get("target")
+        origin = intent["origin"]
+        if origin == "address":
+            return self.address_alert.get("target")
+        if origin is None:
+            return node.absence_notify_target if node is not None else intent.get("target")
+        if not isinstance(origin, str):
+            return intent.get("target")
+        return self.alert_rules.get(origin, {}).get("target")
 
     def scope_name(self, scope: str) -> str:
         from homeassistant.helpers import area_registry as ar
@@ -203,20 +228,26 @@ class AlertQueue:
 
     def _deliver_group(self, scope: str, notification_id: str, title: str, message: str) -> None:
         """Queue an alert-rule notification with the absence alerts, so that it survives a restart."""
-        self.queue_notification(self.alert_rules[scope].get("target"), notification_id, title, message)
+        self.queue_notification(self.alert_rules[scope].get("target"), notification_id, title, message, origin=scope)
 
     def queue_notification(self, target: str | None, notification_id: str, title: str, message: str,
-                           purpose: str = "group") -> None:
-        """Queue one notification behind the alerts already waiting; ``purpose`` names its flow in the delivery record."""
+                           purpose: str = "group", origin: str | None = None) -> None:
+        """Queue one notification behind the alerts already waiting.
+
+        ``purpose`` names its flow in the delivery record; ``origin`` names where its recipient
+        is set (an alert rule's scope, or ``address`` for the backbone address alert), so that
+        it is read again when the notification is sent.
+        """
         self.pending_absences[uuid4().hex] = {
             "kind": "group", "target": target, "notification_id": notification_id, "purpose": purpose,
+            **({"origin": origin} if origin else {}),
             "title": title, "message": message, "at": dt_util.utcnow().isoformat(), "phase": "ready",
         }
         self.schedule_delivery()
 
     async def deliver_group_intent(self, intent: dict[str, Any]) -> None:
         """Send one queued alert-rule notification, or post it locally when the recipient is unavailable or uncertain."""
-        target = intent.get("target")
+        target = self._recipient(intent)
         if target and intent["phase"] == "sending":
             # The recipient may already have received it before the interruption: recover locally.
             target = None
@@ -241,7 +272,9 @@ class AlertQueue:
             identity = {"key": key, "name": node.name, "node": key, "device": node.device_id}
             scope = self.rule_scopes.get(node.node_id)
             rule = self.alert_rules.get(scope, {}) if scope else {} if scope else {}
-            if (scope and rule.get("connected") and self.alerts_ready and row["own_status"] == "online"
+            # A state a changed setting gave is neither a reconnection nor a return.
+            by_setting = node.node_id in self.setting_changes
+            if (scope and rule.get("connected") and self.alerts_ready and row["own_status"] == "online" and not by_setting
                     and old.get("own_status") in {"offline", "sleeping"} and (old.get("source") or old.get("reason") == "checkin_overdue")
                     and row.get("source") and not old.get("maintenance_inherited")
                     and not row.get("maintenance_inherited") and not self.snapshot.get("paused_since")):
@@ -252,7 +285,8 @@ class AlertQueue:
                                         self.rule_text["connected"] + " · " + self.scope_name(scope))
             if row["own_status"] == "offline":
                 offline[key] = self.offline_since.get(key, now)
-            elif row["own_status"] == "online" and key in self.offline_since and now - self.offline_since[key] >= 86400:
+            elif (row["own_status"] == "online" and key in self.offline_since and now - self.offline_since[key] >= 86400
+                  and not by_setting):
                 record_change(self.hass, self.entry_id, "returned", **identity, sources=[row["source"] or "supervision"],
                               before="offline", after="online")
             ap, prior = row.get("radio_ap"), old.get("radio_ap")

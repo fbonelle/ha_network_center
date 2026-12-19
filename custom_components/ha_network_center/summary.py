@@ -33,10 +33,14 @@ class Summary:
 
 
 def _own_counts(importance: str | None, state: Health) -> Counter[str]:
-    """One equipment's own contribution: tracked apart, at rest on purpose, or supervised."""
+    """One equipment's own contribution: observed only, at rest on purpose, or supervised.
+
+    ``observe_only`` counts the equipment whose tracking is observe: its absence opens no
+    incident. ``known`` counts the supervised equipment whose state is decided, online or not.
+    """
     counts = Counter(total=1)
     if importance == "ignored":
-        counts["ignored"] = 1
+        counts["observe_only"] = 1
     elif state.own == Status.POWERED_OFF:
         counts["powered_off"] = 1
     elif state.maintenance_inherited or state.own == Status.MAINTENANCE:
@@ -47,7 +51,7 @@ def _own_counts(importance: str | None, state: Health) -> Counter[str]:
         counts["supervised"] = 1
         counts[state.effective.value] += 1
         if state.effective != Status.UNKNOWN and state.reason != "pending":
-            counts["observed"] = 1
+            counts["known"] = 1
     return counts
 
 
@@ -55,9 +59,9 @@ def _coverage_status(counts: Counter[str]) -> str:
     """A branch without fault: how much of what it supervises has been observed."""
     if counts["supervised"] == 0:
         return "maintenance" if counts["maintenance"] or counts["powered_off"] else "unknown"
-    if counts["observed"] == 0:
+    if counts["known"] == 0:
         return "unknown"
-    return "degraded" if counts["observed"] < counts["supervised"] else "ok"
+    return "degraded" if counts["known"] < counts["supervised"] else "ok"
 
 
 def summarize(
@@ -91,8 +95,8 @@ def summarize(
         )
         counts = {
             key: counts_by_state[key]
-            for key in ("total", "supervised", "observed", "online", "offline",
-                        "unreachable", "sleeping", "maintenance", "powered_off", "unknown", "ignored")
+            for key in ("total", "supervised", "known", "online", "offline",
+                        "unreachable", "sleeping", "maintenance", "powered_off", "unknown", "observe_only")
         }
         return Summary(status, counts, len(ids), first.cause if first else None)
 

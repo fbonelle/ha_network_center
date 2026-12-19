@@ -1,4 +1,4 @@
-"""A burst of identical attachment changes from one router is told once, as the router's event."""
+"""A burst of identical attachment changes from one router is the router's event: a start, then an end."""
 
 from __future__ import annotations
 
@@ -8,10 +8,14 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import UUID
 
-from custom_components.ha_network_center.attachment_changes import BURST_MIN, STABLE_SECONDS, AttachmentTracker
+from custom_components.ha_network_center.attachment_changes import AttachmentTracker
 from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.thresholds import ATTACHMENT_STABLE_MINUTES, BURST_MIN_CLIENTS, DEFAULTS
 from custom_components.ha_network_center.topology import Topology
+
+BURST_MIN = DEFAULTS[BURST_MIN_CLIENTS]
+STABLE_SECONDS = DEFAULTS[ATTACHMENT_STABLE_MINUTES] * 60
 
 ROUTER = Node(UUID(int=1), "Synthetic router", node_type="router", is_root=True)
 UPSTAIRS = Node(UUID(int=2), "Upstairs", node_type="access_point", parent_id=ROUTER.node_id, link="wired")
@@ -23,7 +27,7 @@ LONE = Node(UUID(int=30), "Lone client", link="wifi", router_tracker="device_tra
 def runtime():
     return SimpleNamespace(topology=Topology((ROUTER, UPSTAIRS, *CLIENTS, LONE)), paused_since=None, hass=MagicMock(),
                            entry_id="entry", attachments=AttachmentTracker(), maintenance_store=MagicMock(),
-                           maintenance_payload=dict)
+                           maintenance_payload=dict, source_states={})
 
 
 def readings(where):
@@ -48,17 +52,42 @@ class AttachmentBurstTests(TestCase):
             self.assertEqual((kind, details["key"], details["name"], details["count"], details["after"], details["field"]),
                              ("clients_reassigned", str(ROUTER.node_id), ROUTER.name, len(CLIENTS), ROUTER.name, "access_point"))
             self.assertEqual(details["sources"], [], "the router is the subject: its clients' trackers are not listed")
+            burst = details["facts"]["burst"]
+            self.assertEqual(coordinator.attachments.journal()[0]["remaining"], len(CLIENTS))
             coordinator.maintenance_store.async_delay_save.assert_called()
-            # The router names the real access point again: no client moved, nothing is told.
+            # The router names the real access point again: no client moved, no client is told.
             for now in (2_000, 2_000 + STABLE_SECONDS):
                 Runtime._track_attachments(coordinator, readings(upstairs), now)
             self.assertEqual(record.call_count, 1)
+            # Nobody has been reported on the router for a while: the event ends, once, with its duration.
+            Runtime._track_attachments(coordinator, readings(upstairs), 2_000 + 2 * STABLE_SECONDS)
+            self.assertEqual(record.call_count, 2)
+            kind, details = record.call_args.args[2], record.call_args.kwargs
+            self.assertEqual((kind, details["key"], details["count"], details["after"], details["occurred_at"]),
+                             ("clients_reassigned_ended", str(ROUTER.node_id), len(CLIENTS), ROUTER.name, 2_000 + STABLE_SECONDS))
+            self.assertEqual(details["facts"], {"burst": burst, "started": 100, "returned": len(CLIENTS), "moved": 0})
+            Runtime._track_attachments(coordinator, readings(upstairs), 2_000 + 3 * STABLE_SECONDS)
+            self.assertEqual(record.call_count, 2)
             # A single client that really moves is still told on its own.
             moved = {**upstairs, LONE: ROUTER}
-            for now in (4_000, 4_000 + STABLE_SECONDS):
+            for now in (9_000, 9_000 + STABLE_SECONDS):
                 Runtime._track_attachments(coordinator, readings(moved), now)
             self.assertEqual(record.call_args.args[2], "ap_named_changed")
             self.assertEqual((record.call_args.kwargs["before"], record.call_args.kwargs["after"]), (UPSTAIRS.name, ROUTER.name))
+
+    def test_a_client_out_of_a_burst_on_another_access_point_names_the_one_it_was_on(self):
+        coordinator = runtime()
+        upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}
+        on_router = {**{node: ROUTER for node in CLIENTS}, LONE: UPSTAIRS}
+        cellar = Node(UUID(int=3), "Cellar", node_type="access_point", parent_id=ROUTER.node_id, link="wired")
+        coordinator.topology = Topology((ROUTER, UPSTAIRS, cellar, *CLIENTS, LONE))
+        with patch("custom_components.ha_network_center.coordinator.record_change") as record:
+            for now, where in ((0, upstairs), (100, on_router), (100 + STABLE_SECONDS, on_router),
+                               (2_000, {**on_router, CLIENTS[0]: cellar}), (2_000 + STABLE_SECONDS, {**on_router, CLIENTS[0]: cellar})):
+                Runtime._track_attachments(coordinator, readings(where), now)
+            self.assertEqual(record.call_args.args[2], "ap_named_changed")
+            self.assertEqual((record.call_args.kwargs["before"], record.call_args.kwargs["after"]), (UPSTAIRS.name, cellar.name))
+            self.assertEqual(coordinator.attachments.journal()[0]["remaining"], len(CLIENTS) - 1)
 
     def test_a_paused_supervision_tells_nothing(self):
         coordinator = runtime()

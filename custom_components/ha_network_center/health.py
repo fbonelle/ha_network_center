@@ -27,6 +27,9 @@ class Health:
     last_checkin: float | None = None
     # Newest positive observation, kept after it expires; read on demand by the details view.
     last_evidence: float | None = None
+    # What the evidence itself says under a declared maintenance or switch-off, which replace
+    # the own status: the connectivity entity keeps publishing what is really read.
+    read: Status | None = None
 
 
 def evaluate(
@@ -41,8 +44,14 @@ def evaluate(
     checkins: Mapping[UUID, float] | None = None,
     global_maintenance: bool = False,
     grace_period: int = 120,
+    settled: Set[UUID] = frozenset(),
 ) -> dict[UUID, Health]:
-    """Reevaluate at observation changes and at evidence or grace deadlines."""
+    """Reevaluate at observation changes and at evidence or grace deadlines.
+
+    ``settled`` names the equipment whose way of reading presence an administrator just
+    changed: the evidence at hand decides their state at once, without the grace that
+    confirms a new failure in time and without waiting as unknown.
+    """
     old = previous or {}
     evidence: dict[UUID, list[Observation]] = defaultdict(list)
     for item in observations:
@@ -69,7 +78,7 @@ def evaluate(
             # carried over as known, so the equipment waits as unknown until it is confirmed.
             earlier = replace(earlier, pending_since=None, failure_key=(),
                               own=Status.UNKNOWN if earlier.own == Status.OFFLINE else earlier.own)
-        state = _direct(node, evidence[node_id], earlier, now, grace_period)
+        state = _direct(node, evidence[node_id], earlier, now, grace_period, node_id in settled)
         if node.sleepy and node.expected_checkin_interval:
             last = (checkins or {}).get(node_id, earlier.last_checkin)
             if last is not None:
@@ -80,10 +89,10 @@ def evaluate(
                     state = Health(own=Status.SLEEPING, reason="absence_allowed")
                 state = replace(state, last_checkin=last)
         if node_id in maintenance:
-            state = replace(state, own=Status.MAINTENANCE, reason="explicit_maintenance")
+            state = replace(state, own=Status.MAINTENANCE, reason="explicit_maintenance", read=state.own)
         elif node_id in powered_off:
             reason = "power_conflict" if state.own == Status.ONLINE else "intentional_power_off"
-            state = replace(state, own=Status.POWERED_OFF, reason=reason)
+            state = replace(state, own=Status.POWERED_OFF, reason=reason, read=state.own)
         inherited[node_id] = neutralized or state.own in {Status.MAINTENANCE, Status.POWERED_OFF}
         seen = [item.observed_at for item in evidence[node_id] if item.reachable]
         known = old.get(node_id, Health()).last_evidence
@@ -141,7 +150,7 @@ def evaluate(
 
 
 def _direct(
-    node: Node, evidence: list[Observation], old: Health, now: float, grace: int
+    node: Node, evidence: list[Observation], old: Health, now: float, grace: int, settled: bool = False
 ) -> Health:
     preferred = [
         item for item in evidence
@@ -180,7 +189,7 @@ def _direct(
     }))
     start = old.pending_since if set(key).intersection(old.failure_key) else None
     start = now if start is None else start
-    interval = node.grace_period if node.grace_period is not None else grace
+    interval = 0 if settled else node.grace_period if node.grace_period is not None else grace
     observers = tuple(sorted({
         item.observer_node_id for item in candidates if item.observer_node_id is not None
     })) if all(item.observer_node_id is not None for item in candidates) else ()

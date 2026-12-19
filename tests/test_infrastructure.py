@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.ha_network_center import infrastructure as infra
 from custom_components.ha_network_center.recurrence import recurring
+from custom_components.ha_network_center.thresholds import DEFAULTS as THRESHOLDS
 
 
 class InfrastructureTests(IsolatedAsyncioTestCase):
@@ -48,6 +49,11 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
         result = recurring(values,{"wan":{"outages":outages}},UTC)
         self.assertEqual([(r["kind"],r["hour"],r["count"]) for r in result], [("latency",20,9),("wan",20,3)])
         self.assertFalse(recurring(values[:-2],{"wan":{"outages":outages[:1]*4}},UTC))
+        # The thresholds in force decide what is a pattern: more days asked, or a larger gap, and it is none.
+        self.assertFalse(recurring(values,{"wan":{"outages":outages}},UTC,min_days=4))
+        self.assertEqual([r["kind"] for r in recurring(values,{"wan":{"outages":outages}},UTC,factor=9)], ["wan"])
+        self.assertEqual([r["kind"] for r in recurring(values,{"wan":{"outages":outages}},UTC,extra_ms=71)], ["wan"])
+        self.assertEqual([r["kind"] for r in recurring(values,{"wan":{"outages":outages[:2]}},UTC,min_days=2)], ["latency","wan"])
 
     async def test_daily_schedule_respects_controls_and_survives_restart(self):
         from homeassistant.config_entries import ConfigEntryState
@@ -55,7 +61,8 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
         hass = MagicMock()
         hass.config.components = {"recorder"}
         runtime = SimpleNamespace(wan_settings={"wan_latency_entity":"sensor.latency"},source_states={"sensor.latency":SimpleNamespace(attributes={"unit_of_measurement":"ms"})},
-                                  snapshot={"nodes":[{"node_id":"observer","name":"Observer"}]},observer_id="observer")
+                                  snapshot={"nodes":[{"node_id":"observer","name":"Observer"}]},observer_id="observer",
+                                  thresholds=dict(THRESHOLDS))
         entry = SimpleNamespace(state=ConfigEntryState.LOADED,options={},runtime_data=runtime,entry_id="demo")
         store = AsyncMock()
         data = {}
@@ -89,6 +96,17 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
             recorder.async_add_executor_job.side_effect = None
             await later.call_args.args[2](now+timedelta(days=2,minutes=15))
             self.assertEqual(data["day"], "2026-12-06")
+            # A pattern that only a changed threshold reveals is taken as it is: no Journal entry for it.
+            other = {"kind":"wan","hour":20,"dates":["2026-12-04","2026-12-05","2026-12-06"]}
+            recorder.async_add_executor_job.return_value = {"patterns":[period, other]}
+            runtime.thresholds["recurring_min_days"] = 2
+            await assess(now+timedelta(days=3))
+            self.assertEqual((publish.call_count, data["keys"], data["limits"][1]), (1, ["latency/16", "wan/20"], 2))
+            # With the thresholds unchanged, a new pattern is told as before.
+            third = {"kind":"lan","hour":8,"dates":["2026-12-05","2026-12-06","2026-12-07"]}
+            recorder.async_add_executor_job.return_value = {"patterns":[period, other, third]}
+            await assess(now+timedelta(days=4))
+            self.assertEqual((publish.call_count, publish.call_args.args[2]), (2, "recurring_lan"))
             cancel()
 
     async def test_two_degradations_resume_only_unacknowledged_event_after_restart(self):
@@ -98,7 +116,7 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
         hass = MagicMock()
         hass.config.components = {"recorder"}
         runtime = SimpleNamespace(wan_settings={"wan_latency_entity":"sensor.ping"},source_states={"sensor.ping":SimpleNamespace(attributes={"unit_of_measurement":"ms"})},
-                                  snapshot={},observer_id=None)
+                                  snapshot={},observer_id=None, thresholds=dict(THRESHOLDS))
         entry = SimpleNamespace(state=ConfigEntryState.LOADED,options={},runtime_data=runtime,entry_id="demo")
         store, data, delivered = AsyncMock(), {}, []
         store.async_load.side_effect=lambda: dict(data)

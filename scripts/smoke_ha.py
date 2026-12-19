@@ -241,6 +241,35 @@ async def verify_placements(ws, entry, device_id):
     await entry.runtime_data.hass.async_block_till_done()
     assert entry.runtime_data.get_snapshot()["supervision"]["stale_fault_days"] == 5
     assert entry.runtime_data.journal.max_resolved == 1000
+    # Lowering the retention says first what it would remove from the incident history.
+    preview = (await request("retention_preview", incident_retention_days=1, incident_history_limit=50))["result"]
+    assert preview == {"removed": entry.runtime_data.journal.would_remove(time(), 1, 50), "kept": len(entry.runtime_data.journal.resolved)}
+    # Configuration › Thresholds: read with defaults and ranges, saved all or none, published at once.
+    read = (await request("thresholds"))["result"]
+    assert read["values"]["signal_good_dbm"] == -60 and read["catalogue"]["signal_good_dbm"]["min"] == -90
+    saved = (await request("set_thresholds", values={"signal_good_dbm": -55, "burst_min_clients": 4},
+                           previous={"signal_good_dbm": -60, "burst_min_clients": 3}))["result"]
+    assert saved["values"]["signal_good_dbm"] == -55
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.options["thresholds"] == {"signal_good_dbm": -55, "burst_min_clients": 4}
+    assert entry.runtime_data.get_snapshot()["thresholds"]["burst_min_clients"] == 4
+    assert entry.runtime_data.attachments.limits["burst_min_clients"] == 4
+    refused = await request("set_thresholds", values={"signal_good_dbm": -75}, previous={"signal_good_dbm": -55})
+    assert refused["error"] == {"code": "invalid_thresholds", "message": "order:signal_fair_dbm:signal_good_dbm"}
+    stale = await request("set_thresholds", values={"signal_good_dbm": -50}, previous={"signal_good_dbm": -60})
+    assert stale["error"]["code"] == "settings_changed"
+    assert (await request("set_thresholds", values={"signal_good_dbm": None, "burst_min_clients": None},
+                          previous={"signal_good_dbm": -55, "burst_min_clients": 4}))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.options["thresholds"] == {} and entry.runtime_data.get_snapshot()["thresholds"]["signal_good_dbm"] == -60
+    # A refused Wi-Fi proposal is kept with its record and withdrawn on request.
+    some_node = next(iter(entry.runtime_data.topology.nodes))
+    assert (await request("refuse_wifi_proposal", node_id=str(some_node), ssid="Synthetic guests", refused=True))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.runtime_data.get_snapshot()["wifi_refusals"] == [{"node_id": str(some_node), "ssid": "Synthetic guests"}]
+    assert (await request("refuse_wifi_proposal", node_id=str(some_node), ssid="Synthetic guests", refused=False))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.runtime_data.get_snapshot()["wifi_refusals"] == []
     await verify_addresses(request, entry, client)
 
 
@@ -508,25 +537,42 @@ async def verify_backup_and_removal(hass, entry):
     assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
     assert entry.data["observer_node_id"] is None and len(entry.data["nodes"]) == 1
     assert entry.data["nodes"][0]["parent_id"] is None
+    # The native supervision form asks once before a lower retention cuts the incident history.
+    from unittest.mock import patch
+    answers = {"failure_grace_seconds": 120, "connectivity_max_age_default": 300, "incident_retention_days": 1,
+               "incident_history_limit": 50, "stale_fault_days": 3, "address_sweep_minutes": 5, "backbone_ip_alert": False}
+    with patch.object(entry.runtime_data.journal, "would_remove", return_value=3):
+        warned = await submit(await open_step("supervision"), answers)
+        assert warned["errors"] == {"base": "retention_removes"} and warned["description_placeholders"]["removed"] == "3", warned
+        assert entry.options.get("incident_retention_days") != 1
+        assert (await submit(warned, answers))["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.options["incident_retention_days"] == 1 and entry.runtime_data.journal.retention_seconds == 86400
+    # Raising it again removes nothing: it is saved without a question.
+    assert (await submit(await open_step("supervision"), {**answers, "incident_retention_days": 30,
+                                                          "incident_history_limit": 500}))["type"] == FlowResultType.CREATE_ENTRY
     from custom_components.ha_network_center.const import SHOW_SIDEBAR_PANEL
     backup = await exported("export_settings")
     backup["supervision"][SHOW_SIDEBAR_PANEL] = False
     # Alert rules and typed identities come back with the rest of the settings.
     rules = {"area:synthetic_area": {"minutes": 15, "recovery": True, "connected": False, "digest": False}}
     profiles = {"mac:02:00:00:00:00:09": {"manufacturer": "Synthetic Co.", "model": "Box 2"}}
-    backup["supervision"].update(alert_rules=rules, identity_profiles=profiles)
+    backup["supervision"].update(alert_rules=rules, identity_profiles=profiles, thresholds={"response_slow_ms": 150})
     await restore(backup)
     assert entry.options[SHOW_SIDEBAR_PANEL] is False
     assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
+    assert entry.options["thresholds"] == {"response_slow_ms": 150} and entry.runtime_data.thresholds["response_slow_ms"] == 150
     assert (await exported("export_settings"))["supervision"] == backup["supervision"]
     # A backup made before they were carried says nothing about them: the current ones stay.
-    earlier = {**backup, "supervision": {k: v for k, v in backup["supervision"].items() if k not in ("alert_rules", "identity_profiles")}}
+    earlier = {**backup, "supervision": {k: v for k, v in backup["supervision"].items()
+                                         if k not in ("alert_rules", "identity_profiles", "thresholds")}}
     await restore(earlier)
     assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
+    assert entry.options["thresholds"] == {"response_slow_ms": 150}, entry.options
     # A backup that carries none removes them.
-    backup["supervision"].update(alert_rules={}, identity_profiles={})
+    backup["supervision"].update(alert_rules={}, identity_profiles={}, thresholds={})
     await restore(backup)
     assert entry.options["alert_rules"] == {} and entry.options["identity_profiles"] == {}, entry.options
+    assert entry.options["thresholds"] == {} and entry.runtime_data.thresholds["response_slow_ms"] == 100
     await restore(initial)
     assert await exported("export_settings") == initial
 
@@ -930,7 +976,8 @@ nodes:
                 "switch", "turn_on", {"entity_id": node_entities["maintenance"]}, blocking=True,
             )
             assert hass.states.get(node_entities["maintenance"]).state == "on"
-            assert hass.states.get(node_entities["connectivity"]).state == "unknown"
+            # Under maintenance the connectivity entity keeps saying what is read, never "unknown".
+            assert hass.states.get(node_entities["connectivity"]).state == "off"
             assert not runtime.incidents
             assert runtime.journal.resolved[-1].resolution == "suppressed"
             refresh = await hass.auth.async_create_refresh_token(admin, "http://localhost")
@@ -1026,7 +1073,8 @@ nodes:
             branch = hass.states.get(branch_id)
             assert branch.state == "degraded"
             assert branch.attributes["counts"]["total"] == 2
-            assert branch.attributes["counts"]["observed"] == 1
+            assert branch.attributes["counts"]["known"] == 1
+            assert "observed" not in branch.attributes["counts"] and "ignored" not in branch.attributes["counts"]
             assert branch.attributes["primary_cause_id"] == str(node_id)
             assert runtime.snapshot["lan"]["counts"]["unknown"] == 1
             assert runtime.snapshot["nodes"][0]["branch"]["status"] == branch.state

@@ -72,6 +72,9 @@ NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
 BACKBONE_IP_ALERT = "backbone_ip_alert"
 BACKBONE_IP_ALERT_TARGET = "backbone_ip_alert_target"
 
+# Networks the clients report for an access point that an administrator refused to declare:
+# each is ``[node_id, ssid, bssid or None]`` and is no longer proposed until the refusal is withdrawn.
+REFUSED_PROPOSALS = "refused_wifi_proposals"
 VIRTUAL_NEIGHBORS = "inventory_virtual_neighbors"
 DISCOVERY_NOTIFY_TARGETS = "discovery_notify_targets"
 SUPERVISION_CHANGED_AT = "supervision_changed_at"

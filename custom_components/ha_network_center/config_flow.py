@@ -28,6 +28,8 @@ from .const import (
     BACKBONE_IP_ALERT_TARGET,
     DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
+    INCIDENT_LIMIT,
+    INCIDENT_RETENTION,
     NETWORK_CONTROLS,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
@@ -112,6 +114,18 @@ def flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
 
 # Option steps the panel may open directly from Administration (see open_equipment_options).
 PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "remove_node", "restore_settings")
+
+
+def strands_clients(original: Mapping[str, Any], proposed: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]]) -> bool:
+    """Whether an edit takes the router role from an equipment other records are on the network of.
+
+    The clients it reports, or that are assigned to it, would be left on the network of no
+    router: the form refuses the edit and says to attach them to another router first.
+    """
+    node_id = proposed.get("node_id")
+    return (original.get("node_type") in ("gateway", "router") and proposed.get("node_type", "device") not in ("gateway", "router")
+            and any(record.get(field) == node_id for uid, record in records.items() if uid != node_id
+                    for field in ("assigned_router_id", "tracker_router_id")))
 
 
 class TopologyOptions(config_entries.OptionsFlow):
@@ -725,6 +739,8 @@ class TopologyOptions(config_entries.OptionsFlow):
                 errors["base"] = error
             if error := self._binding_error(proposed, user_input, bool(errors)):
                 errors["base"] = error
+            if not errors and strands_clients(self.original, proposed, records):
+                errors["base"] = "router_has_clients"
             # Said once: the same answer sent again goes on without that presence.
             linked = proposed.get("device_id") or ""
             if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
@@ -897,7 +913,19 @@ class TopologyOptions(config_entries.OptionsFlow):
     async def async_step_supervision(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Supervision settings shared by every equipment, also offered in the panel."""
         options = self.config_entry.options
+        errors: dict[str, str] = {}
+        removed = 0
         if user_input is not None:
+            # Lowering the retention or the limit cuts the incident history at once and for good:
+            # said once with the count, and the same answer sent again is applied.
+            wanted = (int(user_input[INCIDENT_RETENTION]), int(user_input[INCIDENT_LIMIT]))
+            runtime = getattr(self.config_entry, "runtime_data", None)
+            if runtime is not None and getattr(self, "retention_warning", None) != wanted:
+                removed = runtime.journal.would_remove(dt_util.utcnow().timestamp(), *wanted)
+            if removed:
+                self.retention_warning = wanted
+                errors["base"] = "retention_removes"
+        if user_input is not None and not errors:
             _LOGGER.debug("Saved supervision settings from the options flow")
             saved = {key: value for key, value in options.items() if key != BACKBONE_IP_ALERT_TARGET}
             saved.update({key: int(user_input[key]) for key in SUPERVISION_RANGES})
@@ -907,14 +935,15 @@ class TopologyOptions(config_entries.OptionsFlow):
             return self.async_create_entry(title="", data=saved)
         fields: dict[Any, Any] = {}
         for key, (low, high) in SUPERVISION_RANGES.items():
-            fields[vol.Required(key, default=options.get(key, SUPERVISION_DEFAULTS[key]))] = vol.All(
+            fields[vol.Required(key, default=(user_input or options).get(key, SUPERVISION_DEFAULTS[key]))] = vol.All(
                 selector.NumberSelector(selector.NumberSelectorConfig(min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX)),
                 vol.Coerce(int))
         # The alert on a backbone address change: off by default; without a recipient it is a persistent notification.
-        fields[vol.Required(BACKBONE_IP_ALERT, default=options.get(BACKBONE_IP_ALERT) is True)] = selector.BooleanSelector()
+        fields[vol.Required(BACKBONE_IP_ALERT, default=(user_input or options).get(BACKBONE_IP_ALERT) is True)] = selector.BooleanSelector()
         fields[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = selector.EntitySelector(selector.EntitySelectorConfig(domain="notify"))
-        suggested = {BACKBONE_IP_ALERT_TARGET: options.get(BACKBONE_IP_ALERT_TARGET)}
-        return self.async_show_form(step_id="supervision",
+        suggested = {BACKBONE_IP_ALERT_TARGET: (user_input or options).get(BACKBONE_IP_ALERT_TARGET)}
+        return self.async_show_form(step_id="supervision", errors=errors,
+                                    description_placeholders={"removed": str(removed)},
                                     data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), suggested))
 
     async def async_step_wan(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

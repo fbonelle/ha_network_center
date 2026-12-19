@@ -238,7 +238,7 @@ async def link_history(hass: HomeAssistant, connection: ActiveConnection, msg: d
         _LOGGER.debug("Response time history unavailable: the record has no response time sensor")
         connection.send_error(msg["id"], "not_found", "No response time is recorded for this equipment")
         return
-    history = await response_history(hass, entity_id)
+    history = await response_history(hass, entity_id, runtime.thresholds)
     if history is None:
         connection.send_error(msg["id"], "unavailable", "The recorded history cannot be read")
         return

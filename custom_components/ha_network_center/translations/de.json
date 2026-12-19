@@ -247,6 +247,11 @@
               "medium_changed": "Wechsel zwischen Kabel und WLAN",
               "ap_named_changed": "Vom Router genannter Access Point geändert",
               "clients_reassigned": "Clients gleichzeitig vom Router gemeldet",
+              "clients_reassigned_ended": "Ende der gleichzeitig vom Router gemeldeten Clients",
+              "setting_applied": "Zustand nach einer Einstellung",
+              "alert_rule_removed": "Alarmregel mit ihrem Gerät entfernt",
+              "entities_withdrawn": "WLAN-Entitäten zurückgezogen: nichts zu messen",
+              "device_relinked": "Wieder mit seinem Home-Assistant-Gerät verknüpft",
               "equipment_added": "Gerät hinzugefügt",
               "equipment_removed": "Gerät entfernt",
               "equipment_moved": "Gerät verschoben",
@@ -590,6 +595,8 @@
       "missing_references": "Fehlende Verweise. YAML korrigieren und erneut prüfen.",
       "invalid_rule_hours": "Beginn und Ende der Ruhezeit angeben.",
       "router_required": "Wähle den Router, der diesen Tracker meldet.",
+      "router_has_clients": "Andere Geräte sind im Netz dieses Routers: seine Rolle kann nicht geändert werden. Ordnen Sie diese Geräte zuerst einem anderen Router zu, unter Verwaltung › Geräte.",
+      "retention_removes": "Das Speichern dieser Werte entfernt {removed} behobene Störungen endgültig aus dem Verlauf. Zum Bestätigen erneut absenden.",
       "tracker_presence_lost": "Die Anwesenheit dieses Geräts stammt von einem Router-Tracker, der zum vorherigen Gerät gehört. Wähle diesen Tracker unter Anwesenheit, um sie zu behalten, oder sende erneut, um ohne sie fortzufahren.",
       "invalid_mac": "Geben Sie MAC-Adressen als sechs Paare hexadezimaler Ziffern ein, zum Beispiel 3c:52:a1:0b:7e:f4."
     }

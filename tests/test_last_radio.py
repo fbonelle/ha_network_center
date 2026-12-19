@@ -7,8 +7,9 @@ from unittest import TestCase
 from unittest.mock import MagicMock
 from uuid import UUID
 
-from custom_components.ha_network_center.coordinator import LAST_RADIO_SECONDS, RefreshReadings, Runtime
+from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.thresholds import DEFAULTS, LAST_RADIO_DAYS
 from custom_components.ha_network_center.topology import Topology
 
 ROUTER = Node(UUID(int=1), "Router", node_type="router", is_root=True, broadcast_ssids="Home\nHome_2G")
@@ -25,7 +26,7 @@ REMOTE = Node(UUID(int=7), "Remote AP", node_type="access_point", parent_id=OTHE
 def runtime(*nodes):
     return SimpleNamespace(topology=Topology(nodes or (ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)),
                            last_radio={}, _last_radio_saved={}, _candidate_memo={}, _wired_without_candidate=0,
-                           maintenance_store=MagicMock(), maintenance_payload=dict)
+                           maintenance_store=MagicMock(), maintenance_payload=dict, thresholds=dict(DEFAULTS))
 
 
 def readings(**values):
@@ -59,7 +60,7 @@ class LastRadioTests(TestCase):
         Runtime._remember_radios(coordinator, elsewhere, 3000)
         self.assertEqual(elsewhere.last_wifi, {}, "the router now places the client on another network")
         late = readings()
-        Runtime._remember_radios(coordinator, late, 2000 + LAST_RADIO_SECONDS)
+        Runtime._remember_radios(coordinator, late, 2000 + DEFAULTS[LAST_RADIO_DAYS] * 86400)
         self.assertEqual(late.last_wifi, {})
 
     def test_a_declared_parent_or_a_wired_link_needs_no_memory(self):

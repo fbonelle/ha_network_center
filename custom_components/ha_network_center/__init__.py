@@ -13,7 +13,8 @@ from awesomeversion import AwesomeVersion
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, callback
 from homeassistant.const import __version__ as CORE_VERSION
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.start import async_at_started
@@ -112,6 +113,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await entry.runtime_data.absence_store.async_save(entry.runtime_data.absence_payload())
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, save_absences))
+
+    @callback
+    def core_configuration_changed(event: Event[Any]) -> None:
+        # Journal days and quality buckets are cut at local midnight: another time zone, other days.
+        if "time_zone" in event.data:
+            _LOGGER.info("Home Assistant time zone changed: assembled Journal days and quality reports dropped")
+            entry.runtime_data.forget_assembled_days()
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, core_configuration_changed))
     entry.async_on_unload(monitor.stop)
     async def resume_delivery(_now: Any) -> None:
         await monitor.flush_pending()

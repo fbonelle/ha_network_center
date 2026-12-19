@@ -114,6 +114,12 @@ class IncidentJournal:
         if rejected:
             await self.store.async_save(self.payload())
 
+    def would_remove(self, now: float, retention_days: int, max_resolved: int) -> int:
+        """How many resolved incidents a retention and a size limit would take out of the history."""
+        kept = [incident for incident in self.resolved
+                if incident.resolved_at is not None and incident.resolved_at > now - retention_days * 86400][-max_resolved:]
+        return len(self.resolved) - len(kept)
+
     def prune(self, now: float) -> None:
         """Keep resolved incidents within the retention period and size limit."""
         self.resolved = [

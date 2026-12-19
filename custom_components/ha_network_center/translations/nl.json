@@ -247,6 +247,11 @@
               "medium_changed": "Wissel tussen kabel en wifi",
               "ap_named_changed": "Door de router genoemd toegangspunt gewijzigd",
               "clients_reassigned": "Clients tegelijk door de router gemeld",
+              "clients_reassigned_ended": "Einde van de clients die tegelijk door de router zijn gemeld",
+              "setting_applied": "Status na een instelling",
+              "alert_rule_removed": "Meldingsregel verwijderd met zijn apparaat",
+              "entities_withdrawn": "Wifi-entiteiten ingetrokken: niets te meten",
+              "device_relinked": "Opnieuw gekoppeld aan zijn Home Assistant-apparaat",
               "equipment_added": "Apparaat toegevoegd",
               "equipment_removed": "Apparaat verwijderd",
               "equipment_moved": "Apparaat verplaatst",
@@ -590,6 +595,8 @@
       "missing_references": "Ontbrekende verwijzingen. Corrigeer de YAML en probeer opnieuw.",
       "invalid_rule_hours": "Geef het begin en einde van de stille periode op.",
       "router_required": "Kies de router die deze tracker meldt.",
+      "router_has_clients": "Andere apparaten zitten op het netwerk van deze router: zijn rol kan niet veranderen. Koppel die apparaten eerst aan een andere router, onder Beheer › Apparaten.",
+      "retention_removes": "Het opslaan van deze waarden verwijdert {removed} opgeloste incidenten definitief uit de geschiedenis. Verzend opnieuw om te bevestigen.",
       "tracker_presence_lost": "De aanwezigheid van deze apparatuur komt van een routertracker die bij het vorige apparaat hoort. Kies die tracker onder Aanwezigheid om ze te behouden, of verzend opnieuw om zonder verder te gaan.",
       "invalid_mac": "Typ MAC-adressen als zes paren hexadecimale cijfers, bijvoorbeeld 3c:52:a1:0b:7e:f4."
     }

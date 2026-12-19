@@ -8,6 +8,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center import websocket_api
+from custom_components.ha_network_center.thresholds import DEFAULTS as THRESHOLDS
 
 
 def connection():
@@ -24,7 +25,7 @@ def hass_with(*entries):
 
 def loaded_runtime():
     runtime = SimpleNamespace(listeners=set(), subscription_closers=set(), revision=3, last_delta=None,
-                              get_snapshot=lambda: {"revision": 3})
+                              get_snapshot=lambda: {"revision": 3}, thresholds=dict(THRESHOLDS))
     return runtime, SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime)
 
 

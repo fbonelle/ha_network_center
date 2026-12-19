@@ -204,6 +204,28 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("reserve", runtime.address_alert_text["reserve"].lower())
         self.assertFalse(runtime.pending_absences)
 
+    async def test_a_notification_that_waited_goes_to_the_recipient_in_place_when_it_is_sent(self):
+        runtime = self.runtime()
+        runtime.apply_supervision_options({BACKBONE_IP_ALERT: True, BACKBONE_IP_ALERT_TARGET: "notify.before",
+                                           "alert_rules": {"area:cellar": {"minutes": 5, "target": "notify.rule_before"}}}, refresh=False)
+        runtime.snapshot = {"nodes": [{"node_id": HUB}]}
+        self.assertTrue(runtime.alert_address_change(HUB, "Media box", "192.168.1.8", "192.168.1.9", 0))
+        runtime._deliver_group("area:cellar", "synthetic-id", "Cellar", "connected")
+        legacy = {"kind": "group", "target": "notify.legacy", "notification_id": "legacy", "purpose": "group", "title": "t",
+                  "message": "m", "at": "2026-12-12T08:00:00+00:00", "phase": "ready"}
+        runtime.pending_absences["legacy"] = legacy
+        runtime.pending_absences["damaged"] = {**legacy, "origin": ["x"], "notification_id": "damaged"}
+        # The recipients change while the notifications wait.
+        runtime.apply_supervision_options({BACKBONE_IP_ALERT: True, BACKBONE_IP_ALERT_TARGET: "notify.after",
+                                           "alert_rules": {"area:cellar": {"minutes": 5, "target": "notify.rule_after"}}}, refresh=False)
+        with patch("custom_components.ha_network_center.alert_delivery.persistent_notification.async_create"), \
+                patch("custom_components.ha_network_center.alert_delivery.send_message", AsyncMock(return_value=True)) as send:
+            await runtime.flush_absences()
+        self.assertEqual([call.args[1] for call in send.await_args_list],
+                         ["notify.after", "notify.rule_after", "notify.legacy", "notify.legacy"],
+                         "a notification queued before its origin was kept, or with a damaged one, keeps its recipient")
+        self.assertFalse(runtime.pending_absences)
+
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):
     def setup(self, options=None):

@@ -16,6 +16,7 @@ from uuid import UUID
 from .const import DOMAIN
 from .journal_day import DayInputs
 from .node_entities import node_identifier
+from .thresholds import FLAPPING_TRANSITIONS
 
 if TYPE_CHECKING:
     from .coordinator import Runtime
@@ -52,7 +53,7 @@ def journal_entities(registry: Any, entry_id: str, chosen: Iterable[UUID]) -> Jo
 
 
 def journal_inputs(runtime: Runtime, start: float, end: float, history: Mapping[str, Sequence[tuple[Any, ...]]],
-                   entities: JournalEntities, node: str | None) -> DayInputs:
+                   entities: JournalEntities, node: str | None, now: float | None = None) -> DayInputs:
     """The assembly's inputs: names, tracking, recorded transitions, events and incidents."""
     nodes = runtime.topology.nodes
 
@@ -77,4 +78,7 @@ def journal_inputs(runtime: Runtime, start: float, end: float, history: Mapping[
         incidents=incidents,
         switched_off={str(item): since for item, since in runtime.switched_off.items()},
         node=node,
+        flapping=int(runtime.thresholds[FLAPPING_TRANSITIONS]),
+        bursts=runtime.attachments.journal(),
+        now=now,
     )

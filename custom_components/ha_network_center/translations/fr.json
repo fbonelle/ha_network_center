@@ -247,6 +247,11 @@
               "medium_changed": "Passage filaire ou Wi-Fi",
               "ap_named_changed": "Borne nommée par le routeur modifiée",
               "clients_reassigned": "Clients indiqués d’un coup par le routeur",
+              "clients_reassigned_ended": "Fin des clients indiqués d’un coup par le routeur",
+              "setting_applied": "État suite à un réglage",
+              "alert_rule_removed": "Règle d’alerte retirée avec son équipement",
+              "entities_withdrawn": "Entités Wi-Fi retirées : rien à mesurer",
+              "device_relinked": "Lié de nouveau à son appareil Home Assistant",
               "equipment_added": "Équipement ajouté",
               "equipment_removed": "Équipement retiré",
               "equipment_moved": "Équipement déplacé",
@@ -590,6 +595,8 @@
       "missing_references": "Références absentes ou inconnues. Corrigez le YAML et relancez l’aperçu.",
       "invalid_rule_hours": "Renseigne le début et la fin de la plage silencieuse.",
       "router_required": "Choisissez le routeur qui signale ce traceur.",
+      "router_has_clients": "D’autres équipements sont sur le réseau de ce routeur : son rôle ne peut pas changer. Rattachez d’abord ces équipements à un autre routeur, dans Administration › Équipements.",
+      "retention_removes": "Enregistrer ces valeurs retire définitivement {removed} incidents résolus de l’historique. Validez de nouveau pour confirmer.",
       "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle.",
       "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4."
     }

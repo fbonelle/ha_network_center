@@ -1,7 +1,7 @@
 """Reconcile stable incident identities against qualified faults."""
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import dataclass, replace
 from uuid import UUID, uuid4
 
@@ -28,8 +28,14 @@ def reconcile(
     states: Mapping[UUID, Health],
     active: Mapping[UUID, Incident],
     now: float,
+    settings: Set[UUID] = frozenset(),
 ) -> tuple[dict[UUID, Incident], tuple[Incident, ...]]:
-    """Return the new active index and records to append or publish."""
+    """Return the new active index and records to append or publish.
+
+    ``settings`` names the equipment whose state just changed because an administrator
+    changed how it is read or tracked: an incident that ends for that reason is resolved as
+    ``setting_changed``, never as a return of the equipment.
+    """
     affected: dict[UUID, set[UUID]] = defaultdict(set)
     for node_id, state in states.items():
         if state.maintenance_inherited or topology.nodes[node_id].importance == "ignored":
@@ -65,6 +71,11 @@ def reconcile(
         current = states.get(cause)
         if current is None:
             reason = "configuration_removed"
+        elif topology.nodes[cause].importance == "ignored":
+            # Observed from now on: its absence opens no incident, so the one it had ends.
+            reason = "setting_changed"
+        elif cause in settings and (current.own in NEUTRAL or (current.own == Status.ONLINE and current.reason != "pending")):
+            reason = "setting_changed"
         elif current.maintenance_inherited or current.own in NEUTRAL:
             reason = "suppressed"
         elif current.cause in result and cause in result[current.cause].affected:
