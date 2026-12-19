@@ -14,9 +14,8 @@ from custom_components.ha_network_center.address_plan import (
     SCOPE_LISTED, address_plans, declared, handed_out, in_another_network, owners, plan_network, sweep_scope,
     validated_ranges, without_ranges,
 )
-from custom_components.ha_network_center.addresses import (
-    AddressMonitor, sweep_plan, sweep_status, sweep_targets, unknown_devices,
-)
+from custom_components.ha_network_center.address_sweep import sweep_plan, sweep_status, sweep_targets, unknown_devices
+from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.network_inventory import NETWORK
 from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
 from custom_components.ha_network_center.equipment_edits import edited_record

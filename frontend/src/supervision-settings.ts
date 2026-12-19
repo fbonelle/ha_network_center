@@ -34,11 +34,9 @@ class SupervisionSettings {
   private retentionTitle = document.createElement("legend");
   private rows = new Map<SupervisionSetting, {input: HTMLInputElement; unit: HTMLSelectElement; label: HTMLSpanElement;
     help: HTMLElement; state: HTMLElement}>();
-  private bar = document.createElement("div");
-  private barText = document.createElement("span");
-  private discard = document.createElement("button");
-  private save = document.createElement("button");
-  private status = document.createElement("p");
+  private bar = new StagedBar(() => { this.dirty = false; this.fill(true); }, () => void this.submit());
+  private status = this.bar.status;
+  private save = this.bar.save;
   private dirty = false;
   private messages?: TopologyMessages;
   private published?: Snapshot["supervision"];
@@ -54,27 +52,13 @@ class SupervisionSettings {
     fields.className = "supervision-fields";
     for (const key of Object.keys(supervisionRanges) as SupervisionSetting[]) {
       const high = supervisionRanges[key][1];
-      const row = document.createElement("div");
-      row.className = "nc-setting-row";
-      const text = document.createElement("div");
-      text.className = "nc-setting-text";
-      const label = document.createElement("span");
-      label.id = "nc-setting-" + key;
+      const {row, text, label, value, input, state} = stagedRow("nc-setting-" + key, () => this.edited());
       const help = document.createElement("small");
-      text.append(label, help);
-      const control = document.createElement("div");
-      control.className = "nc-setting-control";
-      const value = document.createElement("div");
-      value.className = "nc-setting-value";
-      const input = document.createElement("input");
-      input.type = "number";
+      text.append(help);
       input.min = "0";
       input.max = String(high);
       input.step = "1";
-      input.required = true;
       input.dataset.setting = key;
-      input.setAttribute("aria-labelledby", label.id);
-      input.addEventListener("input", () => this.edited());
       const unit = document.createElement("select");
       unit.dataset.unit = key;
       for (const choice of supervisionUnits[key]) unit.add(new Option("", String(choice.factor)));
@@ -83,27 +67,12 @@ class SupervisionSettings {
       const fixed = document.createElement("span");
       fixed.className = "nc-setting-unit";
       fixed.hidden = !unit.hidden;
-      value.append(input, unit, fixed);
-      const state = document.createElement("small");
-      state.className = "nc-setting-state";
-      control.append(value, state);
-      row.append(text, control);
+      value.append(unit, fixed);
       (key.startsWith("incident_") ? retention : detection).append(row);
       this.rows.set(key, {input, unit, label, help, state});
     }
-    this.discard.type = this.save.type = "button";
-    this.discard.className = "nc-button";
-    this.discard.dataset.kind = "quiet";
-    this.save.className = "nc-button";
-    this.save.dataset.kind = "primary";
-    this.discard.onclick = () => { this.dirty = false; this.status.textContent = ""; this.fill(true); };
-    this.save.onclick = () => void this.submit();
-    this.bar.className = "nc-save-bar";
-    this.bar.hidden = true;
-    this.bar.append(this.barText, this.discard, this.save);
-    this.hint.className = this.status.className = "display-hint";
-    this.status.setAttribute("role", "status");
-    this.element.append(this.title, this.hint, fields, this.status, this.bar);
+    this.hint.className = "display-hint";
+    this.element.append(this.title, this.hint, fields, this.status, this.bar.element);
   }
 
   update(messages: TopologyMessages, current: Snapshot["supervision"] | undefined, language: string) {
@@ -119,8 +88,7 @@ class SupervisionSettings {
     this.hint.textContent = messages.supervision_hint;
     this.detectTitle.textContent = messages.panel_tasks.detect;
     this.retentionTitle.textContent = messages.panel_tasks.retention;
-    this.discard.textContent = messages.record.discard;
-    this.save.textContent = messages.record.save;
+    this.bar.label(messages);
     const labels: Record<string, string> = messages.supervision_fields;
     const helps: Record<string, string> = messages.settings.help;
     for (const [key, {label, help, unit}] of this.rows) {
@@ -154,8 +122,7 @@ class SupervisionSettings {
     for (const [key, {input, unit}] of this.rows) {
       if (reset && current[key] !== undefined) {
         const value = current[key];
-        const choice = [...supervisionUnits[key]].reverse().find(item => value % item.factor === 0 && value >= item.factor)
-          ?? supervisionUnits[key][0];
+        const choice = this.readable(key, value);
         unit.value = String(choice.factor);
         input.value = String(value / choice.factor);
         // A single unit is written out in full: "days", "incidents".
@@ -178,39 +145,27 @@ class SupervisionSettings {
     const m = this.messages;
     const current = this.published;
     if (!m || !current) return;
-    let changes = 0;
-    for (const [key, {state, input}] of this.rows) {
-      const value = this.value(key);
-      if (current[key] !== undefined && value !== current[key]) changes++;
-      const fallback = supervisionDefaults[key];
-      state.replaceChildren();
-      input.parentElement!.toggleAttribute("data-modified", value !== fallback);
-      if (value === fallback || Number.isNaN(value)) continue;
-      const restore = document.createElement("button");
-      restore.type = "button";
-      restore.className = "nc-link";
-      restore.textContent = m.settings.restore;
-      restore.onclick = () => {
-        const {input: field, unit} = this.rows.get(key)!;
-        const choice = [...supervisionUnits[key]].reverse().find(item => fallback % item.factor === 0 && fallback >= item.factor)
-          ?? supervisionUnits[key][0];
+    const settings = [...this.rows].map(([key, {state, input, unit}]): StagedSetting => ({
+      input, state, value: this.value(key), published: current[key], fallback: supervisionDefaults[key],
+      describe: fallback => this.describe(key, fallback),
+      restore: fallback => {
+        const choice = this.readable(key, fallback);
         unit.value = String(choice.factor);
-        field.value = String(fallback / choice.factor);
-        this.edited();
-      };
-      state.append(m.settings.modified.replace("{default}", this.describe(key, fallback)) + " ", restore);
-    }
-    showSaveBar(this.bar, changes > 0);
-    const language = this.language;
-    this.barText.textContent = (new Intl.PluralRules(language).select(changes) === "one" ? m.settings.unsaved_one : m.settings.unsaved_other)
-      .replace("{count}", changes.toLocaleString(language));
-    if (!changes) this.dirty = false;
+        input.value = String(fallback / choice.factor);
+      },
+    }));
+    if (!this.bar.refresh(settings, m, this.language, () => this.edited())) this.dirty = false;
+  }
+
+  /** The largest unit a value is a whole number of. */
+  private readable(key: SupervisionSetting, value: number) {
+    return [...supervisionUnits[key]].reverse().find(item => value % item.factor === 0 && value >= item.factor)
+      ?? supervisionUnits[key][0];
   }
 
   /** A value in its most readable unit, as "2 min" or "30 days". */
   private describe(key: SupervisionSetting, value: number) {
-    const choice = [...supervisionUnits[key]].reverse().find(item => value % item.factor === 0 && value >= item.factor)
-      ?? supervisionUnits[key][0];
+    const choice = this.readable(key, value);
     if (choice.unit === "count") return value.toLocaleString(this.language);
     return (value / choice.factor).toLocaleString(this.language, {style: "unit", unit: choice.unit, unitDisplay: "short"});
   }

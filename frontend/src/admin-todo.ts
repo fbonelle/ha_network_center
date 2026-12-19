@@ -353,12 +353,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
 }
 
 /** Declares several faults switched off on purpose, after one confirmation. */
-function adminWorkshopConfirmSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {
-  const m = this.host.messages();
-  const w = m.workshop;
-  const shell = this.dialogShell();
-  shell.setHeader({icon: "mdi:power-plug-off-outline", title: w.switch_title,
-    subtitle: this.host.plural(w.switch_subtitle_one, w.switch_subtitle_other, nodes.length)});
+/** The names a confirmation applies to, one per line. */
+function adminWorkshopNameList(nodes: {name: string}[]) {
   const list = document.createElement("ul");
   list.className = "nc-merge-carried";
   for (const node of nodes) {
@@ -366,35 +362,45 @@ function adminWorkshopConfirmSwitchOff(this: AdminWorkshop, nodes: TopologyNode[
     item.textContent = node.name;
     list.append(item);
   }
+  return list;
+}
+
+/**
+ * A confirmation that names what it applies to: a header, the list, one line of help, then
+ * Close and the action. The returned function draws the actions again, for a confirmation
+ * whose action follows a choice made in the list.
+ */
+function adminWorkshopConfirmList(workshop: AdminWorkshop, header: {icon: string; title: string; subtitle: string},
+  list: HTMLElement, help: string, action: () => ShellAction) {
+  const shell = workshop.dialogShell();
+  shell.setHeader(header);
   const note = document.createElement("p");
   note.className = "nc-field-help";
-  note.textContent = w.switch_text;
+  note.textContent = help;
   shell.body.replaceChildren(list, note);
-  shell.setActions([
-    {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-    {label: this.host.plural(w.switch_action_one, w.switch_action_other, nodes.length), kind: "primary",
-      onClick: () => { shell.dialog.close(); void this.switchOff(nodes); }},
+  const actions = () => shell.setActions([
+    {label: workshop.host.messages().placement.close, kind: "secondary", onClick: () => shell.requestClose()}, action(),
   ]);
-  shell.show(this.element.getRootNode() as Node);
+  actions();
+  shell.show(workshop.element.getRootNode() as Node);
+  return actions;
+}
+
+function adminWorkshopConfirmSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {
+  const w = this.host.messages().workshop;
+  const shell = this.dialogShell();
+  adminWorkshopConfirmList(this, {icon: "mdi:power-plug-off-outline", title: w.switch_title,
+    subtitle: this.host.plural(w.switch_subtitle_one, w.switch_subtitle_other, nodes.length)},
+  adminWorkshopNameList(nodes), w.switch_text, () => ({
+    label: this.host.plural(w.switch_action_one, w.switch_action_other, nodes.length), kind: "primary",
+    onClick: () => { shell.dialog.close(); void this.switchOff(nodes); },
+  }));
 }
 
 /** Declares switches without a network address, after naming them: they are no longer asked for one. */
 function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[]) {
   const m = this.host.messages(), a = m.addresses;
   const shell = this.dialogShell();
-  shell.setHeader({icon: "mdi:switch", title: a.unmanaged_title,
-    subtitle: this.host.plural(a.unmanaged_subtitle_one, a.unmanaged_subtitle_other, nodes.length)});
-  const list = document.createElement("ul");
-  list.className = "nc-merge-carried";
-  for (const node of nodes) {
-    const item = document.createElement("li");
-    item.textContent = node.name;
-    list.append(item);
-  }
-  const note = document.createElement("p");
-  note.className = "nc-field-help";
-  note.textContent = a.unmanaged_text;
-  shell.body.replaceChildren(list, note);
   const apply = async (unmanaged: boolean) => {
     const hass = this.host.hass();
     if (!hass) return false;
@@ -407,9 +413,10 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
       return false;
     }
   };
-  shell.setActions([
-    {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-    {label: this.host.plural(a.unmanaged_action_one, a.unmanaged_action_other, nodes.length), kind: "primary", onClick: () => void (async () => {
+  adminWorkshopConfirmList(this, {icon: "mdi:switch", title: a.unmanaged_title,
+    subtitle: this.host.plural(a.unmanaged_subtitle_one, a.unmanaged_subtitle_other, nodes.length)},
+  adminWorkshopNameList(nodes), a.unmanaged_text, () => ({
+    label: this.host.plural(a.unmanaged_action_one, a.unmanaged_action_other, nodes.length), kind: "primary", onClick: () => void (async () => {
       shell.setBusy(true);
       const done = await apply(true);
       shell.setBusy(false);
@@ -420,9 +427,8 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
       shell.dialog.close();
       this.host.showToast(this.host.plural(a.unmanaged_done_one, a.unmanaged_done_other, nodes.length),
         {label: m.record.undo, onClick: () => void apply(false)});
-    })()},
-  ]);
-  shell.show(this.element.getRootNode() as Node);
+    })(),
+  }));
 }
 
 /**
@@ -433,17 +439,11 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
 function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[]) {
   const m = this.host.messages(), a = m.addresses, language = this.host.language();
   const shell = this.dialogShell();
-  shell.setHeader({icon: "mdi:broom", title: a.todo_stale_title,
-    subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)
-      .replace("{period}", periodText(this.host.language(), this.host.snapshot()?.thresholds.stale_ignored_days ?? 0, "day"))});
   const chosen = new Set(stale.filter(item => !item.listed).map(item => item.node_id));
   const list = document.createElement("ul");
   list.className = "nc-stale-list";
-  const actions = () => shell.setActions([
-    {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-    {label: this.host.plural(a.stale_remove_one, a.stale_remove_other, chosen.size), kind: "destructive", disabled: !chosen.size,
-      onClick: () => void remove()},
-  ]);
+  // Drawn again at each tick: the action counts the ticked records.
+  let actions = () => {};
   for (const record of stale) {
     const item = document.createElement("li");
     const label = document.createElement("label");
@@ -464,10 +464,6 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
     item.append(label);
     list.append(item);
   }
-  const note = document.createElement("p");
-  note.className = "nc-field-help";
-  note.textContent = a.stale_text;
-  shell.body.replaceChildren(list, note);
   const remove = async () => {
     const hass = this.host.hass();
     if (!hass) return;
@@ -484,8 +480,13 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
       shell.showBanner("warning", m.record.conflict_title, code === "in_use" ? m.workshop.in_use : m.workshop.failed);
     } finally { shell.setBusy(false); }
   };
-  actions();
-  shell.show(this.element.getRootNode() as Node);
+  actions = adminWorkshopConfirmList(this, {icon: "mdi:broom", title: a.todo_stale_title,
+    subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)
+      .replace("{period}", periodText(language, this.host.snapshot()?.thresholds.stale_ignored_days ?? 0, "day"))},
+  list, a.stale_text, () => ({
+    label: this.host.plural(a.stale_remove_one, a.stale_remove_other, chosen.size), kind: "destructive", disabled: !chosen.size,
+    onClick: () => void remove(),
+  }));
 }
 
 async function adminWorkshopSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {

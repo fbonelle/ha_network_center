@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.components import persistent_notification
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
@@ -67,7 +66,7 @@ from .incidents import reconcile
 from .link_quality import LinkSources, link_sources, published_links, read_link_from
 from .maintenance_state import MaintenanceState
 from .measurements import measurement
-from .models import Node, Source, Status
+from .models import Node, NodeId, Source, Status
 from .network_sources import NetworkSources, client_band
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
@@ -75,6 +74,7 @@ from .provider_settings import DISABLED_SOURCES, SourceStates
 from .radios import legacy_strings, radio_objects, radios_of
 from .refresh_readings import RefreshReadings, published_power
 from .source_repairs import SourceRepairs
+from .setting_preview import SettingPreview, power_switch_quality, presence_changes, switch_says_off
 from .sources import inventory_observation, read_connectivity, silence
 from .storage import IncidentJournal, maintenance_store
 from .summary import summarize
@@ -88,7 +88,6 @@ from .wifi import wifi_report
 from .wifi_refresh import WifiRefresh
 
 if TYPE_CHECKING:
-    from homeassistant.core import State
 
     from .inventory_monitor import InventoryMonitor
     from .summary import Summary
@@ -97,10 +96,6 @@ if TYPE_CHECKING:
 # Changing one re-evaluates the equipment at once from the evidence at hand (see
 # ``Runtime.update_topology``); every other field leaves its state, its grace, its incident
 # and its absence alert as they are.
-PRESENCE_FIELDS = ("state_source", "state_entity", "connectivity_max_age", "network_max_age", "kuma_mode", "strict",
-                   "sleepy", "expected_checkin_interval", "checkin_tolerance", "router_tracker", "inventory_tracker",
-                   "device_id", "inventory_hidden")
-
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -110,13 +105,10 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
     for raw in records:
         data = dict(raw)
         data["individual_delay"] = "absence_alert_minutes" in raw
-        data["node_id"] = UUID(data["node_id"])
-        if data.get("assigned_router_id"):
-            data["assigned_router_id"] = UUID(data["assigned_router_id"])
-        if data.get("tracker_router_id"):
-            data["tracker_router_id"] = UUID(data["tracker_router_id"])
-        if data.get("parent_id"):
-            data["parent_id"] = UUID(data["parent_id"])
+        data["node_id"] = NodeId(data["node_id"])
+        for reference in ("assigned_router_id", "tracker_router_id", "parent_id"):
+            if data.get(reference):
+                data[reference] = NodeId(data[reference])
         if data.get("state_source"):
             data["state_source"] = Source(data["state_source"])
         data["label_ids"] = tuple(data.get("label_ids", ()))
@@ -136,20 +128,7 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
     return Topology(nodes)
 
 
-def power_switch_quality(state: State | None) -> str:
-    """Classify a power switch reading; only an observed "off" may neutralize a node."""
-    if state is None:
-        return "missing"
-    if state.attributes.get("restored"):
-        return "restored"
-    if state.state in (STATE_ON, STATE_OFF):
-        return "observed"
-    if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-        return "unavailable"
-    return "invalid_value"
-
-
-class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
+class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPreview):
     """Supervision state of one config entry: readings, health, incidents and the published snapshot."""
     def __init__(
         self, hass: HomeAssistant, topology: Topology, entry_id: str, observer_id: UUID | None
@@ -168,6 +147,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
         # Equipment whose way of reading presence an administrator just changed, with the
         # fields changed and the state held before: read again at the next refresh.
         self.reassess: dict[UUID, tuple[tuple[str, ...], str]] = {}
+        # The evidence of the last refresh: its observations, the equipment switched off and the check-ins.
+        self._evidence: tuple[list[Any], set[UUID], dict[UUID, float]] = ([], set(), {})
         # The equipment whose state the last refresh changed because of such a setting: their
         # transition is no departure, no return and no alert.
         self.setting_changes: frozenset[UUID] = frozenset()
@@ -496,11 +477,14 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
         self._track_attachments(readings, now)
         self.node_power = published_power(self.node_power, readings.node_power)
         self.link_quality = published_links(self.link_quality, readings.link_quality, now, self.thresholds)
+        checkins = {key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
+                    if (values["connectivity"].get("last_checkin") or 0) > self.resumed_at}
+        # Kept for the announcement of what a setting would do (``preview_setting``): read, never changed.
+        self._evidence = (readings.observations, readings.powered_off, checkins)
         self.health = evaluate(
             self.topology, readings.observations, now=now,
             previous=self.health,
-            checkins={key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
-                      if (values["connectivity"].get("last_checkin") or 0) > self.resumed_at},
+            checkins=checkins,
             maintenance=self.maintenance.keys(), powered_off=readings.powered_off,
             global_maintenance=self.global_maintenance, grace_period=self.supervision[FAILURE_GRACE],
             settled=self.reassess.keys(),
@@ -637,8 +621,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
         if node.power_switch:
             power = self.source_states.get(node.power_switch)
             switch_quality = power_switch_quality(power)
-            if (power is not None and switch_quality == "observed" and power.state == STATE_OFF
-                    and power.last_reported.timestamp() >= self.resumed_at):
+            if switch_says_off(power, self.resumed_at):
                 readings.powered_off.add(node.node_id)
             diagnostics["power_switch"] = switch_quality
             if sources is not None:
@@ -1088,11 +1071,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
             earlier = self.health.get(key)
             if previous is None or earlier is None:
                 continue
-            fields = tuple(name for name in PRESENCE_FIELDS if getattr(previous, name) != getattr(node, name))
-            # Observing instead of supervising, or the reverse, changes whether an absence counts.
-            if (previous.importance == "ignored") != (node.importance == "ignored"):
-                fields = (*fields, "tracking")
-            if fields:
+            if fields := presence_changes(previous, node):
                 # The new reading is judged on its own evidence, not on a failure window of the old one.
                 self.health[key] = replace(earlier, pending_since=None, failure_key=())
                 self.reassess[key] = (fields, self.reassess.get(key, (None, earlier.own.value))[1])

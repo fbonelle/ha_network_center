@@ -198,6 +198,8 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
       case "ha_network_center/network_inventory": return inventory;
+      // Observing the printer that does not answer ends its incident and leaves its state as it is.
+      case "ha_network_center/setting_preview": return {before: "offline", after: "offline", incident: "closes"};
       case "ha_network_center/alert_rules": return {rules};
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
       case "ha_network_center/get_node": return {node: {signal_at: now - 40}};
@@ -378,7 +380,7 @@ if (cardViews[view]) {
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", thresholds: "configuration"};
+    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
   if (view === "diagram" || view === "explorer" || view === "pathrate") {
@@ -543,6 +545,28 @@ if (cardViews[view]) {
     if (root.querySelector(".inventory-page").hidden !== true || card.selection !== "nas") throw new Error("The window must open over the Network view");
     if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
       throw new Error("The record does not name what the inventory holds");
+  }
+  if (view === "effect") {
+    // The tracking window says what the tracking chosen will do, just above its buttons.
+    inventory.rows.push({key: "printer", name: fr ? "Imprimante" : "Printer", policy: "supervise", node: "printer", device: null,
+      sources: ["topology", "arp"], ips: ["192.0.2.21"], macs: ["02:00:00:00:00:21"], trackers: [], conflict: false, publish: []});
+    root.querySelector('.view-switch [data-view-mode="explorer"]').click();
+    await settle(400);
+    const card = root.querySelector("network-center-explorer-card");
+    await card.selectNode("printer");
+    await settle(300);
+    if (!card.shadowRoot.querySelector(".record-tracking-open")) throw new Error("The record does not offer its tracking window");
+    card.shadowRoot.querySelector(".record-tracking-open").click();
+    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
+    const dialog = root.querySelector("dialog.inventory-record[open]");
+    if (!dialog) throw new Error("The tracking window did not open from the record");
+    dialog.querySelector('.nc-segmented [data-value="observe"]').click();
+    const effect = dialog.querySelector(".nc-dialog-effect");
+    for (let attempt = 0; attempt < 40 && effect.hidden; attempt++) await settle(50);
+    if (!/(sera clos comme « suite à un réglage »|will be closed as “following a setting”)/.test(effect.textContent))
+      throw new Error("The tracking window does not announce what the tracking will do: " + effect.textContent);
+    const box = dialog.getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "quality") {
     root.querySelector('.quality-page .quality-period [data-value="7"]').click();

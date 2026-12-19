@@ -68,6 +68,7 @@ function macLike(name: string) {
 
 class InventoryRecordDialog {
   private shell?: DialogShell;
+  private effect?: SettingEffect;
   private queue: string[] = [];
   private handled = new Set<string>();
   private key = "";
@@ -107,6 +108,7 @@ class InventoryRecordDialog {
   private ensureShell(m: TopologyMessages) {
     if (!this.shell) {
       this.shell = new DialogShell("inventory-record", m.record.close);
+      this.effect = new SettingEffect(this.shell);
       this.shell.onClosed = () => {
         const key = this.key;
         this.staged.clear();
@@ -195,6 +197,7 @@ class InventoryRecordDialog {
     const r = m.record;
     const row = this.row();
     if (!row) {
+      this.effect?.clear();
       shell.setHeader({icon: "mdi:help-network-outline", title: r.removed});
       shell.body.replaceChildren();
       shell.setActions([]);
@@ -223,6 +226,8 @@ class InventoryRecordDialog {
       chips: [chip],
     });
     shell.setNavigation(this.navigation(m));
+    // Only a configured record stages a tracking whose effect is announced.
+    if (kind !== "configured") this.effect?.clear();
     if (kind === "review") this.renderReview(row, m);
     else if (kind === "triage") this.renderTriage(row, m);
     else if (kind === "ignored") this.renderIgnored(row, m);
@@ -658,6 +663,11 @@ class InventoryRecordDialog {
     const staged = this.stage(row);
     const count = this.changes(row, staged);
     if (!count) this.warnedClose = false;
+    // A tracking that waits behind Save says what it will do to the equipment and its incident.
+    const hass = this.host.hass();
+    if (hass && row.node && kind === "configured" && staged.policy !== (row.policy === "review" ? "observe" : row.policy)) {
+      this.effect?.ask(hass, m, row.node, {tracking: staged.policy}, {name: row.name, tracking: staged.policy});
+    } else this.effect?.clear();
     shell.setActions([
       ...(count ? [{label: r.discard, kind: "quiet" as const, onClick: () => {
         this.staged.delete(row.key);

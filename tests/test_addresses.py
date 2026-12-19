@@ -6,11 +6,11 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
-from custom_components.ha_network_center import addresses
-from custom_components.ha_network_center.addresses import (
-    SWEEP_LIMIT, AddressMonitor, followed_addresses, reported_hostname, reported_identity, sweep_targets,
-)
-from custom_components.ha_network_center.config_flow import _normalized_macs
+from custom_components.ha_network_center import address_readings, address_sweep, addresses
+from custom_components.ha_network_center.address_readings import followed_addresses, kept_identity, reported_hostname, reported_identity
+from custom_components.ha_network_center.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_targets
+from custom_components.ha_network_center.addresses import AddressMonitor
+from custom_components.ha_network_center.equipment_form import _normalized_macs
 from custom_components.ha_network_center.discovery import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.models import named_by_mac
@@ -63,11 +63,11 @@ class SweepSendTests(unittest.IsolatedAsyncioTestCase):
         sock = MagicMock()
         sock.__enter__.return_value = sock
         sock.sendto.side_effect = [None, OSError(), None]
-        with patch.object(addresses.socket, "socket", return_value=sock), patch.object(addresses.asyncio, "sleep", AsyncMock()):
-            sent = await addresses.resolve_addresses(["192.0.2.1", "192.0.2.2", "192.0.2.3"])
+        with patch.object(address_sweep.socket, "socket", return_value=sock), patch.object(address_sweep.asyncio, "sleep", AsyncMock()):
+            sent = await resolve_addresses(["192.0.2.1", "192.0.2.2", "192.0.2.3"])
         self.assertEqual(sent, 2)
         self.assertEqual([call.args for call in sock.sendto.call_args_list],
-                         [(b"", (ip, addresses.SWEEP_PORT)) for ip in ("192.0.2.1", "192.0.2.2", "192.0.2.3")])
+                         [(b"", (ip, SWEEP_PORT)) for ip in ("192.0.2.1", "192.0.2.2", "192.0.2.3")])
         sock.setblocking.assert_called_once_with(False)
 
 
@@ -203,7 +203,7 @@ class SourceTests(TestCase):
 
 class IdentityTests(TestCase):
     def test_the_linked_device_comes_first_then_registry_reports_then_other_sources(self):
-        linked = MagicMock(spec=addresses.dr.DeviceEntry)
+        linked = MagicMock(spec=address_readings.dr.DeviceEntry)
         linked.disabled_by, linked.manufacturer, linked.model = None, "Example Works", None
         registry = Obj(async_get=lambda key: linked if key == "dev" else None)
         item = row("a")
@@ -213,7 +213,7 @@ class IdentityTests(TestCase):
                             {"field": "hostname", "value": MAC, "source": "dhcp"},
                             {"field": "hostname", "value": "old-name", "source": "dhcp", "at": 5},
                             {"field": "hostname", "value": "new-name", "source": "tplink_router", "at": 9}]
-        with patch.object(addresses.dr, "async_get", return_value=registry):
+        with patch.object(address_readings.dr, "async_get", return_value=registry):
             self.assertEqual(reported_identity(Obj(), item, {"device_id": "dev"}),
                              {"manufacturer": {"value": "Example Works", "source": "registry"},
                               "model": {"value": "EX-1", "source": "registry"}})
@@ -318,7 +318,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((monitor.nodes[self.node]["manufacturer"]["value"], monitor.nodes[self.node]["model"]["value"]),
                          ("Example Works", "EX-1"), "the last identity a more precise source gave is kept")
         self.record.assert_not_called()
-        self.assertEqual(addresses.kept_identity({"model": {"value": "EX-2", "source": "registry"}},
+        self.assertEqual(kept_identity({"model": {"value": "EX-2", "source": "registry"}},
                                                  {"model": {"value": "EX-1", "source": "registry"}}),
                          {"model": {"value": "EX-2", "source": "registry"}}, "an equally precise source still corrects it")
 

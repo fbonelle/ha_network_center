@@ -43,11 +43,9 @@ class ThresholdSettings {
   private fields = document.createElement("div");
   private legends = new Map<string, HTMLElement>();
   private rows = new Map<string, {input: HTMLInputElement; label: HTMLElement; unit: HTMLElement; state: HTMLElement; unitKey: string}>();
-  private bar = document.createElement("div");
-  private barText = document.createElement("span");
-  private discard = document.createElement("button");
-  private save = document.createElement("button");
-  private status = document.createElement("p");
+  private bar = new StagedBar(() => { this.dirty = false; this.fill(true); }, () => void this.submit());
+  private status = this.bar.status;
+  private save = this.bar.save;
   private dirty = false;
   private messages?: TopologyMessages;
   private published?: ThresholdValues;
@@ -63,48 +61,19 @@ class ThresholdSettings {
       set.append(legend);
       this.legends.set(group, legend);
       for (const [key, unitKey] of fields) {
-        const row = document.createElement("div");
-        row.className = "nc-setting-row";
-        const text = document.createElement("div");
-        text.className = "nc-setting-text";
-        const label = document.createElement("span");
-        label.id = "nc-threshold-" + key;
-        text.append(label);
-        const control = document.createElement("div");
-        control.className = "nc-setting-control";
-        const value = document.createElement("div");
-        value.className = "nc-setting-value";
-        const input = document.createElement("input");
-        input.type = "number";
-        input.required = true;
+        const {row, label, value, input, state} = stagedRow("nc-threshold-" + key, () => this.edited());
         input.inputMode = "decimal";
         input.dataset.threshold = key;
-        input.setAttribute("aria-labelledby", label.id);
-        input.addEventListener("input", () => this.edited());
         const unit = document.createElement("span");
         unit.className = "nc-setting-unit";
-        value.append(input, unit);
-        const state = document.createElement("small");
-        state.className = "nc-setting-state";
-        control.append(value, state);
-        row.append(text, control);
+        value.append(unit);
         set.append(row);
         this.rows.set(key, {input, label, unit, state, unitKey});
       }
       this.fields.append(set);
     }
-    this.discard.type = this.save.type = "button";
-    this.discard.className = this.save.className = "nc-button";
-    this.discard.dataset.kind = "quiet";
-    this.save.dataset.kind = "primary";
-    this.discard.onclick = () => { this.dirty = false; this.status.textContent = ""; this.fill(true); };
-    this.save.onclick = () => void this.submit();
-    this.bar.className = "nc-save-bar";
-    this.bar.hidden = true;
-    this.bar.append(this.barText, this.discard, this.save);
-    this.intro.className = this.fixed.className = this.status.className = "display-hint";
-    this.status.setAttribute("role", "status");
-    this.element.append(this.title, this.intro, this.fields, this.fixed, this.status, this.bar);
+    this.intro.className = this.fixed.className = "display-hint";
+    this.element.append(this.title, this.intro, this.fields, this.fixed, this.status, this.bar.element);
     // The defaults and ranges are read when the section first opens.
     this.element.addEventListener("toggle", () => { if (this.element.open) void this.read(); });
   }
@@ -118,8 +87,7 @@ class ThresholdSettings {
     summarize(this.title, words.title, this.summary());
     this.intro.textContent = words.intro;
     this.fixed.textContent = words.fixed;
-    this.discard.textContent = messages.record.discard;
-    this.save.textContent = messages.record.save;
+    this.bar.label(messages);
     const labels: Record<string, string> = words.fields, units: Record<string, string> = words.units;
     for (const [group, legend] of this.legends) legend.textContent = (words.groups as Record<string, string>)[group];
     for (const [key, {label, unit, unitKey}] of this.rows) {
@@ -195,28 +163,12 @@ class ThresholdSettings {
   private refreshStates() {
     const m = this.messages, current = this.published;
     if (!m || !current) return;
-    let changes = 0;
-    for (const [key, {state, input}] of this.rows) {
-      const value = this.value(key);
-      if (current[key] !== undefined && value !== current[key]) changes++;
-      const fallback = this.catalogue?.catalogue[key]?.default;
-      state.replaceChildren();
-      input.parentElement!.toggleAttribute("data-modified", fallback !== undefined && value !== fallback);
-      if (fallback === undefined || value === fallback || Number.isNaN(value)) continue;
-      const restore = document.createElement("button");
-      restore.type = "button";
-      restore.className = "nc-link";
-      restore.textContent = m.settings.restore;
-      restore.onclick = () => {
-        input.value = String(fallback);
-        this.edited();
-      };
-      state.append(m.settings.modified.replace("{default}", this.shown(key, fallback).trim()) + " ", restore);
-    }
-    showSaveBar(this.bar, changes > 0);
-    this.barText.textContent = (new Intl.PluralRules(this.language).select(changes) === "one" ? m.settings.unsaved_one : m.settings.unsaved_other)
-      .replace("{count}", changes.toLocaleString(this.language));
-    if (!changes) this.dirty = false;
+    const settings = [...this.rows].map(([key, {state, input}]): StagedSetting => ({
+      input, state, value: this.value(key), published: current[key], fallback: this.catalogue?.catalogue[key]?.default,
+      describe: fallback => this.shown(key, fallback).trim(),
+      restore: fallback => { input.value = String(fallback); },
+    }));
+    if (!this.bar.refresh(settings, m, this.language, () => this.edited())) this.dirty = false;
   }
 
   /** The first thing that keeps the thresholds from being saved, with the field to correct. */

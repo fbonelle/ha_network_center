@@ -38,12 +38,15 @@ interface PanelFlow {
 class PanelOptions {
   private shell = new DialogShell("panel-options", "");
   private form = document.createElement("ha-form");
-  private session?: {hass: TopologyHass; path?: string; data: Record<string,unknown>};
+  private session?: {hass: TopologyHass; path?: string; data: Record<string,unknown>; changed?: () => void};
   private busy = false;
+  private effect = new SettingEffect(this.shell);
 
   constructor() {
     this.form.addEventListener("value-changed", event=>{
-      if (this.session) this.session.data = (event as CustomEvent).detail.value;
+      if (!this.session) return;
+      this.session.data = (event as CustomEvent).detail.value;
+      this.session.changed?.();
     });
     this.shell.beforeClose = () => !this.busy;
     this.shell.onClosed = () => this.finish();
@@ -59,6 +62,7 @@ class PanelOptions {
   private finish() {
     const session = this.session;
     this.session = undefined;
+    this.effect.clear();
     if (session?.path) void this.abort(session.hass,session.path);
   }
 
@@ -83,6 +87,7 @@ class PanelOptions {
     this.shell.dialog.querySelector(".nc-dialog-close")?.setAttribute("aria-label", m.record.close);
     this.shell.setHeader({icon,title});
     this.shell.clearBanner();
+    this.effect.clear();
     this.form.hidden = true;
     this.shell.body.replaceChildren(document.createTextNode(m.loading), this.form);
     const close: ShellAction = {label:m.placement.close,kind:"secondary",onClick:()=>this.shell.requestClose()};
@@ -143,6 +148,26 @@ class PanelOptions {
           return data;
         };
         session.data = initial(schema);
+        // The form of an existing equipment says, before it is saved, what a changed way of
+        // reading its presence will do: asked with the fields the form shows, emptied ones included.
+        const presence = (data:Record<string,unknown>) => {
+          const flat:Record<string,unknown> = {};
+          const names = new Set<string>();
+          for (const field of schema) {
+            for (const inner of field.schema ?? [field]) names.add(inner.name);
+            Object.assign(flat, field.schema ? data[field.name] as Record<string,unknown> | undefined : {[field.name]: data[field.name]});
+          }
+          const shown = settingEffectFields.filter(name => names.has(name));
+          return {name: flat.name, values: Object.fromEntries(shown.map(name => [name, flat[name] ?? null]))};
+        };
+        const opened = presence(session.data).values;
+        session.changed = flow.step_id !== "node" || /^[a-z_]+$/.test(target) ? undefined : () => {
+          const now = presence(session.data);
+          if (JSON.stringify(now.values) === JSON.stringify(opened)) { this.effect.clear(); return; }
+          this.effect.ask(hass, m, target, now.values, {name: typeof now.name === "string" && now.name ? now.name : title,
+            sourceChanged: now.values.state_entity !== opened.state_entity});
+        };
+        this.effect.clear();
         // A field without a description gets no helper at all: an empty one still reserves its line.
         const helper = (field:OptionField, options?:{path?:string[]}) =>
           localize(prefix(options?.path) + ".data_description." + field.name) || undefined;

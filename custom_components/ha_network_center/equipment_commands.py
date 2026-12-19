@@ -18,10 +18,10 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
 from .coordinator import parse_nodes
-from .equipment_edits import still_referenced, tracking
+from .equipment_edits import still_referenced, tracking, with_setting
 from .event import record_change
 from .link_quality import response_history, response_sensor
-from .transfer import configuration
+from .transfer import NODE, configuration
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -131,6 +131,50 @@ async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveCon
     count = await monitor.acknowledge_changes(msg["node_ids"]) if monitor else 0
     _LOGGER.info("Acknowledged address changes: count=%d", count)
     connection.send_result(msg["id"], {"acknowledged": count})
+
+
+# What the equipment form and the tracking window may change in how a presence is read.
+PREVIEW_FIELDS = ("state_entity", "state_source", "kuma_mode", "connectivity_max_age", "network_max_age", "strict", "sleepy",
+                  "expected_checkin_interval", "checkin_tolerance", "router_tracker", "tracker_router_id", "device_id",
+                  "tracking")
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/setting_preview",
+    vol.Required("node_id"): vol.All(str, _uuid),
+    vol.Required("changes"): vol.All(
+        {vol.In(PREVIEW_FIELDS): vol.Any(None, bool, vol.All(vol.Coerce(int), vol.Range(min=0, max=604800)),
+                                         vol.All(str, vol.Length(max=255)))},
+        vol.Length(min=1)),
+})
+@websocket_api.require_admin
+@callback
+def setting_preview(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Say what saving these settings would do to an equipment, without saving anything.
+
+    ``changes`` holds the fields the form or the tracking window shows, as they stand: a
+    named field replaces the record's, an emptied one removes it. The answer is empty when
+    saving would change nothing worth telling, or while the answers do not make a valid
+    record yet (the form says so itself when it is saved).
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    records = {item["node_id"]: item for item in entry.data.get("nodes", [])}
+    record = records.get(msg["node_id"])
+    if record is None:
+        connection.send_error(msg["id"], "not_found", "Equipment not found")
+        return
+    try:
+        records[msg["node_id"]] = NODE(with_setting(record, msg["changes"]))
+        topology = parse_nodes(records.values())
+    except (ValueError, vol.Invalid):
+        _LOGGER.debug("Setting preview skipped: the answers do not make a valid record")
+        connection.send_result(msg["id"], {})
+        return
+    result = entry.runtime_data.preview_setting(topology, UUID(msg["node_id"]))
+    _LOGGER.debug("Setting previewed: state_changes=%s, incident=%s, push=%s",
+                  "after" in result, result.get("incident"), result.get("push"))
+    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command({

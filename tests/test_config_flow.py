@@ -8,7 +8,8 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import State
 
-from custom_components.ha_network_center.config_flow import TopologyOptions, strands_clients
+from custom_components.ha_network_center.config_flow import TopologyOptions
+from custom_components.ha_network_center.equipment_form import strands_clients
 from custom_components.ha_network_center.const import DOMAIN
 from custom_components.ha_network_center.wan import MAX_LINE_ENTITIES
 
@@ -21,7 +22,7 @@ def options(states=(), entries=None):
     known = {state.entity_id: state for state in states}
     flow.hass = SimpleNamespace(states=SimpleNamespace(get=known.get), config_entries=MagicMock())
     registry = SimpleNamespace(async_get=(entries or {}).get)
-    return flow, patch("custom_components.ha_network_center.config_flow.er.async_get", return_value=registry)
+    return flow, patch("custom_components.ha_network_center.flow_base.er.async_get", return_value=registry)
 
 
 class LineEntityTests(unittest.TestCase):
