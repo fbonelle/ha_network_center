@@ -42,6 +42,11 @@ class TransferTests(unittest.TestCase):
             "discovery_excluded_devices": ["synthetic-device"],
             "backbone_ip_alert": True,
             "backbone_ip_alert_target": "notify.synthetic",
+            # Alert rules and typed identities are settings too: a restore that lost them would lose work.
+            "alert_rules": {"label:synthetic_label": {"minutes": 30, "target": "notify.synthetic", "quiet_start": "22:00",
+                                                      "quiet_end": "07:00", "recovery": True, "connected": False, "digest": True},
+                            "device:" + ROOT: {"minutes": 0, "recovery": False, "connected": True, "digest": False}},
+            "identity_profiles": {"mac:02:00:00:00:00:01": {"manufacturer": "Synthetic Co.", "model": "Box 2"}},
         }
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={**options, "unrelated_runtime_option": True})
@@ -57,6 +62,15 @@ class TransferTests(unittest.TestCase):
         for invalid in (["switch.synthetic_line"], ["sensor.synthetic"] * 17, "sensor.synthetic"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 parse_backup(export_yaml({**backup, "supervision": {"wan_line_entities": invalid}}))
+
+    def test_full_backup_rejects_malformed_alert_rules_and_identities(self):
+        entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT}, options={})
+        backup = full_backup(entry)
+        for invalid in ({"alert_rules": {"nowhere:x": {"minutes": 5}}}, {"alert_rules": {"area:a": {"minutes": -1}}},
+                        {"alert_rules": {"area:a": {"minutes": 5, "quiet_start": "25:00"}}},
+                        {"identity_profiles": {"key": {"colour": "blue"}}}, {"identity_profiles": {"key": {"model": ""}}}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parse_backup(export_yaml({**backup, "supervision": invalid}))
 
     def test_export_round_trip_excludes_entry_metadata(self):
         document = configuration({

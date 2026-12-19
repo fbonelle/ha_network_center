@@ -26,6 +26,8 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "absence_alert", "absence_recovered", "review_confirmed", "review_rejected", "review_cleared",
          # Wi-Fi attachment, held for ten minutes before it counts.
          "band_changed", "medium_changed", "ap_named_changed",
+         # The same change reported by one router for many of its clients at once.
+         "clients_reassigned",
          # Interventions by an administrator, or their end.
          "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
          "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended")

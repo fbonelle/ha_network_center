@@ -24,7 +24,7 @@ import math
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from statistics import median
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT, SIGNAL_STRENGTH_DECIBELS_MILLIWATT
@@ -118,27 +118,36 @@ def tracker_reading(state: State | None, platform: str | None, now: float, max_a
     return reading
 
 
-def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> float | None:
-    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one.
+def signal_sensors(entities: Any, devices: Any, device_id: str | None) -> tuple[str, ...] | None:
+    """The sensors of the linked Home Assistant device that may hold its own Wi-Fi signal.
 
     A device Home Assistant knows by a Bluetooth or Zigbee address only also publishes a
-    signal in dBm, which says nothing of a Wi-Fi link: it is not read. A device with
-    several signal sensors may be reading other devices (a Bluetooth proxy): nothing
-    tells which one is its own link, so none is taken.
+    signal in dBm, which says nothing of a Wi-Fi link: it has none (None). A child device
+    (a part of another device, such as one channel of a hub) has no network link of its own
+    and no connections to read: it has none either. These come from the registries alone,
+    so the coordinator keeps them until a registry changes.
     """
     if not device_id or devices is None:
         return None
     device = devices.async_get(device_id)
-    if device is None:
+    if device is None or isinstance(device, dr.ChildDeviceEntry):
         return None
     kinds = {kind for kind, _ in device.connections}
     if kinds & _OTHER_RADIOS and dr.CONNECTION_NETWORK_MAC not in kinds:
         return None
+    return tuple(entry.entity_id for entry in er.async_entries_for_device(entities, device_id)
+                 if entry.domain == "sensor" and entry.platform != DOMAIN)
+
+
+def sensor_signal(states: Any, sensors: tuple[str, ...] | None, now: float) -> float | None:
+    """The signal of the single sensor among ``sensors`` that reads one in dBm now.
+
+    A device with several signal sensors may be reading other devices (a Bluetooth proxy):
+    nothing tells which one is its own link, so none is taken.
+    """
     found: list[float] = []
-    for entry in er.async_entries_for_device(entities, device_id):
-        if entry.domain != "sensor" or entry.platform == DOMAIN:
-            continue
-        state = states.get(entry.entity_id)
+    for entity_id in sensors or ():
+        state = states.get(entity_id)
         if (state is None or state.attributes.get(ATTR_DEVICE_CLASS) != "signal_strength"
                 or state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) != SIGNAL_STRENGTH_DECIBELS_MILLIWATT):
             continue
@@ -148,6 +157,11 @@ def device_signal(states: Any, entities: Any, devices: Any, device_id: str | Non
             continue
         found.append(dbm)
     return found[0] if len(found) == 1 and not math.isnan(found[0]) else None
+
+
+def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> float | None:
+    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one."""
+    return sensor_signal(states, signal_sensors(entities, devices, device_id), now)
 
 
 def response_sensor(node: Node, entities: Any) -> str | None:
@@ -167,22 +181,47 @@ def response_sensor(node: Node, entities: Any) -> str | None:
     return None
 
 
-def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None) -> dict[str, Any]:
-    """Everything known now about the link of one equipment; empty when nothing is."""
+class LinkSources(NamedTuple):
+    """Where one record's link readings come from, read from the registries.
+
+    The coordinator keeps it until a registry or the topology changes, so that a refresh
+    only reads the states.
+    """
+
+    tracker_platform: str | None
+    tracker_disabled: bool
+    signal_sensors: tuple[str, ...] | None
+    response_entity: str | None
+
+
+def link_sources(node: Node, entities: Any, devices: Any = None) -> LinkSources:
+    """Find the entities that may tell the quality of one record's link."""
+    entry = entities.async_get(node.router_tracker) if node.router_tracker else None
+    return LinkSources(entry.platform if entry else None, bool(entry and entry.disabled_by),
+                       signal_sensors(entities, devices, node.device_id) if node.link != "wired" else None,
+                       response_sensor(node, entities))
+
+
+def read_link_from(node: Node, states: Any, sources: LinkSources, now: float) -> dict[str, Any]:
+    """Everything known now about the link of one equipment, from its link sources; empty when nothing is."""
     reading: dict[str, Any] = {}
-    if node.router_tracker:
-        entry = entities.async_get(node.router_tracker)
-        if not (entry and (entry.disabled_by or entry.platform in getattr(states, "disabled", ()))):
-            reading.update(tracker_reading(states.get(node.router_tracker), entry.platform if entry else None,
-                                           now, node.network_max_age))
-    if "signal_dbm" not in reading and node.link != "wired":
-        if (dbm := device_signal(states, entities, devices, node.device_id, now)) is not None:
+    if node.router_tracker and not (sources.tracker_disabled
+                                    or sources.tracker_platform in getattr(states, "disabled", ())):
+        reading.update(tracker_reading(states.get(node.router_tracker), sources.tracker_platform,
+                                       now, node.network_max_age))
+    if "signal_dbm" not in reading and sources.signal_sensors:
+        if (dbm := sensor_signal(states, sources.signal_sensors, now)) is not None:
             reading.update(signal_dbm=dbm, signal_source="device")
-    if entity_id := response_sensor(node, entities):
+    if entity_id := sources.response_entity:
         value, _quality = measurement(states.get(entity_id), "latency", now, SENSOR_MAX_AGE)
         if value is not None:
             reading.update(response_ms=value, response_entity=entity_id)
     return reading
+
+
+def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None) -> dict[str, Any]:
+    """Everything known now about the link of one equipment; empty when nothing is."""
+    return read_link_from(node, states, link_sources(node, entities, devices), now)
 
 
 def _held(before: Any, current: float, step: float) -> bool:

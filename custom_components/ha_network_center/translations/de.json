@@ -246,6 +246,7 @@
               "band_changed": "WLAN-Band geändert",
               "medium_changed": "Wechsel zwischen Kabel und WLAN",
               "ap_named_changed": "Vom Router genannter Access Point geändert",
+              "clients_reassigned": "Clients gleichzeitig vom Router gemeldet",
               "equipment_added": "Gerät hinzugefügt",
               "equipment_removed": "Gerät entfernt",
               "equipment_moved": "Gerät verschoben",

@@ -98,6 +98,14 @@ class JournalWording {
       if (entry.kind === "tracking_changed") return (this.m.inventory as Record<string, string>)[String(raw)] ?? String(raw);
       return String(raw);
     };
+    // A router reported many clients at once on the same value: the count, then that value.
+    if (entry.kind === "clients_reassigned") {
+      const field = Array.isArray(entry.detail.flags) ? String(entry.detail.flags[0] ?? "") : "";
+      const shown = field === "band" && typeof after === "number" ? after.toLocaleString(this.hass.language) + " GHz"
+        : field === "medium" ? (this.m.link_options as Record<string, string>)[String(after)] ?? String(after ?? "—")
+        : String(after ?? "—");
+      return this.format(lines.clients_reassigned, {count: Number(before ?? 0)}) + " " + shown;
+    }
     // A BSSID learned for a declared network: the network and its new address.
     if (entry.kind === "bssid_learned" && after) return label + " · " + String(after);
     if (["ip_changed", "identity_updated", "ap_changed", "band_changed", "medium_changed", "ap_named_changed", "equipment_moved", "tracking_changed"].includes(entry.kind)

@@ -246,6 +246,7 @@
               "band_changed": "Bande Wi-Fi modifiée",
               "medium_changed": "Passage filaire ou Wi-Fi",
               "ap_named_changed": "Borne nommée par le routeur modifiée",
+              "clients_reassigned": "Clients indiqués d’un coup par le routeur",
               "equipment_added": "Équipement ajouté",
               "equipment_removed": "Équipement retiré",
               "equipment_moved": "Équipement déplacé",

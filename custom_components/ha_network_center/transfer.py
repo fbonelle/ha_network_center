@@ -281,11 +281,25 @@ def recovery_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, 1, f"ha_network_center.{entry_id}.supervision_backup", private=True)
 
 
+# Settings kept in the entry's options under a plain name, carried by the full backup.
+ALERT_RULES = "alert_rules"
+IDENTITY_PROFILES = "identity_profiles"
+# One alert rule, as the native rule form saves it, keyed by its scope.
+ALERT_SCOPE = r"^(device|network|area|label):[A-Za-z0-9_-]+$"
+ALERT_RULE = {
+    vol.Required("minutes"): vol.All(int, vol.Range(min=0, max=43200)),
+    vol.Optional("target"): vol.Match(r"^notify\.[a-z0-9_]+$"),
+    vol.Optional("quiet_start"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+    vol.Optional("quiet_end"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+    vol.Optional("recovery"): bool, vol.Optional("connected"): bool, vol.Optional("digest"): bool,
+}
+
+
 def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
-            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET)
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES)
     return {"backup_version": 1, "topology": configuration(entry.data),
             "supervision": {k: entry.options[k] for k in keys if k in entry.options}}
 
@@ -315,6 +329,9 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(DISCOVERY_NOTIFY_TARGETS)] = [vol.Match(r"^notify\.[a-z0-9_]+$")]
         options[vol.Optional(BACKBONE_IP_ALERT)] = bool
         options[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = vol.Match(r"^notify\.[a-z0-9_]+$")
+        options[vol.Optional(ALERT_RULES)] = {vol.Match(ALERT_SCOPE): ALERT_RULE}
+        options[vol.Optional(IDENTITY_PROFILES)] = {str: {vol.Optional(field): vol.All(str, vol.Length(min=1, max=120))
+                                                          for field in ("manufacturer", "type", "model")}}
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})
         options[vol.Optional(STATUS_ANIMATIONS)] = bool
         options[vol.Optional(APPEARANCE)] = vol.In(APPEARANCES)

@@ -246,6 +246,7 @@
               "band_changed": "Wifi-band gewijzigd",
               "medium_changed": "Wissel tussen kabel en wifi",
               "ap_named_changed": "Door de router genoemd toegangspunt gewijzigd",
+              "clients_reassigned": "Clients tegelijk door de router gemeld",
               "equipment_added": "Apparaat toegevoegd",
               "equipment_removed": "Apparaat verwijderd",
               "equipment_moved": "Apparaat verplaatst",

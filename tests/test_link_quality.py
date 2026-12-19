@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 from homeassistant.core import State
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center import link_quality
 from custom_components.ha_network_center.link_quality import (
@@ -114,6 +115,14 @@ class DeviceSignalTests(unittest.TestCase):
         self.assertEqual(device_signal(states, Registry(sensor), both, "device", NOW), -67.0, "a device with a network address is on the network")
         self.assertEqual(device_signal(states, Registry(sensor), Devices(device=[]), "device", NOW), -67.0,
                          "a device registered without any address (an MQTT device) is not known to be another radio")
+
+    def test_a_child_device_has_no_link_of_its_own_and_its_connections_are_not_read(self):
+        sensor = entry("sensor.synthetic_channel_signal", "esphome", device_id="child")
+        states = {sensor.entity_id: signal_sensor(sensor.entity_id, "-67")}
+        # What a child device lacks cannot be read here (Home Assistant reports the read as
+        # deprecated use, which needs a running instance): the test fails if the reading touches it.
+        child = dr.ChildDeviceEntry(id="child", config_entry_id="entry", parent_device_id="device")
+        self.assertIsNone(device_signal(states, Registry(sensor), SimpleNamespace(async_get=lambda key: child), "child", NOW))
 
     def test_two_signal_sensors_or_a_silent_one_say_nothing(self):
         first = entry("sensor.synthetic_wifi_signal", "esphome", device_id="device")
@@ -246,3 +255,25 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LinkSourceMemoTests(unittest.TestCase):
+    """The coordinator looks a record's link entities up once, until a registry changes."""
+
+    def test_link_entities_are_looked_up_once_and_again_after_a_registry_change(self):
+        from unittest.mock import patch
+
+        from custom_components.ha_network_center.coordinator import Runtime
+        from custom_components.ha_network_center.link_quality import LinkSources
+
+        node = Node(NODE_ID, "Synthetic client", device_id="device")
+        runtime = SimpleNamespace(_link_sources={}, source_states={})
+        readings = SimpleNamespace(devices=None, link_quality={}, sources=None)
+        found = LinkSources(None, False, (), None)
+        with patch("custom_components.ha_network_center.coordinator.link_sources", return_value=found) as lookup:
+            Runtime._read_link(runtime, node, readings, None, NOW)
+            Runtime._read_link(runtime, node, readings, None, NOW)
+            self.assertEqual(lookup.call_count, 1, "a second refresh reads the states only")
+            Runtime.forget_link_sources(runtime)
+            Runtime._read_link(runtime, node, readings, None, NOW)
+            self.assertEqual(lookup.call_count, 2, "an entity registry change looks the entities up again")

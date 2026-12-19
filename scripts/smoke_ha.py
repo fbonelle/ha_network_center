@@ -511,8 +511,14 @@ async def verify_backup_and_removal(hass, entry):
     from custom_components.ha_network_center.const import SHOW_SIDEBAR_PANEL
     backup = await exported("export_settings")
     backup["supervision"][SHOW_SIDEBAR_PANEL] = False
+    # Alert rules and typed identities come back with the rest of the settings.
+    rules = {"area:synthetic_area": {"minutes": 15, "recovery": True, "connected": False, "digest": False}}
+    profiles = {"mac:02:00:00:00:00:09": {"manufacturer": "Synthetic Co.", "model": "Box 2"}}
+    backup["supervision"].update(alert_rules=rules, identity_profiles=profiles)
     await restore(backup)
     assert entry.options[SHOW_SIDEBAR_PANEL] is False
+    assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
+    assert (await exported("export_settings"))["supervision"] == backup["supervision"]
     await restore(initial)
     assert await exported("export_settings") == initial
 

@@ -29,6 +29,42 @@ class ConnectivitySourceTests(unittest.TestCase):
         registry = SimpleNamespace(async_get=lambda _: entry if platform else None)
         return read_connectivity(node, {node.state_entity: state}, registry, observer, same_tree, now, default_age)
 
+    def test_a_push_integration_state_stays_current_while_its_entity_is_available(self):
+        node = Node(NODE_ID, "Synthetic display", state_entity="binary_sensor.synthetic_display_status",
+                    state_source=Source.CONNECTIVITY_ENTITY)
+        entry = SimpleNamespace(platform="esphome", domain="binary_sensor", translation_key=None, disabled_by=None)
+        registry = SimpleNamespace(async_get=lambda _: entry)
+
+        class States(dict):
+            started_at = 1_000.0
+
+            def __init__(self, pushing, *args):
+                super().__init__(*args)
+                self.pushing = pushing
+
+            def pushes(self, platform):
+                return self.pushing
+
+        def read(value, *, pushing=True, changed_at=2_000, now=50_000):
+            moment = datetime.fromtimestamp(changed_at, UTC)
+            state = State(node.state_entity, value, {"device_class": "connectivity"}, last_changed=moment, last_reported=moment)
+            return read_connectivity(node, States(pushing, {node.state_entity: state}), registry, None, True, now)
+
+        evidence, diagnostic = read("on")
+        self.assertTrue(evidence.reachable, "an 'on' written once, hours ago, still says the device is connected")
+        self.assertEqual((evidence.observed_at, diagnostic["quality"]), (50_000, "observed"))
+        self.assertFalse(read("off")[0].reachable, "a disconnection is current too")
+        evidence, diagnostic = read("unavailable")
+        self.assertFalse(evidence.reachable, "an entity turned unavailable is the integration losing its device")
+        evidence, diagnostic = read("unavailable", changed_at=900, now=1_100)
+        self.assertIsNone(evidence, "just after a start, the integration has not reached the device yet")
+        self.assertEqual(diagnostic["quality"], "awaiting_announcement")
+        self.assertIsNotNone(read("unavailable", changed_at=900, now=1_400)[0], "once the reading age has passed, it is an absence")
+        evidence, diagnostic = read("on", pushing=False)
+        self.assertIsNone(evidence, "a polling integration's old reading expires")
+        self.assertEqual(diagnostic["quality"], "stale")
+        self.assertIsNone(read("unavailable", pushing=False)[0])
+
     def test_native_kuma_defaults_to_service_and_only_reports_positive_evidence(self):
         node = Node(NODE_ID, "Synthetic device", state_entity=SENSOR)
         evidence, diagnostic = self.read(node, "up")
@@ -114,3 +150,35 @@ class ConnectivitySourceTests(unittest.TestCase):
                          "monitor_pending", "disabled", "incompatible_source", "missing"])
         self.assertEqual(read_services(node, states, registry, 401)[0]["quality"], "stale")
         self.assertIsNone(read_connectivity(node, states, registry, None, False, 101)[0])
+
+
+class PushIntegrationTests(unittest.TestCase):
+    def test_an_integration_pushes_when_its_manifest_says_so_and_the_answer_is_kept(self):
+        from unittest.mock import MagicMock, patch
+
+        from homeassistant.core import CoreState
+
+        from custom_components.ha_network_center.provider_settings import SourceStates
+
+        from homeassistant.loader import IntegrationNotLoaded
+
+        classes = {"esphome": "local_push", "synthetic_cloud": "cloud_push", "ping": "local_polling"}
+        hass = MagicMock(state=CoreState.running)
+
+        def loaded_integration(_hass, domain):
+            # The loader refuses an integration it has not loaded with its own error.
+            if domain not in classes:
+                raise IntegrationNotLoaded(domain)
+            return SimpleNamespace(iot_class=classes[domain])
+
+        with patch("homeassistant.loader.async_get_loaded_integration", side_effect=loaded_integration) as loaded:
+            states = SourceStates(hass, ())
+            self.assertEqual([states.pushes(name) for name in ("esphome", "synthetic_cloud", "ping", "esphome")],
+                             [True, True, False, True])
+            self.assertEqual(loaded.call_count, 3, "each integration is looked up once")
+            self.assertFalse(states.pushes(None))
+            self.assertFalse(states.pushes("not_loaded"), "an integration that is not loaded does not push")
+            # Once it has loaded it is asked again: a refusal is not kept.
+            classes["not_loaded"] = "local_push"
+            self.assertTrue(states.pushes("not_loaded"))
+

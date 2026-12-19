@@ -35,7 +35,7 @@ from .address_plan import address_plans
 from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
-from .attachment_changes import AttachmentTracker
+from .attachment_changes import AttachmentTracker, bursts
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -68,7 +68,7 @@ from .models import Node, Source, Status, named_by_mac
 from .network_sources import RADIO_NODES, NetworkSources, client_band
 from .node_entities import NodeEntities
 from .organization import organization
-from .link_quality import published_links, read_link
+from .link_quality import LinkSources, link_sources, published_links, read_link_from
 from .ports import path_rates, port_facts
 from .provider_settings import DISABLED_SOURCES, SourceStates
 from .radios import legacy_strings, radio_objects, radio_payload, radios_of
@@ -276,6 +276,8 @@ class Runtime(AlertQueue):
         # Status summary of the last "Published topology revision" line, repeated only on change.
         self._logged_summary: tuple[Any, ...] | None = None
         self._candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
+        # The entities each record's link is read from, kept until a registry or the topology changes.
+        self._link_sources: dict[UUID, LinkSources] = {}
         # Area, floor, labels and hardware of each equipment, read from the registries once and
         # kept until a registry or the topology changes (see start and update_topology).
         self._organizations: dict[UUID, dict[str, Any]] = {}
@@ -454,6 +456,9 @@ class Runtime(AlertQueue):
         valid_export = exported is None or (type(exported) in (int, float) and isfinite(exported))
         self.last_export = exported if valid_export else None
         rejected += not valid_export
+        # The Wi-Fi attachment each client held before the restart: a value that comes back
+        # afterwards is compared with it rather than taken as a new starting point.
+        rejected += self.attachments.restore(data.get("attachments"), {str(node_id): node_id for node_id in self.topology.nodes})
         if rejected:
             _LOGGER.warning("Ignored damaged maintenance data: rejected_entries=%d", rejected)
 
@@ -475,6 +480,7 @@ class Runtime(AlertQueue):
         # Each registry event carries its own data type: one subscription each.
         self.unsubscribe.extend((
             self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self.forget_organizations),
+            self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self.forget_link_sources),
             self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self.forget_organizations),
             self.hass.bus.async_listen(fr.EVENT_FLOOR_REGISTRY_UPDATED, self.forget_organizations),
             self.hass.bus.async_listen(lr.EVENT_LABEL_REGISTRY_UPDATED, self.forget_organizations),
@@ -597,6 +603,9 @@ class Runtime(AlertQueue):
             self.source_repairs.refresh(self.topology, self.wan_settings, now)
         trace = _LOGGER.isEnabledFor(logging.DEBUG)
         entities = er.async_get(self.hass)
+        # Candidate access points depend on the topology alone: computed once per router and
+        # network name per refresh, shared by the deductions and the published records.
+        self._candidate_memo = {}
         readings = self._read_sources(entities, now, trace)
         self._trace_sources(readings)
         self._track_attachments(readings, now)
@@ -643,7 +652,7 @@ class Runtime(AlertQueue):
         is reported. The BSSIDs the clients report are compared with the declared radios.
         """
         topology = self.topology
-        memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
+        memo = self._candidate_memo
         clients = []
         for node in topology.nodes.values():
             info = readings.wifi[node.node_id]
@@ -844,7 +853,9 @@ class Runtime(AlertQueue):
         """Read what Home Assistant holds about the equipment's link: signal, negotiated rates, response time."""
         if not (node.router_tracker or node.device_id or node.state_entity):
             return
-        if not (link := read_link(node, self.source_states, entities, now, readings.devices)):
+        if (sources := self._link_sources.get(node.node_id)) is None:
+            sources = self._link_sources[node.node_id] = link_sources(node, entities, readings.devices)
+        if not (link := read_link_from(node, self.source_states, sources, now)):
             return
         readings.link_quality[node.node_id] = link
         if readings.sources is not None:
@@ -896,8 +907,6 @@ class Runtime(AlertQueue):
                          previous_lan, self.lan_summary.status, self.lan_summary.counts["observed"],
                          self.lan_summary.counts["supervised"])
         self._announce_incidents(changes, old_ids)
-        # Candidate access points are computed once per router and network name per refresh.
-        self._candidate_memo = {}
         self._wired_without_candidate = 0
         self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
         self._ports, self._path_rates = readings.ports, readings.path_rates
@@ -991,10 +1000,15 @@ class Runtime(AlertQueue):
             })
 
     def _track_attachments(self, readings: RefreshReadings, now: float) -> None:
-        """Tell the Journal when a client's band, medium or router-named access point changes and holds."""
+        """Tell the Journal when a client's band, medium or router-named access point changes and holds.
+
+        Changes one router reported for many of its clients at once are told as one event of
+        that router: the clients keep their held value (see ``attachment_changes``).
+        """
         if self.paused_since is not None:
             return
         kinds = {"band": "band_changed", "medium": "medium_changed", "access_point": "ap_named_changed"}
+        held = []
         for node in self.topology.nodes.values():
             if node.node_type in {"router", "gateway", "switch", "access_point"} or self.topology.children[node.node_id]:
                 continue
@@ -1003,14 +1017,34 @@ class Runtime(AlertQueue):
             values = {"band": readings.wifi_bands.get(node.node_id, (None, None))[0],
                       "medium": readings.wifi[node.node_id].get("reported_medium") if node.router_tracker else None,
                       "access_point": ap.name if ap else None}
+            source = readings.network_routers.get(node.node_id) if node.router_tracker else None
             for name, value in values.items():
-                if (change := self.attachments.observe(node.node_id, name, value, now)) is None:
-                    continue
-                _LOGGER.debug("Wi-Fi attachment change held: field=%s", name)
-                record_change(self.hass, self.entry_id, kinds[name], key=str(node.node_id), name=node.name,
-                              sources=[node.router_tracker] if node.router_tracker else [], node=str(node.node_id),
-                              before=change[0], after=change[1])
+                if (change := self.attachments.observe(node.node_id, name, value, now)) is not None:
+                    held.append((node, name, *change, source))
+        grouped = {id(change) for group in bursts(held) for change in group}
+        for group in bursts(held):
+            node, name, _before, after, _since, source = group[0]
+            router = self.topology.nodes.get(UUID(source))
+            for member, held_field, before, value, _start, _source in group:
+                self.attachments.absorb(member.node_id, held_field, before, value)
+            _LOGGER.info("Wi-Fi attachment burst of one source told once: field=%s, clients=%d", name, len(group))
+            record_change(self.hass, self.entry_id, "clients_reassigned", key=source, name=router.name if router else "",
+                          sources=sorted({member.router_tracker for member, *_ in group if member.router_tracker}),
+                          node=source, before=len(group), after=after, flags=[name])
+        for told in held:
+            if id(told) in grouped:
+                continue
+            node, name, before, after, _since, _source = told
+            if not self.attachments.tell(node.node_id, now):
+                continue
+            _LOGGER.debug("Wi-Fi attachment change held: field=%s", name)
+            record_change(self.hass, self.entry_id, kinds[name], key=str(node.node_id), name=node.name,
+                          sources=[node.router_tracker] if node.router_tracker else [], node=str(node.node_id),
+                          before=before, after=after)
         self.attachments.forget(set(self.topology.nodes))
+        if self.attachments.dirty:
+            self.attachments.dirty = False
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
 
     def _node_payload(self, node: Node, entities: Any, now: float, wifi: dict[UUID, dict[str, Any]], wifi_bands: dict[UUID, tuple[Any, Any]], observed_wifi: dict[UUID, str], network_routers: dict[Any, str],
                       estimated_wifi: dict[Any, str], node_traffic: dict[UUID, float],
@@ -1196,6 +1230,11 @@ class Runtime(AlertQueue):
     def forget_organizations(self, _event: Any = None) -> None:
         """A registry changed: names, areas and labels are read again at the next refresh."""
         self._organizations.clear()
+        self._link_sources.clear()
+
+    def forget_link_sources(self, _event: Any = None) -> None:
+        """An entity was added, removed or changed: the link entities are looked up again."""
+        self._link_sources.clear()
 
     def _candidate_payload(self, node: Node, observed_wifi: Mapping[UUID, str], estimated_wifi: Mapping[Any, str],
                            router: str | None, wifi: Mapping[str, Any]) -> dict[str, Any]:
@@ -1262,6 +1301,7 @@ class Runtime(AlertQueue):
             "last_answer": {str(node_id): at for node_id, at in self.last_answer.items()},
             "last_radio": {str(node_id): [ap, at] for node_id, (ap, at) in self.last_radio.items()},
             "last_export": self.last_export,
+            "attachments": self.attachments.export(),
         }
 
     @callback
@@ -1469,6 +1509,8 @@ class Runtime(AlertQueue):
                 self.absences.pop(key, None)
         self.ssid_history = {key: value for key, value in self.ssid_history.items() if key in topology.nodes}
         self.topology = topology
+        self._candidate_memo = {}
+        self._link_sources = {}
         self.configuration_revision += 1
         if observer_id != self.observer_id:
             self.absences.clear()

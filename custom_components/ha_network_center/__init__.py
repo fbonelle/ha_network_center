@@ -157,6 +157,8 @@ async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
         await panel_custom.async_register_panel(
             hass, PANEL_PATH, "ha-network-center-panel", sidebar_title=await async_display_name(hass),
             sidebar_icon="mdi:lan", module_url=ASSET_URL, require_admin=True,
+            # The integration's card in Settings → Devices & services opens this panel.
+            config_panel_domain=DOMAIN,
         )
     else:
         frontend.async_remove_panel(hass, PANEL_PATH)

@@ -246,6 +246,7 @@
               "band_changed": "Banda Wi-Fi canviada",
               "medium_changed": "Canvi entre cable i Wi-Fi",
               "ap_named_changed": "Punt d’accés indicat per l’encaminador canviat",
+              "clients_reassigned": "Clients indicats alhora per l’encaminador",
               "equipment_added": "Equip afegit",
               "equipment_removed": "Equip retirat",
               "equipment_moved": "Equip mogut",

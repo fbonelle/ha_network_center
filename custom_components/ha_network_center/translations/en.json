@@ -246,6 +246,7 @@
               "band_changed": "Wi-Fi band changed",
               "medium_changed": "Wired or Wi-Fi changed",
               "ap_named_changed": "Access point named by the router changed",
+              "clients_reassigned": "Clients reported at once by the router",
               "equipment_added": "Equipment added",
               "equipment_removed": "Equipment removed",
               "equipment_moved": "Equipment moved",
