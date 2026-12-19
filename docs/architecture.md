@@ -18,8 +18,12 @@ The frontend is a set of global TypeScript scripts assembled in the order of `fr
 | `panel-styles.ts`, `panel-build.ts`, `panel-pages.ts` | The element's style sheet, the construction of its shadow DOM and its tab pages. |
 | `panel-feed.ts`, `panel-navigation.ts`, `panel-settings.ts` | The topology feed, the address and tab navigation, and the settings it edits. |
 | `panel-render.ts`, `panel-overview.ts`, `panel-filters.ts`, `panel-tree.ts`, `panel-wifi-list.ts`, `panel-incidents.ts` | Rendering of each view from the snapshot. |
-| `panel-details.ts`, `panel-inspector.ts`, `panel-diagram.ts`, `panel-diagram-draw.ts` | Selection and inspector, then the schematic and its drawing. |
-| `yaml-transfer.ts`, `supervision-settings.ts`, `discovery-settings.ts` | Sections with their own state: YAML transfer, supervision and discovery settings. |
+| `panel-details.ts`, `panel-inspector.ts`, `panel-record-commands.ts`, `panel-declared-blocks.ts` | Selection and inspector: the record of an equipment, its tabs and commands, and its declared blocks (radios, ports, end-to-end rate). |
+| `panel-diagram.ts`, `panel-diagram-draw.ts` | The schematic and its drawing. |
+| `dialog-shell.ts`, `declaration-window.ts` | The shell every dialog shares, and the common base of the declaration windows (what is typed, the footer, the command and its refusal). |
+| `radio-window.ts`, `port-window.ts`, `address-plan.ts` | The declaration windows (radios, switch ports, address ranges and assignment) and the address plan. |
+| `admin-workshop.ts`, `admin-todo.ts`, `admin-maintenance.ts`, `admin-styles.ts` | Administration: its sections and equipment table, then To do, Maintenance and switch-offs, and its style sheet, attached to the same class. |
+| `yaml-transfer.ts`, `supervision-settings.ts`, `threshold-settings.ts`, `discovery-settings.ts`, `settings-layout.ts` | Sections with their own state: YAML transfer, supervision, thresholds and discovery settings, and the layout of the Configuration tab. |
 | `panel-define.ts` | Registration of the custom elements and card entries, once every part is attached. |
 | `topology-cards.ts` | The card editor and the household summary card. |
 

@@ -83,16 +83,8 @@ function showPortWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapshot
     return {ports, assignments};
   };
   const state = () => JSON.stringify([form.count, form.speed, form.fastCount, form.fastSpeed, form.uplink, [...form.assigned]]);
-  const initial = state();
-  const shell = new DialogShell("nc-port-window", m.record.close);
-  shell.setHeader({icon: "mdi:ethernet", title: words.window_title, eyebrow: node.name});
-  let warned = false;
-  shell.beforeClose = () => {
-    if (state() === initial || warned) return true;
-    warned = true;
-    shell.showBanner("warning", m.record.unsaved_title, m.record.unsaved_text);
-    return false;
-  };
+  const declaration = new DeclarationWindow("nc-port-window", {icon: "mdi:ethernet", title: words.window_title, eyebrow: node.name}, m, state);
+  const shell = declaration.shell;
 
   const field = (label: string, key: "count" | "speed" | "fastCount" | "fastSpeed", optional: boolean) => {
     const line = document.createElement("label");
@@ -150,32 +142,23 @@ function showPortWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapshot
 
   function footer() {
     const problem = portProblem(form);
-    shell.setActions([
-      ...(previous.ports ? [{label: words.withdraw, kind: "quiet" as const, onClick: () => void send(null)}] : []),
-      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: words.save, kind: "primary", disabled: state() === initial || !!problem, onClick: () => void send(payload())},
-    ], problem ? format(words[problem.key], {number: problem.number ?? 0}) : "");
+    declaration.footer(
+      [{label: words.save, kind: "primary", disabled: !declaration.changed() || !!problem, onClick: () => void send(payload())}],
+      problem ? format(words[problem.key], {number: problem.number ?? 0}) : "",
+      previous.ports ? [{label: words.withdraw, kind: "quiet", onClick: () => void send(null)}] : []);
   }
 
-  async function send(change: ReturnType<typeof payload> | null) {
-    shell.setBusy(true);
-    shell.clearBanner();
-    try {
-      await hass.callWS({type: "ha_network_center/set_switch_ports", node_id: nodeId, previous,
-        ports: change?.ports ?? null, ...(change ? {assignments: change.assignments} : {})});
-      console.info("[ha_network_center] Declared the ports of a switch: declared=%s, ports=%d", !!change, change?.ports.count ?? 0);
-      warned = true;
-      shell.dialog.close();
-      saved?.(change ? words.saved : words.withdrawn);
-    } catch (error) {
-      const code = requestErrorCode(error);
-      console.warn("[ha_network_center] Port declaration refused: code=%s", code);
-      shell.showBanner("warning", m.record.conflict_title, code === "settings_changed" ? words.changed : words.refused);
-    } finally { shell.setBusy(false); }
+  function send(change: ReturnType<typeof payload> | null) {
+    return declaration.send(hass, {type: "ha_network_center/set_switch_ports", node_id: nodeId, previous,
+      ports: change?.ports ?? null, ...(change ? {assignments: change.assignments} : {})}, "Port declaration",
+      code => code === "settings_changed" ? words.changed : words.refused,
+      () => {
+        console.info("[ha_network_center] Declared the ports of a switch: declared=%s, ports=%d", !!change, change?.ports.count ?? 0);
+        saved?.(change ? words.saved : words.withdrawn);
+      });
   }
 
   renderPorts();
   footer();
-  shell.show(root);
-  shell.focusTitle();
+  declaration.open(root);
 }
