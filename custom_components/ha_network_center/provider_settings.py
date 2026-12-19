@@ -75,7 +75,7 @@ def _entity_capability(entity: Any, domain: str) -> str | None:
 
 def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
     """Discover loaded contributors by their actual capabilities, including custom domains."""
-    from .discovery import device_entry_ids, device_macs
+    from .discovery import device_macs
 
     loaded = set(hass.config.components)
     entries = {item.entry_id: item.domain for item in hass.config_entries.async_entries()
@@ -136,8 +136,30 @@ def disabled_sources(hass: HomeAssistant) -> set[str]:
     return set(entries[0].options.get(DISABLED_SOURCES, ())) if entries else set()
 
 
+def device_entry_ids(device: Any) -> set[str]:
+    """Return the config entries a registry device belongs to.
+
+    Since Core 2026.12 a device belongs to a single config entry, config_entry_id; reading
+    config_entries is deprecated for such devices. Composite devices, still shared by
+    several entries until Core 2027.8, keep their full set without a warning. Objects
+    without config_entry_id (test doubles) fall back to their config_entries.
+    """
+    entry_id = getattr(device, "config_entry_id", None)
+    if entry_id is None or getattr(device, "is_composite_device", False) is True:
+        return set(getattr(device, "config_entries", None) or ())
+    return {entry_id}
+
+
 def device_enabled(hass: HomeAssistant, device: Any, disabled: Iterable[str]) -> bool:
-    owners = {item.domain for entry_id in getattr(device, "config_entries", ())
+    """Whether a registry device still has a source that is turned on.
+
+    A device counts while one of the integrations it belongs to is not among the sources
+    turned off; a device no integration owns always counts. The owners are read with
+    ``device_entry_ids``, never through the deprecated ``config_entries`` of a device that
+    belongs to a single entry: once Home Assistant removes that property, reading it would
+    silently name no owner and count again every device whose only source is turned off.
+    """
+    owners = {item.domain for entry_id in device_entry_ids(device)
               if (item := hass.config_entries.async_get_entry(entry_id))}
     return not owners or bool(owners - set(disabled))
 

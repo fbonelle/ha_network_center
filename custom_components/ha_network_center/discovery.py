@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
 from .measurements import MEASUREMENTS
-from .provider_settings import device_enabled
+from .provider_settings import device_enabled, device_entry_ids
 from .sources import CONNECTIVITY_PROVIDERS, is_kuma_status
 
 if TYPE_CHECKING:
@@ -23,22 +23,7 @@ if TYPE_CHECKING:
     from .topology import Topology
 
 
-
 EXCLUDED_DEVICES = "discovery_excluded_devices"
-
-
-def device_entry_ids(device: Any) -> set[str]:
-    """Return the config entries a registry device belongs to.
-
-    Since Core 2026.12 a device belongs to a single config entry, config_entry_id; reading
-    config_entries is deprecated for such devices. Composite devices, still shared by
-    several entries until Core 2027.8, keep their full set without a warning. Objects
-    without config_entry_id (test doubles) fall back to their config_entries.
-    """
-    entry_id = getattr(device, "config_entry_id", None)
-    if entry_id is None or getattr(device, "is_composite_device", False) is True:
-        return set(getattr(device, "config_entries", None) or ())
-    return {entry_id}
 
 
 def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collection[str] | None = None) -> set[str]:

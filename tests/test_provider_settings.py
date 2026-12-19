@@ -5,9 +5,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center import provider_settings
-from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES, source_catalog
+from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES, device_enabled, source_catalog
 
 
 def registry_entity(entity_id, platform, device_class=None):
@@ -91,3 +92,40 @@ class SupervisionMeasurementTests(TestCase):
               patch.object(provider_settings.er, "async_get", return_value=Record(entities={e.entity_id: e for e in entities}))):
             row = next(item for item in source_catalog(hass, entry) if item["key"] == "glances")
         self.assertEqual((row["state"], row["provides"]), ("used", ["traffic"]))
+
+
+class DeviceOwnerTests(TestCase):
+    """A device whose only source is turned off stays out, whatever kind of registry device it is."""
+
+    def setUp(self):
+        domains = {"router-entry": "demo_router", "tracker-entry": "demo_tracker"}
+        self.hass = Record(config_entries=Record(
+            async_get_entry=lambda entry_id: Record(domain=domains[entry_id]) if entry_id in domains else None))
+
+    def assert_follows_its_source(self, device):
+        self.assertFalse(device_enabled(self.hass, device, {"demo_router"}))
+        self.assertTrue(device_enabled(self.hass, device, {"demo_tracker"}))
+        self.assertTrue(device_enabled(self.hass, device, ()))
+
+    def test_a_regular_device_is_read_by_its_single_entry_without_the_deprecated_property(self):
+        device = dr.DeviceEntry(id="device", config_entry_id="router-entry")
+        # Reading config_entries on a device that belongs to one entry is what Home Assistant
+        # reports as deprecated, and what will name no owner once the property is removed.
+        with patch.object(dr, "_report_deprecated_config_entries_property") as reported:
+            self.assert_follows_its_source(device)
+        reported.assert_not_called()
+
+    def test_a_child_device_is_read_by_its_entry_too(self):
+        child = dr.ChildDeviceEntry(id="channel", config_entry_id="router-entry", parent_device_id="device")
+        with patch.object(dr, "report_usage") as reported:
+            self.assert_follows_its_source(child)
+        reported.assert_not_called()
+
+    def test_a_composite_device_counts_while_one_of_its_sources_is_on(self):
+        shared = Record(config_entry_id="router-entry", is_composite_device=True, config_entries={"router-entry", "tracker-entry"})
+        self.assertTrue(device_enabled(self.hass, shared, {"demo_router"}))
+        self.assertFalse(device_enabled(self.hass, shared, {"demo_router", "demo_tracker"}))
+
+    def test_a_device_nobody_owns_always_counts(self):
+        self.assertTrue(device_enabled(self.hass, Record(), {"demo_router"}))
+        self.assertTrue(device_enabled(self.hass, dr.DeviceEntry(id="orphan", config_entry_id="gone"), {"demo_router"}))
