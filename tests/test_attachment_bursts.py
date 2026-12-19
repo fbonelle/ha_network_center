@@ -27,7 +27,7 @@ LONE = Node(UUID(int=30), "Lone client", link="wifi", router_tracker="device_tra
 def runtime():
     return SimpleNamespace(topology=Topology((ROUTER, UPSTAIRS, *CLIENTS, LONE)), paused_since=None, hass=MagicMock(),
                            entry_id="entry", attachments=AttachmentTracker(), maintenance_store=MagicMock(),
-                           maintenance_payload=dict, source_states={})
+                           maintenance_payload=dict, source_states={}, _attachments_topology=None)
 
 
 def readings(where):
@@ -95,3 +95,18 @@ class AttachmentBurstTests(TestCase):
         with patch("custom_components.ha_network_center.coordinator.record_change") as record:
             Runtime._track_attachments(coordinator, readings({node: UPSTAIRS for node in (*CLIENTS, LONE)}), 0)
         record.assert_not_called()
+
+    def test_a_removed_client_is_forgotten_once_for_each_topology(self):
+        """The held values are sorted when the topology changes, not at every refresh."""
+        coordinator = runtime()
+        upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}
+        with patch("custom_components.ha_network_center.coordinator.record_change"):
+            Runtime._track_attachments(coordinator, readings(upstairs), 0)
+            self.assertIn((LONE.node_id, "access_point"), coordinator.attachments.held)
+            with patch.object(coordinator.attachments, "forget", wraps=coordinator.attachments.forget) as forget:
+                Runtime._track_attachments(coordinator, readings(upstairs), 5)
+                forget.assert_not_called()
+                coordinator.topology = Topology((ROUTER, UPSTAIRS, *CLIENTS))
+                Runtime._track_attachments(coordinator, readings(upstairs), 10)
+                forget.assert_called_once()
+        self.assertNotIn((LONE.node_id, "access_point"), coordinator.attachments.held)

@@ -32,6 +32,11 @@ class Health:
     read: Status | None = None
 
 
+# What stands for an equipment never evaluated, and for one without evidence at this refresh.
+_NO_HEALTH = Health()
+_NO_EVIDENCE: list[Observation] = []
+
+
 def evaluate(
     topology: Topology,
     observations: Iterable[Observation],
@@ -53,6 +58,8 @@ def evaluate(
     confirms a new failure in time and without waiting as unknown.
     """
     old = previous or {}
+    # Read for every equipment at every refresh: an empty set is not asked about each of them.
+    paused, switched_off, reread = bool(maintenance), bool(powered_off), bool(settled)
     evidence: dict[UUID, list[Observation]] = defaultdict(list)
     for item in observations:
         if (
@@ -69,16 +76,20 @@ def evaluate(
     for node_id in topology.order:
         node = topology.nodes[node_id]
         neutralized = global_maintenance or inherited.get(node.parent_id, False)
-        earlier = old.get(node_id, Health())
+        known_before = old.get(node_id, _NO_HEALTH)
+        earlier = known_before
+        in_maintenance = paused and node_id in maintenance
+        off = switched_off and node_id in powered_off
         if (
             (earlier.own == Status.MAINTENANCE or earlier.maintenance_inherited)
-            and not (neutralized or node_id in maintenance or node_id in powered_off)
+            and not (neutralized or in_maintenance or off)
         ):
             # Leaving maintenance restarts the grace: a failure seen under maintenance is not
             # carried over as known, so the equipment waits as unknown until it is confirmed.
             earlier = replace(earlier, pending_since=None, failure_key=(),
                               own=Status.UNKNOWN if earlier.own == Status.OFFLINE else earlier.own)
-        state = _direct(node, evidence[node_id], earlier, now, grace_period, node_id in settled)
+        seen_now = evidence.get(node_id, _NO_EVIDENCE)
+        state = _direct(node, seen_now, earlier, now, grace_period, reread and node_id in settled)
         if node.sleepy and node.expected_checkin_interval:
             last = (checkins or {}).get(node_id, earlier.last_checkin)
             if last is not None:
@@ -88,14 +99,14 @@ def evaluate(
                 elif state.own != Status.ONLINE:
                     state = Health(own=Status.SLEEPING, reason="absence_allowed")
                 state = replace(state, last_checkin=last)
-        if node_id in maintenance:
+        if in_maintenance:
             state = replace(state, own=Status.MAINTENANCE, reason="explicit_maintenance", read=state.own)
-        elif node_id in powered_off:
+        elif off:
             reason = "power_conflict" if state.own == Status.ONLINE else "intentional_power_off"
             state = replace(state, own=Status.POWERED_OFF, reason=reason, read=state.own)
         inherited[node_id] = neutralized or state.own in {Status.MAINTENANCE, Status.POWERED_OFF}
-        seen = [item.observed_at for item in evidence[node_id] if item.reachable]
-        known = old.get(node_id, Health()).last_evidence
+        seen = [item.observed_at for item in seen_now if item.reachable]
+        known = known_before.last_evidence
         last_evidence = max([*seen, *([known] if known is not None else [])], default=None)
         states[node_id] = replace(state, maintenance_inherited=neutralized, last_evidence=last_evidence)
 

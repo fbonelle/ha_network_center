@@ -103,9 +103,13 @@ def tracker_reading(state: State | None, platform: str | None, now: float, max_a
 
     A client the router sees on a cable has no radio link: nothing is read for it.
     """
-    if state is None or state.state != "home" or observation_issue(state, now, max_age):
+    if state is None or state.state != "home":
         return {}
-    if tracker_medium(state) == "wired":
+    attributes = state.attributes
+    if platform not in NEGOTIATED_RATES and not any(attribute in attributes for attribute in SIGNAL_ATTRIBUTES):
+        # A tracker that publishes neither a signal nor a rate: nothing to read, whatever its age.
+        return {}
+    if observation_issue(state, now, max_age) or tracker_medium(state) == "wired":
         return {}
     reading: dict[str, Any] = {}
     for attribute in SIGNAL_ATTRIBUTES:

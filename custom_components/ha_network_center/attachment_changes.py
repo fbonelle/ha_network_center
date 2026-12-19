@@ -29,7 +29,7 @@ after a start is as silent as before it, and a burst is still in progress after 
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field as data_field
 from math import isfinite
 from typing import Any, NamedTuple
@@ -46,6 +46,8 @@ ENDED_LIMIT = 50
 # How a client left a burst: back to the value it held before, or to another one.
 RETURNED = "returned"
 MOVED = "moved"
+# Marks a device field no value was ever held for (None is a reading like another once held).
+_NEVER: Any = object()
 
 
 class Change(NamedTuple):
@@ -149,20 +151,28 @@ class AttachmentTracker:
         refresh to ``settle``, which tells the bursts of a source apart from the changes of
         a single device, then calls ``progress``.
         """
+        # Called for every client and field at every refresh: an unchanged reading costs one lookup.
         key = (node, field)
         if value is None:
-            if answered:
-                self.unreported.add(key)
-            else:
-                self.unreported.discard(key)
+            # Only a burst in progress asks whether a source stopped reporting a reading.
+            if self.bursts:
+                if answered:
+                    self.unreported.add(key)
+                else:
+                    self.unreported.discard(key)
+            elif self.unreported:
+                self.unreported.clear()
             return None
-        self.unreported.discard(key)
-        if key not in self.held:
+        if self.unreported:
+            self.unreported.discard(key)
+        held = self.held.get(key, _NEVER)
+        if held is _NEVER:
             self.held[key] = value
             self.dirty = True
             return None
-        if value == self.held[key]:
-            self.candidate.pop(key, None)
+        if value == held:
+            if self.candidate:
+                self.candidate.pop(key, None)
             return None
         pending = self.candidate.get(key)
         if pending is None or pending[0] != value:
@@ -170,7 +180,7 @@ class AttachmentTracker:
             return None
         if now - pending[1] < self.stable_seconds:
             return None
-        before = self.held[key]
+        before = held
         self.held[key] = value
         self.dirty = True
         del self.candidate[key]
@@ -292,8 +302,11 @@ class AttachmentTracker:
             del self.told[stale]
         return True
 
-    def forget(self, keep: set[Any]) -> None:
-        """Drop the devices that left the topology: they hold no burst open."""
+    def forget(self, keep: Collection[Any]) -> None:
+        """Drop the devices that left the topology: they hold no burst open.
+
+        The caller asks once for each topology, not at every refresh.
+        """
         for key in [key for key in self.held if key[0] not in keep]:
             self.held.pop(key, None)
             self.candidate.pop(key, None)

@@ -103,6 +103,9 @@ PRESENCE_FIELDS = ("state_source", "state_entity", "connectivity_max_age", "netw
 
 # Evidence fields served per equipment by get_node rather than published in every snapshot.
 EVIDENCE_FIELDS = ("wifi_evidence", "wifi_diagnostics")
+# How many answers of the declared radios are kept for one topology before starting over:
+# several per client of the largest tree, so that readings that keep changing cannot grow it without end.
+DEDUCTION_MEMO_SIZE = 8192
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -244,6 +247,8 @@ class Runtime(AlertQueue):
         # assembled (they no longer change), newest last.
         self.journal_reads: dict[tuple[str, str | None], Future[Any]] = {}
         self.attachments = AttachmentTracker()
+        # The topology whose removed devices the tracker has already forgotten.
+        self._attachments_topology: Any = None
         self.journal_days: dict[tuple[str, str | None], dict[str, Any]] = {}
         self.import_lock = Lock()
         self.incidents: dict[UUID, Any] = {}
@@ -334,6 +339,8 @@ class Runtime(AlertQueue):
         self.reverse_dns: dict[str, Any] = {"state": "off"}
         self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
         self._radio_trees: tuple[Any, dict[str | None, list[Node]]] = (None, {})
+        # What the declared radios answer for the values the clients share, kept for one topology.
+        self._deductions: tuple[Any, dict[tuple[Any, ...], Any]] = (None, {})
         self._path_cache: tuple[Any, Any, dict[UUID, dict[str, Any]]] = (None, None, {})
         # Sources that list equipment without its address, and ignored records no longer seen.
         self.address_findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [],
@@ -702,6 +709,13 @@ class Runtime(AlertQueue):
         """
         topology = self.topology
         memo = self._candidate_memo
+        # What the declared radios say depends on the declarations and on a few values many
+        # clients share (their router, their network name, their access point, their band):
+        # each answer is computed once for a topology, not once per client and per refresh.
+        if self._deductions[0] is not topology or len(self._deductions[1]) > DEDUCTION_MEMO_SIZE:
+            self._deductions = (topology, {})
+        known = self._deductions[1]
+        key: tuple[Any, ...]
         clients = []
         for node in topology.nodes.values():
             info = readings.wifi[node.node_id]
@@ -709,28 +723,40 @@ class Runtime(AlertQueue):
                 continue
             router = readings.network_routers.get(node.node_id)
             named = readings.observed_wifi.get(node.node_id)
+            ssid = info.get("observed_ssid")
             if (not (node.parent_id or node.is_root) and router and not named and node.node_id not in readings.estimated_wifi
-                    and not (node.link == "unknown" and info.get("reported_medium") == "wired")
-                    and (deduced := deduced_access_point(topology, node, router, info, memo))):
-                readings.estimated_wifi[node.node_id] = deduced
-                readings.deduced_wifi.add(node.node_id)
+                    and ssid and not (node.link == "unknown" and info.get("reported_medium") == "wired")):
+                # The clients here are not radios, so the answer depends on the router and the name alone.
+                if (key := ("access_point", router, ssid)) not in known:
+                    known[key] = deduced_access_point(topology, node, router, info, memo)
+                if deduced := known[key]:
+                    readings.estimated_wifi[node.node_id] = deduced
+                    readings.deduced_wifi.add(node.node_id)
             parent = topology.nodes.get(node.parent_id) if node.parent_id else None
             access_point = named or readings.estimated_wifi.get(node.node_id) or (
                 str(parent.node_id) if parent is not None and parent.node_type in RADIO_NODES else None)
-            ssid = info.get("observed_ssid")
             if not (ssid or access_point):
                 # Neither a network name nor an access point: the declared radios say nothing of this client.
                 continue
             band, _ = readings.wifi_bands.get(node.node_id, (None, None))
-            if issues := network_issues(topology, access_point, ssid, band):
+            if (key := ("issues", access_point, ssid, band)) not in known:
+                known[key] = network_issues(topology, access_point, ssid, band)
+            if issues := known[key]:
                 info["wifi_issues"] = [*info["wifi_issues"], *issues]
-            if band is None and (found := deduced_band(topology, ssid, access_point, router, self._tree_radios(topology))) is not None:
-                band = found
-                readings.wifi_bands[node.node_id] = (found, "ssid")
-            radio = link_radio(topology, access_point, info.get("observed_bssid"), band)
-            if radio and (link := compact({"wifi_standard": radio.standard, "wifi_rate_mbps": radio.max_rate_mbps})):
-                readings.wifi_links[node.node_id] = link
-            if ssid and info.get("observed_bssid"):
+            if band is None:
+                if (key := ("band", ssid, access_point, router)) not in known:
+                    known[key] = deduced_band(topology, ssid, access_point, router, self._tree_radios(topology))
+                if (found := known[key]) is not None:
+                    band = found
+                    readings.wifi_bands[node.node_id] = (found, "ssid")
+            bssid = info.get("observed_bssid")
+            if (key := ("radio", access_point, bssid, band)) not in known:
+                radio = link_radio(topology, access_point, bssid, band)
+                known[key] = compact({"wifi_standard": radio.standard, "wifi_rate_mbps": radio.max_rate_mbps}) if radio else {}
+            if link := known[key]:
+                # Each client gets its own copy: the published rows are compared and changed apart.
+                readings.wifi_links[node.node_id] = dict(link)
+            if ssid and bssid:
                 measured = band if readings.wifi_bands.get(node.node_id, (None, None))[1] != "ssid" else None
                 # The access point a router names for the client attributes its BSSID; one
                 # the BSSID itself designated says nothing more about it.
@@ -908,6 +934,9 @@ class Runtime(AlertQueue):
             return
         if (sources := self._link_sources.get(node.node_id)) is None:
             sources = self._link_sources[node.node_id] = link_sources(node, entities, readings.devices)
+        if not (node.router_tracker or sources.signal_sensors or sources.response_entity):
+            # Nothing can hold a reading of this link: most wired equipment stop here.
+            return
         if not (link := read_link_from(node, self.source_states, sources, now, self.thresholds)):
             return
         readings.link_quality[node.node_id] = link
@@ -1112,7 +1141,10 @@ class Runtime(AlertQueue):
             record_change(self.hass, self.entry_id, kinds[change.field], key=str(client.node_id), name=client.name,
                           sources=[client.router_tracker] if client.router_tracker else [], node=str(client.node_id),
                           before=change.before, after=change.after)
-        self.attachments.forget(set(self.topology.nodes))
+        if self._attachments_topology is not self.topology:
+            # Devices only leave with the topology: the held values are sorted once for each.
+            self._attachments_topology = self.topology
+            self.attachments.forget(self.topology.nodes)
         if self.attachments.dirty:
             self.attachments.dirty = False
             self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
@@ -1170,22 +1202,23 @@ class Runtime(AlertQueue):
         if node.node_type in RADIO_NODES:
             return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
                             "backhaul": node.backhaul})
-        link = self._wifi_links.get(node.node_id) or {}
-        if node.node_id not in estimated_wifi:
+        link = (self._wifi_links and self._wifi_links.get(node.node_id)) or {}
+        if not estimated_wifi or node.node_id not in estimated_wifi:
             return link
         # How an estimated access point was found: the client's subnet, or its network name.
         return {"estimated_wifi_source": "ssid" if node.node_id in self._deduced_wifi else "subnet", **link}
 
     def _declared_payload(self, node: Node) -> dict[str, Any]:
         """What the declarations and the link readings add to an equipment, each only when it has something to say."""
+        # Asked for every equipment at every refresh: a reading nobody has is not looked up for each.
         found: dict[str, Any] = {}
-        if ports := self._ports.get(node.node_id):
+        if self._ports and (ports := self._ports.get(node.node_id)):
             found["ports"] = ports
         if node.parent_port is not None:
             found["parent_port"] = node.parent_port
-        if rate := self._path_rates.get(node.node_id):
+        if self._path_rates and (rate := self._path_rates.get(node.node_id)):
             found["path_rate"] = rate
-        if link := self.link_quality.get(node.node_id):
+        if self.link_quality and (link := self.link_quality.get(node.node_id)):
             found["link_quality"] = link
         return found
 
