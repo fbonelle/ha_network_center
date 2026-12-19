@@ -6,9 +6,11 @@ from custom_components.ha_network_center.attachment_changes import (
     BURST_MIN,
     BURST_SECONDS,
     DAILY_CAP,
+    RETURN_SECONDS,
     STABLE_SECONDS,
     AttachmentTracker,
-    bursts,
+    Burst,
+    Change,
 )
 
 
@@ -23,7 +25,7 @@ class AttachmentTrackerTests(unittest.TestCase):
         tracker.observe("phone", "band", 5, 0)
         self.assertIsNone(tracker.observe("phone", "band", 2.4, 100))
         self.assertIsNone(tracker.observe("phone", "band", 2.4, 100 + STABLE_SECONDS - 1))
-        self.assertEqual(tracker.observe("phone", "band", 2.4, 100 + STABLE_SECONDS), (5, 2.4, 100))
+        self.assertEqual(tracker.observe("phone", "band", 2.4, 100 + STABLE_SECONDS), Change("phone", "band", 5, 2.4, 100, None))
         self.assertIsNone(tracker.observe("phone", "band", 2.4, 100 + 2 * STABLE_SECONDS))
 
     def test_a_flicker_back_cancels_the_candidate(self):
@@ -61,55 +63,113 @@ class AttachmentTrackerTests(unittest.TestCase):
         self.assertIsNone(tracker.observe("phone", "band", 2.4, 1))
         self.assertEqual(tracker.held, {("phone", "band"): 2.4})
 
-    def test_a_burst_of_one_source_is_its_event_and_the_devices_keep_their_value(self):
+    @staticmethod
+    def on_upstairs(count=BURST_MIN + 1):
+        """A tracker whose clients, all reported by one router, sit on the access point upstairs."""
         tracker = AttachmentTracker()
-        clients = [f"client {index}" for index in range(BURST_MIN + 1)]
+        clients = [f"client {index}" for index in range(count)]
         for client in clients:
-            tracker.observe(client, "access_point", "Upstairs", 0)
-            tracker.observe(client, "access_point", "Router", 100)
-        held = [(client, "access_point", *tracker.observe(client, "access_point", "Router", 100 + STABLE_SECONDS), "router")
-                for client in clients]
-        group, = bursts(held)
-        self.assertEqual(len(group), len(clients))
-        for client, field, before, after, _since, _source in group:
-            tracker.absorb(client, field, before, after)
-        # While the router keeps naming itself, and once it names the real access point again, nothing is a change.
-        for now in (2_000, 5_000):
-            self.assertIsNone(tracker.observe(clients[0], "access_point", "Router", now))
-        for now in (6_000, 6_000 + STABLE_SECONDS):
-            self.assertIsNone(tracker.observe(clients[0], "access_point", "Upstairs", now))
-        self.assertEqual(tracker.held[(clients[0], "access_point")], "Upstairs")
-        # A real move afterwards is told again.
-        tracker.observe(clients[0], "access_point", "Router", 7_000)
-        self.assertEqual(tracker.observe(clients[0], "access_point", "Router", 7_000 + STABLE_SECONDS), ("Upstairs", "Router", 7_000))
+            tracker.observe(client, "access_point", "Upstairs", 0, "router")
+        return tracker, clients
 
-    def test_only_many_simultaneous_changes_of_one_source_to_one_value_are_a_burst(self):
-        def change(client, after="Router", since=0, source="router", field="access_point"):
-            return (client, field, "Upstairs", after, since, source)
+    @staticmethod
+    def poll(tracker, values, now):
+        """One refresh: every client's value, then the bursts and the changes told on their own."""
+        confirmed = [change for client, value in values.items()
+                     if (change := tracker.observe(client, "access_point", value, now, "router")) is not None]
+        return tracker.settle(confirmed, now)
+
+    def test_a_burst_of_one_source_is_its_event_and_its_end_is_not_a_change(self):
+        tracker, clients = self.on_upstairs()
+        self.poll(tracker, dict.fromkeys(clients, "Router"), 100)
+        bursts, single = self.poll(tracker, dict.fromkeys(clients, "Router"), 100 + STABLE_SECONDS)
+        self.assertEqual((bursts, single), ([Burst("router", "access_point", "Router", tuple(clients))], []))
+        # The devices take what their source says now.
+        self.assertEqual(tracker.held[(clients[0], "access_point")], "Router")
+        # While the router keeps naming itself, and once it names the real access point again, nothing is told.
+        for now, value in ((2_000, "Router"), (5_000, "Router"), (6_000, "Upstairs"), (6_000 + STABLE_SECONDS, "Upstairs")):
+            self.assertEqual(self.poll(tracker, dict.fromkeys(clients, value), now), ([], []))
+        self.assertEqual(tracker.held[(clients[0], "access_point")], "Upstairs")
+        self.assertEqual(tracker.returning, {})
+        # A real move afterwards is told again.
+        self.poll(tracker, {clients[0]: "Router"}, 7_000)
+        self.assertEqual(self.poll(tracker, {clients[0]: "Router"}, 7_000 + STABLE_SECONDS),
+                         ([], [Change(clients[0], "access_point", "Upstairs", "Router", 7_000, "router")]))
+
+    def test_a_burst_spread_over_several_refreshes_is_still_one_event(self):
+        # The router's report reaches the clients one refresh after the other, five seconds apart.
+        tracker, clients = self.on_upstairs(6)
+        starts = {client: 100 + 5 * index for index, client in enumerate(clients)}
+        told: list[object] = []
+        for now in range(100, 100 + STABLE_SECONDS + 60, 5):
+            bursts, single = self.poll(tracker, {client: "Router" if now >= starts[client] else "Upstairs" for client in clients}, now)
+            told += bursts + single
+        self.assertEqual(told, [Burst("router", "access_point", "Router", tuple(clients))])
+        # A client whose change began well after the others is its own.
+        tracker, clients = self.on_upstairs(BURST_MIN)
+        starts = {client: 100 + index * (BURST_SECONDS + 5) for index, client in enumerate(clients)}
+        told = []
+        for now in range(100, 100 + STABLE_SECONDS + 3 * BURST_SECONDS, 5):
+            bursts, single = self.poll(tracker, {client: "Router" if now >= starts[client] else "Upstairs" for client in clients}, now)
+            told += bursts + single
+        self.assertEqual([type(item) for item in told], [Change] * BURST_MIN, "changes that began minutes apart are each a device's")
+
+    def test_only_many_changes_of_one_source_to_one_value_are_a_burst(self):
+        def change(client, after="Router", since=0.0, source="router", field="access_point"):
+            return Change(client, field, "Upstairs", after, since, source)
+        tracker = AttachmentTracker()
         few = [change(f"c{index}") for index in range(BURST_MIN - 1)]
-        self.assertEqual(bursts(few), [])
-        spread = [change(f"c{index}", since=index * (BURST_SECONDS + 1)) for index in range(BURST_MIN)]
-        self.assertEqual(bursts(spread), [], "changes that began minutes apart are each a device's")
+        self.assertEqual(tracker.settle(few, 600), ([], few))
         mixed = [change("a"), change("b", after="Attic"), change("c", source="other"), change("d", field="band")]
-        self.assertEqual(bursts(mixed), [])
+        self.assertEqual(tracker.settle(mixed, 600)[0], [])
         unknown = [change(f"c{index}", source=None) for index in range(BURST_MIN)]
-        self.assertEqual(bursts(unknown), [], "changes whose source is not known are not grouped")
-        self.assertEqual(len(bursts([change(f"c{index}", since=index) for index in range(BURST_MIN)])), 1)
+        self.assertEqual(tracker.settle(unknown, 600), ([], unknown), "changes whose source is not known are not grouped")
+        self.assertEqual(len(tracker.settle([change(f"c{index}", since=float(index)) for index in range(BURST_MIN)], 600)[0]), 1)
+
+    def test_a_return_long_after_a_burst_or_to_another_value_is_a_change(self):
+        tracker, clients = self.on_upstairs()
+        self.poll(tracker, dict.fromkeys(clients, "Router"), 100)
+        self.poll(tracker, dict.fromkeys(clients, "Router"), 100 + STABLE_SECONDS)
+        # One client moves on to a third access point: a change of its own, from what its source last said.
+        self.poll(tracker, {clients[0]: "Attic"}, 2_000)
+        self.assertEqual(self.poll(tracker, {clients[0]: "Attic"}, 2_000 + STABLE_SECONDS)[1],
+                         [Change(clients[0], "access_point", "Router", "Attic", 2_000, "router")])
+        # Another comes back to its old access point more than a day later: by then it is a move.
+        late = 100 + STABLE_SECONDS + RETURN_SECONDS + 10
+        self.poll(tracker, {clients[1]: "Upstairs"}, late)
+        self.assertEqual(self.poll(tracker, {clients[1]: "Upstairs"}, late + STABLE_SECONDS)[1],
+                         [Change(clients[1], "access_point", "Router", "Upstairs", late, "router")])
 
     def test_held_values_survive_a_restart_and_damage_is_set_aside(self):
         tracker = AttachmentTracker()
         tracker.observe("phone", "access_point", "Upstairs", 0)
         tracker.observe("phone", "band", 5, 0)
         stored = tracker.export()
-        self.assertEqual(stored, {"phone": {"access_point": "Upstairs", "band": 5}})
+        self.assertEqual(stored, {"held": {"phone": {"access_point": "Upstairs", "band": 5}}, "returning": {}})
         restarted = AttachmentTracker()
-        self.assertEqual(restarted.restore({**stored, "gone": {"band": 5}, "bad": "x"}, {"phone": "phone"}), 1)
-        self.assertEqual(restarted.restore({"phone": {"colour": "blue", "band": True}}, {"phone": "phone"}), 2)
-        self.assertEqual((restarted.restore(None, {}), restarted.restore([], {})), (0, 1))
+        self.assertEqual(restarted.restore({"held": {**stored["held"], "gone": {"band": 5}, "bad": "x"}}, {"phone": "phone"}), 1)
+        self.assertEqual(restarted.restore({"held": {"phone": {"colour": "blue", "band": True}}}, {"phone": "phone"}), 2)
+        self.assertEqual((restarted.restore(None, {}), restarted.restore([], {}), restarted.restore({"held": []}, {})), (0, 1, 1))
+        # A replaced value needs the value that replaced it, a text or a finite number and a time.
+        self.assertEqual(AttachmentTracker().restore({"returning": {"phone": {"band": [5, 10.0]}}}, {"phone": "phone"}), 1)
+        self.assertEqual(restarted.restore({"returning": {"phone": {"band": [5], "access_point": ["Attic", "soon"]}}}, {"phone": "phone"}), 2)
+        self.assertEqual(restarted.returning, {})
         # Back on its old access point after the restart: not a change, not a new starting point.
         self.assertIsNone(restarted.observe("phone", "access_point", "Upstairs", 10))
         restarted.observe("phone", "access_point", "Attic", 20)
-        self.assertEqual(restarted.observe("phone", "access_point", "Attic", 20 + STABLE_SECONDS), ("Upstairs", "Attic", 20))
+        self.assertEqual(restarted.observe("phone", "access_point", "Attic", 20 + STABLE_SECONDS),
+                         Change("phone", "access_point", "Upstairs", "Attic", 20, None))
+
+    def test_a_restart_while_a_burst_lasts_tells_nothing_again(self):
+        tracker, clients = self.on_upstairs()
+        self.poll(tracker, dict.fromkeys(clients, "Router"), 100)
+        self.poll(tracker, dict.fromkeys(clients, "Router"), 100 + STABLE_SECONDS)
+        restarted = AttachmentTracker()
+        self.assertEqual(restarted.restore(tracker.export(), {client: client for client in clients}), 0)
+        # The router still names itself after the restart, then names the real access point again.
+        for now, value in ((1_000, "Router"), (1_000 + STABLE_SECONDS, "Router"), (3_000, "Upstairs"), (3_000 + STABLE_SECONDS, "Upstairs")):
+            self.assertEqual(self.poll(restarted, dict.fromkeys(clients, value), now), ([], []))
+        self.assertEqual(restarted.held[(clients[0], "access_point")], "Upstairs")
 
 
 if __name__ == "__main__":

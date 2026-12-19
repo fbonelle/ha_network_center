@@ -62,3 +62,17 @@ test("durations read in their two largest units",()=>{
   assert.equal(duration(3900,"en"),"1 hr 5 min");
   assert.equal(duration(90061,"en"),"1 day 1 hr");
 });
+
+test("a router's burst reads as one line: the count of clients, then what they are reported on",()=>{
+  const {JournalWording,topologyMessagesEn}=runInNewContext(bundle+"\n({JournalWording,topologyMessagesEn})",{
+    HTMLElement:class {},customElements:{get(){},define(){}}
+  });
+  const wording=new JournalWording(topologyMessagesEn,{language:"en",states:{}},"Europe/Paris");
+  const line=detail=>({id:"x",at:0,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",detail,routine:false});
+  assert.equal(wording.action(line({count:21,field:"access_point",after:"Synthetic router"})),"21 clients reported at once on Synthetic router");
+  assert.equal(wording.action(line({count:7,field:"band",after:2.4})),"7 clients reported at once on 2.4 GHz");
+  assert.equal(wording.action(line({count:3,field:"medium",after:"wifi"})),"3 clients reported at once on "+topologyMessagesEn.link_options.wifi);
+  // The router is the subject of the line: no list of its clients' trackers follows.
+  assert.equal(wording.details(line({count:21,field:"access_point",after:"Synthetic router"}),0),"");
+  assert.equal(wording.subject(line({})).label,"Synthetic router");
+});

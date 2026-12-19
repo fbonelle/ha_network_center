@@ -49,7 +49,7 @@ from .ports import without_switch_ports
 from .provider_settings import DISABLED_SOURCES, source_catalog
 from .source_repairs import REPAIR_TARGET
 from .sources import is_kuma_status
-from .transfer import NODE, configuration, export_yaml, full_backup, import_backup, parse_backup, prepare_import, recovery_store
+from .transfer import NODE, configuration, export_yaml, full_backup, import_backup, kept_options, parse_backup, prepare_import, recovery_store
 from .tree_yaml import keyed
 from .wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
 
@@ -515,7 +515,7 @@ class TopologyOptions(config_entries.OptionsFlow):
             if entry.state is not ConfigEntryState.LOADED or entry.runtime_data is not runtime or full_backup(entry) != self.original_backup:
                 return self.async_abort(reason="configuration_changed")
             graph = self.restore_graph
-            options = dict(entry.options) if self.restore_options is None else self.restore_options
+            options = dict(entry.options) if self.restore_options is None else kept_options(entry.options, self.restore_options)
             self.hass.config_entries.async_update_entry(entry, data={**entry.data, **graph}, options=options)
             runtime.update_topology(parse_nodes(graph["nodes"]), UUID(graph["observer_node_id"]) if graph["observer_node_id"] else None)
             _LOGGER.info("Restored configuration: nodes=%d, supervision=%s", len(graph["nodes"]), self.restore_options is not None)

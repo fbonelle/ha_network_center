@@ -6,19 +6,22 @@ seen for a device is its starting point, never a change; a missing reading says 
 Each device tells at most a dozen such changes a day, so a roaming phone cannot fill the
 Journal.
 
-A router can also report many of its clients differently at the same moment, for instance
-naming itself as the access point of every client while it gathers its mesh data again.
-Such a burst is the source's event, not a move of each device: it is told once, the
-devices keep their held value, and their return to it is not a change either.
+A router can also report many of its clients differently at about the same moment, for
+instance naming itself as the access point of every client while it gathers its mesh data
+again. Such a burst is the source's event, not a move of each device: it is told once. The
+devices take the new value, which is what their source says now, and their return to the
+value they held before, within a day, is not a change either.
 
-The held values are kept across a Home Assistant restart (``export`` and ``restore``), so a
-value that comes back after a restart is compared with the one held before it.
+What each device holds, and the value a burst replaced, are kept across a Home Assistant
+restart (``export`` and ``restore``): a start is not a change, and a return after a start
+is as silent as before it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Any
+from math import isfinite
+from typing import Any, NamedTuple
 
 STABLE_SECONDS = 600
 DAILY_CAP = 12
@@ -26,7 +29,38 @@ DAILY_CAP = 12
 # BURST_SECONDS of each other make one event of the source.
 BURST_MIN = 3
 BURST_SECONDS = 120
+# How long after a burst a device's return to the value it held before stays untold.
+RETURN_SECONDS = 86400
 FIELDS = ("band", "medium", "access_point")
+
+
+class Change(NamedTuple):
+    """A new value of one device field that has held long enough to count."""
+
+    node: Any
+    field: str
+    before: Any
+    after: Any
+    # When the new value was first seen.
+    since: float
+    # The router that reports the device, when one does.
+    source: Any
+
+
+class Burst(NamedTuple):
+    """One source reporting the same new value for many of its clients at once."""
+
+    source: Any
+    field: str
+    after: Any
+    nodes: tuple[Any, ...]
+
+
+def _plain(value: Any) -> bool:
+    """Whether a stored value is one a field can hold: text or a finite number."""
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, str) or (isinstance(value, (int, float)) and isfinite(value))
 
 
 class AttachmentTracker:
@@ -34,25 +68,23 @@ class AttachmentTracker:
 
     def __init__(self) -> None:
         self.held: dict[tuple[Any, str], Any] = {}
-        self.candidate: dict[tuple[Any, str], tuple[Any, float]] = {}
+        # The value seen since, when it was first seen, and the source that reports the device.
+        self.candidate: dict[tuple[Any, str], tuple[Any, float, Any]] = {}
         self.told: dict[tuple[Any, int], int] = {}
-        # A value a source reported for many clients at once: no change while it lasts.
-        self.absorbed: dict[tuple[Any, str], Any] = {}
+        # The value a burst replaced and when: coming back to it within a day is not a change.
+        self.returning: dict[tuple[Any, str], tuple[Any, float]] = {}
+        # Set when what ``export`` returns has changed since it was last saved.
         self.dirty = False
 
-    def observe(self, node: Any, field: str, value: Any, now: float) -> tuple[Any, Any, float] | None:
-        """Return (before, after, since) when a new value has held long enough to count.
+    def observe(self, node: Any, field: str, value: Any, now: float, source: Any = None) -> Change | None:
+        """Return the change once a new value has held long enough to count.
 
-        ``since`` is when the new value was first seen. The caller decides whether the
-        change is told on its own (``tell``) or belongs to a burst of its source (``absorb``).
+        The caller passes every change of one refresh to ``settle``, which tells the bursts
+        of a source apart from the changes of a single device.
         """
         if value is None:
             return None
         key = (node, field)
-        if key in self.absorbed:
-            if value == self.absorbed[key]:
-                return None
-            del self.absorbed[key]
         if key not in self.held:
             self.held[key] = value
             self.dirty = True
@@ -62,7 +94,7 @@ class AttachmentTracker:
             return None
         pending = self.candidate.get(key)
         if pending is None or pending[0] != value:
-            self.candidate[key] = (value, now)
+            self.candidate[key] = (value, now, source)
             return None
         if now - pending[1] < STABLE_SECONDS:
             return None
@@ -70,7 +102,51 @@ class AttachmentTracker:
         self.held[key] = value
         self.dirty = True
         del self.candidate[key]
-        return before, value, pending[1]
+        replaced = self.returning.pop(key, None)
+        if replaced is not None and value == replaced[0] and pending[1] - replaced[1] < RETURN_SECONDS:
+            # Back to the value held before its source's burst: the end of that event.
+            return None
+        return Change(node, field, before, value, pending[1], source)
+
+    def settle(self, changes: Iterable[Change], now: float) -> tuple[list[Burst], list[Change]]:
+        """Split the changes of one refresh into the bursts of a source and the others.
+
+        Changes of one source and one field to the same value whose start falls within
+        BURST_SECONDS of the earliest make a burst once BURST_MIN clients are in it. The
+        clients of that source still waiting for the same value to hold, seen within the
+        same window, belong to it too: a refresh confirms only the changes that began at
+        the same moment, and a router's report can spread over several refreshes. Every
+        client of a burst takes the new value now and none is told on its own.
+        """
+        groups: dict[tuple[Any, str, Any], list[Change]] = {}
+        single: list[Change] = []
+        for change in changes:
+            if change.source is None:
+                single.append(change)
+            else:
+                groups.setdefault((change.source, change.field, change.after), []).append(change)
+        bursts: list[Burst] = []
+        for (source, field, after), members in groups.items():
+            members.sort(key=lambda change: change.since)
+            while members:
+                first = members[0].since
+                group = [change for change in members if change.since - first <= BURST_SECONDS]
+                members = members[len(group):]
+                waiting = [key for key, (value, start, origin) in self.candidate.items()
+                           if key[1] == field and value == after and origin == source
+                           and abs(start - first) <= BURST_SECONDS]
+                if len(group) + len(waiting) < BURST_MIN:
+                    single.extend(group)
+                    continue
+                for change in group:
+                    self.returning[(change.node, field)] = (change.before, now)
+                for key in waiting:
+                    self.returning[key] = (self.held[key], now)
+                    self.held[key] = after
+                    del self.candidate[key]
+                self.dirty = True
+                bursts.append(Burst(source, field, after, (*(change.node for change in group), *(key[0] for key in waiting))))
+        return bursts, single
 
     def tell(self, node: Any, now: float) -> bool:
         """Count one change told for the device today; False once its daily share is spent."""
@@ -83,68 +159,55 @@ class AttachmentTracker:
             del self.told[stale]
         return True
 
-    def absorb(self, node: Any, field: str, before: Any, after: Any) -> None:
-        """Keep the device's held value: the new one is its source's, while it lasts."""
-        key = (node, field)
-        self.held[key] = before
-        self.absorbed[key] = after
-        self.dirty = True
-
     def forget(self, keep: set[Any]) -> None:
         """Drop the devices that left the topology."""
         for key in [key for key in self.held if key[0] not in keep]:
             self.held.pop(key, None)
             self.candidate.pop(key, None)
-            self.absorbed.pop(key, None)
+            self.returning.pop(key, None)
             self.dirty = True
 
-    def export(self) -> dict[str, dict[str, Any]]:
-        """The held values in their stored form: device, then field."""
-        stored: dict[str, dict[str, Any]] = {}
+    def export(self) -> dict[str, dict[str, dict[str, Any]]]:
+        """What is kept across a restart: the held values and those a burst replaced, by device then field."""
+        held: dict[str, dict[str, Any]] = {}
         for (node, field), value in self.held.items():
-            stored.setdefault(str(node), {})[field] = value
-        return stored
+            held.setdefault(str(node), {})[field] = value
+        returning: dict[str, dict[str, Any]] = {}
+        for (node, field), (value, at) in self.returning.items():
+            returning.setdefault(str(node), {})[field] = [value, at]
+        return {"held": held, "returning": returning}
 
     def restore(self, stored: Any, nodes: Mapping[str, Any]) -> int:
-        """Take back stored held values of known devices; return how many damaged entries were set aside."""
-        rejected = 0
+        """Take back what ``export`` kept for the known devices; return how many damaged entries were set aside."""
+        if stored is None:
+            return 0
         if not isinstance(stored, dict):
-            return 1 if stored is not None else 0
-        for node_key, fields in stored.items():
-            if not isinstance(fields, dict):
+            return 1
+        rejected = 0
+        for part in ("held", "returning"):
+            devices = stored.get(part, {})
+            if not isinstance(devices, dict):
                 rejected += 1
                 continue
-            # A device removed since the values were saved has nothing left to compare.
-            if (node := nodes.get(node_key)) is None:
-                continue
-            for field, value in fields.items():
-                if field in FIELDS and isinstance(value, (str, int, float)) and not isinstance(value, bool):
-                    self.held[(node, field)] = value
-                else:
+            for node_key, fields in devices.items():
+                if not isinstance(fields, dict):
                     rejected += 1
+                    continue
+                # A device removed since the values were saved has nothing left to compare.
+                if (node := nodes.get(node_key)) is None:
+                    continue
+                for field, value in fields.items():
+                    if field not in FIELDS:
+                        rejected += 1
+                    elif part == "held" and _plain(value):
+                        self.held[(node, field)] = value
+                    elif (part == "returning" and isinstance(value, list) and len(value) == 2 and _plain(value[0])
+                            and _plain(value[1]) and not isinstance(value[1], str)):
+                        self.returning[(node, field)] = (value[0], float(value[1]))
+                    else:
+                        rejected += 1
+        # A replaced value without the value that replaced it has nothing to return from.
+        for key in [key for key in self.returning if key not in self.held]:
+            del self.returning[key]
+            rejected += 1
         return rejected
-
-
-def bursts(changes: Iterable[tuple[Any, str, Any, Any, float, Any]]) -> list[list[tuple[Any, str, Any, Any, float, Any]]]:
-    """Group held changes that one source reported for many clients at once.
-
-    Each change is (node, field, before, after, since, source). Changes of one source and one
-    field to the same value whose start falls within BURST_SECONDS of the group's first make a
-    burst once there are BURST_MIN of them.
-    """
-    groups: dict[tuple[Any, str, Any], list[tuple[Any, str, Any, Any, float, Any]]] = {}
-    for change in changes:
-        _node, field, _before, after, _since, source = change
-        if source is None:
-            continue
-        groups.setdefault((source, field, after), []).append(change)
-    found = []
-    for members in groups.values():
-        members.sort(key=lambda change: change[4])
-        while members:
-            first = members[0][4]
-            group = [change for change in members if change[4] - first <= BURST_SECONDS]
-            members = members[len(group):]
-            if len(group) >= BURST_MIN:
-                found.append(group)
-    return found

@@ -150,18 +150,22 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
-    registered = frontend.async_panel_exists(hass, PANEL_PATH)
-    if enabled == registered:
+    """Register the panel, in the sidebar or out of it.
+
+    The panel always exists while the integration is loaded: the integration's card in
+    Settings → Devices & services opens it, and so does its address. The option only decides
+    whether the sidebar lists it; a panel without a sidebar title is not listed.
+    """
+    panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_PATH)
+    if panel is not None and (panel.sidebar_title is not None) == enabled:
         return
-    if enabled:
-        await panel_custom.async_register_panel(
-            hass, PANEL_PATH, "ha-network-center-panel", sidebar_title=await async_display_name(hass),
-            sidebar_icon="mdi:lan", module_url=ASSET_URL, require_admin=True,
-            # The integration's card in Settings → Devices & services opens this panel.
-            config_panel_domain=DOMAIN,
-        )
-    else:
+    if panel is not None:
         frontend.async_remove_panel(hass, PANEL_PATH)
+    await panel_custom.async_register_panel(
+        hass, PANEL_PATH, "ha-network-center-panel", sidebar_title=await async_display_name(hass) if enabled else None,
+        sidebar_icon="mdi:lan" if enabled else None, module_url=ASSET_URL, require_admin=True,
+        config_panel_domain=DOMAIN,
+    )
     _LOGGER.info("Network Center sidebar panel visibility changed: enabled=%s", enabled)
 
 

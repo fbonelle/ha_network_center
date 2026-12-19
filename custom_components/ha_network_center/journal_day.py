@@ -268,7 +268,8 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
         lines.append(_entry(at, EVENT_FAMILIES[kind], kind, node, str(attributes.get("equipment_name", "")),
                             key=attributes.get("equipment_key"), before=attributes.get("before"),
                             after=attributes.get("after"), sources=attributes.get("sources") or None,
-                            flags=attributes.get("flags") or None))
+                            flags=attributes.get("flags") or None, field=attributes.get("field") or None,
+                            count=attributes.get("count") or None))
     return lines, starts, malformed
 
 

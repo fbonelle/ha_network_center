@@ -40,6 +40,8 @@ from .equipment_edits import tracking as tracking_of
 from .equipment_merge import merge_plan
 from .event import record_change
 from .inventory_insights import (
+    PROFILE_FIELDS,
+    PROFILE_MAX_LENGTH,
     attachment,
     confirmed_reports,
     identify,
@@ -988,8 +990,8 @@ async def diagnose_equipment(hass: HomeAssistant, connection: ActiveConnection, 
 
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/inventory_identity", vol.Required("key"): str,
-    vol.Optional("profile"): {vol.Optional(field): vol.All(str, vol.Length(max=160))
-                              for field in ("manufacturer", "type", "model")},
+    vol.Optional("profile"): {vol.Optional(field): vol.All(str, vol.Length(max=PROFILE_MAX_LENGTH))
+                              for field in PROFILE_FIELDS},
     vol.Optional("expected"): {str: str},
 })
 @websocket_api.require_admin

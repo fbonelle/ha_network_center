@@ -277,3 +277,7 @@ class LinkSourceMemoTests(unittest.TestCase):
             Runtime.forget_link_sources(runtime)
             Runtime._read_link(runtime, node, readings, None, NOW)
             self.assertEqual(lookup.call_count, 2, "an entity registry change looks the entities up again")
+        from homeassistant.core import is_callback
+
+        # A registry listener that is not a callback would run in another thread than the refresh.
+        self.assertTrue(is_callback(Runtime.forget_link_sources) and is_callback(Runtime.forget_organizations))

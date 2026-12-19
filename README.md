@@ -61,7 +61,7 @@ The nine topology views require administrator access. With its default settings,
 
 ## Sidebar panel
 
-The sidebar panel is enabled by default. To hide it, open **Settings → Devices & services → Network Center → Configure → Sidebar panel** and turn off **Show Network Center in the sidebar**. The change applies without a restart. Lovelace cards and monitoring remain available.
+The sidebar panel is enabled by default. To hide it, open **Settings → Devices & services → Network Center → Configure → Sidebar panel** and turn off **Show Network Center in the sidebar**. The change applies without a restart. Lovelace cards and monitoring remain available, and the integration’s card in **Settings → Devices & services** still opens the panel.
 
 Open **Network Center** in the sidebar using an administrator account. Use the diagram to trace the observer path, or open the maintenance and YAML controls to manage the topology. [Sidebar guide](docs/user-guide.md#use-the-sidebar-panel)
 
@@ -146,6 +146,7 @@ A compatible router tracker, such as one from [ASUSWRT](https://www.home-assista
 | --- | --- | --- | --- |
 | [Ping (ICMP)](https://www.home-assistant.io/integrations/ping/) | Connectivity binary sensor for host reachability. | Does this host answer ICMP? | [![Add Ping in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ping) |
 | [Uptime Kuma](https://www.home-assistant.io/integrations/uptime_kuma/) | Status sensor from a monitor on an [existing Uptime Kuma server](https://github.com/louislam/uptime-kuma). The address a ping monitor bound to an equipment pings completes its IP address when no network source gives one. The response time sensor of a monitor bound as the host reachability of an equipment is read for its link quality. | Which service on this device is down? | [![Add Uptime Kuma in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=uptime_kuma) |
+| Connectivity sensor of your devices | The connectivity binary sensor of a device whose integration publishes on change, such as the **Status** sensor of an ESPHome device, chosen as its presence source: its state counts while the entity is available, however old it is, and a local integration’s entity turned unavailable means the device is absent. | Is this device connected to its integration? | Select the sensor as the connectivity entity in the equipment settings. |
 | [MQTT](https://www.home-assistant.io/integrations/mqtt/) | An entity of an MQTT device (a Wi-Fi signal sensor, for example) chosen as its presence source: a recent message means connected, an entity made unavailable by its last will means disconnected. The interface address the device publishes in a “MAC address” sensor links it to its router tracker in the inventory, and the one in its “IP address” sensor gives its IP address when the router does not. Zigbee2MQTT devices stay behind their bridge. | Is this MQTT device still connected? Which router client is it? | [![Add MQTT in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt) |
 
 ### Equipment measurements

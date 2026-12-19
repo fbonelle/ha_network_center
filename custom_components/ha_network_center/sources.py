@@ -69,18 +69,19 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
             native_kuma and provider == Source.KUMA
         ) else ("incompatible_source", None)
     else:
-        # An integration that publishes on change writes "on" once, when the device connects,
-        # and turns the entity unavailable when it leaves: while the entity is available its
-        # state, whatever its age, is the current one.
-        # Such an entity turned unavailable is the integration losing the device: a current
-        # absence, except just after a Home Assistant start, while devices reconnect.
-        pushed = provider == Source.CONNECTIVITY_ENTITY and entry is not None and _pushes(states, entry.platform)
-        if pushed and _is_connectivity(state) and state is not None and state.state == "unavailable":
+        # An integration that publishes on change writes "on" once, when the device connects:
+        # while the entity is available its state, whatever its age, is the current one.
+        # A local one turns the entity unavailable when it loses the device: a current
+        # absence, except just after a Home Assistant start, while devices reconnect. A cloud
+        # one also loses its entities with its service or the Internet access: unavailable
+        # then says nothing about the device.
+        push = _push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
+        if push == "local" and _is_connectivity(state) and state is not None and state.state == "unavailable":
             quality, reachable = _pushed_absence(state, now, age, getattr(states, "started_at", 0.0))
         else:
-            status, quality = connectivity(state, now, float("inf") if pushed else age)
+            status, quality = connectivity(state, now, float("inf") if push else age)
             reachable = status == "online" if quality == "observed" else None
-        if pushed and reachable is not None:
+        if push and reachable is not None:
             observed_at = now
     if node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None:
         if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
@@ -98,7 +99,7 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
 
 
 def _pushed_absence(state: State, now: float, max_age: float, started_at: float | None) -> tuple[str, bool | None]:
-    """Read an unavailable entity of an integration that publishes on change.
+    """Read an unavailable entity of a local integration that publishes on change.
 
     After a Home Assistant start (``started_at``, None until it has started) the entity is
     unavailable until the integration reaches its device again: that says nothing until the
@@ -111,10 +112,10 @@ def _pushed_absence(state: State, now: float, max_age: float, started_at: float 
     return "observed", False
 
 
-def _pushes(states: Any, platform: str) -> bool:
-    """Whether the platform publishes on change; readers without the check poll."""
-    check = getattr(states, "pushes", None)
-    return bool(check(platform)) if check is not None else False
+def _push_class(states: Any, platform: str) -> str | None:
+    """``local`` or ``cloud`` when the platform publishes on change; readers without the check poll."""
+    check = getattr(states, "push_class", None)
+    return check(platform) if check is not None else None
 
 
 def _is_connectivity(state: State | None) -> bool:

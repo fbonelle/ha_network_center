@@ -45,9 +45,9 @@ class AttachmentBurstTests(TestCase):
             self.assertEqual(record.call_count, 1)
             kind = record.call_args.args[2]
             details = record.call_args.kwargs
-            self.assertEqual((kind, details["key"], details["name"], details["before"], details["after"], details["flags"]),
-                             ("clients_reassigned", str(ROUTER.node_id), ROUTER.name, len(CLIENTS), ROUTER.name, ["access_point"]))
-            self.assertEqual(details["sources"], sorted(node.router_tracker for node in CLIENTS))
+            self.assertEqual((kind, details["key"], details["name"], details["count"], details["after"], details["field"]),
+                             ("clients_reassigned", str(ROUTER.node_id), ROUTER.name, len(CLIENTS), ROUTER.name, "access_point"))
+            self.assertEqual(details["sources"], [], "the router is the subject: its clients' trackers are not listed")
             coordinator.maintenance_store.async_delay_save.assert_called()
             # The router names the real access point again: no client moved, nothing is told.
             for now in (2_000, 2_000 + STABLE_SECONDS):

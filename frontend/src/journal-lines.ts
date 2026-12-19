@@ -100,11 +100,11 @@ class JournalWording {
     };
     // A router reported many clients at once on the same value: the count, then that value.
     if (entry.kind === "clients_reassigned") {
-      const field = Array.isArray(entry.detail.flags) ? String(entry.detail.flags[0] ?? "") : "";
+      const field = String(entry.detail.field ?? "");
       const shown = field === "band" && typeof after === "number" ? after.toLocaleString(this.hass.language) + " GHz"
         : field === "medium" ? (this.m.link_options as Record<string, string>)[String(after)] ?? String(after ?? "—")
         : String(after ?? "—");
-      return this.format(lines.clients_reassigned, {count: Number(before ?? 0)}) + " " + shown;
+      return label + " " + shown;
     }
     // A BSSID learned for a declared network: the network and its new address.
     if (entry.kind === "bssid_learned" && after) return label + " · " + String(after);

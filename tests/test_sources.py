@@ -42,10 +42,10 @@ class ConnectivitySourceTests(unittest.TestCase):
                 super().__init__(*args)
                 self.pushing = pushing
 
-            def pushes(self, platform):
+            def push_class(self, platform):
                 return self.pushing
 
-        def read(value, *, pushing=True, changed_at=2_000, now=50_000):
+        def read(value, *, pushing="local", changed_at=2_000, now=50_000):
             moment = datetime.fromtimestamp(changed_at, UTC)
             state = State(node.state_entity, value, {"device_class": "connectivity"}, last_changed=moment, last_reported=moment)
             return read_connectivity(node, States(pushing, {node.state_entity: state}), registry, None, True, now)
@@ -60,10 +60,17 @@ class ConnectivitySourceTests(unittest.TestCase):
         self.assertIsNone(evidence, "just after a start, the integration has not reached the device yet")
         self.assertEqual(diagnostic["quality"], "awaiting_announcement")
         self.assertIsNotNone(read("unavailable", changed_at=900, now=1_400)[0], "once the reading age has passed, it is an absence")
-        evidence, diagnostic = read("on", pushing=False)
+        evidence, diagnostic = read("on", pushing=None)
         self.assertIsNone(evidence, "a polling integration's old reading expires")
         self.assertEqual(diagnostic["quality"], "stale")
-        self.assertIsNone(read("unavailable", pushing=False)[0])
+        self.assertIsNone(read("unavailable", pushing=None)[0])
+        # A cloud integration also publishes on change, but loses its entities with its service
+        # or the Internet access: unavailable then says nothing about the device.
+        self.assertTrue(read("on", pushing="cloud")[0].reachable)
+        self.assertFalse(read("off", pushing="cloud")[0].reachable)
+        evidence, diagnostic = read("unavailable", pushing="cloud")
+        self.assertIsNone(evidence, "a cloud integration's unavailable entity is not an absence")
+        self.assertEqual(diagnostic["quality"], "unavailable")
 
     def test_native_kuma_defaults_to_service_and_only_reports_positive_evidence(self):
         node = Node(NODE_ID, "Synthetic device", state_entity=SENSOR)
@@ -153,7 +160,7 @@ class ConnectivitySourceTests(unittest.TestCase):
 
 
 class PushIntegrationTests(unittest.TestCase):
-    def test_an_integration_pushes_when_its_manifest_says_so_and_the_answer_is_kept(self):
+    def test_an_integration_publishes_on_change_as_its_manifest_says_and_the_answer_is_kept(self):
         from unittest.mock import MagicMock, patch
 
         from homeassistant.core import CoreState
@@ -173,12 +180,12 @@ class PushIntegrationTests(unittest.TestCase):
 
         with patch("homeassistant.loader.async_get_loaded_integration", side_effect=loaded_integration) as loaded:
             states = SourceStates(hass, ())
-            self.assertEqual([states.pushes(name) for name in ("esphome", "synthetic_cloud", "ping", "esphome")],
-                             [True, True, False, True])
+            self.assertEqual([states.push_class(name) for name in ("esphome", "synthetic_cloud", "ping", "esphome")],
+                             ["local", "cloud", None, "local"])
             self.assertEqual(loaded.call_count, 3, "each integration is looked up once")
-            self.assertFalse(states.pushes(None))
-            self.assertFalse(states.pushes("not_loaded"), "an integration that is not loaded does not push")
+            self.assertIsNone(states.push_class(None))
+            self.assertIsNone(states.push_class("not_loaded"), "an integration that is not loaded is read as polled")
             # Once it has loaded it is asked again: a refusal is not kept.
             classes["not_loaded"] = "local_push"
-            self.assertTrue(states.pushes("not_loaded"))
+            self.assertEqual(states.push_class("not_loaded"), "local")
 

@@ -20,7 +20,7 @@ from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.bootstrap import async_from_config_dict
 from homeassistant.components.persistent_notification import SIGNAL_PERSISTENT_NOTIFICATIONS_UPDATED
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.components.frontend import async_panel_exists
+from homeassistant.components.frontend import DATA_PANELS, async_panel_exists
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant, callback
@@ -519,6 +519,14 @@ async def verify_backup_and_removal(hass, entry):
     assert entry.options[SHOW_SIDEBAR_PANEL] is False
     assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
     assert (await exported("export_settings"))["supervision"] == backup["supervision"]
+    # A backup made before they were carried says nothing about them: the current ones stay.
+    earlier = {**backup, "supervision": {k: v for k, v in backup["supervision"].items() if k not in ("alert_rules", "identity_profiles")}}
+    await restore(earlier)
+    assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
+    # A backup that carries none removes them.
+    backup["supervision"].update(alert_rules={}, identity_profiles={})
+    await restore(backup)
+    assert entry.options["alert_rules"] == {} and entry.options["identity_profiles"] == {}, entry.options
     await restore(initial)
     assert await exported("export_settings") == initial
 
@@ -601,7 +609,9 @@ async def main():
                 assert result["type"] == FlowResultType.CREATE_ENTRY, result
                 await hass.async_block_till_done()
                 assert entry.runtime_data is runtime
-                assert async_panel_exists(hass, PANEL_PATH) is enabled
+                # The panel stays reachable from the integration's card; only the sidebar entry follows the option.
+                panel = hass.data[DATA_PANELS][PANEL_PATH]
+                assert (panel.sidebar_title is not None) is enabled and panel.config_panel_domain == "ha_network_center", panel.to_response()
 
             assert async_panel_exists(hass, PANEL_PATH)
             await set_sidebar(False)
@@ -906,7 +916,7 @@ nodes:
             assert getattr(entry, "runtime_data", None) is None
             assert await hass.config_entries.async_setup(entry.entry_id)
             assert entry.options[SHOW_SIDEBAR_PANEL] is False
-            assert not async_panel_exists(hass, PANEL_PATH)
+            assert async_panel_exists(hass, PANEL_PATH) and hass.data[DATA_PANELS][PANEL_PATH].sidebar_title is None
             await set_sidebar(True)
             diagnostics = await async_get_config_entry_diagnostics(hass, entry)
             assert diagnostics["active_incident_count"] == 1

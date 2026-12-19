@@ -268,6 +268,11 @@ def identity_facts(reports: Iterable[Mapping[str, Any]], info: Mapping[str, Any]
     return facts
 
 
+# The descriptive fields an administrator may type for one inventory record, and their length.
+PROFILE_FIELDS = ("manufacturer", "type", "model")
+PROFILE_MAX_LENGTH = 160
+
+
 def updated_profiles(profiles: Mapping[str, Mapping[str, str]], key: str,
                      submitted: Mapping[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
     """Save or clear the descriptive identification of one inventory record.

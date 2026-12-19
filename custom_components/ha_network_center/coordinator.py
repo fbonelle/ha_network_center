@@ -35,7 +35,7 @@ from .address_plan import address_plans
 from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
-from .attachment_changes import AttachmentTracker, bursts
+from .attachment_changes import AttachmentTracker
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -1002,13 +1002,13 @@ class Runtime(AlertQueue):
     def _track_attachments(self, readings: RefreshReadings, now: float) -> None:
         """Tell the Journal when a client's band, medium or router-named access point changes and holds.
 
-        Changes one router reported for many of its clients at once are told as one event of
-        that router: the clients keep their held value (see ``attachment_changes``).
+        Changes one router reported for many of its clients at about the same moment are told
+        as one event of that router, and none of its clients is told (see ``attachment_changes``).
         """
         if self.paused_since is not None:
             return
         kinds = {"band": "band_changed", "medium": "medium_changed", "access_point": "ap_named_changed"}
-        held = []
+        confirmed = []
         for node in self.topology.nodes.values():
             if node.node_type in {"router", "gateway", "switch", "access_point"} or self.topology.children[node.node_id]:
                 continue
@@ -1019,28 +1019,22 @@ class Runtime(AlertQueue):
                       "access_point": ap.name if ap else None}
             source = readings.network_routers.get(node.node_id) if node.router_tracker else None
             for name, value in values.items():
-                if (change := self.attachments.observe(node.node_id, name, value, now)) is not None:
-                    held.append((node, name, *change, source))
-        grouped = {id(change) for group in bursts(held) for change in group}
-        for group in bursts(held):
-            node, name, _before, after, _since, source = group[0]
-            router = self.topology.nodes.get(UUID(source))
-            for member, held_field, before, value, _start, _source in group:
-                self.attachments.absorb(member.node_id, held_field, before, value)
-            _LOGGER.info("Wi-Fi attachment burst of one source told once: field=%s, clients=%d", name, len(group))
-            record_change(self.hass, self.entry_id, "clients_reassigned", key=source, name=router.name if router else "",
-                          sources=sorted({member.router_tracker for member, *_ in group if member.router_tracker}),
-                          node=source, before=len(group), after=after, flags=[name])
-        for told in held:
-            if id(told) in grouped:
+                if (change := self.attachments.observe(node.node_id, name, value, now, source)) is not None:
+                    confirmed.append(change)
+        bursts, single = self.attachments.settle(confirmed, now)
+        for burst in bursts:
+            router = self.topology.nodes.get(UUID(burst.source))
+            _LOGGER.info("Wi-Fi attachment burst of one source told once: field=%s, clients=%d", burst.field, len(burst.nodes))
+            # The router is the subject of the line: its clients' trackers are not listed.
+            record_change(self.hass, self.entry_id, "clients_reassigned", key=burst.source, name=router.name if router else "",
+                          sources=[], node=burst.source, after=burst.after, field=burst.field, count=len(burst.nodes))
+        for change in single:
+            if (client := self.topology.nodes.get(change.node)) is None or not self.attachments.tell(change.node, now):
                 continue
-            node, name, before, after, _since, _source = told
-            if not self.attachments.tell(node.node_id, now):
-                continue
-            _LOGGER.debug("Wi-Fi attachment change held: field=%s", name)
-            record_change(self.hass, self.entry_id, kinds[name], key=str(node.node_id), name=node.name,
-                          sources=[node.router_tracker] if node.router_tracker else [], node=str(node.node_id),
-                          before=before, after=after)
+            _LOGGER.debug("Wi-Fi attachment change held: field=%s", change.field)
+            record_change(self.hass, self.entry_id, kinds[change.field], key=str(client.node_id), name=client.name,
+                          sources=[client.router_tracker] if client.router_tracker else [], node=str(client.node_id),
+                          before=change.before, after=change.after)
         self.attachments.forget(set(self.topology.nodes))
         if self.attachments.dirty:
             self.attachments.dirty = False
@@ -1232,6 +1226,7 @@ class Runtime(AlertQueue):
         self._organizations.clear()
         self._link_sources.clear()
 
+    @callback
     def forget_link_sources(self, _event: Any = None) -> None:
         """An entity was added, removed or changed: the link entities are looked up again."""
         self._link_sources.clear()

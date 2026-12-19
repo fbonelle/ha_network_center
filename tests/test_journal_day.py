@@ -88,6 +88,12 @@ class SourceTests(unittest.TestCase):
                                                   "flags": ["backbone", "alerted"]}),
             (START + 51, "2026-01-01T00:00:50", {"event_type": "ip_changed", "node_id": NAS, "change_id": "c1"}),
         ]
+        burst = day(events=[(START + 60, "2026-01-01T00:01:00", {
+            "event_type": "clients_reassigned", "node_id": NAS, "change_id": "c2", "equipment_key": NAS, "equipment_name": "NAS",
+            "sources": [], "before": None, "after": "NAS", "field": "access_point", "count": 21})])
+        line = next(item for item in burst["entries"] if item["kind"] == "clients_reassigned")
+        self.assertEqual((line["family"], line["detail"]), ("wifi", {"key": NAS, "after": "NAS", "field": "access_point", "count": 21}),
+                         "a router's burst keeps what changed and for how many clients")
         result = day(wan=wan, maintenance=maintenance, events=events)
         # The restored copy of the change at the next start is a start, not a second change.
         self.assertEqual(kinds(result), [("maintenance", SWITCH), ("internet_down", None), ("ha_started", None),
