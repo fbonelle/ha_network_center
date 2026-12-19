@@ -7,7 +7,8 @@ from unittest import TestCase
 from unittest.mock import MagicMock
 from uuid import UUID
 
-from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.thresholds import DEFAULTS, LAST_RADIO_DAYS
 from custom_components.ha_network_center.topology import Topology

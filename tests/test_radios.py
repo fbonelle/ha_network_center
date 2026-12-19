@@ -10,7 +10,8 @@ from uuid import UUID
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.equipment_merge import _merged_fields
 from custom_components.ha_network_center.radios import (
@@ -406,7 +407,7 @@ class CommandTests(TestCase):
         return next(node for node in self.entry.data["nodes"] if node["node_id"] == key)
 
     def test_radios_are_declared_once_validated_and_replace_the_older_lists(self):
-        from custom_components.ha_network_center import equipment_commands as commands
+        from custom_components.ha_network_center import declaration_commands as commands
 
         target = self.setup()
         previous = radios_of(self.stored(HALL))

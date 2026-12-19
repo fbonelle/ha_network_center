@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import logging
-from asyncio import shield
 from functools import partial
-from time import monotonic
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
@@ -18,22 +16,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    APPEARANCE,
-    APPEARANCES,
-    DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
     MERGED_NODES,
-    INCIDENT_LIMIT,
-    INCIDENT_RETENTION,
-    NETWORK_CONTROLS,
-    OPTIONAL_SUPERVISION,
-    REFUSED_PROPOSALS,
     REPORT_REVIEWS,
     SCHEMA_VERSION,
-    STATUS_ANIMATIONS,
-    SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
-    set_network_control,
 )
 from .config_flow import PANEL_STEPS
 from .coordinator import parse_nodes
@@ -60,13 +47,8 @@ from .network_inventory import arp_neighbors, presentation
 from .network_inventory import decision as inventory_decision
 from .network_inventory import preview as inventory_preview
 from .node_entities import node_identifier
-from .notifications import last_delivery, send_message
 from .placement import placement_candidates, placement_rows
 from .provider_settings import DISABLED_SOURCES, source_catalog
-from .thresholds import ORDERED, SPEC, THRESHOLDS
-from .thresholds import catalogue as threshold_catalogue
-from .thresholds import resolve as resolve_thresholds
-from .thresholds import updated as updated_thresholds
 from .source_repairs import REPAIR_TARGET
 from .storage import encode
 from .transfer import (
@@ -474,21 +456,6 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
 
 
 @websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/set_network_control",
-    vol.Required("key"): vol.In(NETWORK_CONTROLS),
-    vol.Required("enabled"): bool,
-})
-@websocket_api.require_admin
-@callback
-def update_network_control(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Apply one panel switch through the same option used by HA automations."""
-    if entry := _entry(hass, connection, msg):
-        set_network_control(hass, entry, msg["key"], msg["enabled"])
-        _LOGGER.debug("Network control confirmed: control=%s, enabled=%s", msg["key"], msg["enabled"])
-        connection.send_result(msg["id"], msg["enabled"])
-
-
-@websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/open_equipment_options",
     vol.Required("target"): vol.Any("wan", "observer", "alert_rules", vol.In(PANEL_STEPS), vol.All(str, _uuid)),
 })
@@ -515,183 +482,6 @@ async def open_equipment_options(hass: HomeAssistant, connection: ActiveConnecti
         return
     _LOGGER.debug("Opened panel options: step=%s", result["step_id"])
     connection.send_result(msg["id"], result["flow_id"])
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/set_discovery_setting",
-    vol.Required("setting"): vol.In(("recipient", "virtual_neighbors")),
-    vol.Required("enabled"): bool,
-    vol.Optional("entity_id"): vol.Match(r"^notify\.[a-z0-9_]+$"),
-})
-@websocket_api.require_admin
-@callback
-def set_discovery_setting(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Patch one preference without overwriting concurrent recipient selections."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    recipient = msg.get("entity_id")
-    enabled = msg["enabled"]
-    if (msg["setting"] == "recipient") != bool(recipient):
-        connection.send_error(msg["id"], "invalid_setting", "Invalid discovery setting")
-        return
-    if recipient:
-        targets = list(entry.options.get(DISCOVERY_NOTIFY_TARGETS, []))
-        if enabled and recipient not in targets and not hass.states.get(recipient):
-            connection.send_error(msg["id"], "unknown_recipient", "Unknown notification recipient")
-            return
-        value = list(dict.fromkeys([*targets, recipient])) if enabled else [t for t in targets if t != recipient]
-        key = DISCOVERY_NOTIFY_TARGETS
-    else:
-        key, value = VIRTUAL_NEIGHBORS, enabled
-    if entry.options.get(key, [] if recipient else False) != value:
-        hass.config_entries.async_update_entry(entry, options={**entry.options, key: value})
-        _LOGGER.info("Updated discovery setting: setting=%s, enabled=%s", msg["setting"], enabled)
-    connection.send_result(msg["id"])
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/set_display",
-    vol.Optional("animations"): bool,
-    vol.Optional("appearance"): vol.In(APPEARANCES),
-})
-@websocket_api.require_admin
-@callback
-def set_display(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Store the integration-wide display preferences set in Configuration › Display."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    changes = {key: msg[name] for key, name in ((STATUS_ANIMATIONS, "animations"), (APPEARANCE, "appearance")) if name in msg}
-    current = {STATUS_ANIMATIONS: entry.options.get(STATUS_ANIMATIONS, True),
-               APPEARANCE: entry.options.get(APPEARANCE, "integration")}
-    if any(current[key] != value for key, value in changes.items()):
-        # The options listener publishes the change to every open panel and card.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, **changes})
-        _LOGGER.info("Display preference saved: fields=%s", ",".join(sorted(changes)))
-    result = {**current, **changes}
-    connection.send_result(msg["id"], {"animations": result[STATUS_ANIMATIONS], "appearance": result[APPEARANCE]})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/set_supervision",
-    # Settings that came later are optional: a client that predates them leaves them unchanged.
-    **{(vol.Optional(key) if key in OPTIONAL_SUPERVISION else vol.Required(key)): vol.All(int, vol.Range(min=low, max=high))
-       for key, (low, high) in SUPERVISION_RANGES.items()},
-})
-@websocket_api.require_admin
-@callback
-def set_supervision(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Store the supervision settings shared by every equipment (Configuration › Supervision)."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    settings = {key: msg[key] for key in SUPERVISION_RANGES if key in msg}
-    if any(entry.options.get(key) != value for key, value in settings.items()):
-        # The options listener applies them and refreshes every open panel and card.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, **settings})
-        _LOGGER.info("Supervision settings saved from the panel")
-    connection.send_result(msg["id"], settings)
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/retention_preview",
-    vol.Required(INCIDENT_RETENTION): vol.All(int, vol.Range(min=SUPERVISION_RANGES[INCIDENT_RETENTION][0],
-                                                              max=SUPERVISION_RANGES[INCIDENT_RETENTION][1])),
-    vol.Required(INCIDENT_LIMIT): vol.All(int, vol.Range(min=SUPERVISION_RANGES[INCIDENT_LIMIT][0],
-                                                          max=SUPERVISION_RANGES[INCIDENT_LIMIT][1])),
-})
-@websocket_api.require_admin
-@callback
-def retention_preview(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Say how many resolved incidents a retention and a history limit would remove, before they are saved.
-
-    Lowering either cuts the history at once and for good: the panel asks for confirmation
-    with this count. Nothing is changed by this command.
-    """
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    journal = entry.runtime_data.journal
-    connection.send_result(msg["id"], {
-        "removed": journal.would_remove(dt_util.utcnow().timestamp(), msg[INCIDENT_RETENTION], msg[INCIDENT_LIMIT]),
-        "kept": len(journal.resolved)})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/refuse_wifi_proposal",
-    vol.Required("node_id"): vol.All(str, _uuid),
-    vol.Required("ssid"): vol.All(str, vol.Length(min=1, max=64)),
-    vol.Optional("bssid"): vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")),
-    vol.Required("refused"): bool,
-})
-@websocket_api.require_admin
-@callback
-def refuse_wifi_proposal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Refuse a network the clients report for an access point, or withdraw that refusal.
-
-    A refused proposal is no longer made for that equipment; nothing is declared and nothing
-    is forgotten of what the clients report. The refusal goes with its record: removing the
-    equipment removes it. An unknown equipment answers ``not_found``.
-    """
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    if not any(record.get("node_id") == msg["node_id"] for record in entry.data.get("nodes", [])):
-        connection.send_error(msg["id"], "not_found", "Node does not exist")
-        return
-    item = [msg["node_id"], msg["ssid"], msg.get("bssid")]
-    stored = [value for value in entry.options.get(REFUSED_PROPOSALS, []) if value != item]
-    if msg["refused"]:
-        stored.append(item)
-    if stored != entry.options.get(REFUSED_PROPOSALS, []):
-        # The options listener publishes the proposals again without the refused one.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, REFUSED_PROPOSALS: stored})
-        _LOGGER.info("Wi-Fi proposal decision saved: refused=%s, stored=%d", msg["refused"], len(stored))
-    connection.send_result(msg["id"], {"refused": msg["refused"]})
-
-
-@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/thresholds"})
-@websocket_api.require_admin
-@callback
-def read_thresholds(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Return the thresholds in force with the default and the range of each (Configuration › Thresholds)."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    connection.send_result(msg["id"], {"values": resolve_thresholds(entry.options.get(THRESHOLDS)),
-                                       "catalogue": threshold_catalogue(), "ordered": [list(pair) for pair in ORDERED]})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/set_thresholds",
-    # A number sets a threshold, null restores its default; thresholds left out keep their value.
-    vol.Required("values"): {vol.In(SPEC): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=-1_000_000, max=1_000_000)))},
-    # The values the form was opened with, for the thresholds it changes.
-    vol.Required("previous"): {vol.In(SPEC): vol.Coerce(float)},
-})
-@websocket_api.require_admin
-@callback
-def set_thresholds(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Store changed thresholds, all of them or none.
-
-    Refused as ``settings_changed`` when a threshold no longer holds the value the form was
-    opened with, and as ``invalid_thresholds`` with the reason (``range:<key>`` or
-    ``order:<lower>:<higher>``) when the values are out of range or contradict each other.
-    A threshold applies from the next reading and writes nothing to the Journal.
-    """
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    current = resolve_thresholds(entry.options.get(THRESHOLDS))
-    if any(current[key] != value for key, value in msg["previous"].items()):
-        connection.send_error(msg["id"], "settings_changed", "Thresholds changed since the form was opened")
-        return
-    values = {key: None if value is None else (int(value) if SPEC[key].decimals == 0 and value == int(value) else value)
-              for key, value in msg["values"].items()}
-    stored, reason = updated_thresholds(entry.options.get(THRESHOLDS), values)
-    if stored is None:
-        _LOGGER.warning("Thresholds refused: reason=%s", reason)
-        connection.send_error(msg["id"], "invalid_thresholds", reason or "invalid")
-        return
-    if stored != entry.options.get(THRESHOLDS, {}):
-        # The options listener applies them and refreshes every open panel and card.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, THRESHOLDS: stored})
-        _LOGGER.info("Thresholds saved from the panel: changed=%d", len(stored))
-    connection.send_result(msg["id"], {"values": resolve_thresholds(stored)})
 
 
 @websocket_api.websocket_command({
@@ -797,37 +587,6 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
                       before=previous.get(previous[uid].get("parent_id") or "", {}).get("name"), after=target["name"])
     _LOGGER.info("Applied client placement: mode=%s, count=%d", msg["mode"], len(selected))
     connection.send_result(msg["id"], {"applied": len(selected)})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/delivery_status",
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def delivery_status(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """The outcome of the last external notification, shown under the alert rules."""
-    if not _entry(hass, connection, msg):
-        return
-    connection.send_result(msg["id"], {"last": await last_delivery(hass)})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/test_notification",
-    vol.Required("entity_id"): vol.Match(r"^notify\.[a-z0-9_]+$"),
-    vol.Required("message"): vol.All(str, vol.Length(min=1, max=200)),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def test_notification(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send one test message to a notify entity, with the same bound as every alert."""
-    if not _entry(hass, connection, msg):
-        return
-    if hass.states.get(msg["entity_id"]) is None:
-        connection.send_error(msg["id"], "not_found", "Unknown notification entity")
-        return
-    delivered = await send_message(hass, [msg["entity_id"]], msg["message"], "test")
-    _LOGGER.info("Test notification sent: delivered=%s", delivered)
-    connection.send_result(msg["id"], {"delivered": delivered, "last": await last_delivery(hass)})
 
 
 @websocket_api.websocket_command({
@@ -1150,215 +909,6 @@ async def inventory_identity(hass: HomeAssistant, connection: ActiveConnection, 
         "band": node.get("wifi_band_ghz"), "link": node.get("link"), "observations": observation_times(reports)})
 
 
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/inventory_report",
-    vol.Optional("start"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
-    vol.Optional("end"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
-    vol.Optional("review"): {vol.Required("id"): vol.Match(r"^[0-9a-f]{64}$"), vol.Required("recognized"): bool},
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def inventory_report(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    if entry := _entry(hass, connection, msg):
-        try:
-            result = await entry.runtime_data.inventory_monitor.report(msg.get("start"), msg.get("end"), msg.get("review"))
-        except ValueError:
-            connection.send_error(msg["id"], "stale", "Refresh inventory observations")
-            return
-        from .infrastructure import host_network
-        disabled = entry.options.get(DISABLED_SOURCES, ())
-        if result["current"]:
-            current = await host_network() if "network_manager" not in disabled else {}
-            if "dhcp" in disabled:
-                current.pop("dhcp_server", None)
-            result["live_host"] = current
-        connection.send_result(msg["id"], result)
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/network_quality",
-    vol.Required("days"): vol.In((1, 7, 30)),
-    vol.Optional("node_id"): vol.All(str, _uuid),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def network_quality(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Read a bounded period from Recorder without performing network probes."""
-    from datetime import timedelta
-
-    from homeassistant.components.recorder import get_instance
-
-    from .network_quality import read_quality
-
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    if "recorder" not in hass.config.components:
-        connection.send_error(msg["id"], "unavailable", "Recorder unavailable")
-        return
-    registry = er.async_get(hass)
-    sources = {}
-    if key := msg.get("node_id"):
-        if UUID(key) not in entry.runtime_data.topology.nodes:
-            connection.send_error(msg["id"], "unknown_node", "Unknown equipment")
-            return
-        entity = registry.async_get_entity_id("sensor", DOMAIN, f"{node_identifier(entry.entry_id, UUID(key))}_status")
-        if entity:
-            sources["device"] = entity
-    for role, suffix in (("lan", "status"), ("wan", "wan")):
-        if entity := registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{suffix}"):
-            sources[role] = entity
-    # Measurements are read without their attributes: their unit is the one they declare now.
-    units: dict[str, str | None] = {}
-    for role in ("latency", "upload", "download"):
-        entity = entry.runtime_data.wan_settings.get(f"wan_{role}_entity")
-        if entity and (current := entry.runtime_data.source_states.get(entity)) is not None:
-            sources[role] = entity
-            units[role] = current.attributes.get("unit_of_measurement")
-    end = dt_util.utcnow()
-    runtime = entry.runtime_data
-    key = (msg["days"], tuple(sorted(sources.items())))
-    # A report read in the last few minutes is answered again: the past it describes is
-    # fixed, and the period still running moves by minutes only.
-    if (cached := runtime.quality_cache.get(key)) and monotonic() - cached[0] < QUALITY_CACHE_SECONDS:
-        _LOGGER.debug("Network quality answered from the recent read: days=%d", msg["days"])
-        connection.send_result(msg["id"], cached[1])
-        return
-    if key not in runtime.quality_reads:
-        future = get_instance(hass).async_add_executor_job(
-            read_quality, hass, sources, end - timedelta(days=msg["days"]), end, msg["days"], units, dict(runtime.thresholds))
-        runtime.quality_reads[key] = future
-        future.add_done_callback(lambda _: runtime.quality_reads.pop(key, None))
-    started = monotonic()
-    try:
-        result = await shield(runtime.quality_reads[key])
-    except Exception as err:  # noqa: BLE001 - a failed Recorder read must reach the panel as an error
-        # The error type only: a database message can quote recorded states.
-        _LOGGER.warning("Network quality could not be read: days=%d, error=%s", msg["days"], type(err).__name__)
-        connection.send_error(msg["id"], "unavailable", "Recorder read failed")
-        return
-    now = monotonic()
-    # Reports past their few minutes are dropped: the cache holds what can still be answered.
-    for stale in [item for item, (read_at, _) in runtime.quality_cache.items() if now - read_at >= QUALITY_CACHE_SECONDS]:
-        del runtime.quality_cache[stale]
-    runtime.quality_cache[key] = (now, result)
-    _LOGGER.debug("Read network quality: days=%d, sources=%d, hourly_metrics=%d, duration_ms=%d",
-                  msg["days"], len(sources), len(result.get("hourly_metrics", ())), (monotonic() - started) * 1000)
-    connection.send_result(msg["id"], result)
-
-
-# Past Journal days kept assembled, newest last.
-JOURNAL_CACHE_DAYS = 40
-# How long a network quality report, or a Journal view that includes the present, is answered
-# again without reading Recorder: reopening a tab stays immediate, and the present moves little.
-QUALITY_CACHE_SECONDS = 300
-RECENT_JOURNAL_SECONDS = 30
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/journal_day",
-    vol.Optional("date"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
-    vol.Optional("node_id"): vol.All(str, _uuid),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def journal_day(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Assemble one Journal day, or the last 24 hours of one equipment, from what is recorded.
-
-    A date reads that local calendar day; without one, the 24 hours before now. A past day
-    no longer changes and is kept assembled; identical requests share one Recorder read.
-    """
-    from datetime import timedelta
-
-    from homeassistant.components.recorder import get_instance
-
-    from .journal_day import assemble_day, day_bounds, read_history
-    from .journal_sources import journal_entities, journal_inputs
-
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    if "recorder" not in hass.config.components:
-        connection.send_error(msg["id"], "unavailable", "Recorder unavailable")
-        return
-    runtime = entry.runtime_data
-    node = msg.get("node_id")
-    if node is not None and UUID(node) not in runtime.topology.nodes:
-        connection.send_error(msg["id"], "unknown_node", "Unknown equipment")
-        return
-    now = dt_util.utcnow()
-    if "date" in msg:
-        try:
-            start, end = day_bounds(msg["date"], dt_util.get_time_zone(hass.config.time_zone))
-        except ValueError:
-            connection.send_error(msg["id"], "invalid_format", "Unknown date")
-            return
-    else:
-        start, end = now - timedelta(hours=24), now
-    key = (msg.get("date") or "last_24_hours", node)
-    past = end <= now - timedelta(minutes=1)
-    if past and key in runtime.journal_days:
-        connection.send_result(msg["id"], runtime.journal_days[key])
-        return
-    if not past and (recent := runtime.journal_recent.get(key)) and monotonic() - recent[0] < RECENT_JOURNAL_SECONDS:
-        connection.send_result(msg["id"], recent[1])
-        return
-    chosen = [UUID(node)] if node is not None else list(runtime.topology.nodes)
-    entities = journal_entities(er.async_get(hass), entry.entry_id, chosen)
-    if key not in runtime.journal_reads:
-        future = get_instance(hass).async_add_executor_job(read_history, hass, entities.all(), start, min(end, now))
-        runtime.journal_reads[key] = future
-        future.add_done_callback(lambda _: runtime.journal_reads.pop(key, None))
-    started = monotonic()
-    try:
-        history = await shield(runtime.journal_reads[key])
-    except Exception as err:  # noqa: BLE001 - a failed Recorder read must reach the panel as an error
-        _LOGGER.warning("Journal day could not be read: error=%s", type(err).__name__)
-        connection.send_error(msg["id"], "unavailable", "Recorder read failed")
-        return
-    inputs = journal_inputs(runtime, start.timestamp(), end.timestamp(), history, entities, node, now.timestamp())
-    result = assemble_day(inputs)
-    retention = now - timedelta(days=get_instance(hass).keep_days)
-    result.update(date=msg.get("date"), partial=start < retention, retention_start=retention.timestamp())
-    _LOGGER.debug("Assembled a Journal day: scope=%s, entries=%d, routine=%d, past=%s, duration_ms=%d",
-                  "equipment" if node else "network", len(result["entries"]), result["counts"]["routine"], past,
-                  (monotonic() - started) * 1000)
-    if past:
-        runtime.journal_days[key] = result
-        while len(runtime.journal_days) > JOURNAL_CACHE_DAYS:
-            runtime.journal_days.pop(next(iter(runtime.journal_days)))
-    else:
-        # Views of the present expire quickly: drop the expired ones while adding this one.
-        moment = monotonic()
-        runtime.journal_recent = {view: entry for view, entry in runtime.journal_recent.items()
-                                  if moment - entry[0] < RECENT_JOURNAL_SECONDS}
-        runtime.journal_recent[key] = (moment, result)
-    connection.send_result(msg["id"], result)
-
-
-@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/alert_rules"})
-@websocket_api.require_admin
-@callback
-def list_alert_rules(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """List the stored alert rules in the order they apply, with current scope names."""
-    from homeassistant.helpers import area_registry as ar
-    from homeassistant.helpers import label_registry as lr
-
-    from .alert_rules import describe_rules
-
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    names = {}
-    for node in entry.data.get("nodes", ()):
-        names["device:" + node["node_id"]] = node["name"]
-        names["network:" + node["node_id"]] = node["name"]
-    for area in ar.async_get(hass).async_list_areas():
-        names["area:" + area.id] = area.name
-    for label in lr.async_get(hass).async_list_labels():
-        names["label:" + label.label_id] = label.name
-    rules = describe_rules(entry.options.get("alert_rules", {}), names)
-    _LOGGER.debug("Listed alert rules: count=%d", len(rules))
-    connection.send_result(msg["id"], {"rules": rules})
-
-
 @callback
 def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
     """Whether the entry is still served by this runtime (a reload replaces it)."""
@@ -1367,9 +917,12 @@ def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
 
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
-    from .equipment_commands import (
-        acknowledge_address_changes, link_history, remove_ignored, set_address_alert, set_address_ranges, set_switch_ports,
-        set_wifi_radios,
+    from .declaration_commands import refuse_wifi_proposal, set_address_ranges, set_switch_ports, set_wifi_radios
+    from .equipment_commands import acknowledge_address_changes, link_history, remove_ignored, set_address_alert
+    from .report_commands import inventory_report, journal_day, network_quality
+    from .settings_commands import (
+        delivery_status, list_alert_rules, read_thresholds, retention_preview, set_discovery_setting, set_display,
+        set_supervision, set_thresholds, test_notification, update_network_control,
     )
 
     for command in (

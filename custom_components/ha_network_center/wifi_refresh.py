@@ -1,0 +1,238 @@
+"""The Wi-Fi steps of a supervision refresh.
+
+What the declared radios and ports add to the readings of one refresh, the access point
+each client was last seen on, and the changes of a client's band, medium or access point
+told to the Journal. Mixed into the runtime class, which owns the state these steps read.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from homeassistant.core import HomeAssistant
+
+from .attachment import serving_router
+from .attachment_changes import AttachmentTracker
+from .event import record_change
+from .models import Node
+from .network_sources import RADIO_NODES
+from .ports import path_rates, port_facts
+from .provider_settings import SourceStates
+from .refresh_readings import RefreshReadings, compact
+from .thresholds import LAST_RADIO_DAYS
+from .topology import Topology
+from .wifi_networks import deduced_access_point, deduced_band, link_radio, network_issues, radio_findings
+
+# How many answers of the declared radios are kept for one topology before starting over:
+# several per client of the largest tree, so that readings that keep changing cannot grow it without end.
+DEDUCTION_MEMO_SIZE = 8192
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class WifiRefresh:
+    """The Wi-Fi steps of a supervision refresh. Mixed into the runtime class."""
+
+    _attachments_topology: Any
+    _candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]]
+    _deductions: tuple[Any, dict[tuple[Any, ...], Any]]
+    _last_radio_saved: dict[UUID, float]
+    _path_cache: tuple[Any, Any, dict[UUID, dict[str, Any]]]
+    _port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]]
+    _radio_trees: tuple[Any, dict[str | None, list[Node]]]
+    attachments: AttachmentTracker
+    entry_id: str
+    hass: HomeAssistant
+    last_radio: dict[UUID, tuple[str, float]]
+    maintenance_store: Any
+    paused_since: float | None
+    source_states: SourceStates
+    thresholds: dict[str, float]
+    topology: Topology
+
+    if TYPE_CHECKING:
+        # Defined by the runtime class this is mixed into.
+        def maintenance_payload(self) -> dict[str, Any]: ...
+
+    def _deduce_from_networks(self, readings: RefreshReadings) -> None:
+        """Complete the clients from the radios their access points declare, and the reverse.
+
+        A client seen on a network name that a single access point broadcasts hangs from it;
+        a name broadcast on a single band gives the band; the radio gives the Wi-Fi standard
+        and the declared capacity. A measured band or name the access point does not declare
+        is reported. The BSSIDs the clients report are compared with the declared radios.
+        """
+        topology = self.topology
+        memo = self._candidate_memo
+        # What the declared radios say depends on the declarations and on a few values many
+        # clients share (their router, their network name, their access point, their band):
+        # each answer is computed once for a topology, not once per client and per refresh.
+        if self._deductions[0] is not topology or len(self._deductions[1]) > DEDUCTION_MEMO_SIZE:
+            self._deductions = (topology, {})
+        known = self._deductions[1]
+        key: tuple[Any, ...]
+        clients = []
+        for node in topology.nodes.values():
+            info = readings.wifi[node.node_id]
+            if node.link == "wired" or node.node_type in RADIO_NODES or topology.children[node.node_id]:
+                continue
+            router = readings.network_routers.get(node.node_id)
+            named = readings.observed_wifi.get(node.node_id)
+            ssid = info.get("observed_ssid")
+            if (not (node.parent_id or node.is_root) and router and not named and node.node_id not in readings.estimated_wifi
+                    and ssid and not (node.link == "unknown" and info.get("reported_medium") == "wired")):
+                # The clients here are not radios, so the answer depends on the router and the name alone.
+                if (key := ("access_point", router, ssid)) not in known:
+                    known[key] = deduced_access_point(topology, node, router, info, memo)
+                if deduced := known[key]:
+                    readings.estimated_wifi[node.node_id] = deduced
+                    readings.deduced_wifi.add(node.node_id)
+            parent = topology.nodes.get(node.parent_id) if node.parent_id else None
+            access_point = named or readings.estimated_wifi.get(node.node_id) or (
+                str(parent.node_id) if parent is not None and parent.node_type in RADIO_NODES else None)
+            if not (ssid or access_point):
+                # Neither a network name nor an access point: the declared radios say nothing of this client.
+                continue
+            band, _ = readings.wifi_bands.get(node.node_id, (None, None))
+            if (key := ("issues", access_point, ssid, band)) not in known:
+                known[key] = network_issues(topology, access_point, ssid, band)
+            if issues := known[key]:
+                info["wifi_issues"] = [*info["wifi_issues"], *issues]
+            if band is None:
+                if (key := ("band", ssid, access_point, router)) not in known:
+                    known[key] = deduced_band(topology, ssid, access_point, router, self._tree_radios(topology))
+                if (found := known[key]) is not None:
+                    band = found
+                    readings.wifi_bands[node.node_id] = (found, "ssid")
+            bssid = info.get("observed_bssid")
+            if (key := ("radio", access_point, bssid, band)) not in known:
+                radio = link_radio(topology, access_point, bssid, band)
+                known[key] = compact({"wifi_standard": radio.standard, "wifi_rate_mbps": radio.max_rate_mbps}) if radio else {}
+            if link := known[key]:
+                # Each client gets its own copy: the published rows are compared and changed apart.
+                readings.wifi_links[node.node_id] = dict(link)
+            if ssid and bssid:
+                measured = band if readings.wifi_bands.get(node.node_id, (None, None))[1] != "ssid" else None
+                # The access point a router names for the client attributes its BSSID; one
+                # the BSSID itself designated says nothing more about it.
+                clients.append({"node_id": str(node.node_id), "ssid": ssid, "bssid": info["observed_bssid"], "band": measured,
+                                "access_point": named if named and not info.get("radio_ap") else None,
+                                "entity": info["wifi_evidence"].get("bssid", {}).get("entity")})
+        readings.radio_fills, readings.radio_proposals = radio_findings(topology, clients)
+
+    def _tree_radios(self, topology: Topology) -> dict[str | None, list[Node]]:
+        """The radio equipment of each router's tree, found once for each topology."""
+        if self._radio_trees[0] is not topology:
+            self._radio_trees = (topology, {})
+        return self._radio_trees[1]
+
+    def _read_ports(self, readings: RefreshReadings) -> None:
+        """Add what the declared ports say: the ports of each switch, their contradictions, the capacity of each path."""
+        topology = self.topology
+        if self._port_facts[0] is not topology:
+            # The declarations only change with the topology: they are read once for each.
+            self._port_facts = (topology, *port_facts(topology))
+            _LOGGER.debug("Declared ports read: switches=%d, flagged_records=%d",
+                          len(self._port_facts[1]), len(self._port_facts[2]))
+        _, readings.ports, issues = self._port_facts
+        for key, found in issues.items():
+            if key in readings.wifi:
+                readings.wifi[key]["wifi_issues"] = [*readings.wifi[key]["wifi_issues"], *found]
+        rates = {key: link["wifi_rate_mbps"] for key, link in readings.wifi_links.items() if link.get("wifi_rate_mbps")}
+        parents = {**readings.estimated_wifi, **readings.observed_wifi}
+        # A path changes with the tree, with where a reading places a client, or with the
+        # declared rate of its radio: the capacities are computed again only then.
+        if self._path_cache[0] is not topology or self._path_cache[1] != (parents, rates):
+            self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
+        readings.path_rates = self._path_cache[2]
+
+    def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
+        """Keep each client's last observed access point, and offer it when nothing places it now.
+
+        A client whose BSSID sensor goes unavailable while it sleeps or is switched off would
+        otherwise fall back to "access point unknown". The remembered access point is shown as
+        the last one known, with its time, never as a current observation; it is set aside when
+        the router places the client on another network, and after thirty days.
+        """
+        # The time is kept exact in memory, so the record dates the last observation to the
+        # refresh; the store is written when an access point changes, or hourly otherwise.
+        changed = False
+        for node_id, ap in readings.observed_wifi.items():
+            previous = self.last_radio.get(node_id)
+            self.last_radio[node_id] = (ap, now)
+            if previous is None or previous[0] != ap or now - self._last_radio_saved.get(node_id, 0.0) >= 3600:
+                self._last_radio_saved[node_id] = now
+                changed = True
+        if changed:
+            _LOGGER.debug("Last observed access points updated: clients=%d", len(self.last_radio))
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+        for node_id, (ap, at) in self.last_radio.items():
+            node = self.topology.nodes.get(node_id)
+            access_point = UUID(ap)
+            if (node is None or node_id in readings.observed_wifi or node.parent_id or node.is_root
+                    or node.link == "wired" or access_point not in self.topology.nodes or now - at >= self.thresholds[LAST_RADIO_DAYS] * 86400):
+                continue
+            router = readings.network_routers.get(node_id)
+            if router and str(serving_router(self.topology, access_point)) != router:
+                continue
+            readings.last_wifi[node_id] = (ap, at)
+
+    def _track_attachments(self, readings: RefreshReadings, now: float) -> None:
+        """Tell the Journal when a client's band, medium or router-named access point changes and holds.
+
+        Changes one router reported for many of its clients at about the same moment are told
+        as one event of that router, with its start and its end, and none of its clients is
+        told unless it leaves the event for another value (see ``attachment_changes``).
+        """
+        if self.paused_since is not None:
+            return
+        kinds = {"band": "band_changed", "medium": "medium_changed", "access_point": "ap_named_changed"}
+        confirmed = []
+        for node in self.topology.nodes.values():
+            if node.node_type in {"router", "gateway", "switch", "access_point"} or self.topology.children[node.node_id]:
+                continue
+            ap_id = readings.observed_wifi.get(node.node_id)
+            ap = self.topology.nodes.get(UUID(ap_id)) if ap_id and not node.bssid_entity else None
+            values = {"band": readings.wifi_bands.get(node.node_id, (None, None))[0],
+                      "medium": readings.wifi[node.node_id].get("reported_medium") if node.router_tracker else None,
+                      "access_point": ap.name if ap else None}
+            source = readings.network_routers.get(node.node_id) if node.router_tracker else None
+            # The router answers about this client, present or not: a reading it no longer gives has ended.
+            tracker = self.source_states.get(node.router_tracker) if node.router_tracker else None
+            answered = tracker is not None and tracker.state in ("home", "not_home")
+            for name, value in values.items():
+                if (change := self.attachments.observe(node.node_id, name, value, now, source, answered)) is not None:
+                    confirmed.append(change)
+        bursts, single = self.attachments.settle(confirmed, now)
+        for burst in bursts:
+            router = self.topology.nodes.get(UUID(burst.source))
+            _LOGGER.info("Wi-Fi attachment burst of one source started: field=%s, clients=%d", burst.field, burst.total)
+            # The router is the subject of the line: its clients' trackers are not listed.
+            record_change(self.hass, self.entry_id, "clients_reassigned", key=burst.source, name=router.name if router else "",
+                          sources=[], node=burst.source, after=burst.after, field=burst.field, count=burst.total,
+                          facts={"burst": burst.burst_id})
+        for burst in self.attachments.progress(now):
+            router = self.topology.nodes.get(UUID(burst.source))
+            _LOGGER.info("Wi-Fi attachment burst of one source ended: field=%s, clients=%d, returned=%d, moved=%d",
+                         burst.field, burst.total, burst.count("returned"), burst.count("moved"))
+            record_change(self.hass, self.entry_id, "clients_reassigned_ended", key=str(burst.source),
+                          name=router.name if router else "", sources=[], node=str(burst.source) if router else None,
+                          after=burst.after, field=burst.field, count=burst.total, occurred_at=burst.ended,
+                          facts={"burst": burst.burst_id, "started": burst.started,
+                                 "returned": burst.count("returned"), "moved": burst.count("moved")})
+        for change in single:
+            if (client := self.topology.nodes.get(change.node)) is None or not self.attachments.tell(change.node, now):
+                continue
+            _LOGGER.debug("Wi-Fi attachment change held: field=%s", change.field)
+            record_change(self.hass, self.entry_id, kinds[change.field], key=str(client.node_id), name=client.name,
+                          sources=[client.router_tracker] if client.router_tracker else [], node=str(client.node_id),
+                          before=change.before, after=change.after)
+        if self._attachments_topology is not self.topology:
+            # Devices only leave with the topology: the held values are sorted once for each.
+            self._attachments_topology = self.topology
+            self.attachments.forget(self.topology.nodes)
+        if self.attachments.dirty:
+            self.attachments.dirty = False
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)

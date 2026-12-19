@@ -5,8 +5,9 @@ from ipaddress import IPv4Address
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
-from custom_components.ha_network_center import alert_delivery, coordinator
-from custom_components.ha_network_center.coordinator import Runtime, node_setup
+from custom_components.ha_network_center import alert_delivery, coordinator, maintenance_state, node_rows, refresh_readings
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.node_rows import node_setup
 from custom_components.ha_network_center.models import Node, Source
 from custom_components.ha_network_center.topology import Topology
 
@@ -37,7 +38,7 @@ class MaintenanceRestoreTests(unittest.TestCase):
         for data in damaged:
             with self.subTest(data=data):
                 target = runtime()
-                with self.assertLogs(coordinator._LOGGER, "WARNING") as logs:
+                with self.assertLogs(maintenance_state._LOGGER, "WARNING") as logs:
                     target.restore_maintenance(data)
                 self.assertFalse(target.global_maintenance)
                 self.assertIsNone(target.global_maintenance_until)
@@ -75,7 +76,7 @@ class SwitchedOffTests(unittest.TestCase):
         self.assertEqual(target.maintenance_payload()["last_answer"], {str(NODE): 120.5})
         target.restore_maintenance({"nodes": {}, "last_answer": {str(NODE): 99}})
         self.assertEqual(target.last_answer, {NODE: 99})
-        with self.assertLogs(coordinator._LOGGER, "WARNING"):
+        with self.assertLogs(maintenance_state._LOGGER, "WARNING"):
             target.restore_maintenance({"nodes": {}, "last_answer": {"not-a-uuid": 1, str(NODE): "soon"}})
         self.assertEqual(target.last_answer, {})
         target.last_answer = {NODE: 99}
@@ -92,7 +93,7 @@ class SwitchedOffTests(unittest.TestCase):
         self.assertEqual(target.maintenance_payload()["last_export"], 300.0)
         target.restore_maintenance({"nodes": {}, "last_export": 250})
         self.assertEqual(target.last_export, 250)
-        with self.assertLogs(coordinator._LOGGER, "WARNING"):
+        with self.assertLogs(maintenance_state._LOGGER, "WARNING"):
             target.restore_maintenance({"nodes": {}, "last_export": "yesterday"})
         self.assertIsNone(target.last_export)
 
@@ -105,7 +106,7 @@ class SwitchedOffTests(unittest.TestCase):
         target.restore_maintenance({"nodes": {}, "switched_off": {str(NODE): 50}})
         self.assertEqual(target.switched_off, {NODE: 50})
         for damaged in ({"switched_off": []}, {"switched_off": {"not-a-uuid": 1, str(NODE): "soon"}}):
-            with self.subTest(data=damaged), self.assertLogs(coordinator._LOGGER, "WARNING"):
+            with self.subTest(data=damaged), self.assertLogs(maintenance_state._LOGGER, "WARNING"):
                 target.restore_maintenance(damaged)
             self.assertEqual(target.switched_off, {})
 
@@ -380,18 +381,18 @@ class PublishedPowerTests(unittest.TestCase):
     """Power is published again only when it moves by 1 W or 5 %, whichever is larger."""
 
     def test_small_variations_keep_the_published_value(self):
-        published = coordinator.published_power({NODE: 2.4}, {NODE: 2.6})
+        published = refresh_readings.published_power({NODE: 2.4}, {NODE: 2.6})
         self.assertEqual(published, {NODE: 2.4})
-        self.assertEqual(coordinator.published_power({NODE: 100.0}, {NODE: 104.9}), {NODE: 100.0})
+        self.assertEqual(refresh_readings.published_power({NODE: 100.0}, {NODE: 104.9}), {NODE: 100.0})
 
     def test_a_real_change_is_published(self):
-        self.assertEqual(coordinator.published_power({NODE: 2.4}, {NODE: 3.5}), {NODE: 3.5})
-        self.assertEqual(coordinator.published_power({NODE: 100.0}, {NODE: 106.0}), {NODE: 106.0})
+        self.assertEqual(refresh_readings.published_power({NODE: 2.4}, {NODE: 3.5}), {NODE: 3.5})
+        self.assertEqual(refresh_readings.published_power({NODE: 100.0}, {NODE: 106.0}), {NODE: 106.0})
 
     def test_first_and_lost_readings(self):
         other = UUID(int=2)
-        self.assertEqual(coordinator.published_power({}, {NODE: 7.25}), {NODE: 7.25})
-        self.assertEqual(coordinator.published_power({NODE: 7.25, other: 3.0}, {NODE: 7.5}), {NODE: 7.25})
+        self.assertEqual(refresh_readings.published_power({}, {NODE: 7.25}), {NODE: 7.25})
+        self.assertEqual(refresh_readings.published_power({NODE: 7.25, other: 3.0}, {NODE: 7.5}), {NODE: 7.25})
 
 
 class NodeSetupTests(unittest.TestCase):
@@ -421,7 +422,7 @@ class OrganizationCacheTests(unittest.TestCase):
         node = Node(node_id=uuid4(), name="Synthetic")
         with patch("custom_components.ha_network_center.storage.Store"):
             target = Runtime(MagicMock(), Topology([node]), "synthetic-entry", None)
-        with patch.object(coordinator, "organization", return_value={"area": "Office", "labels": [], "model": None}) as read:
+        with patch.object(node_rows, "organization", return_value={"area": "Office", "labels": [], "model": None}) as read:
             self.assertEqual(target._organization(node), {"area": "Office"})
             self.assertEqual(target._organization(node), {"area": "Office"})
             self.assertEqual(read.call_count, 1)

@@ -9,7 +9,7 @@ from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 
-from custom_components.ha_network_center import websocket_api
+from custom_components.ha_network_center import declaration_commands, settings_commands
 from custom_components.ha_network_center.const import REFUSED_PROPOSALS
 from custom_components.ha_network_center.thresholds import (
     AVAILABILITY_FAIR_PERCENT, AVAILABILITY_GOOD_PERCENT, BURST_MIN_CLIENTS, DEFAULTS, LATENCY_FAILED_MS, ORDERED,
@@ -98,7 +98,7 @@ def entry_with(options=None, nodes=(), **runtime):
 class ThresholdCommandTests(unittest.TestCase):
     def test_the_form_reads_the_values_with_the_default_and_the_range_of_each(self):
         hass, _entry, connection = entry_with({THRESHOLDS: {SIGNAL_GOOD_DBM: -55}})
-        websocket_api.read_thresholds.__wrapped__(hass, connection, {"id": 1})
+        settings_commands.read_thresholds.__wrapped__(hass, connection, {"id": 1})
         result = connection.send_result.call_args.args[1]
         self.assertEqual(result["values"][SIGNAL_GOOD_DBM], -55)
         self.assertEqual(result["values"][SIGNAL_FAIR_DBM], DEFAULTS[SIGNAL_FAIR_DBM])
@@ -107,7 +107,7 @@ class ThresholdCommandTests(unittest.TestCase):
 
     def test_thresholds_are_saved_all_or_none_and_a_stale_form_is_refused(self):
         hass, entry, connection = entry_with()
-        handler = websocket_api.set_thresholds.__wrapped__
+        handler = settings_commands.set_thresholds.__wrapped__
         handler(hass, connection, {"id": 1, "values": {SIGNAL_GOOD_DBM: -55.0, RESPONSE_SLOW_MS: 150.0},
                                    "previous": {SIGNAL_GOOD_DBM: -60.0, RESPONSE_SLOW_MS: 100.0}})
         self.assertEqual(entry.options[THRESHOLDS], {SIGNAL_GOOD_DBM: -55, RESPONSE_SLOW_MS: 150})
@@ -130,7 +130,7 @@ class ThresholdCommandTests(unittest.TestCase):
 
     def test_a_refused_wifi_proposal_is_kept_with_its_record_and_can_be_offered_again(self):
         hass, entry, connection = entry_with(nodes=[{"node_id": NODE, "name": "Synthetic access point"}])
-        handler = websocket_api.refuse_wifi_proposal.__wrapped__
+        handler = declaration_commands.refuse_wifi_proposal.__wrapped__
         handler(hass, connection, {"id": 1, "node_id": NODE, "ssid": "Synthetic guests", "refused": True})
         handler(hass, connection, {"id": 2, "node_id": NODE, "ssid": "Synthetic", "bssid": "02:00:00:00:00:0a", "refused": True})
         handler(hass, connection, {"id": 3, "node_id": NODE, "ssid": "Synthetic guests", "refused": True})
@@ -143,7 +143,7 @@ class ThresholdCommandTests(unittest.TestCase):
     def test_the_history_a_lower_retention_would_remove_is_counted_before_it_is_saved(self):
         journal = SimpleNamespace(would_remove=MagicMock(return_value=7), resolved=[object()] * 12)
         hass, _entry, connection = entry_with(journal=journal)
-        websocket_api.retention_preview.__wrapped__(hass, connection, {"id": 1, "incident_retention_days": 3,
+        settings_commands.retention_preview.__wrapped__(hass, connection, {"id": 1, "incident_retention_days": 3,
                                                                      "incident_history_limit": 50})
         self.assertEqual(connection.send_result.call_args.args[1], {"removed": 7, "kept": 12})
         self.assertEqual(journal.would_remove.call_args.args[1:], (3, 50))

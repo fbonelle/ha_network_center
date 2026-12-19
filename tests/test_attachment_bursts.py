@@ -9,7 +9,8 @@ from unittest.mock import MagicMock, patch
 from uuid import UUID
 
 from custom_components.ha_network_center.attachment_changes import AttachmentTracker
-from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.thresholds import ATTACHMENT_STABLE_MINUTES, BURST_MIN_CLIENTS, DEFAULTS
 from custom_components.ha_network_center.topology import Topology
@@ -42,7 +43,7 @@ class AttachmentBurstTests(TestCase):
         coordinator = runtime()
         upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}
         on_router = {**{node: ROUTER for node in CLIENTS}, LONE: UPSTAIRS}
-        with patch("custom_components.ha_network_center.coordinator.record_change") as record:
+        with patch("custom_components.ha_network_center.wifi_refresh.record_change") as record:
             Runtime._track_attachments(coordinator, readings(upstairs), 0)
             Runtime._track_attachments(coordinator, readings(on_router), 100)
             Runtime._track_attachments(coordinator, readings(on_router), 100 + STABLE_SECONDS)
@@ -81,7 +82,7 @@ class AttachmentBurstTests(TestCase):
         on_router = {**{node: ROUTER for node in CLIENTS}, LONE: UPSTAIRS}
         cellar = Node(UUID(int=3), "Cellar", node_type="access_point", parent_id=ROUTER.node_id, link="wired")
         coordinator.topology = Topology((ROUTER, UPSTAIRS, cellar, *CLIENTS, LONE))
-        with patch("custom_components.ha_network_center.coordinator.record_change") as record:
+        with patch("custom_components.ha_network_center.wifi_refresh.record_change") as record:
             for now, where in ((0, upstairs), (100, on_router), (100 + STABLE_SECONDS, on_router),
                                (2_000, {**on_router, CLIENTS[0]: cellar}), (2_000 + STABLE_SECONDS, {**on_router, CLIENTS[0]: cellar})):
                 Runtime._track_attachments(coordinator, readings(where), now)
@@ -92,7 +93,7 @@ class AttachmentBurstTests(TestCase):
     def test_a_paused_supervision_tells_nothing(self):
         coordinator = runtime()
         coordinator.paused_since = 1.0
-        with patch("custom_components.ha_network_center.coordinator.record_change") as record:
+        with patch("custom_components.ha_network_center.wifi_refresh.record_change") as record:
             Runtime._track_attachments(coordinator, readings({node: UPSTAIRS for node in (*CLIENTS, LONE)}), 0)
         record.assert_not_called()
 
@@ -100,7 +101,7 @@ class AttachmentBurstTests(TestCase):
         """The held values are sorted when the topology changes, not at every refresh."""
         coordinator = runtime()
         upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}
-        with patch("custom_components.ha_network_center.coordinator.record_change"):
+        with patch("custom_components.ha_network_center.wifi_refresh.record_change"):
             Runtime._track_attachments(coordinator, readings(upstairs), 0)
             self.assertIn((LONE.node_id, "access_point"), coordinator.attachments.held)
             with patch.object(coordinator.attachments, "forget", wraps=coordinator.attachments.forget) as forget:
