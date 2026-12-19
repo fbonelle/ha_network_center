@@ -102,7 +102,9 @@ class SettingPreview:
         if node is None:
             # Ignored from now on: the record leaves the tree, and the incident it caused with it.
             # Without an incident there is nothing to tell that the tracking window does not say.
-            return {"before": held.own.value, "after": None, "incident": "closes"} if node_id in self.incidents else {}
+            # While supervision is paused incidents are not reconciled: the incident waits for the resume.
+            closes = node_id in self.incidents and self.paused_since is None
+            return {"before": held.own.value, "after": None, "incident": "closes"} if closes else {}
         result: dict[str, Any] = {}
         if node.state_entity and node.state_entity != previous.state_entity and (push := self._push_class(node)):
             result["push"], result["integration"] = push

@@ -140,6 +140,8 @@ class PreviewTests(unittest.TestCase):
     def test_a_paused_supervision_evaluates_nothing(self):
         probe = Probe()
         probe.paused_since = 900.0
+        # An ignored record keeps its incident until supervision resumes: no closure is promised.
+        self.assertEqual(probe.preview(hidden=True), {})
         self.assertEqual(probe.preview(reading(True, NEW), platform="esphome", state_entity=NEW), {"push": "local", "integration": "esphome"})
 
     def test_a_declared_switch_off_holds_until_an_answer_after_it(self):
