@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import copy
-import pickle
 import unittest
 
 import probatio as vol
@@ -20,7 +18,7 @@ from custom_components.ha_network_center.coordinator import parse_nodes
 from custom_components.ha_network_center.equipment_edits import with_setting
 from custom_components.ha_network_center.health import Health
 from custom_components.ha_network_center.incidents import Incident
-from custom_components.ha_network_center.models import NodeId, Observation, Source, Status
+from custom_components.ha_network_center.models import Observation, Source, Status
 from custom_components.ha_network_center.setting_preview import SettingPreview
 
 ROOT, DEVICE = (str(UUID(int=n)) for n in (1, 2))
@@ -181,18 +179,9 @@ class RecordTests(unittest.TestCase):
         handler(hass, connection, {"id": 3, "node_id": str(UUID(int=9)), "changes": {"sleepy": True}})
         self.assertEqual(connection.send_error.call_args.args[:2], (3, "not_found"))
         schema = commands.setting_preview._ws_schema
-        for changes in ({}, {"name": "x"}, {"connectivity_max_age": 604801}, {"state_entity": "x" * 256}):
+        self.assertEqual(schema({"id": 4, "type": "ha_network_center/setting_preview", "node_id": DEVICE,
+                                 "changes": {"tracking": "observe", "sleepy": True}})["changes"], {"tracking": "observe", "sleepy": True})
+        for changes in ({}, {"name": "x"}, {"connectivity_max_age": 604801}, {"state_entity": "x" * 256}, {"tracking": "sometimes"}):
             with self.subTest(changes=changes), self.assertRaises(vol.Invalid):
                 schema({"id": 4, "type": "ha_network_center/setting_preview", "node_id": DEVICE, "changes": changes})
 
-
-class NodeIdTests(unittest.TestCase):
-    def test_an_identifier_with_its_hash_kept_is_a_uuid_in_every_respect(self):
-        plain = UUID(DEVICE)
-        kept = NodeId(DEVICE)
-        self.assertEqual((kept, hash(kept), str(kept), NodeId(plain)), (plain, hash(plain), DEVICE, plain))
-        self.assertEqual({kept: 1}[plain], 1)
-        self.assertEqual({plain: 1}[kept], 1)
-        for copied in (copy.copy(kept), copy.deepcopy(kept), pickle.loads(pickle.dumps(kept))):
-            self.assertEqual((copied, hash(copied), type(copied)), (plain, hash(plain), NodeId))
-        self.assertIsInstance(next(iter(parse_nodes(records()).nodes)), NodeId)

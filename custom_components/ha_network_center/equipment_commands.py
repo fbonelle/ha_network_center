@@ -135,8 +135,7 @@ async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveCon
 
 # What the equipment form and the tracking window may change in how a presence is read.
 PREVIEW_FIELDS = ("state_entity", "state_source", "kuma_mode", "connectivity_max_age", "network_max_age", "strict", "sleepy",
-                  "expected_checkin_interval", "checkin_tolerance", "router_tracker", "tracker_router_id", "device_id",
-                  "tracking")
+                  "expected_checkin_interval", "checkin_tolerance", "router_tracker", "tracker_router_id", "device_id")
 
 
 @websocket_api.websocket_command({
@@ -144,7 +143,8 @@ PREVIEW_FIELDS = ("state_entity", "state_source", "kuma_mode", "connectivity_max
     vol.Required("node_id"): vol.All(str, _uuid),
     vol.Required("changes"): vol.All(
         {vol.In(PREVIEW_FIELDS): vol.Any(None, bool, vol.All(vol.Coerce(int), vol.Range(min=0, max=604800)),
-                                         vol.All(str, vol.Length(max=255)))},
+                                         vol.All(str, vol.Length(max=255))),
+         vol.Optional("tracking"): vol.In(("supervise", "observe", "ignore"))},
         vol.Length(min=1)),
 })
 @websocket_api.require_admin

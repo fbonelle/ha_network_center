@@ -66,7 +66,7 @@ from .incidents import reconcile
 from .link_quality import LinkSources, link_sources, published_links, read_link_from
 from .maintenance_state import MaintenanceState
 from .measurements import measurement
-from .models import Node, NodeId, Source, Status
+from .models import Node, Source, Status
 from .network_sources import NetworkSources, client_band
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
@@ -105,10 +105,13 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
     for raw in records:
         data = dict(raw)
         data["individual_delay"] = "absence_alert_minutes" in raw
-        data["node_id"] = NodeId(data["node_id"])
-        for reference in ("assigned_router_id", "tracker_router_id", "parent_id"):
-            if data.get(reference):
-                data[reference] = NodeId(data[reference])
+        data["node_id"] = UUID(data["node_id"])
+        if data.get("assigned_router_id"):
+            data["assigned_router_id"] = UUID(data["assigned_router_id"])
+        if data.get("tracker_router_id"):
+            data["tracker_router_id"] = UUID(data["tracker_router_id"])
+        if data.get("parent_id"):
+            data["parent_id"] = UUID(data["parent_id"])
         if data.get("state_source"):
             data["state_source"] = Source(data["state_source"])
         data["label_ids"] = tuple(data.get("label_ids", ()))

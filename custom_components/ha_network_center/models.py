@@ -18,33 +18,6 @@ def named_by_mac(name: str) -> bool:
     return bool(_MAC_NAME.fullmatch(name.strip()))
 
 
-class NodeId(UUID):
-    """The identifier of an equipment, with its hash computed once.
-
-    A refresh looks every equipment up dozens of times in dictionaries keyed by its
-    identifier, and ``UUID`` computes its hash again at each lookup. This identifier is a
-    ``UUID`` in every respect (equal to the plain one of the same value, with the same hash,
-    the same text), so a key built elsewhere from a stored string still finds its entry.
-    """
-
-    __slots__ = ("_hash",)
-    _hash: int
-
-    def __init__(self, value: UUID | str) -> None:
-        if isinstance(value, UUID):
-            super().__init__(int=value.int)
-        else:
-            super().__init__(value)
-        object.__setattr__(self, "_hash", hash(self.int))
-
-    def __hash__(self) -> int:
-        return self._hash
-
-    def __reduce__(self) -> tuple[type[UUID], tuple[str]]:
-        # A copy is built again from its text: the state UUID saves does not hold the hash.
-        return NodeId, (str(self),)
-
-
 class Status(StrEnum):
     """Health status of one equipment."""
     ONLINE = "online"
