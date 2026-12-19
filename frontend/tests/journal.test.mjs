@@ -62,3 +62,82 @@ test("durations read in their two largest units",()=>{
   assert.equal(duration(3900,"en"),"1 hr 5 min");
   assert.equal(duration(90061,"en"),"1 day 1 hr");
 });
+
+test("a router's burst reads as one line: the count of clients, then what they are reported on",()=>{
+  const {JournalWording,topologyMessagesEn}=runInNewContext(bundle+"\n({JournalWording,topologyMessagesEn})",{
+    HTMLElement:class {},customElements:{get(){},define(){}}
+  });
+  const wording=new JournalWording(topologyMessagesEn,{language:"en",states:{}},"Europe/Paris");
+  const line=detail=>({id:"x",at:0,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",detail,routine:false});
+  assert.equal(wording.action(line({count:21,field:"access_point",after:"Synthetic router"})),"21 clients reported at once on Synthetic router");
+  assert.equal(wording.action(line({count:7,field:"band",after:2.4})),"7 clients reported at once on 2.4 GHz");
+  assert.equal(wording.action(line({count:3,field:"medium",after:"wifi"})),"3 clients reported at once on "+topologyMessagesEn.link_options.wifi);
+  // The router is the subject of the line: no list of its clients' trackers follows.
+  assert.equal(wording.details(line({count:21,field:"access_point",after:"Synthetic router"}),0),"");
+  assert.equal(wording.subject(line({})).label,"Synthetic router");
+});
+
+test("a burst reads as in progress, then as ended with its duration and what its clients did",()=>{
+  const {JournalWording,topologyMessagesEn,topologyMessagesFr}=runInNewContext(bundle+"\n({JournalWording,topologyMessagesEn,topologyMessagesFr:typeof topologyMessagesFr === 'undefined' ? undefined : topologyMessagesFr})",{
+    HTMLElement:class {},customElements:{get(){},define(){}}
+  });
+  const wording=new JournalWording(topologyMessagesEn,{language:"en",states:{}},"UTC");
+  const start={id:"s",at:1000,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",routine:false,
+    detail:{count:20,field:"access_point",after:"Synthetic router",open:true,remaining:14}};
+  const future=Date.now()/1000+3600;
+  // In progress now: a label of its own says so, and the detail keeps the count.
+  assert.equal(wording.inProgress(start,future),"In progress");
+  assert.equal(wording.details(start,future),"14 of 20 still reported that way");
+  // On a past day the burst was still in progress at the end of that day: no label, the detail says it.
+  assert.equal(wording.inProgress(start,1),"");
+  assert.equal(wording.details(start,1),"still in progress at the end of the day · 14 of 20 still reported that way");
+  const end={id:"e",at:190000,family:"wifi",kind:"clients_reassigned_ended",node_id:"router",name:"Synthetic router",routine:false,
+    detail:{count:20,field:"access_point",after:"Synthetic router",started:2800,returned:18,moved:1}};
+  assert.equal(wording.inProgress(end,future),"");
+  assert.equal(wording.action(end),"End of the group report: no client reported any more on Synthetic router");
+  assert.equal(wording.details(end,0),"lasted 2 days 4 hr · 20 clients · 18 back on their access point, 1 on another · 1 no longer reported");
+  assert.equal(wording.details({...end,detail:{...end.detail,field:"band",after:5,returned:19}},0),
+    "lasted 2 days 4 hr · 20 clients · 19 back as before, 1 otherwise");
+  // Already in progress at midnight: the day opens with it.
+  const context=wording.context({kind:"clients_reassigned",node_id:"router",name:"Synthetic router",since:0,field:"band",after:2.4,count:20,remaining:14});
+  assert.equal(context.subject,"Synthetic router");
+  assert.match(context.text,/^20 clients reported at once on 2\.4 GHz · since .* · 14 of 20 still reported that way$/);
+  assert.ok(topologyMessagesFr === undefined || topologyMessagesFr.journal.details.burst_open.includes("{remaining} sur {count}"));
+});
+
+test("what a setting did is told as a setting, and a scan's devices as one line",()=>{
+  const {JournalWording,topologyMessagesEn}=runInNewContext(bundle+"\n({JournalWording,topologyMessagesEn})",{
+    HTMLElement:class {},customElements:{get(){},define(){}}
+  });
+  const wording=new JournalWording(topologyMessagesEn,{language:"en",states:{}},"UTC");
+  const line=(kind,detail,name="Synthetic screen")=>({id:kind,at:0,family:"interventions",kind,node_id:"n",name,detail,routine:false});
+  const applied=line("setting_applied",{before:"offline",after:"sleeping",setting:["sleepy","checkin_tolerance","unknown_field"]});
+  assert.equal(wording.action(applied),"State following a setting · Offline → Sleeping");
+  assert.equal(wording.details(applied,0),"setting: intermittent connection");
+  assert.equal(wording.action(line("setting_applied",{before:"online",after:"unknown",setting:["state_entity"]})),
+    "State following a setting · Online → "+topologyMessagesEn.statuses.unknown);
+  assert.equal(topologyMessagesEn.statuses.unknown,"No news");
+  // A fault a setting closed did not end by an answer; one it opened says so.
+  assert.equal(wording.action(line("fault_resolved",{resolution:"setting_changed"})),"Fault closed following a setting");
+  assert.equal(wording.action(line("fault_resolved",{resolution:"reachable"})),topologyMessagesEn.journal.lines.fault_resolved);
+  assert.equal(wording.details(line("fault",{after_setting:true,duration:60,resolution:"setting_changed"}),0),
+    "opened following a setting · closed following a setting · for 1 min");
+  // A rule removed with its record has no name left; a network rule says why it went.
+  const removed=line("alert_rule_removed",{scope:"device"},"");
+  assert.equal(wording.subject(removed).label,"Removed equipment");
+  assert.equal(wording.subject(removed).link,undefined);
+  assert.equal(wording.action(removed),"Alert rule removed with its record");
+  assert.equal(wording.action(line("alert_rule_removed",{scope:"network"})),"Network alert rule removed: no longer a router");
+  assert.equal(wording.action(line("entities_withdrawn",{entities:["band","access_point"]})),
+    "Entities withdrawn: nothing to measure · "+topologyMessagesEn.inventory.band+", "+topologyMessagesEn.inventory.access_point);
+  // A branch that supervises nothing loses its sensor; a source Home Assistant deleted is told lost, then read again.
+  assert.equal(wording.action(line("entities_withdrawn",{entities:["branch"]})),"Entities withdrawn: nothing to measure · Branch");
+  assert.equal(wording.action(line("source_lost",{fields:["state_entity","power_sensor"]})),
+    "Source deleted in Home Assistant: no longer read · Connectivity source, Power sensor");
+  assert.equal(wording.action(line("source_relinked",{fields:["router_tracker","inventory_tracker"]})),
+    "Source created again in Home Assistant: read again · Client tracker reported by the router");
+  assert.equal(wording.action(line("device_relinked",{})),"Linked again to its Home Assistant device");
+  const scan=line("devices_discovered",{count:3,items:[{key:"mac:1",name:"Synthetic plug"}]});
+  assert.equal(wording.subject(scan).label,"Discovery");
+  assert.equal(wording.action(scan),"3 devices discovered");
+});

@@ -394,16 +394,9 @@ function showRangeWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   const dhcp: [string, string] = plan.dhcp_range ? [...plan.dhcp_range] : ["", ""];
   const statics: [string, string][] = plan.static_ranges.map(span => [...span] as [string, string]);
   const state = () => JSON.stringify([dhcp, statics]);
-  const initial = state();
-  const shell = new DialogShell("nc-range-window", m.record.close);
-  shell.setHeader({icon: "mdi:ip-network-outline", title: words.ranges_title, eyebrow: node.name + " · " + plan.network});
-  let warned = false;
-  shell.beforeClose = () => {
-    if (state() === initial || warned) return true;
-    warned = true;
-    shell.showBanner("warning", m.record.unsaved_title, m.record.unsaved_text);
-    return false;
-  };
+  const declaration = new DeclarationWindow("nc-range-window",
+    {icon: "mdi:ip-network-outline", title: words.ranges_title, eyebrow: node.name + " · " + plan.network}, m, state);
+  const shell = declaration.shell;
   const input = (label: string, span: [string, string], index: 0 | 1) => {
     const line = document.createElement("label");
     line.className = "nc-port-field";
@@ -474,35 +467,25 @@ function showRangeWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   function footer() {
     const problem = rangeProblem([dhcp, ...statics], plan!.network);
     sweep.textContent = sweepText(problem);
-    shell.setActions([
-      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: words.save, kind: "primary", disabled: state() === initial || !!problem, onClick: () => void save()},
-    ], problem ? formatTopologyMessage(words[problem], language, {network: plan!.network}) : "");
+    declaration.footer([{label: words.save, kind: "primary", disabled: !declaration.changed() || !!problem, onClick: () => void save()}],
+      problem ? formatTopologyMessage(words[problem], language, {network: plan!.network}) : "");
   }
 
-  async function save() {
-    shell.setBusy(true);
-    shell.clearBanner();
+  function save() {
     const clean = (span: [string, string]) => [span[0].trim(), span[1].trim()];
-    try {
-      await hass.callWS({type: "ha_network_center/set_address_ranges", node_id: nodeId, previous,
-        dhcp_range: dhcp[0].trim() ? clean(dhcp) : null, static_ranges: statics.filter(span => span[0].trim()).map(clean)});
-      console.info("[ha_network_center] Declared the address ranges of a network: dhcp=%s, static_ranges=%d", !!dhcp[0].trim(),
-        statics.filter(span => span[0].trim()).length);
-      warned = true;
-      shell.dialog.close();
-      saved?.();
-    } catch (error) {
-      const code = requestErrorCode(error);
-      console.warn("[ha_network_center] Range declaration refused: code=%s", code);
-      shell.showBanner("warning", m.record.conflict_title, code === "settings_changed" ? words.changed : words.refused);
-    } finally { shell.setBusy(false); }
+    return declaration.send(hass, {type: "ha_network_center/set_address_ranges", node_id: nodeId, previous,
+      dhcp_range: dhcp[0].trim() ? clean(dhcp) : null, static_ranges: statics.filter(span => span[0].trim()).map(clean)},
+      "Range declaration", code => code === "settings_changed" ? words.changed : words.refused,
+      () => {
+        console.info("[ha_network_center] Declared the address ranges of a network: dhcp=%s, static_ranges=%d", !!dhcp[0].trim(),
+          statics.filter(span => span[0].trim()).length);
+        saved?.();
+      });
   }
 
   renderStatics();
   footer();
-  shell.show(root);
-  shell.focusTitle();
+  declaration.open(root);
 }
 
 type AddressAssignment = "dynamic" | "reserved" | "static";
@@ -519,9 +502,10 @@ function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNod
     formatTopologyMessage(new Intl.PluralRules(language).select(count) === "one" ? one : other, language, {count});
   const chosen = new Set(nodes.map(node => node.node_id));
   let assignment: AddressAssignment | undefined = preset;
-  const shell = new DialogShell("workshop-dialog nc-assign-window", m.record.close);
-  shell.setHeader({icon: "mdi:ip-network-outline", title: words.assign_title,
-    ...(nodes.length === 1 ? {eyebrow: nodes[0].name + (nodes[0].ip ? " · " + nodes[0].ip : "")} : {})});
+  // Nothing is typed here: a choice is applied or not, so closing has nothing to warn about.
+  const declaration = new DeclarationWindow("workshop-dialog nc-assign-window", {icon: "mdi:ip-network-outline", title: words.assign_title,
+    ...(nodes.length === 1 ? {eyebrow: nodes[0].name + (nodes[0].ip ? " · " + nodes[0].ip : "")} : {})}, m);
+  const shell = declaration.shell;
   const note = document.createElement("p");
   note.className = "nc-field-help";
   note.textContent = words.assign_text;
@@ -568,27 +552,18 @@ function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNod
   }
   // One equipment needs no list to tick: the header names it.
   shell.body.replaceChildren(note, choices, ...(nodes.length > 1 ? [list] : []));
-  const footer = () => shell.setActions([
-    {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-    {label: plural(words.assign_apply_one, words.assign_apply_other, chosen.size), kind: "primary",
-      disabled: !chosen.size || !assignment, onClick: () => void apply()},
-  ], assignment ? "" : words.assign_pick);
-  async function apply() {
-    shell.setBusy(true);
-    shell.clearBanner();
-    try {
-      await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [...chosen], ip_assignment: assignment});
-      console.info("[ha_network_center] Declared how addresses are assigned: count=%d, assignment=%s", chosen.size, assignment);
-      shell.dialog.close();
-      saved?.(plural(words.assign_done_one, words.assign_done_other, chosen.size));
-    } catch (error) {
-      console.warn("[ha_network_center] Address assignment refused: code=%s", requestErrorCode(error));
-      shell.showBanner("warning", m.record.conflict_title, words.assign_failed);
-    } finally { shell.setBusy(false); }
+  const footer = () => declaration.footer([{label: plural(words.assign_apply_one, words.assign_apply_other, chosen.size), kind: "primary",
+    disabled: !chosen.size || !assignment, onClick: () => void apply()}], assignment ? "" : words.assign_pick);
+  function apply() {
+    return declaration.send(hass, {type: "ha_network_center/update_nodes", node_ids: [...chosen], ip_assignment: assignment},
+      "Address assignment", () => words.assign_failed,
+      () => {
+        console.info("[ha_network_center] Declared how addresses are assigned: count=%d, assignment=%s", chosen.size, assignment);
+        saved?.(plural(words.assign_done_one, words.assign_done_other, chosen.size));
+      });
   }
   footer();
-  shell.show(root);
-  shell.focusTitle();
+  declaration.open(root);
 }
 
 /**

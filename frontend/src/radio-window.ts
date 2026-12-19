@@ -94,17 +94,25 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   let meshRole = node.mesh_role ?? "", backhaul = node.backhaul ?? "";
   const initial = JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]);
   let proposals = (snapshot.wifi_proposals ?? []).filter(item => item.node_id === nodeId);
+  // The proposals an administrator refused for this equipment: no longer made, until offered again.
+  let refusals: {ssid: string; bssid?: string}[] = (snapshot.wifi_refusals ?? []).filter(item => item.node_id === nodeId);
+  // Refusing or offering again is saved at once: it is a decision about the proposal, not an edit of the radios.
+  async function decide(item: {ssid: string; bssid?: string}, refused: boolean) {
+    try {
+      await hass.callWS({type: "ha_network_center/refuse_wifi_proposal", node_id: nodeId, ssid: item.ssid,
+        ...(item.bssid ? {bssid: item.bssid.toLowerCase()} : {}), refused});
+      console.debug("[ha_network_center] Wi-Fi proposal decision saved: refused=%s", refused);
+      return true;
+    } catch (error) {
+      console.warn("[ha_network_center] Wi-Fi proposal decision failed: code=%s", requestErrorCode(error));
+      shell.showBanner("warning", words.refuse_failed, "");
+      return false;
+    }
+  }
   const names = new Map(snapshot.nodes.map(item => [item.node_id, item.name]));
-  const shell = new DialogShell("nc-radio-window", m.record.close);
-  shell.setHeader({icon: "mdi:access-point", title: words.title, eyebrow: node.name});
-  const changed = () => JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]) !== initial;
-  let warned = false;
-  shell.beforeClose = () => {
-    if (!changed() || warned) return true;
-    warned = true;
-    shell.showBanner("warning", m.record.unsaved_title, m.record.unsaved_text);
-    return false;
-  };
+  const declaration = new DeclarationWindow("nc-radio-window", {icon: "mdi:access-point", title: words.title, eyebrow: node.name}, m,
+    () => JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]));
+  const shell = declaration.shell;
 
   const select = (label: string, options: [string, string][], value: string, onChange: (value: string) => void) => {
     const control = document.createElement("select");
@@ -155,7 +163,21 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       add.dataset.kind = "quiet";
       add.textContent = words.add_proposal;
       add.onclick = () => { addProposal(proposal); render(); };
-      item.append(what, add);
+      const refuse = document.createElement("button");
+      refuse.type = "button";
+      refuse.className = "nc-button";
+      refuse.dataset.kind = "quiet";
+      refuse.textContent = words.refuse;
+      refuse.title = words.refuse_hint;
+      refuse.onclick = async () => {
+        refuse.disabled = true;
+        if (await decide(proposal, true)) {
+          proposals = proposals.filter(other => other !== proposal);
+          refusals = [...refusals, {ssid: proposal.ssid, bssid: proposal.bssid}];
+        }
+        render();
+      };
+      item.append(what, add, refuse);
       list.append(item);
     }
     strip.append(text, list);
@@ -168,6 +190,34 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       all.onclick = () => { for (const proposal of [...proposals]) addProposal(proposal); render(); };
       strip.append(all);
     }
+    return strip;
+  }
+
+  /** The refused proposals, each with the way to have it offered again. */
+  function refusalStrip() {
+    const strip = document.createElement("div");
+    strip.className = "nc-radio-proposals nc-radio-refusals";
+    const text = document.createElement("p");
+    text.textContent = words.refused_title;
+    const list = document.createElement("ul");
+    for (const refusal of refusals) {
+      const item = document.createElement("li");
+      const what = document.createElement("span");
+      what.textContent = [refusal.ssid, refusal.bssid?.toUpperCase() ?? ""].filter(Boolean).join(" · ");
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "nc-button";
+      again.dataset.kind = "quiet";
+      again.textContent = words.offer_again;
+      again.onclick = async () => {
+        again.disabled = true;
+        if (await decide(refusal, false)) refusals = refusals.filter(other => other !== refusal);
+        render();
+      };
+      item.append(what, again);
+      list.append(item);
+    }
+    strip.append(text, list);
     return strip;
   }
 
@@ -363,39 +413,29 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       ...(proposals.length ? [proposalStrip()] : []),
       section(words.radios, words.radios_hint, cards, empty, addRadio),
       section(words.networks, words.networks_hint, ...(columns.length ? [grid()] : []), addNetwork),
-      section(words.place, "", place));
+      section(words.place, "", place),
+      ...(refusals.length ? [refusalStrip()] : []));
     footer();
   }
 
   function footer() {
     const problem = radioProblem(columns, rows);
-    shell.setActions([
-      {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: m.record.save, kind: "primary", disabled: !changed() || !!problem, onClick: () => void save()},
-    ], problem ? words.problems[problem] : words.footer);
+    declaration.footer([{label: m.record.save, kind: "primary", disabled: !declaration.changed() || !!problem, onClick: () => void save()}],
+      problem ? words.problems[problem] : words.footer);
   }
 
-  async function save() {
-    shell.setBusy(true);
-    shell.clearBanner();
+  function save() {
     const radios = radioPayload(columns, rows);
-    try {
-      await hass.callWS({type: "ha_network_center/set_wifi_radios", node_id: nodeId, radios, previous,
-        mesh_role: meshRole || null, backhaul: backhaul || null});
-      console.info("[ha_network_center] Declared the radios of an equipment: radios=%d, networks=%d", radios.length,
-        radios.reduce((count, radio) => count + radio.networks.length, 0));
-      warned = true;
-      shell.dialog.close();
-      saved?.();
-    } catch (error) {
-      const code = (error as {code?: string} | null)?.code;
-      console.warn("[ha_network_center] Radio declaration refused: code=%s", code ?? "failed");
-      shell.showBanner("warning", m.record.conflict_title,
-        code === "settings_changed" ? words.changed : code === "invalid_radios" ? words.invalid : words.failed);
-    } finally { shell.setBusy(false); }
+    return declaration.send(hass, {type: "ha_network_center/set_wifi_radios", node_id: nodeId, radios, previous,
+      mesh_role: meshRole || null, backhaul: backhaul || null}, "Radio declaration",
+      code => code === "settings_changed" ? words.changed : code === "invalid_radios" ? words.invalid : words.failed,
+      () => {
+        console.info("[ha_network_center] Declared the radios of an equipment: radios=%d, networks=%d", radios.length,
+          radios.reduce((count, radio) => count + radio.networks.length, 0));
+        saved?.();
+      });
   }
 
   render();
-  shell.show(root);
-  shell.focusTitle();
+  declaration.open(root);
 }

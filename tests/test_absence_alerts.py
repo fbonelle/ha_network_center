@@ -186,7 +186,7 @@ class ScopedDeliveryTests(IsolatedAsyncioTestCase):
         runtime = Runtime(MagicMock(), Topology([router, switch, client]), "test", None)
         scope = "network:" + str(router.node_id)
         runtime.alert_rules = {scope: {"minutes": 10, "target":"notify.test"}}
-        with patch("custom_components.ha_network_center.coordinator.organization", return_value={}):
+        with patch("custom_components.ha_network_center.node_rows.organization", return_value={}):
             nodes = runtime._alert_nodes()
         self.assertEqual(nodes[client.node_id].absence_alert_minutes, 10)
         self.assertIsNone(client.absence_notify_target)

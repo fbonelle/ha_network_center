@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from .measurements import MEASUREMENTS, connectivity, measurement
+from .measurements import LATENCY_CEILING_MS, MEASUREMENTS, connectivity, measurement
 
 if TYPE_CHECKING:
     from homeassistant.core import State
@@ -49,7 +49,8 @@ def access_type(state: State | None) -> str | None:
     return value[:ACCESS_MAX_LENGTH] or None
 
 
-def read_wan(states: SourceStates, settings: Mapping[str, Any], now: float) -> dict[str, Any]:
+def read_wan(states: SourceStates, settings: Mapping[str, Any], now: float,
+             latency_ceiling: float = LATENCY_CEILING_MS) -> dict[str, Any]:
     status = "not_configured"
     quality = {}
     metrics = {}
@@ -65,7 +66,7 @@ def read_wan(states: SourceStates, settings: Mapping[str, Any], now: float) -> d
             access = access_type(state)
         else:
             age_key = "wan_metrics_max_age"
-            value, quality[role] = measurement(state, role, now, settings.get(age_key, WAN_AGES[age_key]))
+            value, quality[role] = measurement(state, role, now, settings.get(age_key, WAN_AGES[age_key]), latency_ceiling)
             if value is not None:
                 metrics[role] = {"value": value, "unit": MEASUREMENTS[role][1].value}
     return {"status": status, "quality": quality, "metrics": metrics, "access": access,

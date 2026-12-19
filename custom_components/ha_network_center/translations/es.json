@@ -246,6 +246,14 @@
               "band_changed": "Banda Wi-Fi cambiada",
               "medium_changed": "Cambio entre cable y Wi-Fi",
               "ap_named_changed": "Punto de acceso indicado por el router cambiado",
+              "clients_reassigned": "Clientes indicados a la vez por el router",
+              "clients_reassigned_ended": "Fin de los clientes indicados a la vez por el router",
+              "setting_applied": "Estado tras un ajuste",
+              "alert_rule_removed": "Regla de alerta retirada con su equipo",
+              "entities_withdrawn": "Entidades retiradas: nada que medir",
+              "source_relinked": "Fuente creada de nuevo en Home Assistant: se lee de nuevo",
+              "source_lost": "Fuente eliminada en Home Assistant: ya no se lee",
+              "device_relinked": "Vinculado de nuevo a su dispositivo de Home Assistant",
               "equipment_added": "Equipo añadido",
               "equipment_removed": "Equipo quitado",
               "equipment_moved": "Equipo movido",
@@ -589,6 +597,8 @@
       "missing_references": "Referencias desconocidas. Corrige el YAML y vuelve a revisarlo.",
       "invalid_rule_hours": "Indica el inicio y el fin del período de silencio.",
       "router_required": "Elija el router que informa de este rastreador.",
+      "router_has_clients": "Otros equipos están en la red de este router: su función no puede cambiar. Vincule primero esos equipos a otro router, en Administración › Equipos.",
+      "retention_removes": "Guardar estos valores elimina definitivamente {removed} incidentes resueltos del historial. Envíe de nuevo para confirmar.",
       "tracker_presence_lost": "La presencia de este equipo procede de un rastreador del router que pertenece al dispositivo anterior. Elija ese rastreador en Presencia para conservarla, o envíe de nuevo para continuar sin ella.",
       "invalid_mac": "Escriba las direcciones MAC como seis pares de dígitos hexadecimales, por ejemplo 3c:52:a1:0b:7e:f4."
     }

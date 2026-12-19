@@ -7,13 +7,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 from homeassistant.core import State
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center import link_quality
 from custom_components.ha_network_center.link_quality import (
-    device_signal, history_buckets, published_links, read_link, response_history, response_sensor, signal_level,
-    tracker_reading,
+    device_signal, history_buckets, published_links, read_link, response_history, response_level, response_sensor,
+    signal_level, tracker_reading,
 )
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.thresholds import (
+    DEFAULTS, LINK_STALE_MINUTES, RESPONSE_FAST_MS, SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM,
+)
 
 NODE_ID = UUID(int=1)
 TRACKER = "device_tracker.synthetic_client"
@@ -61,8 +65,8 @@ def tracker(**attributes):
     return state(TRACKER, "home", {"source_type": "router", "connection": "wifi", **attributes})
 
 
-def signal_sensor(entity_id, value, **attributes):
-    return state(entity_id, value, {"device_class": "signal_strength", "unit_of_measurement": "dBm", **attributes})
+def signal_sensor(entity_id, value, at=NOW - 10, **attributes):
+    return state(entity_id, value, {"device_class": "signal_strength", "unit_of_measurement": "dBm", **attributes}, at)
 
 
 class SignalTests(unittest.TestCase):
@@ -72,7 +76,8 @@ class SignalTests(unittest.TestCase):
 
     def test_a_router_tracker_gives_the_signal_and_the_rates_of_a_present_wireless_client(self):
         reading = tracker_reading(tracker(signal=-58, tx_rate=866000, rx_rate=780000), "tplink_router", NOW, 300)
-        self.assertEqual(reading, {"signal_dbm": -58.0, "signal_source": "router", "rate_down_mbps": 866.0, "rate_up_mbps": 780.0})
+        self.assertEqual(reading, {"signal_dbm": -58.0, "signal_source": "router", "signal_at": NOW - 10, "rate_down_mbps": 866.0,
+                                   "rate_up_mbps": 780.0})
 
     def test_zero_a_percentage_and_an_impossible_power_are_no_measurement(self):
         for value in (0, 72, -121, "n/a", None, True):
@@ -81,7 +86,8 @@ class SignalTests(unittest.TestCase):
 
     def test_a_rate_is_read_only_where_its_unit_is_known(self):
         self.assertEqual(tracker_reading(tracker(tx_rate=866000, rx_rate=780000), "another_router", NOW, 300), {})
-        self.assertEqual(tracker_reading(tracker(rssi="-61"), None, NOW, 300), {"signal_dbm": -61.0, "signal_source": "router"})
+        self.assertEqual(tracker_reading(tracker(rssi="-61"), None, NOW, 300),
+                         {"signal_dbm": -61.0, "signal_source": "router", "signal_at": NOW - 10})
 
     def test_an_absent_stale_or_wired_client_has_no_radio_link(self):
         away = state(TRACKER, "not_home", {"signal": -58})
@@ -101,7 +107,7 @@ class DeviceSignalTests(unittest.TestCase):
         other = entry("sensor.synthetic_temperature", "esphome", device_id="device")
         states = {sensor.entity_id: signal_sensor(sensor.entity_id, "-67"),
                   other.entity_id: state(other.entity_id, "21", {"device_class": "temperature", "unit_of_measurement": "°C"})}
-        self.assertEqual(self.read(states, sensor, other), -67.0)
+        self.assertEqual(self.read(states, sensor, other), (-67.0, NOW - 10), "the signal comes with the time it was measured")
         self.assertIsNone(device_signal(states, Registry(sensor), ON_NETWORK, None, NOW), "a record without a device has no sensor")
 
     def test_a_signal_measured_by_a_bluetooth_or_zigbee_device_is_not_a_wifi_signal(self):
@@ -111,9 +117,17 @@ class DeviceSignalTests(unittest.TestCase):
             with self.subTest(devices=devices and devices.devices):
                 self.assertIsNone(device_signal(states, Registry(sensor), devices, "device", NOW))
         both = Devices(device=[("bluetooth", "02:00:00:00:00:01"), ("mac", "02:00:00:00:00:02")])
-        self.assertEqual(device_signal(states, Registry(sensor), both, "device", NOW), -67.0, "a device with a network address is on the network")
-        self.assertEqual(device_signal(states, Registry(sensor), Devices(device=[]), "device", NOW), -67.0,
+        self.assertEqual(device_signal(states, Registry(sensor), both, "device", NOW)[0], -67.0, "a device with a network address is on the network")
+        self.assertEqual(device_signal(states, Registry(sensor), Devices(device=[]), "device", NOW)[0], -67.0,
                          "a device registered without any address (an MQTT device) is not known to be another radio")
+
+    def test_a_child_device_has_no_link_of_its_own_and_its_connections_are_not_read(self):
+        sensor = entry("sensor.synthetic_channel_signal", "esphome", device_id="child")
+        states = {sensor.entity_id: signal_sensor(sensor.entity_id, "-67")}
+        # What a child device lacks cannot be read here (Home Assistant reports the read as
+        # deprecated use, which needs a running instance): the test fails if the reading touches it.
+        child = dr.ChildDeviceEntry(id="child", config_entry_id="entry", parent_device_id="device")
+        self.assertIsNone(device_signal(states, Registry(sensor), SimpleNamespace(async_get=lambda key: child), "child", NOW))
 
     def test_two_signal_sensors_or_a_silent_one_say_nothing(self):
         first = entry("sensor.synthetic_wifi_signal", "esphome", device_id="device")
@@ -151,7 +165,8 @@ class ResponseTests(unittest.TestCase):
         states = {TRACKER: tracker(signal=-72, tx_rate=433000), own.entity_id: signal_sensor(own.entity_id, "-60"),
                   RESPONSE: state(RESPONSE, "4.2", {"unit_of_measurement": "ms"})}
         self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK), {
-            "signal_dbm": -72.0, "signal_source": "router", "rate_down_mbps": 433.0, "response_ms": 4.2, "response_entity": RESPONSE})
+            "signal_dbm": -72.0, "signal_source": "router", "signal_at": NOW - 10, "rate_down_mbps": 433.0, "response_ms": 4.2,
+            "response_entity": RESPONSE})
         states[TRACKER] = tracker(signal=0)
         self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK)["signal_source"], "device", "without a router figure the device's own counts")
         self.assertNotIn("signal_dbm", read_link(node, states, registry, NOW), "without the device registry nothing says the device is on the network")
@@ -184,6 +199,47 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(published_links(first, {}), {}, "a reading that stops is no longer published")
         gained = published_links(first, {NODE_ID: {"signal_dbm": -59.0, "signal_source": "router", "rate_up_mbps": 6.0}})
         self.assertEqual(gained[NODE_ID]["rate_up_mbps"], 6.0)
+
+
+    def test_an_old_signal_is_published_as_old_with_its_time_and_a_fresh_one_without(self):
+        fresh = published_links({}, {NODE_ID: {"signal_dbm": -55.0, "signal_source": "device", "signal_at": NOW - 60}}, NOW)
+        self.assertEqual(fresh[NODE_ID], {"signal_dbm": -55.0, "signal_source": "device", "signal_level": "good"},
+                         "a time that moves at every report stays out of what is published")
+        again = published_links(fresh, {NODE_ID: {"signal_dbm": -55.0, "signal_source": "device", "signal_at": NOW - 30}}, NOW + 30)
+        self.assertEqual(again, fresh)
+        # Fifteen minutes without a measurement: the figure is kept, said old, with the time it was taken.
+        old = published_links(fresh, {NODE_ID: {"signal_dbm": -55.0, "signal_source": "device", "signal_at": NOW - 60}}, NOW + 840)
+        self.assertEqual((old[NODE_ID].get("signal_stale"), old[NODE_ID].get("signal_at")), (True, NOW - 60))
+        just = published_links(fresh, {NODE_ID: {"signal_dbm": -55.0, "signal_source": "device", "signal_at": NOW - 60}}, NOW + 839)
+        self.assertNotIn("signal_stale", just[NODE_ID])
+        # The threshold in force decides what is old.
+        sooner = published_links({}, {NODE_ID: {"signal_dbm": -55.0, "signal_source": "device", "signal_at": NOW - 120}}, NOW,
+                                 {**DEFAULTS, LINK_STALE_MINUTES: 2})
+        self.assertTrue(sooner[NODE_ID]["signal_stale"])
+
+    def test_a_sensor_keeps_its_last_measurement_whatever_its_age(self):
+        sensor = entry("sensor.synthetic_wifi_signal", "esphome", device_id="device")
+        states = {sensor.entity_id: signal_sensor(sensor.entity_id, "-58", at=NOW - 10_800)}
+        self.assertEqual(device_signal(states, Registry(sensor), ON_NETWORK, "device", NOW), (-58.0, NOW - 10_800))
+        states[sensor.entity_id] = state(sensor.entity_id, "unavailable", {"device_class": "signal_strength", "unit_of_measurement": "dBm"})
+        self.assertIsNone(device_signal(states, Registry(sensor), ON_NETWORK, "device", NOW), "an unavailable sensor measures nothing")
+
+    def test_a_response_time_reads_fast_fair_or_slow_and_its_level_is_told_at_once(self):
+        self.assertEqual([response_level(ms) for ms in (0.4, 19.9, 20, 100, 100.1, 4_000)],
+                         ["fast", "fast", "fair", "fair", "slow", "slow"])
+        self.assertEqual(response_level(30, {**DEFAULTS, RESPONSE_FAST_MS: 50}), "fast")
+        first = published_links({}, {NODE_ID: {"response_ms": 98.0, "response_entity": RESPONSE}})
+        self.assertEqual(first[NODE_ID]["response_level"], "fair")
+        crossed = published_links(first, {NODE_ID: {"response_ms": 102.0, "response_entity": RESPONSE}})
+        self.assertEqual((crossed[NODE_ID]["response_ms"], crossed[NODE_ID]["response_level"]), (102.0, "slow"),
+                         "four milliseconds are not news, another level is")
+        held = published_links(first, {NODE_ID: {"response_ms": 95.0, "response_entity": RESPONSE}})
+        self.assertEqual(held, first)
+
+    def test_the_signal_thresholds_in_force_decide_the_level(self):
+        self.assertEqual([signal_level(dbm) for dbm in (-60, -60.1, -70, -70.1)], ["good", "fair", "fair", "weak"])
+        stricter = {**DEFAULTS, SIGNAL_GOOD_DBM: -50, SIGNAL_FAIR_DBM: -65}
+        self.assertEqual([signal_level(dbm, stricter) for dbm in (-50, -55, -65, -66)], ["good", "fair", "fair", "weak"])
 
 
 class HistoryTests(unittest.IsolatedAsyncioTestCase):
@@ -224,7 +280,8 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         host = Node(NODE_ID, "Synthetic host", state_entity=MONITOR, kuma_mode="reachability")
         bare = Node(UUID(int=2), "Bare")
         entry_ = SimpleNamespace(state=ConfigEntryState.LOADED, entry_id="entry", options={}, data={"nodes": []},
-                                 runtime_data=SimpleNamespace(topology=SimpleNamespace(nodes={NODE_ID: host, bare.node_id: bare})))
+                                 runtime_data=SimpleNamespace(topology=SimpleNamespace(nodes={NODE_ID: host, bare.node_id: bare}),
+                                                              thresholds=dict(DEFAULTS)))
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = [entry_]
         connection = MagicMock()
@@ -246,3 +303,29 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LinkSourceMemoTests(unittest.TestCase):
+    """The coordinator looks a record's link entities up once, until a registry changes."""
+
+    def test_link_entities_are_looked_up_once_and_again_after_a_registry_change(self):
+        from unittest.mock import patch
+
+        from custom_components.ha_network_center.coordinator import Runtime
+        from custom_components.ha_network_center.link_quality import LinkSources
+
+        node = Node(NODE_ID, "Synthetic client", device_id="device")
+        runtime = SimpleNamespace(_link_sources={}, source_states={}, thresholds=dict(DEFAULTS))
+        readings = SimpleNamespace(devices=None, link_quality={}, sources=None)
+        found = LinkSources(None, False, (), None)
+        with patch("custom_components.ha_network_center.coordinator.link_sources", return_value=found) as lookup:
+            Runtime._read_link(runtime, node, readings, None, NOW)
+            Runtime._read_link(runtime, node, readings, None, NOW)
+            self.assertEqual(lookup.call_count, 1, "a second refresh reads the states only")
+            Runtime.forget_link_sources(runtime)
+            Runtime._read_link(runtime, node, readings, None, NOW)
+            self.assertEqual(lookup.call_count, 2, "an entity registry change looks the entities up again")
+        from homeassistant.core import is_callback
+
+        # A registry listener that is not a callback would run in another thread than the refresh.
+        self.assertTrue(is_callback(Runtime.forget_link_sources) and is_callback(Runtime.forget_organizations))

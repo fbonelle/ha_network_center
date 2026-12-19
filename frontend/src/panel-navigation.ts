@@ -263,7 +263,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   if (quality && this.snapshot) {
     // A device chosen in the report opens in the explorer of the Network tab.
     // The equipment compared in the report opens its record over the report.
-    this.networkQuality.update(this.locale, this.snapshot.nodes, id => { this.showRecord(id); });
+    this.networkQuality.update(this.locale, this.snapshot.nodes, id => { this.showRecord(id); }, this.snapshot.thresholds);
     if (!this.networkQuality.element.open) this.networkQuality.element.open = true;
   }
   summarize(this.sourcesTitle, this.messages.discovery.sources, this.sourcesSummary(), this.sourcesNeedAttention());
@@ -303,6 +303,8 @@ function lanTopologySettingsSummary(this: LanTopologyView, section: SettingsSect
       controls?.automatic_discovery ? s.summary_discovery_auto : s.summary_discovery_manual].join(" · ");
   }
   if (section === "supervision") return state(this.supervisionSettings.element);
+  // The list is drawn before the section: it reads the published values, not the ones the section last showed.
+  if (section === "thresholds") return this.thresholdSettings.summary(this.snapshot?.thresholds);
   if (section === "discovery") return state(this.discoverySettings.element);
   if (section === "sources") return this.sourcesSummary();
   const display = this.snapshot?.display;

@@ -246,6 +246,14 @@
               "band_changed": "Banda Wi-Fi cambiata",
               "medium_changed": "Passaggio tra cavo e Wi-Fi",
               "ap_named_changed": "Access point indicato dal router cambiato",
+              "clients_reassigned": "Client indicati tutti insieme dal router",
+              "clients_reassigned_ended": "Fine dei client indicati tutti insieme dal router",
+              "setting_applied": "Stato in seguito a un’impostazione",
+              "alert_rule_removed": "Regola di avviso rimossa con il suo dispositivo",
+              "entities_withdrawn": "Entità ritirate: niente da misurare",
+              "source_relinked": "Fonte ricreata in Home Assistant: letta di nuovo",
+              "source_lost": "Fonte eliminata in Home Assistant: non più letta",
+              "device_relinked": "Collegato di nuovo al suo dispositivo Home Assistant",
               "equipment_added": "Dispositivo aggiunto",
               "equipment_removed": "Dispositivo rimosso",
               "equipment_moved": "Dispositivo spostato",
@@ -589,6 +597,8 @@
       "missing_references": "Riferimenti mancanti. Correggi lo YAML e riprova.",
       "invalid_rule_hours": "Indica inizio e fine del periodo di silenzio.",
       "router_required": "Scegli il router che segnala questo tracker.",
+      "router_has_clients": "Altri dispositivi sono sulla rete di questo router: il suo ruolo non può cambiare. Collega prima quei dispositivi a un altro router, in Amministrazione › Dispositivi.",
+      "retention_removes": "Salvare questi valori rimuove definitivamente {removed} incidenti risolti dalla cronologia. Invia di nuovo per confermare.",
       "tracker_presence_lost": "La presenza di questo dispositivo proviene da un tracker del router che appartiene al dispositivo precedente. Scegli quel tracker in Presenza per conservarla, oppure invia di nuovo per continuare senza.",
       "invalid_mac": "Inserisci gli indirizzi MAC come sei coppie di cifre esadecimali, ad esempio 3c:52:a1:0b:7e:f4."
     }

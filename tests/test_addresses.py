@@ -302,6 +302,49 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.update_topology.assert_not_called()
         self.runtime.request_refresh.assert_called_once_with(None)
 
+    async def test_a_source_that_stops_reporting_takes_no_identity_back(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        printer = row(self.node, [], macs=[MAC], identity=[{"field": "manufacturer", "value": "Example Works", "source": "registry"},
+                                                          {"field": "model", "value": "EX-1", "source": "registry"}])
+        self.rows[:] = [printer]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            # The registry device is gone: only the vendor of the MAC prefix is left, then a router's report.
+            printer["identity"] = []
+            await monitor.run()
+            self.assertEqual(monitor.nodes[self.node]["manufacturer"], {"value": "Example Works", "source": "registry"})
+            printer["identity"] = [{"field": "manufacturer", "value": "Example", "source": "tplink_router"}]
+            await monitor.run()
+        self.assertEqual((monitor.nodes[self.node]["manufacturer"]["value"], monitor.nodes[self.node]["model"]["value"]),
+                         ("Example Works", "EX-1"), "the last identity a more precise source gave is kept")
+        self.record.assert_not_called()
+        self.assertEqual(addresses.kept_identity({"model": {"value": "EX-2", "source": "registry"}},
+                                                 {"model": {"value": "EX-1", "source": "registry"}}),
+                         {"model": {"value": "EX-2", "source": "registry"}}, "an equally precise source still corrects it")
+
+    async def test_wifi_entities_with_nothing_to_measure_are_withdrawn_and_dead_links_are_listed(self):
+        switch, wired, wireless, seen, linked = (str(UUID(int=n)) for n in range(11, 16))
+        self.entry.data = {"nodes": [
+            {"node_id": switch, "name": "Synthetic switch", "node_type": "switch", "inventory_entities": ["presence", "band", "access_point"]},
+            {"node_id": wired, "name": "Synthetic desktop", "link": "wired", "inventory_entities": ["band"]},
+            {"node_id": wireless, "name": "Synthetic phone", "link": "wifi", "inventory_entities": ["band", "access_point"]},
+            {"node_id": seen, "name": "Synthetic console", "link": "wired", "inventory_entities": ["access_point"]},
+            {"node_id": linked, "name": "Synthetic camera", "device_id": "gone"}]}
+        self.runtime.snapshot = {"nodes": [{"node_id": switch}, {"node_id": wired}, {"node_id": wireless},
+                                           {"node_id": seen, "last_wifi_parent_id": "access-point"}, {"node_id": linked}]}
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(key, []) for key in (switch, wired, wireless, seen, linked)]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            await monitor.run()
+        self.assertEqual([self.stored(key).get("inventory_entities") for key in (switch, wired, wireless, seen)],
+                         [["presence"], [], ["band", "access_point"], ["access_point"]],
+                         "a client seen on Wi-Fi keeps its entities, whatever its declared link")
+        told = [(call.kwargs["kind"], call.kwargs["name"], call.kwargs["facts"]) for call in self.record.call_args_list]
+        self.assertEqual(told, [("entities_withdrawn", "Synthetic switch", {"entities": ["band", "access_point"]}),
+                                ("entities_withdrawn", "Synthetic desktop", {"entities": ["band"]})], "told once, not at each reading")
+        self.assertEqual(monitor.findings["dead_links"], [{"node_id": linked}])
+
     async def test_an_edit_made_during_the_reading_is_kept_and_a_shared_mac_is_not_written(self):
         monitor = AddressMonitor(self.hass, self.entry)
         printer = row(self.node, ["192.168.1.60"], macs=[MAC])
@@ -373,7 +416,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                         {**row(guest, ["192.168.1.90"]), "policy": "ignore"}]
         with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
             await monitor.run()
-            self.assertEqual(monitor.findings, {"address_gaps": [], "stale_ignored": [], "backbone_changes": []})
+            self.assertEqual(monitor.findings, {"address_gaps": [], "stale_ignored": [], "backbone_changes": [], "dead_links": []})
             self.rows[0] = silent
             start = addresses.dt_util.utcnow()
             with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(hours=1)):

@@ -246,6 +246,14 @@
               "band_changed": "Wi-Fi band changed",
               "medium_changed": "Wired or Wi-Fi changed",
               "ap_named_changed": "Access point named by the router changed",
+              "clients_reassigned": "Clients reported at once by the router",
+              "clients_reassigned_ended": "End of the clients reported at once by the router",
+              "setting_applied": "State following a setting",
+              "alert_rule_removed": "Alert rule removed with its equipment",
+              "entities_withdrawn": "Entities withdrawn: nothing to measure",
+              "source_relinked": "Source created again in Home Assistant: read again",
+              "source_lost": "Source deleted in Home Assistant: no longer read",
+              "device_relinked": "Linked again to its Home Assistant device",
               "equipment_added": "Equipment added",
               "equipment_removed": "Equipment removed",
               "equipment_moved": "Equipment moved",
@@ -589,6 +597,8 @@
       "missing_references": "Missing or unknown references; correct the YAML and preview again.",
       "invalid_rule_hours": "Set both ends of the quiet period.",
       "router_required": "Choose the router that reports this tracker.",
+      "router_has_clients": "Other equipment is on the network of this router: its role cannot change. Attach that equipment to another router first, in Administration › Equipment.",
+      "retention_removes": "Saving these values removes {removed} resolved incidents from the history for good. Submit again to confirm.",
       "tracker_presence_lost": "This equipment’s presence comes from a router tracker that belongs to the previous device. Choose that tracker under Presence to keep it, or submit again to continue without it.",
       "invalid_mac": "Type MAC addresses as six pairs of hexadecimal digits, for example 3c:52:a1:0b:7e:f4."
     }

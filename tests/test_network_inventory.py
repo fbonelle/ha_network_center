@@ -6,6 +6,8 @@ from unittest import TestCase
 from unittest.mock import patch
 from uuid import UUID
 
+from homeassistant.helpers import device_registry as dr
+
 from custom_components.ha_network_center.coordinator import parse_nodes
 from custom_components.ha_network_center.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, presentation, preview, readable,
@@ -23,6 +25,7 @@ class InventoryTests(TestCase):
         self.hass = Obj(config=Obj(components=set()), states=Obj(get=lambda key: None))
         devices = Obj(child_devices=[], devices=[])
         self.devices = devices.devices
+        self.child_devices = devices.child_devices
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.dr.async_get", return_value=devices))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get", return_value=Obj()))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device", return_value=[]))
@@ -100,6 +103,18 @@ class InventoryTests(TestCase):
                                     identifiers={(domain, "bridge", "endpoint")}, connections={("mac", self.mac)}))
         rows = preview(self.hass, self.entry)["rows"]
         self.assertEqual([r["device"] for r in rows if r["device"]], ["external"])
+
+    def test_a_child_device_is_listed_without_reading_what_it_lacks(self):
+        # Reading what a child device lacks (its connections, its entry type) cannot happen here:
+        # Home Assistant reports it as deprecated use, which needs a running instance.
+        self.child_devices.append(dr.ChildDeviceEntry(id="channel", config_entry_id="entry", parent_device_id="hub",
+                                                      name="Synthetic channel"))
+        tracker = Obj(entity_id="device_tracker.channel", domain="device_tracker", platform="router", device_id="channel",
+                      disabled_by=None)
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                side_effect=lambda registry, device, **kwargs: [tracker] if device == "channel" else []))
+        row = next(item for item in preview(self.hass, self.entry)["rows"] if item["device"] == "channel")
+        self.assertEqual((row["trackers"], row.get("optional_kind")), ([tracker.entity_id], None))
 
     def test_shared_mac_does_not_bind_arbitrary_registry_device(self):
         for key in ("first", "second"):

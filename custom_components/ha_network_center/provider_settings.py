@@ -152,6 +152,7 @@ class SourceStates:
         # since before then may only be waiting for their device to announce itself.
         # None until it has started; 0 when the integration is set up on a running instance.
         self.started_at: float | None = 0.0 if hass.state is CoreState.running else None
+        self._push: dict[str, str | None] = {}
 
     def mqtt_connected(self) -> bool:
         """Whether Home Assistant's MQTT client is connected to its broker.
@@ -166,6 +167,29 @@ class SourceStates:
             return is_connected(self.hass)
         except (ImportError, KeyError, AttributeError):
             return False
+
+    def push_class(self, platform: str | None) -> str | None:
+        """How an integration that publishes its states when they change reaches its devices.
+
+        Its manifest says so (``iot_class``): ``local`` for ``local_push``, ``cloud`` for
+        ``cloud_push``, None for an integration that reads on a schedule. A push integration
+        writes a connectivity state again only when it changes: an old "on" is still current
+        while the entity is available. Only a local one loses its entity with the device
+        itself; a cloud one also loses it with its service or the Internet access.
+        """
+        if not platform:
+            return None
+        if platform not in self._push:
+            from homeassistant.loader import LoaderError, async_get_loaded_integration
+            try:
+                iot_class = async_get_loaded_integration(self.hass, platform).iot_class
+            except LoaderError:
+                # Not loaded yet: its entities are read as polled until it is, and asked again then.
+                return None
+            except (KeyError, AttributeError):
+                iot_class = None
+            self._push[platform] = {"local_push": "local", "cloud_push": "cloud"}.get(iot_class or "")
+        return self._push[platform]
 
     def get(self, entity_id: str | None) -> State | None:
         if entity_id is None:

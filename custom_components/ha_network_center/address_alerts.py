@@ -53,11 +53,11 @@ def silenced(snapshot: Mapping[str, Any], key: str) -> bool:
 
 
 def pending_reviews(states: Mapping[str, Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]],
-                    now: float) -> list[dict[str, Any]]:
-    """The backbone address changes of the last week that nobody acknowledged, newest first."""
+                    now: float, review_seconds: float = REVIEW_SECONDS) -> list[dict[str, Any]]:
+    """The backbone address changes still to review (a week by default) that nobody acknowledged, newest first."""
     found = []
     for key, state in states.items():
         change: Any = state.get("backbone_change")
-        if key in records and isinstance(change, dict) and now - change.get("at", 0) < REVIEW_SECONDS:
+        if key in records and isinstance(change, dict) and now - change.get("at", 0) < review_seconds:
             found.append({"node_id": key, "at": change["at"], "before": change["before"], "after": change["after"]})
     return sorted(found, key=lambda item: (-item["at"], item["node_id"]))

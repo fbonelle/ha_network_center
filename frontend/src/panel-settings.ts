@@ -240,6 +240,7 @@ async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkC
 function lanTopologyRenderSupervisionSettings(this: LanTopologyView) {
   this.renderNetworkControls();
   this.supervisionSettings.update(this.messages, this.snapshot?.supervision, this.locale.language);
+  this.thresholdSettings.update(this.messages, this.snapshot?.thresholds, this.locale.language);
 }
 
 function lanTopologyRenderDisplaySettings(this: LanTopologyView) {

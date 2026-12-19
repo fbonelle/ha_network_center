@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -69,13 +70,28 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
             native_kuma and provider == Source.KUMA
         ) else ("incompatible_source", None)
     else:
-        status, quality = connectivity(state, now, age)
-        reachable = status == "online" if quality == "observed" else None
+        # An integration that publishes on change writes "on" once, when the device connects:
+        # while the entity is available its state, whatever its age, is the current one.
+        # A local one turns the entity unavailable when it loses the device: a current
+        # absence, except just after a Home Assistant start, while devices reconnect. A cloud
+        # one also loses its entities with its service or the Internet access: unavailable
+        # then says nothing about the device.
+        push = _push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
+        if push == "local" and _is_connectivity(state) and state is not None and state.state == "unavailable":
+            quality, reachable = _pushed_absence(state, now, age, getattr(states, "started_at", 0.0))
+        else:
+            status, quality = connectivity(state, now, float("inf") if push else age)
+            reachable = status == "online" if quality == "observed" else None
+        if push and reachable is not None:
+            observed_at = now
     if node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None:
         if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
                 or state.state == "up" and native_kuma and not service):
             diagnostic["last_checkin"] = state.last_reported.timestamp()
     diagnostic["quality"] = "service_down" if service and reachable is False else quality
+    if quality == "stale" and state is not None:
+        # Since when the source says nothing: it no longer moves until the next report.
+        diagnostic["reported_at"] = state.last_reported.timestamp()
     if reachable is None or state is None or (service and not reachable):
         return None, diagnostic
 
@@ -84,6 +100,26 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
         reachable, observer_node_id=observer_id if provider == Source.PING_ENTITY else None,
         entity_id=entity_id, service=service,
     ), diagnostic
+
+
+def _pushed_absence(state: State, now: float, max_age: float, started_at: float | None) -> tuple[str, bool | None]:
+    """Read an unavailable entity of a local integration that publishes on change.
+
+    After a Home Assistant start (``started_at``, None until it has started) the entity is
+    unavailable until the integration reaches its device again: that says nothing until the
+    reading age has passed. Unavailable afterwards, the device is gone.
+    """
+    if state.attributes.get("restored"):
+        return "restored", None
+    if started_at is None or (state.last_changed.timestamp() < started_at and now - started_at < max_age):
+        return "awaiting_announcement", None
+    return "observed", False
+
+
+def _push_class(states: Any, platform: str) -> str | None:
+    """``local`` or ``cloud`` when the platform publishes on change; readers without the check poll."""
+    check = getattr(states, "push_class", None)
+    return check(platform) if check is not None else None
 
 
 def _is_connectivity(state: State | None) -> bool:
@@ -161,6 +197,23 @@ def read_services(node: Node, states: SourceStates, entities: Any, now: float,
                 quality = "online" if reachable else "service_down"
         services.append({"entity_id": entity_id, "name": state.name if state else entity_id, "quality": quality})
     return services
+
+
+# Why nothing is known of an equipment, from the quality of its presence source.
+SILENT_CAUSES = {"stale": "stale", "unavailable": "unavailable", "missing": "unavailable", "restored": "unavailable",
+                 "disabled": "disabled", "awaiting_announcement": "starting", "broker_disconnected": "broker",
+                 "not_configured": "none"}
+
+
+def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
+    """What an equipment without a known state lacks: the cause, its source, and since when a stale source is silent."""
+    cause = SILENT_CAUSES.get(str(diagnostic.get("quality")), "other")
+    found: dict[str, Any] = {"cause": cause}
+    if diagnostic.get("provider") and cause != "none":
+        found["provider"] = diagnostic["provider"]
+    if cause == "stale" and diagnostic.get("reported_at") is not None:
+        found["since"] = diagnostic["reported_at"]
+    return found
 
 
 def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float) -> Observation | None:

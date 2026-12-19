@@ -35,6 +35,6 @@ class InventoryPresence(NodeEntity, BaseScannerEntity):
 
     @property
     def is_connected(self) -> bool | None:
-        # None keeps the tracker unknown until a fresh observation says the device is present.
+        # Home, away once a source says the device is absent, and unknown only without any reading.
         presence = self.runtime.inventory_values.get(self.node_id, {}).get("presence")
         return presence if isinstance(presence, bool) else None

@@ -17,6 +17,7 @@
   :root[data-theme="dark"] { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
     --primary-background-color: #111111; --divider-color: rgba(225, 225, 225, .12); color-scheme: dark; }
 </style>
+<script src="threshold-catalogue.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -41,6 +42,9 @@ for (let i = 1; i <= 9; i++) nodes.push({node_id: "client" + i, name: (fr ? "Cli
 nodes.push({node_id: "nas", name: "NAS", parent_id: "office", node_type: "server", link: "wired", speed_mbps: 10000, effective_status: "online", ip: "192.0.2.20"});
 nodes.push({node_id: "printer", name: fr ? "Imprimante" : "Printer", parent_id: "office", link: "wired", effective_status: "offline", ip: "192.0.2.21"});
 nodes.push({node_id: "sensor", name: fr ? "Station météo" : "Weather station", parent_id: "cellar-ap", link: "wifi", effective_status: "sleeping", ip: "192.0.2.30"});
+// One equipment without news: its host monitor has said nothing for two hours.
+nodes.push({node_id: "camera", name: fr ? "Caméra du garage" : "Garage camera", parent_id: "office", link: "wired", effective_status: "unknown",
+  ip: "192.0.2.22", silent: {cause: "stale", provider: "uptime_kuma", since: Math.floor(Date.now() / 1000) - 7200}});
 for (let i = 1; i <= 3; i++) nodes.push({node_id: "phone" + i, name: (fr ? "Téléphone " : "Phone ") + i, parent_id: null, network_router_id: "router",
   link: "wifi", ip: "192.0.2." + (60 + i), effective_status: "online", mapAssociation: "network"});
 // The placement picture: two phones answer on the router's network without a named access
@@ -100,9 +104,11 @@ const level = dbm => dbm >= -60 ? "good" : dbm >= -70 ? "fair" : "weak";
 [-58, -49, -63, -67, -72, -55, -76, -61, -81].forEach((dbm, i) => {
   nodes.find(node => node.node_id === "client" + (i + 1)).link_quality = {signal_dbm: dbm, signal_level: level(dbm), signal_source: "router",
     rate_down_mbps: [866, 1201, 433, 390, 150, 780, 72, 433, 26][i], rate_up_mbps: [780, 960, 390, 135, 81, 433, 6, 150, 6][i],
-    ...(i ? {} : {response_ms: 4.2, response_entity: "sensor.demo_client_response_time"})};
+    ...(i ? {} : {response_ms: 4.2, response_level: "fast", response_entity: "sensor.demo_client_response_time"})};
 });
-nodes.find(node => node.node_id === "sensor").link_quality = {signal_dbm: -69, signal_level: "fair", signal_source: "device"};
+// The weather station measures its own signal and has slept for three hours: the figure is kept, and said old.
+nodes.find(node => node.node_id === "sensor").link_quality = {signal_dbm: -69, signal_level: "fair", signal_source: "device",
+  signal_stale: true, signal_at: Math.floor(Date.now() / 1000) - 10800};
 // The address plan pictures use a private network: the router hands out one DHCP range, the
 // backbone sits in a static range, and the plan shows what the declarations contradict.
 const planView = ["plan", "planwindow", "assign", "planfindings"].includes(view);
@@ -145,7 +151,8 @@ const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
     incident_retention_days: 30, incident_history_limit: 500},
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
-  lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, observed: 22, supervised: 22}},
+  lan: {status: "ok", counts: {online: 20, offline: 1, unknown: 1, sleeping: 1, known: 22, supervised: 23}},
+  thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])),
   wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.
@@ -192,7 +199,14 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
       case "ha_network_center/network_quality": return quality;
       case "ha_network_center/network_inventory": return inventory;
       case "ha_network_center/alert_rules": return {rules};
-      case "ha_network_center/get_node": return {node: {}};
+      // A fresh signal was measured a moment ago: the record says so beside where it was read.
+      case "ha_network_center/get_node": return {node: {signal_at: now - 40}};
+      case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
+      case "ha_network_center/set_thresholds":
+        Object.assign(snapshot.thresholds, message.values);
+        return {values: snapshot.thresholds};
+      case "ha_network_center/retention_preview": return {removed: 0, kept: 12};
+      case "ha_network_center/refuse_wifi_proposal": return {refused: message.refused};
       case "ha_network_center/link_history": return {entity_id: "sensor.demo_client_response_time", start: now - day, end: now,
         bucket_seconds: 1800, samples: 1440, points: Array.from({length: 48}, (_, index) =>
           [now - day + index * 1800, index === 17 ? null : 4 + ((index * 7) % 5) * 0.6 + (index > 30 && index < 35 ? 9 : 0)])};
@@ -202,21 +216,25 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
       case "manifest/list": return [];
       case "history/history_during_period": return {};
       case "ha_network_center/journal_day": {
-        // Today's journal, as the backend assembles it: a fault and what it hid, an Internet loss,
-        // a maintenance, an address change, a held band change, a start and the routine of a sleeping sensor.
+        // Today's journal, as the backend assembles it: a router that reports its clients at once (still in
+        // progress), a fault and what it hid, an Internet loss, a maintenance, an address change, a held band
+        // change, the devices of one scan, a start and the routine of a sleeping sensor.
         const base = Date.parse(message.date + "T00:00:00") / 1000;
         const name = id => nodes.find(item => item.node_id === id).name;
         const line = (minutes, family, kind, node_id, detail = {}, routine = false) => ({id: kind + minutes, at: base + minutes * 60, family, kind,
           node_id, name: node_id ? name(node_id) : "", detail: node_id ? {key: node_id, ...detail} : detail, routine});
         const entries = [
+          line(610, "wifi", "clients_reassigned", "router", {count: 9, field: "medium", after: "wired", open: true, remaining: 4, burst: "b1"}),
           line(560, "faults", "fault", "printer", {duration: 2400, absence_alert: base + 590 * 60}),
           line(510, "interventions", "maintenance", "nas", {duration: 1800}),
           line(480, "wifi", "band_changed", "client2", {before: 5, after: 2.4}),
           line(420, "wifi", "ip_changed", "client3", {before: "192.0.2.43", after: "192.0.2.53", sources: ["dhcp"]}),
+          line(360, "discovery", "devices_discovered", null, {count: 2, items: [
+            {key: "mac:02:00:5e:10:00:71", name: fr ? "Prise connectée" : "Smart plug"}, {key: "mac:02:00:5e:10:00:72", name: fr ? "Ampoule du salon" : "Living room bulb"}]}),
           line(300, "availability", "sleeps", "sensor", {count: 6, first: base + 60 * 60, last: base + 300 * 60}, true),
           line(185, "internet", "internet_down", null, {duration: 240}),
           line(182, "system", "ha_started", null, {count: 1})].sort((a, b) => b.at - a.at);
-        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 2, discovery: 0, trends: 0, system: 1, routine: 1};
+        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 3, discovery: 1, trends: 0, system: 1, routine: 1};
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
@@ -360,7 +378,7 @@ if (cardViews[view]) {
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration"};
+    wifitab: "wifi", supervision: "configuration", thresholds: "configuration"};
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
   await settle(300);
   if (view === "diagram" || view === "explorer" || view === "pathrate") {
@@ -466,6 +484,11 @@ if (cardViews[view]) {
     // The Wi-Fi tab sorted by the weakest signal, with the record of a client and its link quality.
     deep('[data-wifi-sort="signal"]').click();
     await settle(200);
+    // The figure of a signal is never cut, even beside a state and an unknown band.
+    const tile = deep('.wifi-tile[data-live-node="sensor"]'), figure = tile?.querySelector(".wifi-dbm");
+    if (!figure) throw new Error("The tile of the sleeping client does not show its signal");
+    if (figure.getBoundingClientRect().right > tile.querySelector(".wifi-line").getBoundingClientRect().right + 0.5)
+      throw new Error("The signal figure is cut on a tile: " + tile.querySelector(".wifi-line").textContent);
     deep('.wifi-tile[data-live-node="client1"]').click();
     await settle(500);
     const group = deep(".response-sparkline");
@@ -478,6 +501,25 @@ if (cardViews[view]) {
     if (!block) throw new Error("The record of the client does not show its end-to-end rate");
     block.scrollIntoView({block: "center"});
     await settle(200);
+  }
+  if (view === "thresholds") {
+    // Configuration › Thresholds: one value changed, so the section shows how a change reads before it is saved.
+    root.querySelector('.nc-settings-list [data-section="thresholds"]').click();
+    await settle(400);
+    const good = root.querySelector('input[data-threshold="signal_good_dbm"]');
+    if (!good || good.value !== "-60") throw new Error("The thresholds were not read");
+    good.focus();
+    good.value = "-55";
+    good.dispatchEvent(new Event("input"));
+    await settle(300);
+    // The bar that holds the edit never covers the field being edited, and the open section is whole in the list.
+    const bar = good.getRootNode().querySelector(".nc-settings-content .nc-save-bar:not([hidden])");
+    if (!bar) throw new Error("The save bar did not appear");
+    const row = good.closest(".nc-setting-row").getBoundingClientRect(), over = bar.getBoundingClientRect();
+    if (row.bottom > over.top + 1 && row.top < over.bottom - 1) throw new Error("The save bar covers the field being edited");
+    const list = root.querySelector(".nc-settings-list"), tab = list.querySelector('[data-section="thresholds"]').getBoundingClientRect();
+    if (tab.left < list.getBoundingClientRect().left - 1 || tab.right > list.getBoundingClientRect().right + 1)
+      throw new Error("The open section is cut in the list of sections");
   }
   if (view === "configuration" || view === "supervision") {
     // Supervision and alerts: the thresholds with their units, then the alert rules.

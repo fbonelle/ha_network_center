@@ -36,19 +36,25 @@ TOLD_ELSEWHERE = frozenset({"maintenance", "powered_off"})
 # period plus a margin) to this long after it was resolved.
 OWNERSHIP_LEAD_SECONDS = 180
 OWNERSHIP_TAIL_SECONDS = 300
-# A device that changes state this many times in the window fits on one routine line.
+# A state that changes within this long of a setting of the same equipment follows that setting:
+# its intervention line tells it, and it is neither a departure nor a return.
+SETTING_WINDOW_SECONDS = 30
+# A device that changes state this many times in the window fits on one routine line: the
+# default of the threshold an administrator may change (Configuration › Thresholds).
 FLAPPING_TRANSITIONS = 6
 # Kinds of the event entity, by Journal family.
 EVENT_FAMILIES = {
     "device_discovered": "discovery", "source_discovered": "discovery",
     "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
     "ip_changed": "wifi", "identity_updated": "wifi", "bssid_learned": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
-    "ap_named_changed": "wifi",
+    "ap_named_changed": "wifi", "clients_reassigned": "wifi", "clients_reassigned_ended": "wifi",
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
     "equipment_added": "interventions", "equipment_removed": "interventions", "equipment_moved": "interventions",
     "tracking_changed": "interventions", "equipment_merged": "interventions", "topology_imported": "interventions",
     "switched_off": "interventions", "switched_off_withdrawn": "interventions", "switched_off_ended": "interventions",
+    "setting_applied": "interventions", "alert_rule_removed": "interventions", "entities_withdrawn": "interventions",
+    "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",
     "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
 }
 FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
@@ -70,6 +76,11 @@ class DayInputs:
     incidents: Sequence[Mapping[str, Any]] = field(default_factory=list)
     switched_off: Mapping[str, float] = field(default_factory=dict)
     node: str | None = None
+    flapping: int = FLAPPING_TRANSITIONS
+    # The bursts of the sources, in progress or recently ended (``AttachmentTracker.journal``).
+    bursts: Sequence[Mapping[str, Any]] = field(default_factory=list)
+    # The moment the day is read: a burst still in progress is counted as of then.
+    now: float | None = None
 
 
 def _known(rows: Iterable[tuple[float, str]], start: float) -> tuple[str | None, list[tuple[float, str]]]:
@@ -142,10 +153,17 @@ def _owned(owned: list[tuple[set[str], float, float]], node: str, stamp: float) 
     return any(node in members and first <= stamp <= last for members, first, last in owned)
 
 
+def _settings(inputs: DayInputs) -> list[tuple[str, float]]:
+    """The equipment whose state a setting changed, with the moment of each."""
+    return [(str(attributes.get("node_id")), _instant(attributes.get("occurred_at"), stamp))
+            for stamp, _state, attributes in inputs.events if attributes.get("event_type") == "setting_applied"]
+
+
 def _availability(inputs: DayInputs, owned: list[tuple[set[str], float, float]]) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
     """Status lines per equipment, and the state each one had at the start."""
     entries: list[dict[str, Any]] = []
     at_start: dict[str, str | None] = {}
+    settings = _settings(inputs)
     for node, rows in inputs.status.items():
         name = inputs.names.get(node, "")
         before, changes = _known(sorted(rows), inputs.start)
@@ -154,7 +172,8 @@ def _availability(inputs: DayInputs, owned: list[tuple[set[str], float, float]])
         kept: list[tuple[float, str, str | None]] = []
         previous = before
         for stamp, state in changes:
-            if not (_owned(owned, node, stamp) and (state in ("offline", "unreachable") or previous in ("offline", "unreachable"))):
+            by_setting = any(item == node and abs(stamp - at) <= SETTING_WINDOW_SECONDS for item, at in settings)
+            if not by_setting and not (_owned(owned, node, stamp) and (state in ("offline", "unreachable") or previous in ("offline", "unreachable"))):
                 kept.append((stamp, state, previous))
             previous = state
         if not kept:
@@ -166,7 +185,7 @@ def _availability(inputs: DayInputs, owned: list[tuple[set[str], float, float]])
             line["routine"] = True
             entries.append(line)
             kept = [item for item in kept if item[1] != "sleeping" and item[2] != "sleeping"]
-        if len(kept) >= FLAPPING_TRANSITIONS:
+        if len(kept) >= inputs.flapping:
             line = _entry(kept[0][0], "availability", "flapping", node, name, count=len(kept), first=kept[0][0],
                           last=kept[-1][0])
             line["routine"] = True
@@ -260,6 +279,11 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
             if line is not None:
                 line["detail"]["long_absence"] = True
                 continue
+        if kind == "setting_applied":
+            # A fault this setting opened says so; the intervention line stays, it is what happened.
+            for item in entries:
+                if item["kind"] == "fault" and item["node_id"] == node and abs(item["at"] - at) <= SETTING_WINDOW_SECONDS:
+                    item["detail"]["after_setting"] = True
         if kind == "absence_alert":
             fault = next((item for item in entries if item["family"] == "faults" and item["node_id"] == node), None)
             if fault is not None:
@@ -268,8 +292,69 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
         lines.append(_entry(at, EVENT_FAMILIES[kind], kind, node, str(attributes.get("equipment_name", "")),
                             key=attributes.get("equipment_key"), before=attributes.get("before"),
                             after=attributes.get("after"), sources=attributes.get("sources") or None,
-                            flags=attributes.get("flags") or None))
-    return lines, starts, malformed
+                            flags=attributes.get("flags") or None, field=attributes.get("field") or None,
+                            count=attributes.get("count") or None, **_facts(inputs, kind, attributes.get("facts"))))
+    return _grouped_discoveries(lines), starts, malformed
+
+
+def _grouped_discoveries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One line for the devices a single scan discovered together, each of them still named and reachable."""
+    scans: dict[float, list[dict[str, Any]]] = {}
+    for line in lines:
+        if line["kind"] == "device_discovered":
+            scans.setdefault(line["at"], []).append(line)
+    grouped = {at: found for at, found in scans.items() if len(found) > 1}
+    if not grouped:
+        return lines
+    kept = [line for line in lines if line["kind"] != "device_discovered" or line["at"] not in grouped]
+    for at, found in grouped.items():
+        found.sort(key=lambda line: (line["name"].casefold(), line["id"]))
+        sources = sorted({source for line in found for source in line["detail"].get("sources", ())})
+        kept.append(_entry(at, "discovery", "devices_discovered", None, "", count=len(found), sources=sources or None,
+                           items=[{"key": line["detail"].get("key"), "name": line["name"], "node_id": line["node_id"]}
+                                  for line in found]))
+    return kept
+
+
+# What each kind of change may add to its line, by name: nothing else of a recorded payload is read.
+FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_applied": ("setting", "status"),
+         "alert_rule_removed": ("scope",), "entities_withdrawn": ("entities",), "device_relinked": ("address",),
+         "source_relinked": ("fields",), "source_lost": ("fields",)}
+
+
+def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:
+    """How many clients a burst still holds: counted now when the day shown is the present, else at its end."""
+    if inputs.now is not None and inputs.now < inputs.end and burst.get("ended") is None:
+        return int(burst.get("remaining", 0))
+    return max(int(burst.get("total", 0)) - sum(1 for when in burst.get("left", ()) if when <= inputs.end), 0)
+
+
+def _facts(inputs: DayInputs, kind: str, facts: Any) -> dict[str, Any]:
+    """The facts of one change, and for the start of a burst whether it is still in progress."""
+    if not isinstance(facts, Mapping):
+        return {}
+    found = {name: facts[name] for name in FACTS.get(kind, ()) if facts.get(name) is not None}
+    if kind == "clients_reassigned":
+        burst = next((item for item in inputs.bursts if item.get("id") == facts.get("burst")), None)
+        horizon = inputs.end if inputs.now is None else min(inputs.end, inputs.now)
+        if burst is not None and (burst.get("ended") is None or burst["ended"] > horizon):
+            # Still in progress at the end of the day shown, or now: the line says how many clients remain.
+            found.update(open=True, remaining=_still(inputs, burst))
+    return found
+
+
+def _bursts(inputs: DayInputs) -> list[dict[str, Any]]:
+    """The bursts already in progress when the day began."""
+    context = []
+    for burst in inputs.bursts:
+        started, ended = burst.get("started", inputs.end), burst.get("ended")
+        if started >= inputs.start or (ended is not None and ended <= inputs.start):
+            continue
+        context.append({"kind": "clients_reassigned", "node_id": burst.get("source"),
+                        "name": inputs.names.get(str(burst.get("source")), ""), "since": started,
+                        "field": burst.get("field"), "after": burst.get("after"), "count": burst.get("total"),
+                        "remaining": _still(inputs, burst)})
+    return context
 
 
 def assemble_day(inputs: DayInputs) -> dict[str, Any]:
@@ -285,6 +370,7 @@ def assemble_day(inputs: DayInputs) -> dict[str, Any]:
         line = _entry(starts[0], "system", "ha_started", None, "", count=len(starts), first=starts[0], last=starts[-1])
         entries.append(line)
     context.extend(maintained)
+    context.extend(_bursts(inputs))
     context.extend({"kind": "switched_off", "node_id": node, "name": inputs.names.get(node, ""), "since": since}
                    for node, since in inputs.switched_off.items() if since < inputs.start)
     if inputs.node is not None:

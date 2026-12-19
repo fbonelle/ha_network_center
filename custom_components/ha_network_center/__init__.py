@@ -13,7 +13,8 @@ from awesomeversion import AwesomeVersion
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, callback
 from homeassistant.const import __version__ as CORE_VERSION
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.start import async_at_started
@@ -26,7 +27,7 @@ from .branding import async_display_name
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .coordinator import Runtime, parse_nodes
 from .inventory_monitor import InventoryMonitor, history_store
-from .lifecycle import RegistryLifecycle, reconcile
+from .lifecycle import RegistryLifecycle, reconcile, tell
 from .notifications import delivery_store
 from .quality_monitor import pattern_store, schedule_quality
 from .source_repairs import SourceRepairs
@@ -61,7 +62,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
-        data, options = reconcile(hass, entry)
+        # What the registries changed while the integration was not loaded is told once the Journal listens.
+        reconciled: list[dict[str, Any]] = []
+        data, options = reconcile(hass, entry, reconciled)
         records = keyed(data.get("nodes", []))
         if records != data.get("nodes", []):
             data = {**data, "nodes": records}
@@ -96,6 +99,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         entry.runtime_data.alerts_ready = True
+        tell(hass, entry.entry_id, reconciled)
         entry.runtime_data.refresh()
         entry.runtime_data.node_entities.request_sync()
         await entry.runtime_data.node_entities.wait()
@@ -112,6 +116,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await entry.runtime_data.absence_store.async_save(entry.runtime_data.absence_payload())
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, save_absences))
+
+    @callback
+    def core_configuration_changed(event: Event[Any]) -> None:
+        # Journal days and quality buckets are cut at local midnight: another time zone, other days.
+        if "time_zone" in event.data:
+            _LOGGER.info("Home Assistant time zone changed: assembled Journal days and quality reports dropped")
+            entry.runtime_data.forget_assembled_days()
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, core_configuration_changed))
     entry.async_on_unload(monitor.stop)
     async def resume_delivery(_now: Any) -> None:
         await monitor.flush_pending()
@@ -150,16 +163,22 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
-    registered = frontend.async_panel_exists(hass, PANEL_PATH)
-    if enabled == registered:
+    """Register the panel, in the sidebar or out of it.
+
+    The panel always exists while the integration is loaded: the integration's card in
+    Settings → Devices & services opens it, and so does its address. The option only decides
+    whether the sidebar lists it; a panel without a sidebar title is not listed.
+    """
+    panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_PATH)
+    if panel is not None and (panel.sidebar_title is not None) == enabled:
         return
-    if enabled:
-        await panel_custom.async_register_panel(
-            hass, PANEL_PATH, "ha-network-center-panel", sidebar_title=await async_display_name(hass),
-            sidebar_icon="mdi:lan", module_url=ASSET_URL, require_admin=True,
-        )
-    else:
+    if panel is not None:
         frontend.async_remove_panel(hass, PANEL_PATH)
+    await panel_custom.async_register_panel(
+        hass, PANEL_PATH, "ha-network-center-panel", sidebar_title=await async_display_name(hass) if enabled else None,
+        sidebar_icon="mdi:lan" if enabled else None, module_url=ASSET_URL, require_admin=True,
+        config_panel_domain=DOMAIN,
+    )
     _LOGGER.info("Network Center sidebar panel visibility changed: enabled=%s", enabled)
 
 

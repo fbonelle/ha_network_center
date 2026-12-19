@@ -8,7 +8,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import State
 
-from custom_components.ha_network_center.config_flow import TopologyOptions
+from custom_components.ha_network_center.config_flow import TopologyOptions, strands_clients
 from custom_components.ha_network_center.const import DOMAIN
 from custom_components.ha_network_center.wan import MAX_LINE_ENTITIES
 
@@ -106,6 +106,24 @@ class GraphReplacementTests(unittest.TestCase):
                 with patch.object(TopologyOptions, "config_entry", entry), self.assertRaisesRegex(ValueError, "progress"):
                     flow._apply_graph(self.records(), None)
                 flow.hass.config_entries.async_update_entry.assert_not_called()
+
+
+
+class RoleChangeTests(unittest.TestCase):
+    def test_a_router_other_records_are_on_the_network_of_cannot_stop_being_one(self):
+        router, client = str(ROUTER), str(UUID(int=2))
+        original = {"node_id": router, "name": "Synthetic router", "node_type": "router"}
+        as_switch = {**original, "node_type": "switch"}
+        for field in ("assigned_router_id", "tracker_router_id"):
+            with self.subTest(field=field):
+                records = {router: original, client: {"node_id": client, "name": "Synthetic phone", field: router}}
+                self.assertTrue(strands_clients(original, as_switch, records))
+                self.assertTrue(strands_clients(original, {"node_id": router, "name": "No role"}, records), "no role reads as a device")
+                self.assertFalse(strands_clients(original, {**original, "node_type": "gateway"}, records))
+        alone = {router: original, client: {"node_id": client, "name": "Synthetic phone", "parent_id": router}}
+        self.assertFalse(strands_clients(original, as_switch, alone), "a child is not on its network by declaration")
+        self.assertFalse(strands_clients({**original, "node_type": "switch"}, {**original, "node_type": "device"},
+                                         {router: original, client: {"node_id": client, "tracker_router_id": router}}))
 
 
 if __name__ == "__main__":

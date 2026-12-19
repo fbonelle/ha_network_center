@@ -174,7 +174,8 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
         for ip, source in declared_addresses(hass, dev, members):
             item["declared"].append((DEVICE if source == "device" else PAGE, ip, source))
     item["providers"] = sorted(set(item["providers"]) | {e.platform for e in members if e.platform != DOMAIN})
-    if not item["node"] and getattr(dev, "entry_type", None) == "service" and any(
+    # A child device has no entry type of its own: reading it would be a deprecated use.
+    if not item["node"] and not isinstance(dev, dr.ChildDeviceEntry) and getattr(dev, "entry_type", None) == "service" and any(
         identifier and identifier[0] == "homekit" for identifier in getattr(dev, "identifiers", ())
     ):
         item["optional_kind"] = "homekit"

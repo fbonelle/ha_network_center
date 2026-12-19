@@ -42,6 +42,14 @@ class TransferTests(unittest.TestCase):
             "discovery_excluded_devices": ["synthetic-device"],
             "backbone_ip_alert": True,
             "backbone_ip_alert_target": "notify.synthetic",
+            # Alert rules and typed identities are settings too: a restore that lost them would lose work.
+            "alert_rules": {"label:synthetic_label": {"minutes": 30, "target": "notify.synthetic", "quiet_start": "22:00",
+                                                      "quiet_end": "07:00", "recovery": True, "connected": False, "digest": True},
+                            "device:" + ROOT: {"minutes": 0, "recovery": False, "connected": True, "digest": False}},
+            "identity_profiles": {"mac:02:00:00:00:00:01": {"manufacturer": "Synthetic Co.", "model": "Box 2"}},
+            # Only the changed thresholds are stored; a refused Wi-Fi proposal is a decision to keep.
+            "thresholds": {"signal_good_dbm": -55, "availability_good_percent": 99.5},
+            "refused_wifi_proposals": [[ROOT, "Synthetic guests", None], [ROOT, "Synthetic", "02:00:00:00:00:0a"]],
         }
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={**options, "unrelated_runtime_option": True})
@@ -57,6 +65,41 @@ class TransferTests(unittest.TestCase):
         for invalid in (["switch.synthetic_line"], ["sensor.synthetic"] * 17, "sensor.synthetic"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 parse_backup(export_yaml({**backup, "supervision": {"wan_line_entities": invalid}}))
+
+    def test_full_backup_rejects_malformed_alert_rules_and_identities(self):
+        entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT}, options={})
+        backup = full_backup(entry)
+        for invalid in ({"alert_rules": {"nowhere:x": {"minutes": 5}}}, {"alert_rules": {"area:a": {"minutes": -1}}},
+                        {"alert_rules": {"area:a": {"minutes": 5, "quiet_start": "25:00"}}},
+                        {"identity_profiles": {"key": {"colour": "blue"}}}, {"identity_profiles": {"key": {"model": ""}}}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parse_backup(export_yaml({**backup, "supervision": invalid}))
+
+    def test_a_typed_identity_of_any_accepted_length_round_trips(self):
+        from custom_components.ha_network_center.inventory_insights import PROFILE_MAX_LENGTH
+
+        entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
+                                options={"identity_profiles": {"mac:02:00:00:00:00:01": {"model": "x" * PROFILE_MAX_LENGTH}}})
+        backup = full_backup(entry)
+        self.assertEqual(parse_backup(export_yaml(backup))[1], backup["supervision"],
+                         "what the panel accepts for an identity, the backup accepts too")
+        backup["supervision"]["identity_profiles"]["mac:02:00:00:00:00:01"]["model"] += "x"
+        with self.assertRaises(ValueError):
+            parse_backup(export_yaml(backup))
+
+    def test_an_earlier_backup_keeps_the_rules_and_identities_it_could_not_carry(self):
+        from custom_components.ha_network_center.transfer import kept_options
+
+        rules = {"area:synthetic_area": {"minutes": 15}}
+        current = {"alert_rules": rules, "identity_profiles": {"key": {"model": "Box 2"}}, "status_animations": True}
+        # A backup always says what it holds of them, empty when there are none.
+        empty = full_backup(SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT}, options={}))["supervision"]
+        self.assertEqual((empty["alert_rules"], empty["identity_profiles"]), ({}, {}))
+        self.assertEqual(kept_options(current, empty), empty, "a backup that carries none removes them")
+        self.assertEqual(kept_options(current, {"status_animations": False}),
+                         {"alert_rules": rules, "identity_profiles": {"key": {"model": "Box 2"}}, "status_animations": False},
+                         "a backup made before they were carried leaves the current ones")
+        self.assertEqual(kept_options({}, {"status_animations": False}), {"status_animations": False})
 
     def test_export_round_trip_excludes_entry_metadata(self):
         document = configuration({

@@ -10,7 +10,8 @@ from uuid import UUID
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.equipment_merge import _merged_fields
 from custom_components.ha_network_center.radios import (
@@ -323,14 +324,16 @@ class RicochetTests(TestCase):
 class RefreshTests(TestCase):
     """One supervision refresh applies the deductions to the readings."""
 
-    def refresh(self, topology, wifi, **values):
+    def refresh(self, topology, wifi, runtime=None, **values):
         empty = {"observed_ssid": None, "observed_bssid": None, "radio_ap": None, "reported_medium": None,
                  "wifi_issues": [], "wifi_evidence": {}}
         readings = RefreshReadings(**{
             "network_routers": {UUID(CLIENT): ROUTER, UUID(PUMP): ROUTER}, "estimated_wifi": {}, "sources": None,
             "wifi": {node_id: {**empty, **wifi.get(str(node_id), {})} for node_id in topology.nodes}, **values})
         trees = {}
-        Runtime._deduce_from_networks(SimpleNamespace(topology=topology, hass=MagicMock(), _tree_radios=lambda _: trees), readings)
+        runtime = runtime or SimpleNamespace(topology=topology, hass=MagicMock(), _candidate_memo={}, _deductions=(None, {}),
+                                             _tree_radios=lambda _: trees)
+        Runtime._deduce_from_networks(runtime, readings)
         return readings
 
     def test_clients_take_their_access_point_band_and_link_from_the_declared_radios(self):
@@ -344,6 +347,28 @@ class RefreshTests(TestCase):
         self.assertEqual(readings.wifi_bands, {UUID(CLIENT): (2.4, "ssid"), UUID(PUMP): (2.4, "ssid")})
         self.assertEqual(readings.wifi_links, {UUID(PUMP): {"wifi_standard": "wifi6", "wifi_rate_mbps": 574}})
         self.assertEqual((readings.radio_fills, readings.radio_proposals), ([], []))
+
+    def test_the_answers_of_the_declared_radios_are_kept_for_one_topology_only(self):
+        """A second refresh answers the same from what the first one kept, and another topology starts over."""
+        topology = house()
+        runtime = SimpleNamespace(topology=topology, hass=MagicMock(), _candidate_memo={}, _deductions=(None, {}),
+                                  _tree_radios=lambda _: {})
+        wifi = {CLIENT: {"observed_ssid": "cellar"},
+                PUMP: {"observed_ssid": "home_2g", "observed_bssid": UP_24, "radio_ap": UPSTAIRS}}
+        first = self.refresh(topology, wifi, runtime, observed_wifi={UUID(PUMP): UPSTAIRS})
+        kept = dict(runtime._deductions[1])
+        self.assertTrue(kept)
+        second = self.refresh(topology, wifi, runtime, observed_wifi={UUID(PUMP): UPSTAIRS})
+        self.assertEqual(runtime._deductions[1], kept)
+        self.assertEqual((second.estimated_wifi, second.wifi_bands, second.wifi_links),
+                         (first.estimated_wifi, first.wifi_bands, first.wifi_links))
+        # Each client holds its own copy of what its radio declares.
+        self.assertIsNot(second.wifi_links[UUID(PUMP)], first.wifi_links[UUID(PUMP)])
+        other = house()
+        runtime.topology = other
+        self.refresh(other, {}, runtime)
+        self.assertIs(runtime._deductions[0], other)
+        self.assertEqual(runtime._deductions[1], {})
 
     def test_a_measured_band_is_kept_and_a_contradiction_is_reported(self):
         topology = house(CLIENT={"parent_id": UPSTAIRS, "assigned_router_id": None})
@@ -382,7 +407,7 @@ class CommandTests(TestCase):
         return next(node for node in self.entry.data["nodes"] if node["node_id"] == key)
 
     def test_radios_are_declared_once_validated_and_replace_the_older_lists(self):
-        from custom_components.ha_network_center import equipment_commands as commands
+        from custom_components.ha_network_center import declaration_commands as commands
 
         target = self.setup()
         previous = radios_of(self.stored(HALL))

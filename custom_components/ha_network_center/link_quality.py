@@ -24,7 +24,7 @@ import math
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from statistics import median
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT, SIGNAL_STRENGTH_DECIBELS_MILLIWATT
@@ -38,13 +38,13 @@ from .freshness import observation_issue
 from .measurements import measurement
 from .models import Node, Source
 from .sources import CONNECTIVITY_PROVIDERS, is_kuma_status
+from .thresholds import (
+    DEFAULTS, LATENCY_FAILED_MS, LINK_STALE_MINUTES, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM,
+)
 from .wifi import tracker_medium
 
 _LOGGER = logging.getLogger(__name__)
 
-# A signal reads as good from this level, as fair down to the next one, and as weak below it.
-SIGNAL_GOOD_DBM = -60.0
-SIGNAL_FAIR_DBM = -70.0
 # Below this a figure is not a received power, and from zero up it is no measurement at all
 # (routers report 0 for a client they did not measure, some report a quality in percent).
 SIGNAL_FLOOR_DBM = -120.0
@@ -60,17 +60,20 @@ SIGNAL_STEP_DB = 3.0
 RATE_STEP = 0.15
 RESPONSE_STEP = 0.25
 RESPONSE_STEP_MS = 5.0
-# The age after which a signal sensor or a response time no longer describes the link.
-SENSOR_MAX_AGE = 900.0
 # The history of a response time: one median per half hour over the last 24 hours.
 HISTORY_HOURS = 24
 HISTORY_BUCKET_SECONDS = 1800
 HISTORY_ROWS = 5000
 
 
-def signal_level(dbm: float) -> str:
-    """How a signal reads: `good`, `fair` or `weak`."""
-    return "good" if dbm >= SIGNAL_GOOD_DBM else "fair" if dbm >= SIGNAL_FAIR_DBM else "weak"
+def signal_level(dbm: float, limits: Mapping[str, float] = DEFAULTS) -> str:
+    """How a signal reads: `good` from the good level, `fair` down to the fair one, `weak` below."""
+    return "good" if dbm >= limits[SIGNAL_GOOD_DBM] else "fair" if dbm >= limits[SIGNAL_FAIR_DBM] else "weak"
+
+
+def response_level(ms: float, limits: Mapping[str, float] = DEFAULTS) -> str:
+    """How a response time reads: `fast` under the fast level, `fair` up to the slow one, `slow` beyond."""
+    return "fast" if ms < limits[RESPONSE_FAST_MS] else "fair" if ms <= limits[RESPONSE_SLOW_MS] else "slow"
 
 
 def _dbm(value: Any) -> float | None:
@@ -100,14 +103,18 @@ def tracker_reading(state: State | None, platform: str | None, now: float, max_a
 
     A client the router sees on a cable has no radio link: nothing is read for it.
     """
-    if state is None or state.state != "home" or observation_issue(state, now, max_age):
+    if state is None or state.state != "home":
         return {}
-    if tracker_medium(state) == "wired":
+    attributes = state.attributes
+    if platform not in NEGOTIATED_RATES and not any(attribute in attributes for attribute in SIGNAL_ATTRIBUTES):
+        # A tracker that publishes neither a signal nor a rate: nothing to read, whatever its age.
+        return {}
+    if observation_issue(state, now, max_age) or tracker_medium(state) == "wired":
         return {}
     reading: dict[str, Any] = {}
     for attribute in SIGNAL_ATTRIBUTES:
         if (dbm := _dbm(state.attributes.get(attribute))) is not None:
-            reading.update(signal_dbm=dbm, signal_source="router")
+            reading.update(signal_dbm=dbm, signal_source="router", signal_at=state.last_reported.timestamp())
             break
     if platform in NEGOTIATED_RATES:
         down, up, factor = NEGOTIATED_RATES[platform]
@@ -118,36 +125,51 @@ def tracker_reading(state: State | None, platform: str | None, now: float, max_a
     return reading
 
 
-def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> float | None:
-    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one.
+def signal_sensors(entities: Any, devices: Any, device_id: str | None) -> tuple[str, ...] | None:
+    """The sensors of the linked Home Assistant device that may hold its own Wi-Fi signal.
 
     A device Home Assistant knows by a Bluetooth or Zigbee address only also publishes a
-    signal in dBm, which says nothing of a Wi-Fi link: it is not read. A device with
-    several signal sensors may be reading other devices (a Bluetooth proxy): nothing
-    tells which one is its own link, so none is taken.
+    signal in dBm, which says nothing of a Wi-Fi link: it has none (None). A child device
+    (a part of another device, such as one channel of a hub) has no network link of its own
+    and no connections to read: it has none either. These come from the registries alone,
+    so the coordinator keeps them until a registry changes.
     """
     if not device_id or devices is None:
         return None
     device = devices.async_get(device_id)
-    if device is None:
+    if device is None or isinstance(device, dr.ChildDeviceEntry):
         return None
     kinds = {kind for kind, _ in device.connections}
     if kinds & _OTHER_RADIOS and dr.CONNECTION_NETWORK_MAC not in kinds:
         return None
-    found: list[float] = []
-    for entry in er.async_entries_for_device(entities, device_id):
-        if entry.domain != "sensor" or entry.platform == DOMAIN:
-            continue
-        state = states.get(entry.entity_id)
+    return tuple(entry.entity_id for entry in er.async_entries_for_device(entities, device_id)
+                 if entry.domain == "sensor" and entry.platform != DOMAIN)
+
+
+def sensor_signal(states: Any, sensors: tuple[str, ...] | None, now: float) -> tuple[float, float] | None:
+    """The signal of the single sensor among ``sensors`` that holds one in dBm, with the time it was measured.
+
+    A device with several signal sensors may be reading other devices (a Bluetooth proxy):
+    nothing tells which one is its own link, so none is taken. An available sensor keeps its
+    last measurement whatever its age: the reader is told how old it is rather than shown nothing.
+    """
+    found: list[tuple[float, float]] = []
+    for entity_id in sensors or ():
+        state = states.get(entity_id)
         if (state is None or state.attributes.get(ATTR_DEVICE_CLASS) != "signal_strength"
                 or state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) != SIGNAL_STRENGTH_DECIBELS_MILLIWATT):
             continue
-        if observation_issue(state, now, SENSOR_MAX_AGE) or (dbm := _dbm(state.state)) is None:
+        if observation_issue(state, now, math.inf) or (dbm := _dbm(state.state)) is None:
             # A signal sensor that says nothing now still makes the device's own one ambiguous.
-            found.append(math.nan)
+            found.append((math.nan, 0.0))
             continue
-        found.append(dbm)
-    return found[0] if len(found) == 1 and not math.isnan(found[0]) else None
+        found.append((dbm, state.last_reported.timestamp()))
+    return found[0] if len(found) == 1 and not math.isnan(found[0][0]) else None
+
+
+def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> tuple[float, float] | None:
+    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one."""
+    return sensor_signal(states, signal_sensors(entities, devices, device_id), now)
 
 
 def response_sensor(node: Node, entities: Any) -> str | None:
@@ -167,44 +189,80 @@ def response_sensor(node: Node, entities: Any) -> str | None:
     return None
 
 
-def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None) -> dict[str, Any]:
-    """Everything known now about the link of one equipment; empty when nothing is."""
+class LinkSources(NamedTuple):
+    """Where one record's link readings come from, read from the registries.
+
+    The coordinator keeps it until a registry or the topology changes, so that a refresh
+    only reads the states.
+    """
+
+    tracker_platform: str | None
+    tracker_disabled: bool
+    signal_sensors: tuple[str, ...] | None
+    response_entity: str | None
+
+
+def link_sources(node: Node, entities: Any, devices: Any = None) -> LinkSources:
+    """Find the entities that may tell the quality of one record's link."""
+    entry = entities.async_get(node.router_tracker) if node.router_tracker else None
+    return LinkSources(entry.platform if entry else None, bool(entry and entry.disabled_by),
+                       signal_sensors(entities, devices, node.device_id) if node.link != "wired" else None,
+                       response_sensor(node, entities))
+
+
+def read_link_from(node: Node, states: Any, sources: LinkSources, now: float,
+                   limits: Mapping[str, float] = DEFAULTS) -> dict[str, Any]:
+    """Everything known now about the link of one equipment, from its link sources; empty when nothing is.
+
+    A signal comes with the time it was measured (``signal_at``). A response time older than
+    the age after which a link reading counts as old is not a current figure and is left out.
+    """
     reading: dict[str, Any] = {}
-    if node.router_tracker:
-        entry = entities.async_get(node.router_tracker)
-        if not (entry and (entry.disabled_by or entry.platform in getattr(states, "disabled", ()))):
-            reading.update(tracker_reading(states.get(node.router_tracker), entry.platform if entry else None,
-                                           now, node.network_max_age))
-    if "signal_dbm" not in reading and node.link != "wired":
-        if (dbm := device_signal(states, entities, devices, node.device_id, now)) is not None:
-            reading.update(signal_dbm=dbm, signal_source="device")
-    if entity_id := response_sensor(node, entities):
-        value, _quality = measurement(states.get(entity_id), "latency", now, SENSOR_MAX_AGE)
+    if node.router_tracker and not (sources.tracker_disabled
+                                    or sources.tracker_platform in getattr(states, "disabled", ())):
+        reading.update(tracker_reading(states.get(node.router_tracker), sources.tracker_platform,
+                                       now, node.network_max_age))
+    if "signal_dbm" not in reading and sources.signal_sensors:
+        if (measured := sensor_signal(states, sources.signal_sensors, now)) is not None:
+            reading.update(signal_dbm=measured[0], signal_source="device", signal_at=measured[1])
+    if entity_id := sources.response_entity:
+        value, _quality = measurement(states.get(entity_id), "latency", now, limits[LINK_STALE_MINUTES] * 60,
+                                      limits[LATENCY_FAILED_MS])
         if value is not None:
             reading.update(response_ms=value, response_entity=entity_id)
     return reading
+
+
+def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None,
+              limits: Mapping[str, float] = DEFAULTS) -> dict[str, Any]:
+    """Everything known now about the link of one equipment; empty when nothing is."""
+    return read_link_from(node, states, link_sources(node, entities, devices), now, limits)
 
 
 def _held(before: Any, current: float, step: float) -> bool:
     return isinstance(before, (int, float)) and abs(current - before) < step
 
 
-def published_links(previous: Mapping[UUID, Mapping[str, Any]],
-                    current: Mapping[UUID, Mapping[str, Any]]) -> dict[UUID, dict[str, Any]]:
+def published_links(previous: Mapping[UUID, Mapping[str, Any]], current: Mapping[UUID, Mapping[str, Any]],
+                    now: float = 0.0, limits: Mapping[str, float] = DEFAULTS) -> dict[UUID, dict[str, Any]]:
     """Keep each published figure until the reading moves enough to be worth telling.
 
     A signal is told again when it moves by 3 dB or reads at another level, a negotiated rate
-    by 15 %, a response time by 25 % or 5 ms, whichever is larger. A reading that appears,
-    disappears or changes source is told at once.
+    by 15 %, a response time by 25 % or 5 ms, whichever is larger, or when it reads at another
+    level. A reading that appears, disappears or changes source is told at once. The time a
+    signal was measured changes at every report and stays out of what is published, until
+    the measurement is old: it then no longer moves, and is published with ``signal_stale``.
     """
     published: dict[UUID, dict[str, Any]] = {}
+    stale_after = limits[LINK_STALE_MINUTES] * 60
     for node_id, reading in current.items():
         before = previous.get(node_id, {})
         kept = dict(reading)
+        measured_at = kept.pop("signal_at", None)
         if "signal_dbm" in reading and before.get("signal_source") == reading.get("signal_source"):
             old = before.get("signal_dbm")
             if (isinstance(old, (int, float)) and _held(old, reading["signal_dbm"], SIGNAL_STEP_DB)
-                    and signal_level(old) == signal_level(reading["signal_dbm"])):
+                    and signal_level(old, limits) == signal_level(reading["signal_dbm"], limits)):
                 kept["signal_dbm"] = old
         for field in ("rate_down_mbps", "rate_up_mbps"):
             old = before.get(field)
@@ -212,10 +270,15 @@ def published_links(previous: Mapping[UUID, Mapping[str, Any]],
                 kept[field] = old
         old = before.get("response_ms")
         if ("response_ms" in reading and before.get("response_entity") == reading.get("response_entity")
-                and isinstance(old, (int, float)) and _held(old, reading["response_ms"], max(RESPONSE_STEP_MS, RESPONSE_STEP * old))):
+                and isinstance(old, (int, float)) and _held(old, reading["response_ms"], max(RESPONSE_STEP_MS, RESPONSE_STEP * old))
+                and response_level(old, limits) == response_level(reading["response_ms"], limits)):
             kept["response_ms"] = old
         if "signal_dbm" in kept:
-            kept["signal_level"] = signal_level(kept["signal_dbm"])
+            kept["signal_level"] = signal_level(kept["signal_dbm"], limits)
+            if isinstance(measured_at, (int, float)) and now - measured_at >= stale_after:
+                kept.update(signal_stale=True, signal_at=measured_at)
+        if "response_ms" in kept:
+            kept["response_level"] = response_level(kept["response_ms"], limits)
         published[node_id] = kept
     return published
 
@@ -232,7 +295,8 @@ def history_buckets(rows: list[tuple[float, float]], start: float, end: float) -
             for index, values in enumerate(buckets)]
 
 
-def _read_history(hass: HomeAssistant, entity_id: str, start: datetime, end: datetime) -> list[tuple[float, float]]:
+def _read_history(hass: HomeAssistant, entity_id: str, start: datetime, end: datetime,
+                  ceiling: float) -> list[tuple[float, float]]:
     """Read the recorded values of one response time sensor, in Recorder's executor."""
     from homeassistant.components.recorder.history import state_changes_during_period  # noqa: PLC0415
 
@@ -246,12 +310,13 @@ def _read_history(hass: HomeAssistant, entity_id: str, start: datetime, end: dat
         except ValueError:
             continue
         # The same ceiling as the live reading: a monitor that timed out reports its wait.
-        if math.isfinite(value) and 0 <= value < 5_000:
+        if math.isfinite(value) and 0 <= value < ceiling:
             rows.append((state.last_changed.timestamp(), value))
     return rows
 
 
-async def response_history(hass: HomeAssistant, entity_id: str) -> dict[str, Any] | None:
+async def response_history(hass: HomeAssistant, entity_id: str,
+                           limits: Mapping[str, float] = DEFAULTS) -> dict[str, Any] | None:
     """The last 24 hours of a response time, as half-hour medians; None when Recorder cannot be read."""
     if "recorder" not in hass.config.components:
         return None
@@ -260,7 +325,8 @@ async def response_history(hass: HomeAssistant, entity_id: str) -> dict[str, Any
     end = dt_util.utcnow().replace(second=0, microsecond=0)
     start = end - timedelta(hours=HISTORY_HOURS)
     try:
-        rows = await get_instance(hass).async_add_executor_job(_read_history, hass, entity_id, start, end)
+        rows = await get_instance(hass).async_add_executor_job(_read_history, hass, entity_id, start, end,
+                                                               limits[LATENCY_FAILED_MS])
     except Exception as err:  # noqa: BLE001 - Recorder raises driver errors of several families
         _LOGGER.warning("Could not read a response time history: error=%s", type(err).__name__)
         return None

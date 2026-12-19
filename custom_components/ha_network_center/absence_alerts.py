@@ -98,9 +98,13 @@ def due_alerts(episodes: dict[UUID, Absence], topology: Topology, health: Any, n
                 continue
             episodes.pop(key, None)
             continue
-        if episode is None or episode.minutes != node.absence_alert_minutes:
+        if episode is None:
             episode = episodes[key] = Absence(now, node.absence_alert_minutes, started=now)
             _LOGGER.debug("Started equipment absence timer: minutes=%d", episode.minutes)
+        elif episode.minutes != node.absence_alert_minutes:
+            # A changed delay keeps the absence already observed: only the moment of the alert moves.
+            episode.minutes = node.absence_alert_minutes
+            _LOGGER.debug("Equipment absence timer follows its new delay: minutes=%d", episode.minutes)
         if episode.waiting:
             episode.since = now
             episode.waiting = False

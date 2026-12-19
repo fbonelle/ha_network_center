@@ -22,10 +22,10 @@ from custom_components.ha_network_center.models import Status
 NODE = UUID(int=1)
 
 
-def health(effective=Status.ONLINE, own=Status.ONLINE, reason="observed", source=None):
+def health(effective=Status.ONLINE, own=Status.ONLINE, reason="observed", source=None, read=None):
     """A health evaluation with only the fields the entities read."""
     return SimpleNamespace(effective=effective, own=own, reason=reason, confidence="confirmed",
-                           source=source, maintenance_inherited=False)
+                           source=source, maintenance_inherited=False, read=read)
 
 
 def synthetic_runtime(**values):
@@ -168,17 +168,31 @@ class SensorTests(unittest.TestCase):
     def test_connectivity_and_presence(self):
         runtime = synthetic_runtime()
         connectivity = binary_sensor.NodeConnectivity(runtime, "entry", node())
-        for state, expected in ((None, None), (health(reason="pending"), None), (health(), True),
-                                (health(effective=Status.UNREACHABLE), False),
-                                (health(effective=Status.SLEEPING), None)):
+        unknown = health(effective=Status.UNKNOWN, own=Status.UNKNOWN)
+        for state, expected, why in (
+                (None, None, "nothing evaluated yet"),
+                (health(effective=Status.UNKNOWN, own=Status.UNKNOWN, reason="pending"), None, "a first failure in its grace has no value to keep"),
+                (health(), True, "online"),
+                (health(effective=Status.UNKNOWN, own=Status.UNKNOWN, reason="pending"), True, "the grace keeps the last value"),
+                (health(effective=Status.UNREACHABLE), False, "unreachable is not connected"),
+                (health(effective=Status.OFFLINE, own=Status.OFFLINE, reason="pending"), False, "a known failure stands through a new grace"),
+                (health(effective=Status.SLEEPING, own=Status.SLEEPING), False, "a sleeping equipment is not connected"),
+                (health(effective=Status.POWERED_OFF, own=Status.POWERED_OFF, reason="intentional_power_off"), False, "switched off on purpose"),
+                (health(effective=Status.POWERED_OFF, own=Status.POWERED_OFF, reason="power_conflict"), True, "declared off, yet it answers"),
+                (health(effective=Status.MAINTENANCE, own=Status.MAINTENANCE, read=Status.ONLINE), True, "maintenance shows what is read"),
+                (health(effective=Status.MAINTENANCE, own=Status.MAINTENANCE, read=Status.OFFLINE), False, "maintenance shows what is read"),
+                (health(effective=Status.MAINTENANCE, own=Status.MAINTENANCE, read=Status.UNKNOWN), None, "nothing is read under maintenance"),
+                (unknown, None, "without evidence nothing is known")):
             runtime.health = {NODE: state} if state else {}
-            self.assertIs(connectivity.is_on, expected)
+            self.assertIs(connectivity.is_on, expected, why)
         if device_tracker is None:
             return
         presence = device_tracker.InventoryPresence(runtime, "entry", node())
         self.assertIsNone(presence.is_connected, "unknown presence keeps the tracker unknown")
         runtime.inventory_values = {NODE: {"presence": True}}
         self.assertTrue(presence.is_connected)
+        runtime.inventory_values = {NODE: {"presence": False}}
+        self.assertIs(presence.is_connected, False, "a source that reports the device away makes it not home")
 
 
 class SwitchTests(unittest.IsolatedAsyncioTestCase):

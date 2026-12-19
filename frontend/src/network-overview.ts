@@ -28,10 +28,22 @@ interface OverviewHandlers {
 // Statuses that need attention, most urgent first.
 // States that need someone's attention; intentional ones (sleep, maintenance, power off)
 // are listed apart as normal, and clients without a known access point are information.
-const overviewAttention = ["offline", "unreachable", "unknown"];
+const overviewAttention = ["offline", "unreachable"];
 const overviewIntended = ["sleeping", "maintenance", "powered_off"];
 
-type OverviewGroup = "all" | "down" | "todo" | "intended";
+type OverviewGroup = "all" | "down" | "silent" | "todo" | "intended";
+
+/** What an equipment without news lacks: since when its source is silent, or why it says nothing. */
+function silentText(m: TopologyMessages, language: string, node: TopologyNode) {
+  const words = m.silent, silent = node.silent;
+  const labels: Record<string, string> = m.source_labels;
+  const source = silent?.provider ? labels[silent.provider] ?? silent.provider : "";
+  const cause = silent?.cause ?? "other";
+  if (cause === "stale" && silent?.since == null) return words.other;
+  const text = formatTopologyMessage(words[cause], language, {source, age: silent?.since == null ? "" : agoText(language, silent.since, true)});
+  // Without a named source the sentence ends before the part that names it.
+  return source || !words[cause].includes("{source}") ? text : text.slice(0, text.lastIndexOf(" · "));
+}
 
 class NetworkOverview {
   private group: OverviewGroup = "all";
@@ -63,15 +75,18 @@ class NetworkOverview {
     // An equipment that is only observed and has no known state asks for nothing: its
     // absence opens no incident, so it stays out of what needs attention.
     const weight = (node: TopologyNode) => (node.setup?.critical ? 0 : 2) + (isInfrastructure(node, children) ? 0 : 1);
-    const down = nodes.filter(node => overviewAttention.includes(node.effective_status)
-        && !(node.setup?.tracking === "observe" && node.effective_status === "unknown"))
+    const down = nodes.filter(node => overviewAttention.includes(node.effective_status))
       .sort((x, y) => weight(x) - weight(y)
         || overviewAttention.indexOf(x.effective_status) - overviewAttention.indexOf(y.effective_status) || order(x, y));
+    // Without news: nothing says whether the equipment answers. Each line says what is missing.
+    const silent = nodes.filter(node => node.effective_status === "unknown" && node.setup?.tracking !== "observe")
+      .sort((x, y) => weight(x) - weight(y) || order(x, y));
     // To do on an equipment: an address it lacks while it answers, a name a source now gives.
     const todo = nodes.filter(node => node.address_missing?.length || node.suggested_name).sort(order);
     const intended = nodes.filter(node => overviewIntended.includes(node.effective_status)).sort(order);
     const groups: [OverviewGroup, string, string, TopologyNode[]][] = [
-      ["down", a.watch_down, a.watch_down, down], ["todo", a.watch_todo, a.watch_todo, todo],
+      ["down", a.watch_down, a.watch_down, down], ["silent", m.silent.group, m.silent.group, silent],
+      ["todo", a.watch_todo, a.watch_todo, todo],
       ["intended", a.watch_intended, home.intended, intended]];
     if (this.group !== "all" && !groups.find(([key]) => key === this.group)?.[3].length) this.group = "all";
     const filled = groups.filter(([, , , members]) => members.length);
@@ -100,6 +115,7 @@ class NetworkOverview {
     lines.className = "overview-watch-lines";
     const explain: Record<Exclude<OverviewGroup, "all">, (node: TopologyNode) => string> = {
       down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
+      silent: node => [silentText(m, locale.language, node), address(node)].filter(Boolean).join(" · "),
       todo: node => [missingAddressLabel(m, node),
         node.suggested_name ? formatTopologyMessage(a.todo_name, locale.language, {name: node.suggested_name}) : "",
         address(node)].filter(Boolean).join(" · "),

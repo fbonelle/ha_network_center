@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 
 from .measurements import LATENCY_CEILING_MS, MEASUREMENTS
+from .thresholds import DEFAULTS, LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 from .recurrence import recurring
 
 if TYPE_CHECKING:
@@ -91,8 +92,7 @@ def summarize_buckets(states: Any, samples: Any, runs: Any, bounds: list[float],
     for first, last in zip(bounds, bounds[1:], strict=False):
         bucket: dict[str, Any] = {"start": first, "end": last, "networks": {}, "metrics": {}}
         for key, rows in states.items():
-            if key == "device":
-                continue
+            # The chosen equipment is read like a network: its own status, bucket by bucket.
             period = summarize_period(rows, runs, first, last, lan=key == "lan")
             bucket["networks"][key] = {"available": period["available"], "down": period["down"],
                                        "degraded": period["degraded"], "unknown": period["unknown"],
@@ -247,6 +247,8 @@ class _Readings:
     states: dict[str, list[tuple[float, str]]]
     units: Mapping[str, str | None]
     analyze_patterns: bool
+    # The latency from which a measurement counts as failed.
+    ceiling: float = LATENCY_CEILING_MS
     metrics: dict[str, Any] = field(default_factory=dict)
     samples: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     discarded: dict[str, list[float]] = field(default_factory=dict)
@@ -273,7 +275,7 @@ class _Readings:
     def _measure(self, role: str, row: Any, stamp: float) -> None:
         if (value := _measured_value(role, row, self.units.get(role))) is None:
             return
-        if role == "latency" and isfinite(value) and value >= LATENCY_CEILING_MS:
+        if role == "latency" and isfinite(value) and value >= self.ceiling:
             self.discarded.setdefault(role, []).append(stamp)
             return
         if isfinite(value) and value >= 0:
@@ -288,7 +290,7 @@ class _Readings:
 
 
 def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetime, end: datetime, days: int | None = None,
-                 units: Mapping[str, str | None] | None = None) -> Any:
+                 units: Mapping[str, str | None] | None = None, limits: Mapping[str, float] = DEFAULTS) -> Any:
     """Read only configured entities, keeping what Recorder returns small.
 
     The network statuses are read once for the whole period, as their changes only and
@@ -296,7 +298,11 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     and those rows say nothing more. The equipment's own status needs its attributes
     (``own_status``) and the measurements every reading: both are read one day per query,
     to bound raw history memory, the measurements without attributes. ``units`` gives each
-    measurement's current unit of measurement.
+    measurement's current unit of measurement, ``limits`` the thresholds in force.
+
+    With an equipment among the sources, the report also gives that equipment's own
+    availability (``device``: the time its own status was online or offline, its absences)
+    and the same per bucket, beside its status during each Internet outage.
     """
     from homeassistant.components.recorder.history import get_significant_states
 
@@ -307,7 +313,8 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     last_row = {index: left for index, (left, _, incorrect) in enumerate(recorded) if incorrect}
     analyze_patterns = end - start >= timedelta(days=3)
     read = _Readings(start.timestamp(), recorded, [(left, right) for left, right, _ in recorded], last_row,
-                     {"lan": [], "wan": [], **({"device": []} if "device" in sources else {})}, units or {}, analyze_patterns)
+                     {"lan": [], "wan": [], **({"device": []} if "device" in sources else {})}, units or {}, analyze_patterns,
+                     limits[LATENCY_FAILED_MS])
     states, metrics, samples, discarded = read.states, read.metrics, read.samples, read.discarded
     # Over several days the transfer rates come from Recorder's hourly statistics: a rate
     # sampled every few seconds would otherwise cost tens of thousands of rows per day.
@@ -341,7 +348,9 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     networks = {key: summarize_period(rows, runs, start.timestamp(), end.timestamp(), lan=key == "lan")
                 for key, rows in states.items() if key != "device"}
     correlation = []
+    device = None
     if "device" in states:
+        device = summarize_period(states["device"], runs, start.timestamp(), end.timestamp(), lan=False)
         for first, last in networks["wan"]["outages"][-10:]:
             evidence = summarize_period(states["device"], runs, first, last, lan=False)
             correlation.append({"start": first, "online": evidence["available"], "offline": evidence["down"],
@@ -350,11 +359,14 @@ def read_quality(hass: HomeAssistant, sources: Mapping[str, Any], start: datetim
     patterns = []
     if analyze_patterns:
         episodes = _onset_episodes(states, runs, start.timestamp(), end.timestamp())
-        patterns = recurring(timed_latency, episodes, dt_util.get_time_zone(hass.config.time_zone) or UTC)
+        patterns = recurring(timed_latency, episodes, dt_util.get_time_zone(hass.config.time_zone) or UTC,
+                             min_days=int(limits[RECURRING_MIN_DAYS]), factor=limits[RECURRING_LATENCY_FACTOR],
+                             extra_ms=limits[RECURRING_LATENCY_MS])
     zone = (hass and dt_util.get_time_zone(hass.config.time_zone)) or UTC
     period_days = days or max(1, round((end - start) / timedelta(days=1)))
     buckets = summarize_buckets(states, samples, runs, bucket_bounds(start, end, period_days, zone), discarded)
     return {"patterns": patterns, "start": start.timestamp(), "end": end.timestamp(),
             "networks": networks, "correlation": correlation, "metrics": measurements, "buckets": buckets,
+            **({"device": device} if device is not None else {}),
             "metric_sources": {role: entity for role, entity in measured.items() if role in MEASUREMENTS},
             "hourly_metrics": sorted(hourly)}

@@ -7,7 +7,8 @@ from uuid import UUID
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.coordinator import RefreshReadings, Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.placement import proposed_record
 from custom_components.ha_network_center.ports import (
@@ -219,7 +220,7 @@ class CommandTests(TestCase):
         return declared({node["node_id"]: node for node in self.entry.data["nodes"]}, switch)
 
     def call(self, target, number, **message):
-        from custom_components.ha_network_center import equipment_commands as commands
+        from custom_components.ha_network_center import declaration_commands as commands
 
         commands.set_switch_ports.__wrapped__(self.hass, target, {"id": number, "node_id": HALL, "previous": self.previous(), **message})
 
@@ -245,7 +246,7 @@ class CommandTests(TestCase):
         target.send_result.assert_called_once_with(1, {"ports": None, "assignments": {}})
 
     def test_what_contradicts_the_tree_or_changed_meanwhile_is_refused(self):
-        from custom_components.ha_network_center import equipment_commands as commands
+        from custom_components.ha_network_center import declaration_commands as commands
 
         target = self.setup()
         refused = [

@@ -22,6 +22,7 @@ from .const import (
     DISCOVERY_NOTIFY_TARGETS,
     MERGED_NODES,
     NETWORK_CONTROLS,
+    REFUSED_PROPOSALS,
     REPORT_REVIEWS,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
@@ -31,11 +32,14 @@ from .const import (
 from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES
 from .icons import ICON_PATTERN
+from .inventory_insights import PROFILE_FIELDS, PROFILE_MAX_LENGTH
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
 from .address_plan import ASSIGNMENTS, validated_ranges
 from .ports import validated_ports
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
+from .thresholds import THRESHOLDS
+from .thresholds import updated as updated_thresholds
 from .tree_yaml import KEY, keyed, pack, unpack
 from .wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
 
@@ -281,13 +285,52 @@ def recovery_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, 1, f"ha_network_center.{entry_id}.supervision_backup", private=True)
 
 
+# Settings kept in the entry's options under a plain name, carried by the full backup.
+ALERT_RULES = "alert_rules"
+IDENTITY_PROFILES = "identity_profiles"
+# Options the full backup carries since 2026.12.2.3: an earlier backup holds neither.
+CARRIED_SINCE = (ALERT_RULES, IDENTITY_PROFILES, THRESHOLDS)
+# One alert rule, as the native rule form saves it, keyed by its scope.
+ALERT_SCOPE = r"^(device|network|area|label):[A-Za-z0-9_-]+$"
+ALERT_RULE = {
+    vol.Required("minutes"): vol.All(int, vol.Range(min=0, max=43200)),
+    vol.Optional("target"): vol.Match(r"^notify\.[a-z0-9_]+$"),
+    vol.Optional("quiet_start"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+    vol.Optional("quiet_end"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+    vol.Optional("recovery"): bool, vol.Optional("connected"): bool, vol.Optional("digest"): bool,
+}
+
+
+def backup_thresholds(value: Any) -> dict[str, float]:
+    """The changed thresholds of a backup, as the configuration entry stores them."""
+    if not isinstance(value, dict):
+        raise vol.Invalid("Thresholds must be a mapping")
+    stored, reason = updated_thresholds({}, value)
+    if stored is None or any(item is None for item in value.values()):
+        raise vol.Invalid(f"Invalid thresholds: {reason or 'null'}")
+    return stored
+
+
 def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
-            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET)
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS)
+    # The alert rules, the typed identities and the changed thresholds are always written, empty
+    # when there are none: a backup without them was made by a version that did not carry them
+    # (see kept_options).
     return {"backup_version": 1, "topology": configuration(entry.data),
-            "supervision": {k: entry.options[k] for k in keys if k in entry.options}}
+            "supervision": {**{k: entry.options[k] for k in keys if k in entry.options},
+                            **{k: entry.options.get(k, {}) for k in CARRIED_SINCE}}}
+
+
+def kept_options(current: Mapping[str, Any], restored: Mapping[str, Any]) -> dict[str, Any]:
+    """The options a restore applies: those of the backup, and what it could not carry.
+
+    A backup made before the alert rules, the typed identities and the thresholds were carried
+    says nothing about them: restoring it keeps the current ones instead of removing them.
+    """
+    return {**{k: current[k] for k in CARRIED_SINCE if k in current and k not in restored}, **restored}
 
 
 def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -315,6 +358,13 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(DISCOVERY_NOTIFY_TARGETS)] = [vol.Match(r"^notify\.[a-z0-9_]+$")]
         options[vol.Optional(BACKBONE_IP_ALERT)] = bool
         options[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = vol.Match(r"^notify\.[a-z0-9_]+$")
+        options[vol.Optional(ALERT_RULES)] = {vol.Match(ALERT_SCOPE): ALERT_RULE}
+        options[vol.Optional(IDENTITY_PROFILES)] = {str: {vol.Optional(field): vol.All(str, vol.Length(min=1, max=PROFILE_MAX_LENGTH))
+                                                          for field in PROFILE_FIELDS}}
+        options[vol.Optional(THRESHOLDS)] = backup_thresholds
+        options[vol.Optional(REFUSED_PROPOSALS)] = [vol.ExactSequence([
+            vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=64)),
+            vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"))])]
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})
         options[vol.Optional(STATUS_ANIMATIONS)] = bool
         options[vol.Optional(APPEARANCE)] = vol.In(APPEARANCES)

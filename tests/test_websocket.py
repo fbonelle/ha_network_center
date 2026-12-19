@@ -7,7 +7,8 @@ from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 
-from custom_components.ha_network_center import websocket_api
+from custom_components.ha_network_center import report_commands, settings_commands, websocket_api
+from custom_components.ha_network_center.thresholds import DEFAULTS as THRESHOLDS
 
 
 def connection():
@@ -24,7 +25,7 @@ def hass_with(*entries):
 
 def loaded_runtime():
     runtime = SimpleNamespace(listeners=set(), subscription_closers=set(), revision=3, last_delta=None,
-                              get_snapshot=lambda: {"revision": 3})
+                              get_snapshot=lambda: {"revision": 3}, thresholds=dict(THRESHOLDS))
     return runtime, SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime)
 
 
@@ -53,18 +54,18 @@ class DisplayTests(unittest.TestCase):
         hass = hass_with(entry)
         hass.config_entries.async_update_entry = MagicMock()
         target = connection()
-        websocket_api.set_display(hass, target, {"id": 4, "type": "ha_network_center/set_display", "animations": False})
+        settings_commands.set_display(hass, target, {"id": 4, "type": "ha_network_center/set_display", "animations": False})
         hass.config_entries.async_update_entry.assert_called_once_with(
             entry, options={"show_sidebar_panel": True, "status_animations": False})
         target.send_result.assert_called_once_with(4, {"animations": False, "appearance": "integration"})
         # Saving the value already stored does not touch the entry.
         entry.options = {"status_animations": False}
         hass.config_entries.async_update_entry.reset_mock()
-        websocket_api.set_display(hass, connection(), {"id": 5, "type": "ha_network_center/set_display", "animations": False})
+        settings_commands.set_display(hass, connection(), {"id": 5, "type": "ha_network_center/set_display", "animations": False})
         hass.config_entries.async_update_entry.assert_not_called()
         # The colours change alone, the animation preference stays as stored.
         target = connection()
-        websocket_api.set_display(hass, target, {"id": 6, "type": "ha_network_center/set_display", "appearance": "home_assistant"})
+        settings_commands.set_display(hass, target, {"id": 6, "type": "ha_network_center/set_display", "appearance": "home_assistant"})
         hass.config_entries.async_update_entry.assert_called_once_with(
             entry, options={"status_animations": False, "appearance": "home_assistant"})
         target.send_result.assert_called_once_with(6, {"animations": False, "appearance": "home_assistant"})
@@ -79,13 +80,13 @@ class SupervisionTests(unittest.TestCase):
         settings = {"failure_grace_seconds": 300, "connectivity_max_age_default": 120,
                     "incident_retention_days": 90, "incident_history_limit": 1000}
         target = connection()
-        websocket_api.set_supervision(hass, target, {"id": 6, "type": "ha_network_center/set_supervision", **settings})
+        settings_commands.set_supervision(hass, target, {"id": 6, "type": "ha_network_center/set_supervision", **settings})
         hass.config_entries.async_update_entry.assert_called_once_with(
             entry, options={"status_animations": False, **settings})
         target.send_result.assert_called_once_with(6, settings)
         entry.options = dict(settings)
         hass.config_entries.async_update_entry.reset_mock()
-        websocket_api.set_supervision(hass, connection(), {"id": 7, "type": "ha_network_center/set_supervision", **settings})
+        settings_commands.set_supervision(hass, connection(), {"id": 7, "type": "ha_network_center/set_supervision", **settings})
         hass.config_entries.async_update_entry.assert_not_called()
 
 
@@ -145,7 +146,7 @@ class InflightTests(unittest.IsolatedAsyncioTestCase):
         recorder = MagicMock()
         recorder.async_add_executor_job.return_value = job
         first, second = connection(), connection()
-        request = inspect.unwrap(websocket_api.network_quality)
+        request = inspect.unwrap(report_commands.network_quality)
         registry = MagicMock()
         registry.async_get_entity_id.return_value = "sensor.synthetic_status"
         with patch("homeassistant.components.recorder.get_instance",return_value=recorder), patch.object(websocket_api.er,"async_get",return_value=registry):
@@ -180,9 +181,9 @@ class InflightTests(unittest.IsolatedAsyncioTestCase):
         recorder = MagicMock()
         recorder.async_add_executor_job.return_value = job
         target = connection()
-        request = inspect.unwrap(websocket_api.network_quality)
+        request = inspect.unwrap(report_commands.network_quality)
         with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
-                patch.object(websocket_api.er, "async_get"), self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
+                patch.object(report_commands.er, "async_get"), self.assertLogs(report_commands._LOGGER, "WARNING") as logs:
             await request(hass, target, {"id": 7, "days": 7})
         target.send_error.assert_called_once_with(7, "unavailable", "Recorder read failed")
         self.assertNotIn("synthetic database message", "\n".join(logs.output), "the message never reaches the log")
@@ -221,7 +222,7 @@ class AlertRuleListTests(unittest.TestCase):
         labels.async_list_labels.return_value = []
         with patch("homeassistant.helpers.area_registry.async_get", return_value=areas), \
                 patch("homeassistant.helpers.label_registry.async_get", return_value=labels):
-            inspect.unwrap(websocket_api.list_alert_rules)(hass, target, {"id": 3})
+            inspect.unwrap(settings_commands.list_alert_rules)(hass, target, {"id": 3})
         rules = target.send_result.call_args.args[1]["rules"]
         self.assertEqual([(rule["scope"], rule["name"]) for rule in rules], [("device:n1", "NAS"), ("area:cellar", "Cellar")])
 
@@ -254,8 +255,8 @@ class EquipmentCommandTests(unittest.TestCase):
     def test_network_control_goes_through_the_shared_option(self):
         _, entry = self.loaded()
         target = connection()
-        with patch.object(websocket_api, "set_network_control") as apply:
-            websocket_api.update_network_control(hass_with(entry), target, {"id": 5, "key": "automatic_discovery", "enabled": True})
+        with patch.object(settings_commands, "set_network_control") as apply:
+            settings_commands.update_network_control(hass_with(entry), target, {"id": 5, "key": "automatic_discovery", "enabled": True})
         apply.assert_called_once()
         self.assertEqual(apply.call_args.args[1:], (entry, "automatic_discovery", True))
         target.send_result.assert_called_once_with(5, True)

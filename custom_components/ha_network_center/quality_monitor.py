@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, SUPERVISION_ENABLED
 from .event import journal_committed, record_change
 from .network_quality import read_quality
+from .thresholds import LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
+# The thresholds that decide which patterns a report finds.
+PATTERN_THRESHOLDS = (LATENCY_FAILED_MS, RECURRING_MIN_DAYS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS)
 
 
 def pattern_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -131,13 +134,18 @@ def schedule_quality(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[], No
             end = dt_util.as_utc(now)
             units = {role: current.attributes.get("unit_of_measurement") for role, entity in sources.items()
                      if role == "latency" and (current := runtime.source_states.get(entity)) is not None}
-            report = await get_instance(hass).async_add_executor_job(read_quality, hass, sources, end-timedelta(days=7), end, None, units)
+            report = await get_instance(hass).async_add_executor_job(read_quality, hass, sources, end-timedelta(days=7), end, None, units,
+                                                                         dict(runtime.thresholds))
             if closed or not enabled() or entry.runtime_data is not runtime:
                 return False
             active = {f"{p['kind']}/{p['hour']}":p for p in report["patterns"]}
             owner: dict[str, Any] = next((n for n in runtime.snapshot.get("nodes", []) if n["node_id"] == str(runtime.observer_id)), {})
-            pending = new_pattern_entries(active, prior.get("keys", []), sources, owner, end, entry.entry_id)
-            checkpoint = {"day": day, "keys": sorted(active), "pending": pending}
+            # A pattern is new against the patterns of the last assessment made with the same thresholds:
+            # after a threshold change the patterns are taken as they are, without a Journal entry.
+            limits = [runtime.thresholds[key] for key in PATTERN_THRESHOLDS]
+            known = prior.get("keys", []) if prior.get("limits", limits) == limits else list(active)
+            pending = new_pattern_entries(active, known, sources, owner, end, entry.entry_id)
+            checkpoint = {"day": day, "keys": sorted(active), "limits": limits, "pending": pending}
             await store.async_save(checkpoint)
             if not await deliver(checkpoint):
                 return False

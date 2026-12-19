@@ -20,7 +20,7 @@ from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.bootstrap import async_from_config_dict
 from homeassistant.components.persistent_notification import SIGNAL_PERSISTENT_NOTIFICATIONS_UPDATED
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.components.frontend import async_panel_exists
+from homeassistant.components.frontend import DATA_PANELS, async_panel_exists
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant, callback
@@ -241,6 +241,35 @@ async def verify_placements(ws, entry, device_id):
     await entry.runtime_data.hass.async_block_till_done()
     assert entry.runtime_data.get_snapshot()["supervision"]["stale_fault_days"] == 5
     assert entry.runtime_data.journal.max_resolved == 1000
+    # Lowering the retention says first what it would remove from the incident history.
+    preview = (await request("retention_preview", incident_retention_days=1, incident_history_limit=50))["result"]
+    assert preview == {"removed": entry.runtime_data.journal.would_remove(time(), 1, 50), "kept": len(entry.runtime_data.journal.resolved)}
+    # Configuration › Thresholds: read with defaults and ranges, saved all or none, published at once.
+    read = (await request("thresholds"))["result"]
+    assert read["values"]["signal_good_dbm"] == -60 and read["catalogue"]["signal_good_dbm"]["min"] == -90
+    saved = (await request("set_thresholds", values={"signal_good_dbm": -55, "burst_min_clients": 4},
+                           previous={"signal_good_dbm": -60, "burst_min_clients": 3}))["result"]
+    assert saved["values"]["signal_good_dbm"] == -55
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.options["thresholds"] == {"signal_good_dbm": -55, "burst_min_clients": 4}
+    assert entry.runtime_data.get_snapshot()["thresholds"]["burst_min_clients"] == 4
+    assert entry.runtime_data.attachments.limits["burst_min_clients"] == 4
+    refused = await request("set_thresholds", values={"signal_good_dbm": -75}, previous={"signal_good_dbm": -55})
+    assert refused["error"] == {"code": "invalid_thresholds", "message": "order:signal_fair_dbm:signal_good_dbm"}
+    stale = await request("set_thresholds", values={"signal_good_dbm": -50}, previous={"signal_good_dbm": -60})
+    assert stale["error"]["code"] == "settings_changed"
+    assert (await request("set_thresholds", values={"signal_good_dbm": None, "burst_min_clients": None},
+                          previous={"signal_good_dbm": -55, "burst_min_clients": 4}))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.options["thresholds"] == {} and entry.runtime_data.get_snapshot()["thresholds"]["signal_good_dbm"] == -60
+    # A refused Wi-Fi proposal is kept with its record and withdrawn on request.
+    some_node = next(iter(entry.runtime_data.topology.nodes))
+    assert (await request("refuse_wifi_proposal", node_id=str(some_node), ssid="Synthetic guests", refused=True))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.runtime_data.get_snapshot()["wifi_refusals"] == [{"node_id": str(some_node), "ssid": "Synthetic guests"}]
+    assert (await request("refuse_wifi_proposal", node_id=str(some_node), ssid="Synthetic guests", refused=False))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert entry.runtime_data.get_snapshot()["wifi_refusals"] == []
     await verify_addresses(request, entry, client)
 
 
@@ -508,11 +537,42 @@ async def verify_backup_and_removal(hass, entry):
     assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
     assert entry.data["observer_node_id"] is None and len(entry.data["nodes"]) == 1
     assert entry.data["nodes"][0]["parent_id"] is None
+    # The native supervision form asks once before a lower retention cuts the incident history.
+    from unittest.mock import patch
+    answers = {"failure_grace_seconds": 120, "connectivity_max_age_default": 300, "incident_retention_days": 1,
+               "incident_history_limit": 50, "stale_fault_days": 3, "address_sweep_minutes": 5, "backbone_ip_alert": False}
+    with patch.object(entry.runtime_data.journal, "would_remove", return_value=3):
+        warned = await submit(await open_step("supervision"), answers)
+        assert warned["errors"] == {"base": "retention_removes"} and warned["description_placeholders"]["removed"] == "3", warned
+        assert entry.options.get("incident_retention_days") != 1
+        assert (await submit(warned, answers))["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.options["incident_retention_days"] == 1 and entry.runtime_data.journal.retention_seconds == 86400
+    # Raising it again removes nothing: it is saved without a question.
+    assert (await submit(await open_step("supervision"), {**answers, "incident_retention_days": 30,
+                                                          "incident_history_limit": 500}))["type"] == FlowResultType.CREATE_ENTRY
     from custom_components.ha_network_center.const import SHOW_SIDEBAR_PANEL
     backup = await exported("export_settings")
     backup["supervision"][SHOW_SIDEBAR_PANEL] = False
+    # Alert rules and typed identities come back with the rest of the settings.
+    rules = {"area:synthetic_area": {"minutes": 15, "recovery": True, "connected": False, "digest": False}}
+    profiles = {"mac:02:00:00:00:00:09": {"manufacturer": "Synthetic Co.", "model": "Box 2"}}
+    backup["supervision"].update(alert_rules=rules, identity_profiles=profiles, thresholds={"response_slow_ms": 150})
     await restore(backup)
     assert entry.options[SHOW_SIDEBAR_PANEL] is False
+    assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
+    assert entry.options["thresholds"] == {"response_slow_ms": 150} and entry.runtime_data.thresholds["response_slow_ms"] == 150
+    assert (await exported("export_settings"))["supervision"] == backup["supervision"]
+    # A backup made before they were carried says nothing about them: the current ones stay.
+    earlier = {**backup, "supervision": {k: v for k, v in backup["supervision"].items()
+                                         if k not in ("alert_rules", "identity_profiles", "thresholds")}}
+    await restore(earlier)
+    assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
+    assert entry.options["thresholds"] == {"response_slow_ms": 150}, entry.options
+    # A backup that carries none removes them.
+    backup["supervision"].update(alert_rules={}, identity_profiles={}, thresholds={})
+    await restore(backup)
+    assert entry.options["alert_rules"] == {} and entry.options["identity_profiles"] == {}, entry.options
+    assert entry.options["thresholds"] == {} and entry.runtime_data.thresholds["response_slow_ms"] == 100
     await restore(initial)
     assert await exported("export_settings") == initial
 
@@ -595,7 +655,9 @@ async def main():
                 assert result["type"] == FlowResultType.CREATE_ENTRY, result
                 await hass.async_block_till_done()
                 assert entry.runtime_data is runtime
-                assert async_panel_exists(hass, PANEL_PATH) is enabled
+                # The panel stays reachable from the integration's card; only the sidebar entry follows the option.
+                panel = hass.data[DATA_PANELS][PANEL_PATH]
+                assert (panel.sidebar_title is not None) is enabled and panel.config_panel_domain == "ha_network_center", panel.to_response()
 
             assert async_panel_exists(hass, PANEL_PATH)
             await set_sidebar(False)
@@ -712,6 +774,8 @@ async def main():
                         node_result = await ws.receive_json()
                         detail = node_result["result"]["node"]
                         assert detail["effective_status"] == "unknown"
+                        # Without a presence source the published row says what is missing.
+                        assert entry.runtime_data.snapshot["nodes"][0]["silent"] == {"cause": "none"}
                         assert detail["network_info"]["oui"] == []
                         assert detail["status_entity"] == node_entities["status"]
                         assert detail["own_status"] == "unknown"
@@ -900,7 +964,7 @@ nodes:
             assert getattr(entry, "runtime_data", None) is None
             assert await hass.config_entries.async_setup(entry.entry_id)
             assert entry.options[SHOW_SIDEBAR_PANEL] is False
-            assert not async_panel_exists(hass, PANEL_PATH)
+            assert async_panel_exists(hass, PANEL_PATH) and hass.data[DATA_PANELS][PANEL_PATH].sidebar_title is None
             await set_sidebar(True)
             diagnostics = await async_get_config_entry_diagnostics(hass, entry)
             assert diagnostics["active_incident_count"] == 1
@@ -914,7 +978,8 @@ nodes:
                 "switch", "turn_on", {"entity_id": node_entities["maintenance"]}, blocking=True,
             )
             assert hass.states.get(node_entities["maintenance"]).state == "on"
-            assert hass.states.get(node_entities["connectivity"]).state == "unknown"
+            # Under maintenance the connectivity entity keeps saying what is read, never "unknown".
+            assert hass.states.get(node_entities["connectivity"]).state == "off"
             assert not runtime.incidents
             assert runtime.journal.resolved[-1].resolution == "suppressed"
             refresh = await hass.auth.async_create_refresh_token(admin, "http://localhost")
@@ -1010,7 +1075,8 @@ nodes:
             branch = hass.states.get(branch_id)
             assert branch.state == "degraded"
             assert branch.attributes["counts"]["total"] == 2
-            assert branch.attributes["counts"]["observed"] == 1
+            assert branch.attributes["counts"]["known"] == 1
+            assert "observed" not in branch.attributes["counts"] and "ignored" not in branch.attributes["counts"]
             assert branch.attributes["primary_cause_id"] == str(node_id)
             assert runtime.snapshot["lan"]["counts"]["unknown"] == 1
             assert runtime.snapshot["nodes"][0]["branch"]["status"] == branch.state
@@ -1021,6 +1087,27 @@ nodes:
             await runtime.node_entities.wait()
             assert entity_registry.async_get(child_status).disabled_by == er.RegistryEntryDisabler.USER
             assert hass.states.get(child_status) is None
+            # A branch where everything is only observed supervises nothing: its sensor goes, the Journal says
+            # so once, and the sensor comes back with supervision.
+            changes = entity_registry.async_get_entity_id("event", "ha_network_center", f"{entry.entry_id}_network_changes")
+            observed = [{**record, "importance": "ignored"} for record in (*records, child)]
+            runtime.update_topology(parse_nodes(observed), runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert entity_registry.async_get(branch_id) is None and hass.states.get(branch_id) is None
+            withdrawn = hass.states.get(changes).attributes
+            assert (withdrawn["event_type"], withdrawn["facts"]) == ("entities_withdrawn", {"entities": ["branch"]}), withdrawn
+            told = hass.states.get(changes).state
+            runtime.update_topology(parse_nodes([{**record, "name": record["name"] + " "} for record in observed]),
+                                    runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert hass.states.get(changes).state == told
+            runtime.update_topology(parse_nodes([*records, child]), runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert entity_registry.async_get_entity_id("sensor", "ha_network_center", f"{identifier}_branch") == branch_id
+            assert hass.states.get(branch_id).state == "degraded"
             runtime.update_topology(parse_nodes(records), runtime.observer_id)
             await runtime.node_entities.wait()
             await hass.async_block_till_done()
@@ -1446,6 +1533,34 @@ nodes:
             assert "router_tracker" not in entry.data["nodes"][-1] and "tracker_router_id" not in entry.data["nodes"][-1]
             assert renamed.entity_id not in entry.data["source_registry_ids"]
             assert runtime.topology.nodes[UUID(entry.data["nodes"][-1]["node_id"])].router_tracker is None
+            # The record keeps, apart from itself, what it lost: the Journal says so, To do lists it, and the
+            # entity its integration creates again (Home Assistant gives it its registry identifier back) is
+            # given back to the record with the router that went with it.
+            lost_node = entry.data["nodes"][-1]["node_id"]
+            changes = entity_registry.async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_network_changes")
+            told = hass.states.get(changes).attributes
+            assert (told["event_type"], told["node_id"], told["facts"]) == ("source_lost", lost_node, {"fields": ["router_tracker"]}), told
+            assert entry.options["lost_sources"][lost_node]["router_tracker"]["id"] == tracker.id
+            assert runtime.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["router_tracker"]}]
+            async with aiohttp.ClientSession() as client:
+                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                    assert (await ws.receive_json())["type"] == "auth_required"
+                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
+                    assert (await ws.receive_json())["type"] == "auth_ok"
+                    await ws.send_json({"id": 1, "type": "ha_network_center/acknowledge_lost_sources", "node_ids": [lost_node]})
+                    assert (await ws.receive_json())["result"] == {"acknowledged": 1}
+            await hass.async_block_till_done()
+            assert runtime.get_snapshot()["lost_sources"] == []
+            again = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
+                                                        device_id=tracked.id, config_entry=entry)
+            assert again.id == tracker.id
+            await hass.async_block_till_done()
+            assert entry.data["nodes"][-1]["router_tracker"] == again.entity_id
+            assert entry.data["nodes"][-1]["tracker_router_id"] == graph[0]["node_id"]
+            assert entry.options["lost_sources"] == {}
+            told = hass.states.get(changes).attributes
+            assert (told["event_type"], told["facts"]) == ("source_relinked", {"fields": ["router_tracker"]}), told
+            assert runtime.topology.nodes[UUID(lost_node)].router_tracker == again.entity_id
             # Real HA switches share the options flow and survive unloading/reloading.
             from custom_components.ha_network_center.const import NETWORK_CONTROLS
             control_ids = {key: entity_registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{key}")

@@ -1,5 +1,6 @@
 """Startup and journal recovery regressions."""
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
@@ -15,7 +16,7 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
         entry.data, entry.options = {}, {"show_sidebar_panel": False}
         hass.config_entries.async_forward_entry_setups = AsyncMock(side_effect=[RuntimeError(), None])
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
-        with patch.object(ha_network_center, "Runtime") as factory:
+        with patch.object(ha_network_center, "Runtime") as factory, patch.object(ha_network_center, "_async_sync_sidebar_panel", AsyncMock()):
             runtime = factory.return_value
             runtime.restore = AsyncMock()
             runtime.node_entities.wait = AsyncMock()
@@ -25,6 +26,33 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
             hass.config_entries.async_unload_platforms.assert_awaited_once()
             entry.async_on_unload.assert_called_with(runtime.stop)
             self.assertTrue(await ha_network_center.async_setup_entry(hass, entry))
+
+    async def test_the_panel_stays_registered_and_only_its_sidebar_entry_follows_the_option(self):
+        from homeassistant.components import frontend
+
+        hass = MagicMock()
+        hass.data = {}
+
+        async def register(_hass, path, _component, sidebar_title=None, **details):
+            hass.data.setdefault(frontend.DATA_PANELS, {})[path] = SimpleNamespace(sidebar_title=sidebar_title, **details)
+
+        def remove(_hass, path):
+            del hass.data[frontend.DATA_PANELS][path]
+
+        with (patch.object(ha_network_center.panel_custom, "async_register_panel", AsyncMock(side_effect=register)) as registered,
+              patch.object(ha_network_center.frontend, "async_remove_panel", side_effect=remove) as removed,
+              patch.object(ha_network_center, "async_display_name", AsyncMock(return_value="Network Center"))):
+            await ha_network_center._async_sync_sidebar_panel(hass, False)
+            panel = hass.data[frontend.DATA_PANELS][ha_network_center.PANEL_PATH]
+            # Out of the sidebar, the panel still opens from the integration's card.
+            self.assertEqual((panel.sidebar_title, panel.sidebar_icon, panel.config_panel_domain, panel.require_admin),
+                             (None, None, "ha_network_center", True))
+            await ha_network_center._async_sync_sidebar_panel(hass, False)
+            self.assertEqual((registered.await_count, removed.call_count), (1, 0), "an unchanged option registers nothing again")
+            await ha_network_center._async_sync_sidebar_panel(hass, True)
+            panel = hass.data[frontend.DATA_PANELS][ha_network_center.PANEL_PATH]
+            self.assertEqual((panel.sidebar_title, panel.config_panel_domain), ("Network Center", "ha_network_center"))
+            self.assertEqual((registered.await_count, removed.call_count), (2, 1))
 
     async def test_transient_storage_failure_requests_retry(self):
         entry = MagicMock()

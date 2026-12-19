@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN
+from .event import record_change
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -27,6 +28,21 @@ _LOGGER = logging.getLogger(__name__)
 def node_identifier(entry_id: str, node_id: UUID) -> str:
     """Return the stable identifier shared by one equipment's device and entities."""
     return f"{entry_id}_{node_id}"
+
+
+def supervising_branches(topology: Topology) -> set[UUID]:
+    """The equipment whose branch sensor has something to say.
+
+    A branch is an equipment that has children; its sensor summarizes the supervised
+    equipment of the branch, the equipment itself included. A branch where everything is
+    only observed supervises nothing: its sensor would stay unknown for good, so it is not
+    published, and comes back when an equipment of the branch is supervised.
+    """
+    supervised: set[UUID] = set()
+    for node_id in reversed(topology.order):
+        if topology.nodes[node_id].importance != "ignored" or any(child in supervised for child in topology.children[node_id]):
+            supervised.add(node_id)
+    return {node_id for node_id, children in topology.children.items() if children and node_id in supervised}
 
 
 class NodeEntities:
@@ -75,6 +91,26 @@ class NodeEntities:
             topology = self.pending
             self.pending = None
             await self._sync(topology)
+
+    async def _sync_branches(self, topology: Topology, entities: er.EntityRegistry) -> set[UUID]:
+        """Publish a branch sensor where a branch supervises something, and withdraw the others."""
+        branch_nodes = supervising_branches(topology)
+        for node_id in topology.nodes.keys() - branch_nodes:
+            unique_id = f"{node_identifier(self.entry_id, node_id)}_branch"
+            entity_id = entities.async_get_entity_id("sensor", DOMAIN, unique_id)
+            if entity_id is None:
+                continue
+            entities.async_remove(entity_id)
+            if topology.children[node_id]:
+                # Still a branch, but nothing in it is supervised: its sensor had no value to take.
+                record_change(self.hass, self.entry_id, "entities_withdrawn", key=str(node_id),
+                              name=topology.nodes[node_id].name, sources=[], node=str(node_id), facts={"entities": ["branch"]})
+        new_branches = branch_nodes - self.published_branches
+        if self.branch_platform is not None and new_branches:
+            factory, add = self.branch_platform
+            await add([factory(self.runtime, self.entry_id, topology.nodes[node_id])
+                       for node_id in topology.order if node_id in new_branches])
+        return branch_nodes
 
     async def _sync(self, topology: Topology) -> None:
         registry = dr.async_get(self.hass)
@@ -141,17 +177,7 @@ class NodeEntities:
                 await add([factory(self.runtime, self.entry_id, topology.nodes[node_id])
                            for node_id in topology.order if node_id in fresh])
             self.platform_nodes[domain] = eligible
-        branch_nodes = {node_id for node_id, children in topology.children.items() if children}
-        for node_id in topology.nodes.keys() - branch_nodes:
-            unique_id = f"{node_identifier(self.entry_id, node_id)}_branch"
-            entity_id = entities.async_get_entity_id("sensor", DOMAIN, unique_id)
-            if entity_id is not None:
-                entities.async_remove(entity_id)
-        new_branches = branch_nodes - self.published_branches
-        if self.branch_platform is not None and new_branches:
-            factory, add = self.branch_platform
-            await add([factory(self.runtime, self.entry_id, topology.nodes[node_id])
-                       for node_id in topology.order if node_id in new_branches])
+        branch_nodes = await self._sync_branches(topology, entities)
         for role, (domain, factory, add) in self.optional_platforms.items():
             desired = {key for key, node in topology.nodes.items() if role in node.inventory_entities}
             previous = self.optional_nodes.get(role, set())

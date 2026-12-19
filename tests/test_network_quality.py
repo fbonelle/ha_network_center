@@ -8,6 +8,7 @@ from uuid import UUID
 from custom_components.ha_network_center.alert_rules import DailyDigests, effective_rule, quiet_now
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.network_quality import summarize_period
+from custom_components.ha_network_center.thresholds import DEFAULTS, LATENCY_FAILED_MS
 
 
 class QualityTests(TestCase):
@@ -83,6 +84,28 @@ class QualityTests(TestCase):
         self.assertEqual([bucket["networks"]["wan"]["outages"] for bucket in week["buckets"]][1:4], [1, 1, 1])
         self.assertEqual(quality["metric_sources"], {"latency": "sensor.latency"})
         self.assertEqual(quality["correlation"][0]["online"], 90)
+        # The chosen equipment has its own availability, over the whole period and bucket by bucket.
+        self.assertEqual((quality["device"]["available"], quality["device"]["down"], quality["device"]["outages"]), (95, 0, []))
+        self.assertEqual(quality["buckets"][0]["networks"]["device"]["available"], 95)
+        self.assertNotIn("device", week)
+        # A lower threshold counts a slower reading as failed too.
+        with patch("homeassistant.helpers.recorder.session_scope") as session, patch(
+            "homeassistant.components.recorder.history.get_significant_states", side_effect=read
+        ):
+            session.return_value.__enter__.return_value.execute.return_value = [(origin, None, False)]
+            strict = read_quality(None, {"latency": "sensor.latency"}, origin, origin + timedelta(seconds=100),
+                                  limits={**DEFAULTS, LATENCY_FAILED_MS: 70})
+        self.assertEqual((strict["metrics"]["latency"]["count"], strict["metrics"]["latency"]["discarded"]), (2, 2))
+
+    def test_an_equipment_that_was_absent_has_its_absences_and_its_own_strip(self):
+        from custom_components.ha_network_center.network_quality import summarize_buckets, summarize_period
+        rows = [(0, "online"), (100, "offline"), (400, "online"), (500, "sleeping"), (700, "online"), (800, "offline")]
+        period = summarize_period(rows, [(0, 1000)], 0, 1000, lan=False)
+        self.assertEqual((period["available"], period["down"], period["outages"]), (300, 500, [[100, 400], [800, 1000]]))
+        self.assertEqual(period["unknown"], 200, "sleeping time is neither available nor an absence: it stays out of the percentage")
+        halves = summarize_buckets({"device": rows}, {}, [(0, 1000)], [0, 500, 1000])
+        self.assertEqual([(half["networks"]["device"]["down"], half["networks"]["device"]["outages"]) for half in halves],
+                         [(300, 1), (200, 1)])
 
     def test_run_closed_incorrectly_counts_up_to_its_last_recorded_row(self):
         from datetime import UTC, datetime, timedelta
@@ -181,7 +204,9 @@ class QualityTests(TestCase):
         self.assertEqual(buckets[1]["networks"]["wan"]["down"], 60)
         self.assertEqual(buckets[0]["metrics"]["download"], {"value": 200.0, "count": 2})
         self.assertNotIn("download", buckets[1]["metrics"])
-        self.assertNotIn("device", buckets[0]["networks"])
+        # The chosen equipment has its own strip: a bucket without any of its states is unobserved.
+        self.assertEqual(buckets[0]["networks"]["device"]["available"], 0)
+        self.assertEqual(buckets[0]["networks"]["device"]["unknown"], days[1] - days[0])
         # A period whose only readings were discarded reports them without a value.
         dropped = summarize_buckets(states, {}, [(days[0], days[-1])], days, {"latency": [days[1] + 5]})
         self.assertEqual(dropped[1]["metrics"]["latency"], {"value": None, "count": 0, "discarded": 1})

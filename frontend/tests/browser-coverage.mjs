@@ -90,6 +90,49 @@ try {
   const reports = [];
   const visuals = {};
   const visualIssues = [];
+  // Screenshot the page, keep the picture with the report and compare the part `area`
+  // frames (a card, or the window) with its reference: its height and a coarse sample of
+  // its colours, which holds across Chrome hosts and catches a screen drawn differently.
+  async function visualSignature(fixture, area) {
+    const screenshot = await command("Page.captureScreenshot", { format: "png" });
+    await writeFile(join(reportDir, `${fixture}.png`), Buffer.from(screenshot.data, "base64"));
+    const sampled = await command("Runtime.evaluate", {
+      expression: `(async () => {
+        const image = new Image();
+        image.src = "data:image/png;base64,${screenshot.data}";
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 10;
+        canvas.height = 8;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        const card = ${JSON.stringify(area)};
+        context.drawImage(image, card.x, card.y, card.width, Math.min(card.height, innerHeight - card.y),
+          0, 0, canvas.width, canvas.height);
+        const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        return Array.from(rgba.filter((_, index) => index % 4 !== 3));
+      })()`,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    const signature = { height: Math.round(area.height), rgb: sampled.result.value };
+    assert.equal(signature.rgb?.length, 240, `${fixture} has no visual signature`);
+    visuals[fixture] = signature;
+    if (updateBaselines) return;
+    const expected = platformBaselines[fixture];
+    if (!expected || expected.rgb.length !== signature.rgb.length) {
+      visualIssues.push(`Missing ${process.platform} visual baseline for ${fixture}`);
+      return;
+    }
+    // Allow small differences from fonts and antialiasing across Chrome hosts.
+    if (Math.abs(signature.height - expected.height) > 24) {
+      visualIssues.push(`${fixture} card height changed from ${expected.height}px to ${signature.height}px`);
+    }
+    const difference = signature.rgb.reduce((sum, value, index) => sum + Math.abs(value - expected.rgb[index]), 0);
+    const meanDifference = difference / signature.rgb.length;
+    if (meanDifference > 9) {
+      visualIssues.push(`${fixture} differs from its visual baseline by ${meanDifference.toFixed(2)}`);
+    }
+  }
   for (const [language, width, scheme] of [["en", 1050, "light"], ["fr", 390, "dark"]]) {
     await command("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 1, mobile: false });
     await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
@@ -145,48 +188,7 @@ try {
       const readers = coverage.result.filter((script) => script.url.endsWith("/frontend/ha_network_center.js"));
       assert.equal(readers.length, 1, `${language} ${view} must load the frontend bundle once`);
       reports.push({ language, view, width, functions: readers[0].functions });
-      if (view !== "interactions") {
-        const screenshot = await command("Page.captureScreenshot", { format: "png" });
-        const fixture = `${view}-${language}`;
-        await writeFile(join(reportDir, `${fixture}.png`), Buffer.from(screenshot.data, "base64"));
-        const sampled = await command("Runtime.evaluate", {
-          expression: `(async () => {
-            const image = new Image();
-            image.src = "data:image/png;base64,${screenshot.data}";
-            await image.decode();
-            const canvas = document.createElement("canvas");
-            canvas.width = 10;
-            canvas.height = 8;
-            const context = canvas.getContext("2d", { willReadFrequently: true });
-            const card = ${JSON.stringify(result.card)};
-            context.drawImage(image, card.x, card.y, card.width, Math.min(card.height, innerHeight - card.y),
-              0, 0, canvas.width, canvas.height);
-            const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
-            return Array.from(rgba.filter((_, index) => index % 4 !== 3));
-          })()`,
-          returnByValue: true,
-          awaitPromise: true,
-        });
-        const signature = { height: Math.round(result.card.height), rgb: sampled.result.value };
-        assert.equal(signature.rgb?.length, 240, `${fixture} has no visual signature`);
-        visuals[fixture] = signature;
-        if (!updateBaselines) {
-          const expected = platformBaselines[fixture];
-          if (!expected || expected.rgb.length !== signature.rgb.length) {
-            visualIssues.push(`Missing ${process.platform} visual baseline for ${fixture}`);
-            continue;
-          }
-          // Allow small differences from fonts and antialiasing across Chrome hosts.
-          if (Math.abs(signature.height - expected.height) > 24) {
-            visualIssues.push(`${fixture} card height changed from ${expected.height}px to ${signature.height}px`);
-          }
-          const difference = signature.rgb.reduce((sum, value, index) => sum + Math.abs(value - expected.rgb[index]), 0);
-          const meanDifference = difference / signature.rgb.length;
-          if (meanDifference > 9) {
-            visualIssues.push(`${fixture} differs from its visual baseline by ${meanDifference.toFixed(2)}`);
-          }
-        }
-      }
+      if (view !== "interactions") await visualSignature(`${view}-${language}`, result.card);
     }
   }
 
@@ -314,7 +316,7 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
-      "supervision","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings"];
+      "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings"];
     for (const [width,language] of [[360,"fr"],[390,"en"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       for (const screen of screens) {
@@ -329,10 +331,28 @@ try {
         assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px): ${result}`);
       }
     }
+    // Visual references of the declarations: the address plan and the declaration windows,
+    // the link quality and the thresholds, wide and light, then at phone width and dark.
+    for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
+      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","linkquality","thresholds"]) {
+        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+        url.searchParams.set("language",language);
+        url.searchParams.set("shot",screen);
+        await command("Page.navigate",{url:url.href});
+        const result = await untilReady(async () => (await command("Runtime.evaluate",{
+          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
+          returnByValue:true})).result.value,"declaration screen",60_000);
+        assert.equal(result,"passed",`Screen ${screen} (${language}, ${width} px): ${result}`);
+        await visualSignature(`${screen}-${language}`,{x:0,y:0,width,height:780});
+      }
+    }
+    await command("Emulation.setEmulatedMedia",{features:[]});
   } finally {
     await served.close();
   }
-  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold");
+  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold; declaration screens match their references");
 
   const functions = new Map();
   for (const report of reports) {

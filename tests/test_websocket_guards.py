@@ -15,7 +15,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
-from custom_components.ha_network_center import websocket_api
+from custom_components.ha_network_center import report_commands, websocket_api
 
 NODE = UUID(int=1)
 OTHER = UUID(int=2)
@@ -165,7 +165,7 @@ class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
 class QualityGuardTests(unittest.IsolatedAsyncioTestCase):
     async def test_quality_needs_recorder_and_a_known_equipment(self):
         hass, _, _ = setup()
-        request = inspect.unwrap(websocket_api.network_quality)
+        request = inspect.unwrap(report_commands.network_quality)
         hass.config.components = set()
         target = connection()
         await request(hass, target, {"id": 1, "days": 7})
@@ -182,7 +182,7 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_journal_refuses_missing_recorder_unknown_equipment_and_bad_dates(self):
         hass, _, _ = self.loaded()
-        request = inspect.unwrap(websocket_api.journal_day)
+        request = inspect.unwrap(report_commands.journal_day)
         hass.config.components = set()
         first = connection()
         await request(hass, first, {"id": 1, "date": "2026-03-01"})
@@ -195,12 +195,12 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_past_days_and_recent_views_are_answered_from_their_copies(self):
         hass, _, runtime = self.loaded()
-        request = inspect.unwrap(websocket_api.journal_day)
+        request = inspect.unwrap(report_commands.journal_day)
         runtime.journal_days[("2026-03-01", None)] = {"entries": ["kept"]}
         target = connection()
         await request(hass, target, {"id": 1, "date": "2026-03-01"})
         target.send_result.assert_called_once_with(1, {"entries": ["kept"]})
-        runtime.journal_recent[("last_24_hours", str(NODE))] = (websocket_api.monotonic(), {"entries": ["recent"]})
+        runtime.journal_recent[("last_24_hours", str(NODE))] = (report_commands.monotonic(), {"entries": ["recent"]})
         target = connection()
         await request(hass, target, {"id": 2, "node_id": str(NODE)})
         target.send_result.assert_called_once_with(2, {"entries": ["recent"]})
@@ -214,11 +214,11 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
         target = connection()
         today = dt_util.utcnow().date().isoformat()
         with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
-                patch.object(websocket_api.er, "async_get"), \
+                patch.object(report_commands.er, "async_get"), \
                 patch("custom_components.ha_network_center.journal_sources.journal_entities",
                       return_value=SimpleNamespace(all=list)), \
-                self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
-            await inspect.unwrap(websocket_api.journal_day)(hass, target, {"id": 4, "date": today})
+                self.assertLogs(report_commands._LOGGER, "WARNING") as logs:
+            await inspect.unwrap(report_commands.journal_day)(hass, target, {"id": 4, "date": today})
         self.assertEqual(errors(target), [(4, "unavailable")])
         self.assertNotIn("synthetic database message", "\n".join(logs.output))
         self.assertFalse(runtime.journal_days)
@@ -238,7 +238,7 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
                 patch("custom_components.ha_network_center.journal_sources.journal_inputs"), \
                 patch("custom_components.ha_network_center.journal_day.assemble_day", side_effect=lambda inputs: dict(day)):
             for ident, msg in enumerate(({"date": yesterday}, {"node_id": str(NODE)})):
-                await inspect.unwrap(websocket_api.journal_day)(hass, connection(), {"id": ident, **msg})
+                await inspect.unwrap(report_commands.journal_day)(hass, connection(), {"id": ident, **msg})
         self.assertIn((yesterday, None), runtime.journal_days)
         self.assertIn(("last_24_hours", str(NODE)), runtime.journal_recent)
 
@@ -292,7 +292,7 @@ class InventoryReportTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_stale_review_is_refused_and_live_host_facts_respect_disabled_sources(self):
         monitor = SimpleNamespace(report=AsyncMock(side_effect=ValueError))
         hass, entry, _ = setup(inventory_monitor=monitor)
-        request = inspect.unwrap(websocket_api.inventory_report)
+        request = inspect.unwrap(report_commands.inventory_report)
         target = connection()
         await request(hass, target, {"id": 1})
         self.assertEqual(errors(target), [(1, "stale")])

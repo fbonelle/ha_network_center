@@ -35,10 +35,12 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .address_alerts import REVIEW_SECONDS, dependents, is_backbone, pending_reviews
+from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_plan import handed_out, sweep_scope
 from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, REVERSE_DNS, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
 from .event import journal_committed, record_change
+from .thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
+from .thresholds import resolve as resolve_thresholds
 from .equipment_edits import tracking
 from .models import named_by_mac
 from .network_info import vendors
@@ -65,11 +67,24 @@ _CONTAINER_ADAPTER = re.compile(r"(?:lo|hassio|docker[0-9]+|br-[a-fA-F0-9]{12}|v
 IDENTITY_FIELDS = ("manufacturer", "model")
 # The fields of the observed state that move at every reading without changing what the panel shows.
 _READING_TIMES = frozenset({"ip_at", "seen_at"})
-# An ignored record that no source has seen for this long is offered for removal.
-STALE_IGNORED_SECONDS = 30 * 86400
-# A source that lists an equipment as present without its address for this long is reported.
-ADDRESS_GAP_SECONDS = 86400
-JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned")
+JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn")
+# The optional entities that only a Wi-Fi client can fill.
+WIFI_ENTITIES = ("band", "access_point")
+
+
+def identity_precision(source: Any) -> int:
+    """How precisely a source names a manufacturer or a model: the registry, then a report, then a MAC prefix."""
+    return 0 if source == "registry" else 2 if source == "oui" else 1
+
+
+def kept_identity(identity: Mapping[str, dict[str, str]], previous: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, str]]:
+    """What a reading may replace of the identity read before.
+
+    A source that stops reporting takes nothing back: the last identity a more precise source
+    gave is kept, and a vaguer one never replaces it.
+    """
+    return {field: value for field, value in identity.items() if field not in previous
+            or identity_precision(value["source"]) <= identity_precision(previous[field].get("source"))}
 
 
 def address_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -299,7 +314,8 @@ class AddressMonitor:
         # routed, and its MAC address cannot be read from here.
         self.networks: tuple[IPv4Network, ...] = ()
         # What the readings find beyond the addresses, published only when it changes.
-        self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [], "backbone_changes": []}
+        self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [], "backbone_changes": [],
+                                                         "dead_links": []}
         # What the reverse DNS probe does, the name server it asks and the counts of its last questions.
         self.reverse: dict[str, Any] = {"state": "off"}
         # The devices the last reading saw without a record, and how many readings were made: the address plan reads both.
@@ -328,6 +344,11 @@ class AddressMonitor:
                             and item.get("kind") in JOURNAL_KINDS
                             and all(isinstance(item.get(k), str) for k in ("key", "name", "occurred_at"))
                             and isinstance(item.get("sources"), list)]
+
+    @property
+    def limits(self) -> dict[str, float]:
+        """The thresholds in force (Configuration › Thresholds), read at each address reading."""
+        return resolve_thresholds(self.entry.options.get(THRESHOLDS))
 
     def period(self) -> int:
         low, high = SUPERVISION_RANGES[ADDRESS_SWEEP_MINUTES]
@@ -558,7 +579,7 @@ class AddressMonitor:
         carried = dependents(records)
         for state in nodes.values():
             # A backbone change nobody acknowledged leaves the review list after a week.
-            if isinstance(change := state.get("backbone_change"), dict) and now - change.get("at", 0) >= REVIEW_SECONDS:
+            if isinstance(change := state.get("backbone_change"), dict) and now - change.get("at", 0) >= self.limits[BACKBONE_REVIEW_DAYS] * 86400:
                 del state["backbone_change"]
         for row in rows:
             key = row.get("node")
@@ -586,6 +607,7 @@ class AddressMonitor:
             if "manufacturer" not in identity and key in makers:
                 identity["manufacturer"] = {"value": makers[key], "source": "oui"}
             previous = {field: state[field] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict)}
+            identity = kept_identity(identity, previous)
             state.update(identity)
             old = " ".join(previous[field]["value"] for field in IDENTITY_FIELDS if field in previous)
             new = " ".join(state[field]["value"] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict))
@@ -597,6 +619,7 @@ class AddressMonitor:
                               "before": old, "after": new, "sources": list(dict.fromkeys(origin))})
             if hostname := reported_hostname(row):
                 state["hostname"] = hostname
+        batch.extend(self._withdrawn(records, changed, runtime, stamp))
         learned = self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ()))
         if changed:
             topology, stored = self._written(changed)
@@ -628,6 +651,30 @@ class AddressMonitor:
             _LOGGER.info("Recorded address and identity changes: count=%d", len(batch))
         self._publish_findings(self._findings(records, now))
         return differs and not changed
+
+    def _withdrawn(self, records: Mapping[str, Mapping[str, Any]], changed: dict[str, dict[str, Any]],
+                   runtime: Any, stamp: str) -> list[dict[str, Any]]:
+        """Withdraw the band and access point entities of equipment that cannot be on Wi-Fi.
+
+        A switch, or an equipment behind a declared wired link, that no source sees or saw on
+        Wi-Fi has nothing to measure there: its two entities would stay unknown for good.
+        """
+        rows = {row["node_id"]: row for row in getattr(runtime, "snapshot", {}).get("nodes", ())}
+        lines = []
+        for key, record in records.items():
+            roles = [role for role in record.get("inventory_entities", ()) if role in WIFI_ENTITIES]
+            row = rows.get(key)
+            if (not roles or row is None or not (record.get("node_type") == "switch" or record.get("link") == "wired")
+                    or row.get("reported_medium") == "wifi" or row.get("wifi_band_ghz") is not None
+                    or row.get("observed_wifi_parent_id") or row.get("last_wifi_parent_id")):
+                continue
+            changed[key]["inventory_entities"] = [role for role in record["inventory_entities"] if role not in roles]
+            lines.append({"kind": "entities_withdrawn", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
+                          "name": record["name"], "node": key, "device": record.get("device_id"), "sources": [],
+                          "facts": {"entities": roles}})
+        if lines:
+            _LOGGER.info("Withdrew Wi-Fi entities that had nothing to measure: records=%d", len(lines))
+        return lines
 
     def _address_change(self, record: Mapping[str, Any], state: dict[str, Any], before: str, after: str,
                         sources: Sequence[str], carried: Mapping[str, int], now: float, stamp: str) -> dict[str, Any]:
@@ -712,6 +759,7 @@ class AddressMonitor:
     def _findings(self, records: Mapping[str, Mapping[str, Any]], now: float) -> dict[str, list[dict[str, Any]]]:
         """Sources that list equipment without its address, and ignored records no source sees any more."""
         registry = dr.async_get(self.hass)
+        limits = self.limits
         gaps: dict[str, dict[str, Any]] = {}
         stale = []
         for key, state in self.nodes.items():
@@ -720,20 +768,24 @@ class AddressMonitor:
                 continue
             ignored = tracking(record) == "ignore"
             gap = state.get("gap")
-            if not ignored and isinstance(gap, dict) and now - gap.get("since", now) >= ADDRESS_GAP_SECONDS:
+            if not ignored and isinstance(gap, dict) and now - gap.get("since", now) >= limits[ADDRESS_GAP_HOURS] * 3600:
                 item = gaps.setdefault(gap["source"], {"source": gap["source"], "node_ids": [], "lost": 0})
                 item["node_ids"].append(key)
                 # The same source gave this equipment's address before.
                 item["lost"] += gap["source"] in state.get("gave", ())
             last = state.get("seen_at") or state.get("known_since") or now
-            if ignored and now - last >= STALE_IGNORED_SECONDS:
+            if ignored and now - last >= limits[STALE_IGNORED_DAYS] * 86400:
                 device = registry.async_get(record["device_id"]) if record.get("device_id") else None
                 stale.append({"node_id": key, "name": record["name"], "seen_at": state.get("seen_at"),
                               # Home Assistant still lists the device: once removed here it would come back as new.
                               "listed": device is not None})
         return {"address_gaps": sorted(gaps.values(), key=lambda item: item["source"]),
                 "stale_ignored": sorted(stale, key=lambda item: (item["name"].casefold(), item["node_id"])),
-                "backbone_changes": pending_reviews(self.nodes, records, now)}
+                "backbone_changes": pending_reviews(self.nodes, records, now, limits[BACKBONE_REVIEW_DAYS] * 86400),
+                # Records linked to a Home Assistant device that no longer exists, when no single device replaces it.
+                "dead_links": [{"node_id": key} for key, record in sorted(records.items(), key=lambda item: (
+                    item[1]["name"].casefold(), item[0])) if record.get("device_id") and tracking(record) != "ignore"
+                               and registry.async_get(record["device_id"]) is None]}
 
     def _publish_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
         if findings == self.findings:
@@ -763,7 +815,7 @@ class AddressMonitor:
                 await self.store.async_save(self.payload())
                 records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
                 self._publish_findings({**self.findings, "backbone_changes": pending_reviews(
-                    self.nodes, records, dt_util.utcnow().timestamp())})
+                    self.nodes, records, dt_util.utcnow().timestamp(), self.limits[BACKBONE_REVIEW_DAYS] * 86400)})
                 if (runtime := getattr(self.entry, "runtime_data", None)) is not None:
                     # The address plan is published with the snapshot.
                     runtime.request_refresh(None)

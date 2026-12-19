@@ -10,6 +10,14 @@ interface MergeFormCatalog {
 }
 declare const mergeFormCatalogs: Record<string,MergeFormCatalog>;
 
+/** The sources of a record by the name their field carries in the equipment form, each once. */
+function sourceFieldNames(language:string|undefined, fields:unknown[]) {
+  const catalog=mergeFormCatalogs[new Intl.Locale(topologyLocale(language).language).language] ?? mergeFormCatalogs.en;
+  // The tracker adopted with a record's device has no field of its own in the form: it reads as the router tracker.
+  const label=(field:string) => catalog.node[field==="inventory_tracker" ? "router_tracker" : field] ?? field;
+  return [...new Set(fields.map(field => label(String(field))))];
+}
+
 function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const locale=topologyLocale(language).language;
   const catalog=mergeFormCatalogs[new Intl.Locale(locale).language];

@@ -254,14 +254,15 @@ const designStyles = `
     width:11px;height:11px;border-radius:50%;border:2px solid var(--topology-surface);background:var(--status-tone,var(--topology-wire))}
   .wifi-tile strong {display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;font-weight:500;font-size:var(--nc-font-m)}
   .wifi-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* The band is short and says what the tile is about: the address gives way first. */
-  .wifi-line .radio-band {flex:none;white-space:nowrap;
+  /* The band is short and says what the tile is about: the address gives way first, then the band
+     itself ("unknown band" beside a state), so that the signal figure after it is never cut. */
+  .wifi-line .radio-band {display:block;flex:0 1 auto;min-width:3ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     border:0;padding:0;background:transparent;font-weight:400;font-size:inherit;color:inherit}
   .wifi-line .radio-band::before,.wifi-line .status-pill:not([data-health="online"]) + small::before {content:"·";margin-inline-end:6px}
   .wifi-line .status-pill[data-health="online"] + .radio-band::before {content:none}
   .wifi-line .radio-band > ha-icon {display:none}
   .wifi-line {display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .wifi-line small {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:inherit}
+  .wifi-line small {flex:0 1000 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:inherit}
   /* A tile that shows its state (offline, asleep…) gives the address's room to the state and
      the band, which then read whole; the address stays in the record. */
   .wifi-line .status-pill:not([data-health="online"]) ~ small {display:none}
@@ -671,6 +672,8 @@ const designStyles = `
   .network-changes ol > li {grid-template-columns:auto minmax(0,1fr)}
   /* A line filtered out (family, search, folded routine) takes no room, whatever its grid display. */
   .network-changes [hidden] {display:none!important}
+  /* The label of an event still in progress keeps the width of its words. */
+  .network-changes ol > li > .status-pill {justify-self:start}
   .network-changes ol > li :is(span,small,p) {grid-column:2}
   /* The day at a glance: one tile per family with lines, each a filter of the list below. */
   .journal-summary {display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-block:12px}
@@ -929,6 +932,12 @@ const designStyles = `
   .signal-bars[data-level="weak"] {color:var(--error-color,#c4553a)}
   .signal-bar-empty {fill:color-mix(in srgb,var(--primary-text-color,CanvasText) 18%,transparent)}
   .inspector-facts dd[data-signal] > .signal-bars {margin-inline-end:6px}
+  /* An old measurement: its second line, which says so, takes the warning colour; a slow answer too. */
+  .inspector-facts dd[data-stale] > .fact-note {color:var(--warning-color,#b17822)}
+  .inspector-facts dd[data-response="slow"] {color:var(--warning-color,#b17822)}
+  .inspector-facts dd[data-response="slow"] > .fact-note {color:var(--secondary-text-color)}
+  .wifi-signal[data-stale] {opacity:.65;text-decoration:underline dotted;text-underline-offset:3px}
+  .summary-silent {color:var(--warning-color,#b17822);font-weight:600}
   .response-history {display:flex;align-items:center;gap:8px;margin-top:6px}
   .response-history small {flex:none;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .response-sparkline {width:160px;max-width:100%;height:28px;fill:none;stroke:var(--lt-accent-ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}

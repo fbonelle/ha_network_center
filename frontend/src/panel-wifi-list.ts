@@ -72,8 +72,12 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     // What the three levels mean, once: the tiles then say the level and the figure.
     const legend = document.createElement("p");
     legend.className = "wifi-legend";
-    legend.textContent = words.legend;
-    tools.append(legend);
+    const limits = this.snapshot?.thresholds;
+    if (limits) {
+      legend.textContent = this.format(words.legend, {good: dbmText(this.locale.language, limits.signal_good_dbm),
+        fair: dbmText(this.locale.language, limits.signal_fair_dbm)});
+      tools.append(legend);
+    }
     this.list.append(tools);
   } else this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
   if (this.wifiWeakOnly) {
@@ -162,7 +166,10 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
         const level = document.createElement("span");
         level.textContent = words.levels[quality.signal_level];
         signal.append(signalBars(quality.signal_level), level);
+        // An old measurement is marked and says when it was taken.
+        signal.toggleAttribute("data-stale", !!quality.signal_stale);
         signal.title = [this.format(words.signal_value, {dbm: dbmText(this.locale.language, quality.signal_dbm), level: words.levels[quality.signal_level]}),
+          quality.signal_stale ? words.tile_old + (quality.signal_at ? " · " + agoText(this.locale.language, quality.signal_at) : "") : "",
           negotiatedText(this.locale.language, quality)].filter(Boolean).join(" · ");
         signal.setAttribute("aria-label", this.format(words.tile_signal, {level: words.levels[quality.signal_level], dbm: dbmText(this.locale.language, quality.signal_dbm)}));
         signal.setAttribute("role", "img");

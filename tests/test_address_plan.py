@@ -345,7 +345,7 @@ class CommandTests(TestCase):
         return next(node for node in self.entry.data["nodes"] if node["node_id"] == key)
 
     def call(self, target, number, node_id=ROUTER, **message):
-        from custom_components.ha_network_center import equipment_commands as commands
+        from custom_components.ha_network_center import declaration_commands as commands
 
         commands.set_address_ranges.__wrapped__(self.hass, target, {
             "id": number, "node_id": node_id, "static_ranges": [], "previous": declared(self.stored(ROUTER)), **message})
@@ -362,7 +362,7 @@ class CommandTests(TestCase):
         self.assertFalse({"dhcp_range", "static_ranges"} & set(self.stored(ROUTER)))
 
     def test_what_cannot_be_a_range_or_changed_meanwhile_is_refused(self):
-        from custom_components.ha_network_center import equipment_commands as commands
+        from custom_components.ha_network_center import declaration_commands as commands
 
         target = self.setup()
         refused = [

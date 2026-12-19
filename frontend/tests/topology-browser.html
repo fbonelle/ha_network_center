@@ -25,6 +25,7 @@
     }
   }
 </style>
+<script src="threshold-catalogue.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
 <script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
@@ -69,7 +70,8 @@
     const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, asked: 4, named: 1},
-      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 } };
+      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 },
+      thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])) };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
       language,
@@ -134,6 +136,19 @@
             change,
             line(1200,"wifi","infra_new_radio","2",devices[2],{key:"2",before:"Synthetic SSID",after:"02:00:00:00:00:21"})],
             {context:[{kind:"maintenance",node_id:null,name:""},{kind:"switched_off",node_id:"3",name:devices[3],since:base-7200}]});
+          // What the integration tells by itself: a router that reports its clients at once, the end of an
+          // earlier burst, the devices of one scan, a state a setting gave, a source Home Assistant deleted,
+          // a branch sensor withdrawn.
+          if (window.journalFixture==="burst") return day([
+            line(7000,"wifi","clients_reassigned","1",devices[1],{key:"1",count:21,field:"medium",after:"wifi",open:true,remaining:8,burst:"b2"}),
+            line(6000,"wifi","clients_reassigned_ended","1",devices[1],{key:"1",count:12,field:"medium",after:"wifi",burst:"b1",
+              started:base+4800,returned:11,moved:1}),
+            line(5000,"discovery","devices_discovered",null,"",{count:3,items:[{key:"mac:1",name:"Synthetic plug"},
+              {key:"2",name:devices[2],node_id:"2"},{key:"mac:3",name:"Synthetic lamp"}]}),
+            line(4000,"interventions","setting_applied","3",devices[3],{key:"3",before:"offline",after:"sleeping",setting:["sleepy"]}),
+            line(3000,"interventions","source_lost","2",devices[2],{key:"2",fields:["state_entity","power_sensor"]}),
+            line(2500,"interventions","source_relinked","2",devices[2],{key:"2",fields:["state_entity"]}),
+            line(2000,"interventions","entities_withdrawn","1",devices[1],{key:"1",entities:["branch"]})]);
           return day([change]);
         }
         if (type === "history/history_during_period") {
@@ -156,8 +171,12 @@
           const state = {available:80000,down:600,unknown:message.days*86400-80600,degraded:0,outages:[[started,started+600]]};
           return {patterns:message.days===1?[]:[{kind:"latency",hour:20,dates:["2026-03-26","2026-03-27","2026-03-28"],count:12,median:80,baseline:15}],networks:{lan:state,wan:state},metric_sources:{latency:"sensor.synthetic_latency"},metrics:{latency:{mean:300012,median:12,count:6,unit:"ms"}},
                   correlation:message.node_id ? [{start:started,online:600,unknown:0,offline:0}] : [],
+                  // The equipment chosen to compare has its own availability and its absences.
+                  ...(message.node_id ? {device:{available:79000,down:1600,unknown:message.days*86400-80600,degraded:0,
+                    outages:[[started+900,started+1700],[started+4000,started+4800]]}} : {}),
                   buckets:[0,1,2].map(index=>({start:started+index*3600,end:started+(index+1)*3600,
-                    networks:{wan:index===1?{available:3000,down:600,degraded:0,unknown:0,outages:1}:{available:index?3600:0,down:0,degraded:0,unknown:index?0:3600,outages:0},
+                    networks:{...(message.node_id ? {device:{available:index===2?3600:2800,down:index===2?0:800,degraded:0,unknown:0,outages:index===2?0:1}} : {}),
+                      wan:index===1?{available:3000,down:600,degraded:0,unknown:0,outages:1}:{available:index?3600:0,down:0,degraded:0,unknown:index?0:3600,outages:0},
                       lan:{available:3600,down:0,degraded:index===2?600:index===1?120:0,unknown:0,outages:0}},
                     metrics:index===0?{}:{latency:{value:10+index,count:3}}}))};
         }
@@ -192,6 +211,7 @@
           return {ports:message.ports, assignments:message.assignments ?? {}};
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_lost_sources") {window.lostAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/link_history") {
           window.linkHistoryReads = (window.linkHistoryReads ?? 0) + 1;
           if (message.node_id !== "2") throw {code:"not_found"};
@@ -231,6 +251,19 @@
         if (type === "ha_network_center/set_supervision") {
           window.__supervisionCalls = [...(window.__supervisionCalls ?? []), message];
           return message;
+        }
+        // A lower retention would remove three resolved incidents: the panel asks before saving.
+        if (type === "ha_network_center/retention_preview") return {removed: message.incident_retention_days < 30 ? 3 : 0, kept: 10};
+        if (type === "ha_network_center/thresholds") return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
+        if (type === "ha_network_center/set_thresholds") {
+          window.__thresholdCalls = [...(window.__thresholdCalls ?? []), message];
+          snapshot.thresholds = {...snapshot.thresholds, ...message.values};
+          publishAll({...snapshot, revision:++snapshot.revision});
+          return {values: snapshot.thresholds};
+        }
+        if (type === "ha_network_center/refuse_wifi_proposal") {
+          window.__proposalDecisions = [...(window.__proposalDecisions ?? []), message];
+          return {refused: message.refused};
         }
         if (type === "ha_network_center/set_switched_off") {
           window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
@@ -388,6 +421,13 @@
       await settle();
       assert(!quality.querySelector(".quality-tools > button").hidden && quality.querySelector(".quality-list small")?.textContent.includes(devices[3])
         && equipment.options[0].textContent===equipment.getAttribute("aria-label"),"Missing quality equipment selector");
+      // The equipment chosen to compare has its own availability, its absences and its own strip.
+      const own = quality.querySelector('.quality-tile[data-role="device"]'), compared = quality.querySelector('.quality-tile[data-role="compare"]');
+      const ownStrip = [...quality.querySelectorAll(".quality-strip")].map(strip=>[...strip.children].map(cell=>cell.dataset.state).join());
+      assert(quality.querySelectorAll(".quality-tile").length===6 && own?.textContent.startsWith(devices[3]) && own.dataset.tone==="warn"
+        && /98[.,]01\s%/.test(own.querySelector(".quality-figure").textContent) && /2 absences · 26\smin/.test(own.textContent)
+        && compared?.querySelector(".quality-figure").textContent==="1" && ownStrip.length===3 && ownStrip[2]==="down,down,available",
+        "The compared equipment must show its own availability and absences: "+own?.textContent+" | "+compared?.textContent+" | "+ownStrip.join(" / "));
       if (screenshot) {
         quality.scrollIntoView();
         document.body.dataset.result="passed";
@@ -627,6 +667,27 @@
       routineToggle.click();
       equipment.value="";
       equipment.dispatchEvent(new Event("change"));
+      // A burst in progress carries a label of its own; its end, the scan and what the integration did read as lines.
+      window.journalFixture="burst";
+      refresh.click();
+      await settle();
+      const told=kind=>journal.querySelector('li[data-kind="'+kind+'"]');
+      const burst=told("clients_reassigned"), pill=burst.querySelector(".status-pill");
+      assert(pill && pill.textContent==="En cours" && pill.dataset.health==="degraded" &&
+        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup sur Wi-Fi"),
+        "A burst in progress must say so with a label, then count its clients: "+burst.textContent);
+      const ended=told("clients_reassigned_ended");
+      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué sur Wi-Fi") &&
+        /a duré 20\s*min · 12 clients · 11 revenus comme avant, 1 autrement/.test(ended.querySelector("small").textContent),
+        "The end of a burst must start with a capital and tell what its clients did: "+ended.textContent);
+      const scan=told("devices_discovered");
+      assert(scan.textContent.includes("3 appareils découverts") && scan.querySelectorAll(".journal-items > *").length===3,
+        "The devices of one scan must make one line with a link each: "+scan.textContent);
+      assert(told("setting_applied").textContent.includes("État suite à un réglage · Hors ligne → En veille") &&
+        told("source_lost").textContent.includes("Source supprimée dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
+        told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
+        told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
+        "What the integration did by itself must be told: "+[...journal.querySelectorAll('li[data-family="interventions"]')].map(li=>li.textContent).join(" | "));
       window.journalFixture="removed";
       refresh.click();
       await settle();
@@ -1603,8 +1664,11 @@
             stale_ignored:[{node_id:"old1", name:"Ancienne tablette", seen_at:Date.UTC(2026, 9, 2, 12)/1000, listed:false},
               {node_id:"old2", name:"Vieux capteur", seen_at:null, listed:true}],
             backbone_changes:[{node_id:"sw1", at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.0.2.3", after:"192.0.2.57"},
-              {node_id:"gone", at:Date.UTC(2026, 11, 10, 13, 40)/1000, before:"192.0.2.4", after:"192.0.2.58"}]},
-          wifi_proposals:[{node_id:"0", ssid:"Demo-Guests", bssid:"02:00:00:00:00:26", band_ghz:2.4, client_id:"2", ambiguous:false}]};
+              {node_id:"gone", at:Date.UTC(2026, 11, 10, 13, 40)/1000, before:"192.0.2.4", after:"192.0.2.58"}],
+            dead_links:[{node_id:"3"}, {node_id:"gone"}]},
+          lost_sources:[{node_id:"2", fields:["state_entity","inventory_tracker"]}, {node_id:"gone", fields:["power_sensor"]}],
+          wifi_proposals:[{node_id:"0", ssid:"Demo-Guests", bssid:"02:00:00:00:00:26", band_ghz:2.4, client_id:"2", ambiguous:false},
+            {node_id:"0", ssid:"Voisin-Lab", bssid:"02:00:00:00:00:27", band_ghz:5, client_id:"2", ambiguous:false}]};
         publishAll(findingSnapshot);
         await settle();
         workshopTab("todo").click();
@@ -1625,12 +1689,28 @@
         assert(!unmanagedDialog.open && window.bulkUpdate.unmanaged===true && window.bulkUpdate.node_ids.join()==="sw1,sw2",
           "The declaration must write both switches in one command: "+JSON.stringify(window.bulkUpdate));
         const gapCard = todoCard("Adresses qu’une source ne donne plus");
-        assert(gapCard?.querySelector("p").textContent==="2 équipements sont listés présents sans leur adresse depuis plus d’un jour (source : routeur). "+
+        assert(gapCard?.querySelector("p").textContent.replace(/\s/g," ")==="2 équipements sont listés présents sans leur adresse depuis plus de 24 heures (source : routeur). "+
           "La même source donnait cette adresse auparavant pour 1 d’entre eux. Vérifiez cette source, ou rechargez son intégration.",
           "A source that stopped giving an address must be named: "+gapCard?.querySelector("p").textContent);
         const radioCard = todoCard("Bornes à compléter");
-        assert(radioCard?.querySelector("li small").textContent==="1 réseau proposé" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
+        assert(radioCard?.querySelector("li small").textContent==="2 réseaux proposés" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
           "An equipment whose clients report an undeclared network must be listed: "+radioCard?.textContent);
+        // A record whose Home Assistant device is gone, with no single device to take its place, is listed to review.
+        const deadCard = todoCard("Appareil Home Assistant introuvable");
+        assert(deadCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche est liée à un appareil que Home Assistant n’a plus") &&
+          deadCard.querySelector(".nc-link")?.textContent===findingNodes[3].name,
+          "A record that lost its Home Assistant device must be listed to review: "+deadCard?.textContent);
+        // A record that read an entity Home Assistant deleted is listed with what it lost, until acknowledged.
+        const lostCard = todoCard("Source supprimée dans Home Assistant");
+        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant a supprimée, et aucune entité ne la remplace avec certitude.") &&
+          lostCard.querySelector(".nc-link")?.textContent===findingNodes[2].name &&
+          lostCard.querySelector("li small")?.textContent==="Source de connectivité, Entité de suivi du client sur le routeur",
+          "A record that lost a source must be listed with what it lost: "+lostCard?.textContent);
+        [...lostCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
+        await settle();
+        assert(JSON.stringify(window.lostAck)===JSON.stringify({type:"ha_network_center/acknowledge_lost_sources", node_ids:["2"]}) &&
+          workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo",
+          "Acknowledging a lost source must name its record and stay in To do: "+JSON.stringify(window.lostAck));
         // The radio window: one column per radio, one row per network, the proposal shown until saved.
         [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
         await settle();
@@ -1644,6 +1724,19 @@
           "The grid must read the declared radios and offer nothing to save yet: "+radioDialog.querySelector(".nc-radio-grid")?.textContent);
         assert(/^Demo-Guests · 2,4 GHz · 02:00:00:00:00:26 · vu par /.test(radioDialog.querySelector(".nc-radio-proposals li span").textContent),
           "A proposal must name its network, band, BSSID and the client that reports it");
+        // A proposal that is not this equipment's is refused once: it is saved at once and can be offered again.
+        const proposalLine = name => [...radioDialog.querySelectorAll(".nc-radio-proposals:not(.nc-radio-refusals) li")].find(item => item.textContent.startsWith(name));
+        [...proposalLine("Voisin-Lab").querySelectorAll("button")].find(b=>b.textContent==="Refuser").click();
+        await settle();
+        const refusals = () => radioDialog.querySelector(".nc-radio-refusals");
+        assert(JSON.stringify(window.__proposalDecisions)===JSON.stringify([{type:"ha_network_center/refuse_wifi_proposal", node_id:"0",
+            ssid:"Voisin-Lab", bssid:"02:00:00:00:00:27", refused:true}]) && !proposalLine("Voisin-Lab") && proposalLine("Demo-Guests") &&
+          refusals()?.querySelector("p").textContent==="Propositions refusées" && refusals().querySelector("li span").textContent==="Voisin-Lab · 02:00:00:00:00:27" &&
+          radioSave().disabled && radioDialog.open,
+          "A refused proposal must be saved at once and listed as refused: "+JSON.stringify(window.__proposalDecisions)+" "+refusals()?.textContent);
+        refusals().querySelector("button").click();
+        await settle();
+        assert(window.__proposalDecisions[1].refused===false && !refusals(), "A refused proposal must be offered again on request");
         radioDialog.querySelector(".nc-radio-proposals li button").click();
         assert(gridRows().length===3 && gridRows()[2].hasAttribute("data-proposed") && !radioDialog.querySelector(".nc-radio-proposals") &&
           radioDialog.querySelectorAll(".nc-radio-card").length===3 && !radioSave().disabled, "An accepted proposal must add its radio and its network, dashed until saved");
@@ -1679,7 +1772,7 @@
           "Saving must send the radios once, with what the window was opened on: "+JSON.stringify(window.radioWrite));
         // A backbone address that changed stays to review until the administrator acknowledges it.
         const movedCard = todoCard("Ossature dont l’adresse a changé");
-        assert(movedCard?.querySelector("p").textContent==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+
+        assert(movedCard?.querySelector("p").textContent.replace(/\s/g," ")==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+
           "Une adresse qui bouge sur un switch ou une borne casse les sondes qui la visent.",
           "A backbone address change must be counted for the equipment the tree still holds: "+movedCard?.querySelector("p").textContent);
         assert(movedCard.querySelector("li .nc-link").textContent==="Switch A" &&
@@ -1710,7 +1803,7 @@
         await settle();
         // Ignored records no source sees any more: listed, and removed only once confirmed.
         const staleIgnored = todoCard("Fiches ignorées qui ne sont plus vues");
-        assert(staleIgnored?.querySelector("p").textContent==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
+        assert(staleIgnored?.querySelector("p").textContent.replace(/\s/g," ")==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
           "The ignored records no longer seen must be counted: "+staleIgnored?.textContent);
         staleIgnored.querySelector("button").click();
         const staleDialog = panelRoot.querySelector("dialog.workshop-dialog");
@@ -1972,8 +2065,10 @@
         // a record reads the signal, the negotiated rates and the response time with its last day.
         const qualityNodes = [...findingNodes.slice(0, 2),
           {...findingNodes[2], effective_status:"online", link_quality:{signal_dbm:-58, signal_level:"good", signal_source:"router",
-            rate_down_mbps:866, rate_up_mbps:780, response_ms:4.2, response_entity:"sensor.demo_response"}},
-          {...findingNodes[3], parent_id:"1", link:"wifi", effective_status:"online", link_quality:{signal_dbm:-76, signal_level:"weak", signal_source:"device"}},
+            rate_down_mbps:866, rate_up_mbps:780, response_ms:4.2, response_level:"fast", response_entity:"sensor.demo_response"}},
+          // Its own sensor has measured nothing for three hours: the figure is kept, and said old.
+          {...findingNodes[3], parent_id:"1", link:"wifi", effective_status:"online", link_quality:{signal_dbm:-76, signal_level:"weak", signal_source:"device",
+            signal_stale:true, signal_at:Date.now()/1000-10800, response_ms:142, response_level:"slow", response_entity:"sensor.demo_slow"}},
           {node_id:"w3", name:"Aaa sans signal", parent_id:"1", link:"wifi", effective_status:"online"}];
         publishAll({...findingSnapshot, revision: 931, nodes: qualityNodes});
         panelRoot.querySelector('nav button[data-view="wifi"]').click();
@@ -2012,7 +2107,7 @@
         const linkRows = [...linkGroup.querySelectorAll("dt")].map(term => term.textContent+"="+[...term.nextElementSibling.childNodes]
           .filter(part => part.nodeType===3 || part.matches?.("small")).map(part => part.textContent).join(" / "));
         assert(linkRows.join(" ; ")==="Signal Wi-Fi=−58 dBm · bon / lu sur le routeur ; Débit négocié=↓ 866 Mbit/s · ↑ 780 Mbit/s / ce que la radio a négocié, pas un débit mesuré ; "+
-          "Temps de réponse=4,2 ms / sonde Uptime Kuma",
+          "Temps de réponse=4,2 ms · rapide / rapide sous 20 ms · correct jusqu’à 100 ms · lent au-delà",
           "The record must read the link quality with where each figure comes from: "+linkRows.join(" ; "));
         const spark = linkGroup.querySelector(".response-sparkline");
         assert(window.linkHistoryReads===1 && spark?.getAttribute("aria-label")==="Temps de réponse sur 24 heures, de 4 à 9 ms" &&
@@ -2025,10 +2120,50 @@
         assert(wifiView.querySelector('.wifi-signal[data-level="fair"]')?.title.startsWith("−66 dBm · correct") && window.linkHistoryReads===1 &&
           [...wifiView.querySelectorAll(".fact-group dd")].some(value => value.textContent.startsWith("−66 dBm · correct")),
           "A signal that moves must be told in the tab and in the record");
+        // An old measurement says so, with its age, in the record and on its tile; a slow answer reads as slow.
+        const oldTile = [...wifiView.querySelectorAll(".wifi-tile")].find(tile => tile.textContent.includes(qualityNodes[3].name));
+        assert(oldTile.querySelector(".wifi-signal").hasAttribute("data-stale") && oldTile.querySelector(".wifi-signal").title.includes("mesure ancienne"),
+          "A tile whose signal is old must say so: "+oldTile.querySelector(".wifi-signal").title);
+        oldTile.click();
+        await settle();
+        await settle();
+        const oldGroup = [...wifiView.querySelectorAll(".fact-group")].find(group => group.querySelector("h4").textContent==="Qualité du lien");
+        const oldSignal = oldGroup.querySelector("dd[data-signal]"), slow = oldGroup.querySelector('dd[data-response="slow"]');
+        assert(oldSignal.previousElementSibling.textContent==="Signal Wi-Fi (ancien)" && oldSignal.hasAttribute("data-stale") &&
+          /^mesuré par l’appareil · il y a 3\sheures, pas de mesure depuis$/.test(oldSignal.querySelector(".fact-note").textContent) &&
+          slow?.firstChild.textContent==="142 ms · lent",
+          "An old signal and a slow answer must read as such: "+oldSignal.previousElementSibling.textContent+" / "+oldSignal.querySelector(".fact-note").textContent+" / "+slow?.textContent);
         [...wifiView.querySelectorAll(".wifi-tile")].find(tile => tile.textContent.includes("Aaa sans signal")).click();
         await settle();
         assert(![...wifiView.querySelectorAll(".fact-group h4")].some(title => title.textContent==="Qualité du lien"),
           "A record without any reading must not show an empty Link quality group");
+        // Equipment without news: a group of its own in To watch, each line saying what is missing,
+        // and a count of its own in the header, never among those that do not answer.
+        const quietNodes = [...findingNodes.slice(0, 2),
+          {...findingNodes[2], effective_status:"unknown", silent:{cause:"stale", provider:"uptime_kuma", since:Date.now()/1000-7200}},
+          {...findingNodes[3], effective_status:"unknown", silent:{cause:"unavailable", provider:"ping_entity"}},
+          {node_id:"q3", name:"Aaa sans source", parent_id:"1", effective_status:"unknown", silent:{cause:"none"}},
+          {node_id:"q4", name:"Observé muet", parent_id:"1", effective_status:"unknown", setup:{tracking:"observe"}, silent:{cause:"none"}}];
+        publishAll({...findingSnapshot, revision: 933, nodes: quietNodes,
+          lan: {status:"degraded", counts:{online:2, unknown:3, known:2, supervised:5, observe_only:1}}});
+        panelRoot.querySelector('nav [data-view="overview"]').click();
+        await settle();
+        const everywhere = selector => [panelRoot, ...[...panelRoot.querySelectorAll("*")].map(element => element.shadowRoot).filter(Boolean)]
+          .flatMap(scope => [...scope.querySelectorAll(selector)]);
+        const quiet = everywhere('.overview-watch-group[data-group="silent"]')[0];
+        const quietLines = [...(quiet?.querySelectorAll(".overview-watch-item") ?? [])].map(item => item.textContent.replace(/\s/g," "));
+        assert(quiet?.querySelector("h4").textContent==="Sans nouvelles · 3" && quietLines.length===3 &&
+          quietLines.some(line => line.includes("aucune mesure depuis 2 heures · source : Uptime Kuma")) &&
+          quietLines.some(line => line.includes("source indisponible dans Home Assistant · Ping")) &&
+          quietLines.some(line => line.includes("Aaa sans source") && line.includes("aucune source de présence")) &&
+          !quietLines.some(line => line.includes("Observé muet")) && !everywhere('.overview-watch-item[data-group="down"]').length,
+          "Equipment without news must read apart, each with what is missing: "+quietLines.join(" | "));
+        assert(panelRoot.querySelector(".summary-full .summary-silent")?.textContent==="3 sans nouvelles" &&
+          panelRoot.querySelector(".summary-short .summary-silent")?.textContent==="3 sans nouvelles" &&
+          !/hors ligne/.test(panelRoot.querySelector(".summary-full").textContent),
+          "The header must count the equipment without news apart: "+panelRoot.querySelector(".summary-full")?.textContent);
+        publishAll({...findingSnapshot, revision: 934, nodes: qualityNodes});
+        await settle();
         panel.selection = undefined;
         admin.click();
         await settle();
@@ -2111,7 +2246,7 @@
         const settingsTab = name => configPage.querySelector('.nc-settings-list [data-section="'+name+'"]');
         const settingsPanel = name => configPage.querySelector('.nc-settings-panel[data-section="'+name+'"]');
         const settings = [...configPage.querySelectorAll(".nc-settings-list button")].map(button => button.dataset.section);
-        assert(settings.join() === "operation,supervision,discovery,sources,display" &&
+        assert(settings.join() === "operation,supervision,thresholds,discovery,sources,display" &&
           configPage.querySelector(".operation > h3 .section-name").textContent === "Fonctionnement du réseau", `Unexpected configuration sections ${settings}`);
         // Configuration › Supervision shows the published values and saves them at once.
         const supervision = settingsPanel("supervision").querySelector(":scope > details");
@@ -2213,6 +2348,73 @@
         await settle();
         assert(window.__supervisionCalls?.[0]?.failure_grace_seconds === 300 && window.__supervisionCalls[0].incident_history_limit === 500
           && window.__supervisionCalls[0].stale_fault_days === 3, "Supervision settings did not reach the integration");
+        // A lower retention cuts the incident history for good: the count is read and confirmed before anything is saved.
+        const retention = supervision.querySelector('input[data-setting="incident_retention_days"]');
+        retention.value = "7";
+        retention.dispatchEvent(new Event("input"));
+        [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        const retentionDialog = panel.shadowRoot.querySelector("dialog.nc-retention-confirm");
+        assert(retentionDialog?.open && window.__supervisionCalls.length===1 &&
+          retentionDialog.textContent.includes("3 incidents résolus seront retirés définitivement de l’historique"),
+          "A shorter history must be confirmed with its count before it is saved: "+retentionDialog?.textContent);
+        [...retentionDialog.querySelectorAll("button")].find(b=>b.textContent==="Garder l’historique").click();
+        await settle();
+        assert(!retentionDialog.open && window.__supervisionCalls.length===1 && !saveBar.hidden, "Keeping the history must save nothing and keep the edit");
+        [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        [...retentionDialog.querySelectorAll("button")].find(b=>b.textContent==="Raccourcir l’historique").click();
+        await settle();
+        assert(window.__supervisionCalls.length===2 && window.__supervisionCalls[1].incident_retention_days===7,
+          "A confirmed shorter history must reach the integration");
+        // Configuration › Thresholds: the values in force, what differs from its default, and a save all or none.
+        settingsTab("thresholds").click();
+        await settle();
+        await settle();
+        const thresholds = settingsPanel("thresholds").querySelector(":scope > details");
+        const limit = name => thresholds.querySelector('input[data-threshold="'+name+'"]');
+        const limitBar = thresholds.querySelector(".nc-save-bar");
+        const limitStatus = () => thresholds.querySelector('[role="status"]').textContent;
+        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===21 &&
+          limit("signal_good_dbm").value==="-60" && limit("signal_good_dbm").min==="-90" && limitBar.hidden &&
+          configPage.querySelector(".nc-settings-heading small").textContent==="S’applique à tous les utilisateurs." &&
+          settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
+          "Thresholds must show the values in force in four groups: "+thresholds.querySelectorAll("input").length+" "+limit("signal_good_dbm").value);
+        limit("signal_good_dbm").value = "-75";
+        limit("signal_good_dbm").dispatchEvent(new Event("input"));
+        assert(!limitBar.hidden && /Modifié · −60\sdBm par défaut/.test(limit("signal_good_dbm").closest(".nc-setting-control").querySelector(".nc-setting-state").textContent),
+          "A changed threshold must say so, with its default: "+limit("signal_good_dbm").closest(".nc-setting-control").textContent);
+        [...limitBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        assert(!(window.__thresholdCalls ?? []).length && limitStatus()==="Le niveau d’un bon signal doit rester au-dessus de celui d’un signal faible.",
+          "A pair out of order must be refused in words before saving: "+limitStatus());
+        limit("signal_good_dbm").value = "-200";
+        limit("signal_good_dbm").dispatchEvent(new Event("input"));
+        [...limitBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        assert(!(window.__thresholdCalls ?? []).length && /^Signal Wi-Fi bon à partir de : saisissez une valeur entière entre −90\sdBm et −30\sdBm\.$/.test(limitStatus()),
+          "A value out of its range must be refused in words: "+limitStatus());
+        limit("signal_good_dbm").value = "-55";
+        limit("signal_good_dbm").dispatchEvent(new Event("input"));
+        limit("availability_good_percent").value = "99.5";
+        limit("availability_good_percent").dispatchEvent(new Event("input"));
+        assert(limitBar.querySelector("span").textContent==="2 modifications non enregistrées", "The bar must count the edits: "+limitBar.textContent);
+        [...limitBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        await settle();
+        assert(JSON.stringify(window.__thresholdCalls)===JSON.stringify([{type:"ha_network_center/set_thresholds",
+            values:{signal_good_dbm:-55, availability_good_percent:99.5}, previous:{signal_good_dbm:-60, availability_good_percent:99}}]) &&
+          limitBar.hidden && settingsTab("thresholds").querySelector("small").textContent==="2 seuils modifiés" && panel.view==="configuration",
+          "Only the changed thresholds must be sent, with the values they replace: "+JSON.stringify(window.__thresholdCalls)+" / "+settingsTab("thresholds").textContent);
+        // Restoring the defaults sends them back, and the section reads as untouched again.
+        for (const restore of [...thresholds.querySelectorAll(".nc-setting-state button")]) restore.click();
+        [...limitBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        await settle();
+        assert(window.__thresholdCalls[1].values.signal_good_dbm===-60 && settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
+          "Restored defaults must be saved: "+JSON.stringify(window.__thresholdCalls[1]));
+        settingsTab("supervision").click();
+        await settle();
         // Under the alert rules: a recipient can be tested and the last send is reported.
         const delivery = settingsPanel("supervision").querySelector(".nc-delivery");
         choose(delivery.querySelector("select"), "notify.demo");
@@ -2266,7 +2468,7 @@
         await settle();
         assert(!incidentsTab.querySelector(".tab-alert"), "Incidents tab marked without open incidents");
         publishAll({ ...snapshot, revision: 41, incidents: incidents.slice(0, 2),
-          lan: {status: "ok", counts: {observed: 3, supervised: 3}} });
+          lan: {status: "ok", counts: {known: 3, supervised: 3}} });
         await settle();
         assert(incidentsTab.querySelector(".tab-alert")?.textContent === "2" &&
           incidentsTab.getAttribute("aria-label") === "Incidents · 2 incidents en cours", "Incidents tab does not show the open incidents");
@@ -2279,7 +2481,7 @@
         const switchOff = [...incidentRoot.querySelectorAll(".incident-action")].find(b => b.textContent === "Marquer comme éteint exprès");
         assert(switchOff, "An open incident must offer the intentional power off");
         // A cause that does not answer says so, with its last answer and the equipment above it that answers.
-        publishAll({ ...snapshot, revision: 41, incidents: incidents.slice(0, 2), lan: {status: "ok", counts: {observed: 3, supervised: 3}},
+        publishAll({ ...snapshot, revision: 41, incidents: incidents.slice(0, 2), lan: {status: "ok", counts: {known: 3, supervised: 3}},
           nodes: snapshot.nodes.map(node => node.node_id === "1" ? {...node, effective_status: "offline", last_answer: Date.now() / 1000 - 600} : node) });
         await settle();
         const silentRow = [...incidentRoot.querySelectorAll(".incident-row")].find(row => row.querySelector('[data-cause="1"]'));
