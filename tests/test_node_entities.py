@@ -93,6 +93,47 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
         await target._sync(Topology([router, Node(PHONE, "Phone", parent_id=ROUTER, link="wifi")]))
         self.assertEqual(add.await_args.args[0], [("maintenance", PHONE)])
 
+    async def test_a_branch_that_supervises_nothing_has_no_branch_sensor(self):
+        """The sensor would stay unknown for good: it goes, with one Journal line, and comes back with supervision."""
+        _, entity_registry = self.registries()
+        registered: set[str] = set()
+        entity_registry.async_get_entity_id.side_effect = (
+            lambda _domain, _platform, unique_id: "sensor.branch" if unique_id in registered else None)
+        entity_registry.async_remove.side_effect = lambda _entity_id: registered.clear()
+        target = NodeEntities(SimpleNamespace(hass=MagicMock()), ENTRY)
+        add = AsyncMock(side_effect=lambda _entities: registered.add(f"{node_identifier(ENTRY, ROUTER)}_branch"))
+        target.register_branches(lambda _runtime, _entry, node: ("branch", node.node_id), add)
+        tablet = UUID(int=3)
+
+        def tree(router="normal", phone="normal", tablet_importance="normal"):
+            return Topology([Node(ROUTER, "Router", node_type="router", is_root=True, importance=router),
+                             Node(PHONE, "Phone", parent_id=ROUTER, link="wifi", importance=phone),
+                             Node(tablet, "Tablet", parent_id=PHONE, importance=tablet_importance)])
+
+        with patch.object(node_entities, "record_change") as told:
+            await target._sync(tree())
+            add.assert_awaited_once_with([("branch", ROUTER), ("branch", PHONE)])
+            # An observed branch still carries a supervised equipment, however deep: its sensor stays.
+            await target._sync(tree(router="ignored", phone="ignored"))
+            entity_registry.async_remove.assert_not_called()
+            told.assert_not_called()
+            # Everything in the branch is only observed: nothing to summarize.
+            await target._sync(tree(router="ignored", phone="ignored", tablet_importance="ignored"))
+            entity_registry.async_remove.assert_called_once_with("sensor.branch")
+            told.assert_called_once_with(target.hass, ENTRY, "entities_withdrawn", key=str(ROUTER), name="Router", sources=[],
+                                         node=str(ROUTER), facts={"entities": ["branch"]})
+            self.assertEqual(target.published_branches, set())
+            # A second pass has nothing left to withdraw, and writes nothing.
+            await target._sync(tree(router="ignored", phone="ignored", tablet_importance="ignored"))
+            told.assert_called_once()
+            # Supervision comes back: so does the sensor.
+            await target._sync(tree(router="ignored", phone="ignored"))
+            self.assertEqual(add.await_args.args[0], [("branch", ROUTER), ("branch", PHONE)])
+            # An equipment that is no longer a branch loses its sensor without a line: there is no branch left.
+            told.reset_mock()
+            await target._sync(Topology([Node(ROUTER, "Router", node_type="router", is_root=True)]))
+            told.assert_not_called()
+
     async def test_a_device_of_removed_equipment_is_removed_with_its_entities(self):
         stale = SimpleNamespace(id="stale", identifiers={(node_entities.DOMAIN, node_identifier(ENTRY, PHONE))})
         entity = SimpleNamespace(platform=node_entities.DOMAIN, config_entry_id=ENTRY, entity_id="sensor.synthetic_phone")

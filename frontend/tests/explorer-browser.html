@@ -25,6 +25,7 @@
     }
   }
 </style>
+<script src="threshold-catalogue.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
 <script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
@@ -59,7 +60,7 @@ const settle = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnima
 try {
   await customElements.whenDefined(card.localName);
   const config = {type:"custom:"+card.localName,root:branch[0],show_link_speed:true,show_wifi_band:true};
-  const snapshot = {revision:1,nodes,incidents:[],access_point_detail_missing:[{router_id:"router",cause:"option_off"}]};
+  const snapshot = {thresholds:Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])), revision:1,nodes,incidents:[],access_point_detail_missing:[{router_id:"router",cause:"option_off"}]};
   let publish;
   const hass = {language,connection:{subscribeMessage:async callback => {publish=callback;callback(snapshot);return ()=>{};}},
     callWS:async msg => msg.type==="ha_network_center/get_node" ? {node:{}} : snapshot};

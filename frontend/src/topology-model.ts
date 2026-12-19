@@ -6,10 +6,6 @@ interface SummaryCounts {
 }
 /** The thresholds in force (Configuration › Thresholds), by name. */
 type ThresholdValues = Record<string, number>;
-/** The defaults the panel falls back on until a snapshot carries the thresholds. */
-const defaultThresholds: ThresholdValues = {signal_good_dbm: -60, signal_fair_dbm: -70, link_stale_minutes: 15, response_fast_ms: 20,
-  response_slow_ms: 100, availability_good_percent: 99, availability_fair_percent: 95, degraded_minutes: 5, latency_failed_ms: 5000,
-  address_gap_hours: 24, stale_ignored_days: 30, backbone_review_days: 7};
 /** A number of hours or days in the reader's language, as "7 days" or "36 hours". */
 function periodText(language: string, value: number, unit: "hour" | "day") {
   return value.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"});
@@ -233,12 +229,15 @@ interface Snapshot {
     /** Records linked to a Home Assistant device that no longer exists, when no single device replaces it. */
     dead_links?: {node_id: string}[];
   };
+  /** Records that lost a source entity Home Assistant deleted, while nothing replaces it and nobody acknowledged it. */
+  lost_sources?: {node_id: string; fields: string[]}[];
   // Networks the clients report that an access point does not declare yet.
   wifi_proposals?: WifiProposal[];
   // The proposals an administrator refused, which can be offered again.
   wifi_refusals?: {node_id: string; ssid: string; bssid?: string}[];
   // The thresholds in force (Configuration › Thresholds).
-  thresholds?: ThresholdValues;
+  /** The thresholds in force, all of them: the backend alone knows their defaults. */
+  thresholds: ThresholdValues;
   // Routers whose TP-Link wireless clients report no serving access point: their
   // EasyMesh client collection is off, so the panel names that option.
   access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];

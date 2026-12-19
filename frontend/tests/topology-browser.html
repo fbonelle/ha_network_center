@@ -25,6 +25,7 @@
     }
   }
 </style>
+<script src="threshold-catalogue.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
 <script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
@@ -70,7 +71,7 @@
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, asked: 4, named: 1},
       supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 },
-      thresholds: {"signal_good_dbm":-60,"signal_fair_dbm":-70,"link_stale_minutes":15,"response_fast_ms":20,"response_slow_ms":100,"attachment_stable_minutes":10,"attachment_daily_lines":12,"burst_min_clients":3,"burst_window_minutes":2,"flapping_transitions":6,"availability_good_percent":99,"availability_fair_percent":95,"degraded_minutes":5,"latency_failed_ms":5000,"recurring_min_days":3,"recurring_latency_factor":2,"recurring_latency_ms":30,"address_gap_hours":24,"stale_ignored_days":30,"backbone_review_days":7,"last_radio_days":30} };
+      thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])) };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
       language,
@@ -135,6 +136,19 @@
             change,
             line(1200,"wifi","infra_new_radio","2",devices[2],{key:"2",before:"Synthetic SSID",after:"02:00:00:00:00:21"})],
             {context:[{kind:"maintenance",node_id:null,name:""},{kind:"switched_off",node_id:"3",name:devices[3],since:base-7200}]});
+          // What the integration tells by itself: a router that reports its clients at once, the end of an
+          // earlier burst, the devices of one scan, a state a setting gave, a source Home Assistant deleted,
+          // a branch sensor withdrawn.
+          if (window.journalFixture==="burst") return day([
+            line(7000,"wifi","clients_reassigned","1",devices[1],{key:"1",count:21,field:"medium",after:"wifi",open:true,remaining:8,burst:"b2"}),
+            line(6000,"wifi","clients_reassigned_ended","1",devices[1],{key:"1",count:12,field:"medium",after:"wifi",burst:"b1",
+              started:base+4800,returned:11,moved:1}),
+            line(5000,"discovery","devices_discovered",null,"",{count:3,items:[{key:"mac:1",name:"Synthetic plug"},
+              {key:"2",name:devices[2],node_id:"2"},{key:"mac:3",name:"Synthetic lamp"}]}),
+            line(4000,"interventions","setting_applied","3",devices[3],{key:"3",before:"offline",after:"sleeping",setting:["sleepy"]}),
+            line(3000,"interventions","source_lost","2",devices[2],{key:"2",fields:["state_entity","power_sensor"]}),
+            line(2500,"interventions","source_relinked","2",devices[2],{key:"2",fields:["state_entity"]}),
+            line(2000,"interventions","entities_withdrawn","1",devices[1],{key:"1",entities:["branch"]})]);
           return day([change]);
         }
         if (type === "history/history_during_period") {
@@ -197,6 +211,7 @@
           return {ports:message.ports, assignments:message.assignments ?? {}};
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_lost_sources") {window.lostAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/link_history") {
           window.linkHistoryReads = (window.linkHistoryReads ?? 0) + 1;
           if (message.node_id !== "2") throw {code:"not_found"};
@@ -239,7 +254,7 @@
         }
         // A lower retention would remove three resolved incidents: the panel asks before saving.
         if (type === "ha_network_center/retention_preview") return {removed: message.incident_retention_days < 30 ? 3 : 0, kept: 10};
-        if (type === "ha_network_center/thresholds") return {values: snapshot.thresholds, catalogue: {"signal_good_dbm":{"default":-60,"min":-90,"max":-30,"decimals":0},"signal_fair_dbm":{"default":-70,"min":-100,"max":-40,"decimals":0},"link_stale_minutes":{"default":15,"min":1,"max":1440,"decimals":0},"response_fast_ms":{"default":20,"min":1,"max":1000,"decimals":0},"response_slow_ms":{"default":100,"min":2,"max":4000,"decimals":0},"attachment_stable_minutes":{"default":10,"min":1,"max":1440,"decimals":0},"attachment_daily_lines":{"default":12,"min":1,"max":100,"decimals":0},"burst_min_clients":{"default":3,"min":2,"max":50,"decimals":0},"burst_window_minutes":{"default":2,"min":1,"max":60,"decimals":0},"flapping_transitions":{"default":6,"min":2,"max":100,"decimals":0},"availability_good_percent":{"default":99,"min":50,"max":100,"decimals":1},"availability_fair_percent":{"default":95,"min":0,"max":99.9,"decimals":1},"degraded_minutes":{"default":5,"min":1,"max":1440,"decimals":0},"latency_failed_ms":{"default":5000,"min":500,"max":60000,"decimals":0},"recurring_min_days":{"default":3,"min":2,"max":30,"decimals":0},"recurring_latency_factor":{"default":2,"min":1.1,"max":10,"decimals":1},"recurring_latency_ms":{"default":30,"min":1,"max":1000,"decimals":0},"address_gap_hours":{"default":24,"min":1,"max":720,"decimals":0},"stale_ignored_days":{"default":30,"min":1,"max":365,"decimals":0},"backbone_review_days":{"default":7,"min":1,"max":90,"decimals":0},"last_radio_days":{"default":30,"min":1,"max":365,"decimals":0}}, ordered: [["signal_fair_dbm","signal_good_dbm"],["response_fast_ms","response_slow_ms"],["response_slow_ms","latency_failed_ms"],["availability_fair_percent","availability_good_percent"]]};
+        if (type === "ha_network_center/thresholds") return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
         if (type === "ha_network_center/set_thresholds") {
           window.__thresholdCalls = [...(window.__thresholdCalls ?? []), message];
           snapshot.thresholds = {...snapshot.thresholds, ...message.values};
@@ -652,6 +667,27 @@
       routineToggle.click();
       equipment.value="";
       equipment.dispatchEvent(new Event("change"));
+      // A burst in progress carries a label of its own; its end, the scan and what the integration did read as lines.
+      window.journalFixture="burst";
+      refresh.click();
+      await settle();
+      const told=kind=>journal.querySelector('li[data-kind="'+kind+'"]');
+      const burst=told("clients_reassigned"), pill=burst.querySelector(".status-pill");
+      assert(pill && pill.textContent==="En cours" && pill.dataset.health==="degraded" &&
+        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup sur Wi-Fi"),
+        "A burst in progress must say so with a label, then count its clients: "+burst.textContent);
+      const ended=told("clients_reassigned_ended");
+      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué sur Wi-Fi") &&
+        /a duré 20\s*min · 12 clients · 11 revenus comme avant, 1 autrement/.test(ended.querySelector("small").textContent),
+        "The end of a burst must start with a capital and tell what its clients did: "+ended.textContent);
+      const scan=told("devices_discovered");
+      assert(scan.textContent.includes("3 appareils découverts") && scan.querySelectorAll(".journal-items > *").length===3,
+        "The devices of one scan must make one line with a link each: "+scan.textContent);
+      assert(told("setting_applied").textContent.includes("État suite à un réglage · Hors ligne → En veille") &&
+        told("source_lost").textContent.includes("Source supprimée dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
+        told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
+        told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
+        "What the integration did by itself must be told: "+[...journal.querySelectorAll('li[data-family="interventions"]')].map(li=>li.textContent).join(" | "));
       window.journalFixture="removed";
       refresh.click();
       await settle();
@@ -1630,6 +1666,7 @@
             backbone_changes:[{node_id:"sw1", at:Date.UTC(2026, 11, 10, 13, 32)/1000, before:"192.0.2.3", after:"192.0.2.57"},
               {node_id:"gone", at:Date.UTC(2026, 11, 10, 13, 40)/1000, before:"192.0.2.4", after:"192.0.2.58"}],
             dead_links:[{node_id:"3"}, {node_id:"gone"}]},
+          lost_sources:[{node_id:"2", fields:["state_entity","inventory_tracker"]}, {node_id:"gone", fields:["power_sensor"]}],
           wifi_proposals:[{node_id:"0", ssid:"Demo-Guests", bssid:"02:00:00:00:00:26", band_ghz:2.4, client_id:"2", ambiguous:false},
             {node_id:"0", ssid:"Voisin-Lab", bssid:"02:00:00:00:00:27", band_ghz:5, client_id:"2", ambiguous:false}]};
         publishAll(findingSnapshot);
@@ -1663,6 +1700,17 @@
         assert(deadCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche est liée à un appareil que Home Assistant n’a plus") &&
           deadCard.querySelector(".nc-link")?.textContent===findingNodes[3].name,
           "A record that lost its Home Assistant device must be listed to review: "+deadCard?.textContent);
+        // A record that read an entity Home Assistant deleted is listed with what it lost, until acknowledged.
+        const lostCard = todoCard("Source supprimée dans Home Assistant");
+        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant a supprimée, et aucune entité ne la remplace avec certitude.") &&
+          lostCard.querySelector(".nc-link")?.textContent===findingNodes[2].name &&
+          lostCard.querySelector("li small")?.textContent==="Source de connectivité, Entité de suivi du client sur le routeur",
+          "A record that lost a source must be listed with what it lost: "+lostCard?.textContent);
+        [...lostCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
+        await settle();
+        assert(JSON.stringify(window.lostAck)===JSON.stringify({type:"ha_network_center/acknowledge_lost_sources", node_ids:["2"]}) &&
+          workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo",
+          "Acknowledging a lost source must name its record and stay in To do: "+JSON.stringify(window.lostAck));
         // The radio window: one column per radio, one row per network, the proposal shown until saved.
         [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
         await settle();

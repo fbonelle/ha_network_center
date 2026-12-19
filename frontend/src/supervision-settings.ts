@@ -200,7 +200,7 @@ class SupervisionSettings {
       };
       state.append(m.settings.modified.replace("{default}", this.describe(key, fallback)) + " ", restore);
     }
-    this.bar.hidden = changes === 0;
+    showSaveBar(this.bar, changes > 0);
     const language = this.language;
     this.barText.textContent = (new Intl.PluralRules(language).select(changes) === "one" ? m.settings.unsaved_one : m.settings.unsaved_other)
       .replace("{count}", changes.toLocaleString(language));

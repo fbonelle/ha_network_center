@@ -918,7 +918,9 @@ def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
     from .declaration_commands import refuse_wifi_proposal, set_address_ranges, set_switch_ports, set_wifi_radios
-    from .equipment_commands import acknowledge_address_changes, link_history, remove_ignored, set_address_alert
+    from .equipment_commands import (
+        acknowledge_address_changes, acknowledge_lost_sources, link_history, remove_ignored, set_address_alert,
+    )
     from .report_commands import inventory_report, journal_day, network_quality
     from .settings_commands import (
         delivery_status, list_alert_rules, read_thresholds, retention_preview, set_discovery_setting, set_display,
@@ -927,7 +929,7 @@ def register(hass: HomeAssistant) -> None:
 
     for command in (
         set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
-        set_address_ranges, link_history,
+        set_address_ranges, link_history, acknowledge_lost_sources,
         get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):

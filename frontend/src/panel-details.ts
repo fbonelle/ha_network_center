@@ -279,7 +279,8 @@ function lanTopologyLinkQualityFacts(this: LanTopologyView, node: TopologyNode, 
   const quality = node.link_quality;
   if (!quality || (quality.signal_dbm == null && quality.rate_down_mbps == null && quality.rate_up_mbps == null && quality.response_ms == null)) return;
   const words = this.messages.link, language = this.locale.language;
-  const limits = this.snapshot?.thresholds ?? defaultThresholds;
+  const limits = this.snapshot?.thresholds;
+  if (!limits) return;
   group(words.group);
   window.clearTimeout(this.record.ageTimer);
   if (quality.signal_dbm != null && quality.signal_level) {

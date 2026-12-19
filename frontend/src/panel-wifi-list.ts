@@ -72,10 +72,12 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     // What the three levels mean, once: the tiles then say the level and the figure.
     const legend = document.createElement("p");
     legend.className = "wifi-legend";
-    const limits = this.snapshot?.thresholds ?? defaultThresholds;
-    legend.textContent = this.format(words.legend, {good: dbmText(this.locale.language, limits.signal_good_dbm),
-      fair: dbmText(this.locale.language, limits.signal_fair_dbm)});
-    tools.append(legend);
+    const limits = this.snapshot?.thresholds;
+    if (limits) {
+      legend.textContent = this.format(words.legend, {good: dbmText(this.locale.language, limits.signal_good_dbm),
+        fair: dbmText(this.locale.language, limits.signal_fair_dbm)});
+      tools.append(legend);
+    }
     this.list.append(tools);
   } else this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
   if (this.wifiWeakOnly) {

@@ -8,6 +8,8 @@ interface AdminWorkshop {
   enableReverseDns: typeof adminWorkshopEnableReverseDns;
   backboneChanges: typeof adminWorkshopBackboneChanges;
   acknowledgeAddressChanges: typeof adminWorkshopAcknowledgeAddressChanges;
+  lostSources: typeof adminWorkshopLostSources;
+  acknowledgeLostSources: typeof adminWorkshopAcknowledgeLostSources;
   radiosToComplete: typeof adminWorkshopRadiosToComplete;
   renderTodo: typeof adminWorkshopRenderTodo;
   confirmSwitchOff: typeof adminWorkshopConfirmSwitchOff;
@@ -23,6 +25,8 @@ AdminWorkshop.prototype.anonymous = adminWorkshopAnonymous;
 AdminWorkshop.prototype.enableReverseDns = adminWorkshopEnableReverseDns;
 AdminWorkshop.prototype.backboneChanges = adminWorkshopBackboneChanges;
 AdminWorkshop.prototype.acknowledgeAddressChanges = adminWorkshopAcknowledgeAddressChanges;
+AdminWorkshop.prototype.lostSources = adminWorkshopLostSources;
+AdminWorkshop.prototype.acknowledgeLostSources = adminWorkshopAcknowledgeLostSources;
 AdminWorkshop.prototype.radiosToComplete = adminWorkshopRadiosToComplete;
 AdminWorkshop.prototype.renderTodo = adminWorkshopRenderTodo;
 AdminWorkshop.prototype.confirmSwitchOff = adminWorkshopConfirmSwitchOff;
@@ -57,6 +61,7 @@ function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
     + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
     + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
     + (snapshot.address_findings?.dead_links?.length ? 1 : 0)
+    + (this.lostSources(snapshot).length ? 1 : 0)
     + (this.backboneChanges(snapshot).length ? 1 : 0)
     + (planPoints(snapshot.address_plans) ? 1 : 0)
     + (this.radiosToComplete(snapshot).length ? 1 : 0);
@@ -97,6 +102,27 @@ async function adminWorkshopAcknowledgeAddressChanges(this: AdminWorkshop, nodeI
     console.info("[ha_network_center] Acknowledged backbone address changes: count=%d", nodeIds.length);
   } catch (error) {
     console.warn("[ha_network_center] Acknowledgement of address changes refused: code=%s", requestErrorCode(error));
+    this.host.showToast(this.host.messages().addresses.todo_backbone_failed);
+  }
+}
+
+/** The records that lost a source entity Home Assistant deleted, with the fields that read it. */
+function adminWorkshopLostSources(this: AdminWorkshop, snapshot: Snapshot) {
+  const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
+  return (snapshot.lost_sources ?? []).flatMap(item => {
+    const node = byId.get(item.node_id);
+    return node ? [{node, fields: item.fields}] : [];
+  });
+}
+
+async function adminWorkshopAcknowledgeLostSources(this: AdminWorkshop, nodeIds: string[]) {
+  const hass = this.host.hass();
+  if (!hass) return;
+  try {
+    await hass.callWS({type: "ha_network_center/acknowledge_lost_sources", node_ids: nodeIds});
+    console.info("[ha_network_center] Acknowledged lost sources: count=%d", nodeIds.length);
+  } catch (error) {
+    console.warn("[ha_network_center] Acknowledgement of lost sources refused: code=%s", requestErrorCode(error));
     this.host.showToast(this.host.messages().addresses.todo_backbone_failed);
   }
 }
@@ -178,8 +204,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   // address: each line opens the record, where the address is typed or the name taken.
   const a = m.addresses;
   // The thresholds in force give the periods these cards speak of.
-  const limits = snapshot.thresholds ?? defaultThresholds;
-  const listed = (key: "addresses" | "names" | "gaps" | "backbone" | "dead", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
+  const limits = snapshot.thresholds;
+  const listed = (key: "addresses" | "names" | "gaps" | "backbone" | "dead" | "lost", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
     const list = document.createElement("ul");
     list.className = "nc-todo-list";
     list.hidden = !this.expandedLists.has(key);
@@ -281,6 +307,15 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   if (dead.length) {
     const {list, toggle} = listed("dead", dead, node => node.ip ?? macText(node));
     cards.push(this.card("warning", a.todo_dead_title, this.host.plural(a.todo_dead_one, a.todo_dead_other, dead.length), [toggle], list));
+  }
+  // Records that read an entity Home Assistant deleted, while no entity certainly replaces it.
+  const lost = this.lostSources(snapshot);
+  if (lost.length) {
+    const fields = new Map(lost.map(({node, fields}) => [node.node_id, fields]));
+    const {list, toggle} = listed("lost", lost.map(item => item.node),
+      node => sourceFieldNames(language, fields.get(node.node_id) ?? []).join(", "));
+    cards.push(this.card("warning", a.todo_lost_title, this.host.plural(a.todo_lost_one, a.todo_lost_other, lost.length),
+      [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeLostSources([...fields.keys()]))], list));
   }
   // Ignored records no source has seen for the time set in the thresholds (thirty days by default).
   const unseen = snapshot.address_findings?.stale_ignored ?? [];
@@ -400,7 +435,7 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
   const shell = this.dialogShell();
   shell.setHeader({icon: "mdi:broom", title: a.todo_stale_title,
     subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)
-      .replace("{period}", periodText(this.host.language(), (this.host.snapshot()?.thresholds ?? defaultThresholds).stale_ignored_days, "day"))});
+      .replace("{period}", periodText(this.host.language(), this.host.snapshot()?.thresholds.stale_ignored_days ?? 0, "day"))});
   const chosen = new Set(stale.filter(item => !item.listed).map(item => item.node_id));
   const list = document.createElement("ul");
   list.className = "nc-stale-list";

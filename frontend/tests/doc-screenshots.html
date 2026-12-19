@@ -17,6 +17,7 @@
   :root[data-theme="dark"] { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
     --primary-background-color: #111111; --divider-color: rgba(225, 225, 225, .12); color-scheme: dark; }
 </style>
+<script src="threshold-catalogue.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -140,16 +141,6 @@ const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24",
     changed: [{node_id: "printer", at: Math.floor(Date.now() / 1000) - 7200, before: "192.168.50.102", after: "192.168.50.101"}],
     unknown: [{ip: "192.168.50.44", name: "", in_static: true}, {ip: "192.168.50.171", name: "esp-7f3a"}]}}] : [];
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
-// The thresholds as the integration describes them: default, range and decimals of each.
-const thresholdCatalogue = Object.fromEntries([
-  ["signal_good_dbm", -60, -90, -30], ["signal_fair_dbm", -70, -100, -40], ["link_stale_minutes", 15, 1, 1440],
-  ["response_fast_ms", 20, 1, 1000], ["response_slow_ms", 100, 2, 4000], ["attachment_stable_minutes", 10, 1, 1440],
-  ["attachment_daily_lines", 12, 1, 100], ["burst_min_clients", 3, 2, 50], ["burst_window_minutes", 2, 1, 60],
-  ["flapping_transitions", 6, 2, 100], ["availability_good_percent", 99, 50, 100, 1], ["availability_fair_percent", 95, 0, 99.9, 1],
-  ["degraded_minutes", 5, 1, 1440], ["latency_failed_ms", 5000, 500, 60000], ["recurring_min_days", 3, 2, 30],
-  ["recurring_latency_factor", 2, 1.1, 10, 1], ["recurring_latency_ms", 30, 1, 1000], ["address_gap_hours", 24, 1, 720],
-  ["stale_ignored_days", 30, 1, 365], ["backbone_review_days", 7, 1, 90], ["last_radio_days", 30, 1, 365],
-].map(([key, initial, min, max, decimals = 0]) => [key, {default: initial, min, max, decimals}]));
 const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
@@ -210,9 +201,7 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
       case "ha_network_center/alert_rules": return {rules};
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
       case "ha_network_center/get_node": return {node: {signal_at: now - 40}};
-      case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: [
-        ["signal_fair_dbm", "signal_good_dbm"], ["response_fast_ms", "response_slow_ms"], ["response_slow_ms", "latency_failed_ms"],
-        ["availability_fair_percent", "availability_good_percent"]]};
+      case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
       case "ha_network_center/set_thresholds":
         Object.assign(snapshot.thresholds, message.values);
         return {values: snapshot.thresholds};
@@ -227,21 +216,25 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
       case "manifest/list": return [];
       case "history/history_during_period": return {};
       case "ha_network_center/journal_day": {
-        // Today's journal, as the backend assembles it: a fault and what it hid, an Internet loss,
-        // a maintenance, an address change, a held band change, a start and the routine of a sleeping sensor.
+        // Today's journal, as the backend assembles it: a router that reports its clients at once (still in
+        // progress), a fault and what it hid, an Internet loss, a maintenance, an address change, a held band
+        // change, the devices of one scan, a start and the routine of a sleeping sensor.
         const base = Date.parse(message.date + "T00:00:00") / 1000;
         const name = id => nodes.find(item => item.node_id === id).name;
         const line = (minutes, family, kind, node_id, detail = {}, routine = false) => ({id: kind + minutes, at: base + minutes * 60, family, kind,
           node_id, name: node_id ? name(node_id) : "", detail: node_id ? {key: node_id, ...detail} : detail, routine});
         const entries = [
+          line(610, "wifi", "clients_reassigned", "router", {count: 9, field: "medium", after: "wired", open: true, remaining: 4, burst: "b1"}),
           line(560, "faults", "fault", "printer", {duration: 2400, absence_alert: base + 590 * 60}),
           line(510, "interventions", "maintenance", "nas", {duration: 1800}),
           line(480, "wifi", "band_changed", "client2", {before: 5, after: 2.4}),
           line(420, "wifi", "ip_changed", "client3", {before: "192.0.2.43", after: "192.0.2.53", sources: ["dhcp"]}),
+          line(360, "discovery", "devices_discovered", null, {count: 2, items: [
+            {key: "mac:02:00:5e:10:00:71", name: fr ? "Prise connectée" : "Smart plug"}, {key: "mac:02:00:5e:10:00:72", name: fr ? "Ampoule du salon" : "Living room bulb"}]}),
           line(300, "availability", "sleeps", "sensor", {count: 6, first: base + 60 * 60, last: base + 300 * 60}, true),
           line(185, "internet", "internet_down", null, {duration: 240}),
           line(182, "system", "ha_started", null, {count: 1})].sort((a, b) => b.at - a.at);
-        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 2, discovery: 0, trends: 0, system: 1, routine: 1};
+        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 3, discovery: 1, trends: 0, system: 1, routine: 1};
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
@@ -491,6 +484,11 @@ if (cardViews[view]) {
     // The Wi-Fi tab sorted by the weakest signal, with the record of a client and its link quality.
     deep('[data-wifi-sort="signal"]').click();
     await settle(200);
+    // The figure of a signal is never cut, even beside a state and an unknown band.
+    const tile = deep('.wifi-tile[data-live-node="sensor"]'), figure = tile?.querySelector(".wifi-dbm");
+    if (!figure) throw new Error("The tile of the sleeping client does not show its signal");
+    if (figure.getBoundingClientRect().right > tile.querySelector(".wifi-line").getBoundingClientRect().right + 0.5)
+      throw new Error("The signal figure is cut on a tile: " + tile.querySelector(".wifi-line").textContent);
     deep('.wifi-tile[data-live-node="client1"]').click();
     await settle(500);
     const group = deep(".response-sparkline");
@@ -510,9 +508,18 @@ if (cardViews[view]) {
     await settle(400);
     const good = root.querySelector('input[data-threshold="signal_good_dbm"]');
     if (!good || good.value !== "-60") throw new Error("The thresholds were not read");
+    good.focus();
     good.value = "-55";
     good.dispatchEvent(new Event("input"));
-    await settle(100);
+    await settle(300);
+    // The bar that holds the edit never covers the field being edited, and the open section is whole in the list.
+    const bar = good.getRootNode().querySelector(".nc-settings-content .nc-save-bar:not([hidden])");
+    if (!bar) throw new Error("The save bar did not appear");
+    const row = good.closest(".nc-setting-row").getBoundingClientRect(), over = bar.getBoundingClientRect();
+    if (row.bottom > over.top + 1 && row.top < over.bottom - 1) throw new Error("The save bar covers the field being edited");
+    const list = root.querySelector(".nc-settings-list"), tab = list.querySelector('[data-section="thresholds"]').getBoundingClientRect();
+    if (tab.left < list.getBoundingClientRect().left - 1 || tab.right > list.getBoundingClientRect().right + 1)
+      throw new Error("The open section is cut in the list of sections");
   }
   if (view === "configuration" || view === "supervision") {
     // Supervision and alerts: the thresholds with their units, then the alert rules.

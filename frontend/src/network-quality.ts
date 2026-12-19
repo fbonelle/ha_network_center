@@ -96,7 +96,8 @@ class NetworkQuality {
   private watcher?: ResizeObserver;
   private locale?: ReturnType<typeof topologyLocale>;
   // The thresholds in force: the colours of an availability, a degraded period, a failed latency.
-  private limits: ThresholdValues = defaultThresholds;
+  /** The thresholds in force, as the snapshot publishes them: given before any report is read. */
+  private limits: ThresholdValues = {};
 
   constructor(private hass:()=>TopologyHass|undefined) {
     this.element.className = "overview-block quality";
@@ -191,7 +192,8 @@ class NetworkQuality {
     if (!count) return "";
     const m=locale.messages.quality;
     // The latency that counts as failed, as "5 s" or "800 ms".
-    const failed=this.limits.latency_failed_ms ?? defaultThresholds.latency_failed_ms;
+    const failed=this.limits.latency_failed_ms;
+    if (!failed) return "";
     const limit=failed%1000===0 ? (failed/1000).toLocaleString(locale.language,{style:"unit",unit:"second",unitDisplay:"short"})
       : failed.toLocaleString(locale.language,{style:"unit",unit:"millisecond",unitDisplay:"short"});
     return formatTopologyMessage(new Intl.PluralRules(locale.language).select(count)==="one" ? m.discarded_one : m.discarded_other,
@@ -216,9 +218,9 @@ class NetworkQuality {
     const strips:QualityRole[]=[...roles,...(report.device ? ["device" as const] : [])];
     const summary=(role:QualityRole)=>role==="device" ? report.device! : report.networks[role];
     const limits=this.limits;
-    const state=(network:QualityBucket["networks"]["wan"])=>qualityState(network,(limits.degraded_minutes ?? 5)*60);
-    const tone=(share:number)=>share*100>=(limits.availability_good_percent ?? 99) ? "ok"
-      : share*100>=(limits.availability_fair_percent ?? 95) ? "warn" : "down";
+    const state=(network:QualityBucket["networks"]["wan"])=>qualityState(network,limits.degraded_minutes*60);
+    const tone=(share:number)=>share*100>=limits.availability_good_percent ? "ok"
+      : share*100>=limits.availability_fair_percent ? "warn" : "down";
     const samples=(role:"latency"|"download"|"upload", count:number)=>role!=="latency" && report.hourly_metrics?.includes(role)
       ? counted(count,q.hourly_one,q.hourly_other) : counted(count,q.sample_one,q.sample_other);
     this.read.textContent=this.periodLabel(days,language)+" · "+formatTopologyMessage(q.read_at,language,{

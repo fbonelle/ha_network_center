@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from asyncio import Task
 from collections.abc import Callable, Collection, Mapping
+from time import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, callback
@@ -13,7 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
-from .const import DOMAIN, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS
+from .const import DOMAIN, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from .discovery import EXCLUDED_DEVICES
 from .event import record_change
 from .network_inventory import adopt_router_tracker
@@ -27,6 +29,11 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 ENTITY_FIELDS = ("absence_notify_target", "state_entity", "power_sensor", "power_switch", "traffic_sensor",
                  "router_tracker", "inventory_tracker", "ssid_entity", "bssid_entity")
+# What a lost source took away with it from its record, and comes back with it.
+DEPENDENTS = {"state_entity": ("state_source", "kuma_mode"), "router_tracker": ("tracker_router_id",)}
+DEPENDENT_FIELDS = tuple(key for keys in DEPENDENTS.values() for key in keys)
+# How long a record may get back what it lost: as long as Home Assistant itself keeps what it deleted.
+LOST_KEEP_SECONDS = 30 * 86400
 IDENTITIES = "source_registry_ids"
 
 
@@ -60,9 +67,41 @@ def replacement_device(registry: dr.DeviceRegistry, record: Mapping[str, Any], l
     return owners[0] if macs and len(owners) == 1 else None
 
 
+def replacement_entity(registry: er.EntityRegistry, lost: Mapping[str, Any], device_id: str | None,
+                       taken: Collection[str]) -> er.RegistryEntry | None:
+    """The entity that replaces one Home Assistant deleted, when one certainly does.
+
+    ``lost`` is what was known of the deleted entity: its ``entity_id``, its registry ``id``
+    and its ``platform``. An integration set up again creates its entities anew. Home
+    Assistant gives the same registry identifier back to the entity that has the same unique
+    identifier: that one is the same entity, whatever its name. Else the entity of the same
+    integration under the same name replaces it, or the single one under that name followed
+    by a number (created while the old one still held the name) that no record reads yet;
+    several of those are told apart by the device the record is linked to. Without a single
+    candidate nothing is guessed.
+    """
+    if (key := lost.get("id")) and (restored := registry.entities.get_entry(key)) is not None:
+        return restored
+    name, platform = lost["entity_id"], lost.get("platform")
+    if not platform:
+        return None
+    same = registry.async_get(name)
+    if same is not None and same.platform == platform and not same.disabled_by:
+        return same
+    domain, _, object_id = name.partition(".")
+    numbered = re.compile(re.escape(object_id) + r"_\d+")
+    found = [item for item in registry.entities.values()
+             if item.platform == platform and item.domain == domain and not item.disabled_by
+             and item.entity_id not in taken and numbered.fullmatch(item.entity_id.partition(".")[2])]
+    if len(found) > 1 and device_id:
+        found = [item for item in found if item.device_id == device_id]
+    return found[0] if len(found) == 1 else None
+
+
 def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]], entity: Callable[[str], str | None],
                         exists: Callable[[str, str], bool], device_exists: Callable[[str], bool],
-                        notes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                        notes: list[dict[str, Any]] | None = None,
+                        remembered: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Follow renamed WAN entities and drop options that point to removed records or devices.
 
     An alert rule goes with its record: the rule of a removed equipment, and the network
@@ -86,6 +125,10 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     if REFUSED_PROPOSALS in options:
         options[REFUSED_PROPOSALS] = [item for item in options[REFUSED_PROPOSALS]
                                       if isinstance(item, list) and item and item[0] in node_ids]
+    # What a record lost goes with the record.
+    lost = {key: dict(memory) for key, memory in (remembered or {}).items() if key in node_ids}
+    if lost or LOST_SOURCES in options:
+        options[LOST_SOURCES] = lost
     if isinstance(rules := options.get("alert_rules"), dict):
         names = {record["node_id"]: record.get("name", "") for record in records if record.get("node_id")}
         routers = {record["node_id"] for record in records if record.get("node_type") in ("gateway", "router")}
@@ -102,42 +145,152 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     return options
 
 
-def reconcile(hass: HomeAssistant, entry: ConfigEntry,
-              notes: list[dict[str, Any]] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Resolve renames by identity and drop confirmed deletions, never based on sensor state.
+class _Sources:
+    """Answer each entity a record names with its current identifier, a certain replacement, or nothing."""
 
-    ``notes`` receives what the Journal tells of it: a record linked again to its device,
-    an alert rule removed with its record.
-    """
-    registry = er.async_get(hass)
-    devices = dr.async_get(hass)
-    linked = {source.get("device_id") for source in entry.data.get("nodes", [])}
-    known = entry.data.get(IDENTITIES, {})
-    identities: dict[str, str] = {}
-    changes: dict[str, str | None] = {}
-    deleted = None
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.registry = er.async_get(hass)
+        self.known: Mapping[str, str] = entry.data.get(IDENTITIES, {})
+        self.identities: dict[str, str] = {}
+        self.changes: dict[str, str | None] = {}
+        self.deleted: dict[str, Any] | None = None
+        # The entities the records already read: a numbered replacement is never one of them.
+        self.taken = {value for source in entry.data.get("nodes", [])
+                      for value in (*(source.get(field) for field in SOURCE_FIELDS), *source.get("service_entities", ())) if value}
+        # The names answered by the entity that replaced a deleted one, not by a rename.
+        self.replaced: set[str] = set()
+        # What is known of each deleted entity nothing replaces yet, by its former name.
+        self.lost: dict[str, dict[str, Any]] = {}
+        # The records that can still be the router of a tracker.
+        self.routers = {source.get("node_id") for source in entry.data.get("nodes", [])
+                        if source.get("node_type") in ("gateway", "router")}
 
-    def entity(name: str) -> str | None:
-        nonlocal deleted
-        if name in changes:
-            return changes[name]
-        current = registry.async_get(name)
-        previous_id = known.get(name)
+    def entity(self, name: str, device_id: str | None = None) -> str | None:
+        """The identifier to read from now on; ``device_id`` tells two possible replacements apart."""
+        if name in self.changes:
+            return self.changes[name]
+        current = self.registry.async_get(name)
+        previous_id = self.known.get(name)
         if previous_id:
-            current = registry.entities.get_entry(previous_id)
+            current = self.registry.entities.get_entry(previous_id)
+        replacement: str | None
         if current:
             replacement = current.entity_id
-            identities[replacement] = current.id
-        elif previous_id:
-            replacement = None
+            self.identities[replacement] = current.id
+        elif previous_id or self._tombstone(name) is not None:
+            # Deleted: the entity that certainly took its place is followed, else the reference goes.
+            gone = self._tombstone(name, previous_id)
+            lost = {"entity_id": name, **({"id": previous_id} if previous_id else {}),
+                    **({"platform": platform} if (platform := getattr(gone, "platform", None)) else {})}
+            replacement = self.restore(lost, device_id)
+            if replacement is None:
+                self.lost[name] = lost
         else:
-            if deleted is None:
-                deleted = {item.entity_id for item in registry.deleted_entities.values()}
             # A source outside the registry can still supply valid HA states.
-            replacement = None if name in deleted and hass.states.get(name) is None else name
-        changes[name] = replacement
+            replacement = name
+        self.changes[name] = replacement
         return replacement
 
+    def restore(self, lost: Mapping[str, Any], device_id: str | None) -> str | None:
+        """Follow the entity that replaces a deleted one, when one certainly does."""
+        found = replacement_entity(self.registry, lost, device_id, self.taken)
+        if found is None:
+            return None
+        self.replaced.add(lost["entity_id"])
+        self.taken.add(found.entity_id)
+        self.identities[found.entity_id] = found.id
+        return found.entity_id
+
+    def _tombstone(self, name: str, previous_id: str | None = None) -> Any:
+        """What Home Assistant keeps of a deleted entity, when no state under that name contradicts it."""
+        if self.deleted is None:
+            self.deleted = {}
+            for item in self.registry.deleted_entities.values():
+                self.deleted.setdefault(item.entity_id, item)
+                if key := getattr(item, "id", None):
+                    self.deleted[key] = item
+        if previous_id:
+            return self.deleted.get(previous_id) or self.deleted.get(name)
+        return self.deleted.get(name) if self.hass.states.get(name) is None else None
+
+    def follow(self, record: dict[str, Any], memory: dict[str, Any]) -> tuple[list[str], list[str]]:
+        """Point the record's entities at their current identifiers.
+
+        ``memory`` is what the record lost earlier and nothing replaced yet: it is tried again
+        (an integration set up again recreates its entities later), and receives what the
+        record loses now. Returns the source fields answered by a replacement, and those the
+        record loses now.
+        """
+        device_id = record.get("device_id")
+
+        def resolve(name: str) -> str | None:
+            return self.entity(name, device_id)
+
+        relinked = self._restore_fields(record, memory, device_id)
+        before = {field: record[field] for field in SOURCE_FIELDS if record.get(field)}
+        depended = {field: record[field] for field in DEPENDENT_FIELDS if record.get(field)}
+        _follow_fields(record, ENTITY_FIELDS, resolve)
+        relinked += sorted(field for field, old in before.items() if old in self.replaced and field not in relinked)
+        lost = sorted(field for field in before if not record.get(field))
+        for field in lost:
+            # What depended on the entity is remembered with it, to come back with it.
+            memory[field] = {**self.lost.get(before[field], {"entity_id": before[field]}),
+                             **{key: depended[key] for key in DEPENDENTS.get(field, ()) if key in depended}}
+        if "service_entities" in record:
+            services = record["service_entities"]
+            record["service_entities"] = list(dict.fromkeys(value for old in services if (value := resolve(old))))
+            if any(old in self.replaced for old in services) and "service_entities" not in relinked:
+                relinked.append("service_entities")
+            if gone := [self.lost.get(old, {"entity_id": old}) for old in services if self.changes[old] is None]:
+                memory["service_entities"] = [*memory.get("service_entities", ()), *gone]
+                lost.append("service_entities")
+        return relinked, lost
+
+    def _restore_fields(self, record: dict[str, Any], memory: dict[str, Any], device_id: str | None) -> list[str]:
+        """Give back to the record the sources it lost, once the entity that replaces each exists."""
+        relinked = []
+        for field in [field for field in SOURCE_FIELDS if field in memory]:
+            if record.get(field):
+                # The administrator named another source since: there is nothing left to give back.
+                del memory[field]
+            elif field == "router_tracker" and memory[field].get("tracker_router_id") not in self.routers:
+                # A tracker says nothing without the router that reports it: it stays to review.
+                continue
+            elif (found := self.restore(memory[field], device_id)) is not None:
+                record[field] = found
+                record.update({key: value for key, value in memory.pop(field).items()
+                               if key in DEPENDENTS.get(field, ()) and key not in record})
+                relinked.append(field)
+        services = []
+        for lost in memory.get("service_entities", ()):
+            if (found := self.restore(lost, device_id)) is None:
+                services.append(lost)
+            elif found not in record.get("service_entities", ()):
+                record["service_entities"] = [*record.get("service_entities", ()), found]
+                if "service_entities" not in relinked:
+                    relinked.append("service_entities")
+        if services:
+            memory["service_entities"] = services
+        else:
+            memory.pop("service_entities", None)
+        return relinked
+
+
+def reconcile(hass: HomeAssistant, entry: ConfigEntry,
+              notes: list[dict[str, Any]] | None = None, now: float | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Resolve renames by identity and drop confirmed deletions, never based on sensor state.
+
+    A record that loses an entity or its device keeps, apart from itself (``LOST_SOURCES``),
+    what it lost: the next reconciliations give it back as soon as the entity or the device
+    that replaces it exists, for ``LOST_KEEP_SECONDS``. ``notes`` receives what the Journal
+    tells of it: a record linked again to its device, a source entity replaced by the one
+    that took its place or lost, an alert rule removed with its record.
+    """
+    now = time() if now is None else now
+    devices = dr.async_get(hass)
+    linked = {source.get("device_id") for source in entry.data.get("nodes", [])}
+    sources = _Sources(hass, entry)
     known_objects = entry.data.get("bound_registry_objects", {})
     objects: dict[str, set[str]] = {}
     # Each kind of registry object looked up by its identifier.
@@ -152,38 +305,98 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry,
         return key not in known_objects.get(kind, ())
 
     records = []
+    remembered = _remembered(entry.options.get(LOST_SOURCES), now)
     for source in entry.data.get("nodes", []):
         record = dict(source)
-        _follow_fields(record, ENTITY_FIELDS, entity)
-        if "service_entities" in record:
-            record["service_entities"] = list(dict.fromkeys(value for old in record["service_entities"]
-                                                            if (value := entity(old))))
-        if (key := record.get("device_id")) and devices.async_get(key) is None and (
-                found := replacement_device(devices, record, linked)) is not None:
-            # Removed and created anew: the record follows its device instead of losing it.
-            record["device_id"] = found.id
-            linked.add(found.id)
-            if notes is not None:
+        memory = remembered.get(record.get("node_id", ""), {})
+        told = bool(record.get("node_id")) and not record.get("inventory_hidden")
+        # The device comes first: it tells apart two entities that could replace a deleted one.
+        if (found := _followed_device(devices, record, memory, linked)) is not None:
+            record["device_id"] = found
+            linked.add(found)
+            if notes is not None and told:
                 notes.append({"kind": "device_relinked", "key": record["node_id"], "name": record.get("name", ""),
-                              "node": record["node_id"], "device": found.id})
-        for field, kind in (("device_id", "device"), ("area_id", "area")):
-            if (key := record.get(field)) and not exists(kind, key):
-                record.pop(field)
+                              "node": record["node_id"], "device": found})
+        relinked, lost = sources.follow(record, memory)
+        if notes is not None and told:
+            notes.extend({"kind": kind, "key": record["node_id"], "name": record.get("name", ""), "node": record["node_id"],
+                          "facts": {"fields": fields}}
+                         for kind, fields in (("source_relinked", relinked), ("source_lost", lost)) if fields)
+        if lost:
+            # A new loss is to review again, and is kept from now.
+            memory.pop("seen", None)
+            memory["at"] = now
+        if (key := record.get("device_id")) and not exists("device", key):
+            # Known and gone: the link goes, and comes back with the device that replaces it.
+            memory.setdefault("at", now)
+            memory["device_id"] = record.pop("device_id")
+        if (key := record.get("area_id")) and not exists("area", key):
+            record.pop("area_id")
         if "label_ids" in record:
             record["label_ids"] = [key for key in record["label_ids"] if exists("label", key)]
+        if record.get("node_id") and memory.keys() - {"at", "seen"}:
+            remembered[record["node_id"]] = memory
+        else:
+            remembered.pop(record.get("node_id", ""), None)
         records.append(record)
     adopted = sum(adopt_router_tracker(hass, records, record) for record in records)
     if adopted:
         _LOGGER.info("Declared adopted router trackers: records=%d", adopted)
-    options = _reconciled_options(entry.options, records, entity, exists, lambda key: methods["device"](key) is not None, notes)
+    options = _reconciled_options(entry.options, records, sources.entity, exists,
+                                  lambda key: methods["device"](key) is not None, notes, remembered)
     data = dict(entry.data)
     if records != entry.data.get("nodes", []):
         data["nodes"] = records
     if objects or "bound_registry_objects" in data:
         data["bound_registry_objects"] = {kind: sorted(keys) for kind, keys in objects.items()}
-    if identities or IDENTITIES in data:
-        data[IDENTITIES] = identities
+    if sources.identities or IDENTITIES in data:
+        data[IDENTITIES] = sources.identities
     return data, options
+
+
+def _remembered(stored: Any, now: float) -> dict[str, dict[str, Any]]:
+    """What the records lost and may still get back: a copy to work on, without what is too old or damaged."""
+    if not isinstance(stored, Mapping):
+        return {}
+    return {key: {field: ([dict(item) for item in value] if isinstance(value, list) else
+                          dict(value) if isinstance(value, Mapping) else value) for field, value in memory.items()}
+            for key, memory in stored.items()
+            if isinstance(key, str) and isinstance(memory, Mapping) and isinstance(memory.get("at"), (int, float))
+            and now - memory["at"] < LOST_KEEP_SECONDS}
+
+
+def _followed_device(devices: dr.DeviceRegistry, record: Mapping[str, Any], memory: dict[str, Any],
+                     linked: Collection[str | None]) -> str | None:
+    """The device a record follows when Home Assistant no longer holds the one it was linked to.
+
+    Home Assistant gives its identifier back to a device its integration creates again:
+    that one is the same device. Else the record follows the single device that carries one
+    of its MAC addresses. A record the administrator linked to another device since forgets
+    the one it lost.
+    """
+    current = record.get("device_id")
+    if current and devices.async_get(current) is not None:
+        memory.pop("device_id", None)
+        return None
+    former = current or memory.get("device_id")
+    if not former:
+        return None
+    back = devices.async_get(former) if not current and former not in linked else None
+    found = back.id if back is not None and not back.disabled_by else getattr(replacement_device(devices, record, linked), "id", None)
+    if found is not None:
+        memory.pop("device_id", None)
+    return found
+
+
+def tell(hass: HomeAssistant, entry_id: str, notes: list[dict[str, Any]]) -> None:
+    """Write in the Journal what a reconciliation did by itself."""
+    for note in notes:
+        record_change(hass, entry_id, note["kind"], key=note["key"], name=note["name"], sources=[],
+                      node=note.get("node"), device=note.get("device"), facts=note.get("facts"))
+    if notes:
+        _LOGGER.info("Told registry reconciliation in the Journal: relinked=%d, rules_removed=%d, sources_replaced=%d, "
+                     "sources_lost=%d", *(sum(note["kind"] == kind for note in notes) for kind in
+                                          ("device_relinked", "alert_rule_removed", "source_relinked", "source_lost")))
 
 
 class RegistryLifecycle:
@@ -215,8 +428,9 @@ class RegistryLifecycle:
         elif event.event_type == dr.EVENT_DEVICE_REGISTRY_UPDATED and data["action"] == "create":
             # A device created anew may be the one a record lost: only then is there something to link.
             devices = dr.async_get(self.hass)
-            if not any((key := record.get("device_id")) and devices.async_get(key) is None
-                       for record in self.entry.data.get("nodes", [])):
+            if not self.entry.options.get(LOST_SOURCES) and not any(
+                    (key := record.get("device_id")) and devices.async_get(key) is None
+                    for record in self.entry.data.get("nodes", [])):
                 return
         elif data["action"] != "remove":
             return
@@ -242,10 +456,6 @@ class RegistryLifecycle:
             if topology is not None:
                 runtime.update_topology(topology, runtime.observer_id)
             runtime.apply_wan_options(options)
-            for note in notes:
-                record_change(self.hass, self.entry.entry_id, note["kind"], key=note["key"], name=note["name"], sources=[],
-                              node=note.get("node"), device=note.get("device"), facts=note.get("facts"))
-            _LOGGER.info("Reconciled source registry bindings: graph_changed=%s, registered_sources=%d, relinked=%d, "
-                         "rules_removed=%d", topology is not None, len(data.get(IDENTITIES, {})),
-                         sum(note["kind"] == "device_relinked" for note in notes),
-                         sum(note["kind"] == "alert_rule_removed" for note in notes))
+            tell(self.hass, self.entry.entry_id, notes)
+            _LOGGER.info("Reconciled source registry bindings: graph_changed=%s, registered_sources=%d",
+                         topology is not None, len(data.get(IDENTITIES, {})))

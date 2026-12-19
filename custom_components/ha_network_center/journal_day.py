@@ -54,7 +54,7 @@ EVENT_FAMILIES = {
     "tracking_changed": "interventions", "equipment_merged": "interventions", "topology_imported": "interventions",
     "switched_off": "interventions", "switched_off_withdrawn": "interventions", "switched_off_ended": "interventions",
     "setting_applied": "interventions", "alert_rule_removed": "interventions", "entities_withdrawn": "interventions",
-    "device_relinked": "interventions",
+    "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",
     "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
 }
 FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
@@ -318,7 +318,8 @@ def _grouped_discoveries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 # What each kind of change may add to its line, by name: nothing else of a recorded payload is read.
 FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_applied": ("setting", "status"),
-         "alert_rule_removed": ("scope",), "entities_withdrawn": ("entities",), "device_relinked": ("address",)}
+         "alert_rule_removed": ("scope",), "entities_withdrawn": ("entities",), "device_relinked": ("address",),
+         "source_relinked": ("fields",), "source_lost": ("fields",)}
 
 
 def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:

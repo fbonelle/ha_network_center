@@ -16,7 +16,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
-from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
+from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
 from .coordinator import parse_nodes
 from .equipment_edits import still_referenced, tracking
 from .event import record_change
@@ -131,6 +131,30 @@ async def acknowledge_address_changes(hass: HomeAssistant, connection: ActiveCon
     count = await monitor.acknowledge_changes(msg["node_ids"]) if monitor else 0
     _LOGGER.info("Acknowledged address changes: count=%d", count)
     connection.send_result(msg["id"], {"acknowledged": count})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/acknowledge_lost_sources",
+    vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
+})
+@websocket_api.require_admin
+@callback
+def acknowledge_lost_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Take the sources records lost out of review.
+
+    The Journal keeps its lines, and the records still get back what they lost when the
+    entity that replaces it exists: only the reminder goes.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    stored = entry.options.get(LOST_SOURCES, {})
+    selected = [key for key in msg["node_ids"] if key in stored and not stored[key].get("seen")]
+    if selected:
+        # The options listener publishes the shorter list to every open panel.
+        hass.config_entries.async_update_entry(entry, options={**entry.options, LOST_SOURCES: {
+            key: {**memory, "seen": True} if key in selected else memory for key, memory in stored.items()}})
+    _LOGGER.info("Acknowledged lost sources: count=%d", len(selected))
+    connection.send_result(msg["id"], {"acknowledged": len(selected)})
 
 
 @websocket_api.websocket_command({

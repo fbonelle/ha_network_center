@@ -85,11 +85,16 @@ test("a burst reads as in progress, then as ended with its duration and what its
   const start={id:"s",at:1000,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",routine:false,
     detail:{count:20,field:"access_point",after:"Synthetic router",open:true,remaining:14}};
   const future=Date.now()/1000+3600;
-  assert.equal(wording.details(start,future),"in progress · 14 of 20 still reported that way");
+  // In progress now: a label of its own says so, and the detail keeps the count.
+  assert.equal(wording.inProgress(start,future),"In progress");
+  assert.equal(wording.details(start,future),"14 of 20 still reported that way");
+  // On a past day the burst was still in progress at the end of that day: no label, the detail says it.
+  assert.equal(wording.inProgress(start,1),"");
   assert.equal(wording.details(start,1),"still in progress at the end of the day · 14 of 20 still reported that way");
   const end={id:"e",at:190000,family:"wifi",kind:"clients_reassigned_ended",node_id:"router",name:"Synthetic router",routine:false,
     detail:{count:20,field:"access_point",after:"Synthetic router",started:2800,returned:18,moved:1}};
-  assert.equal(wording.action(end),"end of the group report: no client reported any more on Synthetic router");
+  assert.equal(wording.inProgress(end,future),"");
+  assert.equal(wording.action(end),"End of the group report: no client reported any more on Synthetic router");
   assert.equal(wording.details(end,0),"lasted 2 days 4 hr · 20 clients · 18 back on their access point, 1 on another · 1 no longer reported");
   assert.equal(wording.details({...end,detail:{...end.detail,field:"band",after:5,returned:19}},0),
     "lasted 2 days 4 hr · 20 clients · 19 back as before, 1 otherwise");
@@ -124,7 +129,13 @@ test("what a setting did is told as a setting, and a scan's devices as one line"
   assert.equal(wording.action(removed),"Alert rule removed with its record");
   assert.equal(wording.action(line("alert_rule_removed",{scope:"network"})),"Network alert rule removed: no longer a router");
   assert.equal(wording.action(line("entities_withdrawn",{entities:["band","access_point"]})),
-    "Wi-Fi entities withdrawn: nothing to measure · "+topologyMessagesEn.inventory.band+", "+topologyMessagesEn.inventory.access_point);
+    "Entities withdrawn: nothing to measure · "+topologyMessagesEn.inventory.band+", "+topologyMessagesEn.inventory.access_point);
+  // A branch that supervises nothing loses its sensor; a source Home Assistant deleted is told lost, then read again.
+  assert.equal(wording.action(line("entities_withdrawn",{entities:["branch"]})),"Entities withdrawn: nothing to measure · Branch");
+  assert.equal(wording.action(line("source_lost",{fields:["state_entity","power_sensor"]})),
+    "Source deleted in Home Assistant: no longer read · Connectivity source, Power sensor");
+  assert.equal(wording.action(line("source_relinked",{fields:["router_tracker","inventory_tracker"]})),
+    "Source created again in Home Assistant: read again · Client tracker reported by the router");
   assert.equal(wording.action(line("device_relinked",{})),"Linked again to its Home Assistant device");
   const scan=line("devices_discovered",{count:3,items:[{key:"mac:1",name:"Synthetic plug"}]});
   assert.equal(wording.subject(scan).label,"Discovery");

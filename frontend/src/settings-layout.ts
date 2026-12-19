@@ -5,6 +5,19 @@
 // switches, the supervision thresholds, the alert rules, discovery, the sources and display.
 
 type SettingsSection = "operation" | "supervision" | "thresholds" | "discovery" | "sources" | "display";
+/**
+ * Show or hide the bar that holds unsaved edits. The bar stays at the bottom of the view:
+ * when it appears, the field being edited is moved clear of it.
+ */
+function showSaveBar(bar: HTMLElement, visible: boolean) {
+  const appears = visible && bar.hidden;
+  bar.hidden = !visible;
+  if (!appears) return;
+  const root = bar.getRootNode() as Document | ShadowRoot;
+  const row = root.activeElement?.closest<HTMLElement>(".nc-setting-row");
+  if (row) requestAnimationFrame(() => row.scrollIntoView({block: "nearest"}));
+}
+
 const settingsSections: SettingsSection[] = ["operation", "supervision", "thresholds", "discovery", "sources", "display"];
 
 interface SettingsLayoutHost {
@@ -102,16 +115,36 @@ class SettingsLayout {
   }
 
   get current() { return this.section; }
+  /** Whether the layout was in view at its last update. */
+  private inView = false;
 
   show(section: SettingsSection) {
     this.section = section;
     console.debug("[ha_network_center] Opened a Configuration section: section=%s", section);
     this.update();
+    this.reveal();
     // Its own details stay open: the section is the whole content.
     for (const details of this.panels.get(section)!.querySelectorAll<HTMLDetailsElement>(":scope > details")) details.open = true;
   }
 
+  /**
+   * Bring the open section into view in the list of sections. On a phone the list is one
+   * strip that scrolls sideways: only the strip moves, never the page.
+   */
+  reveal() {
+    const button = this.buttons.get(this.section)!;
+    requestAnimationFrame(() => {
+      if (this.list.scrollWidth <= this.list.clientWidth) return;
+      const offset = button.getBoundingClientRect().left - this.list.getBoundingClientRect().left + this.list.scrollLeft;
+      this.list.scrollTo({left: Math.max(0, offset - (this.list.clientWidth - button.offsetWidth) / 2)});
+    });
+  }
+
   update() {
+    // The strip of sections starts again at its first one each time the tab comes back into view.
+    const inView = this.element.getClientRects().length > 0;
+    if (inView && !this.inView) this.reveal();
+    this.inView = inView;
     const m = this.host.messages();
     const s = m.settings;
     const snapshot = this.host.snapshot();
@@ -352,6 +385,8 @@ const settingsStyles = `
   .nc-save-bar {position:sticky;bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:10px 12px 10px 16px;
     border-radius:16px;background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);box-shadow:0 6px 20px rgb(0 0 0 / 18%)}
   .nc-save-bar[hidden] {display:none}
+  /* A field brought into view stops above the bar, which is two lines high on a phone. */
+  .nc-setting-row {scroll-margin-block-end:8.5rem}
   .nc-save-bar > span {flex:1 1 12rem;font-size:var(--nc-font-m)}
   @container (max-width:720px) {
     .nc-settings {grid-template-columns:minmax(0,1fr)}

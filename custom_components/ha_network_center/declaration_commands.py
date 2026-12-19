@@ -24,7 +24,7 @@ from .equipment_commands import _uuid
 from .ports import MAX_PORTS, port_errors
 from .ports import applied as applied_ports
 from .ports import declared as declared_ports
-from .radios import BACKHAULS, MESH_ROLES, radios_of, validated_radios
+from .radios import BACKHAULS, MAX_NETWORKS, MAX_RADIOS, MESH_ROLES, network_name, radios_of, validated_radios
 from .transfer import NODE, configuration
 from .websocket_api import _entry
 
@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+# The refused proposals one equipment keeps at most: as many as the networks it could declare.
+MAX_REFUSALS = MAX_RADIOS * MAX_NETWORKS
 RADIO_TYPES = ("access_point", "router", "gateway")
 
 
@@ -226,7 +228,8 @@ def set_address_ranges(hass: HomeAssistant, connection: ActiveConnection, msg: d
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/refuse_wifi_proposal",
     vol.Required("node_id"): vol.All(str, _uuid),
-    vol.Required("ssid"): vol.All(str, vol.Length(min=1, max=64)),
+    # A network name as a radio declares it: 1 to 32 octets.
+    vol.Required("ssid"): network_name,
     vol.Optional("bssid"): vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")),
     vol.Required("refused"): bool,
 })
@@ -237,7 +240,9 @@ def refuse_wifi_proposal(hass: HomeAssistant, connection: ActiveConnection, msg:
 
     A refused proposal is no longer made for that equipment; nothing is declared and nothing
     is forgotten of what the clients report. The refusal goes with its record: removing the
-    equipment removes it. An unknown equipment answers ``not_found``.
+    equipment removes it. An unknown equipment answers ``not_found``; an equipment keeps at
+    most ``MAX_REFUSALS`` refusals, as many as the networks it could declare, and answers
+    ``too_many`` beyond.
     """
     if not (entry := _entry(hass, connection, msg)):
         return
@@ -247,6 +252,10 @@ def refuse_wifi_proposal(hass: HomeAssistant, connection: ActiveConnection, msg:
     item = [msg["node_id"], msg["ssid"], msg.get("bssid")]
     stored = [value for value in entry.options.get(REFUSED_PROPOSALS, []) if value != item]
     if msg["refused"]:
+        if sum(value[0] == msg["node_id"] for value in stored if isinstance(value, list) and value) >= MAX_REFUSALS:
+            _LOGGER.warning("Wi-Fi proposal refusal rejected: reason=too_many")
+            connection.send_error(msg["id"], "too_many", "Too many refused proposals for this equipment")
+            return
         stored.append(item)
     if stored != entry.options.get(REFUSED_PROPOSALS, []):
         # The options listener publishes the proposals again without the refused one.

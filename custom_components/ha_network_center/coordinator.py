@@ -47,9 +47,11 @@ from .const import (
     FAILURE_GRACE,
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
+    LOST_SOURCES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
     SCHEMA_VERSION,
+    SOURCE_FIELDS,
     STALE_FAULT_DAYS,
     STATUS_ANIMATIONS,
     SUPERVISION_CHANGED_AT,
@@ -177,6 +179,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
         self.supervision = dict(SUPERVISION_DEFAULTS)
         # Networks proposed for an access point that an administrator refused: (node, name, BSSID or None).
         self.refused_proposals: frozenset[tuple[str, str, str | None]] = frozenset()
+        # The source entities records lost when Home Assistant deleted them, still to review (record identifier → fields).
+        self.lost_sources: dict[str, tuple[str, ...]] = {}
         # Thresholds an administrator may change (Configuration › Thresholds), as resolved from the options.
         self.thresholds: dict[str, float] = dict(THRESHOLD_DEFAULTS)
         self.diagnostic_lock = Lock()
@@ -746,6 +750,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
             # The proposals an administrator refused: they are no longer made, and can be offered again.
             "wifi_refusals": [{"node_id": node_id, "ssid": ssid, **({"bssid": bssid} if bssid else {})}
                               for node_id, ssid, bssid in sorted(self.refused_proposals, key=lambda item: (item[0], item[1], item[2] or ""))],
+            "lost_sources": self._lost_sources(),
             "supervision": dict(self.supervision),
             "thresholds": dict(self.thresholds),
             "paused_since": self.paused_since,
@@ -857,6 +862,18 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
             self._publish({**self.snapshot, "reverse_dns": status}, False)
 
     @callback
+    def _lost_sources(self) -> list[dict[str, Any]]:
+        """The records that lost a source entity Home Assistant deleted and still name none in its place."""
+        found = []
+        for key, fields in sorted(self.lost_sources.items()):
+            try:
+                node = self.topology.nodes.get(UUID(key))
+            except ValueError:
+                continue
+            if node is not None and (still := [field for field in fields if not getattr(node, field, None)]):
+                found.append({"node_id": key, "fields": still})
+        return found
+
     def publish_address_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
         """Publish the sources that stopped giving addresses and the ignored records no longer seen."""
         self.address_findings = findings
@@ -969,15 +986,17 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState):
         refused = frozenset((item[0], item[1], item[2]) for item in options.get(REFUSED_PROPOSALS, ())
                             if isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and isinstance(item[1], str)
                             and (item[2] is None or isinstance(item[2], str)))
-        if refused != self.refused_proposals:
-            self.refused_proposals = refused
-            if refresh:
-                self.request_refresh(None)
-        profiles = options.get("identity_profiles", {})
-        if profiles != self.identity_profiles:
-            self.identity_profiles = profiles
-            if refresh:
-                self.request_refresh(None)
+        # The sources to review: those a record lost that nobody acknowledged yet.
+        lost = {key: tuple(field for field in SOURCE_FIELDS if field in memory)
+                for key, memory in options.get(LOST_SOURCES, {}).items()
+                if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
+        # What the snapshot publishes from the options: a changed value is published at the next refresh.
+        for name, value in (("refused_proposals", refused), ("lost_sources", lost),
+                            ("identity_profiles", options.get("identity_profiles", {}))):
+            if value != getattr(self, name):
+                setattr(self, name, value)
+                if refresh:
+                    self.request_refresh(None)
         disabled = set(options.get(DISABLED_SOURCES, ()))
         if self.source_states.disabled != disabled:
             self.source_states.disabled = disabled

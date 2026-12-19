@@ -1087,6 +1087,27 @@ nodes:
             await runtime.node_entities.wait()
             assert entity_registry.async_get(child_status).disabled_by == er.RegistryEntryDisabler.USER
             assert hass.states.get(child_status) is None
+            # A branch where everything is only observed supervises nothing: its sensor goes, the Journal says
+            # so once, and the sensor comes back with supervision.
+            changes = entity_registry.async_get_entity_id("event", "ha_network_center", f"{entry.entry_id}_network_changes")
+            observed = [{**record, "importance": "ignored"} for record in (*records, child)]
+            runtime.update_topology(parse_nodes(observed), runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert entity_registry.async_get(branch_id) is None and hass.states.get(branch_id) is None
+            withdrawn = hass.states.get(changes).attributes
+            assert (withdrawn["event_type"], withdrawn["facts"]) == ("entities_withdrawn", {"entities": ["branch"]}), withdrawn
+            told = hass.states.get(changes).state
+            runtime.update_topology(parse_nodes([{**record, "name": record["name"] + " "} for record in observed]),
+                                    runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert hass.states.get(changes).state == told
+            runtime.update_topology(parse_nodes([*records, child]), runtime.observer_id)
+            await runtime.node_entities.wait()
+            await hass.async_block_till_done()
+            assert entity_registry.async_get_entity_id("sensor", "ha_network_center", f"{identifier}_branch") == branch_id
+            assert hass.states.get(branch_id).state == "degraded"
             runtime.update_topology(parse_nodes(records), runtime.observer_id)
             await runtime.node_entities.wait()
             await hass.async_block_till_done()
@@ -1512,6 +1533,34 @@ nodes:
             assert "router_tracker" not in entry.data["nodes"][-1] and "tracker_router_id" not in entry.data["nodes"][-1]
             assert renamed.entity_id not in entry.data["source_registry_ids"]
             assert runtime.topology.nodes[UUID(entry.data["nodes"][-1]["node_id"])].router_tracker is None
+            # The record keeps, apart from itself, what it lost: the Journal says so, To do lists it, and the
+            # entity its integration creates again (Home Assistant gives it its registry identifier back) is
+            # given back to the record with the router that went with it.
+            lost_node = entry.data["nodes"][-1]["node_id"]
+            changes = entity_registry.async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_network_changes")
+            told = hass.states.get(changes).attributes
+            assert (told["event_type"], told["node_id"], told["facts"]) == ("source_lost", lost_node, {"fields": ["router_tracker"]}), told
+            assert entry.options["lost_sources"][lost_node]["router_tracker"]["id"] == tracker.id
+            assert runtime.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["router_tracker"]}]
+            async with aiohttp.ClientSession() as client:
+                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                    assert (await ws.receive_json())["type"] == "auth_required"
+                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
+                    assert (await ws.receive_json())["type"] == "auth_ok"
+                    await ws.send_json({"id": 1, "type": "ha_network_center/acknowledge_lost_sources", "node_ids": [lost_node]})
+                    assert (await ws.receive_json())["result"] == {"acknowledged": 1}
+            await hass.async_block_till_done()
+            assert runtime.get_snapshot()["lost_sources"] == []
+            again = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
+                                                        device_id=tracked.id, config_entry=entry)
+            assert again.id == tracker.id
+            await hass.async_block_till_done()
+            assert entry.data["nodes"][-1]["router_tracker"] == again.entity_id
+            assert entry.data["nodes"][-1]["tracker_router_id"] == graph[0]["node_id"]
+            assert entry.options["lost_sources"] == {}
+            told = hass.states.get(changes).attributes
+            assert (told["event_type"], told["facts"]) == ("source_relinked", {"fields": ["router_tracker"]}), told
+            assert runtime.topology.nodes[UUID(lost_node)].router_tracker == again.entity_id
             # Real HA switches share the options flow and survive unloading/reloading.
             from custom_components.ha_network_center.const import NETWORK_CONTROLS
             control_ids = {key: entity_registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{key}")

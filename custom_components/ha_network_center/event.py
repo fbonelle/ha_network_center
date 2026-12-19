@@ -30,7 +30,7 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          # The same change reported by one router for many of its clients at once, and its end.
          "clients_reassigned", "clients_reassigned_ended",
          # What the integration did by itself after a setting or a registry changed.
-         "setting_applied", "alert_rule_removed", "entities_withdrawn", "device_relinked",
+         "setting_applied", "alert_rule_removed", "entities_withdrawn", "device_relinked", "source_relinked", "source_lost",
          # Interventions by an administrator, or their end.
          "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
          "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended")

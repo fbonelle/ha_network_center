@@ -213,7 +213,7 @@ class ThresholdSettings {
       };
       state.append(m.settings.modified.replace("{default}", this.shown(key, fallback).trim()) + " ", restore);
     }
-    this.bar.hidden = changes === 0;
+    showSaveBar(this.bar, changes > 0);
     this.barText.textContent = (new Intl.PluralRules(this.language).select(changes) === "one" ? m.settings.unsaved_one : m.settings.unsaved_other)
       .replace("{count}", changes.toLocaleString(this.language));
     if (!changes) this.dirty = false;

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import os
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import UUID
@@ -21,7 +24,25 @@ from custom_components.ha_network_center.transfer import backup_thresholds, kept
 NODE = str(UUID(int=1))
 
 
+# The catalogue the browser fixtures answer the panel with: written from the backend's, never by hand.
+FIXTURE = Path(__file__).resolve().parents[1] / "frontend" / "tests" / "threshold-catalogue.js"
+
+
+def fixture_source() -> str:
+    """The script the browser fixtures load: the catalogue and the ordered pairs, as the backend describes them."""
+    return ("// Written from custom_components/ha_network_center/thresholds.py by tests/test_thresholds.py\n"
+            "// (UPDATE_FIXTURES=1 writes it again): the fixtures answer the panel with the backend's own catalogue.\n"
+            f"window.thresholdCatalogue = {json.dumps(catalogue(), indent=1)};\n"
+            f"window.thresholdOrdered = {json.dumps([list(pair) for pair in ORDERED])};\n")
+
+
 class ThresholdTests(unittest.TestCase):
+    def test_the_browser_fixtures_answer_with_the_backend_catalogue(self):
+        if os.environ.get("UPDATE_FIXTURES"):
+            FIXTURE.write_text(fixture_source(), encoding="utf-8")
+        self.assertEqual(FIXTURE.read_text(encoding="utf-8"), fixture_source(),
+                         "frontend/tests/threshold-catalogue.js is out of date: run this test with UPDATE_FIXTURES=1")
+
     def test_every_default_is_in_its_range_and_the_defaults_are_coherent(self):
         for key, spec in SPEC.items():
             with self.subTest(key=key):
@@ -139,6 +160,21 @@ class ThresholdCommandTests(unittest.TestCase):
         self.assertEqual(entry.options[REFUSED_PROPOSALS], [[NODE, "Synthetic", "02:00:00:00:00:0a"]])
         handler(hass, connection, {"id": 5, "node_id": str(UUID(int=9)), "ssid": "Synthetic", "refused": True})
         self.assertEqual(connection.send_error.call_args.args[1], "not_found")
+        # A network name is at most 32 octets, as on a declared radio, and an equipment keeps a bounded list.
+        name = dict(declaration_commands.refuse_wifi_proposal._ws_schema.schema)["ssid"]
+        self.assertEqual(name("é" * 16), "é" * 16)
+        for refused in ("é" * 17, "x" * 33, "", "line\nbreak"):
+            with self.subTest(name=refused), self.assertRaises(vol.Invalid):
+                name(refused)
+        entry.options = {REFUSED_PROPOSALS: [[NODE, f"Synthetic {index}", None] for index in range(declaration_commands.MAX_REFUSALS)]
+                         + [[str(UUID(int=2)), "Other", None]]}
+        handler(hass, connection, {"id": 6, "node_id": NODE, "ssid": "One more", "refused": True})
+        self.assertEqual(connection.send_error.call_args.args[:2], (6, "too_many"))
+        self.assertEqual(len(entry.options[REFUSED_PROPOSALS]), declaration_commands.MAX_REFUSALS + 1)
+        # Withdrawing a refusal always works, and frees a place.
+        handler(hass, connection, {"id": 7, "node_id": NODE, "ssid": "Synthetic 0", "refused": False})
+        handler(hass, connection, {"id": 8, "node_id": NODE, "ssid": "One more", "refused": True})
+        self.assertIn([NODE, "One more", None], entry.options[REFUSED_PROPOSALS])
 
     def test_the_history_a_lower_retention_would_remove_is_counted_before_it_is_saved(self):
         journal = SimpleNamespace(would_remove=MagicMock(return_value=7), resolved=[object()] * 12)

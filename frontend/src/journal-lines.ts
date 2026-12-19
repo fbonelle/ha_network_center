@@ -105,6 +105,9 @@ class JournalWording {
       const names = entry.detail.entities.map(role => (this.m.inventory as Record<string, string>)[String(role)] ?? String(role));
       return lines.entities_withdrawn + " · " + names.join(", ");
     }
+    if ((entry.kind === "source_relinked" || entry.kind === "source_lost") && Array.isArray(entry.detail.fields)) {
+      return lines[entry.kind] + " · " + sourceFieldNames(this.hass.language, entry.detail.fields).join(", ");
+    }
     if (entry.kind === "ha_started") return this.plural(lines.ha_started_one, lines.ha_started_other, count);
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
@@ -147,6 +150,10 @@ class JournalWording {
       checkin_tolerance: "intermittent", router_tracker: "linked", inventory_tracker: "linked", device_id: "linked", strict: "strict",
       inventory_hidden: "tracking", tracking: "tracking"};
     return [...new Set(fields.map(field => kinds[String(field)]).filter(Boolean).map(kind => names[kind]))];
+  }
+  /** The label of a line whose event is still in progress now: a burst that has not ended. */
+  inProgress(entry: JournalEntry, dayEnd: number) {
+    return entry.kind === "clients_reassigned" && entry.detail.open && dayEnd * 1000 > Date.now() ? this.m.journal.details.burst_now : "";
   }
   /** Duration, scope and evidence of a line, on one quieter line. */
   details(entry: JournalEntry, dayEnd: number) {
@@ -250,6 +257,9 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
     });
     li.append(names);
   }
+  // Still in progress: said by a label of its own, before the count that follows.
+  const open = wording.inProgress(entry, dayEnd);
+  if (open) li.append(statusPill("degraded", open));
   const details = wording.details(entry, dayEnd);
   if (details) {
     const small = document.createElement("small");
