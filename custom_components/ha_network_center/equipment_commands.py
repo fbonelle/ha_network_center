@@ -18,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
 from .coordinator import parse_nodes
-from .equipment_edits import still_referenced, tracking, with_setting
+from .equipment_edits import edited_record, still_referenced, tracking, with_setting
 from .event import record_change
 from .link_quality import response_history, response_sensor
 from .transfer import NODE, configuration
@@ -174,6 +174,39 @@ def setting_preview(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     result = entry.runtime_data.preview_setting(topology, UUID(msg["node_id"]))
     _LOGGER.debug("Setting previewed: state_changes=%s, incident=%s, push=%s",
                   "after" in result, result.get("incident"), result.get("push"))
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/tracking_preview",
+    vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000)),
+    vol.Required("tracking"): vol.In(("supervise", "observe", "ignore")),
+})
+@websocket_api.require_admin
+@callback
+def tracking_preview(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Say which incidents a tracking applied to a selection would close or open, without applying it.
+
+    The answer lists the equipment concerned (``closes``, ``opens``); both are empty when
+    the tracking would change no incident, or while it cannot be applied as it stands (the
+    apply itself says why).
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    chosen = set(msg["node_ids"])
+    stored = {item["node_id"]: item for item in entry.data.get("nodes", [])}
+    try:
+        # The same steps as the apply (``update_nodes``): its refusal first, then the edited records.
+        if msg["tracking"] == "ignore" and still_referenced(entry.data.get("observer_node_id"), stored, chosen & stored.keys()):
+            raise ValueError("in use")
+        topology = parse_nodes(NODE(edited_record(item, {"tracking": msg["tracking"]})) if key in chosen else item
+                               for key, item in stored.items())
+    except (ValueError, vol.Invalid):
+        _LOGGER.debug("Tracking preview skipped: the tree would not be valid")
+        connection.send_result(msg["id"], {"closes": [], "opens": []})
+        return
+    result = entry.runtime_data.preview_tracking(topology, [UUID(key) for key in chosen])
+    _LOGGER.debug("Tracking previewed: selected=%d, closes=%d, opens=%d", len(chosen), len(result["closes"]), len(result["opens"]))
     connection.send_result(msg["id"], result)
 
 

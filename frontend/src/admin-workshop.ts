@@ -88,6 +88,7 @@ class AdminWorkshop {
   inventory?: {review: number; fresh: number};
   inventoryRead = false;
   private dialog?: DialogShell;
+  private trackingEffect?: SettingEffect;
   private fileInput = document.createElement("input");
   private searchInput = document.createElement("input");
 
@@ -520,11 +521,21 @@ class AdminWorkshop {
     // nothing can be applied before a choice is made.
     const current = new Set((this.host.snapshot()?.nodes ?? []).filter(node => targets.has(node.node_id))
       .map(node => node.setup?.tracking ?? "supervise"));
-    let tracking: string = current.size === 1 ? [...current][0] : "";
+    const opened = current.size === 1 ? [...current][0] : "";
+    let tracking: string = opened;
     const effect = document.createElement("p");
     effect.className = "nc-field-help";
     const effects: Record<string, string> = {supervise: r.supervise_effect, observe: r.observe_effect, ignore: r.ignore_effect};
     effect.textContent = effects[tracking] ?? "";
+    // The tracking about to be applied says which incidents it will open or close.
+    const announce = this.trackingEffect ??= new SettingEffect(shell);
+    const names = new Map((this.host.snapshot()?.nodes ?? []).map(node => [node.node_id, node.name]));
+    const announced = () => {
+      const hass = this.host.hass();
+      if (!hass || !tracking || tracking === opened) announce.clear();
+      else announce.askSelection(hass, m, [...targets].sort(), tracking, id => names.get(id) ?? id);
+    };
+    announce.clear();
     const actions = () => shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, targets, {tracking},
@@ -533,11 +544,12 @@ class AdminWorkshop {
     const segments = shellSegmented(w.col_tracking, [
       {value: "supervise", label: m.inventory.supervise}, {value: "observe", label: r.observe_short},
       {value: "ignore", label: m.inventory.ignore},
-    ], tracking, value => { tracking = value; effect.textContent = effects[value]; actions(); });
+    ], tracking, value => { tracking = value; effect.textContent = effects[value]; actions(); announced(); });
     shell.clearBanner();
     shell.body.replaceChildren(segments, effect);
     actions();
-    shell.onClosed = undefined;
+    // The shell serves the other windows of the workshop: the announcement leaves with this one.
+    shell.onClosed = () => announce.clear();
     shell.show(this.element.getRootNode() as Node);
   }
 

@@ -163,6 +163,8 @@ async def verify_placements(ws, entry, device_id):
     assert told == {"before": "unknown", "after": "online", "reason": "reachable"}, told
     assert entry.data["nodes"] is stored and runtime.health == held
     assert (await request("setting_preview", node_id=client, changes={"network_max_age": 600}))["result"] == {}
+    assert (await request("tracking_preview", node_ids=[client, target], tracking="observe"))["result"] == {"closes": [], "opens": []}
+    assert not (await request("tracking_preview", node_ids=[], tracking="observe"))["success"]
     assert (await request("setting_preview", node_id=client, changes={"state_source": "nothing"}))["result"] == {}
     assert (await request("setting_preview", node_id=str(uuid4()), changes={"sleepy": True}))["error"]["code"] == "not_found"
     assert not (await request("setting_preview", node_id=client, changes={"name": "Other"}))["success"]
@@ -739,6 +741,8 @@ async def main():
                                      "node_id": "00000000-0000-0000-0000-000000000001", "enabled": True}),
                                 (8, {"type": "ha_network_center/setting_preview",
                                      "node_id": "00000000-0000-0000-0000-000000000001", "changes": {"sleepy": True}}),
+                                (9, {"type": "ha_network_center/tracking_preview",
+                                     "node_ids": ["00000000-0000-0000-0000-000000000001"], "tracking": "observe"}),
                             ):
                                 await ws.send_json({"id": command_id, **command})
                                 denied = await ws.receive_json()

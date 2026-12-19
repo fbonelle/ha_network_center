@@ -316,7 +316,8 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
-      "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings"];
+      "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings",
+      "effect","bulkeffect"];
     for (const [width,language] of [[360,"fr"],[390,"en"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       for (const screen of screens) {
@@ -332,11 +333,12 @@ try {
       }
     }
     // Visual references of the declarations: the address plan and the declaration windows,
-    // the link quality and the thresholds, wide and light, then at phone width and dark.
+    // the link quality, the thresholds and the announcement of what a setting will do, wide
+    // and light, then at phone width and dark.
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","linkquality","thresholds"]) {
+      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","linkquality","thresholds","effect","bulkeffect"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

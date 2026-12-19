@@ -11,6 +11,9 @@ interface SettingPreview {
   after?: string | null;
   reason?: string;
   checkin_age?: number;
+  /** Why the equipment would be without news, as the overview names it, and since when for a silent source. */
+  silent?: string;
+  silent_age?: number;
   incident?: "closes" | "opens";
   push?: "local" | "cloud";
   integration?: string;
@@ -60,7 +63,11 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
     let alarming = preview.incident === "opens";
     if (preview.after && preview.after !== preview.before) {
       const fresh = context.sourceChanged ? "_new" : "";
-      const reason = e[({
+      // Without news, the cause is said as the overview says it of an equipment in that state.
+      const lacking = (m.silent as Record<string, string>)[preview.silent ?? ""];
+      const silent = !lacking || preview.silent === "other" || (preview.silent === "stale" && preview.silent_age === undefined) ? ""
+        : (lacking.includes("{source}") ? lacking.slice(0, lacking.lastIndexOf(" · ")) : lacking);
+      const reason = silent || e[({
         reachable: "reason_reachable" + fresh, reachable_child: "reason_reachable_child",
         no_response: "reason_no_response" + fresh, checkin_overdue: "reason_checkin_overdue",
         absence_allowed: preview.checkin_age === undefined ? "reason_absence_allowed" : "reason_absence_checkin",
@@ -69,7 +76,7 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
       const sentence = (reason ? e.because.replace("{reason}", reason) : e.plain).replace("{sentence}", e.change);
       lines.push(settingEffectLine(sentence, {
         name: context.name, before: status(preview.before), after: status(preview.after),
-        age: formatQualityDuration(preview.checkin_age ?? 0, hass.language),
+        age: formatQualityDuration(preview.silent_age ?? preview.checkin_age ?? 0, hass.language),
       }));
       if (preview.incident) lines.push(settingEffectLine(preview.incident === "closes" ? e.closes : e.opens, {}, true));
       alarming ||= ["unknown", "offline", "unreachable"].includes(preview.after);
@@ -93,6 +100,29 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
   return blocks;
 }
 
+/** The block that tells what a tracking applied to a selection will do to its incidents. */
+function trackingEffectBlocks(preview: {closes?: string[]; opens?: string[]}, tracking: string, selected: number,
+  name: (nodeId: string) => string, m: TopologyMessages, language: string) {
+  const e = m.effect as Record<string, string>;
+  const counted = (key: string, count: number, values: Record<string, string | number> = {}) => formatTopologyMessage(
+    e[key + (new Intl.PluralRules(language).select(count) === "one" ? "_one" : "_other")], language, {count, ...values});
+  // Up to three names, in the reader's order, then how many more.
+  const named = (ids: string[]) => {
+    const names = ids.map(name).sort((a, b) => a.localeCompare(b, language, {numeric: true}));
+    const shown = names.slice(0, 3).join(", ");
+    return names.length > 3 ? counted("bulk_more", names.length - 3, {names: shown}) : shown;
+  };
+  const closes = preview.closes ?? [], opens = preview.opens ?? [];
+  const lines: HTMLElement[] = [];
+  if (opens.length) lines.push(settingEffectLine(counted("bulk_opens", opens.length, {names: named(opens)}), {}));
+  if (closes.length) {
+    lines.push(settingEffectLine(tracking === "ignore" ? counted("bulk_removed", closes.length)
+      : counted("bulk_closes", closes.length, {names: named(closes)}), {}));
+    lines.push(settingEffectLine(counted(tracking === "ignore" ? "bulk_ignore" : "bulk_observe", selected), {}, true));
+  }
+  return lines.length ? [settingEffectBlock(opens.length ? "warning" : "info", e.apply_title, lines)] : [];
+}
+
 /** Asks what a setting would do, a moment after the last change, and shows the answer in the dialog. */
 class SettingEffect {
   private timer?: number;
@@ -109,22 +139,34 @@ class SettingEffect {
     this.shell.setEffect([]);
   }
 
+  /** One equipment: the fields of its form, or the tracking chosen in its tracking window. */
   ask(hass: TopologyHass, m: TopologyMessages, nodeId: string, changes: Record<string, unknown>, context: SettingEffectContext) {
-    const asked = JSON.stringify([nodeId, changes, context]);
+    this.show(JSON.stringify([nodeId, changes, context]), async () => settingEffectBlocks(
+      await hass.callWS<SettingPreview>({type: "ha_network_center/setting_preview", node_id: nodeId, changes}), context, m, hass));
+  }
+
+  /** A selection: the tracking about to be applied to several equipment. */
+  askSelection(hass: TopologyHass, m: TopologyMessages, nodeIds: string[], tracking: string, name: (nodeId: string) => string) {
+    this.show(JSON.stringify([nodeIds, tracking]), async () => trackingEffectBlocks(
+      await hass.callWS<{closes: string[]; opens: string[]}>({type: "ha_network_center/tracking_preview", node_ids: nodeIds, tracking}),
+      tracking, nodeIds.length, name, m, hass.language));
+  }
+
+  private show(asked: string, read: () => Promise<HTMLElement[]>) {
     if (asked === this.asked) return;
     window.clearTimeout(this.timer);
     this.asked = asked;
     const serial = ++this.serial;
     // The announcement in view stays until the answer for the new values arrives.
     this.timer = window.setTimeout(async () => {
-      let preview: SettingPreview = {};
+      let blocks: HTMLElement[] = [];
       try {
-        preview = await hass.callWS<SettingPreview>({type: "ha_network_center/setting_preview", node_id: nodeId, changes});
+        blocks = await read();
       } catch (error) {
-        // An announcement that cannot be read is left out: the save itself is unchanged.
+        // An announcement that cannot be read is left out: saving itself is unchanged.
         console.debug("[ha_network_center] Setting preview unavailable: code=%s", requestErrorCode(error));
       }
-      if (serial === this.serial) this.shell.setEffect(settingEffectBlocks(preview, context, m, hass));
+      if (serial === this.serial) this.shell.setEffect(blocks);
     }, 350);
   }
 }

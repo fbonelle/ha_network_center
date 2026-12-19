@@ -102,7 +102,13 @@ class PreviewTests(unittest.TestCase):
 
     def test_a_source_that_has_published_nothing_leaves_the_equipment_without_news(self):
         silent = Probe(own=Status.ONLINE, incident=False).preview(None, state_entity=NEW)
-        self.assertEqual(silent, {"before": "online", "after": "unknown", "reason": "insufficient_evidence"})
+        self.assertEqual(silent, {"before": "online", "after": "unknown", "reason": "insufficient_evidence", "silent": "other"})
+        # Why nothing is known is said as the overview says it: a source that stopped reporting, with since when.
+        stale = Probe(own=Status.ONLINE, incident=False).preview(None, state_entity=NEW,
+                                                                 diagnostic={"quality": "stale", "reported_at": 500.0})
+        self.assertEqual((stale["silent"], stale["silent_age"]), ("stale", 600))
+        missing = Probe(own=Status.ONLINE, incident=False).preview(None, state_entity=NEW, diagnostic={"quality": "missing"})
+        self.assertEqual((missing["silent"], "silent_age" in missing), ("unavailable", False))
 
     def test_a_source_that_says_absent_opens_an_incident_at_once(self):
         absent = Probe(own=Status.ONLINE, incident=False).preview(reading(False, NEW), state_entity=NEW)
@@ -142,6 +148,37 @@ class PreviewTests(unittest.TestCase):
         # The answer is older than the declaration: the equipment stays switched off on purpose.
         self.assertEqual(probe.preview(reading(True, NEW), state_entity=NEW), {})
 
+    def test_a_tracking_applied_to_a_selection_names_the_incidents_it_ends_or_opens(self):
+        other = str(UUID(int=3))
+        both = [*records(), {"node_id": other, "name": "Synthetic lamp", "parent_id": ROOT}]
+
+        def probe(incident=True, **device):
+            found = Probe(incident=incident, **device)
+            found.topology = parse_nodes([*records(**device), both[2]])
+            found.health[UUID(other)] = Health(own=Status.ONLINE, effective=Status.ONLINE, reason="reachable")
+            return found
+
+        def tree(**device):
+            return parse_nodes([*records(**device), both[2]])
+
+        chosen = [UUID(DEVICE), UUID(other)]
+        with patch.object(setting_preview.dt_util, "utcnow", return_value=SimpleNamespace(timestamp=lambda: 1100.0)):
+            held = probe()
+            before = (dict(held.health), dict(held.incidents))
+            # Observed from now on: the incident of the one that does not answer ends; the other had none.
+            self.assertEqual(held.preview_tracking(tree(importance="ignored"), chosen), {"closes": [DEVICE], "opens": []})
+            self.assertEqual((held.health, held.incidents), before, "a preview changes nothing the runtime holds")
+            # Supervised again while it does not answer: its incident opens at once.
+            watched = probe(incident=False, importance="ignored")
+            self.assertEqual(watched.preview_tracking(tree(), chosen), {"closes": [], "opens": [DEVICE]})
+            # Ignored: the record leaves the tree with its incident.
+            self.assertEqual(probe().preview_tracking(parse_nodes([records()[0], both[2]]), chosen), {"closes": [DEVICE], "opens": []})
+            # The tracking already in place, or a paused supervision: nothing to tell.
+            self.assertEqual(probe().preview_tracking(tree(), chosen), {"closes": [], "opens": []})
+            paused = probe()
+            paused.paused_since = 900.0
+            self.assertEqual(paused.preview_tracking(tree(importance="ignored"), chosen), {"closes": [], "opens": []})
+
     def test_an_unknown_equipment_announces_nothing(self):
         probe = Probe()
         self.assertEqual(probe.preview_setting(probe.topology, UUID(int=9)), {})
@@ -178,6 +215,21 @@ class RecordTests(unittest.TestCase):
         runtime.preview_setting.assert_called_once()
         handler(hass, connection, {"id": 3, "node_id": str(UUID(int=9)), "changes": {"sleepy": True}})
         self.assertEqual(connection.send_error.call_args.args[:2], (3, "not_found"))
+        # A selection: the tree is built with the tracking applied to the chosen records only.
+        runtime.preview_tracking.return_value = {"closes": [DEVICE], "opens": []}
+        bulk = commands.tracking_preview.__wrapped__
+        bulk(hass, connection, {"id": 5, "node_ids": [DEVICE], "tracking": "observe"})
+        connection.send_result.assert_called_with(5, {"closes": [DEVICE], "opens": []})
+        topology, chosen = runtime.preview_tracking.call_args.args
+        self.assertEqual((topology.nodes[UUID(DEVICE)].importance, topology.nodes[UUID(ROOT)].importance, chosen),
+                         ("ignored", "normal", [UUID(DEVICE)]))
+        # Ignoring the router others hang from is refused by the apply: nothing is announced.
+        bulk(hass, connection, {"id": 6, "node_ids": [ROOT], "tracking": "ignore"})
+        connection.send_result.assert_called_with(6, {"closes": [], "opens": []})
+        self.assertEqual(entry.data["nodes"], records())
+        for refused in ({"node_ids": [], "tracking": "observe"}, {"node_ids": [DEVICE], "tracking": "sometimes"}):
+            with self.subTest(refused=refused), self.assertRaises(vol.Invalid):
+                commands.tracking_preview._ws_schema({"id": 7, "type": "ha_network_center/tracking_preview", **refused})
         schema = commands.setting_preview._ws_schema
         self.assertEqual(schema({"id": 4, "type": "ha_network_center/setting_preview", "node_id": DEVICE,
                                  "changes": {"tracking": "observe", "sleepy": True}})["changes"], {"tracking": "observe", "sleepy": True})

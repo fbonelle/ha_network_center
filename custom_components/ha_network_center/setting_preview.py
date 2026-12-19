@@ -9,7 +9,7 @@ nothing is published, and no state the runtime holds is touched.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -23,7 +23,7 @@ from .const import CONNECTIVITY_DEFAULT_AGE, FAILURE_GRACE
 from .health import Health, evaluate
 from .incidents import reconcile
 from .models import Node, Source, Status
-from .sources import CONNECTIVITY_PROVIDERS, inventory_observation, push_class, read_connectivity
+from .sources import CONNECTIVITY_PROVIDERS, inventory_observation, push_class, read_connectivity, silence
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -89,10 +89,11 @@ class SettingPreview:
         when saving changes nothing worth telling. Else it names the state the equipment
         holds (``before``) and the one it would take (``after``, null when the record leaves
         the tree) with the engine's ``reason`` for it, the age of its last check-in when it
-        would read as sleeping (``checkin_age``, in seconds), what becomes of an incident it
-        causes (``incident``: ``closes`` or ``opens``), and, when the presence source just
-        chosen publishes on change only, ``push`` (``local`` or ``cloud``) with the domain of
-        its ``integration``.
+        would read as sleeping (``checkin_age``, in seconds), why it would be without news
+        (``silent``, the cause the overview names, with ``silent_age`` in seconds for a source
+        that stopped reporting), what becomes of an incident it causes (``incident``:
+        ``closes`` or ``opens``), and, when the presence source just chosen publishes on
+        change only, ``push`` (``local`` or ``cloud``) with the domain of its ``integration``.
         """
         previous, held = self.topology.nodes.get(node_id), self.health.get(node_id)
         if previous is None or held is None:
@@ -109,7 +110,7 @@ class SettingPreview:
             # While supervision is paused nothing is evaluated: the state waits for the resume.
             return result
         now = dt_util.utcnow().timestamp()
-        states = self._evaluated(topology, node, held, now)
+        states, diagnostic = self._evaluated(topology, node, held, now)
         after = states[node_id]
         _active, changes = reconcile(topology, states, self.incidents, now,
                                      frozenset({node_id}) if after.own != held.own else frozenset())
@@ -124,12 +125,59 @@ class SettingPreview:
             result["reason"] = after.reason
             if after.own == Status.SLEEPING and after.last_checkin:
                 result["checkin_age"] = max(0, int(now - after.last_checkin))
+            if after.own == Status.UNKNOWN:
+                # Why nothing is known, as the overview says it of an equipment without news.
+                found = silence(diagnostic)
+                result["silent"] = found["cause"]
+                if "since" in found:
+                    result["silent_age"] = max(0, int(now - found["since"]))
         if incident:
             result["incident"] = incident
         return result
 
-    def _evaluated(self, topology: Topology, node: Node, held: Health, now: float) -> Mapping[UUID, Health]:
-        """The states a refresh would give once the record is saved: the last evidence read, and this equipment's read anew."""
+    def preview_tracking(self, topology: Topology, node_ids: Collection[UUID]) -> dict[str, list[str]]:
+        """Say which incidents a tracking applied to several equipment would close or open.
+
+        ``topology`` is the tree once the tracking is applied. A tracking changes whether an
+        absence counts, not how a presence is read: the evidence of the last refresh is
+        evaluated as it is. The answer lists the equipment whose incident would end
+        (``closes``) and those for which one would open (``opens``); it is empty while
+        supervision is paused.
+        """
+        result: dict[str, list[str]] = {"closes": [], "opens": []}
+        if self.paused_since is not None:
+            return result
+        # An ignored record leaves the tree, and the incident it caused with it.
+        result["closes"] = [str(key) for key in node_ids if key not in topology.nodes and key in self.incidents]
+        changed = {key for key in node_ids if key in topology.nodes and key in self.topology.nodes and key in self.health
+                   and presence_changes(self.topology.nodes[key], topology.nodes[key])}
+        if not changed:
+            return result
+        observations, powered_off, checkins = self._evidence
+        now = dt_util.utcnow().timestamp()
+        states = evaluate(
+            topology, observations, now=now,
+            previous={**self.health, **{key: replace(self.health[key], pending_since=None, failure_key=()) for key in changed}},
+            checkins=checkins, maintenance=self.maintenance.keys(), powered_off=powered_off,
+            global_maintenance=self.global_maintenance, grace_period=self.supervision[FAILURE_GRACE], settled=changed,
+        )
+        _active, changes = reconcile(topology, states, self.incidents, now,
+                                     frozenset(key for key in changed if states[key].own != self.health[key].own))
+        known = {item.incident_id for item in self.incidents.values()}
+        for item in changes:
+            if item.cause not in changed:
+                continue
+            if item.resolution:
+                result["closes"].append(str(item.cause))
+            elif item.incident_id not in known:
+                result["opens"].append(str(item.cause))
+        return result
+
+    def _evaluated(self, topology: Topology, node: Node, held: Health, now: float) -> tuple[Mapping[UUID, Health], Mapping[str, Any]]:
+        """The states a refresh would give once the record is saved, and what the equipment's presence source says.
+
+        The last evidence read is kept, and this equipment's presence is read anew.
+        """
         observations, powered_off, checkins = self._evidence
         observer_root = topology.roots.get(self.observer_id) if self.observer_id else None
         entities = er.async_get(self.hass)
@@ -156,7 +204,7 @@ class SettingPreview:
             powered_off=(powered_off - {node.node_id}) | ({node.node_id} if off else set()),
             global_maintenance=self.global_maintenance, grace_period=self.supervision[FAILURE_GRACE],
             settled={node.node_id},
-        )
+        ), diagnostic
 
     def _push_class(self, node: Node) -> tuple[str, str] | None:
         """``local`` or ``cloud``, and the integration, when the presence entity of the record publishes on change only."""

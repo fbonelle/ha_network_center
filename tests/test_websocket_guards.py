@@ -15,7 +15,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
-from custom_components.ha_network_center import report_commands, websocket_api
+from custom_components.ha_network_center import inventory_commands, report_commands, websocket_api
 
 NODE = UUID(int=1)
 OTHER = UUID(int=2)
@@ -117,7 +117,7 @@ class OptionsFormTests(unittest.IsolatedAsyncioTestCase):
 class DiagnosticTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_diagnostic_runs_once_at_a_time_on_a_known_equipment(self):
         hass, _, runtime = setup(diagnostic_lock=asyncio.Lock(), snapshot={"nodes": [{"node_id": str(NODE)}]})
-        request = inspect.unwrap(websocket_api.diagnose_equipment)
+        request = inspect.unwrap(inventory_commands.diagnose_equipment)
         target = connection()
         await request(hass, target, {"id": 1, "node_id": str(OTHER)})
         self.assertEqual(errors(target), [(1, "unknown_node")])
@@ -137,14 +137,14 @@ class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
     def loaded(self):
         monitor = SimpleNamespace(scan=AsyncMock(), status=lambda: {"last": None})
         hass, entry, runtime = setup(inventory_monitor=monitor, import_lock=asyncio.Lock())
-        entry.options = {websocket_api.DISABLED_SOURCES: ["arp"]}
+        entry.options = {inventory_commands.DISABLED_SOURCES: ["arp"]}
         return hass, entry, runtime
 
     async def test_a_decision_waits_for_a_running_import(self):
         hass, _, runtime = self.loaded()
         await runtime.import_lock.acquire()
         target = connection()
-        await inspect.unwrap(websocket_api.network_inventory)(hass, target, {
+        await inspect.unwrap(inventory_commands.network_inventory)(hass, target, {
             "id": 1, "scan": False, "include_optional": False,
             "decision": {"key": "k", "token": "t", "policy": "observe", "publish": []}})
         self.assertEqual(errors(target), [(1, "inventory_changed")])
@@ -153,9 +153,9 @@ class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_unexpected_refusal_reads_as_an_invalid_topology(self):
         hass, _, _ = self.loaded()
         target = connection()
-        with patch.object(websocket_api, "inventory_decision", side_effect=ValueError("synthetic detail")), \
-                self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
-            await inspect.unwrap(websocket_api.network_inventory)(hass, target, {
+        with patch.object(inventory_commands, "inventory_decision", side_effect=ValueError("synthetic detail")), \
+                self.assertLogs(inventory_commands._LOGGER, "WARNING") as logs:
+            await inspect.unwrap(inventory_commands.network_inventory)(hass, target, {
                 "id": 2, "scan": False, "include_optional": False,
                 "decision": {"key": "k", "token": "t", "policy": "observe", "publish": []}})
         self.assertEqual(errors(target), [(2, "invalid_topology")])
@@ -265,17 +265,17 @@ class NodeDetailTests(unittest.IsolatedAsyncioTestCase):
 class IdentityTests(unittest.IsolatedAsyncioTestCase):
     def loaded(self):
         hass, entry, runtime = setup(snapshot={"nodes": []})
-        entry.options = {websocket_api.DISABLED_SOURCES: ["arp"]}
+        entry.options = {inventory_commands.DISABLED_SOURCES: ["arp"]}
         entry.data = {"nodes": []}
         return hass, entry, runtime
 
     async def test_an_identity_needs_a_present_row_and_its_last_profile(self):
         hass, entry, _ = self.loaded()
         row = {"key": "demo", "node": None, "ips": [], "macs": [], "identity": [], "ip_conflict": False}
-        request = inspect.unwrap(websocket_api.inventory_identity)
-        with patch.object(websocket_api, "inventory_preview"), \
-                patch.object(websocket_api, "presentation", return_value={"rows": [row]}), \
-                patch.object(websocket_api, "describe_network_identity", AsyncMock(return_value={})):
+        request = inspect.unwrap(inventory_commands.inventory_identity)
+        with patch.object(inventory_commands, "inventory_preview"), \
+                patch.object(inventory_commands, "presentation", return_value={"rows": [row]}), \
+                patch.object(inventory_commands, "describe_network_identity", AsyncMock(return_value={})):
             missing = connection()
             await request(hass, missing, {"id": 1, "key": "other"})
             stale = connection()
@@ -297,7 +297,7 @@ class InventoryReportTests(unittest.IsolatedAsyncioTestCase):
         await request(hass, target, {"id": 1})
         self.assertEqual(errors(target), [(1, "stale")])
         monitor.report = AsyncMock(return_value={"current": True})
-        entry.options = {websocket_api.DISABLED_SOURCES: ["dhcp"]}
+        entry.options = {inventory_commands.DISABLED_SOURCES: ["dhcp"]}
         target = connection()
         with patch("custom_components.ha_network_center.infrastructure.host_network",
                    AsyncMock(return_value={"gateway": "192.0.2.1", "dhcp_server": "192.0.2.1"})):

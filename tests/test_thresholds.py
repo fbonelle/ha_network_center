@@ -203,7 +203,7 @@ class RuntimeThresholdTests(unittest.TestCase):
         runtime.journal_days[("2026-12-01", None)] = {"entries": []}
         runtime.journal_recent[("today", None)] = (0.0, {})
         runtime.quality_cache[(7, ())] = (0.0, {})
-        with self.assertLogs("custom_components.ha_network_center.coordinator", "INFO") as logs:
+        with self.assertLogs("custom_components.ha_network_center.option_updates", "INFO") as logs:
             runtime.apply_supervision_options({THRESHOLDS: {BURST_MIN_CLIENTS: 5, SIGNAL_GOOD_DBM: -55}})
         self.assertIn("changed=2", "".join(logs.output))
         self.assertEqual((runtime.thresholds[BURST_MIN_CLIENTS], runtime.attachments.limits[BURST_MIN_CLIENTS]), (5, 5))

@@ -4,11 +4,27 @@ interface LanTopologyView {
   renderDetails: typeof lanTopologyRenderDetails;
   renderInternetDetails: typeof lanTopologyRenderInternetDetails;
   renderViewLinks: typeof lanTopologyRenderViewLinks;
+  recordReadingFacts: typeof lanTopologyRecordReadingFacts;
+  recordAddressFacts: typeof lanTopologyRecordAddressFacts;
+  recordLocationFacts: typeof lanTopologyRecordLocationFacts;
+  recordHardwareFacts: typeof lanTopologyRecordHardwareFacts;
+  recordStateFacts: typeof lanTopologyRecordStateFacts;
+  recordTechnicalFacts: typeof lanTopologyRecordTechnicalFacts;
+  recordTrackingSummary: typeof lanTopologyRecordTrackingSummary;
+  recordWifiIssues: typeof lanTopologyRecordWifiIssues;
 }
 
 LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
 LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetails;
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
+LanTopologyView.prototype.recordReadingFacts = lanTopologyRecordReadingFacts;
+LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
+LanTopologyView.prototype.recordLocationFacts = lanTopologyRecordLocationFacts;
+LanTopologyView.prototype.recordHardwareFacts = lanTopologyRecordHardwareFacts;
+LanTopologyView.prototype.recordStateFacts = lanTopologyRecordStateFacts;
+LanTopologyView.prototype.recordTechnicalFacts = lanTopologyRecordTechnicalFacts;
+LanTopologyView.prototype.recordTrackingSummary = lanTopologyRecordTrackingSummary;
+LanTopologyView.prototype.recordWifiIssues = lanTopologyRecordWifiIssues;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
   // The footer names the command in one word; its full name is its accessible name.
@@ -97,13 +113,13 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   if (node.link && node.link !== "unknown" || node.wifi_band_ghz) this.appendBand(this.detailBadges, node);
   this.detailBadges.append(topologyRole(downstream,this.locale));
   const facts = recordFacts();
-  recordReadingFacts(this, node, facts, statuses);
+  this.recordReadingFacts(node, facts, statuses);
   const editable = this.manage || this.hasAttribute("data-embedded") || !!this.config.editable;
-  recordAddressFacts(this, node, facts, editable);
-  recordLocationFacts(this, node, facts, parent, router, ap);
-  recordHardwareFacts(this, node, facts);
-  recordStateFacts(this, node, facts, activeIncidents ?? 0);
-  const services = recordTechnicalFacts(this, node, facts);
+  this.recordAddressFacts(node, facts, editable);
+  this.recordLocationFacts(node, facts, parent, router, ap);
+  this.recordHardwareFacts(node, facts);
+  this.recordStateFacts(node, facts, activeIncidents ?? 0);
+  const services = this.recordTechnicalFacts(node, facts);
   for (const section of Array.from(facts.element.children)) if (!section.querySelector("dt")) section.remove();
   this.detailContent.replaceChildren(facts.element);
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
@@ -111,7 +127,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // A switch shows its declared ports; any equipment, the smallest declared capacity on its path.
   if (node.node_type === "switch") this.detailContent.append(this.portsBlock(node, editable));
   if (node.path_rate) this.detailContent.append(this.pathRateBlock(node));
-  const tracking = recordTrackingSummary(this, node, trackingFacts);
+  const tracking = this.recordTrackingSummary(node, trackingFacts);
   if (tracking) this.detailContent.append(tracking);
   this.diagnosticRows.replaceChildren(...Array.from(facts.technical.children));
   this.diagnosticFold.hidden = !this.diagnosticRows.childElementCount;
@@ -119,7 +135,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.equipmentDiagnostic.element.append(this.diagnosticFold);
   this.detailContent.append(this.equipmentDiagnostic.element);
   this.detailActions.querySelector("a")?.remove();
-  recordWifiIssues(this, node);
+  this.recordWifiIssues(node);
   if (!this.record.details) {
     const message = document.createElement("p");
     message.setAttribute("role", "status");
@@ -192,50 +208,50 @@ function recordFacts(): RecordFacts {
 }
 
 /** What is read of the equipment now, for Diagnostics: its own state, its reason and its Wi-Fi readings. */
-function recordReadingFacts(view: LanTopologyView, node: TopologyNode, facts: RecordFacts, statuses: Record<string, string>) {
-  const reasons: Record<string, string> = view.messages.reasons;
-  if (node.own_status !== node.effective_status) facts.add(view.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
-  facts.add(view.messages.reason, node.reason ? reasons[node.reason] ?? node.reason : null);
-  facts.add(view.messages.confidence, node.confidence
-    ? ({ confirmed: view.messages.confirmed, inferred: view.messages.inferred,
-         unknown: view.messages.unknown }[node.confidence] ?? node.confidence) : null);
+function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, statuses: Record<string, string>) {
+  const reasons: Record<string, string> = this.messages.reasons;
+  if (node.own_status !== node.effective_status) facts.add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
+  facts.add(this.messages.reason, node.reason ? reasons[node.reason] ?? node.reason : null);
+  facts.add(this.messages.confidence, node.confidence
+    ? ({ confirmed: this.messages.confirmed, inferred: this.messages.inferred,
+         unknown: this.messages.unknown }[node.confidence] ?? node.confidence) : null);
   if (node.wifi_band_ghz != null || node.link === "wifi" || node.observed_wifi_parent_id) {
-    const band = view.bandLabel(node) || view.messages.unknown;
+    const band = this.bandLabel(node) || this.messages.unknown;
     // A band read from the client's BSSID, or deduced from a network name on a single band, says so.
-    facts.add(view.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID"
-      : node.wifi_band_source === "ssid" ? band + " · " + view.messages.radios.band_deduced : band);
+    facts.add(this.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID"
+      : node.wifi_band_source === "ssid" ? band + " · " + this.messages.radios.band_deduced : band);
   }
   // The radio of its access point gives the Wi-Fi standard and the declared capacity of the link.
   if (node.wifi_standard || node.wifi_rate_mbps) {
-    facts.add(view.messages.radios.link, [node.wifi_standard ? view.messages.radios.standards[node.wifi_standard] : "",
-      node.wifi_rate_mbps ? rateText(view.locale.language, node.wifi_rate_mbps) : "", view.messages.radios.link_declared]
+    facts.add(this.messages.radios.link, [node.wifi_standard ? this.messages.radios.standards[node.wifi_standard] : "",
+      node.wifi_rate_mbps ? rateText(this.locale.language, node.wifi_rate_mbps) : "", this.messages.radios.link_declared]
       .filter(Boolean).join(" · "));
   }
-  if (node.reported_medium) facts.add(view.messages.filter_device_link, view.messages.link_options[node.reported_medium as keyof typeof view.messages.link_options]);
+  if (node.reported_medium) facts.add(this.messages.filter_device_link, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
   facts.add("SSID", node.observed_ssid);
-  facts.add(view.messages.usual_ssid, node.usual_ssid || null);
+  facts.add(this.messages.usual_ssid, node.usual_ssid || null);
   facts.add("BSSID", node.observed_bssid);
-  const sourceQuality: Record<string, string> = view.messages.source_quality;
-  for (const [kind, reading] of Object.entries(view.record.details?.wifi_diagnostics ?? {})) {
-    const accessPoint = view.snapshot?.nodes.find(item => item.node_id === reading.access_point);
-    const band = reading.band == null ? "" : reading.band.toLocaleString(view.locale.language) + " GHz";
-    const timestamp = reading.at == null ? "" : formatTopologyMoment(view.locale.language, reading.at * 1000);
+  const sourceQuality: Record<string, string> = this.messages.source_quality;
+  for (const [kind, reading] of Object.entries(this.record.details?.wifi_diagnostics ?? {})) {
+    const accessPoint = this.snapshot?.nodes.find(item => item.node_id === reading.access_point);
+    const band = reading.band == null ? "" : reading.band.toLocaleString(this.locale.language) + " GHz";
+    const timestamp = reading.at == null ? "" : formatTopologyMoment(this.locale.language, reading.at * 1000);
     facts.add(kind.toUpperCase(), [sourceQuality[reading.quality], reading.entity, reading.value, accessPoint?.name, band, timestamp]
       .filter(Boolean).join(" · "));
   }
   if (node.wifi_issues?.length) {
-    facts.add(view.messages.filter_device_link, view.messages.link_options[node.link as keyof typeof view.messages.link_options] ?? view.messages.unknown);
-    for (const [kind, observation] of Object.entries(view.record.details?.wifi_evidence ?? {})) {
-      facts.add(kind === "link" ? view.messages.filter_device_link : kind.toUpperCase(),
-        [observation.value, observation.entity,formatTopologyMoment(view.locale.language, observation.at*1000)].join(" · "));
+    facts.add(this.messages.filter_device_link, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
+    for (const [kind, observation] of Object.entries(this.record.details?.wifi_evidence ?? {})) {
+      facts.add(kind === "link" ? this.messages.filter_device_link : kind.toUpperCase(),
+        [observation.value, observation.entity,formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
     }
   }
 }
 
 /** Addresses: the MAC address identifies the equipment, its IP address follows it. */
-function recordAddressFacts(view: LanTopologyView, node: TopologyNode, facts: RecordFacts, editable: boolean) {
-  facts.group(view.messages.record.group_addresses);
-  const a = view.messages.addresses;
+function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, editable: boolean) {
+  facts.group(this.messages.record.group_addresses);
+  const a = this.messages.addresses;
   const lacks = new Set(node.address_missing ?? []);
   const flag = (missing: boolean) => {
     if (!missing) return;
@@ -247,7 +263,7 @@ function recordAddressFacts(view: LanTopologyView, node: TopologyNode, facts: Re
     enter.type = "button";
     enter.className = "secondary-action";
     enter.textContent = a.enter;
-    enter.onclick = () => view.editEquipment.click();
+    enter.onclick = () => this.editEquipment.click();
     value.append(" ", enter);
   };
   facts.add(a.mac, macText(node) || (node.unmanaged ? a.none_expected : a.unknown));
@@ -260,13 +276,13 @@ function recordAddressFacts(view: LanTopologyView, node: TopologyNode, facts: Re
     facts.last()?.append(why);
   }
   // An equipment that does not answer keeps its last address, with the time it was last observed.
-  const seenAt = view.record.details?.ip_at;
+  const seenAt = this.record.details?.ip_at;
   const origin = !node.ip ? "" : node.ip_source === "manual" ? a.sources.manual
-    : node.ip_source ? view.format(a.source, {source: addressSourceLabel(view.messages, node.ip_source)}) : "";
+    : node.ip_source ? this.format(a.source, {source: addressSourceLabel(this.messages, node.ip_source)}) : "";
   const lastKnown = node.ip && node.effective_status !== "online" && seenAt
-    ? view.format(a.last_known, {when: formatTopologyMoment(view.locale.language, seenAt * 1000)}) : "";
-  facts.add(view.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen),
-    node.ip ? [lastKnown, origin, node.ip_assignment ? view.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
+    ? this.format(a.last_known, {when: formatTopologyMoment(this.locale.language, seenAt * 1000)}) : "";
+  facts.add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen),
+    node.ip ? [lastKnown, origin, node.ip_assignment ? this.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
       .filter(Boolean).join(" · ") : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
@@ -275,174 +291,174 @@ function recordAddressFacts(view: LanTopologyView, node: TopologyNode, facts: Re
       const rename = document.createElement("button");
       rename.type = "button";
       rename.className = "secondary-action";
-      rename.textContent = view.format(a.rename, {name: node.suggested_name});
-      rename.disabled = view.busy;
-      rename.onclick = () => void view.takeReportedName(node.node_id, node.suggested_name!);
+      rename.textContent = this.format(a.rename, {name: node.suggested_name});
+      rename.disabled = this.busy;
+      rename.onclick = () => void this.takeReportedName(node.node_id, node.suggested_name!);
       facts.last()?.append(" ", rename);
     }
   }
 }
 
 /** Location: the parent, the path, the room, the router and the access point, with the placement questions. */
-function recordLocationFacts(view: LanTopologyView, node: TopologyNode, facts: RecordFacts,
+function lanTopologyRecordLocationFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts,
   parent: TopologyNode | undefined, router: TopologyNode | undefined, ap: TopologyNode | undefined) {
   const org = node.organization;
-  facts.group(view.messages.record.group_location);
-  facts.add(view.messages.physical_parent, parent?.name);
+  facts.group(this.messages.record.group_location);
+  facts.add(this.messages.physical_parent, parent?.name);
   // Outside the views of the Network tab nothing shows where the equipment stands: the
   // record names the path from the root down to its parent.
-  if (view.recordWindow || !panelViewGroup(view.view)) {
-    const byId = new Map((view.snapshot?.nodes ?? []).map(item => [item.node_id, item]));
+  if (this.recordWindow || !panelViewGroup(this.view)) {
+    const byId = new Map((this.snapshot?.nodes ?? []).map(item => [item.node_id, item]));
     const chain: string[] = [], seen = new Set<string>();
     for (let above = parent; above && !seen.has(above.node_id); above = above.parent_id ? byId.get(above.parent_id) : undefined) {
       seen.add(above.node_id);
       chain.unshift(above.name);
     }
-    if (chain.length > 1) facts.add(view.messages.diagnosis.path, chain.join(" › "));
+    if (chain.length > 1) facts.add(this.messages.diagnosis.path, chain.join(" › "));
   }
-  facts.add(view.messages.room, org?.area);
-  facts.add(view.messages.floor_name, org?.floor);
-  facts.add(view.messages.ha_labels, org?.labels?.join(", ") || null);
-  if (!node.access_point_unknown || node.parent_id) facts.add(view.messages.network_router, router?.name);
-  if (ap) facts.add(node.observed_wifi_parent_id ? view.messages.wifi_observed : estimatedLabel(view.messages, node), ap.name);
+  facts.add(this.messages.room, org?.area);
+  facts.add(this.messages.floor_name, org?.floor);
+  facts.add(this.messages.ha_labels, org?.labels?.join(", ") || null);
+  if (!node.access_point_unknown || node.parent_id) facts.add(this.messages.network_router, router?.name);
+  if (ap) facts.add(node.observed_wifi_parent_id ? this.messages.wifi_observed : estimatedLabel(this.messages, node), ap.name);
   // The last access point observed, with its time, while nothing current places the client.
-  const lastAp = !ap && node.link !== "wired" ? view.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
-  if (lastAp) facts.add(view.messages.wifi_last_known, lastAp.name,
-    node.last_wifi_at == null ? "" : formatTopologyMoment(view.locale.language, node.last_wifi_at * 1000));
+  const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
+  if (lastAp) facts.add(this.messages.wifi_last_known, lastAp.name,
+    node.last_wifi_at == null ? "" : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000));
   // A Wi-Fi client its router places on its network without naming the access point: the
   // record says so and offers the same question as the clients to place.
   if (!ap && !lastAp && !parent && router && node.link === "wifi" && !node.access_point_unknown) {
-    const waiting = view.messages.waiting_placement;
+    const waiting = this.messages.waiting_placement;
     facts.add(waiting.access_point_label, waiting.not_reported_by_router);
-    if (view.manage || view.config.editable) {
+    if (this.manage || this.config.editable) {
       const choose = document.createElement("button");
       choose.type = "button";
       choose.className = "secondary-action";
       choose.textContent = waiting.choose;
-      choose.disabled = view.busy;
-      choose.onclick = () => view.openWaitingPlacement([node.node_id]);
+      choose.disabled = this.busy;
+      choose.onclick = () => this.openWaitingPlacement([node.node_id]);
       facts.last()?.append(" ", choose);
     }
   }
   // A client without a declared link that the router sees on a cable: the record says so and
   // asks where it is plugged in, never for an access point.
   if (!parent && router && seenWired(node) && !node.access_point_unknown) {
-    const waiting = view.messages.waiting_placement;
+    const waiting = this.messages.waiting_placement;
     facts.add(waiting.wired_label, waiting.wired_seen);
-    if (view.manage || view.config.editable) {
+    if (this.manage || this.config.editable) {
       const choose = document.createElement("button");
       choose.type = "button";
       choose.className = "secondary-action";
       choose.textContent = waiting.choose_wired;
-      choose.disabled = view.busy;
-      choose.onclick = () => view.openWaitingPlacement([node.node_id]);
+      choose.disabled = this.busy;
+      choose.onclick = () => this.openWaitingPlacement([node.node_id]);
       facts.last()?.append(" ", choose);
     }
   }
   // An accepted unknown access point stays reversible from the record.
   if (node.access_point_unknown && !node.parent_id) {
-    const waiting = view.messages.waiting_placement;
-    facts.add(view.messages.network_router, [router?.name, waiting.not_reported].filter(Boolean).join(" · "));
-    if (view.manage || view.config.editable) {
+    const waiting = this.messages.waiting_placement;
+    facts.add(this.messages.network_router, [router?.name, waiting.not_reported].filter(Boolean).join(" · "));
+    if (this.manage || this.config.editable) {
       const again = document.createElement("button");
       again.type = "button";
       again.className = "secondary-action";
       again.textContent = waiting.ask_again;
-      again.disabled = view.busy;
-      again.onclick = () => void view.askAccessPointAgain(node.node_id);
+      again.disabled = this.busy;
+      again.onclick = () => void this.askAccessPointAgain(node.node_id);
       facts.last()?.append(" ", again);
     }
   }
 
-  facts.add(view.messages.declared_speed, view.linkSpeed(node));
-  if (node.parent_port != null) facts.add(view.messages.ports.parent_port, view.format(view.messages.ports.port, {number: node.parent_port}));
+  facts.add(this.messages.declared_speed, this.linkSpeed(node));
+  if (node.parent_port != null) facts.add(this.messages.ports.parent_port, this.format(this.messages.ports.port, {number: node.parent_port}));
 }
 
 /** Hardware: manufacturer and model with the way they were filled, the power, then the quality of the link. */
-function recordHardwareFacts(view: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
-  const a = view.messages.addresses, org = node.organization;
-  facts.group(view.messages.record.group_hardware);
+function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
+  const a = this.messages.addresses, org = node.organization;
+  facts.group(this.messages.record.group_hardware);
   // Manufacturer and model: what an administrator typed, else what the most precise source reports.
   const identity = node.identity;
   const hardware = [identity?.manufacturer ?? org?.manufacturer, identity?.model ?? org?.model].filter(Boolean).join(" · ");
   const origins = [...new Set([identity?.manufacturer_source, identity?.model_source].filter((value): value is string => !!value))];
   const reported = origins.filter(value => value !== "manual");
   const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
-    : view.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(view.messages, value)).join(", ")});
-  facts.add(view.messages.hardware_model, hardware || null, filled);
-  facts.add(view.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(view.locale.language)} W`);
-  view.linkQualityFacts(node, facts.group, facts.add, facts.rows);
+    : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
+  facts.add(this.messages.hardware_model, hardware || null, filled);
+  facts.add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  this.linkQualityFacts(node, facts.group, facts.add, facts.rows);
 }
 
 /** State: the measured rate, the coverage of the branch, the incidents, the source in use and the last evidence. */
-function recordStateFacts(view: LanTopologyView, node: TopologyNode, facts: RecordFacts, activeIncidents: number) {
-  facts.group(view.messages.record.group_state);
-  facts.add(view.messages.measured_link_rate,
-    node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(view.locale.language)} Mbit/s`);
-  if (node.maintenance_inherited) facts.add(view.messages.maintenance, view.messages.inherited);
+function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, activeIncidents: number) {
+  facts.group(this.messages.record.group_state);
+  facts.add(this.messages.measured_link_rate,
+    node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
+  if (node.maintenance_inherited) facts.add(this.messages.maintenance, this.messages.inherited);
   // A branch that supervises nothing has no coverage to give.
-  if (node.branch?.counts.supervised) facts.add(view.messages.branch_coverage,
+  if (node.branch?.counts.supervised) facts.add(this.messages.branch_coverage,
     `${node.branch.counts.known}/${node.branch.counts.supervised}`);
-  if (activeIncidents) facts.add(view.messages.active_incidents, activeIncidents);
-  const source = node.source ?? view.record.details?.source;
-  const sourceLabels: Record<string, string> = view.messages.source_labels;
-  facts.add(view.messages.active_source, source ? sourceLabels[source] ?? source : null);
+  if (activeIncidents) facts.add(this.messages.active_incidents, activeIncidents);
+  const source = node.source ?? this.record.details?.source;
+  const sourceLabels: Record<string, string> = this.messages.source_labels;
+  facts.add(this.messages.active_source, source ? sourceLabels[source] ?? source : null);
   // Age of the newest positive observation, in the largest unit that fits.
-  const evidence = view.record.details?.last_evidence;
+  const evidence = this.record.details?.last_evidence;
   if (evidence != null) {
     const age = Math.max(0, Date.now() / 1000 - evidence);
     const [amount, unit]: [number, Intl.RelativeTimeFormatUnit] = age < 60 ? [age, "second"] : age < 3600 ? [age / 60, "minute"]
       : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
-    facts.add(view.messages.last_evidence, new Intl.RelativeTimeFormat(view.locale.language, {numeric:"auto"}).format(-Math.floor(amount), unit));
+    facts.add(this.messages.last_evidence, new Intl.RelativeTimeFormat(this.locale.language, {numeric:"auto"}).format(-Math.floor(amount), unit));
   }
 }
 
 /** The technical rows of Diagnostics; returns the service monitors of the equipment, shown under its record. */
-function recordTechnicalFacts(view: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
-  const sourceLabels: Record<string, string> = view.messages.source_labels;
+function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
+  const sourceLabels: Record<string, string> = this.messages.source_labels;
   facts.technicalRows();
-  facts.add(view.messages.oui_vendor, view.record.details?.network_info?.oui?.join(", "));
-  facts.add("SSDP / UPnP", view.record.details?.network_info?.ssdp?.join(", "));
-  facts.add("mDNS / DNS-SD", view.record.details?.network_info?.mdns?.join(", "));
-  facts.add(view.messages.connectivity_source, view.record.details?.state_entity);
-  const qualities: Record<string, string> = view.messages.source_quality;
-  const scopes: Record<string, string> = view.messages.source_scope;
+  facts.add(this.messages.oui_vendor, this.record.details?.network_info?.oui?.join(", "));
+  facts.add("SSDP / UPnP", this.record.details?.network_info?.ssdp?.join(", "));
+  facts.add("mDNS / DNS-SD", this.record.details?.network_info?.mdns?.join(", "));
+  facts.add(this.messages.connectivity_source, this.record.details?.state_entity);
+  const qualities: Record<string, string> = this.messages.source_quality;
+  const scopes: Record<string, string> = this.messages.source_scope;
   if (node.last_checkin != null && node.checkin_due != null) {
-    facts.add(view.messages.last_checkin, formatTopologyMoment(view.locale.language, node.last_checkin * 1000));
-    facts.add(view.messages.checkin_due, formatTopologyMoment(view.locale.language, node.checkin_due * 1000));
-    if (node.reason === "checkin_overdue") facts.add(view.messages.reasons.checkin_overdue,
-      Math.max(0, Math.floor(Date.now()/1000-node.checkin_due)).toLocaleString(view.locale.language, {style:"unit",unit:"second"}));
+    facts.add(this.messages.last_checkin, formatTopologyMoment(this.locale.language, node.last_checkin * 1000));
+    facts.add(this.messages.checkin_due, formatTopologyMoment(this.locale.language, node.checkin_due * 1000));
+    if (node.reason === "checkin_overdue") facts.add(this.messages.reasons.checkin_overdue,
+      Math.max(0, Math.floor(Date.now()/1000-node.checkin_due)).toLocaleString(this.locale.language, {style:"unit",unit:"second"}));
   }
   const services = document.createElement("div");
   services.className = "inspector-services";
   if (node.services?.length) {
     const heading = document.createElement("h4");
-    heading.textContent = view.messages.service_monitors;
+    heading.textContent = this.messages.service_monitors;
     services.append(heading);
   }
   for (const service of node.services ?? []) {
-    const status = service.quality === "online" ? view.messages.wan_status.online : qualities[service.quality];
+    const status = service.quality === "online" ? this.messages.wan_status.online : qualities[service.quality];
     const serviceRow = document.createElement("div");
     serviceRow.textContent = service.name;
-    serviceRow.append(statusPill(service.quality === "service_down" ? "offline" : service.quality, status ?? view.messages.unknown));
+    serviceRow.append(statusPill(service.quality === "service_down" ? "offline" : service.quality, status ?? this.messages.unknown));
     services.append(serviceRow);
   }
   facts.technicalRows();
-  const diagnostics = view.record.details?.source_diagnostics;
+  const diagnostics = this.record.details?.source_diagnostics;
   if (diagnostics) {
     const connectivity = diagnostics.connectivity;
-    facts.add(view.messages.connectivity_measurement, [
+    facts.add(this.messages.connectivity_measurement, [
       connectivity.provider && sourceLabels[connectivity.provider],
       qualities[connectivity.quality],
       connectivity.scope && scopes[connectivity.scope],
     ].filter(Boolean).join(" · "));
-    if (connectivity.max_age) facts.add(view.messages.connectivity_max_age,
-      connectivity.max_age.toLocaleString(view.locale.language, { style: "unit", unit: "second" }));
+    if (connectivity.max_age) facts.add(this.messages.connectivity_max_age,
+      connectivity.max_age.toLocaleString(this.locale.language, { style: "unit", unit: "second" }));
   }
   for (const [label, entity, quality] of [
-    [view.messages.power_sensor, view.record.details?.power_sensor, diagnostics?.power],
-    [view.messages.traffic_rate_sensor, view.record.details?.traffic_sensor, diagnostics?.traffic],
-    [view.messages.observed_switch, view.record.details?.power_switch, diagnostics?.power_switch],
+    [this.messages.power_sensor, this.record.details?.power_sensor, diagnostics?.power],
+    [this.messages.traffic_rate_sensor, this.record.details?.traffic_sensor, diagnostics?.traffic],
+    [this.messages.observed_switch, this.record.details?.power_switch, diagnostics?.power_switch],
   ] as const) {
     const description = [entity, quality && qualities[quality]].filter(Boolean).join(" · ");
     if (description) facts.add(label, description);
@@ -454,17 +470,17 @@ function recordTechnicalFacts(view: LanTopologyView, node: TopologyNode, facts: 
  * In the panel the record says how the equipment is tracked and opens the window that
  * changes it: the one a configured row of the inventory opens, over the view in use.
  */
-function recordTrackingSummary(view: LanTopologyView, node: TopologyNode, trackingFacts: {entities?: number; reports?: number} | undefined) {
-  const trackingWindow = view.trackingWindow;
+function lanTopologyRecordTrackingSummary(this: LanTopologyView, node: TopologyNode, trackingFacts: {entities?: number; reports?: number} | undefined) {
+  const trackingWindow = this.trackingWindow;
   if (!trackingWindow) return undefined;
-  const language = view.locale.language, r = view.messages.record, w = view.messages.workshop;
+  const language = this.locale.language, r = this.messages.record, w = this.messages.workshop;
   const counted = (count: number, one: string, other: string) =>
     formatTopologyMessage(new Intl.PluralRules(language).select(count) === "one" ? one : other, language, {count});
   const block = document.createElement("div");
   block.className = "record-tracking-summary";
   const name = document.createElement("span");
   name.className = "record-tracking-name";
-  name.textContent = view.messages.record_tabs.tracking;
+  name.textContent = this.messages.record_tabs.tracking;
   const state = document.createElement("strong");
   state.textContent = {supervise: w.tracking_supervise, observe: w.tracking_observe, ignore: w.tracking_ignore}[node.setup?.tracking ?? "supervise"];
   const line = document.createElement("p");
@@ -476,23 +492,23 @@ function recordTrackingSummary(view: LanTopologyView, node: TopologyNode, tracki
   open.type = "button";
   open.className = "secondary-action record-tracking-open";
   open.setAttribute("aria-haspopup", "dialog");
-  open.textContent = view.messages.record_tabs.tracking + "…";
+  open.textContent = this.messages.record_tabs.tracking + "…";
   open.onclick = async () => {
     const nodeId = node.node_id;
     open.disabled = true;
     const opened = await trackingWindow.open(nodeId);
     open.disabled = false;
-    if (view.selection !== nodeId) return;
+    if (this.selection !== nodeId) return;
     // The inventory was read for the window: the record shows what it holds, or says that
     // it cannot be read, in which case the button reads it again.
-    view.record.trackingUnreadable = !opened;
+    this.record.trackingUnreadable = !opened;
     if (!opened) console.warn("[ha_network_center] Tracking window unavailable: inventory not read");
-    view.render();
+    this.render();
   };
   // Asked from the tracking window, the record names its tracking without the way back
   // to that window, which stays open under it.
-  block.append(name, line, ...(view.recordFromTracking ? [] : [open]));
-  if (view.record.trackingUnreadable) {
+  block.append(name, line, ...(this.recordFromTracking ? [] : [open]));
+  if (this.record.trackingUnreadable) {
     const unreadable = document.createElement("p");
     unreadable.className = "record-tracking-unreadable";
     unreadable.setAttribute("role", "status");
@@ -503,11 +519,11 @@ function recordTrackingSummary(view: LanTopologyView, node: TopologyNode, tracki
 }
 
 /** The Wi-Fi declarations the router contradicts, each with its usual remedy, above the facts. */
-function recordWifiIssues(view: LanTopologyView, node: TopologyNode) {
+function lanTopologyRecordWifiIssues(this: LanTopologyView, node: TopologyNode) {
   if (!node.wifi_issues?.length) return;
-  const issueLabels: Record<string,string> = view.messages.wifi_issue;
+  const issueLabels: Record<string,string> = this.messages.wifi_issue;
   const issues = document.createElement("ul");
-  const issueHints: Record<string,string> = view.messages.wifi_issue_hints;
+  const issueHints: Record<string,string> = this.messages.wifi_issue_hints;
   for (const key of node.wifi_issues) {
     const li = document.createElement("li");
     li.textContent = issueLabels[key] ?? key;
@@ -522,11 +538,11 @@ function recordWifiIssues(view: LanTopologyView, node: TopologyNode) {
   }
   const settings = document.createElement("a");
   settings.href = "/config/integrations/integration/ha_network_center";
-  settings.textContent = view.messages.integration_options;
+  settings.textContent = this.messages.integration_options;
   settings.className = "issue-settings";
   settings.dataset.external = "";
-  settings.title = view.messages.opens_in_home_assistant;
-  view.detailContent.prepend(issues,settings);
+  settings.title = this.messages.opens_in_home_assistant;
+  this.detailContent.prepend(issues,settings);
 }
 
 // The Internet has no topology record: its details come from the WAN report and
