@@ -62,6 +62,7 @@ function lanTopologyClearDetails(this: LanTopologyView) {
   this.record.tab = "overview";
   this.record.trackingUnreadable = false;
   this.record.linkHistory = this.record.linkHistoryKey = undefined;
+  window.clearTimeout(this.record.ageTimer);
 }
 
 // Carry a selection made in another panel view into this one.
@@ -278,18 +279,41 @@ function lanTopologyLinkQualityFacts(this: LanTopologyView, node: TopologyNode, 
   const quality = node.link_quality;
   if (!quality || (quality.signal_dbm == null && quality.rate_down_mbps == null && quality.rate_up_mbps == null && quality.response_ms == null)) return;
   const words = this.messages.link, language = this.locale.language;
+  const limits = this.snapshot?.thresholds ?? defaultThresholds;
   group(words.group);
+  window.clearTimeout(this.record.ageTimer);
   if (quality.signal_dbm != null && quality.signal_level) {
-    add(words.signal, this.format(words.signal_value, {dbm: dbmText(language, quality.signal_dbm), level: words.levels[quality.signal_level]}),
-      quality.signal_source === "device" ? words.signal_device : words.signal_router);
+    // The age comes from the time of the measurement: an old one says that none followed.
+    const source = quality.signal_source === "device" ? words.signal_device : words.signal_router;
+    const measured = quality.signal_stale ? quality.signal_at : this.record.details?.signal_at;
+    const note = measured == null ? source
+      : this.format(quality.signal_stale ? words.note_stale : words.note_age, {source, age: agoText(language, measured)});
+    add(quality.signal_stale ? words.signal_old : words.signal,
+      this.format(words.signal_value, {dbm: dbmText(language, quality.signal_dbm), level: words.levels[quality.signal_level]}), note);
     const value = rows().lastElementChild as HTMLElement;
     value.dataset.signal = quality.signal_level;
+    value.toggleAttribute("data-stale", !!quality.signal_stale);
     value.prepend(signalBars(quality.signal_level));
+    if (!quality.signal_stale) {
+      // A fresh measurement ages while the record stays open: its time is read again every minute.
+      const nodeId = node.node_id;
+      this.record.ageTimer = window.setTimeout(() => {
+        if (this.selection === nodeId && this.isConnected) void this.refreshDetails(nodeId);
+      }, 60_000);
+    }
   }
   const negotiated = negotiatedText(language, quality);
   if (negotiated) add(words.rate, negotiated, words.rate_note);
   if (quality.response_ms != null) {
-    add(words.response, this.format(words.response_value, {ms: quality.response_ms.toLocaleString(language, {maximumFractionDigits: 1})}), words.response_note);
+    const ms = quality.response_ms.toLocaleString(language, {maximumFractionDigits: 1});
+    // The level, and under it what the levels mean with the thresholds in force.
+    add(words.response, quality.response_level
+      ? this.format(words.response_value_level, {ms, level: words.response_levels[quality.response_level]})
+      : this.format(words.response_value, {ms}),
+      this.format(words.response_legend, {fast: limits.response_fast_ms.toLocaleString(language), slow: limits.response_slow_ms.toLocaleString(language)}));
+    const figure = rows().lastElementChild as HTMLElement;
+    if (quality.response_level) figure.dataset.response = quality.response_level;
+    figure.title = words.response_note;
     const history = this.record.linkHistory;
     if (history && history.entity_id === quality.response_entity) {
       const values = history.points.map(point => point[1]).filter((value): value is number => value != null);

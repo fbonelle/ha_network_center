@@ -43,6 +43,7 @@ class SupervisionSettings {
   private messages?: TopologyMessages;
   private published?: Snapshot["supervision"];
   private language?: string;
+  private confirm?: DialogShell;
 
   constructor(private host: SupervisionSettingsHost) {
     const fields = document.createElement("div");
@@ -214,8 +215,23 @@ class SupervisionSettings {
     return (value / choice.factor).toLocaleString(this.language, {style: "unit", unit: choice.unit, unitDisplay: "short"});
   }
 
+  /** Asks before shortening the incident history, naming how many resolved incidents would go. */
+  private confirmRetention(removed: number) {
+    const m = this.messages!, s = m.settings;
+    const shell = this.confirm ??= new DialogShell("nc-retention-confirm", m.record.close);
+    shell.setHeader({icon: "mdi:history", tone: "critical", title: s.retention_title,
+      subtitle: (new Intl.PluralRules(this.language).select(removed) === "one" ? s.retention_text_one : s.retention_text_other)
+        .replace("{count}", removed.toLocaleString(this.language))});
+    shell.body.replaceChildren();
+    shell.setActions([
+      {label: s.retention_cancel, kind: "secondary", onClick: () => shell.requestClose()},
+      {label: s.retention_action, kind: "destructive", onClick: () => { shell.dialog.close(); void this.submit(true); }},
+    ]);
+    shell.show(this.element.getRootNode() as Node);
+  }
+
   // Saves the settings at once, after checking each against its range.
-  private async submit() {
+  private async submit(confirmed = false) {
     const hass = this.host.hass();
     const messages = this.messages;
     if (!hass || !messages) return;
@@ -233,6 +249,19 @@ class SupervisionSettings {
     }
     this.save.disabled = true;
     try {
+      // A lower retention or limit cuts the incident history at once and for good: the count is
+      // read first, and nothing is saved until the administrator confirms it.
+      const before = this.published;
+      const shorter = !!before && ((settings.incident_retention_days ?? 0) < before.incident_retention_days
+        || (settings.incident_history_limit ?? 0) < before.incident_history_limit);
+      if (shorter && !confirmed) {
+        const {removed} = await hass.callWS<{removed: number}>({type: "ha_network_center/retention_preview",
+          incident_retention_days: settings.incident_retention_days, incident_history_limit: settings.incident_history_limit});
+        if (removed > 0) {
+          this.confirmRetention(removed);
+          return;
+        }
+      }
       await hass.callWS({type: "ha_network_center/set_supervision", ...settings});
       this.dirty = false;
       this.status.textContent = messages.supervision_saved;

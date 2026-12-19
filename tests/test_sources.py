@@ -9,7 +9,7 @@ from uuid import UUID
 from homeassistant.core import State
 
 from custom_components.ha_network_center.models import Node, Source
-from custom_components.ha_network_center.sources import read_connectivity, read_services
+from custom_components.ha_network_center.sources import read_connectivity, read_services, silence
 
 NODE_ID = UUID(int=1)
 OBSERVER = UUID(int=2)
@@ -131,6 +131,29 @@ class ConnectivitySourceTests(unittest.TestCase):
                 evidence, diagnostic = self.read(node, value, platform="ping", device_class="connectivity", **fields)
                 self.assertIsNone(evidence)
                 self.assertEqual(diagnostic["quality"], quality)
+
+    def test_an_equipment_without_news_says_what_is_missing(self):
+        """Each reason nothing is known reads as its cause, with the source and, once stale, since when."""
+        node = Node(NODE_ID, "Synthetic Ping", state_entity=PING, connectivity_max_age=12)
+        for value, fields, expected in (
+            ("on", {"now": 112}, {"cause": "stale", "provider": "ping_entity", "since": 100.0}),
+            ("unavailable", {}, {"cause": "unavailable", "provider": "ping_entity"}),
+            (None, {}, {"cause": "unavailable", "provider": "ping_entity"}),
+            ("on", {"restored": True}, {"cause": "unavailable", "provider": "ping_entity"}),
+            ("on", {"disabled": True}, {"cause": "disabled", "provider": "ping_entity"}),
+            ("on", {"now": 99}, {"cause": "other", "provider": "ping_entity"}),
+        ):
+            with self.subTest(expected=expected, value=value):
+                _evidence, diagnostic = self.read(node, value, platform="ping", device_class="connectivity", **fields)
+                self.assertEqual(silence(diagnostic), expected)
+        # A fresh reading keeps no date: only a stale source says since when it is silent.
+        _evidence, fresh = self.read(node, "on", platform="ping", device_class="connectivity")
+        self.assertNotIn("reported_at", fresh)
+        # Without a presence source there is nothing to name, and nothing known says "other".
+        self.assertEqual(silence({"quality": "not_configured", "provider": "children"}), {"cause": "none"})
+        self.assertEqual(silence({"quality": "awaiting_announcement", "provider": "mqtt"}), {"cause": "starting", "provider": "mqtt"})
+        self.assertEqual(silence({"quality": "broker_disconnected", "provider": "mqtt"}), {"cause": "broker", "provider": "mqtt"})
+        self.assertEqual(silence({}), {"cause": "other"})
 
     def test_equipment_without_its_own_age_follows_the_shared_default(self):
         node = Node(NODE_ID, "Synthetic Ping", state_entity=PING)

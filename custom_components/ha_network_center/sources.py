@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -88,6 +89,9 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
                 or state.state == "up" and native_kuma and not service):
             diagnostic["last_checkin"] = state.last_reported.timestamp()
     diagnostic["quality"] = "service_down" if service and reachable is False else quality
+    if quality == "stale" and state is not None:
+        # Since when the source says nothing: it no longer moves until the next report.
+        diagnostic["reported_at"] = state.last_reported.timestamp()
     if reachable is None or state is None or (service and not reachable):
         return None, diagnostic
 
@@ -193,6 +197,23 @@ def read_services(node: Node, states: SourceStates, entities: Any, now: float,
                 quality = "online" if reachable else "service_down"
         services.append({"entity_id": entity_id, "name": state.name if state else entity_id, "quality": quality})
     return services
+
+
+# Why nothing is known of an equipment, from the quality of its presence source.
+SILENT_CAUSES = {"stale": "stale", "unavailable": "unavailable", "missing": "unavailable", "restored": "unavailable",
+                 "disabled": "disabled", "awaiting_announcement": "starting", "broker_disconnected": "broker",
+                 "not_configured": "none"}
+
+
+def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
+    """What an equipment without a known state lacks: the cause, its source, and since when a stale source is silent."""
+    cause = SILENT_CAUSES.get(str(diagnostic.get("quality")), "other")
+    found: dict[str, Any] = {"cause": cause}
+    if diagnostic.get("provider") and cause != "none":
+        found["provider"] = diagnostic["provider"]
+    if cause == "stale" and diagnostic.get("reported_at") is not None:
+        found["since"] = diagnostic["reported_at"]
+    return found
 
 
 def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float) -> Observation | None:

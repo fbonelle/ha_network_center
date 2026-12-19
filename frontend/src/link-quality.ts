@@ -7,8 +7,10 @@
 type SignalLevel = "good" | "fair" | "weak";
 interface LinkQuality {
   signal_dbm?: number; signal_level?: SignalLevel; signal_source?: "router" | "device";
+  // An old measurement says so, with the time it was taken; a fresh one gives its time in the record's details.
+  signal_stale?: boolean; signal_at?: number;
   rate_down_mbps?: number; rate_up_mbps?: number;
-  response_ms?: number; response_entity?: string;
+  response_ms?: number; response_entity?: string; response_level?: "fast" | "fair" | "slow";
 }
 interface LinkHistory { entity_id: string; start: number; end: number; bucket_seconds: number; samples: number; points: [number, number | null][] }
 

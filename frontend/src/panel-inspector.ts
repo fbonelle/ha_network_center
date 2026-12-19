@@ -98,7 +98,9 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const trackingFacts = this.trackingWindow?.facts(node.node_id);
   const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
     trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
-    (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length]);
+    (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length,
+    // The age of a signal is written in minutes, and the levels follow the thresholds in force.
+    node.link_quality?.signal_dbm != null ? Math.floor(Date.now() / 60_000) : 0, this.snapshot?.thresholds]);
   if (key === this.record.renderKey) {
     this.syncRecordFooter();
     return;
@@ -311,7 +313,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   if (node.maintenance_inherited) add(this.messages.maintenance, this.messages.inherited);
   // A branch that supervises nothing has no coverage to give.
   if (node.branch?.counts.supervised) add(this.messages.branch_coverage,
-    `${node.branch.counts.observed}/${node.branch.counts.supervised}`);
+    `${node.branch.counts.known}/${node.branch.counts.supervised}`);
   if (activeIncidents) add(this.messages.active_incidents, activeIncidents);
   const source = node.source ?? this.record.details?.source;
   const sourceLabels: Record<string, string> = this.messages.source_labels;

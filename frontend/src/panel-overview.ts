@@ -31,7 +31,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     // header, the phone line, the filters and the Journal give the same total; those that
     // do not answer, then the intended states, follow. A known offline state is never
     // counted as answering.
-    const {online = 0, offline = 0, unreachable = 0, sleeping = 0, maintenance = 0, powered_off = 0} = lan.counts ?? {};
+    const {online = 0, offline = 0, unreachable = 0, sleeping = 0, maintenance = 0, powered_off = 0, unknown = 0} = lan.counts ?? {};
     const intended = sleeping + maintenance + powered_off;
     const supervised = (lan.counts?.supervised ?? 0) + intended;
     const plural = new Intl.PluralRules(this.locale.language);
@@ -42,10 +42,13 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
       online: online.toLocaleString(this.locale.language), supervised: supervised.toLocaleString(this.locale.language)})];
     if (down) parts.push(this.format(plural.select(down) === "one" ? this.messages.network_down.one : this.messages.network_down.other,
       {count: down.toLocaleString(this.locale.language)}));
+    // Equipment without news is counted apart, never among those that do not answer.
+    const silent = unknown ? this.format(plural.select(unknown) === "one" ? this.messages.silent.header_one
+      : this.messages.silent.header_other, {count: unknown.toLocaleString(this.locale.language)}) : "";
+    if (silent) parts.push(silent);
     // Sleeping, maintained and powered-off equipment is named apart: the parts add up to the total.
     if (intended) parts.push(this.format(plural.select(intended) === "one" ? this.messages.network_intended.one
       : this.messages.network_intended.other, {count: intended.toLocaleString(this.locale.language)}));
-    const sentence = parts.join(" · ");
     const incidentForms = this.messages.incidents_in_progress;
     const incidents = openIncidents ? this.format(new Intl.PluralRules(this.locale.language).select(openIncidents) === "one"
       ? incidentForms.one : incidentForms.other, {count: openIncidents.toLocaleString(this.locale.language)}) : "";
@@ -54,16 +57,27 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     const short = [status, this.format(this.messages.network_compact, {
       online: online.toLocaleString(this.locale.language), supervised: supervised.toLocaleString(this.locale.language)})];
     if (down) short.push(parts[2]);
+    if (silent) short.push(silent);
     if (intended) short.push(intended === sleeping
       ? this.format(plural.select(sleeping) === "one" ? this.messages.network_sleeping.one : this.messages.network_sleeping.other,
         {count: sleeping.toLocaleString(this.locale.language)})
       : parts[parts.length - 1]);
-    const full = document.createElement("span");
-    full.className = "summary-full";
-    full.textContent = incidents ? `${sentence} · ${incidents}` : sentence;
-    const compact = document.createElement("span");
-    compact.className = "summary-short";
-    compact.textContent = short.join(" · ");
+    // The count without news stands out in the warning colour, in both forms of the line.
+    const line = (className: string, items: string[]) => {
+      const span = document.createElement("span");
+      span.className = className;
+      items.forEach((item, index) => {
+        if (index) span.append(" · ");
+        if (item !== silent) { span.append(item); return; }
+        const mark = document.createElement("span");
+        mark.className = "summary-silent";
+        mark.textContent = item;
+        span.append(mark);
+      });
+      return span;
+    };
+    const full = line("summary-full", incidents ? [...parts, incidents] : parts);
+    const compact = line("summary-short", short);
     this.headerSummary.replaceChildren(full, compact);
   } else this.headerSummary.replaceChildren();
   if (this.snapshot?.paused_since) {

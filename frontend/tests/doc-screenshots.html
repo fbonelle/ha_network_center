@@ -145,7 +145,7 @@ const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
     incident_retention_days: 30, incident_history_limit: 500},
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
-  lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, observed: 22, supervised: 22}},
+  lan: {status: "ok", counts: {online: 20, offline: 1, sleeping: 1, known: 22, supervised: 22}},
   wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.

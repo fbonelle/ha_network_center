@@ -75,7 +75,7 @@ from .ports import path_rates, port_facts
 from .provider_settings import DISABLED_SOURCES, SourceStates
 from .radios import legacy_strings, radio_objects, radio_payload, radios_of
 from .source_repairs import SourceRepairs
-from .sources import inventory_observation, read_connectivity, read_services
+from .sources import inventory_observation, read_connectivity, read_services, silence
 from .storage import IncidentJournal, maintenance_store
 from .summary import summarize
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
@@ -1019,6 +1019,9 @@ class Runtime(AlertQueue):
         for item in payload["nodes"]:
             if values := inventory_values.get(UUID(item["node_id"])):
                 item["inventory_readings"] = values
+            if item["effective_status"] == "unknown":
+                # No news: what is missing, so that the panel says it instead of a bare "unknown".
+                item["silent"] = silence(node_sources.get(UUID(item["node_id"]), {}).get("connectivity", {}))
         if payload == self.snapshot:
             return
         if trace:

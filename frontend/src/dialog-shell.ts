@@ -600,6 +600,7 @@ const dialogShellStyles = `
   /* The network and its BSSID may break anywhere; the action keeps its word whole and goes under them when the line is short. */
   .nc-radio-proposals li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-m)}
   .nc-radio-proposals li > :first-child {flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+  .nc-radio-refusals {border-style:solid;border-color:var(--divider-color);color:var(--secondary-text-color)}
   .nc-radio-proposals li > .nc-button {flex:none}
   .nc-radio-proposals > .nc-button {align-self:flex-start}
   @container (max-width:640px) {

@@ -215,6 +215,7 @@ class AdminWorkshop {
       + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
       + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
       + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
+      + (snapshot.address_findings?.dead_links?.length ? 1 : 0)
       + (this.backboneChanges(snapshot).length ? 1 : 0)
       + (planPoints(snapshot.address_plans) ? 1 : 0)
       + (this.radiosToComplete(snapshot).length ? 1 : 0);
@@ -360,7 +361,9 @@ class AdminWorkshop {
     // Equipment that answers without a known address, and equipment still named by its MAC
     // address: each line opens the record, where the address is typed or the name taken.
     const a = m.addresses;
-    const listed = (key: "addresses" | "names" | "gaps" | "backbone", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
+    // The thresholds in force give the periods these cards speak of.
+    const limits = snapshot.thresholds ?? defaultThresholds;
+    const listed = (key: "addresses" | "names" | "gaps" | "backbone" | "dead", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
       const list = document.createElement("ul");
       list.className = "nc-todo-list";
       list.hidden = !this.expandedLists.has(key);
@@ -406,7 +409,10 @@ class AdminWorkshop {
       const lost = gaps.reduce((count, gap) => count + gap.lost, 0);
       const sources = [...new Set(gaps.map(gap => addressSourceLabel(m, gap.source)))].join(", ");
       cards.push(this.card("warning", a.todo_gap_title,
-        [this.host.plural(a.todo_gap_one, a.todo_gap_other, silent.length).replace("{source}", sources),
+        [this.host.plural(a.todo_gap_one, a.todo_gap_other, silent.length).replace("{source}", sources)
+            // "24 hours" reads better than "1 day" after "more than"; whole days are named from two days on.
+            .replace("{period}", limits.address_gap_hours % 24 || limits.address_gap_hours < 48
+              ? periodText(language, limits.address_gap_hours, "hour") : periodText(language, limits.address_gap_hours / 24, "day")),
           lost ? this.host.plural(a.todo_gap_lost_one, a.todo_gap_lost_other, lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
         [toggle, this.button(m.open_sources, "quiet", () => this.host.openSources())], list));
     }
@@ -419,7 +425,8 @@ class AdminWorkshop {
         return change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone());
       });
       cards.push(this.card("warning", a.todo_backbone_title,
-        this.host.plural(a.todo_backbone_one, a.todo_backbone_other, moved.length) + " " + a.todo_backbone_hint,
+        this.host.plural(a.todo_backbone_one, a.todo_backbone_other, moved.length)
+          .replace("{period}", periodText(language, limits.backbone_review_days, "day")) + " " + a.todo_backbone_hint,
         [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
     }
     // What the address plans contradict: the findings open over Administration, where each has its action.
@@ -452,10 +459,18 @@ class AdminWorkshop {
       cards.push(this.card("info", m.radios.todo_title, this.host.plural(m.radios.todo_one, m.radios.todo_other, radios.length),
         [], list));
     }
-    // Ignored records no source has seen for thirty days.
+    // Records linked to a Home Assistant device that no longer exists, when no single device replaces it.
+    const dead = (snapshot.address_findings?.dead_links ?? []).map(item => snapshot.nodes.find(node => node.node_id === item.node_id))
+      .filter((node): node is TopologyNode => !!node);
+    if (dead.length) {
+      const {list, toggle} = listed("dead", dead, node => node.ip ?? macText(node));
+      cards.push(this.card("warning", a.todo_dead_title, this.host.plural(a.todo_dead_one, a.todo_dead_other, dead.length), [toggle], list));
+    }
+    // Ignored records no source has seen for the time set in the thresholds (thirty days by default).
     const unseen = snapshot.address_findings?.stale_ignored ?? [];
     if (unseen.length) {
-      cards.push(this.card("info", a.todo_stale_title, this.host.plural(a.todo_stale_one, a.todo_stale_other, unseen.length),
+      cards.push(this.card("info", a.todo_stale_title, this.host.plural(a.todo_stale_one, a.todo_stale_other, unseen.length)
+          .replace("{period}", periodText(language, limits.stale_ignored_days, "day")),
         [this.button(a.todo_stale_action, "secondary", () => this.confirmRemoveIgnored(unseen))]));
     }
     const unnamed = snapshot.nodes.filter(node => node.suggested_name);
@@ -568,7 +583,8 @@ class AdminWorkshop {
     const m = this.host.messages(), a = m.addresses, language = this.host.language();
     const shell = this.dialogShell();
     shell.setHeader({icon: "mdi:broom", title: a.todo_stale_title,
-      subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)});
+      subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)
+        .replace("{period}", periodText(this.host.language(), (this.host.snapshot()?.thresholds ?? defaultThresholds).stale_ignored_days, "day"))});
     const chosen = new Set(stale.filter(item => !item.listed).map(item => item.node_id));
     const list = document.createElement("ul");
     list.className = "nc-stale-list";

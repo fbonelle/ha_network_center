@@ -4,6 +4,8 @@ interface QualitySummary {
 interface QualityReport {
   patterns?:{kind:"lan"|"wan"|"latency"|"degraded";hour:number;dates:string[];count:number;median?:number;baseline?:number}[];
   networks:Record<"lan"|"wan",QualitySummary>;
+  // The chosen equipment's own availability: the time its own status was online or offline, and its absences.
+  device?:QualitySummary;
   metric_sources?:Partial<Record<"latency"|"download"|"upload",string>>;
   correlation?:{start:number;online:number;offline:number;unknown:number}[];
   metrics:Partial<Record<"latency"|"download"|"upload",{mean?:number;median?:number;unit:string;count:number;discarded?:number}>>;
@@ -11,9 +13,11 @@ interface QualityReport {
   // The rates read from Home Assistant's hourly statistics: their sample count is a count of hours.
   hourly_metrics?:("download"|"upload")[];
 }
+/** What a strip or a key figure describes: one of the two networks, or the equipment chosen to compare. */
+type QualityRole = "lan" | "wan" | "device";
 interface QualityBucket {
   start:number; end:number;
-  networks:Partial<Record<"lan"|"wan",{available:number;down:number;degraded:number;unknown:number;outages:number}>>;
+  networks:Partial<Record<QualityRole,{available:number;down:number;degraded:number;unknown:number;outages:number}>>;
   metrics:Partial<Record<"latency"|"download"|"upload",{value:number|null;count:number;discarded?:number}>>;
 }
 
@@ -46,15 +50,16 @@ function formatQualityDuration(seconds:number, language:string) {
 }
 
 
-// Seconds of degradation from which a period reads as degraded: a few seconds of a
-// degraded local network in an hour or a day would otherwise colour the whole period.
-const DEGRADED_PERIOD_SECONDS = 300;
-
-/** The state a period is drawn with: unknown without a recorded interval, down after any outage. */
-function qualityState(network?: QualityBucket["networks"]["wan"]): "unknown" | "down" | "degraded" | "available" {
+/**
+ * The state a period is drawn with: unknown without a recorded interval, down after any outage.
+ * `degradedSeconds` is the degradation from which a period reads as degraded (a threshold of
+ * Configuration): a few seconds of a degraded local network in an hour or a day would otherwise
+ * colour the whole period.
+ */
+function qualityState(network: QualityBucket["networks"]["wan"], degradedSeconds: number): "unknown" | "down" | "degraded" | "available" {
   if (!network || network.available + network.down === 0) return "unknown";
   if (network.down) return "down";
-  return network.degraded >= DEGRADED_PERIOD_SECONDS ? "degraded" : "available";
+  return network.degraded >= degradedSeconds ? "degraded" : "available";
 }
 
 
@@ -90,6 +95,8 @@ class NetworkQuality {
   private drawing?: QualityDrawing;
   private watcher?: ResizeObserver;
   private locale?: ReturnType<typeof topologyLocale>;
+  // The thresholds in force: the colours of an availability, a degraded period, a failed latency.
+  private limits: ThresholdValues = defaultThresholds;
 
   constructor(private hass:()=>TopologyHass|undefined) {
     this.element.className = "overview-block quality";
@@ -106,7 +113,14 @@ class NetworkQuality {
       else { this.request++; this.dispose(); }
     };
   }
-  update(locale:ReturnType<typeof topologyLocale>, nodes:TopologyNode[], inspect:(id:string)=>void) {
+  update(locale:ReturnType<typeof topologyLocale>, nodes:TopologyNode[], inspect:(id:string)=>void, limits?:ThresholdValues) {
+    const changed = !!limits && JSON.stringify(limits) !== JSON.stringify(this.limits);
+    if (limits) this.limits = limits;
+    // The integration reads its reports again when a threshold changes: so does the report in view.
+    if (changed && this.locale?.language === locale.language && this.element.open) {
+      recentQualityReports.clear();
+      void this.load();
+    }
     this.inspect.textContent = locale.messages.diagnosis.title;
     this.inspect.onclick = () => inspect(this.equipment.value);
     this.equipment.setAttribute("aria-label",locale.messages.quality.compare);
@@ -176,8 +190,12 @@ class NetworkQuality {
   private discarded(count:number|undefined, locale:ReturnType<typeof topologyLocale>) {
     if (!count) return "";
     const m=locale.messages.quality;
+    // The latency that counts as failed, as "5 s" or "800 ms".
+    const failed=this.limits.latency_failed_ms ?? defaultThresholds.latency_failed_ms;
+    const limit=failed%1000===0 ? (failed/1000).toLocaleString(locale.language,{style:"unit",unit:"second",unitDisplay:"short"})
+      : failed.toLocaleString(locale.language,{style:"unit",unit:"millisecond",unitDisplay:"short"});
     return formatTopologyMessage(new Intl.PluralRules(locale.language).select(count)==="one" ? m.discarded_one : m.discarded_other,
-      locale.language,{count});
+      locale.language,{count,limit});
   }
 
   // The report as a page: key figures, what the observation covers, then the availability of each
@@ -191,8 +209,16 @@ class NetworkQuality {
     const duration=(seconds:number)=>formatQualityDuration(seconds,language);
     const amount=(value:number, digits=1)=>value.toLocaleString(language,{maximumFractionDigits:digits});
     const percent=(share:number)=>share.toLocaleString(language,{style:"percent",maximumFractionDigits:2});
-    const networkName=(role:"lan"|"wan")=>role==="wan" ? "Internet" : q.local_network;
+    const equipmentName=this.equipment.selectedOptions[0]?.textContent || "";
+    const networkName=(role:QualityRole)=>role==="wan" ? "Internet" : role==="device" ? equipmentName : q.local_network;
     const roles=(["wan","lan"] as const).filter(role=>!buckets.length || buckets.some(bucket=>bucket.networks[role]));
+    // The chosen equipment is read like a network: a key figure, then its own strip under the two networks.
+    const strips:QualityRole[]=[...roles,...(report.device ? ["device" as const] : [])];
+    const summary=(role:QualityRole)=>role==="device" ? report.device! : report.networks[role];
+    const limits=this.limits;
+    const state=(network:QualityBucket["networks"]["wan"])=>qualityState(network,(limits.degraded_minutes ?? 5)*60);
+    const tone=(share:number)=>share*100>=(limits.availability_good_percent ?? 99) ? "ok"
+      : share*100>=(limits.availability_fair_percent ?? 95) ? "warn" : "down";
     const samples=(role:"latency"|"download"|"upload", count:number)=>role!=="latency" && report.hourly_metrics?.includes(role)
       ? counted(count,q.hourly_one,q.hourly_other) : counted(count,q.sample_one,q.sample_other);
     this.read.textContent=this.periodLabel(days,language)+" · "+formatTopologyMessage(q.read_at,language,{
@@ -230,14 +256,30 @@ class NetworkQuality {
       return box;
     };
     const tiles=qualityElement("div","quality-tiles");
-    for (const role of roles) {
-      const r=report.networks[role], share=qualityShare(r);
-      const lines=share===undefined ? [q.unmeasured] : [
+    for (const role of strips) {
+      const r=summary(role), share=qualityShare(r);
+      const lines=share===undefined ? [q.unmeasured] : role==="device" ? [
+        // An equipment has absences, not outages: how many, and how long in all.
+        r.outages.length ? formatTopologyMessage(plural.select(r.outages.length)==="one" ? q.absences_one : q.absences_other,language,
+          {count:r.outages.length,duration:duration(r.down)}) : q.absences_none] : [
         counted(r.outages.length,q.bucket_outages_one,q.bucket_outages_other)+(r.down ? " · "+duration(r.down) : ""),
         // Degraded time is part of the availability above: say so next to its duration.
         r.degraded ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
-      tiles.append(tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : amount(share*100,2), share===undefined ? "" : "%",
-        lines, share===undefined ? undefined : share>=.99 ? "ok" : share>=.95 ? "warn" : "down"));
+      const box=tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : amount(share*100,2), share===undefined ? "" : "%",
+        lines, share===undefined ? undefined : tone(share));
+      if (role==="device") box.dataset.role="device";
+      tiles.append(box);
+    }
+    if (report.device) {
+      // What the equipment did during the Internet outages; without an outage, that there is nothing to compare.
+      const compared=report.correlation ?? [];
+      const online=compared.reduce((sum,item)=>sum+item.online,0), offline=compared.reduce((sum,item)=>sum+item.offline,0);
+      const box=compared.length ? tile(q.during_outages, String(compared.length), "", [
+        formatTopologyMessage(plural.select(compared.length)==="one" ? q.compared_one : q.compared_other,language,
+          {count:compared.length,online:duration(online),offline:duration(offline)})])
+        : tile(q.during_outages, q.no_outage_short, "", [formatTopologyMessage(q.nothing_to_compare,language,{period:this.periodLabel(days,language)})]);
+      box.dataset.role="compare";
+      tiles.append(box);
     }
     const latency=report.metrics.latency;
     tiles.append(tile(q.median_latency, latency?.median===undefined ? "—" : amount(latency.median), latency?.median===undefined ? "" : latency.unit,
@@ -261,7 +303,7 @@ class NetworkQuality {
     const observed=(new Set(coverages).size===1 ? coverages.slice(0,1)
       : roles.map((role,index)=>networkName(role)+" · "+coverages[index])).join(" · ");
     coverage.append(qualityElement("strong","",observed.endsWith(".") ? observed : observed+"."));
-    const blank=buckets.map(bucket=>roles.every(role=>qualityState(bucket.networks[role])==="unknown"));
+    const blank=buckets.map(bucket=>roles.every(role=>state(bucket.networks[role])==="unknown"));
     const runs=blank.filter((value,index)=>value && !blank[index-1]).length;
     if (runs===1) {
       const first=blank.indexOf(true), last=blank.lastIndexOf(true);
@@ -336,7 +378,7 @@ class NetworkQuality {
     // A period's figures: its date first, then one item per network and per measurement.
     const describeParts=(bucket:QualityBucket)=>{
       const parts:[string,string][]=[];
-      for (const role of roles) {
+      for (const role of strips) {
         const n=bucket.networks[role];
         if (!n) continue;
         const share=qualityShare(n);
@@ -399,14 +441,14 @@ class NetworkQuality {
     const availability=qualityElement("section","quality-card");
     const rows=qualityElement("div","quality-rows");
     rows.style.setProperty("--buckets",String(buckets.length));
-    for (const role of roles) {
+    for (const role of strips) {
       const strip=qualityElement("div","quality-strip");
       strip.setAttribute("role","group");
       strip.setAttribute("aria-label",networkName(role)+" · "+q.availability);
       const own=buckets.map((bucket,index)=>{
         const cell=qualityElement("button");
         cell.type="button";
-        cell.dataset.state=qualityState(bucket.networks[role]);
+        cell.dataset.state=state(bucket.networks[role]);
         cell.dataset.index=String(index);
         cell.setAttribute("aria-label",describe(bucket));
         cell.setAttribute("aria-pressed","false");

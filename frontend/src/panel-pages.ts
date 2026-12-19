@@ -66,11 +66,12 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     this.sourceControls.ontoggle = () => { if (this.sourceControls.open) void this.loadSourceControls(); };
     this.sourcesSection.prepend(this.sourceControls);
     this.sourcesSection.prepend(this.sourcesTitle);
-    // Configuration in five sections; the alert rules follow the supervision thresholds.
+    // Configuration in six sections; the alert rules follow the supervision delays.
     this.configuration.append(this.settingsLayout.element);
     this.settingsLayout.mount({
       operation: [this.operation],
       supervision: [this.supervisionSettings.element, this.alertRules.element],
+      thresholds: [this.thresholdSettings.element],
       discovery: [this.discoverySettings.element],
       sources: [this.sourcesSection],
       display: [this.displaySection],

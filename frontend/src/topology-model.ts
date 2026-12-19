@@ -1,7 +1,28 @@
 /** Equipment counted by state in a branch or the whole network, as published by the backend summary. */
+// `known`: supervised equipment whose state is decided; `observe_only`: equipment that is only observed.
 interface SummaryCounts {
-  observed: number; supervised: number; online?: number; offline?: number; unreachable?: number;
-  sleeping?: number; maintenance?: number; powered_off?: number; unknown?: number; total?: number;
+  known: number; supervised: number; online?: number; offline?: number; unreachable?: number;
+  sleeping?: number; maintenance?: number; powered_off?: number; unknown?: number; total?: number; observe_only?: number;
+}
+/** The thresholds in force (Configuration › Thresholds), by name. */
+type ThresholdValues = Record<string, number>;
+/** The defaults the panel falls back on until a snapshot carries the thresholds. */
+const defaultThresholds: ThresholdValues = {signal_good_dbm: -60, signal_fair_dbm: -70, link_stale_minutes: 15, response_fast_ms: 20,
+  response_slow_ms: 100, availability_good_percent: 99, availability_fair_percent: 95, degraded_minutes: 5, latency_failed_ms: 5000,
+  address_gap_hours: 24, stale_ignored_days: 30, backbone_review_days: 7};
+/** A number of hours or days in the reader's language, as "7 days" or "36 hours". */
+function periodText(language: string, value: number, unit: "hour" | "day") {
+  return value.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"});
+}
+/** How long ago a moment was, in the largest unit that fits: "2 minutes ago", "3 hours ago". */
+function agoText(language: string, at: number, bare = false) {
+  const age = Math.max(0, Date.now() / 1000 - at);
+  const [amount, unit]: [number, "second" | "minute" | "hour" | "day"] = age < 60 ? [age, "second"] : age < 3600 ? [age / 60, "minute"]
+    : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
+  const whole = Math.floor(amount);
+  // Bare, the duration alone ("40 minutes"), for sentences that already say "for" or "since".
+  return bare ? whole.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"})
+    : new Intl.RelativeTimeFormat(language, {numeric: "auto"}).format(-whole, unit);
 }
 // Snapshot, node and card option types shared by every Network Center element.
 
@@ -74,6 +95,8 @@ interface TopologyNode {
   // Host name reported for an equipment that still carries its MAC address as a name.
   /** What Home Assistant holds about the quality of the link: signal, negotiated rates, response time. */
   link_quality?: LinkQuality;
+  // Why nothing is known of an equipment whose state is unknown, and since when its source is silent.
+  silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "other"; provider?: string; since?: number};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
@@ -127,6 +150,8 @@ interface WifiRadio {
 interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
+  // When the Wi-Fi signal was measured; read again while the record stays open.
+  signal_at?: number;
   // Evidence read when a record opens: Wi-Fi readings and source quality, with their times.
   wifi_evidence?: Record<string,{entity:string;at:number;value:string}>;
   wifi_diagnostics?: Record<string, {entity:string; quality:string; value?:string; at?:number; access_point?:string; band?:number}>;
@@ -205,9 +230,15 @@ interface Snapshot {
     stale_ignored: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[];
     /** Backbone equipment whose IP address changed in the last week, until acknowledged. */
     backbone_changes?: {node_id: string; at: number; before: string; after: string}[];
+    /** Records linked to a Home Assistant device that no longer exists, when no single device replaces it. */
+    dead_links?: {node_id: string}[];
   };
   // Networks the clients report that an access point does not declare yet.
   wifi_proposals?: WifiProposal[];
+  // The proposals an administrator refused, which can be offered again.
+  wifi_refusals?: {node_id: string; ssid: string; bssid?: string}[];
+  // The thresholds in force (Configuration › Thresholds).
+  thresholds?: ThresholdValues;
   // Routers whose TP-Link wireless clients report no serving access point: their
   // EasyMesh client collection is off, so the panel names that option.
   access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
@@ -551,6 +582,8 @@ interface RecordState {
   // The recorded response time of the equipment in view, once read: its sensor and its 24 hours.
   linkHistory?: LinkHistory;
   linkHistoryKey?: string;
+  // Reads the time of a fresh signal again while the record stays open.
+  ageTimer?: number;
 }
 type RecordTab = "overview" | "diagnostic" | "history";
 

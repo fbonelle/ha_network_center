@@ -8,8 +8,10 @@ interface JournalEntry {
   detail: Record<string, unknown>; routine: boolean;
 }
 interface JournalContextItem {
-  kind: "fault" | "maintenance" | "switched_off"; node_id: string | null; name: string;
+  kind: "fault" | "maintenance" | "switched_off" | "clients_reassigned"; node_id: string | null; name: string;
   since?: number; severity?: string; affected?: string[];
+  // A burst of one router still in progress: what its clients are reported as, and how many remain.
+  field?: string; after?: unknown; count?: number; remaining?: number;
 }
 interface JournalDay {
   start: number; end: number; date?: string | null; context: JournalContextItem[]; entries: JournalEntry[];
@@ -76,6 +78,10 @@ class JournalWording {
     if (["recurring_lan", "recurring_degraded"].includes(entry.kind)) return {label: this.m.local_network};
     if (entry.kind === "ha_started") return {label: j.home_assistant};
     if (entry.kind === "topology_imported") return {label: j.whole_network};
+    // The devices one scan discovered together: the scan is the subject, each device follows as a link.
+    if (entry.kind === "devices_discovered") return {label: j.discovery_scan};
+    // A rule removed with its record: the record is gone, and has no name left to show.
+    if (entry.kind === "alert_rule_removed" && !entry.name) return {label: j.removed_equipment};
     if (!entry.node_id && ["maintenance", "maintenance_ended"].includes(entry.kind)) return {label: j.whole_network};
     const key = typeof entry.detail.key === "string" ? entry.detail.key : undefined;
     return {label: entry.name, link: {node_id: entry.node_id, key: key ?? entry.node_id ?? undefined, name: entry.name}};
@@ -86,6 +92,19 @@ class JournalWording {
     const count = Number(entry.detail.count ?? 0);
     const before = entry.detail.before, after = entry.detail.after;
     if (entry.kind === "sleeps") return this.plural(lines.sleeps_one, lines.sleeps_other, count);
+    if (entry.kind === "devices_discovered") return this.plural(lines.devices_discovered_one, lines.devices_discovered_other, count);
+    // A fault that ended because a setting changed did not end by an answer.
+    if (entry.kind === "fault_resolved" && entry.detail.resolution === "setting_changed") return lines.fault_closed_setting;
+    if (entry.kind === "alert_rule_removed" && entry.detail.scope === "network") return lines.alert_rule_removed_network;
+    if (entry.kind === "setting_applied") {
+      const statuses = this.m.statuses as Record<string, string>;
+      const state = (raw: unknown) => statuses[String(raw)] ?? String(raw ?? "—");
+      return lines.setting_applied + " · " + state(before) + " → " + state(after);
+    }
+    if (entry.kind === "entities_withdrawn" && Array.isArray(entry.detail.entities)) {
+      const names = entry.detail.entities.map(role => (this.m.inventory as Record<string, string>)[String(role)] ?? String(role));
+      return lines.entities_withdrawn + " · " + names.join(", ");
+    }
     if (entry.kind === "ha_started") return this.plural(lines.ha_started_one, lines.ha_started_other, count);
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
@@ -98,14 +117,10 @@ class JournalWording {
       if (entry.kind === "tracking_changed") return (this.m.inventory as Record<string, string>)[String(raw)] ?? String(raw);
       return String(raw);
     };
-    // A router reported many clients at once on the same value: the count, then that value.
-    if (entry.kind === "clients_reassigned") {
-      const field = String(entry.detail.field ?? "");
-      const shown = field === "band" && typeof after === "number" ? after.toLocaleString(this.hass.language) + " GHz"
-        : field === "medium" ? (this.m.link_options as Record<string, string>)[String(after)] ?? String(after ?? "—")
-        : String(after ?? "—");
-      return label + " " + shown;
-    }
+    // A router reported many clients at once on the same value: the count, then that value;
+    // the end of that report names the value its clients are no longer reported on.
+    if (entry.kind === "clients_reassigned" || entry.kind === "clients_reassigned_ended")
+      return label + " " + this.reported(String(entry.detail.field ?? ""), after);
     // A BSSID learned for a declared network: the network and its new address.
     if (entry.kind === "bssid_learned" && after) return label + " · " + String(after);
     if (["ip_changed", "identity_updated", "ap_changed", "band_changed", "medium_changed", "ap_named_changed", "equipment_moved", "tracking_changed"].includes(entry.kind)
@@ -117,10 +132,46 @@ class JournalWording {
     if (entry.kind === "equipment_merged" && typeof before === "string" && before) return label + " · " + before;
     return label;
   }
+  /** The value a router reports for many clients at once: a band, a medium or an access point. */
+  private reported(field: string, value: unknown) {
+    return field === "band" && typeof value === "number" ? value.toLocaleString(this.hass.language) + " GHz"
+      : field === "medium" ? (this.m.link_options as Record<string, string>)[String(value)] ?? String(value ?? "—")
+      : String(value ?? "—");
+  }
+  /** The settings behind a state, by what they are to the reader, each once. */
+  private settingNames(fields: unknown[]) {
+    const names = this.m.journal.settings;
+    const kinds: Record<string, keyof typeof names> = {
+      state_source: "presence_source", state_entity: "presence_source", kuma_mode: "presence_source",
+      connectivity_max_age: "max_age", network_max_age: "max_age", sleepy: "intermittent", expected_checkin_interval: "intermittent",
+      checkin_tolerance: "intermittent", router_tracker: "linked", inventory_tracker: "linked", device_id: "linked", strict: "strict",
+      inventory_hidden: "tracking", tracking: "tracking"};
+    return [...new Set(fields.map(field => kinds[String(field)]).filter(Boolean).map(kind => names[kind]))];
+  }
   /** Duration, scope and evidence of a line, on one quieter line. */
   details(entry: JournalEntry, dayEnd: number) {
     const d = this.m.journal.details, detail = entry.detail, parts: string[] = [];
     if (detail.severity === "critical") parts.push(d.critical);
+    const total = Number(detail.count ?? 0);
+    if (entry.kind === "clients_reassigned" && detail.open) {
+      // Still in progress: how many clients remain, now or at the end of the day shown.
+      parts.push(this.format(dayEnd * 1000 > Date.now() ? d.burst_open : d.burst_open_past,
+        {remaining: Number(detail.remaining ?? 0), count: total}));
+    }
+    if (entry.kind === "clients_reassigned_ended") {
+      const returned = Number(detail.returned ?? 0), moved = Number(detail.moved ?? 0);
+      if (typeof detail.started === "number") parts.push(this.format(d.burst_lasted, {duration: journalDuration(entry.at - detail.started, this.hass.language)}));
+      parts.push(this.plural(d.burst_clients_one, d.burst_clients_other, total));
+      parts.push(this.format(detail.field === "access_point" ? d.burst_back_ap : d.burst_back, {returned, moved}));
+      // Clients the router no longer reports, or removed since, left without a line.
+      if (total - returned - moved > 0) parts.push(this.format(d.burst_gone, {count: total - returned - moved}));
+    }
+    if (entry.kind === "setting_applied" && Array.isArray(detail.setting)) {
+      const names = this.settingNames(detail.setting);
+      if (names.length) parts.push(this.format(d.setting, {names: names.join(", ")}));
+    }
+    if (detail.after_setting) parts.push(d.after_setting);
+    if (entry.kind === "fault" && detail.resolution === "setting_changed") parts.push(d.closed_by_setting);
     if (typeof detail.duration === "number") parts.push(this.format(d.for, {duration: journalDuration(detail.duration, this.hass.language)}));
     else if (["fault", "offline", "unreachable", "sleeping", "maintenance", "internet_down", "internet_degraded"].includes(entry.kind)
              && dayEnd * 1000 > Date.now()) parts.push(d.ongoing);
@@ -151,6 +202,10 @@ class JournalWording {
   context(item: JournalContextItem) {
     const j = this.m.journal;
     const subject = item.kind === "maintenance" && !item.node_id ? j.whole_network : item.name;
+    if (item.kind === "clients_reassigned") {
+      return {subject, text: this.format(j.context_burst, {count: item.count ?? 0, remaining: item.remaining ?? 0,
+        value: this.reported(item.field ?? "", item.after), when: this.moment(item.since ?? 0)})};
+    }
     const text = item.kind === "fault" ? this.format(j.context_fault, {when: this.moment(item.since ?? 0)})
       : item.kind === "switched_off" ? this.format(j.context_switched_off, {when: this.moment(item.since ?? 0)})
       : j.context_maintenance;
@@ -184,6 +239,17 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
   const action = document.createElement("span");
   action.textContent = wording.action(entry);
   li.append(action);
+  // The devices of one scan, each a link to its own record.
+  if (entry.kind === "devices_discovered" && Array.isArray(entry.detail.items)) {
+    const names = document.createElement("span");
+    names.className = "journal-items";
+    (entry.detail.items as {key?: string; name?: string; node_id?: string | null}[]).forEach((item, index) => {
+      if (index) names.append(", ");
+      const name = String(item.name ?? "");
+      names.append(subjectLink({node_id: item.node_id, key: item.key ?? item.node_id ?? undefined, name}, name) ?? name);
+    });
+    li.append(names);
+  }
   const details = wording.details(entry, dayEnd);
   if (details) {
     const small = document.createElement("small");

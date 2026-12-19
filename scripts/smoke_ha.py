@@ -774,6 +774,8 @@ async def main():
                         node_result = await ws.receive_json()
                         detail = node_result["result"]["node"]
                         assert detail["effective_status"] == "unknown"
+                        # Without a presence source the published row says what is missing.
+                        assert entry.runtime_data.snapshot["nodes"][0]["silent"] == {"cause": "none"}
                         assert detail["network_info"]["oui"] == []
                         assert detail["status_entity"] == node_entities["status"]
                         assert detail["own_status"] == "unknown"

@@ -291,7 +291,10 @@ class LanTopologyView extends HTMLElement {
   supervisionSettings = new SupervisionSettings({
     hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
   });
-  // Configuration: operation, supervision and alerts, discovery, network sources, display.
+  thresholdSettings = new ThresholdSettings({
+    hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
+  });
+  // Configuration: operation, supervision and alerts, thresholds, discovery, network sources, display.
   settingsLayout = new SettingsLayout({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,

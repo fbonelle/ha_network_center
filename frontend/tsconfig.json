@@ -24,6 +24,7 @@
     "src/yaml-transfer.ts",
     "src/admin-workshop.ts",
     "src/supervision-settings.ts",
+    "src/threshold-settings.ts",
     "src/settings-layout.ts",
     "src/panel-options.ts",
     "src/alert-rules.ts",

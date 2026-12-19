@@ -133,7 +133,7 @@ function lanTopologyRender(this: LanTopologyView) {
     });
     // The panel gives the quality report its own tab; the tabbed card keeps it here.
     if (!this.manage && !this.navigateTo) {
-      this.networkQuality.update(this.locale,nodes,inspect);
+      this.networkQuality.update(this.locale,nodes,inspect,this.snapshot?.thresholds);
       this.list.append(this.networkQuality.element);
     }
     return;

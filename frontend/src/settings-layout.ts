@@ -4,8 +4,8 @@
 // device alone is stated apart. The sections keep their own components: the network
 // switches, the supervision thresholds, the alert rules, discovery, the sources and display.
 
-type SettingsSection = "operation" | "supervision" | "discovery" | "sources" | "display";
-const settingsSections: SettingsSection[] = ["operation", "supervision", "discovery", "sources", "display"];
+type SettingsSection = "operation" | "supervision" | "thresholds" | "discovery" | "sources" | "display";
+const settingsSections: SettingsSection[] = ["operation", "supervision", "thresholds", "discovery", "sources", "display"];
 
 interface SettingsLayoutHost {
   hass(): TopologyHass | undefined;
@@ -134,7 +134,8 @@ class SettingsLayout {
     const title = document.createElement("h3");
     title.textContent = s.sections[this.section];
     const scope = document.createElement("small");
-    scope.textContent = s.scope;
+    // The thresholds are set here only: the integration options do not repeat them.
+    scope.textContent = this.section === "thresholds" ? m.thresholds.scope : s.scope;
     this.heading.replaceChildren(title, scope);
     this.integration.textContent = s.integration;
     this.integration.title = this.host.messages().opens_in_home_assistant;
