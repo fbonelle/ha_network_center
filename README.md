@@ -36,7 +36,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Describe your network**
 
-- **Physical topology.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
+- **Physical topology.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. A link you leave undeclared is detected from what the router and the radio readings say, and kept while the device is away. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
 - **Access points and switches.** Declare what an access point broadcasts (radios, bands, Wi-Fi standards, network names and BSSIDs, place in the mesh) and the ports of a switch. The record of an equipment then gives its **end-to-end rate**: the smallest capacity declared on its path. [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports and end-to-end rate](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate)
 - **Import, export and backup.** Preview a YAML tree before merging it or replacing yours, export it, and download or restore the full settings backup.
 
@@ -49,12 +49,12 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Follow Wi-Fi**
 
-- **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. Clients the router sees without naming their access point are gathered so that you can place them, one question per client, or by pasting the client list of a router or an access point. [Client placement](docs/user-guide.md#client-placement)
+- **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. The devices that answer while nothing says where they are attached (a Wi-Fi client without its access point, a client on a cable without knowing where, a device whose link nobody knows) are placed in one window that asks each its own question, or by pasting the client list of a router or an access point. [Client placement](docs/user-guide.md#client-placement)
 - **Link quality.** The Wi-Fi signal with its level, the rate the radio negotiated, and the response time of the host probe with its last 24 hours. [Link quality](docs/user-guide.md#link-quality)
 
 **Supervise**
 
-- **States that say why.** Online, offline, unreachable behind a failed parent, sleeping, under maintenance, switched off on purpose or without news, seen from the observer you choose. Reachability, power and link traffic come from the entities you select; Internet connectivity, rates and latency have their own sources.
+- **States that say why.** Online, offline, unreachable behind a failed parent, sleeping, under maintenance, switched off on purpose or without news, seen from the observer you choose. A device known through its trackers is present or away according to the most direct of them: the router's client list, then a network scan, then a position. Reachability, power and link traffic come from the entities you select; Internet connectivity, rates and latency have their own sources.
 - **Incidents.** A qualified failure opens one incident for its cause and the branch behind it, with a severity. Browse active and resolved incidents, declare a device switched off on purpose, or pause a device, a branch or the whole network for maintenance.
 - **Alerts.** Choose how long each device may stay absent before a notification, and whether its return is announced. Rules by device, label, area or network add reconnection notices, quiet hours and a daily summary. An optional alert tells when the address of a backbone equipment changes. [Network quality and alert rules](docs/user-guide.md#network-quality-and-alert-rules)
 - **No surprise from a setting.** Before you save a change in how an equipment is read or tracked, the panel says what it will do: the state the equipment will take and what becomes of its incident.
@@ -69,7 +69,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 **Use it your way**
 
 - **A sidebar panel and eleven Lovelace cards**, in seven languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
-- **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, clients to place, missing addresses, declarations the network contradicts.
+- **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, devices to place, missing addresses, declarations the network contradicts.
 - **Home Assistant entities and events** for your automations and dashboards. [What Network Center adds to Home Assistant](#what-network-center-adds-to-home-assistant)
 
 <a id="card-catalogue"></a>
@@ -249,7 +249,7 @@ Network Center is local and read-only.
 - It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch, an access point or another integration.
 - The **address sweep** (off by default) stays inside the private IPv4 networks Home Assistant is directly attached to, covers at most 510 addresses and sends one empty datagram per address so that the host resolves it.
 - **Reverse DNS** (off by default) asks only the private name server your network gave the Home Assistant host, about private addresses already observed. A public name server is never asked.
-- The **identification probes** (each off by default) are the only questions sent to the devices themselves: an mDNS name question, a NetBIOS name question and a read-only SNMP GET (version 2c, community `public`). Each asks only private addresses already observed on the networks Home Assistant is directly attached to, never an ignored device, at most once a day per device and 50 devices per reading. Nothing is ever written to a device.
+- The **identification probes** (each off by default) are the only questions sent to the devices themselves: an mDNS name question, a NetBIOS name question and a read-only SNMP GET (version 2c, community `public`). Each asks only a private address a network reading gives now (a router's client list, a lease, a neighbour) on the networks Home Assistant is directly attached to, never an ignored device, at most once a day per device whatever its address, and 50 devices per reading. Nothing is ever written to a device.
 - The **on-demand diagnostic** of an equipment, started by an administrator, pings that equipment and the gateway, then resolves `www.home-assistant.io` and checks a TLS connection to it. This is the only contact outside your network, and nothing about your network is sent.
 - Cards, charts and translations are served by Home Assistant itself: no resource is loaded from the Internet.
 - Logs carry counts and classifications, never device names, addresses or identifiers. [Security policy](SECURITY.md)

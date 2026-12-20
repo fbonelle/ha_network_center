@@ -126,7 +126,7 @@ To merge two configured topology records, open the equipment you want to keep an
 
 ## Identity, coverage and daily comparison
 
-Under **Inventory**, open a device and expand **Identity and attachment**. The report lists each manufacturer, model, hostname or advertised service alongside its source. A MAC vendor describes the network interface. A service can suggest a role. Conflicting descriptions remain visible. Confirmed secondary reports contribute evidence to their owner; pending matches keep their review buttons. The router, access point and Wi-Fi band are independent. A known router can have an unknown access point.
+Under **Inventory**, open a device and expand **Identity and attachment**. The report lists each manufacturer, model, hostname or advertised service alongside its source. A MAC vendor describes the network interface. In the list, a manufacturer read over SNMP or deduced from the MAC prefix names that origin beside it, for example **Manufacturer: Exemplar (SNMP)**. A service can suggest a role. Conflicting descriptions remain visible. Confirmed secondary reports contribute evidence to their owner; pending matches keep their review buttons. The router, access point and Wi-Fi band are independent. A known router can have an unknown access point.
 
 Open **Inventory comparison → Since yesterday**, or choose two saved dates. Discovery keeps its last successful scan per local calendar day for 31 days. The two displayed timestamps are the actual scan times. On the first day, or when discovery was off, the report identifies missing dates. Run discovery to establish today's baseline or enable automatic discovery for future days.
 

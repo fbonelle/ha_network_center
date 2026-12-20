@@ -36,7 +36,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Décrire votre réseau**
 
-- **Topologie physique.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
+- **Topologie physique.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Une liaison laissée non déclarée est détectée d’après ce que disent le routeur et les lectures radio, et gardée pendant l’absence de l’appareil. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
 - **Bornes et switches.** Déclarez ce que diffuse une borne (radios, bandes, normes Wi-Fi, noms de réseau et BSSID, place dans le maillage) et les ports d’un switch. La fiche d’un équipement donne alors son **débit de bout en bout** : la plus petite capacité déclarée sur son chemin. [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch et débit de bout en bout](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)
 - **Import, export et sauvegarde.** Prévisualisez un arbre YAML avant de le fusionner ou de remplacer le vôtre, exportez-le, téléchargez ou restaurez la sauvegarde complète des réglages.
 
@@ -49,12 +49,12 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Suivre le Wi-Fi**
 
-- **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les clients que le routeur voit sans nommer leur borne sont regroupés pour que vous les placiez, une question par client, ou en collant la liste des clients d’un routeur ou d’une borne. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
+- **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les appareils qui répondent sans qu’on sache où ils sont rattachés (un client Wi-Fi sans sa borne, un client sur un câble sans savoir où, un appareil dont personne ne connaît la liaison) se placent dans une seule fenêtre qui pose à chacun sa question, ou en collant la liste des clients d’un routeur ou d’une borne. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
 - **Qualité du lien.** Le signal Wi-Fi avec son niveau, le débit négocié par la radio, et le temps de réponse de la sonde de l’hôte avec ses 24 dernières heures. [Qualité du lien](user-guide.md#qualité-du-lien)
 
 **Superviser**
 
-- **Des états qui disent pourquoi.** En ligne, hors ligne, injoignable derrière un parent en panne, en veille, en maintenance, éteint exprès ou sans nouvelles, vus depuis l’observateur que vous choisissez. L’accessibilité, la puissance et le trafic d’un lien viennent des entités que vous sélectionnez ; la connectivité, les débits et la latence d’Internet ont leurs propres sources.
+- **Des états qui disent pourquoi.** En ligne, hors ligne, injoignable derrière un parent en panne, en veille, en maintenance, éteint exprès ou sans nouvelles, vus depuis l’observateur que vous choisissez. Un appareil connu par ses trackers est présent ou absent selon le plus direct d’entre eux : la liste des clients du routeur, puis un balayage du réseau, puis une position. L’accessibilité, la puissance et le trafic d’un lien viennent des entités que vous sélectionnez ; la connectivité, les débits et la latence d’Internet ont leurs propres sources.
 - **Incidents.** Une panne avérée ouvre un seul incident pour sa cause et la branche qui en dépend, avec une gravité. Parcourez les incidents actifs et résolus, déclarez un appareil éteint exprès, ou mettez en maintenance un appareil, une branche ou tout le réseau.
 - **Alertes.** Choisissez combien de temps chaque appareil peut rester absent avant une notification, et si son retour est annoncé. Des règles par équipement, étiquette, pièce ou réseau ajoutent les avis de reconnexion, des heures calmes et un résumé quotidien. Une alerte facultative prévient quand l’adresse d’un équipement d’ossature change. [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte)
 - **Pas de surprise après un réglage.** Avant d’enregistrer un changement dans la façon de lire ou de suivre un équipement, le panneau annonce son effet : l’état que prendra l’équipement et ce que devient son incident.
@@ -69,7 +69,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 **À votre façon**
 
 - **Un panneau latéral et onze cartes Lovelace**, en sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
-- **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, clients à placer, adresses manquantes, déclarations que le réseau contredit.
+- **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
 - **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
 
 <a id="card-catalogue"></a>
@@ -249,7 +249,7 @@ Le Centre réseau est local et en lecture seule.
 - Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch, d’une borne ni d’une autre intégration.
 - Le **balayage des adresses** (désactivé par défaut) reste dans les réseaux IPv4 privés auxquels Home Assistant est directement relié, couvre au plus 510 adresses et envoie un datagramme vide par adresse pour que l’hôte la résolve.
 - Le **DNS inverse** (désactivé par défaut) n’interroge que le serveur DNS privé que votre réseau a donné à l’hôte Home Assistant, sur des adresses privées déjà observées. Un serveur DNS public n’est jamais interrogé.
-- Les **sondes d’identification** (chacune désactivée par défaut) sont les seules questions posées aux appareils eux-mêmes : une question de nom mDNS, une question de nom NetBIOS et une lecture SNMP (GET, version 2c, communauté `public`). Chacune n’interroge que des adresses privées déjà observées sur les réseaux auxquels Home Assistant est directement relié, jamais un appareil ignoré, au plus une fois par jour par appareil et 50 appareils par relevé. Rien n’est jamais écrit sur un appareil.
+- Les **sondes d’identification** (chacune désactivée par défaut) sont les seules questions posées aux appareils eux-mêmes : une question de nom mDNS, une question de nom NetBIOS et une lecture SNMP (GET, version 2c, communauté `public`). Chacune n’interroge qu’une adresse privée qu’une lecture du réseau donne à cet instant (la liste des clients d’un routeur, un bail, un voisin) sur les réseaux auxquels Home Assistant est directement relié, jamais un appareil ignoré, au plus une fois par jour par appareil quelle que soit son adresse, et 50 appareils par relevé. Rien n’est jamais écrit sur un appareil.
 - Le **diagnostic à la demande** d’un équipement, lancé par un administrateur, envoie un ping à cet équipement et à la passerelle, puis résout `www.home-assistant.io` et vérifie une connexion TLS vers lui. C’est le seul contact hors de votre réseau, et rien de votre réseau n’y est envoyé.
 - Les cartes, les graphiques et les traductions sont servis par Home Assistant lui-même : aucune ressource n’est chargée depuis Internet.
 - Les journaux portent des compteurs et des classifications, jamais de nom d’appareil, d’adresse ni d’identifiant. [Politique de sécurité](../../SECURITY.md)
