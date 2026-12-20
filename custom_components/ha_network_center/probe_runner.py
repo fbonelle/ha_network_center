@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from .address_readings import IDENTITY_FIELDS, reported_hostname
+from .address_readings import IDENTITY_FIELDS, followed_addresses, reported_hostname
 from .const import PROBE_OPTIONS
 from .equipment_edits import tracking
 from .identity_probes import (
@@ -110,14 +110,19 @@ class ProbeRunner(Interruptible):
         self.snmp.close()
 
     @staticmethod
-    def address(row: Mapping[str, Any], record: Mapping[str, Any] | None, networks: Sequence[IPv4Network]) -> str | None:
-        """The address a probe may ask for a device: private, already observed, on a network the host is attached to.
+    def address(row: Mapping[str, Any], record: Mapping[str, Any] | None, networks: Sequence[IPv4Network],
+                followed: Mapping[str, tuple[str, int, list[str]]]) -> str | None:
+        """The address a probe may ask for a device: private, observed now, on a network the host is attached to.
 
-        A configured equipment is asked at the address its record follows; another device at
-        an address a network reading gave (a router's client list, a lease, a neighbour).
+        A configured equipment is asked at the address this reading follows for it, and only
+        when a network reading (a router's client list, a lease, a neighbour) gives it: never at
+        an address typed by hand, stated by the device about itself, contested by another
+        record, or left behind by a change the reading has not applied yet. Another device is
+        asked at an address a network reading gave.
         """
         if record is not None:
-            candidates = [record["ip"]] if record.get("ip") else []
+            follow = followed.get(record["node_id"])
+            candidates = [follow[0]] if follow is not None and follow[1] == NETWORK else []
         else:
             candidates = [ip for ip in row.get("ips", ()) if row.get("ip_rank", {}).get(ip, NETWORK) == NETWORK]
         for ip in candidates:
@@ -136,11 +141,12 @@ class ProbeRunner(Interruptible):
         never asked.
         """
         found: dict[str, list[tuple[str, str]]] = {probe: [] for probe in enabled}
+        followed = followed_addresses(rows, records)
         for row in rows:
             record = records.get(row.get("node") or "")
             if row.get("policy") == "ignore" or (record is not None and tracking(record) == "ignore"):
                 continue
-            if not (ip := self.address(row, record, networks)) or not (key := probe_key(row.get("macs", ()), ip)):
+            if not (ip := self.address(row, record, networks, followed)) or not (key := probe_key(row.get("macs", ()), ip)):
                 continue
             if (entry := self.results.get(key)) is not None:
                 entry["seen"] = now
@@ -154,8 +160,10 @@ class ProbeRunner(Interruptible):
             for probe in enabled:
                 if not (wants_name or (probe == "snmp" and wants_identity)):
                     continue
+                # Once a day per device, whatever its address: a device that changes address is
+                # not asked again before the day is over.
                 asked = entry.get(probe) if entry is not None else None
-                if isinstance(asked, dict) and asked.get("ip") == ip and now - asked.get("at", 0) < RETRY_SECONDS:
+                if isinstance(asked, dict) and now - asked.get("at", 0) < RETRY_SECONDS:
                     continue
                 entry = self.results.setdefault(key, {})
                 entry.update(ip=ip, seen=now)
@@ -201,6 +209,12 @@ class ProbeRunner(Interruptible):
                 _LOGGER.warning("SNMP probe unavailable: error=%s", type(err).__name__)
                 states["snmp"] = ("unavailable", "library")
                 targets["snmp"] = []
+            # The engine is built outside the event loop, where an unload cannot interrupt it:
+            # an unload that came meanwhile releases it and nothing is asked.
+            if self.closed:
+                self.snmp.close()
+                _LOGGER.debug("Identification probes interrupted by the unload")
+                return
         askers: dict[str, Callable[[str], Awaitable[tuple[Any, bool]]]] = {
             "mdns": mdns_name, "netbios": netbios_name, "snmp": self.snmp.identity}
         asked = [probe for probe in enabled if targets[probe]]

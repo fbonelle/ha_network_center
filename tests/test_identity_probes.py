@@ -228,12 +228,31 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await self.probe(1000.0 + RETRY_SECONDS)
         self.assertEqual(self.mdns.await_count, 2, "a day later the devices are asked again")
 
-    async def test_an_address_that_changed_is_asked_again(self):
+    async def test_a_device_that_changes_address_is_still_asked_once_a_day(self):
         await self.probe(1000.0)
         self.mdns.reset_mock()
         self.rows[3]["ips"] = ["192.168.1.55"]
         await self.probe(1001.0)
-        self.assertEqual(self.asked(self.mdns), ["192.168.1.55"])
+        self.mdns.assert_not_awaited()
+        await self.probe(1000.0 + RETRY_SECONDS)
+        self.assertEqual(self.asked(self.mdns), [ADDRESS, "192.168.1.55"], "a day later it is asked at its new address")
+
+    async def test_a_configured_record_is_asked_only_at_the_address_a_network_reading_gives_now(self):
+        # A typed address no network reading gives, and an address the device only states about itself.
+        typed = row("a", self.anonymous, ips=[])
+        stated = {**row("a", self.anonymous, ips=["192.168.1.60"]), "ip_rank": {"192.168.1.60": 1}}
+        for rows in ([typed], [stated]):
+            await self.probe(1000.0, rows)
+            self.mdns.assert_not_awaited()
+        # The device moved: the record still carries the former address, the reading asks the new one.
+        await self.probe(1000.0, [row("a", self.anonymous, ips=["192.168.1.61"])])
+        self.assertEqual(self.asked(self.mdns), ["192.168.1.61"])
+        # An address another record also claims from as direct a reading is asked for neither.
+        self.mdns.reset_mock()
+        self.monitor.probes.results.clear()
+        await self.probe(2000.0, [row("a", self.anonymous, ips=["192.168.1.62"]),
+                                  row("n", self.named, macs=["02:00:00:00:00:03"], ips=["192.168.1.62"])])
+        self.mdns.assert_not_awaited()
 
     async def test_turned_off_a_probe_sends_nothing_and_keeps_nothing(self):
         await self.probe(1000.0)
@@ -294,6 +313,29 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
                 await reading
         self.assertNotIn("mdns", monitor.probes.results.get(probe_key([MAC], None), {}), "an interrupted question keeps nothing")
         monitor.probes.snmp.close.assert_called_once()
+
+    async def test_an_unload_while_the_snmp_engine_is_built_asks_nothing_and_releases_it(self):
+        entry = Obj(entry_id="test", options={PROBE_MDNS: True, PROBE_SNMP: True}, data={"nodes": []}, runtime_data=MagicMock())
+        with patch.object(addresses, "address_store", return_value=AsyncMock()):
+            monitor = AddressMonitor(MagicMock(), entry)
+        monitor.networks = (IPv4Network("192.168.1.0/24"),)
+        building, built = asyncio.Event(), asyncio.Event()
+
+        async def ready(_executor):
+            building.set()
+            await built.wait()
+
+        monitor.probes.snmp = MagicMock(ready=ready, engine=None, identity=AsyncMock())
+        mdns = AsyncMock(return_value=("nas", True))
+        with patch.object(probe_runner, "mdns_name", mdns):
+            reading = asyncio.create_task(monitor.probes.run([row("new")], {}, monitor.networks, 1000.0))
+            await building.wait()
+            monitor.probes.close()
+            built.set()
+            await reading
+        mdns.assert_not_awaited()
+        monitor.probes.snmp.identity.assert_not_awaited()
+        self.assertEqual(monitor.probes.snmp.close.call_count, 2, "released at unload, and again once built")
 
     async def test_snmp_turned_off_releases_its_engine(self):
         entry = Obj(entry_id="test", options={}, data={"nodes": []}, runtime_data=MagicMock())
