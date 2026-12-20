@@ -1828,6 +1828,14 @@
         assert([...standardChoice.options].map(option=>option.value).join()===",wifi4,wifi6,wifi7", "A 2.4 GHz radio must not offer Wi-Fi 5 or 6E");
         standardChoice.value = "wifi6";
         standardChoice.dispatchEvent(new Event("change"));
+        // A name is kept as typed, and of the place in the mesh only what this window changed is sent.
+        const iotName = gridRows()[1].querySelector('input[type="text"]');
+        assert(iotName.value==="Demo-IoT", "The second row must be the network without a band: "+iotName.value);
+        iotName.value = "Demo-IoT ";
+        iotName.dispatchEvent(new Event("input"));
+        const backhaulChoice = radioDialog.querySelectorAll(".nc-radio-place select")[1];
+        backhaulChoice.value = "wired";
+        backhaulChoice.dispatchEvent(new Event("change"));
         // A refusal stays in the window; a second Save applies.
         window.radioRefusal = "settings_changed";
         radioSave().click();
@@ -1837,13 +1845,14 @@
         window.radioRefusal = "";
         radioSave().click();
         await settle();
-        assert(!radioDialog.open && window.radioWrite.node_id==="0" && window.radioWrite.mesh_role==="controller" && window.radioWrite.backhaul===null &&
+        assert(!radioDialog.open && window.radioWrite.node_id==="0" && !("mesh_role" in window.radioWrite) && window.radioWrite.backhaul==="wired" &&
           JSON.stringify(window.radioWrite.previous)===JSON.stringify(findingNodes[0].wifi_radios) &&
           JSON.stringify(window.radioWrite.radios)===JSON.stringify([
             {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
             {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
-            {networks:[{ssid:"Demo-IoT"}]}]),
-          "Saving must send the radios once, with what the window was opened on: "+JSON.stringify(window.radioWrite));
+            {networks:[{ssid:"Demo-IoT "}]}]),
+          "Saving must send the radios once, with what the window was opened on, the names as typed and only the place it changed: "+
+          JSON.stringify(window.radioWrite));
         // A backbone address that changed stays to review until the administrator acknowledges it.
         const movedCard = todoCard("Ossature dont l’adresse a changé");
         assert(movedCard?.querySelector("p").textContent.replace(/\s/g," ")==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+

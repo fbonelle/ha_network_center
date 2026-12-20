@@ -49,7 +49,8 @@ function radioPayload(columns: RadioColumn[], rows: RadioRow[]): WifiRadio[] {
     const networks: WifiNetwork[] = [];
     for (const row of rows) {
       const cell = row.cells.get(column.id);
-      const ssid = row.ssid.trim(), bssid = cell?.bssid.trim().toLowerCase().replace(/-/g, ":") ?? "";
+      // A network name is kept as typed: a space at either end is part of the name the clients report.
+      const ssid = row.ssid, bssid = cell?.bssid.trim().toLowerCase().replace(/-/g, ":") ?? "";
       if (!cell || !(ssid || bssid)) continue;
       networks.push({...(ssid ? {ssid} : {}), ...(bssid ? {bssid} : {}), ...(ssid && row.purpose ? {purpose: row.purpose} : {})});
     }
@@ -68,7 +69,7 @@ function radioPayload(columns: RadioColumn[], rows: RadioRow[]): WifiRadio[] {
 
 /** What keeps the grid from being saved: the first problem found, as a message key, or nothing. */
 function radioProblem(columns: RadioColumn[], rows: RadioRow[]): "name_long" | "name_twice" | "bssid" | "bssid_twice" | "rate" | "" {
-  const names = rows.map(row => row.ssid.trim()).filter(Boolean);
+  const names = rows.map(row => row.ssid).filter(Boolean);
   if (names.some(name => new TextEncoder().encode(name).length > 32)) return "name_long";
   if (new Set(names).size !== names.length) return "name_twice";
   const addresses = rows.flatMap(row => [...row.cells.values()].map(cell => cell.bssid.trim().toLowerCase().replace(/-/g, ":"))
@@ -92,6 +93,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   const {columns, rows} = radioGrid(previous);
   let nextId = columns.length;
   let meshRole = node.mesh_role ?? "", backhaul = node.backhaul ?? "";
+  const openedMeshRole = meshRole, openedBackhaul = backhaul;
   const initial = JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]);
   let proposals = (snapshot.wifi_proposals ?? []).filter(item => item.node_id === nodeId);
   // The proposals an administrator refused for this equipment: no longer made, until offered again.
@@ -426,8 +428,11 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
 
   function save() {
     const radios = radioPayload(columns, rows);
+    // The place in the mesh is sent only when this window changed it: left as it was opened, it would
+    // undo what another window saved meanwhile, which the check on the radios does not see.
     return declaration.send(hass, {type: "ha_network_center/set_wifi_radios", node_id: nodeId, radios, previous,
-      mesh_role: meshRole || null, backhaul: backhaul || null}, "Radio declaration",
+      ...(meshRole !== openedMeshRole ? {mesh_role: meshRole || null} : {}),
+      ...(backhaul !== openedBackhaul ? {backhaul: backhaul || null} : {})}, "Radio declaration",
       code => code === "settings_changed" ? words.changed : code === "invalid_radios" ? words.invalid : words.failed,
       () => {
         console.info("[ha_network_center] Declared the radios of an equipment: radios=%d, networks=%d", radios.length,

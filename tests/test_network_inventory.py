@@ -142,6 +142,27 @@ class InventoryTests(TestCase):
         self.assertEqual({r["device"] for r in presentation(snapshot)["rows"]}, {"configured", "lan", "unknown"})
         self.assertEqual(len(presentation(snapshot, True)["rows"]), 5)
 
+    def test_a_tracker_that_places_a_device_has_seen_it_without_an_address(self):
+        trackers = {"phone": ("mobile_app", "not_home", "gps", 300), "tag": ("ble_scanner", "home", "bluetooth_le", 200),
+                    "away": ("synthetic_router", "not_home", "router", 400), "left": ("ble_scanner", "not_home", "bluetooth_le", 500)}
+        for index, key in enumerate(trackers):
+            self.devices.append(Obj(id=key, name=key, name_by_user=None, disabled_by=None, entry_type=None, identifiers=set(),
+                                    connections={("mac", f"02:00:00:00:01:0{index}")}))
+        def state(entity_id):
+            platform, value, kind, stamp = trackers[entity_id.removeprefix("device_tracker.")]
+            return Obj(state=value, last_reported=Obj(timestamp=lambda: stamp), attributes={"source_type": kind})
+        self.hass.states.get = state
+        def members(registry, device, **kwargs):
+            return [Obj(domain="device_tracker", platform=trackers[device][0], entity_id="device_tracker." + device)]
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                side_effect=members))
+        snapshot = preview(self.hass, self.entry)
+        self.assertEqual({r["device"]: r.get("located_at") for r in snapshot["rows"] if r["device"]},
+                         {"phone": 300, "tag": 200, "away": None, "left": None},
+                         "a GPS places the device wherever it is, a radio only at home; a router or a radio that says away saw nothing")
+        trackers["phone"] = ("mobile_app", "not_home", "gps", 900)
+        self.assertEqual(preview(self.hass, self.entry)["token"], snapshot["token"], "a later report is no change of the inventory")
+
     def test_reports_require_one_configured_owner_and_keep_source_keys(self):
         def row(key, macs, configured=False):
             return dict(key=key, node=key if configured else None, policy="supervise" if configured else "review",

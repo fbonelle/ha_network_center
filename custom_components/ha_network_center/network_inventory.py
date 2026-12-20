@@ -170,6 +170,10 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
                 # The router lists the client as present without the address it normally gives.
                 item["address_gaps"].append(entity.platform)
             item["observations"][entity.platform] = max(item["observations"].get(entity.platform, 0), state.last_reported.timestamp())
+            if state.state == "home" or state.attributes.get("source_type") == "gps":
+                # A tracker that places the device has seen it, with or without an address: at home for a
+                # router or a radio, anywhere for a GPS. One that says "away" has only failed to see it.
+                item["located_at"] = max(item.get("located_at", 0.0), state.last_reported.timestamp())
     if not isinstance(dev, dr.ChildDeviceEntry):
         for ip, source in declared_addresses(hass, dev, members):
             item["declared"].append((DEVICE if source == "device" else PAGE, ip, source))
@@ -340,7 +344,7 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
             rows[key]["report_review"] = review
     return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
             "arp_available": neighbors is not None,
-            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps"}}
+            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps", "located_at"}}
                                            for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
 
 

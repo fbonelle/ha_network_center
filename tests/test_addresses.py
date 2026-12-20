@@ -437,6 +437,31 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                          [(guest, False), (old, False)], "ignored records no source has seen for thirty days")
         self.assertEqual(self.stored(self.node)["ip"], "192.168.1.60")
 
+    async def test_an_ignored_record_a_tracker_still_places_is_not_stale(self):
+        phone, tag, gone = (str(UUID(int=n)) for n in (3, 4, 5))
+        self.entry.data = {"nodes": [*self.entry.data["nodes"],
+                                     *({"node_id": key, "name": name, "inventory_hidden": True}
+                                       for key, name in ((phone, "Phone"), (tag, "Tag"), (gone, "Gone")))]}
+        monitor = AddressMonitor(self.hass, self.entry)
+        start = addresses.dt_util.utcnow()
+        def at(days):
+            return (start + timedelta(days=days)).timestamp()
+        def ignored(key, **extra):
+            return {**row(key, []), "policy": "ignore", **extra}
+        self.rows[:] = [ignored(phone), ignored(tag), ignored(gone, located_at=at(-3))]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            # The phone's GPS reported yesterday, the tag is placed by a report attached to its record,
+            # and nothing has placed the third one since three days before the first reading.
+            self.rows[:] = [ignored(phone, located_at=at(31)), ignored(tag, reports=[{**row("report", [], node=False), "located_at": at(40)}]),
+                            ignored(gone, located_at=at(-3))]
+            with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(days=32)):
+                await monitor.run()
+        self.assertEqual([(item["node_id"], item["seen_at"]) for item in monitor.findings["stale_ignored"]], [(gone, at(-3))],
+                         "a tracker that places the equipment has seen it, at the time of its report")
+        seen = monitor.nodes
+        self.assertEqual((seen[phone]["seen_at"], seen[tag]["seen_at"]), (at(31), at(32)), "a report dated after the reading counts from the reading")
+
     async def test_a_bssid_the_clients_report_completes_the_declared_radios(self):
         ap = str(UUID(int=8))
         self.entry.data = {"nodes": [*self.entry.data["nodes"], {

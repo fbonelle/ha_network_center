@@ -189,6 +189,20 @@ nodes:
         self.assertEqual(legacy_strings(hall["wifi_radios"]), ("02:00:00:00:00:10@5", "home\n2024"))
         self.assertEqual(export_yaml(again), export_yaml(older), "the new form reads back to the same document")
 
+    def test_an_older_declaration_the_new_form_cannot_hold_is_exported_as_it_was(self):
+        crowded = " ".join(f"02:00:00:00:01:{index:02x}@5" for index in range(17))
+        names = "\n".join(f"net{index}" for index in range(17))
+        for fields in ({"radio_bssids": crowded}, {"broadcast_ssids": names}, {"radio_bssids": crowded, "broadcast_ssids": "home"}):
+            with self.subTest(fields=sorted(fields)):
+                older = {"nodes": [{"node_id": str(UUID(int=1)), "name": "Hall", "node_type": "access_point", "is_root": True, **fields}]}
+                with self.assertRaises(vol.Invalid):
+                    validated_radios(radios_of(older["nodes"][0]))
+                again = self.graph(export_yaml(older))
+                self.assertEqual({key: again["nodes"][0].get(key) for key in ("radio_bssids", "broadcast_ssids", "wifi_radios")},
+                                 {"radio_bssids": fields.get("radio_bssids"), "broadcast_ssids": fields.get("broadcast_ssids"), "wifi_radios": None},
+                                 "what a described radio refuses is written the older way, which a document still reads")
+                self.assertEqual(export_yaml(again), export_yaml(older))
+
     def test_a_described_radio_round_trips_with_its_role(self):
         document = """schema_version: 1
 nodes:
@@ -433,8 +447,13 @@ class CommandTests(TestCase):
             commands.set_wifi_radios.__wrapped__(self.hass, target, {"id": number, **message})
             self.assertEqual(target.send_error.call_args.args[1], code, message)
         self.assertEqual(self.stored(HALL), hall, "nothing is written on refusal")
+        commands.set_wifi_radios.__wrapped__(self.hass, target, {"id": 8, "node_id": HALL, "radios": radios[:1],
+                                                                 "previous": hall["wifi_radios"]})
+        kept = self.stored(HALL)
+        self.assertEqual((len(kept["wifi_radios"]), kept["mesh_role"]), (1, "agent"),
+                         "a place in the mesh the write does not name is kept: the window sends only what it changed")
         commands.set_wifi_radios.__wrapped__(self.hass, target, {"id": 9, "node_id": HALL, "radios": [],
-                                                                 "previous": hall["wifi_radios"], "mesh_role": None})
+                                                                 "previous": kept["wifi_radios"], "mesh_role": None})
         self.assertFalse({"wifi_radios", "mesh_role"} & set(self.stored(HALL)), "an emptied declaration leaves no radio")
 
     def test_only_unreferenced_ignored_records_are_removed(self):

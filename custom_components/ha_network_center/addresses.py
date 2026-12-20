@@ -486,6 +486,12 @@ class AddressMonitor:
         gaps = row.get("address_gaps") or ()
         if gaps or any(rank == NETWORK for rank, _ in address_readings(row).values()):
             state["seen_at"] = now
+        else:
+            # Without an address, a tracker that places the equipment (a GPS, a radio that has it at home)
+            # still saw it, at the time of its last report.
+            located = max((float(source.get("located_at") or 0) for source in (row, *row.get("reports", ()))), default=0.0)
+            if located > float(state.get("seen_at") or 0):
+                state["seen_at"] = min(located, now)
         if gaps:
             if not isinstance(state.get("gap"), dict) or state["gap"].get("source") not in gaps:
                 state["gap"] = {"source": gaps[0], "since": now}
