@@ -137,7 +137,13 @@
             line(5400,"internet","internet_down",null,"",{duration:120}),
             line(5000,"availability","sleeps","3",devices[3],{count:4,first:base+3000,last:base+5000},true),
             change,
-            line(1200,"wifi","infra_new_radio","2",devices[2],{key:"2",before:"Synthetic SSID",after:"02:00:00:00:00:21"})],
+            line(1200,"wifi","infra_new_radio","2",devices[2],{key:"2",before:"Synthetic SSID",after:"02:00:00:00:00:21"}),
+            // The System family: a save of several thresholds, a discovery asked by hand, a failed pass and a day's passes.
+            line(1100,"system","settings_changed",null,"",{key:"test",count:2,sources:["panel"],settings:[
+              {key:"thresholds.signal_fair_dbm",before:-70,after:-72},{key:"thresholds.link_unknown_days",before:3,after:5}]}),
+            line(1000,"system","discovery_run",null,"",{key:"test",count:41,found:2,sources:["arp","dhcp"]}),
+            line(900,"system","discovery_failed",null,"",{key:"test",mechanism:"addresses",stage:"arp",automatic:true}),
+            line(800,"system","runs",null,"",{mechanism:"addresses",counts:{runs:287,replaced:2,sweep_addresses:254,sweep_answered:38}},true)],
             {context:[{kind:"maintenance",node_id:null,name:""},{kind:"switched_off",node_id:"3",name:devices[3],since:base-7200}]});
           // What the integration tells by itself: a router that reports its clients at once, the end of an
           // earlier burst, the devices of one scan, a state a setting gave, a source Home Assistant deleted,
@@ -214,7 +220,14 @@
           if (message.changes.sleepy) return {before:"online", after:"unknown", reason:"insufficient_evidence"};
           return {};
         }
-        if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;(window.bulkUpdates ??= []).push(message);return {updated:message.node_ids.length};}
+        if (type === "ha_network_center/update_nodes") {
+          (window.bulkUpdates ??= []).push(message);
+          // A slow answer, and a refusal for the records a test names, as another window's change would give.
+          if (window.updateDelay) await new Promise(resolve => setTimeout(resolve, window.updateDelay));
+          if (message.node_ids.some(id => window.refuseUpdates?.includes(id))) throw {code:"settings_changed", message:"changed"};
+          window.bulkUpdate=message;
+          return {updated:message.node_ids.length};
+        }
         if (type === "ha_network_center/set_wifi_radios") {
           window.radioWrite=message;
           if (window.radioRefusal) throw {code:window.radioRefusal};
@@ -384,6 +397,13 @@
       assert(period("1").getAttribute("aria-checked")==="true" && period("1").tabIndex===0 && period("7").tabIndex===-1
         && quality.querySelector(".quality-period").getAttribute("role")==="radiogroup","The period must be a group of radio buttons");
       assert(/6 (samples|mesures)/.test(quality.textContent) && /Observed|Observation/.test(quality.querySelector(".quality-coverage strong").textContent),"Missing sample count or coverage");
+      // Each chart is said in words under it: the median, its lowest and highest periods, the samples and the gap.
+      const summaries = quality.querySelector(".quality-summaries");
+      const said = summaries?.textContent ?? "";
+      assert(summaries && summaries.children.length===1 && /12\sms/.test(said) && /11\sms/.test(said) && /6 (samples|mesures)/.test(said)
+        && /(no measurement|aucune mesure) /.test(said)
+        && [...quality.querySelectorAll(".quality-charts svg")].every(svg=>svg.getAttribute("aria-describedby")===summaries.id),
+        "The charts must be summarized in words, with their gap: "+said);
       // Key figures: availability never rounded up, the outages beside it, then the measurements.
       const tiles = [...quality.querySelectorAll(".quality-tile")];
       assert(tiles.length===4 && tiles[0].dataset.tone==="ok" && /99[.,]25\s%/.test(tiles[0].querySelector(".quality-figure").textContent)
@@ -639,12 +659,20 @@
       refresh.click();
       await settle();
       const tiles=[...journal.querySelectorAll(".journal-tile")];
-      assert(tiles.map(t=>t.dataset.family).join()===",faults,internet,wifi" && tiles[0].textContent.startsWith("4"),
+      assert(tiles.map(t=>t.dataset.family).join()===",faults,internet,wifi,system" && tiles[0].textContent.startsWith("7"),
         "Journal summary tiles: "+tiles.map(t=>t.textContent).join(" | "));
       // What the reader sees, not the attribute: a hidden line must also take no room on screen.
       const shown=()=>[...journal.querySelectorAll("ol li")].filter(li=>li.getClientRects().length).map(li=>li.dataset.kind).join();
       const leaks=()=>[...journal.querySelectorAll("[hidden]")].filter(el=>el.getClientRects().length).length;
-      assert(shown()==="fault,internet_down,ip_changed,infra_new_radio" && !leaks(),"Routine shown by default: "+shown());
+      assert(shown()==="fault,internet_down,ip_changed,infra_new_radio,settings_changed,discovery_run,discovery_failed" && !leaks(),
+        "Routine shown by default: "+shown());
+      // The System family: a save of one section names it and lists each change with its origin; a failed pass names its step.
+      const saved=journal.querySelector('li[data-kind="settings_changed"]').textContent.replace(/\s/g," ");
+      assert(saved.includes("Réglages enregistrés") && saved.includes("Seuils") && saved.includes("-70 dBm → -72 dBm")
+        && saved.includes("3 jours → 5 jours") && saved.includes("depuis le panneau"),"Settings line: "+saved);
+      assert(journal.querySelector('li[data-kind="discovery_run"]').textContent.includes("41 appareils lus, 2 nouveaux")
+        && journal.querySelector('li[data-kind="discovery_failed"]').textContent.includes("la table ARP n’a pas pu être lue"),
+        "Discovery run and failure lines");
       assert(/192\.0\.2\.2 → 192\.0\.2\.42/.test(journal.querySelector('li[data-kind="ip_changed"]').textContent) &&
         /ossature · alerte envoyée/.test(journal.querySelector('li[data-kind="ip_changed"]').textContent),
         "A backbone address change must say so and that its alert was sent: "+journal.querySelector('li[data-kind="ip_changed"]').textContent);
@@ -656,12 +684,29 @@
       assert(context.textContent.includes("Déjà en cours à minuit") && context.textContent.includes("Tout le réseau") &&
         context.textContent.includes("Éteint exprès depuis"),"Context at midnight");
       const routineToggle=journal.querySelector(".journal-routine");
-      assert(routineToggle.textContent==="Afficher 1 ligne de routine","Routine toggle: "+routineToggle.textContent);
+      assert(routineToggle.textContent==="Afficher 2 lignes de routine","Routine toggle: "+routineToggle.textContent);
       routineToggle.click();
-      assert(shown().includes("sleeps") && routineToggle.textContent==="Masquer la routine","Routine did not show");
+      assert(shown().includes("sleeps") && shown().includes("runs") && routineToggle.textContent==="Masquer la routine","Routine did not show");
+      const passes=journal.querySelector('li[data-kind="runs"]');
+      assert(passes.querySelector("time").textContent==="jour" && passes.textContent.includes("Lecture des adresses")
+        && passes.textContent.includes("287 passages"),"The day's passes: "+passes.textContent);
       routineToggle.click();
       tiles[1].click();
       assert(shown()==="fault" && tiles[1].getAttribute("aria-pressed")==="true","Family tile did not filter");
+      // The filters in use are counted on the phone button and named on the line that gives every line back.
+      const filterToggle=journal.querySelector(".journal-filter-toggle"), activeLine=journal.querySelector(".journal-active");
+      assert(filterToggle.textContent==="Filtres (1) ▾" && filterToggle.getAttribute("aria-expanded")==="false"
+        && !activeLine.hidden && activeLine.textContent.startsWith("Pannes · 1 ligne sur"),"Filters in use: "+filterToggle.textContent+" | "+activeLine.textContent);
+      filterToggle.click();
+      assert(journal.hasAttribute("data-filters-open") && filterToggle.getAttribute("aria-expanded")==="true","The filter button must open the filters");
+      filterToggle.click();
+      activeLine.querySelector(".journal-show-all").click();
+      assert(!tiles[1].matches('[aria-pressed="true"]') && activeLine.hidden && filterToggle.textContent==="Filtres ▾","Show all must clear the filters");
+      // What an administrator did carries a mark; what was observed or failed by itself does not.
+      assert(journal.querySelector('li[data-kind="settings_changed"] .journal-action-tag')?.textContent==="Action"
+        && journal.querySelector('li[data-kind="discovery_run"][data-action]') && !journal.querySelector('li[data-kind="discovery_failed"][data-action]')
+        && !journal.querySelector('li[data-kind="fault"][data-action]'),"Administrator changes must carry their mark");
+      tiles[1].click();
       tiles[1].click();
       const journalSearch=journal.querySelector(".journal-search");
       journalSearch.value="02:00:00";
@@ -881,6 +926,26 @@
       const treeRows = [...root.querySelectorAll('[data-tree-control^="node:"]')];
       assert(treeRows[2].getBoundingClientRect().left > treeRows[0].getBoundingClientRect().left,
         "The filtered layout lost its physical indentation");
+      if (!screenshot) {
+        // A tree row is named by what it shows, then its state, so a voice command finds it.
+        const rowControl = root.querySelector('[data-tree-control^="node:"]');
+        const squeeze = text => text.replace(/\s+/g, "");
+        assert(squeeze(rowControl.getAttribute("aria-label")).startsWith(squeeze(rowControl.textContent)),
+          "A tree row's accessible name must start with its visible text: " + rowControl.getAttribute("aria-label"));
+        // A card limited to a branch counts the equipment of that branch on its chips, not the whole network.
+        choose(status, "");
+        choose(link, "");
+        card.setConfig({root:"1"});
+        await settle();
+        const shown = visible().length;
+        const all = root.querySelector('.filter-chip[data-filter="all"] small')?.textContent;
+        assert(shown < snapshot.nodes.length && all === String(shown),
+          "The chips must count the branch the card shows: " + all + " for " + shown);
+        card.setConfig({});
+        await settle();
+        choose(status, "offline");
+        choose(link, "wifi");
+      }
       if (screenshot === "filters") {
         document.body.dataset.result = "passed";
       } else {
@@ -1124,6 +1189,8 @@
         assert(discoveryWindow?.open && !inventoryPage.hidden && inventoryTab.getAttribute("aria-pressed") === "true" && !window.didScan
           && discoveryWindow.querySelectorAll('input[type="checkbox"][role="switch"], .nc-switch-row input').length >= 3
           && discoveryWindow.querySelector(".discovery-settings"),"Inventory shortcut must open the settings over the inventory without scanning");
+        assert(discoveryWindow.querySelector('.nc-dialog-save-mode .nc-save-mode[data-mode="now"]')?.textContent==="✓S’applique tout de suite",
+          "The discovery window must say that its settings apply at once");
         discoveryWindow.querySelector(".nc-dialog-close").click();
         await settle();
         assert(!panelRoot.querySelector("dialog.settings-window"),"The settings window must be removed once closed");
@@ -1268,8 +1335,8 @@
         assert(window.inventoryDecision?.key==="wired" && window.inventoryDecision.policy==="supervise" &&
           window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
           "Saving the window must send the tracking and the entities of that equipment");
-        // The window offers the equipment's record over the inventory: a window above this one,
-        // which stays open under it, with three tabs and without the button back to the tracking.
+        // The window offers the equipment's record over the inventory: it takes the place of the
+        // tracking window in the same window, with three tabs and the way back to the tracking.
         recordAction(/^Ouvrir la fiche$/).click();
         await settle();
         await settle();
@@ -1279,7 +1346,11 @@
           [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
           overInventory.shadowRoot.querySelector(".record-tracking-summary strong").textContent==="Supervisé" &&
           !overInventory.shadowRoot.querySelector(".record-tracking-open") && !overInventory.shadowRoot.querySelector("[data-view-link]"),
-          "The record of a configured equipment must open over the inventory, above its tracking window");
+          "The record of a configured equipment must open over the inventory, in the place of its tracking window");
+        const back = overInventory.shadowRoot.querySelector(".record-back");
+        assert(recordDialog.classList.contains("nc-stepped-aside") && recordDialog.inert && getComputedStyle(recordDialog).visibility==="hidden"
+          && !back.hidden && back.textContent==="← Suivi et signalements",
+          "The tracking window must step aside, unseen, while the record stands in its place");
         // Outside the views of the Network tab the record names the path down to the equipment's
         // parent, when that parent is not the top of the network itself.
         const pathOf = () => { const terms=[...overInventory.shadowRoot.querySelectorAll(".inspector-facts dt")];
@@ -1289,12 +1360,18 @@
         await settle();
         await settle();
         assert(pathOf()===devices[0]+" › "+devices[1],"The record window must name the path of an equipment: "+pathOf());
+        back.click();
+        await settle();
+        assert(!overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && recordDialog.open && !recordDialog.inert
+          && !recordDialog.classList.contains("nc-stepped-aside") && recordDialog.querySelector(".nc-record-open")===panelRoot.activeElement,
+          "The way back must give the tracking window back, its focus on the command that opened the record");
+        recordAction(/^Ouvrir la fiche$/).click();
+        await settle();
+        await settle();
         overInventory.shadowRoot.querySelector(".inspector-close").click();
         await settle();
-        assert(!overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && recordDialog.open,
-          "Closing the record must return to the tracking window");
-        recordDialog.querySelector(".nc-dialog-close").click();
-        await settle();
+        assert(!overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && !recordDialog.open,
+          "Closing the record must close the tracking window with it, as one window");
         // The same record in the Network tab, reached through the tab bar: three tabs.
         panelRoot.querySelector('nav [data-view="topology"]').click();
         await settle();
@@ -1767,15 +1844,33 @@
           linkDialog.querySelector(".nc-dialog-note").textContent==="1 réponse sur 2 ; les autres attendront.",
           "A chosen host makes an answer, and the others wait: "+linkDialog.querySelector(".nc-dialog-note").textContent);
         irrigation.querySelector('input[value="unknown"]').click();
+        // A second press while the first save is under way sends nothing more, and a refused answer stays chosen.
+        window.bulkUpdates = [];
+        window.updateDelay = 150;
+        window.refuseUpdates = ["unlinked-2"];
+        linkSave().click();
+        linkSave().click();
+        await new Promise(resolve => setTimeout(resolve, 400));
+        await settle();
+        assert(window.bulkUpdates.length===2, "A second press during a save must send nothing: "+window.bulkUpdates.length);
+        const [cable, stop] = window.bulkUpdates;
+        assert(cable?.node_ids.join()==="unlinked-1" && cable.parent_id==="sw" && cable.link==="wired" &&
+          cable.previous?.["unlinked-1"]?.parent_id===null && stop?.node_ids.join()==="unlinked-2" && stop.link_unknown===true,
+          "The cable must be declared under its switch with the attachment the window saw, and “I don't know” stop the question");
+        assert(garage.querySelector("input").disabled && garage.querySelector(".nc-waiting-outcome").textContent==="Enregistré." &&
+          irrigation.querySelector('input[value="unknown"]').checked && !irrigation.querySelector('input[value="unknown"]').disabled &&
+          /entre-temps/.test(irrigation.querySelector(".nc-waiting-outcome").textContent) &&
+          linkSave().textContent==="Enregistrer 1 réponse" && !linkSave().disabled,
+          "A saved answer is locked, a refused one stays chosen with its reason, and only it is saved again");
+        window.updateDelay = 0;
+        window.refuseUpdates = [];
         window.bulkUpdates = [];
         linkSave().click();
         await settle();
         await settle();
-        const [cable, stop] = window.bulkUpdates;
-        assert(cable?.node_ids.join()==="unlinked-1" && cable.parent_id==="sw" && cable.link==="wired" &&
-          stop?.node_ids.join()==="unlinked-2" && stop.link_unknown===true &&
+        assert(window.bulkUpdates.length===1 && window.bulkUpdates[0].node_ids.join()==="unlinked-2" &&
           linkDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"),
-          "The cable must be declared under its switch, and “I don't know” stop the question");
+          "Saving again sends the refused answer alone");
         linkDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // To do: the faults that last name the threshold as a minimum and the oldest date, in one sentence.
@@ -2420,6 +2515,10 @@
           && discovery.querySelector("summary .section-state").textContent==="Destinataires : notification persistante"
           && settingsTab("operation").querySelector("small").textContent==="Supervision active · découverte à la demande"
           && configPage.querySelector(".operation > h3 .section-state").textContent==="s’applique tout de suite","Configuration sections must summarize their state");
+        // Each block says how it saves: the delays with the bar's Save, a rule in its own window.
+        assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged"
+          && configPage.querySelector(".alert-rules .nc-save-mode")?.dataset.mode==="rule",
+          "Configuration blocks must say whether they apply at once or with Save");
         // A search keeps the sections whose words match and opens the first one.
         const settingsSearch = configPage.querySelector('.nc-settings-nav input[type="search"]');
         settingsSearch.value = "Destinataires";
@@ -2594,7 +2693,7 @@
         // The alert on a backbone address change: off by default, its recipient editable meanwhile.
         const addressAlert = settingsPanel("supervision").querySelector(".nc-address-alert");
         const alertSwitch = () => addressAlert.querySelector('[role="switch"]');
-        assert(addressAlert.querySelector("h4").textContent==="Changement d’adresse de l’ossature" &&
+        assert(addressAlert.querySelector("h4").textContent==="Changement d’adresse de l’ossature ✓S’applique tout de suite" &&
           alertSwitch().getAttribute("aria-checked")==="false" && addressAlert.querySelector("select").value==="" &&
           addressAlert.querySelector("select option").textContent==="Notification persistante de Home Assistant",
           "The address alert must be off by default, as a persistent notification: "+addressAlert.textContent);
@@ -3076,6 +3175,20 @@
           && summaryFrame.querySelector("h1.card-header")?.textContent === "Synthèse du foyer" && summaryFrame.querySelector(".card-content")
           && !summaryCard.hasAttribute("header"), "The household summary must scroll in a frame, under its own title");
         if (!summaryPlaced) household.remove();
+        // A scoped summary whose first subscription is refused tries again on the same connection.
+        const scoped = document.createElement("network-center-summary-card");
+        let summaryAttempts = 0;
+        const summaryBackend = {subscribeMessage: async receive => {
+          if (++summaryAttempts === 1) throw {code: "not_loaded"};
+          receive(snapshot);
+          return () => {};
+        }};
+        document.body.append(scoped);
+        scoped.setConfig({lan_entity:"sensor.synthetic", root:"0"});
+        scoped.hass = {language:"fr", states:{"sensor.synthetic":{state:"ok"}}, formatEntityState:() => "Opérationnel", connection:summaryBackend};
+        for (let i = 0; i < 80 && summaryAttempts < 2; i++) await settle(50);
+        assert(summaryAttempts === 2, "A refused summary subscription must be tried again on the same connection: " + summaryAttempts);
+        scoped.remove();
         // The overview without tabs is offered in the card picker, named apart from the tabbed one.
         document.documentElement.lang = "fr-FR";
         const alone = window.customCards.filter(c => c.type === "network-center-home-card");

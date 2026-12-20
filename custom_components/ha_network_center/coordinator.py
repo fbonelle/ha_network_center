@@ -27,7 +27,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 from sqlalchemy.exc import SQLAlchemyError
 
-from .absence_alerts import Absence, absence_store, restore_episodes, valid_group_intent
+from .absence_alerts import Absence, absence_store, restore_episodes
 from .address_alerts import silenced
 from .address_plan import address_plans
 from .alert_delivery import AlertQueue
@@ -56,10 +56,12 @@ from .radios import legacy_strings, radio_objects, radios_of
 from .refresh_readings import RefreshReadings, published_power
 from .source_repairs import SourceRepairs
 from .option_updates import OptionUpdates
+from .run_log import RunLog
 from .setting_preview import SettingPreview, presence_changes
 from .source_reading import SourceReading
 from .sources import silence
 from .storage import IncidentJournal, maintenance_store
+from .stored_records import QueuedAlert, decode_queued_alert
 from .summary import summarize
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import LATENCY_FAILED_MS
@@ -184,7 +186,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.absence_saved_at = 0.0
         self.absence_signature: dict[UUID, dict[str, Any]] = {}
         self.alert_delivery_lock = Lock()
-        self.pending_absences: dict[str, dict[str, Any]] = {}
+        self.pending_absences: dict[str, QueuedAlert] = {}
         self.delivery_task: Task[None] | None = None
         self.alerts_ready = False
         self.offline_since: dict[str, float] = {}
@@ -245,6 +247,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.source_repairs = SourceRepairs(hass, entry_id)
         # Set by the integration setup: follows the addresses and the hardware identity.
         self.address_monitor: Any = None
+        # The automatic passes of the discovery mechanisms, counted per day for the Journal.
+        self.run_log = RunLog(hass, entry_id)
+        # The settings as they stood after the last options update: the next one is told against them.
+        self.settings_seen: dict[str, Any] = {}
         # Manufacturer, model and type an administrator typed, per inventory key: they win over reported ones.
         self.identity_profiles: Mapping[str, Mapping[str, str]] = {}
         # What the address sweep covered last, shown in Configuration.
@@ -286,20 +292,24 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                           for key in ("connected", "recovery", "minutes", "digest")}
         self.digests.restore(await self.digests.store.async_load())
         saved = await self.absence_store.async_load()
-        if isinstance(saved, dict) and isinstance(saved.get("pending"), dict):
-            for token, intent in saved["pending"].items():
-                if valid_group_intent(intent) or (
-                        isinstance(intent, dict) and isinstance(intent.get("node"), str)
-                        and intent["node"] in {str(key) for key in self.topology.nodes}
-                        and isinstance(intent.get("minutes"), int) and isinstance(intent.get("at"), str)
-                        and isinstance(intent.get("source"), str) and intent.get("phase") in {"ready", "sending"}
-                        and (intent.get("elapsed") is None or isinstance(intent["elapsed"], (float, int)))):
+        if isinstance(saved, dict):
+            # Each queued notification is decoded on its own: a damaged one is set aside, the others are sent.
+            node_ids = {str(key) for key in self.topology.nodes}
+            pending = saved.get("pending")
+            rejected = 0 if pending is None or isinstance(pending, dict) else 1
+            for token, raw in pending.items() if isinstance(pending, dict) else ():
+                if isinstance(token, str) and (intent := decode_queued_alert(raw, node_ids)) is not None:
                     self.pending_absences[token] = intent
+                else:
+                    rejected += 1
+            if rejected:
+                _LOGGER.warning("Set aside unreadable queued alerts: count=%d", rejected)
         if self.paused_since is None:
             self.absences = restore_episodes(saved or {}, self.topology, self._alert_nodes())
         if saved:
             _LOGGER.debug("Restored equipment absence timers: count=%d", len(self.absences))
         await self.inventory_monitor.restore()
+        await self.run_log.restore()
         if self.address_monitor:
             await self.address_monitor.restore()
         await self.journal.load(dt_util.utcnow().timestamp())
@@ -752,8 +762,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             else:
                 _LOGGER.debug("Published topology revision %d: changed=%s, nodes_changed=%d",
                               self.revision, changed, nodes)
+        # One subscriber that fails (a closed connection, an entity being removed) never keeps
+        # the revision from the others: each is called on its own.
         for notify in tuple(self.listeners):
-            notify()
+            try:
+                notify()
+            except Exception as err:  # noqa: BLE001 - the error type only; its text can quote device names
+                _LOGGER.warning("Topology subscriber failed on revision %d: error=%s", self.revision, type(err).__name__)
 
     @callback
     def update_topology(self, topology: Topology, observer_id: UUID | None  =  None) -> None:

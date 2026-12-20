@@ -245,6 +245,17 @@ class CommandTests(TestCase):
         self.assertNotIn("parent_port", self.stored(AP))
         target.send_result.assert_called_once_with(1, {"ports": None, "assignments": {}})
 
+    def test_assignments_sent_as_null_change_no_port_of_the_plugged_records(self):
+        from custom_components.ha_network_center.declaration_commands import set_switch_ports
+
+        # The schema accepts null, as the specification says; the handler reads it as no assignment.
+        set_switch_ports._ws_schema({"type": "ha_network_center/set_switch_ports", "id": 1, "node_id": HALL,
+                                     "ports": {"count": 8}, "assignments": None, "previous": {"ports": None, "assignments": {}}})
+        target = self.setup()
+        self.call(target, 1, ports={"count": 8, "uplink_port": 1}, assignments=None)
+        target.send_error.assert_not_called()
+        self.assertEqual(self.stored(AP).get("parent_port"), 2, "a port already given stays as it is")
+
     def test_what_contradicts_the_tree_or_changed_meanwhile_is_refused(self):
         from custom_components.ha_network_center import declaration_commands as commands
 

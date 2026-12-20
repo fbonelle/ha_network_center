@@ -194,6 +194,10 @@ class NetworkInventory {
     this.record.open(rows.map(row => row.key), rows[0].key, category);
     return true;
   }
+  /** The tracking window steps aside while the record of its equipment stands in its place. */
+  stepAside() { this.record.stepAside(); }
+  /** The tracking window comes back where the record stood, or closes with it (`close`). */
+  stepBack(close: boolean) { this.record.stepBack(close); }
   /** The inventory row of a configured equipment, once the inventory was read. */
   rowOf(nodeId: string) {
     return this.data?.rows.find(row => row.node === nodeId);

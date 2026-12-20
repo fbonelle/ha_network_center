@@ -271,7 +271,10 @@
               "topology_imported": "Topología importada",
               "switched_off": "Apagado a propósito",
               "switched_off_withdrawn": "Declaración de apagado retirada",
-              "switched_off_ended": "Responde de nuevo tras un apagado"
+              "switched_off_ended": "Responde de nuevo tras un apagado",
+              "settings_changed": "Ajustes modificados",
+              "discovery_run": "Descubrimiento lanzado a mano",
+              "discovery_failed": "Pasada de descubrimiento fallida"
             }
           }
         }

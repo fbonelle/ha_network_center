@@ -559,11 +559,51 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await monitor.flush_pending()
         self.record.assert_called_once()
         self.assertEqual(monitor.pending, [])
+        self.record.reset_mock()
         self.hass.async_add_executor_job.side_effect = OSError()
         with self.assertLogs(addresses._LOGGER, "WARNING") as logs:
             await monitor.tick()
             await monitor.tick()
         self.assertEqual(len(logs.records), 1)
+        self.record.assert_called_once()
+        self.assertEqual((self.record.call_args.kwargs["kind"], self.record.call_args.kwargs["facts"]),
+                         ("discovery_failed", {"mechanism": "addresses", "stage": "arp", "error": "OSError", "automatic": True}),
+                         "a failure episode is told once, with the step it failed at and the error type only")
+        failed = [item.args[2] for item in self.runtime.run_log.add.call_args_list if item.args[0] == "addresses"]
+        self.assertEqual(failed, [{"failed": 1}] * 2, "every failed reading is counted for the day")
+
+    async def test_a_reading_counts_itself_the_sweep_the_probes_and_reverse_dns_for_the_day(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
+        swept = {"state": "ok", "addresses": 254, "answered": 38, "unknown": 0}
+        monitor.probes.asked_now = {"mdns": (4, 3)}
+
+        async def probes(*_args):
+            return None
+
+        async def names(_now):
+            monitor.reverse_now = (5, 3)
+            return False
+
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"), \
+                patch.object(addresses, "sweep_status", return_value=swept), \
+                patch.object(monitor.probes, "run", side_effect=probes), patch.object(monitor, "_ask_names", side_effect=names):
+            await monitor.run()
+        counted = {item.args[0]: item.args[2:] for item in self.runtime.run_log.add.call_args_list}
+        self.assertEqual(counted["addresses"], ({"runs": 1, "replaced": 1}, {"sweep_addresses": 254, "sweep_answered": 38}))
+        self.assertEqual(counted["probes"], ({"runs": 1, "mdns_asked": 4, "mdns_answered": 3},))
+        self.assertEqual(counted["reverse_dns"], ({"runs": 1, "asked": 5, "named": 3},))
+        self.runtime.run_log.add.reset_mock()
+        monitor.probes.asked_now = {}
+
+        async def silent(_now):
+            return False
+
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"), \
+                patch.object(monitor.probes, "run", side_effect=probes), patch.object(monitor, "_ask_names", side_effect=silent):
+            await monitor.run()
+        self.assertEqual([item.args[0] for item in self.runtime.run_log.add.call_args_list], ["addresses"],
+                         "a reading in which the probes asked nothing counts only as a reading")
 
 
 class EditTests(TestCase):

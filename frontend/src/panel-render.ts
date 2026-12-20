@@ -52,7 +52,6 @@ function lanTopologyRender(this: LanTopologyView) {
   this.linkFilter.setAttribute("aria-label", this.messages.filter_device_link);
   for (const option of this.statusFilter.options) option.text = statuses[option.value] ?? this.messages.all_device_statuses;
   for (const option of this.linkFilter.options) option.text = links[option.value] ?? this.messages.all_device_links;
-  this.renderFilterChips(statuses, links);
   const query = this.normalized(this.search.value.trim());
   let projected = (this.snapshot?.nodes ?? []).map(displayNode);
   const {areas,ha_labels,include_nodes,exclude_nodes} = this.config;
@@ -66,6 +65,8 @@ function lanTopologyRender(this: LanTopologyView) {
   this.list.onscroll = null;
   const navigable = this.view === "explorer" || this.view === "network_map";
   const nodes = navigable ? projected : branchNodes(projected,this.view==="diagram" ? this.diagramRoot : this.config.root, this.view === "diagram");
+  // The chips count the equipment the view shows: the branch and the scope of a card, not the whole network.
+  this.renderFilterChips(statuses, links, nodes);
   const statusFilter = this.statusFilter.value;
   const linkFilter = this.view === "wifi" ? "wifi" : this.linkFilter.value;
   const placementFilter = this.view === "topology" || this.view === "wifi" ? this.placementFilter : "";

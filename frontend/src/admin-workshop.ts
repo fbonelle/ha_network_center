@@ -477,6 +477,9 @@ class AdminWorkshop {
     }
     // The dialog opens on where the records are: their parent, when they share one.
     const parents = new Set(snapshot.nodes.filter(node => targets.has(node.node_id)).map(node => node.parent_id ?? ""));
+    // Where each record is attached as the dialog opens: the move is refused if another window changed it since.
+    const previous = Object.fromEntries(snapshot.nodes.filter(node => targets.has(node.node_id))
+      .map(node => [node.node_id, attachmentSeen(node)]));
     if (parents.size === 1) parent.value = [...parents][0];
     let link = "keep";
     const links: Record<string, string> = m.link_options;
@@ -501,7 +504,7 @@ class AdminWorkshop {
     shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell, targets,
-        {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {})},
+        {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {}), previous},
         this.host.plural(w.moved_one, w.moved_other, count))},
     ]);
     shell.onClosed = undefined;
@@ -562,17 +565,18 @@ class AdminWorkshop {
     try {
       await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [...targets], ...change});
       console.info("[ha_network_center] Applied a change to selected equipment: count=%d, fields=%s",
-        targets.size, Object.keys(change).join(","));
+        targets.size, Object.keys(change).filter(key => key !== "previous").join(","));
       shell.dialog.close();
       // A change made from a device record leaves the selection of the table as it is.
       if (targets === this.selected) this.selected.clear();
       this.host.showToast(done);
       this.update();
     } catch (error) {
-      const code = (error as {code?: string} | null)?.code;
-      console.warn("[ha_network_center] Change to selected equipment refused: code=%s", code ?? "failed");
+      const code = requestErrorCode(error);
+      console.warn("[ha_network_center] Change to selected equipment refused: code=%s", code);
       shell.showBanner("warning", this.host.messages().record.conflict_title,
-        code === "in_use" ? w.in_use : code === "invalid_topology" ? w.invalid_move : w.failed);
+        code === "in_use" ? w.in_use : code === "invalid_topology" ? w.invalid_move
+          : code === "settings_changed" ? w.move_changed : w.failed);
     } finally { shell.setBusy(false); }
   }
 

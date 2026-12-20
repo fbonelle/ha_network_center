@@ -459,7 +459,7 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
       console.info("[ha_network_center] Declared equipment without a network address: count=%d, unmanaged=%s", nodes.length, unmanaged);
       return true;
     } catch (error) {
-      console.warn("[ha_network_center] Declaration without an address refused: code=%s", (error as {code?: string} | null)?.code ?? "failed");
+      console.warn("[ha_network_center] Declaration without an address refused: code=%s", requestErrorCode(error));
       return false;
     }
   };

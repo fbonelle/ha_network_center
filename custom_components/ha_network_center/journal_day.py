@@ -56,7 +56,10 @@ EVENT_FAMILIES = {
     "setting_applied": "interventions", "alert_rule_removed": "interventions", "entities_withdrawn": "interventions",
     "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",
     "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
+    "settings_changed": "system", "discovery_run": "system", "discovery_failed": "system",
 }
+# The mechanisms whose automatic passes are counted per day (``run_log.MECHANISMS``), in the order they are told.
+RUN_MECHANISMS = ("discovery", "addresses", "probes", "reverse_dns")
 FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
 
 
@@ -81,6 +84,8 @@ class DayInputs:
     bursts: Sequence[Mapping[str, Any]] = field(default_factory=list)
     # The moment the day is read: a burst still in progress is counted as of then.
     now: float | None = None
+    # The automatic passes of the day, per mechanism (``RunLog.day``): one routine line each.
+    runs: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
 
 
 def _known(rows: Iterable[tuple[float, str]], start: float) -> tuple[str | None, list[tuple[float, str]]]:
@@ -330,7 +335,8 @@ def _grouped_discoveries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # What each kind of change may add to its line, by name: nothing else of a recorded payload is read.
 FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_applied": ("setting", "status"),
          "alert_rule_removed": ("scope",), "entities_withdrawn": ("entities",), "device_relinked": ("address",),
-         "source_relinked": ("fields",), "source_lost": ("fields",)}
+         "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
+         "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic")}
 
 
 def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:
@@ -380,6 +386,7 @@ def assemble_day(inputs: DayInputs) -> dict[str, Any]:
     if starts:
         line = _entry(starts[0], "system", "ha_started", None, "", count=len(starts), first=starts[0], last=starts[-1])
         entries.append(line)
+    entries.extend(_runs(inputs))
     context.extend(maintained)
     context.extend(_bursts(inputs))
     context.extend({"kind": "switched_off", "node_id": node, "name": inputs.names.get(node, ""), "since": since}
@@ -402,6 +409,22 @@ def assemble_day(inputs: DayInputs) -> dict[str, Any]:
                  "internet": "available" if wan_at_start == "online" else "unknown" if wan_at_start is None else "not_available"}
     return {"start": inputs.start, "end": inputs.end, "context": context, "entries": entries, "counts": counts, "quiet": quiet,
             "malformed": malformed}
+
+
+def _runs(inputs: DayInputs) -> list[dict[str, Any]]:
+    """One routine line per mechanism for the automatic passes of the day, at the time of the last one."""
+    lines = []
+    for mechanism in RUN_MECHANISMS:
+        counters = inputs.runs.get(mechanism)
+        if not counters or not (counters.get("runs") or counters.get("failed")):
+            continue
+        last = float(counters.get("last", inputs.start))
+        line = _entry(min(max(last, inputs.start), inputs.end), "system", "runs", None, "", mechanism=mechanism,
+                      counts={name: int(value) for name, value in counters.items() if name != "last"})
+        line["id"] = f"runs:{mechanism}:{int(inputs.start)}"
+        line["routine"] = True
+        lines.append(line)
+    return lines
 
 
 def _fault_members(inputs: DayInputs, line: Mapping[str, Any]) -> set[str]:

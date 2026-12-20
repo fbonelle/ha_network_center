@@ -86,8 +86,9 @@ class SupervisionSettings {
       age: this.describe("connectivity_max_age_default", current.connectivity_max_age_default),
       days: this.describe("incident_retention_days", current.incident_retention_days)}) : "");
     this.hint.textContent = messages.supervision_hint;
-    this.detectTitle.textContent = messages.panel_tasks.detect;
-    this.retentionTitle.textContent = messages.panel_tasks.retention;
+    // The delays and the retention wait for the bar's Save: each block says so.
+    this.detectTitle.replaceChildren(messages.panel_tasks.detect, " ", saveModeLabel("staged", messages.settings.save_staged));
+    this.retentionTitle.replaceChildren(messages.panel_tasks.retention, " ", saveModeLabel("staged", messages.settings.save_staged));
     this.bar.label(messages);
     const labels: Record<string, string> = messages.supervision_fields;
     const helps: Record<string, string> = messages.settings.help;

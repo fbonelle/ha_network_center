@@ -4,9 +4,9 @@ Cards use `custom:network-center-…-card`. The hierarchical list, explorer and 
 
 **English** · [Français](fr/cartes.md)
 
-The nine topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed.
+The ten topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed.
 
-**[Copy YAML for any of the ten cards](#card-yaml)** · [Option reference](#options-and-defaults)
+**[Copy YAML for any of the eleven cards](#card-yaml)** · [Option reference](#options-and-defaults)
 
 The card picker offers two overviews: **Overview** (`custom:network-center-overview-card`), with the views in tabs, and **Overview without tabs** (`custom:network-center-home-card`), the summary alone, which the sidebar also uses.
 
@@ -66,7 +66,7 @@ Follow a branch from upstream to downstream in side-by-side columns. Each column
 
 ## Network constellation
 
-See the whole network at a glance. Each piece of equipment with attached devices is a hub; its devices surround it, wired ones on the inner ring and Wi-Fi ones on the dashed outer ring. Hubs follow the physical tree from left to right, or from top to bottom on narrow cards, and the wires between them carry the declared Ethernet speed. Measured traffic runs along a wire, faster as the rate rises. Each icon carries a status dot: responding, being checked during the grace period, absent, unreachable because of an upstream failure (hollow ring), allowed sleep, maintenance, powered off or unknown (hollow grey). Device names appear on hover, focus or selection, and always for devices that need attention; set `show_leaf_names` to show them all. Healthy devices beyond a ring's capacity fold into a **+N** bubble; select it to unfold the ring. Devices that need attention never fold. Wi-Fi clients seen only on a router's network surround a dashed **Access point to confirm** hub. The **Internet** hub sits above the gateway and opens the Internet details; it appears under the same rule as in the diagram (see `wan_gateway`). Select a device to read its details, including its last sign of life; the constellation brings it into view and the path above it lists its ancestors. A card limited to a branch with `root` shows the equipment upstream as a bubble: selecting it, or an ancestor in the path, selects that device and widens the constellation to include it. When the bubble leaves the viewport, its name docks at the edge. **−**, **Fit** and **+** stay in the frame’s top-right corner; **Fit** is highlighted while the whole constellation is shown; a zoomed or narrow constellation scrolls, up to its edges. The legend lists the link types and the states currently shown. Links with an unknown medium use a dotted ring. Client captions include the Wi-Fi band or declared Ethernet speed according to the badge settings.
+See the whole network at a glance. Each piece of equipment with attached devices is a hub; its devices surround it, wired ones on the inner ring and Wi-Fi ones on the dashed outer ring. Hubs follow the physical tree from left to right, or from top to bottom on narrow cards, and the wires between them carry the declared Ethernet speed. Measured traffic runs along a wire, faster as the rate rises. Each icon carries a status dot: responding, being checked during the grace period, absent, unreachable because of an upstream failure (hollow ring), allowed sleep, maintenance, powered off or unknown (hollow grey). Device names appear on hover, focus or selection, and always for devices that need attention; set `show_leaf_names` to show them all. Healthy devices beyond a ring's capacity fold into a **+N** bubble; select it to unfold the ring. Devices that need attention never fold. Wi-Fi clients seen only on a router's network surround a dashed **Access point to confirm** hub. The **Internet** hub sits above the gateway and opens the Internet details; it appears under the same rule as in the diagram (see `wan_gateway`). Select a device to read its details, including its last sign of life; the constellation brings it into view and the path above it lists its ancestors. A card limited to a branch with `root` shows the equipment upstream as a bubble: selecting it, or an ancestor in the path, selects that device and widens the constellation to include it. When the bubble leaves the viewport, its name docks at the edge. **−**, **Fit** and **+** stay in the frame’s top-right corner; **Fit** is highlighted while the whole constellation is shown; a zoomed or narrow constellation scrolls, up to its edges. When the drawing goes beyond its frame, because **Fit** cannot show everything on a phone or because you zoomed in, a line above it says **Partial view** and the edges of the frame fade, with an arrow, where the drawing goes on; drag to see the rest. Each device answers a touch slightly around its dot, and the names of the hubs and of the device you select stay readable whatever the zoom. The legend lists the link types and the states currently shown. Links with an unknown medium use a dotted ring. Client captions include the Wi-Fi band or declared Ethernet speed according to the badge settings.
 
 In Constellation and Diagram, hold **Ctrl** (or **⌘** on Mac) and turn the mouse wheel to zoom around the pointer. Drag the background with the left mouse button, or use the middle button to pan an enlarged graph. The ordinary wheel scrolls.
 
@@ -137,12 +137,12 @@ Check LAN and Internet with a household account. A tap on a row opens the Home A
 
 [Français](fr/cartes.md#options-et-valeurs-par-défaut)
 
-The editor shows device names and stores topology UUIDs. Status and severity set the initial filters. Leave the starting node empty to use the full network.
+The editor shows device names and stores topology UUIDs. Status and severity set the initial filters. Leave the starting node empty to use the full network. In the editor of a drawing card, the areas, labels and devices left out fold under **Advanced filters**, whose title counts those in use; a setting that depends on another (the network status and the illustration on the header, the link animations on the animations) is greyed out with the reason while the other is off. If the form cannot load, the editor says so in its place, with **Try again** and a link to this guide.
 
 | Option | Cards | Default | Values and behavior |
 | --- | --- | --- | --- |
-| `type` | All ten | Required | Exact Lovelace identifier shown in each example below. |
-| `show_header` | All nine topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
+| `type` | All eleven | Required | Exact Lovelace identifier shown in each example below. |
+| `show_header` | All ten topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
 | `root` | Overview, Infrastructure, Device tree, Diagram, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
 | `root` | Network explorer, Network constellation | — | Start at this device. The explorer opens its column with the path to its ancestors; the constellation shows its branch with its upstream device as a bubble that widens the view. |
 | `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. |
@@ -153,11 +153,11 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 | `severity` | Overview, Incidents | `—` | normal, critical |
 | `labels` | Overview, Diagram | `name` | name, ip, hidden |
 | `wan_gateway` | Overview, Diagram, Constellation | `—` | Root gateway UUID for the Internet node. Without it, the only top-level gateway is used when an Internet connection is configured in the integration. |
-| `show_network_status` | All eight topology cards | `true` on Overview, `false` elsewhere | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
+| `show_network_status` | All ten topology cards | `true` on Overview, `false` elsewhere | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
 | `compact` | Overview, Diagram | `false` | Hide diagram controls and healthy state labels. |
-| `animations` | All eight topology cards | `true` | Animate health and measured traffic; honors reduced motion. |
-| `illustration` | All eight topology cards | `true` on Overview, `false` elsewhere | Illustrated, tinted header; false selects the classic header without illustration. |
-| `accent_color` | All eight topology cards | Theme `network-center-accent`, else teal | Home Assistant colour name (for example `indigo`) or CSS colour for the header band, selected tab and buttons. |
+| `animations` | All ten topology cards | `true` | Animate health and measured traffic; honors reduced motion. |
+| `illustration` | All ten topology cards | `true` on Overview, `false` elsewhere | Illustrated, tinted header; false selects the classic header without illustration. |
+| `accent_color` | All ten topology cards | Theme `network-center-accent`, else teal | Home Assistant colour name (for example `indigo`) or CSS colour for the header band, selected tab and buttons. |
 | `status_labels` | All topology cards except Incidents and Conflicts | `attention_only` | `attention_only` shows a status word only when a device needs attention; `all_devices` shows it for every device. |
 | `lan_entity` | Household summary | `sensor.ha_network_center` | LAN status sensor. |
 | `wan_entity` | Household summary | `sensor.ha_network_center_wan` | Internet availability sensor. |
@@ -218,6 +218,17 @@ Keep the classic header and show IP addresses when switching to the diagram.
 type: custom:network-center-overview-card
 illustration: false
 labels: ip
+```
+
+<a id="yaml-home"></a>
+
+### Overview without tabs · YAML
+
+The network summary alone, the access points and what to watch, on a dashboard of its own; its header names the network status.
+
+```yaml
+type: custom:network-center-home-card
+show_network_status: true
 ```
 
 <a id="yaml-infrastructure"></a>

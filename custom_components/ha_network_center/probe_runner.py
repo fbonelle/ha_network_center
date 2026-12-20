@@ -12,6 +12,7 @@ or a stop of Home Assistant never waits for them.
 from __future__ import annotations
 
 import asyncio
+import math
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
@@ -42,11 +43,36 @@ _LOGGER = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 
-def probe_key(macs: Sequence[str], ip: str | None) -> str | None:
-    """The key the probe results of a device are kept under: its first MAC address, else its address."""
-    if macs:
-        return "mac:" + min(macs)
-    return "ip:" + ip if ip else None
+def probe_key(macs: Sequence[str]) -> str | None:
+    """The key the probe results of a device are kept under: its first MAC address.
+
+    A device known by its address alone is not asked: another device can take that address
+    from the DHCP server, and would then inherit what the probes obtained from the first one.
+    """
+    return "mac:" + min(macs) if macs else None
+
+
+def _timestamp(value: Any) -> bool:
+    """A time as the probes store it: a finite number of seconds."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _restored(key: Any, entry: Any) -> dict[str, Any] | None:
+    """One device as the store holds it, kept only when every time and address in it can be read.
+
+    A store written by an earlier version (devices keyed by their address) or damaged by hand
+    is dropped device by device instead of failing the address reading.
+    """
+    if not isinstance(key, str) or not key.startswith("mac:") or not isinstance(entry, dict):
+        return None
+    if not _timestamp(entry.get("seen")) or not isinstance(entry.get("ip"), str):
+        return None
+    kept: dict[str, Any] = {"ip": entry["ip"], "seen": entry["seen"]}
+    for probe in PROBES:
+        result = entry.get(probe)
+        if isinstance(result, dict) and _timestamp(result.get("at")) and isinstance(result.get("ip"), str):
+            kept[probe] = result
+    return kept
 
 
 class Interruptible:
@@ -89,17 +115,23 @@ class ProbeRunner(Interruptible):
         self.hass = hass
         self.entry = entry
         self.publish_status = publish
-        # Per device (``probe_key``): the address asked, when the device was last seen, and what
+        # Per device (``probe_key``, its first MAC address): the address asked, when the device was last seen, and what
         # each probe obtained, with the time and the address of its question.
         self.results: dict[str, dict[str, Any]] = {}
         # What each probe does, and the counts of its last questions, published only when it changes.
         self.status: dict[str, dict[str, Any]] = {probe: {"state": "off"} for probe in PROBES}
         self.counts: dict[str, tuple[int, int]] = {}
+        # The devices each probe asked in the reading in progress, and how many answered: counted per day.
+        self.asked_now: dict[str, tuple[int, int]] = {}
         self.snmp = SnmpReader()
 
     def restore(self, data: Any) -> None:
-        if isinstance(data, dict):
-            self.results = {key: value for key, value in data.items() if isinstance(key, str) and isinstance(value, dict)}
+        if not isinstance(data, dict):
+            return
+        restored = {key: entry for key, value in data.items() if (entry := _restored(key, value)) is not None}
+        if len(restored) != len(data):
+            _LOGGER.debug("Identification probe results set aside at restore: dropped=%d", len(data) - len(restored))
+        self.results = restored
 
     def enabled(self) -> list[str]:
         return [probe for probe in PROBES if self.entry.options.get(PROBE_OPTIONS[probe])]
@@ -142,12 +174,15 @@ class ProbeRunner(Interruptible):
         """
         found: dict[str, list[tuple[str, str]]] = {probe: [] for probe in enabled}
         followed = followed_addresses(rows, records)
+        claimed: set[str] = set()
         for row in rows:
             record = records.get(row.get("node") or "")
             if row.get("policy") == "ignore" or (record is not None and tracking(record) == "ignore"):
                 continue
-            if not (ip := self.address(row, record, networks, followed)) or not (key := probe_key(row.get("macs", ()), ip)):
+            if not (key := probe_key(row.get("macs", ()))) or key in claimed or not (ip := self.address(row, record, networks, followed)):
                 continue
+            # Two rows can describe one device (a record and a report it lost): it is asked once.
+            claimed.add(key)
             if (entry := self.results.get(key)) is not None:
                 entry["seen"] = now
             wants_name = reported_hostname(row) is None and (record is None or named_by_mac(record["name"]))
@@ -180,6 +215,7 @@ class ProbeRunner(Interruptible):
         30 days is forgotten.
         """
         enabled = self.enabled()
+        self.asked_now = {}
         for key, entry in list(self.results.items()):
             for probe in PROBES:
                 if probe not in enabled:
@@ -232,7 +268,7 @@ class ProbeRunner(Interruptible):
                 elif value:
                     result["name"] = value
                 entry[probe] = result
-            self.counts[probe] = (len(found), answered)
+            self.counts[probe] = self.asked_now[probe] = (len(found), answered)
             _LOGGER.info("Identification probe asked: probe=%s, devices=%d, answered=%d, waiting=%d",
                          probe, len(found), answered, len(targets[probe]) - len(found))
         self.publish(states)
@@ -257,9 +293,9 @@ class ProbeRunner(Interruptible):
         self.status = status
         self.publish_status(status)
 
-    def results_for(self, macs: Sequence[str], ip: str | None) -> dict[str, Any]:
-        """What the probes obtained for a device, by its MAC addresses or its address."""
-        key = probe_key(macs, None) if macs else probe_key((), ip)
+    def results_for(self, macs: Sequence[str]) -> dict[str, Any]:
+        """What the probes obtained for a device, by its MAC addresses."""
+        key = probe_key(macs)
         return self.results.get(key, {}) if key else {}
 
     def annotate(self, rows: Iterable[dict[str, Any]]) -> None:
@@ -270,7 +306,7 @@ class ProbeRunner(Interruptible):
         """
         for row in rows:
             for source in (row, *row.get("reports", ())):
-                results = self.results_for(source.get("macs", ()), next(iter(source.get("ips", ())), None))
+                results = self.results_for(source.get("macs", ()))
                 if isinstance(snmp := results.get("snmp"), dict):
                     for field in IDENTITY_FIELDS:
                         if isinstance(snmp.get(field), str) and not any(

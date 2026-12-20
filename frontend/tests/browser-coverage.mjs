@@ -267,9 +267,17 @@ try {
       url.searchParams.set("shot","quality");
       url.searchParams.set("check","charts");
       await command("Page.navigate",{url:url.href});
+      // The charts module is the largest script the page loads: it is given more time, and a page
+      // that never answers says where it stands (address, readiness, the module's response).
       const result = await untilReady(async () => (await command("Runtime.evaluate",{
         expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"quality charts");
+        returnByValue:true})).result.value,"quality charts",30_000).catch(async error => {
+        const state = (await command("Runtime.evaluate",{returnByValue:true,expression:`JSON.stringify({href:location.href,
+          ready:document.readyState,shot:document.body?.dataset.shot ?? null,
+          scripts:performance.getEntriesByType("resource").filter(entry=>/\.js(\?|$)/.test(entry.name))
+            .map(entry=>entry.name.split("/").pop()+":"+(entry.responseStatus ?? "?"))})`})).result.value;
+        throw new Error(`${error.message}: ${state}`);
+      });
       assert.equal(result,"passed",`Quality charts (${language}): ${result}`);
     }
     // The panel loads the reader's language before it draws, and no other language.
@@ -314,12 +322,16 @@ try {
       }
     }
     // At phone width every tab, and each window and screen of the declarations, holds in
-    // the window: nothing beyond its right edge, no word cut in two, no target under 24 px.
+    // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
+    // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings",
       "effect","bulkeffect","linkquestion"];
-    for (const [width,language] of [[360,"fr"],[390,"en"]]) {
+    // One width in the light theme and the other in the dark one, so the contrast of text is
+    // checked in both themes.
+    for (const [width,language,scheme] of [[360,"fr","light"],[390,"en","dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
       for (const screen of screens) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
@@ -329,8 +341,24 @@ try {
         const result = await untilReady(async () => (await command("Runtime.evaluate",{
           expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
           returnByValue:true})).result.value,"phone layout",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px): ${result}`);
+        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px, ${scheme}): ${result}`);
       }
+    }
+    // The constellation card on a phone: devices keep a target of 24 px at least, the names of
+    // the hubs 12 px, a partial view is announced, a folded group expands with the same targets,
+    // the keyboard reaches a device and the page never scrolls sideways; with reduced motion too.
+    for (const [width,language,motion] of [[360,"fr","no-preference"],[390,"en","reduce"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:motion}]});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot","constellation");
+      url.searchParams.set("check","phone");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":constellation")} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"constellation on a phone",60_000);
+      assert.equal(result,"passed",`Constellation (${language}, ${width} px): ${result}`);
     }
     // Visual references of the declarations: the address plan and the declaration windows,
     // the link quality, the thresholds and the announcement of what a setting will do, wide
@@ -354,7 +382,7 @@ try {
   } finally {
     await served.close();
   }
-  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold; declaration screens match their references");
+  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold; the constellation stays operable on a phone; declaration screens match their references");
 
   const functions = new Map();
   for (const report of reports) {

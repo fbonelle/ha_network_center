@@ -59,10 +59,11 @@ function lanTopologyFilterGroup(this: LanTopologyView, label: string, all: strin
   return group;
 }
 
-function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<string, string>, links: Record<string, string>) {
-  // The chips count the equipment as the views place it: a client its router alone places
-  // counts among those without a known access point.
-  const nodes = (this.snapshot?.nodes ?? []).map(displayNode).filter(node => this.view !== "wifi" || node.link === "wifi");
+function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<string, string>, links: Record<string, string>,
+                                      shown: TopologyNode[]) {
+  // The chips count the equipment the view shows (its branch and the scope of a card), as the
+  // views place it: a client its router alone places counts among those without a known access point.
+  const nodes = shown.filter(node => this.view !== "wifi" || node.link === "wifi");
   const key = JSON.stringify([this.locale.language, this.view, this.statusFilter.value, this.linkFilter.value,
     this.placementFilter, nodes.map(node => [node.effective_status, node.link, node.mapAssociation])]);
   if (key === this.filterChipsKey) return;

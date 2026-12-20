@@ -12,7 +12,7 @@ import logging
 from asyncio import Lock, Task
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from homeassistant.components import persistent_notification
@@ -26,6 +26,7 @@ from .event import journal_committed, record_change
 from .models import Node
 from .notifications import send_message
 from .organization import organization
+from .stored_records import AbsenceIntent, GroupIntent, QueuedAlert
 from .topology import Topology
 
 
@@ -60,9 +61,11 @@ class AlertQueue:
     absence_saved_at: float
     absence_signature: dict[UUID, dict[str, Any]]
     alert_delivery_lock: Lock
-    pending_absences: dict[str, dict[str, Any]]
+    pending_absences: dict[str, QueuedAlert]
     delivery_task: Task[None] | None
     alerts_ready: bool
+    # Set at unload: the alert being sent finishes, the others stay queued for the next start.
+    delivery_closing: bool = False
 
     def absence_payload(self) -> dict[str, Any]:
         return {**checkpoint(self.absences, self.absence_last_tick), "pending": {k: dict(v) for k,v in self.pending_absences.items()}}
@@ -134,6 +137,8 @@ class AlertQueue:
         }
 
     def schedule_delivery(self) -> None:
+        if self.delivery_closing:
+            return
         if self.pending_absences and (self.delivery_task is None or self.delivery_task.done()):
             self.delivery_task = self.hass.async_create_task(self.flush_absences())
 
@@ -142,13 +147,13 @@ class AlertQueue:
         async with self.alert_delivery_lock:
             token = None
             try:
-                while self.pending_absences:
+                while self.pending_absences and not self.delivery_closing:
                     token, intent = next(iter(self.pending_absences.items()))
                     await self.absence_store.async_save(self.absence_payload())
                     if intent.get("kind") == "group":
-                        await self.deliver_group_intent(intent)
-                    elif node := self.topology.nodes.get(UUID(intent["node"])):
-                        await self.deliver_intent(token, intent, node)
+                        await self.deliver_group_intent(cast(GroupIntent, intent))
+                    elif node := self.topology.nodes.get(UUID(cast(AbsenceIntent, intent)["node"])):
+                        await self.deliver_intent(token, cast(AbsenceIntent, intent), node)
                     del self.pending_absences[token]
                     try:
                         await self.absence_store.async_save(self.absence_payload())
@@ -161,6 +166,12 @@ class AlertQueue:
                 _LOGGER.warning("Deferred alert delivery after an unexpected failure: error=%s", type(err).__name__)
                 if token is not None:
                     self.set_aside(token)
+                    # The new count of failures, or the alert given up, is kept at once: a stop of
+                    # Home Assistant before the next save would otherwise bring the old one back.
+                    try:
+                        await self.absence_store.async_save(self.absence_payload())
+                    except (OSError, HomeAssistantError) as save_err:
+                        _LOGGER.warning("Alert queue not saved after a failure: error=%s", type(save_err).__name__)
 
     def set_aside(self, token: str) -> None:
         """Move an alert that failed unexpectedly behind the others, and give it up after repeated failures.
@@ -175,9 +186,10 @@ class AlertQueue:
             _LOGGER.warning("Gave up an alert after repeated unexpected failures: kind=%s, failures=%d",
                             intent.get("kind", "absence"), failures)
             return
-        self.pending_absences[token] = {**intent, "failures": failures}
+        intent["failures"] = failures
+        self.pending_absences[token] = intent
 
-    async def deliver_intent(self, token: str, intent: dict[str, Any], node: Node) -> None:
+    async def deliver_intent(self, token: str, intent: AbsenceIntent, node: Node) -> None:
         elapsed = intent["elapsed"]
         kind = "absence_alert" if elapsed is None else "absence_recovered"
         record_change(self.hass, self.entry_id, kind, key=intent["node"], name=node.name, node=intent["node"],
@@ -238,14 +250,17 @@ class AlertQueue:
         is set (an alert rule's scope, or ``address`` for the backbone address alert), so that
         it is read again when the notification is sent.
         """
-        self.pending_absences[uuid4().hex] = {
-            "kind": "group", "target": target, "notification_id": notification_id, "purpose": purpose,
-            **({"origin": origin} if origin else {}),
+        intent: GroupIntent = {
+            "kind": "group", "target": target, "notification_id": notification_id,
+            "purpose": "address" if purpose == "address" else "group",
             "title": title, "message": message, "at": dt_util.utcnow().isoformat(), "phase": "ready",
         }
+        if origin:
+            intent["origin"] = origin
+        self.pending_absences[uuid4().hex] = intent
         self.schedule_delivery()
 
-    async def deliver_group_intent(self, intent: dict[str, Any]) -> None:
+    async def deliver_group_intent(self, intent: GroupIntent) -> None:
         """Send one queued alert-rule notification, or post it locally when the recipient is unavailable or uncertain."""
         target = self._recipient(intent)
         if target and intent["phase"] == "sending":

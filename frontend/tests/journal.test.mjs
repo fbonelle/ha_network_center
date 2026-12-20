@@ -146,3 +146,54 @@ test("what a setting did is told as a setting, and a scan's devices as one line"
   assert.equal(wording.action(read),"Manufacturer or model updated · 2 equipment:");
   assert.equal(wording.action({...read,detail:{...read.detail,sources:["snmp"]}}),"Manufacturer or model set by SNMP · 2 equipment:");
 });
+
+test("the System family tells each saved setting, a discovery asked by hand, a failed pass and the day's passes",()=>{
+  const {JournalWording,topologyLocale}=runInNewContext(bundle+"\n({JournalWording,topologyLocale})",{
+    HTMLElement:class {},customElements:{get(){},define(){}}
+  });
+  const topologyMessagesFr=topologyLocale("fr").messages;
+  const hass={language:"fr",states:{"sensor.synthetic_ping":{attributes:{friendly_name:"Ping synthétique"}}}};
+  const wording=new JournalWording(topologyMessagesFr,hass,"UTC");
+  const line=(kind,detail)=>({id:kind,at:0,family:"system",kind,node_id:null,name:"",detail,routine:kind==="runs"});
+  // One setting: its name as Configuration shows it, before and after, and where the change came from.
+  const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});
+  assert.equal(wording.subject(one).label,"Réglage modifié");
+  assert.equal(wording.subject(one).link,undefined);
+  assert.equal(wording.action(one),"Balayage des adresses : désactivé → activé");
+  assert.equal(wording.details(one,0),"depuis le panneau");
+  // A save of one section is named after it and lists each change; thresholds keep their unit, a default reads as such.
+  const thresholds=line("settings_changed",{count:2,sources:["options"],settings:[
+    {key:"thresholds.signal_fair_dbm",before:-70,after:-72},{key:"thresholds.link_unknown_days",before:5,after:null}]});
+  assert.equal(wording.subject(thresholds).label,"Réglages enregistrés");
+  assert.equal(wording.action(thresholds),"Seuils");
+  assert.match(wording.details(thresholds,0).replace(/\s/g," "),/^Signal Wi-Fi faible en dessous de : -70 dBm → -72 dBm · .+ : 5 jours → par défaut · depuis les options de l’intégration$/);
+  // A save across sections counts its settings; entities read by their name, a duration in its units.
+  const mixed=line("settings_changed",{count:2,sources:["switch"],settings:[
+    {key:"wan_latency_entity",before:null,after:"sensor.synthetic_ping"},{key:"failure_grace_seconds",before:120,after:90}]});
+  assert.equal(wording.action(mixed),"2 réglages");
+  assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai de grâce d’une panne : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
+  assert.equal(wording.action(line("settings_changed",{count:1,settings:[{key:"alert_rules",before:{count:1},after:{count:2}}]})),
+    "Règles d’alerte : 1 règle → 2 règles");
+  // A discovery asked by hand counts what it read and found; a failed pass names its step, never an error text.
+  const run=line("discovery_run",{count:41,found:2,sources:["arp","dhcp"]});
+  assert.equal(wording.subject(run).label,"Découverte lancée à la main");
+  assert.equal(wording.action(run),"41 appareils lus, 2 nouveaux");
+  const failed=line("discovery_failed",{mechanism:"addresses",stage:"arp",automatic:true});
+  assert.equal(wording.subject(failed).label,"Lecture des adresses en échec");
+  assert.equal(wording.action(failed),"la table ARP n’a pas pu être lue");
+  assert.equal(wording.details(failed,0),"les adresses gardent leur dernière valeur ; nouvel essai au passage suivant");
+  assert.equal(wording.subject(line("discovery_failed",{mechanism:"discovery",stage:"other",automatic:false})).label,"Découverte en échec");
+  // The automatic passes: one routine line per mechanism, the day in the time column.
+  const discovery=line("runs",{mechanism:"discovery",counts:{runs:287,new:1}});
+  assert.equal(wording.timeLabel(discovery),"jour");
+  assert.equal(wording.subject(discovery).label,"Découverte automatique");
+  assert.equal(wording.action(discovery),"287 passages");
+  assert.equal(wording.details(discovery,0),"1 nouvel appareil · dernier passage 00:00");
+  const addresses=line("runs",{mechanism:"addresses",counts:{runs:287,failed:2,replaced:2,sweep_addresses:254,sweep_answered:38}});
+  assert.equal(wording.action(addresses),"287 passages, 2 en échec");
+  assert.equal(wording.details(addresses,0),"balayage : 254 adresses, 38 réponses au dernier passage · 2 adresses remplacées");
+  const probes=line("runs",{mechanism:"probes",counts:{runs:3,mdns_asked:12,mdns_answered:9,snmp_asked:14,snmp_answered:2}});
+  assert.equal(wording.action(probes),"3 passages qui ont interrogé");
+  assert.equal(wording.details(probes,0),"mDNS : 12 appareils, 9 réponses · SNMP : 14 appareils, 2 réponses");
+  assert.equal(wording.details(line("runs",{mechanism:"reverse_dns",counts:{runs:1,asked:5,named:3}}),0),"5 questions, 3 noms obtenus");
+});

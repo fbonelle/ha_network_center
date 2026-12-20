@@ -28,6 +28,21 @@ interface ShellNavigation {
   onNext?: () => void;
 }
 
+/**
+ * How a block of settings or a window saves what is changed in it: at once, or with its Save
+ * button. The same label stands on the blocks of Configuration and under the title of a window.
+ */
+function saveModeLabel(mode: "now" | "staged" | "rule", text: string) {
+  const label = document.createElement("span");
+  label.className = "nc-save-mode";
+  label.dataset.mode = mode;
+  const mark = document.createElement("span");
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = mode === "staged" ? "◷" : "✓";
+  label.append(mark, text);
+  return label;
+}
+
 class DialogShell {
   readonly dialog = document.createElement("dialog");
   readonly body = document.createElement("div");
@@ -37,6 +52,8 @@ class DialogShell {
   private readonly title = document.createElement("h2");
   private readonly subtitle = document.createElement("p");
   private readonly chips = document.createElement("span");
+  // How the window saves what is changed in it, under its title; empty for a window that saves nothing.
+  private readonly saveModeSlot = document.createElement("span");
   private readonly close = document.createElement("button");
   private readonly banner = document.createElement("div");
   private readonly result = document.createElement("div");
@@ -71,7 +88,9 @@ class DialogShell {
     line.append(this.title, this.chips);
     this.eyebrow.className = "nc-dialog-eyebrow";
     this.eyebrow.hidden = true;
-    heading.append(this.eyebrow, line, this.subtitle);
+    this.saveModeSlot.className = "nc-dialog-save-mode";
+    this.saveModeSlot.hidden = true;
+    heading.append(this.eyebrow, line, this.subtitle, this.saveModeSlot);
     this.close.type = "button";
     this.close.className = "nc-dialog-close";
     this.close.setAttribute("aria-label", closeLabel);
@@ -110,6 +129,12 @@ class DialogShell {
   get open() { return this.dialog.open; }
 
   /** `eyebrow` is a short line above the title: what the window is about, when the title is a name. */
+  /** Says under the title how the window saves: at once, or with its Save button. */
+  setSaveMode(mode: "now" | "staged", text: string) {
+    this.saveModeSlot.replaceChildren(saveModeLabel(mode, text));
+    this.saveModeSlot.hidden = false;
+  }
+
   setHeader(header: {icon?: string; title: string; subtitle?: string; chips?: ShellChip[]; tone?: ShellTone; eyebrow?: string}) {
     this.eyebrow.textContent = header.eyebrow ?? "";
     this.eyebrow.hidden = !header.eyebrow;
@@ -168,7 +193,12 @@ class DialogShell {
       button.textContent = action.label;
       if (action.trailingIcon) button.append(shellIcon(action.trailingIcon));
       button.disabled = !!action.disabled;
-      button.onclick = action.onClick;
+      // While a save is under way the actions are drawn as busy and answer nothing, so a second
+      // press never sends the same answers twice.
+      button.onclick = () => {
+        if (this.dialog.hasAttribute("aria-busy")) return;
+        action.onClick();
+      };
       return button;
     }));
   }
@@ -222,7 +252,11 @@ class DialogShell {
   setBusy(busy: boolean) {
     this.dialog.toggleAttribute("aria-busy", busy);
     this.body.inert = busy;
-    for (const button of this.actions.querySelectorAll("button")) button.toggleAttribute("data-busy", busy);
+    for (const button of this.actions.querySelectorAll("button")) {
+      button.toggleAttribute("data-busy", busy);
+      if (busy) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
+    }
   }
 
   show(parent: Node) {
@@ -378,6 +412,9 @@ const dialogShellStyles = `
   /* A band, note or help line without content stays out of the layout, whatever its own display. */
   .nc-dialog [hidden] {display:none!important}
   .nc-dialog::backdrop {background:rgba(0,0,0,.5)}
+  /* A window that stepped aside for the record in its place: still open, neither seen nor reached. */
+  .nc-dialog.nc-stepped-aside {visibility:hidden}
+  .nc-dialog.nc-stepped-aside::backdrop {background:transparent}
   .nc-dialog-handle {display:none}
   .nc-dialog-header {display:flex;align-items:flex-start;gap:16px;padding:24px 16px 16px 24px}
   .nc-dialog-icon {flex:none;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;
@@ -390,6 +427,15 @@ const dialogShellStyles = `
   .nc-dialog-title {margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:28px;overflow-wrap:anywhere;outline:none}
   .nc-dialog-subtitle {margin:0;font-size:var(--nc-font-m);line-height:20px;color:var(--secondary-text-color);overflow-wrap:anywhere}
   .nc-dialog-chips {display:inline-flex;gap:6px;flex-wrap:wrap}
+  .nc-dialog-save-mode {display:flex;margin-top:6px}
+  .settings-window .discovery-settings legend .nc-save-mode {display:none}
+  :is(legend,h4,.nc-subtitle,.display-hint) > .nc-save-mode {margin-inline-start:4px;vertical-align:middle;font-weight:500}
+  .nc-save-mode {display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 10px;border-radius:999px;box-sizing:border-box;
+    font-size:var(--nc-font-s,12px);font-weight:500;line-height:16px;color:var(--primary-text-color);border:1px solid var(--divider-color)}
+  .nc-save-mode[data-mode=now],.nc-save-mode[data-mode=rule] {background:color-mix(in srgb,var(--success-color,#43a047) 14%,transparent);
+    border-color:color-mix(in srgb,var(--success-color,#43a047) 45%,transparent)}
+  .nc-save-mode[data-mode=staged] {background:color-mix(in srgb,var(--warning-color,#b17822) 14%,transparent);
+    border-color:color-mix(in srgb,var(--warning-color,#b17822) 45%,transparent)}
   .nc-chip {font-size:var(--nc-font-s);font-weight:500;line-height:16px;padding:4px 10px;border-radius:999px;
     color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 10%,transparent)}
   .nc-chip[data-tone=info] {color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--info-color,#039be5) 18%,transparent)}
@@ -459,6 +505,11 @@ const dialogShellStyles = `
   .nc-waiting-client + .nc-waiting-client {margin-top:16px}
   .nc-waiting-client legend {padding:0;font-size:var(--nc-font-l);font-weight:500;overflow-wrap:anywhere}
   .nc-waiting-known {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  /* What became of a device's answer once saved: the warning tone when it was refused. */
+  .nc-waiting-outcome {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
+  /* The text keeps the body colour for its contrast; the warning colour marks its edge. */
+  .nc-waiting-outcome[data-tone="warning"] {color:var(--primary-text-color);font-weight:500;
+    border-inline-start:3px solid var(--topology-warning,var(--warning-color,#b17822));padding-inline-start:8px}
   .nc-waiting-choices {display:grid;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
   .nc-waiting-choice {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-height:48px;padding:8px 16px;cursor:pointer;
     overflow-wrap:anywhere}
@@ -519,7 +570,7 @@ const dialogShellStyles = `
   .nc-facts dt {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-facts dd {margin:0;font-size:var(--nc-font-m);line-height:20px;overflow-wrap:anywhere}
   .nc-facts .nc-fact-detail {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
-  .nc-facts .nc-fact-detail[data-tone=warning] {color:var(--topology-warning)}
+  .nc-facts .nc-fact-detail[data-tone=warning] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-field {display:flex;flex-direction:column;gap:6px}
   .nc-field > label {font-size:var(--nc-font-m);font-weight:500;line-height:20px}
   .nc-field :is(select,input,textarea) {box-sizing:border-box;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--divider-color);

@@ -271,7 +271,10 @@
               "topology_imported": "Topologia importata",
               "switched_off": "Spento di proposito",
               "switched_off_withdrawn": "Dichiarazione di spegnimento ritirata",
-              "switched_off_ended": "Risponde di nuovo dopo uno spegnimento"
+              "switched_off_ended": "Risponde di nuovo dopo uno spegnimento",
+              "settings_changed": "Impostazioni modificate",
+              "discovery_run": "Rilevamento avviato a mano",
+              "discovery_failed": "Passaggio di rilevamento non riuscito"
             }
           }
         }

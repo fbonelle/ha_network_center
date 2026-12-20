@@ -271,7 +271,10 @@
               "topology_imported": "Topologia importada",
               "switched_off": "Apagat expressament",
               "switched_off_withdrawn": "Declaració d’aturada retirada",
-              "switched_off_ended": "Torna a respondre després d’una aturada"
+              "switched_off_ended": "Torna a respondre després d’una aturada",
+              "settings_changed": "Configuració modificada",
+              "discovery_run": "Descobriment llançat a mà",
+              "discovery_failed": "Passada de descobriment fallida"
             }
           }
         }

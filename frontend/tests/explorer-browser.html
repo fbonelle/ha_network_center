@@ -73,10 +73,32 @@ try {
   const forms = [...editor.shadowRoot.querySelectorAll("ha-form")];
   // Everyday options sit in view; the header, the animations and the interactions fold.
   const optionNames = schema => schema.flatMap(field => field.schema ? optionNames(field.schema) : [field.name]);
-  check(["root","title","density","max_neighbors","include_nodes","show_link_speed","show_wifi_band"].every(key=>forms.some(f=>f.schema.some(field=>field.name===key))),"editor fields");
+  check(["root","title","density","max_neighbors","show_link_speed","show_wifi_band"].every(key=>forms.some(f=>f.schema.some(field=>field.name===key))),"editor fields");
   const folded = forms.flatMap(f=>f.schema.filter(field=>field.type==="expandable"));
-  check(folded.length===3 && folded.every(section=>section.flatten && section.title),"editor sections");
-  check(["show_header","illustration","animate_traffic","tap_action","remember_navigation"].every(key=>forms.some(f=>optionNames(f.schema).includes(key)) && !forms.some(f=>f.schema.some(field=>field.name===key))),"folded editor fields");
+  check(folded.length===4 && folded.every(section=>section.flatten && section.title),"editor sections");
+  check(["include_nodes","exclude_nodes","areas","show_header","illustration","animate_traffic","tap_action","remember_navigation"].every(key=>forms.some(f=>optionNames(f.schema).includes(key)) && !forms.some(f=>f.schema.some(field=>field.name===key))),"folded editor fields");
+  // The starting point, then the title and the order come first; the filters fold, opened when one is in use.
+  const advanced = forms[0].schema.find(field=>field.name==="advanced_section");
+  check(forms[0].schema[0].name==="root" && forms[1].schema[0].name==="title" && forms[1].schema[1].name==="sort_by"
+    && advanced && !advanced.expanded && !/·/.test(advanced.title),"editor order and folded filters");
+  editor.setConfig({...config,areas:["Office"],exclude_nodes:["hall"],show_header:false,animations:false});
+  await settle();
+  const refolded = editor.shadowRoot.querySelector("ha-form").schema.find(field=>field.name==="advanced_section");
+  const fieldsOf = (schema) => schema.flatMap(field => field.schema ? fieldsOf(field.schema) : [field]);
+  const appearanceLeaves = fieldsOf([...editor.shadowRoot.querySelectorAll("ha-form")][1].schema);
+  const field = name => appearanceLeaves.find(item=>item.name===name);
+  check(refolded.expanded && /2/.test(refolded.title),"filters in use open their section and are counted: "+refolded.title);
+  check(field("show_network_status").disabled && field("illustration").disabled && field("animate_status").disabled && !field("show_header").disabled
+    && forms[1].computeHelper(field("illustration"))!==forms[1].computeHelper({name:"illustration"}),"dependent settings are greyed with the reason");
+  // Without Home Assistant's form the editor says so, with the way to the code editor.
+  document.body.append(editor);
+  await settle();
+  const fallback = editor.shadowRoot.querySelector(".fallback");
+  check(!fallback.hidden && fallback.querySelector("button") && fallback.querySelector("a[href$='docs/cards.md']")
+    && [...editor.shadowRoot.querySelectorAll("fieldset")].every(group=>group.hidden),"editor fallback without the native form");
+  editor.remove();
+  editor.setConfig(config);
+  await settle();
   check(forms.every(f=>f.computeHelper({name:"root"})) && forms[1].data.show_network_status===false && forms[1].data.illustration===false,"editor help and sober header defaults");
   let saved;
   editor.addEventListener("config-changed", e=>saved=e.detail.config);

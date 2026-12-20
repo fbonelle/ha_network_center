@@ -50,7 +50,9 @@ status=0
 docker start --attach "$container" || status=$?
 
 # Outputs are copied back even after a failure, so reports stay available.
-for output in "${outputs[@]}"; do
+# The empty array is spelled out for Bash 3.2 (macOS), which treats "${outputs[@]}" of an
+# empty array as an unbound variable under nounset.
+for output in ${outputs[@]+"${outputs[@]}"}; do
   parent=$(dirname "$output")
   mkdir -p "$parent"
   docker cp "$container:$workdir/$output" - 2>/dev/null | tar -x -C "$parent" \

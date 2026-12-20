@@ -22,6 +22,28 @@ interface JournalDay {
 /** What a subject link opens: a configured record, or an inventory key for a record that never was one. */
 interface JournalSubject {node_id?: string | null; key?: string; name: string}
 
+/** The lines of a change an administrator made, marked apart from the observations. */
+const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
+  "topology_imported", "switched_off", "switched_off_withdrawn", "maintenance", "settings_changed", "discovery_run",
+  "review_confirmed", "review_rejected", "review_cleared"]);
+
+/** The Configuration section each setting belongs to: a save of one section is named after it. */
+const journalSettingGroups: Record<string, "operation" | "supervision" | "discovery" | "sources" | "display"> = {
+  supervision_enabled: "operation", automatic_discovery: "operation", discovery_events: "operation", discovery_notifications: "operation",
+  address_sweep: "operation", reverse_dns: "operation", probe_mdns: "operation", probe_netbios: "operation", probe_snmp: "operation",
+  failure_grace_seconds: "supervision", connectivity_max_age_default: "supervision", incident_retention_days: "supervision",
+  incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "supervision", alert_rules: "supervision",
+  backbone_ip_alert: "supervision", backbone_ip_alert_target: "supervision", discovery_notify_targets: "discovery",
+  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", wan_connectivity_entity: "sources",
+  wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
+  wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "sources", show_sidebar_panel: "display",
+  status_animations: "display", appearance: "display"};
+/** Settings kept in seconds, and in days, written as durations. */
+const journalSecondSettings = ["failure_grace_seconds", "connectivity_max_age_default", "wan_connectivity_max_age", "wan_metrics_max_age"];
+const journalDaySettings = ["incident_retention_days", "stale_fault_days"];
+/** One setting a save changed, as the backend tells it (`settings_changed`). */
+interface JournalSettingChange {key: string; before: unknown; after: unknown}
+
 /** Journal families, in the order of their summary tiles. */
 const journalFamilies = ["faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system"] as const;
 
@@ -77,6 +99,14 @@ class JournalWording {
     if (["recurring_latency", "recurring_wan", "internet_down", "internet_degraded", "internet_back"].includes(entry.kind)) return {label: j.internet};
     if (["recurring_lan", "recurring_degraded"].includes(entry.kind)) return {label: this.m.local_network};
     if (entry.kind === "ha_started") return {label: j.home_assistant};
+    // The System lines of the settings and of the discovery mechanisms have no equipment for subject.
+    if (entry.kind === "settings_changed") return {label: Number(entry.detail.count ?? 0) > 1 ? j.system.settings_saved : j.system.setting_changed};
+    if (entry.kind === "discovery_run") return {label: j.system.manual_run};
+    if (entry.kind === "discovery_failed") {
+      const mechanism = entry.detail.mechanism === "addresses" ? "addresses" : entry.detail.automatic ? "discovery_auto" : "discovery";
+      return {label: j.system.failed[mechanism]};
+    }
+    if (entry.kind === "runs") return {label: (j.system.mechanisms as Record<string, string>)[String(entry.detail.mechanism)] ?? String(entry.detail.mechanism)};
     if (entry.kind === "topology_imported") return {label: j.whole_network};
     // The devices one scan discovered together: the scan is the subject, each device follows as a link.
     if (entry.kind === "devices_discovered") return {label: j.discovery_scan};
@@ -117,6 +147,28 @@ class JournalWording {
       return lines[entry.kind] + " · " + sourceFieldNames(this.hass.language, entry.detail.fields).join(", ");
     }
     if (entry.kind === "ha_started") return this.plural(lines.ha_started_one, lines.ha_started_other, count);
+    const system = this.m.journal.system;
+    if (entry.kind === "settings_changed") {
+      const changes = this.settingChanges(entry);
+      if (changes.length === 1) return this.settingChange(changes[0]);
+      // A save of one Configuration section is named after it; a save across sections counts its settings.
+      const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds" : journalSettingGroups[change.key] ?? "other"));
+      const group = groups.size === 1 ? (system.groups as Record<string, string>)[[...groups][0]] : undefined;
+      return group ?? this.plural(system.settings_one, system.settings_other, changes.length);
+    }
+    if (entry.kind === "discovery_run") {
+      const found = Number(entry.detail.found ?? 0);
+      return this.plural(system.read_one, system.read_other, count) + ", " + this.plural(system.new_one, system.new_other, found);
+    }
+    if (entry.kind === "discovery_failed") return (system.stages as Record<string, string>)[String(entry.detail.stage)] ?? system.stages.other;
+    if (entry.kind === "runs") {
+      const counts = (entry.detail.counts ?? {}) as Record<string, number>, runs = Number(counts.runs ?? 0), failed = Number(counts.failed ?? 0);
+      // The probes and reverse DNS count only the readings in which they asked something.
+      const asked = entry.detail.mechanism === "probes" || entry.detail.mechanism === "reverse_dns";
+      const parts = runs ? [asked ? this.plural(system.asked_one, system.asked_other, runs) : this.plural(system.runs_one, system.runs_other, runs)] : [];
+      if (failed) parts.push(this.plural(system.failures_one, system.failures_other, failed));
+      return parts.join(", ");
+    }
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
     const label = lines[entry.kind] !== undefined ? this.format(lines[entry.kind], {count})
@@ -142,6 +194,65 @@ class JournalWording {
       return label + " · " + localDates(after, this.hass.language);
     if (entry.kind === "equipment_merged" && typeof before === "string" && before) return label + " · " + before;
     return label;
+  }
+  /** The settings one save changed, in the order the backend lists them. */
+  private settingChanges(entry: JournalEntry): JournalSettingChange[] {
+    return Array.isArray(entry.detail.settings)
+      ? (entry.detail.settings as JournalSettingChange[]).filter(change => change && typeof change.key === "string") : [];
+  }
+  /** One changed setting: its name as Configuration shows it, then its value before and after. */
+  private settingChange(change: JournalSettingChange) {
+    const system = this.m.journal.system, threshold = change.key.startsWith("thresholds.") ? change.key.slice(11) : "";
+    const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
+      : (system.names as Record<string, string>)[change.key] ?? change.key;
+    return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
+  }
+  /** A setting's value in the reader's words: on or off, a duration, a threshold with its unit, entity names. */
+  private settingValue(key: string, raw: unknown): string {
+    const system = this.m.journal.system, language = this.hass.language;
+    // A threshold back to its default is no longer stored; any other absent value is none.
+    if (raw === null || raw === undefined || raw === "") return key.startsWith("thresholds.") ? system.default : system.none;
+    if (typeof raw === "boolean") return raw ? system.on : system.off;
+    if (Array.isArray(raw)) return raw.length ? raw.map(item => this.settingItem(key, String(item))).join(", ") : system.none;
+    if (typeof raw === "object") return this.plural(system.rules_one, system.rules_other, Number((raw as {count?: unknown}).count ?? 0));
+    if (typeof raw === "number") {
+      if (key.startsWith("thresholds.")) {
+        const unit = thresholdGroups.flatMap(group => group.fields).find(([field]) => field === key.slice(11))?.[1];
+        const text = (this.m.thresholds.units as Record<string, string>)[unit ?? ""];
+        return raw.toLocaleString(language) + (text ? " " + text : "");
+      }
+      if (journalSecondSettings.includes(key)) return this.exactDuration(raw);
+      if (key === "address_sweep_minutes") return this.exactDuration(raw * 60);
+      if (journalDaySettings.includes(key)) return raw.toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
+      return raw.toLocaleString(language);
+    }
+    if (key === "appearance") return (system.appearances as Record<string, string>)[String(raw)] ?? String(raw);
+    return this.settingItem(key, String(raw));
+  }
+  /** A duration typed in a setting, written exactly: 90 s reads "1 min 30 s", never rounded. */
+  private exactDuration(seconds: number) {
+    const parts: string[] = [];
+    let left = Math.max(0, Math.round(seconds));
+    for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]] as const) {
+      const amount = Math.floor(left / size);
+      left -= amount * size;
+      if (amount) parts.push(amount.toLocaleString(this.hass.language, {style: "unit", unit, unitDisplay: "short"}));
+    }
+    return parts.join(" ") || (0).toLocaleString(this.hass.language, {style: "unit", unit: "second", unitDisplay: "short"});
+  }
+  /** One item of a setting: an entity by its name, a network source by its label, a count of the items left out. */
+  private settingItem(key: string, item: string) {
+    if (/^\+\d+$/.test(item)) return item;
+    if (key === "disabled_network_sources") return originLabel(this.m, this.hass, item);
+    return (this.hass.states?.[item]?.attributes?.friendly_name as string | undefined) ?? item;
+  }
+  /** The mark of a change an administrator made: its short word, or what it means. */
+  actionTag(long = false) {
+    return long ? this.m.journal.action_tag_label : this.m.journal.action_tag;
+  }
+  /** The time column of a line: the day for the counters of the automatic passes, else the time. */
+  timeLabel(entry: JournalEntry) {
+    return entry.kind === "runs" ? this.m.journal.system.day : this.time(entry.at);
   }
   /** The value a router reports for many clients at once: a band, a medium or an access point. */
   private reported(field: string, value: unknown) {
@@ -181,6 +292,17 @@ class JournalWording {
       // Clients the router no longer reports, or removed since, left without a line.
       if (total - returned - moved > 0) parts.push(this.format(d.burst_gone, {count: total - returned - moved}));
     }
+    const system = this.m.journal.system;
+    if (entry.kind === "settings_changed") {
+      // A save of several settings lists each of them; one setting is already said in full.
+      const changes = this.settingChanges(entry);
+      if (changes.length > 1) parts.push(...changes.map(change => this.settingChange(change)));
+      const origin = Array.isArray(detail.sources) ? String(detail.sources[0] ?? "") : "";
+      const said = (system.origins as Record<string, string>)[origin];
+      if (said) parts.push(said);
+    }
+    if (entry.kind === "discovery_failed" && detail.automatic) parts.push(detail.mechanism === "addresses" ? system.retry_addresses : system.retry);
+    if (entry.kind === "runs") parts.push(...this.runDetails(entry));
     if (entry.kind === "setting_applied" && Array.isArray(detail.setting)) {
       const names = this.settingNames(detail.setting);
       if (names.length) parts.push(this.format(d.setting, {names: names.join(", ")}));
@@ -205,13 +327,35 @@ class JournalWording {
       const when = day(detail.first) === day(detail.last) ? (seconds: number) => this.time(seconds) : (seconds: number) => this.moment(seconds);
       parts.push(this.format(d.between, {first: when(detail.first), last: when(detail.last)}));
     }
-    if (Array.isArray(detail.sources) && detail.sources.length) {
+    if (Array.isArray(detail.sources) && detail.sources.length && entry.kind !== "settings_changed") {
       const names = detail.sources.map(source => String(source)).map(source =>
         (this.m.source_labels as Record<string, string>)[source] ?? (this.hass.states?.[source]?.attributes?.friendly_name as string | undefined)
         ?? originLabel(this.m, this.hass, source));
       parts.push(this.format(d.by, {sources: names.join(", ")}));
     }
     return parts.join(" · ");
+  }
+  /** What the automatic passes of one mechanism found over the day. */
+  private runDetails(entry: JournalEntry) {
+    const system = this.m.journal.system, counts = (entry.detail.counts ?? {}) as Record<string, number>, parts: string[] = [];
+    const n = (name: string) => Number(counts[name] ?? 0);
+    if (entry.detail.mechanism === "discovery") {
+      parts.push(n("new") ? this.plural(system.found_one, system.found_other, n("new")) : system.found_none);
+      parts.push(this.format(system.last_run, {time: this.time(entry.at)}));
+    }
+    if (entry.detail.mechanism === "addresses") {
+      if (counts.sweep_addresses !== undefined) parts.push(this.format(system.sweep, {addresses: n("sweep_addresses"), answered: n("sweep_answered")}));
+      if (n("replaced")) parts.push(this.plural(system.replaced_one, system.replaced_other, n("replaced")));
+    }
+    if (entry.detail.mechanism === "probes") {
+      for (const [probe, label] of [["mdns", "mDNS"], ["netbios", "NetBIOS"], ["snmp", "SNMP"]] as const) {
+        if (counts[probe + "_asked"] !== undefined) parts.push(this.format(system.probe, {probe: label, asked: n(probe + "_asked"), answered: n(probe + "_answered")}));
+      }
+    }
+    if (entry.detail.mechanism === "reverse_dns" && n("asked")) {
+      parts.push(this.plural(system.questions_one, system.questions_other, n("asked")) + ", " + this.plural(system.names_got_one, system.names_got_other, n("named")));
+    }
+    return parts;
   }
   /** A line already open when the period starts. */
   context(item: JournalContextItem) {
@@ -242,7 +386,7 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
   if (entry.node_id) li.dataset.node = entry.node_id;
   if (entry.routine) li.dataset.routine = "true";
   time.dateTime = new Date(entry.at * 1000).toISOString();
-  time.textContent = wording.time(entry.at);
+  time.textContent = wording.timeLabel(entry);
   li.append(time);
   const {label, link} = wording.subject(entry);
   const subject = link ? subjectLink(link, label) : (() => {
@@ -250,7 +394,18 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
     strong.textContent = label;
     return strong;
   })();
-  if (subject) li.append(subject);
+  // What an administrator did, apart from what was observed: the mark follows the subject on its line.
+  if (journalActionKinds.has(entry.kind)) {
+    const tag = document.createElement("span");
+    tag.className = "journal-action-tag";
+    tag.textContent = wording.actionTag();
+    tag.title = wording.actionTag(true);
+    const line = document.createElement("span");
+    line.className = "journal-subject-line";
+    line.append(...(subject ? [subject, " "] : []), tag);
+    li.append(line);
+    li.dataset.action = "true";
+  } else if (subject) li.append(subject);
   const action = document.createElement("span");
   action.textContent = wording.action(entry);
   li.append(action);

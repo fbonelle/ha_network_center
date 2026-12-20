@@ -11,8 +11,9 @@
  * - equipment whose link no source tells is asked for that link: Wi-Fi, a cable (and where it
  *   is plugged in, its router and the switches declared under it first), or "I don't know".
  * Nothing is chosen in advance, and a device left without an answer waits for the next time.
- * Saving places each Wi-Fi client under its access point with the token of its own preview,
- * then writes the other answers, so a refusal never applies a choice to another device.
+ * Saving goes through the common circuit (`attachment-commit.ts`): each device is saved on
+ * its own, a saved answer is locked and a refused one stays chosen with why it was refused,
+ * so saving again sends only the answers still pending.
  * "I don't know" sets the flag of the question asked: `access_point_unknown` for an access
  * point, `link_unknown` for a link.
  */
@@ -57,7 +58,10 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
   const choices = new Map<string, string>();
   // Per client, how to select a given access point from outside its own questions.
   const appliers: ((value: string) => void)[] = [];
+  // The attachment each device had when the window opened: a save refuses what changed since.
+  const seen = new Map(clients.map(client => [client.node_id, attachmentSeen(client)]));
   const sections = clients.map(client => linkClients.has(client.node_id) ? linkSection(client) : clientSection(client));
+  const sectionOf = new Map(clients.map((client, index) => [client.node_id, sections[index]]));
   shell.body.replaceChildren(...(wireless > 1 ? [sameForAll()] : []), ...sections);
 
   // Several clients often share one access point: one choice fills every question, each
@@ -260,67 +264,41 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
     ], note);
   }
 
+  // The answer a choice makes, as the common circuit saves it.
+  function answerOf(node: string, choice: string): AttachmentAnswer {
+    if (linkClients.has(node)) {
+      return choice === "wifi" ? {kind: "link_wifi"} : choice === "unknown" ? {kind: "link_unknown"} : {kind: "host", target: choice};
+    }
+    if (choice === "unknown") return {kind: "access_point_unknown"};
+    return wiredClients.has(node) ? {kind: "host", target: choice} : {kind: "access_point", target: choice};
+  }
+
   async function save() {
     shell.setBusy(true);
     shell.clearBanner();
-    let placed = 0, failed = 0;
-    const unknown: string[] = [];
-    // The answers about a link: Wi-Fi and "I don't know" are written in one call each.
-    const linkWifi: string[] = [], linkUnknown: string[] = [];
-    for (const [node, target] of choices) {
-      if (linkClients.has(node) && (target === "wifi" || target === "unknown")) {
-        (target === "wifi" ? linkWifi : linkUnknown).push(node);
-        continue;
-      }
-      if (target === "unknown") {
-        unknown.push(node);
-        continue;
-      }
-      if (wiredClients.has(node) || linkClients.has(node)) {
-        // A cable is declared as it is: the client under its switch or router, wired.
-        try {
-          await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [node], parent_id: target, link: "wired"});
-          placed++;
-        } catch {
-          failed++;
-        }
-        continue;
-      }
-      try {
-        const request = {type: "ha_network_center/place_clients", mode: "wifi", target, node};
-        const preview = await hass.callWS<{rows: PlacementRow[]; confirmation: string}>(request);
-        if (!preview.rows.some(row => row.node === node && row.status === "matched")) {
-          failed++;
-          continue;
-        }
-        await hass.callWS({...request, confirmation: preview.confirmation, selected: [node]});
-        placed++;
-      } catch {
-        failed++;
-      }
-    }
-    if (unknown.length) {
-      try {
-        await hass.callWS({type: "ha_network_center/update_nodes", node_ids: unknown, access_point_unknown: true});
-      } catch {
-        failed += unknown.length;
-        unknown.length = 0;
-      }
-    }
-    for (const [ids, change] of [[linkWifi, {link: "wifi"}], [linkUnknown, {link_unknown: true}]] as const) {
-      if (!ids.length) continue;
-      try {
-        await hass.callWS({type: "ha_network_center/update_nodes", node_ids: ids, ...change});
-        placed += ids.length;
-      } catch {
-        failed += ids.length;
-      }
-    }
-    console.info("[ha_network_center] Saved placement answers: placed=%d, unknown=%d, failed=%d",
-      placed, unknown.length, failed);
+    const answers = new Map([...choices].map(([node, choice]) => [node, answerOf(node, choice)]));
+    const outcomes = await commitAttachments(hass, answers, seen);
     shell.setBusy(false);
-    choices.clear();
-    if (failed) {
+    let refused = 0;
+    for (const outcome of outcomes) {
+      const section = sectionOf.get(outcome.node);
+      section?.querySelector(".nc-waiting-outcome")?.remove();
+      const line = document.createElement("p");
+      line.className = "nc-waiting-outcome";
+      if (outcome.ok) {
+        // A saved answer is locked: it is no longer pending, and the next save leaves it alone.
+        choices.delete(outcome.node);
+        line.textContent = words.row_saved;
+        if (section) for (const input of section.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) input.disabled = true;
+      } else {
+        // A refused answer stays chosen and editable, with what kept it from being saved.
+        refused++;
+        line.dataset.tone = "warning";
+        line.textContent = outcome.code === "settings_changed" ? words.row_changed : words.row_failed;
+      }
+      section?.append(line);
+    }
+    if (refused) {
       shell.showBanner("warning", m.record.conflict_title, words.failed);
       footer();
       return;

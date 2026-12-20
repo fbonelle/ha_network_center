@@ -271,7 +271,10 @@
               "topology_imported": "Topologie geïmporteerd",
               "switched_off": "Bewust uitgeschakeld",
               "switched_off_withdrawn": "Uitschakelopgave ingetrokken",
-              "switched_off_ended": "Antwoordt weer na uitschakeling"
+              "switched_off_ended": "Antwoordt weer na uitschakeling",
+              "settings_changed": "Instellingen gewijzigd",
+              "discovery_run": "Detectie handmatig gestart",
+              "discovery_failed": "Detectieronde mislukt"
             }
           }
         }

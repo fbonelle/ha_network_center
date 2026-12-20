@@ -2,11 +2,16 @@
 import asyncio
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 from custom_components.ha_network_center import inventory_monitor as monitor
 from custom_components.ha_network_center.const import DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS
 from custom_components.ha_network_center.inventory_monitor import InventoryMonitor
+
+
+def _told(record: MagicMock) -> list:
+    """The Journal records of the scans, without the line each manual scan writes about itself."""
+    return [item for item in record.call_args_list if item.kwargs.get("kind") != "discovery_run"]
 
 
 def row(key, mac, **values):
@@ -70,12 +75,12 @@ class MonitorTests(IsolatedAsyncioTestCase):
             await target.restore()
             equipment["ips"].append("192.0.2.2")
             await target.scan()
-            record.assert_not_called()
+            self.assertEqual(_told(record), [])
             equipment["ips"].pop(0)
             await target.scan()
             await target.scan()
-            record.assert_called_once_with(hass, "test", kind="ip_changed", change_id=ANY, occurred_at=ANY, key="router", name="router", node=None,
-                                           device="router", before="192.0.2.1", after="192.0.2.2", sources=["dhcp"])
+            self.assertEqual(_told(record), [call(hass, "test", kind="ip_changed", change_id=ANY, occurred_at=ANY, key="router", name="router",
+                                                  node=None, device="router", before="192.0.2.1", after="192.0.2.2", sources=["dhcp"])])
             hass.bus.async_fire.assert_not_called()
 
     async def test_automatic_scan_requires_opt_in_and_stops_on_unload(self):
@@ -117,7 +122,7 @@ class MonitorTests(IsolatedAsyncioTestCase):
             self.assertEqual(target.days[day]["infrastructure"], {"host":{"gateway":"192.0.2.1"}})
             await target.scan()
             await target.scan()
-            publish.assert_called_once_with(hass,"test",**pending)
+            self.assertEqual(_told(publish), [call(hass, "test", **pending)])
             self.assertEqual(store.async_save.call_args.args[0]["pending"], [])
 
     async def test_only_incomplete_attachment_findings_discarded_across_two_scans(self):
@@ -164,7 +169,7 @@ class MonitorTests(IsolatedAsyncioTestCase):
                     await target.restore()
                     await target.flush_pending()
                     await target.scan()
-                    journal.assert_called_once()
+                    self.assertEqual(len(_told(journal)), 1)
                     self.assertEqual(hass.bus.async_fire.call_count,int(events))
                     self.assertEqual(notify.call_count,int(notifications))
                     if events:

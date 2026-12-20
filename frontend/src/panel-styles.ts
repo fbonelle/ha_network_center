@@ -159,7 +159,8 @@ const panelStyleSheet = `
       nav button[data-alert] {display:inline-flex;align-items:center;gap:6px}
       .tab-alert {min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;
         background:var(--error-color,#b94444);color:#fff;font-size:var(--nc-font-s);font-weight:600;line-height:18px;text-align:center}
-      .tab-alert[data-severity="minor"] {background:var(--warning-color,#b26a00)}
+      /* An orange badge carries dark figures: white falls under 4.5:1 on the theme's orange. */
+      .tab-alert[data-severity="minor"] {background:var(--warning-color,#b26a00);color:#000}
       @media (prefers-reduced-motion:no-preference) {
         :host(:not([data-no-animation])) .tab-alert {animation:lt-alert 2.4s ease-out infinite}
       }
@@ -301,6 +302,9 @@ const panelStyleSheet = `
       .inspector {box-sizing:border-box;min-width:0}
       .inspector-body {max-block-size:48dvh;overflow:auto;overscroll-behavior:contain}
       .inspector {padding:0;border-radius:var(--ha-card-border-radius,14px);background:var(--card-background-color)}
+      .record-back {align-self:flex-start;margin:12px 14px 0;padding:4px 8px;min-height:32px;border:0;border-radius:8px;
+        background:none;color:var(--lt-accent-ink,var(--primary-color));font:inherit;font-weight:500;cursor:pointer}
+      .record-back:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
       .inspector-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding:14px;
         background:color-mix(in srgb,var(--primary-color) 6%,transparent);border-radius:inherit;border-end-start-radius:0;border-end-end-radius:0}
       .inspector-heading h3 {margin:0;line-height:1.25;font-size:var(--nc-font-m);overflow-wrap:anywhere}
@@ -347,7 +351,7 @@ const panelStyleSheet = `
       .record-tracking-name {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
       .record-tracking-summary p {margin:0;font-size:var(--nc-font-m);line-height:1.4}
       .record-tracking-summary strong {font-weight:500}
-      .record-tracking-unreadable {color:var(--topology-warning,var(--warning-color))}
+      .record-tracking-unreadable {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       /* The facts read in groups: a title, then rows of one height, a line between two rows. */
       :is(.inspector-facts dl,dl.inspector-facts) {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
       .inspector-facts:empty {display:none}
@@ -378,7 +382,8 @@ const panelStyleSheet = `
       :is(.record-ports,.record-path-rate) {display:flex;flex-direction:column;gap:8px;padding-block:10px;border-bottom:1px solid var(--divider-color);min-width:0}
       :is(.record-ports,.record-path-rate) .record-radios-none {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
       .record-ports > button {align-self:flex-start}
-      .record-radios-role[data-tone=warning] {border-color:transparent;color:var(--lt-warning-ink,#7a5200);background:var(--lt-warning-bg,rgba(240,180,41,.22))}
+      /* On its tinted background the tag keeps the body text colour, which holds 4.5:1 in both themes. */
+      .record-radios-role[data-tone=warning] {border-color:transparent;color:var(--primary-text-color);background:var(--lt-warning-bg,rgba(240,180,41,.22))}
       .record-ports-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:6px;margin:0;padding:0;list-style:none}
       .record-ports-grid li {display:flex;flex-direction:column;gap:1px;min-width:0;padding:6px 8px;border:1px solid var(--divider-color);
         border-radius:10px;font-size:var(--nc-font-s);overflow-wrap:anywhere}

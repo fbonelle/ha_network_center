@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+import functools
 import logging
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
@@ -12,6 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
+from .command_payloads import UpdateNodes
 from .const import (
     DOMAIN,
     SCHEMA_VERSION,
@@ -26,6 +29,7 @@ from .network_info import network_info
 from .node_entities import node_identifier
 from .placement import placement_candidates, placement_rows
 from .provider_settings import DISABLED_SOURCES
+from .setting_changes import setting_origin
 from .source_repairs import REPAIR_TARGET
 from .storage import encode
 from .transfer import (
@@ -462,6 +466,11 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     vol.Optional("name"): vol.All(str, vol.Length(min=1, max=120)),
     vol.Optional("unmanaged"): bool,
     vol.Optional("ip_assignment"): vol.In(("dynamic", "reserved", "static")),
+    # The attachment each record had when the window that sends the change was opened.
+    vol.Optional("previous"): vol.All({vol.All(str, _uuid): {
+        vol.Required("parent_id"): vol.Any(None, vol.All(str, _uuid)),
+        vol.Required("link"): vol.Any(None, vol.In(("wired", "wifi", "mesh", "unknown"))),
+    }}, vol.Length(max=1000)),
 })
 @websocket_api.require_admin
 @callback
@@ -476,37 +485,46 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     (`unmanaged`), and the address plan declares how addresses are assigned (`ip_assignment`).
     Ignoring a record that
     other records hang from, or that is the observer, is refused as `in_use`; a move that
-    would create a loop is refused as `invalid_topology`. Nothing is written on refusal.
+    would create a loop is refused as `invalid_topology`. A change sent with `previous`, the
+    parent and link each record had when the window was opened, is refused as
+    `settings_changed` when another window has changed them since. Nothing is written on refusal.
     """
+    # What the schema above accepted, read through its type.
+    request = cast(UpdateNodes, msg)
     if not (entry := _entry(hass, connection, msg)):
         return
-    if not (CHANGE_FIELDS & msg.keys()) or ("name" in msg and len(msg["node_ids"]) != 1):
-        connection.send_error(msg["id"], "invalid_format", "Choose a change")
+    if not (CHANGE_FIELDS & request.keys()) or ("name" in request and len(request["node_ids"]) != 1):
+        connection.send_error(request["id"], "invalid_format", "Choose a change")
         return
     current = configuration(entry.data)
     records = {node["node_id"]: node for node in current["nodes"]}
-    selected = msg["node_ids"]
-    parent = msg.get("parent_id")
+    selected = request["node_ids"]
+    parent = request.get("parent_id")
     if any(uid not in records for uid in selected) or (parent is not None and parent not in records):
         _LOGGER.debug("Equipment update rejected: a record is absent from the current graph")
-        connection.send_error(msg["id"], "not_found", "Node does not exist")
+        connection.send_error(request["id"], "not_found", "Node does not exist")
         return
     if parent in selected:
-        connection.send_error(msg["id"], "invalid_topology", "A record cannot be its own parent")
+        connection.send_error(request["id"], "invalid_topology", "A record cannot be its own parent")
         return
-    tracking = msg.get("tracking")
+    if (previous := request.get("previous")) is not None and any(
+            uid not in previous or _attachment(records[uid]) != _attachment(previous[uid]) for uid in selected):
+        _LOGGER.debug("Equipment update rejected: an attachment changed since the window was opened")
+        connection.send_error(request["id"], "settings_changed", "The attachment changed in the meantime")
+        return
+    tracking = request.get("tracking")
     if tracking == "ignore" and still_referenced(current.get("observer_node_id"), records, selected):
         _LOGGER.debug("Equipment update rejected: an ignored record is still referenced")
-        connection.send_error(msg["id"], "in_use", "Other records depend on a selected record")
+        connection.send_error(request["id"], "in_use", "Other records depend on a selected record")
         return
-    change = {key: msg[key] for key in CHANGE_FIELDS & msg.keys()}
+    change = {key: value for key, value in request.items() if key in CHANGE_FIELDS}
     try:
         for uid in selected:
             records[uid] = NODE(edited_record(records[uid], change))
         topology = parse_nodes(records.values())
     except (ValueError, vol.Invalid):
         _LOGGER.debug("Equipment update rejected: the resulting graph is invalid")
-        connection.send_error(msg["id"], "invalid_topology", "The change would make the topology invalid")
+        connection.send_error(request["id"], "invalid_topology", "The change would make the topology invalid")
         return
     before = {node["node_id"]: node for node in current["nodes"]}
     # No await between reading, validating and replacing the config entry.
@@ -522,15 +540,34 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
             record_change(hass, entry.entry_id, "tracking_changed", key=uid, name=new["name"], sources=["panel"], node=uid,
                           before=tracking_of(old), after=tracking)
     _LOGGER.info("Updated equipment from Administration: count=%d, moved=%s, link=%s, tracking=%s, "
-                 "access_point_unknown=%s, link_unknown=%s", len(selected), "parent_id" in msg, msg.get("link", "unchanged"),
-                 tracking or "unchanged", msg.get("access_point_unknown", "unchanged"), msg.get("link_unknown", "unchanged"))
-    connection.send_result(msg["id"], {"updated": len(selected)})
+                 "access_point_unknown=%s, link_unknown=%s", len(selected), "parent_id" in request, request.get("link", "unchanged"),
+                 tracking or "unchanged", request.get("access_point_unknown", "unchanged"), request.get("link_unknown", "unchanged"))
+    connection.send_result(request["id"], {"updated": len(selected)})
+
+
+def _attachment(record: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    """The parent and the declared link of a record, an unknown link being no link."""
+    link = record.get("link")
+    return record.get("parent_id") or None, None if link in (None, "", "unknown") else link
 
 
 @callback
 def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
     """Whether the entry is still served by this runtime (a reload replaces it)."""
     return getattr(entry, "runtime_data", None) is runtime
+
+
+def _from_panel(handler: Any) -> Any:
+    """Run a command with the settings it saves marked as coming from the panel, for the Journal.
+
+    The work a command hands to a task carries the mark with it, since a task copies the
+    context it is created in; ``functools.wraps`` keeps the schema Home Assistant reads.
+    """
+    @functools.wraps(handler)
+    def marked(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> Any:
+        with setting_origin("panel"):
+            return handler(hass, connection, msg)
+    return marked
 
 
 def register(hass: HomeAssistant) -> None:
@@ -556,4 +593,4 @@ def register(hass: HomeAssistant) -> None:
         get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):
-        websocket_api.async_register_command(hass, command)
+        websocket_api.async_register_command(hass, _from_panel(command))
