@@ -28,6 +28,7 @@ from .event import record_change
 from .network_info import network_info
 from .node_entities import node_identifier
 from .placement import placement_candidates, placement_rows
+from .probe_runner import announced_names
 from .provider_settings import DISABLED_SOURCES
 from .setting_changes import setting_origin
 from .source_repairs import REPAIR_TARGET
@@ -266,6 +267,9 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
             "source_device_id": node.device_id,
             # When the address the record carries was last observed; None for a typed address.
             "ip_at": _address_time(runtime, msg["node_id"], summary.get("ip")),
+            # The names the device announces to the identification probes, each with its probe and its times.
+            "announced_names": announced_names(runtime.address_monitor.probes.results_for(node.mac_addresses))
+            if runtime.address_monitor else [],
             "diagnostic_sources": _diagnostic_sources(hass, runtime, node),
             "hop_times": hops,
             "absence_alert_minutes": (node.absence_alert_minutes if node.individual_delay else
@@ -584,13 +588,13 @@ def register(hass: HomeAssistant) -> None:
     from .transfer_commands import export_topology, import_topology
     from .settings_commands import (
         delivery_status, list_alert_rules, read_thresholds, retention_preview, set_discovery_setting, set_display,
-        set_supervision, set_thresholds, test_notification, update_network_control,
+        interrogate_now, set_supervision, set_thresholds, test_notification, update_network_control,
     )
 
     for command in (
         set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
-        get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
+        interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):
         websocket_api.async_register_command(hass, _from_panel(command))

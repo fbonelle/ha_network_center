@@ -91,6 +91,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("homeassistant.components.network.async_get_adapters", AsyncMock(return_value=[])))
         self.store = AsyncMock()
         self.store.async_load.return_value = None
+        self.store.async_delay_save = MagicMock()
         self.rows = []
         self.now = 1_000_000.0
         self.enterContext(patch.object(addresses, "address_store", return_value=self.store))

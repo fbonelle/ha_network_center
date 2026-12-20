@@ -21,7 +21,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   const w = m.workshop;
   const language = this.host.language();
   const zone = this.host.timeZone();
-  const time = (seconds: number) => new Intl.DateTimeFormat(language, {hour: "2-digit", minute: "2-digit", timeZone: zone})
+  const time = (seconds: number) => new Intl.DateTimeFormat(language, timeOptions({hour: "2-digit", minute: "2-digit", timeZone: zone}))
     .format(new Date(seconds * 1000));
   const left = (seconds: number) => {
     const minutes = Math.max(1, Math.round((seconds - Date.now() / 1000) / 60));

@@ -224,7 +224,7 @@ class NetworkQuality {
     const samples=(role:"latency"|"download"|"upload", count:number)=>role!=="latency" && report.hourly_metrics?.includes(role)
       ? counted(count,q.hourly_one,q.hourly_other) : counted(count,q.sample_one,q.sample_other);
     this.read.textContent=this.periodLabel(days,language)+" · "+formatTopologyMessage(q.read_at,language,{
-      time:new Date(readAt).toLocaleTimeString(language,{hour:"2-digit",minute:"2-digit",timeZone:zone})});
+      time:new Date(readAt).toLocaleTimeString(language,timeOptions({hour:"2-digit",minute:"2-digit",timeZone:zone}))});
 
     // Key figures. A sparkline follows the periods of the charts below; a period without a reading breaks it.
     const spark=(role:"latency"|"download")=>{
@@ -309,8 +309,8 @@ class NetworkQuality {
     const runs=blank.filter((value,index)=>value && !blank[index-1]).length;
     if (runs===1) {
       const first=blank.indexOf(true), last=blank.lastIndexOf(true);
-      const range=new Intl.DateTimeFormat(language,days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
-        : {day:"numeric",month:"short",timeZone:zone}).formatRange(buckets[first].start*1000,buckets[last].end*1000-1000);
+      const range=new Intl.DateTimeFormat(language,timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+        : {day:"numeric",month:"short",timeZone:zone})).formatRange(buckets[first].start*1000,buckets[last].end*1000-1000);
       coverage.append(" ",formatTopologyMessage(q.unmeasured_span,language,{range}));
     }
     if (roles.some(role=>report.networks[role].unknown>0)) coverage.append(" ",q.unmeasured_reason);
@@ -375,8 +375,8 @@ class NetworkQuality {
       return;
     }
 
-    const when=new Intl.DateTimeFormat(language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
-      : {weekday:"short",day:"numeric",month:"short",timeZone:zone});
+    const when=new Intl.DateTimeFormat(language, timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+      : {weekday:"short",day:"numeric",month:"short",timeZone:zone}));
     // A period's figures: its date first, then one item per network and per measurement.
     const describeParts=(bucket:QualityBucket)=>{
       const parts:[string,string][]=[];
@@ -420,8 +420,8 @@ class NetworkQuality {
     selectedNote.hidden=facts.hidden=reason.hidden=true;
     selectedCard.setAttribute("aria-live","polite");
     selectedCard.append(selectedHead,facts,reason);
-    const title=new Intl.DateTimeFormat(language,{weekday:"long",day:"numeric",month:"long",timeZone:zone,
-      ...(days===1 ? {hour:"2-digit",minute:"2-digit"} : {})});
+    const title=new Intl.DateTimeFormat(language,timeOptions({weekday:"long",day:"numeric",month:"long",timeZone:zone,
+      ...(days===1 ? {hour:"2-digit",minute:"2-digit"} : {})}));
     const cells:HTMLButtonElement[]=[];
     let selected=-1;
     const select=(index:number, announce:boolean)=>{
@@ -475,7 +475,7 @@ class NetworkQuality {
       rows.append(qualityElement("span","quality-row-label",networkName(role)),strip);
     }
     const axis=qualityElement("div","quality-axis"), every=Math.ceil(buckets.length/6);
-    const tick=new Intl.DateTimeFormat(language,days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone} : {day:"numeric",month:"short",timeZone:zone});
+    const tick=new Intl.DateTimeFormat(language,timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone} : {day:"numeric",month:"short",timeZone:zone}));
     for (let index=0; index<buckets.length; index+=every) {
       const label=qualityElement("span","",tick.format(buckets[index].start*1000));
       label.style.gridColumn=(index+1)+" / span "+Math.min(every,buckets.length-index);
@@ -564,10 +564,10 @@ class NetworkQuality {
                          zone:string|undefined, samples:(role:"latency"|"download"|"upload",count:number)=>string,
                          amount:(value:number,digits?:number)=>string) {
     const q=locale.messages.quality, m=locale.messages, language=locale.language, plural=new Intl.PluralRules(language);
-    const when=new Intl.DateTimeFormat(language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
-      : {weekday:"short",day:"numeric",month:"short",timeZone:zone});
-    const span=new Intl.DateTimeFormat(language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
-      : {day:"numeric",month:"short",timeZone:zone});
+    const when=new Intl.DateTimeFormat(language, timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+      : {weekday:"short",day:"numeric",month:"short",timeZone:zone}));
+    const span=new Intl.DateTimeFormat(language, timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+      : {day:"numeric",month:"short",timeZone:zone}));
     const gaps=(role:"latency"|"download"|"upload")=>{
       const runs:[number,number][]=[];
       buckets.forEach((bucket,index)=>{
@@ -645,7 +645,7 @@ class NetworkQuality {
       const style=getComputedStyle(this.element);
       const css=(name:string,fallback:string)=>style.getPropertyValue(name).trim() || fallback;
       const gutter=()=>parseFloat(getComputedStyle(rows).getPropertyValue("--quality-gutter")) || 0;
-      const model={days,language:locale.language,gutter:gutter(),
+      const model={days,language:locale.language,hour12:topologyHour12,gutter:gutter(),
         timeZone:hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone,
         periods:buckets.map(bucket=>({start:bucket.start,
           latency:bucket.metrics.latency?.value ?? null,download:bucket.metrics.download?.value ?? null,

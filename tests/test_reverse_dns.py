@@ -13,7 +13,7 @@ from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.const import NETWORK_CONTROLS, REVERSE_DNS
 from custom_components.ha_network_center.infrastructure import _lease_name_servers
 from custom_components.ha_network_center.reverse_dns import (
-    MAX_PER_READING, RETRY_SECONDS, answer, is_private, private_resolver, question, reverse_name, reverse_names, usable_name,
+    MAX_PER_READING, answer, is_private, private_resolver, question, reverse_name, reverse_names, usable_name,
 )
 
 MAC = "02:00:00:00:00:01"
@@ -146,20 +146,20 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
     def published(self):
         return self.runtime.publish_reverse_dns.call_args.args[0]
 
-    async def test_only_anonymous_records_at_a_private_address_are_asked_once_a_day(self):
+    async def test_only_anonymous_records_at_a_private_address_are_asked_once_per_cycle(self):
         self.assertTrue(await self.monitor._ask_names(1000.0))
         self.asked.assert_awaited_once_with("192.168.1.1", [(self.anonymous, "192.168.1.41")])
         self.host.assert_awaited_once_with(name_servers=True)
         self.assertEqual(self.monitor.nodes[self.anonymous], {"reverse_at": 1000.0, "reverse_name": "laptop"})
-        self.assertEqual(self.published(), {"state": "ok", "proposed": 1, "asked": 1, "named": 1},
-                         "the address of the server asked is not published")
-        self.assertFalse(await self.monitor._ask_names(1000.0 + RETRY_SECONDS - 1))
-        self.assertEqual(self.asked.await_args.args[1], [], "an equipment is asked about once a day at most")
+        self.assertEqual(self.published(), {"state": "ok", "proposed": 1, "unnamed": 2, "asked": 1, "named": 1, "at": 1000.0},
+                         "the address of the server asked is not published; two records still carry their MAC address as a name")
+        self.assertFalse(await self.monitor._ask_names(1000.0 + 86400 - 1))
+        self.assertEqual(self.asked.await_args.args[1], [], "an equipment is asked about once per cycle, a day by default")
         self.assertEqual(self.host.await_count, 1, "the name server is looked up only when there is a question")
         self.asked.side_effect = lambda resolver, waiting: ({key: None for key, _ in waiting}, len(waiting))
-        self.assertTrue(await self.monitor._ask_names(1000.0 + RETRY_SECONDS), "a name that went away is no longer proposed")
+        self.assertTrue(await self.monitor._ask_names(1000.0 + 86400), "a name that went away is no longer proposed")
         self.assertNotIn("reverse_name", self.monitor.nodes[self.anonymous])
-        self.assertEqual(self.published(), {"state": "ok", "proposed": 0, "asked": 1, "named": 0})
+        self.assertEqual(self.published(), {"state": "ok", "proposed": 0, "unnamed": 2, "asked": 1, "named": 0, "at": 1000.0 + 86400})
 
     async def test_a_name_from_a_source_or_from_the_administrator_ends_the_proposal(self):
         await self.monitor._ask_names(1000.0)

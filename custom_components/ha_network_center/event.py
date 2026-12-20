@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
-KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded", "infra_gateway", "infra_gateway_mac", "infra_dhcp_server", "infra_new_radio", "device_discovered", "source_discovered", "ip_changed", "identity_updated", "bssid_learned", "ap_changed", "returned",
+KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded", "infra_gateway", "infra_gateway_mac", "infra_dhcp_server", "infra_new_radio", "device_discovered", "source_discovered", "ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "ap_changed", "returned",
          "absence_alert", "absence_recovered", "review_confirmed", "review_rejected", "review_cleared",
          # Wi-Fi attachment, held for ten minutes before it counts.
          "band_changed", "medium_changed", "ap_named_changed",
@@ -35,7 +35,7 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
          "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended",
          # The settings an administrator saved, a discovery asked from the panel, a pass that failed.
-         "settings_changed", "discovery_run", "discovery_failed")
+         "settings_changed", "discovery_run", "discovery_failed", "interrogation_requested")
 
 
 def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, name: str, sources: list[str], node: str | None = None, device: Any = None, before: Any = None, after: Any = None, change_id: str | None = None, occurred_at: float | str | None = None,

@@ -121,6 +121,16 @@ class PreviewTests(unittest.TestCase):
             None, state_entity=None, router_tracker="device_tracker.synthetic", tracker_router_id=ROOT, trackers=(None, stale))
         self.assertEqual((silent["after"], silent["silent"], silent["silent_age"]), ("unknown", "stale", 300))
 
+    def test_an_equipment_its_tracker_says_absent_is_without_news_for_that_reason(self):
+        tracker = "device_tracker.synthetic"
+        away = Observation(tracker, "registry_tracker", UUID(DEVICE), Source.DEVICE, 1050.0, 1350.0, False, entity_id=tracker)
+        listed = [{"entity_id": tracker, "kind": "router", "quality": "observed", "at": 1050.0, "home": False, "decides": True}]
+        silent = Probe(own=Status.ONLINE, incident=False).preview(
+            None, state_entity=None, router_tracker=tracker, tracker_router_id=ROOT, diagnostic={"quality": "not_configured"},
+            trackers=(away, listed))
+        # Weak evidence proves nothing: the equipment is without news because its tracker says it is away.
+        self.assertEqual((silent["after"], silent["reason"], silent["silent"]), ("unknown", "weak_negative_evidence", "away"))
+
     def test_a_source_that_says_absent_opens_an_incident_at_once(self):
         absent = Probe(own=Status.ONLINE, incident=False).preview(reading(False, NEW), state_entity=NEW)
         self.assertEqual(absent, {"before": "online", "after": "offline", "reason": "no_response", "incident": "opens"})

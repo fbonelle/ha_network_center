@@ -63,7 +63,7 @@ function maintenanceChoices(language: string, m: TopologyMessages) {
   const next = new Date();
   next.setHours(8, 0, 0, 0);
   if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
-  const morning = next.toLocaleTimeString(language, {hour: "2-digit", minute: "2-digit"});
+  const morning = next.toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
   const tomorrow = next.getDate() !== new Date().getDate();
   return [
     {label: unit(15, "minute"), seconds: 900},
@@ -110,7 +110,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
           choice.seconds || "none", ids.length, below + ids.length);
         menu.dialog.close();
         const until = choice.seconds
-          ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, {hour: "2-digit", minute: "2-digit"})
+          ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, timeOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
         const subject = ids.length > 1 ? this.plural(a.devices_one, a.devices_other, ids.length) : node.name;
         this.showToast((until ? a.maintenance_until : a.maintenance_open).replace("{name}", subject).replace("{time}", until), {

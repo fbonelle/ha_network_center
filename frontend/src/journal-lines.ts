@@ -25,14 +25,15 @@ interface JournalSubject {node_id?: string | null; key?: string; name: string}
 /** The lines of a change an administrator made, marked apart from the observations. */
 const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
   "topology_imported", "switched_off", "switched_off_withdrawn", "maintenance", "settings_changed", "discovery_run",
-  "review_confirmed", "review_rejected", "review_cleared"]);
+  "interrogation_requested", "review_confirmed", "review_rejected", "review_cleared"]);
 
 /** The Configuration section each setting belongs to: a save of one section is named after it. */
 const journalSettingGroups: Record<string, "operation" | "supervision" | "discovery" | "sources" | "display"> = {
   supervision_enabled: "operation", automatic_discovery: "operation", discovery_events: "operation", discovery_notifications: "operation",
   address_sweep: "operation", reverse_dns: "operation", probe_mdns: "operation", probe_netbios: "operation", probe_snmp: "operation",
   failure_grace_seconds: "supervision", connectivity_max_age_default: "supervision", incident_retention_days: "supervision",
-  incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "supervision", alert_rules: "supervision",
+  incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "supervision",
+  probe_interval_hours: "supervision", probe_start_hour: "supervision", alert_rules: "supervision",
   backbone_ip_alert: "supervision", backbone_ip_alert_target: "supervision", discovery_notify_targets: "discovery",
   inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
@@ -75,7 +76,7 @@ function localDates(text: string, language: string) {
 class JournalWording {
   constructor(private m: TopologyMessages, private hass: TopologyHass, private zone: string | undefined) {}
   time(seconds: number) {
-    return new Date(seconds * 1000).toLocaleTimeString(this.hass.language, {timeZone: this.zone, hour: "2-digit", minute: "2-digit"});
+    return new Date(seconds * 1000).toLocaleTimeString(this.hass.language, timeOptions({timeZone: this.zone, hour: "2-digit", minute: "2-digit"}));
   }
   // The panel's way to write a moment (formatTopologyMoment), in the Home Assistant time zone:
   // the day and month with the time, the year only when it is not the current one.
@@ -85,7 +86,7 @@ class JournalWording {
     const options: Intl.DateTimeFormatOptions = year(at) === year(new Date())
       ? {timeZone: this.zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}
       : {timeZone: this.zone, dateStyle: "medium", timeStyle: "short"};
-    return at.toLocaleString(this.hass.language, options);
+    return at.toLocaleString(this.hass.language, timeOptions(options));
   }
   private format(text: string, values: Record<string, string | number>) {
     return formatTopologyMessage(text, this.hass.language, values);
@@ -102,6 +103,7 @@ class JournalWording {
     // The System lines of the settings and of the discovery mechanisms have no equipment for subject.
     if (entry.kind === "settings_changed") return {label: Number(entry.detail.count ?? 0) > 1 ? j.system.settings_saved : j.system.setting_changed};
     if (entry.kind === "discovery_run") return {label: j.system.manual_run};
+    if (entry.kind === "interrogation_requested") return {label: j.system.manual_interrogation};
     if (entry.kind === "discovery_failed") {
       const mechanism = entry.detail.mechanism === "addresses" ? "addresses" : entry.detail.automatic ? "discovery_auto" : "discovery";
       return {label: j.system.failed[mechanism]};
@@ -111,7 +113,7 @@ class JournalWording {
     // The devices one scan discovered together: the scan is the subject, each device follows as a link.
     if (entry.kind === "devices_discovered") return {label: j.discovery_scan};
     // The identities one reading updated together: the reading is the subject, each equipment follows as a link.
-    if (entry.kind === "identities_updated") return {label: j.identity_reading};
+    if (entry.kind === "identities_updated" || entry.kind === "announced_names_changed") return {label: j.identity_reading};
     // A rule removed with its record: the record is gone, and has no name left to show.
     if (entry.kind === "alert_rule_removed" && !entry.name) return {label: j.removed_equipment};
     if (!entry.node_id && ["maintenance", "maintenance_ended"].includes(entry.kind)) return {label: j.whole_network};
@@ -125,6 +127,8 @@ class JournalWording {
     const before = entry.detail.before, after = entry.detail.after;
     if (entry.kind === "sleeps") return this.plural(lines.sleeps_one, lines.sleeps_other, count);
     if (entry.kind === "devices_discovered") return this.plural(lines.devices_discovered_one, lines.devices_discovered_other, count);
+    if (entry.kind === "announced_names_changed")
+      return this.plural(lines.announced_names_changed_one, lines.announced_names_changed_other, count);
     if (entry.kind === "identities_updated") {
       // A reading whose every change came from SNMP says so: the probe is the one source to check.
       const snmp = Array.isArray(entry.detail.sources) && entry.detail.sources.length > 0 && entry.detail.sources.every(source => source === "snmp");
@@ -161,6 +165,12 @@ class JournalWording {
       return this.plural(system.read_one, system.read_other, count) + ", " + this.plural(system.new_one, system.new_other, found);
     }
     if (entry.kind === "discovery_failed") return (system.stages as Record<string, string>)[String(entry.detail.stage)] ?? system.stages.other;
+    if (entry.kind === "interrogation_requested") {
+      // What asked: the probes turned on, then reverse DNS, by the names Configuration gives them.
+      const probes = Array.isArray(entry.detail.probes) ? entry.detail.probes.map(String) : [];
+      return probes.map(probe => probe === "reverse_dns" ? system.names.reverse_dns
+        : (this.m.source_labels as Record<string, string>)[probe] ?? probe).join(", ");
+    }
     if (entry.kind === "runs") {
       const counts = (entry.detail.counts ?? {}) as Record<string, number>, runs = Number(counts.runs ?? 0), failed = Number(counts.failed ?? 0);
       // The probes and reverse DNS count only the readings in which they asked something.
@@ -186,7 +196,7 @@ class JournalWording {
       return label + " " + this.reported(String(entry.detail.field ?? ""), after);
     // A BSSID learned for a declared network: the network and its new address.
     if (entry.kind === "bssid_learned" && after) return label + " · " + String(after);
-    if (["ip_changed", "identity_updated", "ap_changed", "band_changed", "medium_changed", "ap_named_changed", "equipment_moved", "tracking_changed"].includes(entry.kind)
+    if (["ip_changed", "identity_updated", "announced_name_changed", "ap_changed", "band_changed", "medium_changed", "ap_named_changed", "equipment_moved", "tracking_changed"].includes(entry.kind)
         || entry.kind.startsWith("infra_")) {
       if (before !== undefined || after !== undefined) return label + " · " + value(before) + " → " + value(after);
     }
@@ -223,6 +233,9 @@ class JournalWording {
       }
       if (journalSecondSettings.includes(key)) return this.exactDuration(raw);
       if (key === "address_sweep_minutes") return this.exactDuration(raw * 60);
+      if (key === "probe_interval_hours") return this.exactDuration(raw * 3600);
+      // The hour a cycle opens at, in the reader's notation.
+      if (key === "probe_start_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
       if (journalDaySettings.includes(key)) return raw.toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
       return raw.toLocaleString(language);
     }
@@ -410,7 +423,7 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
   action.textContent = wording.action(entry);
   li.append(action);
   // The devices of one scan, or the equipment one reading identified, each a link to its own record.
-  if ((entry.kind === "devices_discovered" || entry.kind === "identities_updated") && Array.isArray(entry.detail.items)) {
+  if (["devices_discovered", "identities_updated", "announced_names_changed"].includes(entry.kind) && Array.isArray(entry.detail.items)) {
     const names = document.createElement("span");
     names.className = "journal-items";
     (entry.detail.items as {key?: string; name?: string; node_id?: string | null; before?: string; after?: string}[]).forEach((item, index) => {

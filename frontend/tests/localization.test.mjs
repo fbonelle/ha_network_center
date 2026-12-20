@@ -111,3 +111,24 @@ test("French quotation marks hold their words with a narrow no-break space", () 
     assert.doesNotMatch(text, /« | »/, "an ordinary space beside a French quotation mark");
   }
 });
+
+test("follows the 12 or 24 hours of the Home Assistant profile and tells moments near today", () => {
+  const time = runInNewContext(bundle + `
+    ({follow: followTopologyTimeFormat, moment: formatTopologyMoment, near: formatTopologyNearMoment, options: timeOptions});`,
+    { HTMLElement: class {}, customElements: { get() {}, define() {} }, console: { debug() {} } });
+  const evening = new Date(); evening.setHours(21, 5, 0, 0);
+  time.follow("12");
+  assert.match(time.moment("fr", evening.getTime()), /9:05\sPM/, "12 hours whatever the language");
+  assert.equal(time.options({day: "numeric"}).hour12, true);
+  time.follow("24");
+  assert.equal(time.moment("en", evening.getTime()), "21:05", "24 hours whatever the language");
+  time.follow("language");
+  assert.equal(time.moment("fr", evening.getTime()), "21:05", "the language decides again");
+  assert.deepEqual(time.options({hour: "2-digit"}), {hour: "2-digit"}, "nothing is added when the language decides");
+  time.follow(undefined);
+  assert.equal(time.near("fr", evening.getTime(), "{day} à {time}"), "aujourd’hui à 21:05");
+  const tomorrow = new Date(evening); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(21, 5, 0, 0);
+  assert.equal(time.near("en", tomorrow.getTime(), "{day} at {time}"), "tomorrow at 9:05 PM");
+  const far = new Date(evening.getTime() - 5 * 86400000);
+  assert.equal(time.near("fr", far.getTime(), "{day} à {time}"), time.moment("fr", far.getTime()), "further away, the usual moment");
+});

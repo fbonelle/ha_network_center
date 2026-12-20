@@ -33,6 +33,8 @@ export interface QualityChartPeriod {
 
 export interface QualityChartModel {
   days: number; language: string; timeZone?: string;
+  // The 12 or 24 hours of the reader's Home Assistant profile; undefined follows the language.
+  hour12?: boolean;
   periods: QualityChartPeriod[];
   // Pixels kept at the left of the plots: the width of the labels beside the availability strips.
   gutter: number;
@@ -63,7 +65,7 @@ export function qualityChartOptions(model: QualityChartModel): QualityOption {
   const layout = plots(model);
   const number = new Intl.NumberFormat(model.language, {maximumFractionDigits: 1});
   const time = new Intl.DateTimeFormat(model.language, model.days === 1
-    ? {hour: "2-digit", minute: "2-digit", timeZone: model.timeZone}
+    ? {hour: "2-digit", minute: "2-digit", timeZone: model.timeZone, ...(model.hour12 === undefined ? {} : {hour12: model.hour12})}
     : {day: "numeric", month: "short", timeZone: model.timeZone});
   // The horizontal axis counts periods: period n spans n to n + 1 and is named by its start.
   const named = (value: number) => {

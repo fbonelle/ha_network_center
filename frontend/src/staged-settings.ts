@@ -4,7 +4,8 @@
 
 /** One setting of a staged form, as its form reads and writes it. */
 interface StagedSetting {
-  input: HTMLInputElement;
+  // The field the value is typed or chosen in.
+  input: HTMLInputElement | HTMLSelectElement;
   state: HTMLElement;
   /** The value typed, in the unit it is stored in; NaN while the field holds no number. */
   value: number;

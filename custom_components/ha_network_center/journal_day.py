@@ -46,7 +46,7 @@ FLAPPING_TRANSITIONS = 6
 EVENT_FAMILIES = {
     "device_discovered": "discovery", "source_discovered": "discovery",
     "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
-    "ip_changed": "wifi", "identity_updated": "wifi", "bssid_learned": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
+    "ip_changed": "wifi", "identity_updated": "wifi", "announced_name_changed": "wifi", "bssid_learned": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
     "ap_named_changed": "wifi", "clients_reassigned": "wifi", "clients_reassigned_ended": "wifi",
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
@@ -57,6 +57,7 @@ EVENT_FAMILIES = {
     "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",
     "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
     "settings_changed": "system", "discovery_run": "system", "discovery_failed": "system",
+    "interrogation_requested": "system",
 }
 # The mechanisms whose automatic passes are counted per day (``run_log.MECHANISMS``), in the order they are told.
 RUN_MECHANISMS = ("discovery", "addresses", "probes", "reverse_dns")
@@ -305,11 +306,12 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
 
 # Changes told one by one that a single reading can make for many equipment at once: such a
 # reading becomes one line that counts them and names each, still reachable through its link.
-GROUPED_KINDS = {"device_discovered": "devices_discovered", "identity_updated": "identities_updated"}
+GROUPED_KINDS = {"device_discovered": "devices_discovered", "identity_updated": "identities_updated",
+                 "announced_name_changed": "announced_names_changed"}
 
 
 def _grouped_discoveries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One line for the devices a single scan discovered together, and one for the identities a single reading updated."""
+    """One line for the devices a single scan discovered together, and one for the identities or announced names a reading changed."""
     batches: dict[tuple[str, float], list[dict[str, Any]]] = {}
     for line in lines:
         if line["kind"] in GROUPED_KINDS:
@@ -336,7 +338,8 @@ def _grouped_discoveries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
 FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_applied": ("setting", "status"),
          "alert_rule_removed": ("scope",), "entities_withdrawn": ("entities",), "device_relinked": ("address",),
          "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
-         "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic")}
+         "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic"),
+         "interrogation_requested": ("probes",)}
 
 
 def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:

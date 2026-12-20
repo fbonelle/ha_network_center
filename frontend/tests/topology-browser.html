@@ -69,9 +69,11 @@
     let completeCritical;
     const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
-      reverse_dns: {state: "ok", proposed: 1, asked: 4, named: 1},
-      identity_probes: {mdns: {state: "ok", asked: 5, answered: 2}, netbios: {state: "ok", asked: 5, answered: 0}, snmp: {state: "unavailable"}},
-      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 },
+      reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
+      identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
+        snmp: {state: "unavailable"}},
+      probe_cycle: {interval_hours: 24, start_hour: null, next: null, requested: false},
+      supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, probe_interval_hours: 24, incident_retention_days: 30, incident_history_limit: 500 },
       thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])) };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
     const hass = {
@@ -277,6 +279,12 @@
           publishAll({...snapshot, revision:++snapshot.revision});
           return message.enabled;
         }
+        if (type === "ha_network_center/interrogate_now") {
+          window.interrogations = (window.interrogations ?? 0) + 1;
+          snapshot.probe_cycle = {...snapshot.probe_cycle, requested: true};
+          publishAll({...snapshot, revision: ++snapshot.revision});
+          return {requested: true};
+        }
         if (type === "ha_network_center/set_supervision") {
           window.__supervisionCalls = [...(window.__supervisionCalls ?? []), message];
           return message;
@@ -363,6 +371,7 @@
           network_info: { mdns: ["_ipp._tcp · 631"], ssdp: ["MediaServer"], oui: ["Example Networks"] },
           absence_alert_minutes: 5, status_entity: "sensor.demo_status",state_entity: "sensor.synthetic_kuma_status", power_sensor: "sensor.synthetic_power",
           ...(window.sourceDiagnostics ? {source_diagnostics: structuredClone(window.sourceDiagnostics)} : {}),
+          ...(window.announcedNames ? {announced_names: structuredClone(window.announcedNames)} : {}),
         }};
         assert(type === "ha_network_center/get_incidents" && state === "resolved", "Wrong history request");
         const sample = params.has("screenshot") ? incidents.slice(0, 3) : incidents;
@@ -889,6 +898,22 @@
           /(decides|décide)$/.test(trackerRows[1].textContent) && /(set aside|ignored|ignoré)$/.test(trackerRows[0].textContent) &&
           !/Not configured|Non configuré/.test(fold.textContent),
           "The trackers must be listed in Diagnostics, without a connectivity measurement that is not configured: " + trackerRows.map(row => row.textContent).join(" | "));
+        // The names the device announces stand in the Addresses group, each with its probe; a changed one
+        // keeps the former name beside it, in the warning tone.
+        window.announcedNames = [{source: "mdns", name: "printer-new.local", at: 1700000600, previous: "printer.local", changed_at: 1700000600},
+          {source: "netbios", name: "PRINTER", at: 1700000600}];
+        diagnosticNodes[2] = {...diagnosticNodes[2], ip: "192.0.2.42"};
+        publish({ ...snapshot, revision: 6, nodes: diagnosticNodes });
+        await settle();
+        await settle();
+        details.querySelector('.record-tabs [data-tab="overview"]').click();
+        await settle();
+        const announced = [...details.querySelectorAll(".inspector-facts dd")].filter(dd => /printer-new\.local|PRINTER/.test(dd.textContent));
+        assert(announced.length === 2 && announced[0].hasAttribute("data-contradicted") && !announced[1].hasAttribute("data-contradicted") &&
+          /mDNS/.test(announced[0].textContent) && /printer\.local/.test(announced[0].textContent) && /NetBIOS/.test(announced[1].textContent) &&
+          /Announced names|Noms annoncés/.test(announced[0].previousElementSibling.textContent),
+          "The announced names must be listed with their probe, a changed one with its former name: " + announced.map(dd => dd.textContent).join(" | "));
+        window.announcedNames = undefined;
         buttons().find((button) => /Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
         publish({ ...snapshot, revision: 4 });
       } else {
@@ -2422,23 +2447,25 @@
           {...findingNodes[2], effective_status:"unknown", silent:{cause:"stale", provider:"uptime_kuma", since:Date.now()/1000-7200}},
           {...findingNodes[3], effective_status:"unknown", silent:{cause:"unavailable", provider:"ping_entity"}},
           {node_id:"q3", name:"Aaa sans source", parent_id:"1", effective_status:"unknown", silent:{cause:"none"}},
+          {node_id:"q5", name:"Ab parti", parent_id:"1", effective_status:"unknown", silent:{cause:"away", provider:"tracker"}},
           {node_id:"q4", name:"Observé muet", parent_id:"1", effective_status:"unknown", setup:{tracking:"observe"}, silent:{cause:"none"}}];
         publishAll({...findingSnapshot, revision: 933, nodes: quietNodes,
-          lan: {status:"degraded", counts:{online:2, unknown:3, known:2, supervised:5, observe_only:1}}});
+          lan: {status:"degraded", counts:{online:2, unknown:4, known:2, supervised:6, observe_only:1}}});
         panelRoot.querySelector('nav [data-view="overview"]').click();
         await settle();
         const everywhere = selector => [panelRoot, ...[...panelRoot.querySelectorAll("*")].map(element => element.shadowRoot).filter(Boolean)]
           .flatMap(scope => [...scope.querySelectorAll(selector)]);
         const quiet = everywhere('.overview-watch-group[data-group="silent"]')[0];
         const quietLines = [...(quiet?.querySelectorAll(".overview-watch-item") ?? [])].map(item => item.textContent.replace(/\s/g," "));
-        assert(quiet?.querySelector("h4").textContent==="Sans nouvelles · 3" && quietLines.length===3 &&
+        assert(quiet?.querySelector("h4").textContent==="Sans nouvelles · 4" && quietLines.length===4 &&
           quietLines.some(line => line.includes("aucune mesure depuis 2 heures · source : Uptime Kuma")) &&
           quietLines.some(line => line.includes("source indisponible dans Home Assistant · Ping")) &&
           quietLines.some(line => line.includes("Aaa sans source") && line.includes("aucune source de présence")) &&
+          quietLines.some(line => line.includes("Ab parti") && line.includes("absent selon son tracker de présence")) &&
           !quietLines.some(line => line.includes("Observé muet")) && !everywhere('.overview-watch-item[data-group="down"]').length,
           "Equipment without news must read apart, each with what is missing: "+quietLines.join(" | "));
-        assert(panelRoot.querySelector(".summary-full .summary-silent")?.textContent==="3 sans nouvelles" &&
-          panelRoot.querySelector(".summary-short .summary-silent")?.textContent==="3 sans nouvelles" &&
+        assert(panelRoot.querySelector(".summary-full .summary-silent")?.textContent==="4 sans nouvelles" &&
+          panelRoot.querySelector(".summary-short .summary-silent")?.textContent==="4 sans nouvelles" &&
           !/hors ligne/.test(panelRoot.querySelector(".summary-full").textContent),
           "The header must count the equipment without news apart: "+panelRoot.querySelector(".summary-full")?.textContent);
         publishAll({...findingSnapshot, revision: 934, nodes: qualityNodes});
@@ -2538,7 +2565,7 @@
           && settingsTab("operation").querySelector("small").textContent==="Supervision active · découverte à la demande"
           && configPage.querySelector(".operation > h3 .section-state").textContent==="s’applique tout de suite","Configuration sections must summarize their state");
         // Each block says how it saves: the delays with the bar's Save, a rule in its own window.
-        assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged"
+        assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged,staged"
           && configPage.querySelector(".alert-rules .nc-save-mode")?.dataset.mode==="rule",
           "Configuration blocks must say whether they apply at once or with Save");
         // A search keeps the sections whose words match and opens the first one.
@@ -2606,14 +2633,34 @@
         assert(window.controlWrites === 9, "Expected nine independent writes");
         // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
         const probeText = key => configPage.querySelector(`[data-control="${key}"]`).closest("label").textContent;
-        assert(probeText("probe_mdns").endsWith("5 appareils interrogés au dernier relevé · 2 ont répondu")
-          && probeText("probe_netbios").endsWith("5 appareils interrogés au dernier relevé · aucun n’a répondu")
+        assert(/ · dernière interrogation aujourd’hui à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
+          && /dernière interrogation .+ : 5 appareils, aucun n’a répondu$/.test(probeText("probe_netbios"))
           && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
-          "The identification probes must say what they asked: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));
-        // Once on, the reverse DNS probe says what it asked and obtained.
-        assert(configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent
-          .endsWith("4 noms demandés à la dernière lecture · 1 obtenu"),
-          "The reverse DNS probe must say what it asked: "+configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent);
+          "The identification probes must say when they last asked and what: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));
+        // Once on, the reverse DNS probe says when it last asked and what it obtained, or that every equipment has a name.
+        const reverseText = () => configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent;
+        assert(/dernière interrogation .+ : 4 noms demandés, 1 obtenu$/.test(reverseText()),
+          "The reverse DNS probe must say what it asked: "+reverseText());
+        snapshot.reverse_dns = {...snapshot.reverse_dns, unnamed: 0};
+        publishAll({...snapshot, revision: ++snapshot.revision});
+        await settle();
+        assert(reverseText().endsWith("tous les équipements ont déjà un nom"), "Nothing to ask must be said as such: "+reverseText());
+        // Under the probes, one line asks every known device once more: it says how the cycle runs, and
+        // waits once asked until the request is over.
+        const interrogate = configPage.querySelector(".network-interrogate");
+        const interrogateButton = interrogate.querySelector("button");
+        assert(interrogateButton.textContent === "Interroger maintenant" && !interrogateButton.disabled &&
+          /chaque appareil de nouveau 1\sjour après sa dernière interrogation$/.test(interrogate.querySelector("small").textContent),
+          "The interrogation line must say how each device is asked again: "+interrogate.textContent);
+        interrogateButton.click();
+        await settle();
+        assert(window.interrogations === 1 && interrogateButton.disabled && interrogate.querySelector("small").textContent.endsWith("interrogation demandée, en cours"),
+          "Asking every device must reach the integration and wait for the request to end: "+interrogate.textContent);
+        snapshot.probe_cycle = {interval_hours: 24, start_hour: 3, next: Math.floor(Date.now() / 1000) + 86400, requested: false};
+        publishAll({...snapshot, revision: ++snapshot.revision});
+        await settle();
+        assert(!interrogateButton.disabled && / · prochain cycle demain à \d\d:\d\d$/.test(interrogate.querySelector("small").textContent),
+          "The next cycle must be named as people say it: "+interrogate.textContent);
         // Once on, the sweep says what it covers beside its switch.
         assert(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent
           .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),
@@ -2637,7 +2684,31 @@
         [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
         await settle();
         assert(window.__supervisionCalls?.[0]?.failure_grace_seconds === 300 && window.__supervisionCalls[0].incident_history_limit === 500
-          && window.__supervisionCalls[0].stale_fault_days === 3, "Supervision settings did not reach the integration");
+          && window.__supervisionCalls[0].stale_fault_days === 3 && window.__supervisionCalls[0].probe_interval_hours === 24
+          && !("probe_start_hour" in window.__supervisionCalls[0]), "Supervision settings did not reach the integration");
+        // The interrogation of the devices: an interval in hours or days, and the hour the cycle opens at,
+        // in one block with the period of the address readings.
+        const probeInterval = supervision.querySelector('input[data-setting="probe_interval_hours"]');
+        const readingBlock = probeInterval.closest("fieldset");
+        assert(readingBlock.querySelector("legend").textContent.startsWith("Lecture des adresses")
+          && readingBlock.querySelector('input[data-setting="address_sweep_minutes"]')
+          && readingBlock.querySelector('select[data-setting="probe_start_hour"]'),
+          "The address readings and the interrogation cycle must share one block: "+readingBlock.textContent);
+        const startHour = supervision.querySelector('select[data-setting="probe_start_hour"]');
+        assert(probeInterval.value === "1" && supervision.querySelector('select[data-unit="probe_interval_hours"]').value === "24" &&
+          startHour.value === "3" && startHour.options.length === 25 && startHour.options[0].textContent === "aucune heure fixe",
+          "The interval must read in days and the hour as published: "+probeInterval.value+" "+startHour.value);
+        startHour.value = "-1";
+        startHour.dispatchEvent(new Event("change"));
+        assert(!saveBar.hidden && startHour.closest(".nc-setting-control").querySelector(".nc-setting-state").textContent === "",
+          "Back to its default, the hour must count as an edit without a restore note: "+saveBar.hidden+" "+saveBar.querySelector("span").textContent+" "+startHour.closest(".nc-setting-control").querySelector(".nc-setting-state").textContent);
+        [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
+        await settle();
+        assert(window.__supervisionCalls[1].probe_start_hour === null, "Clearing the hour must send null");
+        window.__supervisionCalls.pop();
+        snapshot.probe_cycle = {...snapshot.probe_cycle, start_hour: null, next: null};
+        publishAll({...snapshot, revision: ++snapshot.revision});
+        await settle();
         // A lower retention cuts the incident history for good: the count is read and confirmed before anything is saved.
         const retention = supervision.querySelector('input[data-setting="incident_retention_days"]');
         retention.value = "7";

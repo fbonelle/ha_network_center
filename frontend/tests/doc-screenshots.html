@@ -153,11 +153,13 @@ const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
     address_sweep: true, reverse_dns: true, probe_mdns: true, probe_netbios: true, probe_snmp: false},
   address_sweep: {state: "ok", addresses: 253, answered: 27, unknown: 2},
-  reverse_dns: {state: "ok", proposed: 1, asked: 3, named: 1},
-  identity_probes: {mdns: {state: "ok", asked: 6, answered: 3}, netbios: {state: "ok", asked: 6, answered: 1}, snmp: {state: "off"}},
+  reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 3, named: 1, at: now - 3 * 3600},
+  identity_probes: {mdns: {state: "ok", asked: 22, answered: 9, at: now - 3 * 3600}, netbios: {state: "ok", asked: 22, answered: 4, at: now - 3 * 3600},
+    snmp: {state: "off"}},
+  probe_cycle: {interval_hours: 24, start_hour: null, next: null, requested: false},
   wifi_proposals: [{node_id: "ap", ssid: "Demo-Guests", bssid: "02:00:5e:20:00:14", band_ghz: 5, client_id: "client2", ambiguous: false}],
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
-    incident_retention_days: 30, incident_history_limit: 500},
+    probe_interval_hours: 24, incident_retention_days: 30, incident_history_limit: 500},
   global_maintenance: false, global_maintenance_until: null, change_entity_id: "event.demo_network_changes",
   lan: {status: "ok", counts: {online: 20, offline: 1, unknown: 1, sleeping: 1, known: 22, supervised: 23}},
   thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])),
@@ -198,7 +200,8 @@ const rules = [
   {scope: "label:cameras", kind: "label", name: fr ? "Caméras" : "Cameras", known: true, minutes: 10, connected: true},
   {scope: "area:cellar", kind: "area", name: fr ? "Cave" : "Cellar", known: true, minutes: 0, digest: true, quiet_start: "22:00", quiet_end: "07:00"},
   {scope: "network:router", kind: "network", name: names[1], known: true, minutes: 30}];
-const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Europe/Paris"},
+// The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
+const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris"},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
   connection: {subscribeMessage: async callback => { callback(snapshot); return () => {}; }},
@@ -792,6 +795,12 @@ if (cardViews[view]) {
     const problems = layoutProblems();
     document.body.dataset.problems = String(problems.length);
     if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
+    // Asked in 12 hours, the times of the screens that show some read so.
+    if (params.get("hours") === "12" && view === "journal") {
+      const text = node => node.nodeType === Node.TEXT_NODE ? node.textContent
+        : [...(node.shadowRoot?.childNodes ?? []), ...node.childNodes].map(text).join(" ");
+      if (!/\d\s?(AM|PM)\b/.test(text(document.body))) throw new Error("Times must read in 12 hours on " + view);
+    }
   }
   await settle(200);
   document.body.dataset.result = "passed";

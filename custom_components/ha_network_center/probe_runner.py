@@ -24,15 +24,14 @@ from .equipment_edits import tracking
 from .identity_probes import (
     FORGET_SECONDS,
     PROBES,
-    RETRY_SECONDS,
     SnmpReader,
     ask_all,
     mdns_name,
     netbios_name,
     proposed_name,
 )
-from .models import named_by_mac
 from .network_inventory import NETWORK
+from .probe_schedule import due, interval_hours, start_hour
 from .reverse_dns import is_private
 
 if TYPE_CHECKING:
@@ -73,6 +72,13 @@ def _restored(key: Any, entry: Any) -> dict[str, Any] | None:
         if isinstance(result, dict) and _timestamp(result.get("at")) and isinstance(result.get("ip"), str):
             kept[probe] = result
     return kept
+
+
+def _counts(value: Any) -> dict[str, float] | None:
+    """The counts of a probe's last questions as the store holds them, or None when they cannot be read."""
+    if not isinstance(value, dict) or not all(_timestamp(value.get(field)) for field in ("asked", "answered", "at")):
+        return None
+    return {"asked": int(value["asked"]), "answered": int(value["answered"]), "at": float(value["at"])}
 
 
 class Interruptible:
@@ -120,18 +126,41 @@ class ProbeRunner(Interruptible):
         self.results: dict[str, dict[str, Any]] = {}
         # What each probe does, and the counts of its last questions, published only when it changes.
         self.status: dict[str, dict[str, Any]] = {probe: {"state": "off"} for probe in PROBES}
-        self.counts: dict[str, tuple[int, int]] = {}
+        # The counts of each probe's last questions and when they were asked, kept across restarts.
+        self.counts: dict[str, dict[str, float]] = {}
         # The devices each probe asked in the reading in progress, and how many answered: counted per day.
         self.asked_now: dict[str, tuple[int, int]] = {}
+        # When an administrator asked every device to be asked once more: the address monitor clears it once
+        # neither the probes nor reverse DNS find a device left to ask.
+        self.forced_at: float | None = None
+        # The names a device announced differently from the last time, until the address monitor
+        # tells them in the Journal: (probe key, probe, former name, new name).
+        self.changes: list[tuple[str, str, str, str]] = []
+        # Whether this reading found devices to ask: an interrogation an administrator asked ends once none is left.
+        self.waiting = False
         self.snmp = SnmpReader()
 
-    def restore(self, data: Any) -> None:
-        if not isinstance(data, dict):
-            return
-        restored = {key: entry for key, value in data.items() if (entry := _restored(key, value)) is not None}
-        if len(restored) != len(data):
-            _LOGGER.debug("Identification probe results set aside at restore: dropped=%d", len(data) - len(restored))
-        self.results = restored
+    def restore(self, data: Any, status: Any = None) -> None:
+        """Read back the results per device and, apart, the counts of the last questions and a pending interrogation."""
+        if isinstance(data, dict):
+            restored = {key: entry for key, value in data.items() if (entry := _restored(key, value)) is not None}
+            if len(restored) != len(data):
+                _LOGGER.debug("Identification probe results set aside at restore: dropped=%d", len(data) - len(restored))
+            self.results = restored
+        if isinstance(status, dict):
+            counts = status.get("counts")
+            if isinstance(counts, dict):
+                self.counts = {probe: found for probe in PROBES if (found := _counts(counts.get(probe))) is not None}
+            if _timestamp(status.get("forced_at")):
+                self.forced_at = float(status["forced_at"])
+
+    def stored_status(self) -> dict[str, Any]:
+        """What the store keeps besides the results: the counts of the last questions and a pending interrogation."""
+        return {"counts": self.counts, "forced_at": self.forced_at}
+
+    def force(self, now: float) -> None:
+        """Ask every known device once more, even one already asked in this cycle."""
+        self.forced_at = now
 
     def enabled(self) -> list[str]:
         return [probe for probe in PROBES if self.entry.options.get(PROBE_OPTIONS[probe])]
@@ -163,17 +192,18 @@ class ProbeRunner(Interruptible):
         return None
 
     def targets(self, rows: Sequence[Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]],
-                nodes: Mapping[str, Mapping[str, Any]], networks: Sequence[IPv4Network], enabled: Sequence[str],
-                now: float) -> dict[str, list[tuple[str, str]]]:
-        """The devices each probe asks in this reading: those it can tell something new, not asked for a day.
+                networks: Sequence[IPv4Network], enabled: Sequence[str], now: float) -> dict[str, list[tuple[str, str]]]:
+        """The devices each probe asks in this reading: every known device not yet asked in its cycle.
 
-        The name probes ask a device without a host name from a source, unless an
-        administrator named its record; SNMP also asks a device whose model no more precise
-        source gives (``nodes`` holds the identity each record keeps). An ignored device is
-        never asked.
+        Every device the readings know, configured or not, is asked once per cycle by each
+        probe turned on (see ``probe_schedule``), at an address a network reading gives now;
+        an ignored device is never asked. What a device announces is kept whatever its record
+        already says: the name is proposed only where the record is still named by its MAC
+        address, and SNMP fills only what no more precise source gives.
         """
         found: dict[str, list[tuple[str, str]]] = {probe: [] for probe in enabled}
         followed = followed_addresses(rows, records)
+        hours, hour = interval_hours(self.entry.options), start_hour(self.entry.options)
         claimed: set[str] = set()
         for row in rows:
             record = records.get(row.get("node") or "")
@@ -185,28 +215,18 @@ class ProbeRunner(Interruptible):
             claimed.add(key)
             if (entry := self.results.get(key)) is not None:
                 entry["seen"] = now
-            wants_name = reported_hostname(row) is None and (record is None or named_by_mac(record["name"]))
-            if record is not None:
-                model = nodes.get(record["node_id"], {}).get("model")
-                wants_identity = not isinstance(model, dict) or model.get("source") in ("snmp", "oui")
-            else:
-                wants_identity = not any(fact["field"] == "model" for source in (row, *row.get("reports", ()))
-                                         for fact in source.get("identity", ()))
             for probe in enabled:
-                if not (wants_name or (probe == "snmp" and wants_identity)):
-                    continue
-                # Once a day per device, whatever its address: a device that changes address is
-                # not asked again before the day is over.
+                # Once per cycle per device, whatever its address: a device that changes address
+                # is not asked again before its cycle is over.
                 asked = entry.get(probe) if entry is not None else None
-                if isinstance(asked, dict) and now - asked.get("at", 0) < RETRY_SECONDS:
+                if not due(asked.get("at") if isinstance(asked, dict) else None, now, hours, hour, self.forced_at):
                     continue
                 entry = self.results.setdefault(key, {})
                 entry.update(ip=ip, seen=now)
                 found[probe].append((key, ip))
         return found
 
-    async def run(self, rows: Sequence[Mapping[str, Any]], nodes: Mapping[str, Mapping[str, Any]],
-                  networks: Sequence[IPv4Network], now: float) -> None:
+    async def run(self, rows: Sequence[Mapping[str, Any]], networks: Sequence[IPv4Network], now: float) -> None:
         """Ask the devices for their name and identity, with the probes an administrator turned on.
 
         A probe turned off keeps nothing: its names are no longer proposed and its identity
@@ -215,7 +235,7 @@ class ProbeRunner(Interruptible):
         30 days is forgotten.
         """
         enabled = self.enabled()
-        self.asked_now = {}
+        self.asked_now, self.waiting = {}, False
         for key, entry in list(self.results.items()):
             for probe in PROBES:
                 if probe not in enabled:
@@ -236,7 +256,7 @@ class ProbeRunner(Interruptible):
             self.publish({probe: ("unavailable", "networks") for probe in enabled})
             return
         records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
-        targets = self.targets(rows, records, nodes, networks, enabled, now)
+        targets = self.targets(rows, records, networks, enabled, now)
         states: dict[str, tuple[str, str | None]] = {probe: ("ok", None) for probe in enabled}
         if "snmp" in enabled and targets["snmp"]:
             try:
@@ -261,17 +281,43 @@ class ProbeRunner(Interruptible):
             return
         for probe, (found, answered) in zip(asked, results, strict=True):
             for key, value in found.items():
-                entry = self.results[key]
-                result: dict[str, Any] = {"at": now, "ip": entry["ip"]}
-                if isinstance(value, dict):
-                    result.update(value)
-                elif value:
-                    result["name"] = value
-                entry[probe] = result
-            self.counts[probe] = self.asked_now[probe] = (len(found), answered)
+                self._keep(key, probe, value, now)
+            self.asked_now[probe] = (len(found), answered)
+            self.counts[probe] = {"asked": len(found), "answered": answered, "at": now}
             _LOGGER.info("Identification probe asked: probe=%s, devices=%d, answered=%d, waiting=%d",
                          probe, len(found), answered, len(targets[probe]) - len(found))
+        self.waiting = any(targets[probe] for probe in enabled)
         self.publish(states)
+
+    def _keep(self, key: str, probe: str, value: Any, now: float) -> None:
+        """Keep what one device answered one probe, and note a name it announces differently.
+
+        A device that does not answer says nothing: what it announced before is kept, with the
+        time of the question. A new name keeps the former one beside it until the device
+        announces the same name again.
+        """
+        entry = self.results[key]
+        stored = entry.get(probe)
+        before: dict[str, Any] = stored if isinstance(stored, dict) else {}
+        result: dict[str, Any] = {field: before[field] for field in ("name", "named_at", "previous", "changed_at",
+                                                                     "manufacturer", "model", "description") if field in before}
+        result.update(at=now, ip=entry["ip"])
+        answer = dict(value) if isinstance(value, dict) else ({"name": value} if isinstance(value, str) and value else {})
+        if answer:
+            for field in ("manufacturer", "model", "description"):
+                if isinstance(answer.get(field), str) and answer[field]:
+                    result[field] = answer[field]
+        name = answer.get("name")
+        if isinstance(name, str) and name:
+            old = result.get("name")
+            if isinstance(old, str) and old and old != name:
+                result.update(previous=old, changed_at=now)
+                self.changes.append((key, probe, old, name))
+            elif old == name:
+                result.pop("previous", None)
+                result.pop("changed_at", None)
+            result.update(name=name, named_at=now)
+        entry[probe] = result
 
     def publish(self, states: Mapping[str, tuple[str, str | None]]) -> None:
         """Publish what each probe does: its state, why it is unavailable, and the counts of its last questions."""
@@ -282,7 +328,8 @@ class ProbeRunner(Interruptible):
             if reason:
                 item["reason"] = reason
             if state == "ok" and probe in self.counts:
-                item["asked"], item["answered"] = self.counts[probe]
+                item["asked"], item["answered"] = int(self.counts[probe]["asked"]), int(self.counts[probe]["answered"])
+                item["at"] = self.counts[probe]["at"]
             status[probe] = item
         if status == self.status:
             return
@@ -314,3 +361,20 @@ class ProbeRunner(Interruptible):
                             source.setdefault("identity", []).append({"field": field, "value": snmp[field], "source": "snmp"})
                 if reported_hostname(source) is None and (name := proposed_name(results)):
                     source["probe_name"] = {"value": name[0], "source": name[1]}
+
+
+def announced_names(results: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The names a device announced, one per probe in the order mDNS, NetBIOS, SNMP.
+
+    Each gives its ``source`` (the probe), the ``name``, ``at`` (when it was last asked) and,
+    while the device has not announced the same name again, ``previous`` and ``changed_at``.
+    """
+    found = []
+    for probe in PROBES:
+        result = results.get(probe)
+        if isinstance(result, Mapping) and isinstance(name := result.get("name"), str) and name:
+            item: dict[str, Any] = {"source": probe, "name": name, "at": result.get("at")}
+            if isinstance(result.get("previous"), str) and _timestamp(result.get("changed_at")):
+                item.update(previous=result["previous"], changed_at=result["changed_at"])
+            found.append(item)
+    return found

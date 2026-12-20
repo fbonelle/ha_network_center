@@ -236,6 +236,7 @@
               "source_discovered": "Neue Quelle",
               "ip_changed": "IP-Adresse geändert",
               "identity_updated": "Hersteller oder Modell aktualisiert",
+              "announced_name_changed": "Angekündigter Name geändert",
               "bssid_learned": "BSSID für ein deklariertes Netzwerk gelernt",
               "infra_gateway": "Standardgateway geändert",
               "infra_gateway_mac": "Gateway-MAC geändert",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Antwortet nach Abschaltung wieder",
               "settings_changed": "Einstellungen geändert",
               "discovery_run": "Erkennung von Hand gestartet",
+              "interrogation_requested": "Abfrage von Hand gestartet",
               "discovery_failed": "Erkennungsdurchlauf fehlgeschlagen"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Tage, bis eine anhaltende Störung als Aufgabe erscheint",
           "address_sweep_minutes": "Minuten zwischen zwei Adresslesungen",
           "backbone_ip_alert": "Benachrichtigen, wenn sich die IP-Adresse eines Backbone-Geräts ändert",
-          "backbone_ip_alert_target": "Empfänger der Adresswarnung"
+          "backbone_ip_alert_target": "Empfänger der Adresswarnung",
+          "probe_interval_hours": "Stunden zwischen zwei Abfragen eines Geräts",
+          "probe_start_hour": "Stunde, zu der der Abfragezyklus beginnt"
         },
         "data_description": {
           "failure_grace_seconds": "Zeit, die ein Gerät nicht antworten darf, bevor es abwesend ist und ein Vorfall eröffnet wird.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Ältere gelöste Vorfälle verlassen den Verlauf.",
           "incident_history_limit": "Höchstzahl der aufbewahrten gelösten Vorfälle.",
           "stale_fault_days": "Ein Gerät, das seit so vielen Tagen nicht antwortet, erscheint unter Verwaltung › Zu erledigen.",
-          "address_sweep_minutes": "Wie oft die Adressen neu gelesen werden und, bei eingeschaltetem Adress-Sweep, wie oft das Netz durchlaufen wird."
+          "address_sweep_minutes": "Wie oft die Adressen neu gelesen werden und, bei eingeschaltetem Adress-Sweep, wie oft das Netz durchlaufen wird.",
+          "probe_interval_hours": "Wie oft die Identifizierungsproben und das Reverse-DNS jedes bekannte Gerät erneut abfragen (1 Stunde bis 30 Tage, standardmäßig 24).",
+          "probe_start_hour": "Lokale Stunde (0–23), zu der ein Zyklus beginnt; ein dann abwesendes Gerät wird abgefragt, sobald es wieder gesehen wird. Leer lassen, um jedes Gerät nach Ablauf des Intervalls erneut abzufragen."
         }
       },
       "inventory_settings": {

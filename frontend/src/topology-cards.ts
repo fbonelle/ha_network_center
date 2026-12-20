@@ -150,6 +150,7 @@ class TopologyCardEditor extends HTMLElement {
   private choicesConnection?: TopologyHass["connection"];
   setConfig(config: CardOptions) { this.config = config; this.loadChoices(); this.render(); }
   set hass(hass: TopologyHass) {
+    followTopologyTimeFormat(hass.locale?.time_format);
     const languageChanged = this.current?.language !== hass.language;
     const first = !this.current;
     this.current = hass;
@@ -374,6 +375,7 @@ class HouseholdSummary extends HTMLElement {
     this.render();
   }
   set hass(hass: SummaryHass) {
+    followTopologyTimeFormat(hass.locale?.time_format);
     const previous = this.current;
     this.current = hass;
     this.syncFeed();
