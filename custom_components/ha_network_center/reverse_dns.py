@@ -15,7 +15,6 @@ only rewrite the address, or say nothing, are set aside.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 import secrets
@@ -24,7 +23,8 @@ from collections.abc import Iterable, Sequence
 from ipaddress import IPv4Address, IPv4Network
 from typing import Any
 
-from .models import named_by_mac
+from .datagram import exchange, same_id
+from .models import GENERIC_HOST_NAMES, named_by_mac
 
 _LOGGER = logging.getLogger(__name__)
 DNS_PORT = 53
@@ -37,7 +37,7 @@ MAX_PER_READING = 50
 MAX_SILENT = 3
 _PRIVATE = tuple(IPv4Network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
-_EMPTY_NAMES = frozenset({"localhost", "unknown", "none", "null", "host", "client", "device", "dhcp"})
+_EMPTY_NAMES = GENERIC_HOST_NAMES
 _PTR, _IN = 12, 1
 
 
@@ -139,37 +139,15 @@ def usable_name(name: str | None, address: str) -> str | None:
     return host
 
 
-class _Question(asyncio.DatagramProtocol):
-    def __init__(self, resolver: str, query_id: int) -> None:
-        self.resolver, self.query_id = resolver, query_id
-        self.reply: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
-
-    def datagram_received(self, data: bytes, addr: Any) -> None:
-        # Only the server asked, answering the question asked, is listened to.
-        if addr[0] == self.resolver and addr[1] == DNS_PORT and len(data) >= 12 and not self.reply.done() \
-                and struct.unpack("!H", data[:2])[0] == self.query_id:
-            self.reply.set_result(data)
-
-    def error_received(self, exc: Exception) -> None:
-        if not self.reply.done():
-            self.reply.set_exception(OSError("refused"))
-
-
 async def reverse_name(resolver: str, address: str) -> tuple[str | None, bool]:
-    """Ask one server for the name of one address. Returns the usable name and whether the server answered."""
+    """Ask one server for the name of one address. Returns the usable name and whether the server answered.
+
+    Only the server asked, answering the question asked, is listened to.
+    """
     query_id = secrets.randbelow(0x10000)
-    transport = None
-    try:
-        transport, protocol = await asyncio.get_running_loop().create_datagram_endpoint(
-            lambda: _Question(resolver, query_id), remote_addr=(resolver, DNS_PORT))
-        transport.sendto(question(address, query_id))
-        async with asyncio.timeout(TIMEOUT_SECONDS):
-            packet = await protocol.reply
-    except (OSError, TimeoutError):
+    packet = await exchange(resolver, DNS_PORT, question(address, query_id), same_id(query_id), TIMEOUT_SECONDS)
+    if packet is None:
         return None, False
-    finally:
-        if transport is not None:
-            transport.close()
     return usable_name(answer(packet, query_id), address), True
 
 

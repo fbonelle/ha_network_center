@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
-from .models import named_by_mac
+from .models import meaningful_hostname
 from .network_inventory import NETWORK, readable
 
 if TYPE_CHECKING:
@@ -23,8 +23,8 @@ IDENTITY_FIELDS = ("manufacturer", "model")
 
 
 def identity_precision(source: Any) -> int:
-    """How precisely a source names a manufacturer or a model: the registry, then a report, then a MAC prefix."""
-    return 0 if source == "registry" else 2 if source == "oui" else 1
+    """How precisely a source names a manufacturer or a model: the registry, a report, SNMP, then a MAC prefix."""
+    return 0 if source == "registry" else 3 if source == "oui" else 2 if source == "snmp" else 1
 
 
 def kept_identity(identity: Mapping[str, dict[str, str]], previous: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, str]]:
@@ -114,9 +114,9 @@ def reported_identity(hass: HomeAssistant, row: Mapping[str, Any], record: Mappi
 
 
 def reported_hostname(row: Mapping[str, Any]) -> str | None:
-    """The most recent host name a source reports for this equipment."""
+    """The most recent host name a source reports for this equipment, unless it says nothing about it."""
     names = [fact for source in (row, *row.get("reports", ())) for fact in source.get("identity", ())
-             if fact["field"] == "hostname" and not named_by_mac(str(fact["value"]))]
+             if fact["field"] == "hostname" and meaningful_hostname(str(fact["value"]))]
     if not names:
         return None
     return str(max(names, key=lambda fact: fact.get("at", 0))["value"]).strip()[:120] or None

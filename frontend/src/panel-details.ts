@@ -186,7 +186,8 @@ function lanTopologyLinkMedium(this: LanTopologyView, node: TopologyNode) {
   if (node.link && node.link !== "unknown") return node.link;
   // Without a declared link, a client its router or a radio sees on Wi-Fi is on Wi-Fi: the
   // filters count it there, as its row and its badge already say.
-  return node.reported_medium === "wifi" || node.wifi_band_ghz != null || node.observed_wifi_parent_id ? "wifi" : "unknown";
+  return node.reported_medium === "wifi" || node.wifi_band_ghz != null || node.observed_wifi_parent_id ? "wifi"
+    : node.detected_link ?? "unknown";
 }
 
 // Wi-Fi clients known only by their router's network. The attachment is derived the same
@@ -215,7 +216,11 @@ function lanTopologyAppendBand(this: LanTopologyView, target: HTMLElement, node:
   const medium = node.link === "wired" ? "wired" : band || node.observed_wifi_parent_id ? "wifi" : this.linkMedium(node);
   // A wireless link whose band no source reports reads as such in every view, rather than
   // as a bare "Wi-Fi" that looks like an answer; a card hiding bands keeps the medium alone.
-  const wifiLabel = this.config.show_wifi_band === false ? "Wi-Fi" : band || this.messages.band_unknown;
+  // A client away for now keeps the band last read on its link, which says it is the last one known.
+  const lastBand = !band && node.detected_link_source === "last_known" && node.detected_band_ghz != null
+    ? this.format(this.messages.links.badge_last_known, {band: node.detected_band_ghz.toLocaleString(this.locale.language) + " GHz"}) : "";
+  if (lastBand) badge.dataset.lastKnown = "";
+  const wifiLabel = this.config.show_wifi_band === false ? "Wi-Fi" : band || lastBand || this.messages.band_unknown;
   badge.textContent = medium === "wifi" ? wifiLabel : this.messages.link_options[medium as keyof typeof this.messages.link_options] ?? this.messages.unknown;
   // A declared medium the router contradicts reads as a link to check.
   const contradicted = node.wifi_issues?.some(issue => issue === "medium_difference" || issue === "reported_wired");
@@ -260,8 +265,8 @@ function lanTopologyOpenPlacement(this: LanTopologyView, id?: string, target?: s
   if (this.current && this.snapshot) showPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, id, target);
 }
 
-// The Wi-Fi clients that answer without a known access point: one question per client,
-// starting from what is known about its connection.
+// The devices that answer while nothing says where they are attached, in one window: the
+// access point of a Wi-Fi client, the host of a cable, or the link nobody knows.
 function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
   if (!this.current || !this.snapshot) return;
   showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, ids);

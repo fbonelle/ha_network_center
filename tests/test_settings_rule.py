@@ -264,6 +264,20 @@ class JournalTests(unittest.TestCase):
                          (3, ["Synthetic bulb", "Synthetic camera", "Synthetic plug"], ["dhcp"]))
         self.assertEqual(result["counts"]["discovery"], 2)
 
+    def test_the_identities_one_reading_updates_together_make_one_line_but_not_in_one_equipments_history(self):
+        def updated(node, name, after):
+            return (600.0, f"i-{name}", {"event_type": "identity_updated", "equipment_key": str(node), "equipment_name": name,
+                                         "node_id": str(node), "occurred_at": 600.0, "change_id": f"i-{name}",
+                                         "before": "Synthetic", "after": after, "sources": ["snmp"]})
+        events = [updated(DEVICE, "Synthetic screen", "Synthetic S1"), updated(ROOT, "Synthetic router", "Synthetic R1")]
+        lines = [item for item in self.day(events=events)["entries"] if item["family"] == "wifi"]
+        self.assertEqual([item["kind"] for item in lines], ["identities_updated"])
+        group = lines[0]["detail"]
+        self.assertEqual((group["count"], group["sources"], [(item["name"], item["after"]) for item in group["items"]]),
+                         (2, ["snmp"], [("Synthetic router", "Synthetic R1"), ("Synthetic screen", "Synthetic S1")]))
+        own = [item for item in self.day(events=events, node=str(DEVICE))["entries"] if item["family"] == "wifi"]
+        self.assertEqual([(item["kind"], item["node_id"]) for item in own], [("identity_updated", str(DEVICE))])
+
     def test_a_burst_says_whether_it_is_still_in_progress_and_opens_the_days_it_lasts(self):
         burst = {"id": "b1", "source": str(ROOT), "field": "access_point", "after": "Synthetic router", "started": 40_000.0,
                  "ended": None, "total": 20, "remaining": 14, "returned": 5, "moved": 1, "left": [50_000.0] * 2 + [100_000.0] * 4}

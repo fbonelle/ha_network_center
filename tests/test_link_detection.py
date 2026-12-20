@@ -1,0 +1,153 @@
+"""The link of an equipment without a declared one: detected, remembered, asked for when nothing tells it."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import MagicMock
+from uuid import UUID
+
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.equipment_edits import edited_record
+from custom_components.ha_network_center.link_detection import current_link, detected_payload
+from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.refresh_readings import RefreshReadings
+from custom_components.ha_network_center.thresholds import DEFAULTS, LAST_RADIO_DAYS, LINK_UNKNOWN_DAYS
+from custom_components.ha_network_center.topology import Topology
+
+ROUTER = Node(UUID(int=1), "Router", node_type="router", is_root=True)
+SWITCH = Node(UUID(int=2), "Switch", node_type="switch", parent_id=ROUTER.node_id, link="wired")
+LAMP = Node(UUID(int=3), "Lamp")
+SENSOR = Node(UUID(int=4), "Sensor")
+PRINTER = Node(UUID(int=5), "Printer", link="wired")
+PLUGGED = Node(UUID(int=6), "Plugged", parent_id=SWITCH.node_id)
+DAY = 86400
+
+
+def runtime(*nodes):
+    return SimpleNamespace(topology=Topology(nodes or (ROUTER, SWITCH, LAMP, SENSOR, PRINTER, PLUGGED)),
+                           last_link={}, _links_saved_at=0.0, link_unknown_since={}, _detected_links={},
+                           maintenance_store=MagicMock(), maintenance_payload=dict, thresholds=dict(DEFAULTS))
+
+
+def readings(**values):
+    return RefreshReadings(**{"network_routers": {}, "estimated_wifi": {}, "wifi": defaultdict(dict), "sources": None, **values})
+
+
+class CurrentLinkTests(TestCase):
+    def test_a_radio_reading_means_wifi_whatever_the_router_reports(self):
+        self.assertEqual(current_link({"reported_medium": "wired"}, 5.0, None), ("wifi", "radio"),
+                         "the router sees the clients of an access point outside its mesh as wired")
+        self.assertEqual(current_link({"observed_ssid": "Home"}, None, None), ("wifi", "radio"))
+        self.assertEqual(current_link({}, None, "access-point"), ("wifi", "radio"))
+        self.assertEqual(current_link({"reported_medium": "wired"}, None, None), ("wired", "router"))
+        self.assertIsNone(current_link({}, None, None))
+        self.assertEqual(detected_payload(("wifi", "last_known", 10.0, 2.4)),
+                         {"detected_link": "wifi", "detected_link_source": "last_known", "detected_link_at": 10.0, "detected_band_ghz": 2.4})
+        self.assertEqual(detected_payload(None), {})
+
+
+class DetectionTests(TestCase):
+    def test_a_detected_link_is_kept_as_the_last_known_one_while_the_client_is_away(self):
+        coordinator = runtime()
+        current = readings(wifi_bands={LAMP.node_id: (2.4, "tracker")})
+        Runtime._detect_links(coordinator, current, 1000)
+        self.assertEqual(current.detected_links[LAMP.node_id], ("wifi", "radio", None, None))
+        self.assertNotIn(PRINTER.node_id, current.detected_links, "a declared link is never detected")
+        self.assertNotIn(ROUTER.node_id, current.detected_links)
+        away = readings()
+        Runtime._detect_links(coordinator, away, 1035)
+        self.assertEqual(away.detected_links[LAMP.node_id], ("wifi", "last_known", 1000, 2.4),
+                         "a client that drops off for a few seconds keeps its link and its band")
+        later = readings(observed_wifi={LAMP.node_id: "access-point"})
+        Runtime._detect_links(coordinator, later, 1100)
+        self.assertEqual(coordinator.last_link[LAMP.node_id], ("wifi", 1100, 2.4), "a reading without a band keeps the band known")
+        gone = readings()
+        Runtime._detect_links(coordinator, gone, 1100 + DEFAULTS[LAST_RADIO_DAYS] * DAY)
+        self.assertNotIn(LAMP.node_id, gone.detected_links, "after the retention of the last access point it is unknown")
+
+    def test_a_declared_link_ends_the_wait_and_the_store_is_written_once_an_hour(self):
+        coordinator = runtime()
+        Runtime._detect_links(coordinator, readings(), 1000)
+        self.assertIn(SENSOR.node_id, coordinator.link_unknown_since)
+        declared = runtime(ROUTER, SWITCH, LAMP, Node(SENSOR.node_id, "Sensor", link="wifi"), PRINTER, PLUGGED)
+        declared.link_unknown_since = dict(coordinator.link_unknown_since)
+        Runtime._detect_links(declared, readings(), 2000)
+        self.assertNotIn(SENSOR.node_id, declared.link_unknown_since,
+                         "a declaration withdrawn later starts the wait again instead of asking at once")
+        # The times of the links still read are written once an hour, for every equipment at once.
+        store = MagicMock()
+        coordinator = runtime()
+        coordinator.maintenance_store = store
+        lamp = {LAMP.node_id: (2.4, "tracker")}
+        Runtime._detect_links(coordinator, readings(wifi_bands=lamp), 1000)
+        writes = store.async_delay_save.call_count
+        for now in range(1005, 4610, 5):
+            Runtime._detect_links(coordinator, readings(wifi_bands=lamp), now)
+        self.assertEqual(store.async_delay_save.call_count, writes + 1, "an unchanged link is written once an hour")
+
+    def test_an_equipment_nothing_describes_is_dated_and_asked_about_once_the_threshold_has_passed(self):
+        coordinator = runtime()
+        Runtime._detect_links(coordinator, readings(), 1000)
+        self.assertEqual(set(coordinator.link_unknown_since), {SENSOR.node_id, LAMP.node_id, PLUGGED.node_id})
+        Runtime._detect_links(coordinator, readings(), 5000)
+        self.assertEqual(coordinator.link_unknown_since[SENSOR.node_id], 1000, "the first refresh dates it")
+        late = 1000 + DEFAULTS[LINK_UNKNOWN_DAYS] * DAY
+
+        def payload(node, online=True, now=late):
+            coordinator._detected_links = {}
+            return Runtime._link_payload(coordinator, node, online, now)
+
+        self.assertEqual(payload(SENSOR), {"link_to_specify": True})
+        self.assertEqual(payload(SENSOR, now=late - 1), {}, "not before the threshold")
+        self.assertEqual(payload(SENSOR, online=False), {}, "an absent equipment is never asked about")
+        self.assertEqual(payload(PLUGGED), {}, "under a switch the link can only be a cable")
+        accepted = Node(SENSOR.node_id, "Sensor", link_unknown=True)
+        self.assertEqual(payload(accepted), {"link_unknown": True}, "the administrator said nobody knows")
+        Runtime._detect_links(coordinator, readings(wifi=defaultdict(dict, {SENSOR.node_id: {"reported_medium": "wired"}})), late)
+        self.assertNotIn(SENSOR.node_id, coordinator.link_unknown_since, "a source that tells the link ends the question")
+
+    def test_an_answer_or_another_parent_lets_the_question_be_asked_again(self):
+        record = {"node_id": str(SENSOR.node_id), "name": "Sensor", "link_unknown": True}
+        self.assertNotIn("link_unknown", edited_record(record, {"link": "wifi"}))
+        self.assertNotIn("link_unknown", edited_record(record, {"parent_id": str(SWITCH.node_id), "link": "wired"}))
+        self.assertTrue(edited_record({"node_id": str(SENSOR.node_id), "name": "Sensor"}, {"link_unknown": True})["link_unknown"])
+        self.assertNotIn("link_unknown", edited_record(record, {"link_unknown": False}))
+
+
+class StoredLinkTests(TestCase):
+    def test_links_survive_a_restart_and_damaged_entries_are_dropped(self):
+        stored = {"last_link": {str(LAMP.node_id): ["wifi", 1000.0, 5.0], str(SENSOR.node_id): ["wired", 900.0],
+                                "bad": ["wifi", 1.0], str(PRINTER.node_id): ["laser", 1.0]},
+                  "link_unknown_since": {str(SENSOR.node_id): 900.0, str(PLUGGED.node_id): "never"}}
+        restored = runtime()
+        rejected = Runtime._restore_links(restored, stored)
+        self.assertEqual((restored.last_link, restored.link_unknown_since, rejected),
+                         ({LAMP.node_id: ("wifi", 1000.0, 5.0), SENSOR.node_id: ("wired", 900.0, None)}, {SENSOR.node_id: 900.0}, 3))
+
+
+class FormHelpTests(TestCase):
+    def test_the_link_field_names_the_link_it_follows_in_the_readers_language(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+
+        from custom_components.ha_network_center import equipment_form
+        from custom_components.ha_network_center.equipment_form import EquipmentForm
+
+        words = {"component.ha_network_center.selector.node.options.wifi": "Wi-Fi",
+                 "component.ha_network_center.selector.node.options.wired": "Filaire",
+                 "component.ha_network_center.selector.node.options.detected_none": "rien de détecté pour l’instant",
+                 "component.ha_network_center.selector.node.options.detected_router": "détectée par le routeur"}
+
+        def help_text(row, language="fr"):
+            entry = SimpleNamespace(runtime_data=SimpleNamespace(snapshot={"nodes": [{"node_id": "n", **row}]}))
+            form = SimpleNamespace(node_id="n", config_entry=entry, hass=SimpleNamespace(config=SimpleNamespace(language=language)))
+            with patch.object(equipment_form, "async_get_translations", AsyncMock(return_value=words)):
+                return asyncio.run(EquipmentForm._detected_link_text(form))
+
+        self.assertEqual(help_text({"detected_link": "wifi", "detected_band_ghz": 2.4, "detected_link_source": "router"}),
+                         "Wi-Fi · 2,4 GHz, détectée par le routeur")
+        self.assertEqual(help_text({"detected_link": "wifi", "detected_band_ghz": 5}, "en"), "Wi-Fi · 5 GHz")
+        self.assertEqual(help_text({"detected_link": "wired"}), "Filaire")
+        self.assertEqual(help_text({}), "rien de détecté pour l’instant")

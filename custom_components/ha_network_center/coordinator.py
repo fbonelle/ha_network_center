@@ -44,6 +44,7 @@ from .const import (
 from .equipment_edits import tracking
 from .event import record_change
 from .health import Health, evaluate
+from .identity_probes import PROBES
 from .incidents import reconcile
 from .link_quality import LinkSources, published_links
 from .maintenance_state import MaintenanceState
@@ -204,6 +205,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Last access point observed for each Wi-Fi client, with the time it was last seen
         # there: a client that sleeps or is switched off keeps it until a new observation.
         self.last_radio: dict[UUID, tuple[str, float]] = {}
+        # The last link detected for each equipment without a declared one, with the time it
+        # was last seen, and since when nothing has told the link of the others.
+        self.last_link: dict[UUID, tuple[str, float, float | None]] = {}
+        self.link_unknown_since: dict[UUID, float] = {}
+        # When the times of the detected links were last written: once an hour for all of them.
+        self._links_saved_at = 0.0
         # Status summary of the last "Published topology revision" line, repeated only on change.
         self._logged_summary: tuple[Any, ...] | None = None
         self._candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
@@ -229,6 +236,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
+        self._detected_links: dict[UUID, tuple[str, str, float | None, float | None]] = {}
         self._path_rates: dict[UUID, dict[str, Any]] = {}
         # BSSIDs the clients report that complete a declared radio without ambiguity: the
         # address reading writes them into the records.
@@ -242,6 +250,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What the address sweep covered last, shown in Configuration.
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
         self.reverse_dns: dict[str, Any] = {"state": "off"}
+        # What each identification probe (mDNS, NetBIOS, SNMP) does and the counts of its last questions.
+        self.identity_probes: dict[str, dict[str, Any]] = {probe: {"state": "off"} for probe in PROBES}
         self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
         self._radio_trees: tuple[Any, dict[str | None, list[Node]]] = (None, {})
         # What the declared radios answer for the values the clients share, kept for one topology.
@@ -520,6 +530,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._wired_without_candidate = 0
         self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
         self._ports, self._path_rates = readings.ports, readings.path_rates
+        self._detected_links = readings.detected_links
         self.radio_fills = readings.radio_fills
         payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -533,6 +544,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             "network_controls": self.network_controls,
             "address_sweep": self.address_sweep,
             "reverse_dns": self.reverse_dns,
+            "identity_probes": self.identity_probes,
             "address_plans": self._address_plans(),
             "address_findings": self.address_findings,
             "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
@@ -579,7 +591,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 item["inventory_readings"] = values
             if item["effective_status"] == "unknown":
                 # No news: what is missing, so that the panel says it instead of a bare "unknown".
-                item["silent"] = silence(node_sources.get(UUID(item["node_id"]), {}).get("connectivity", {}))
+                read = node_sources.get(UUID(item["node_id"]), {})
+                item["silent"] = silence(read.get("presence") or read.get("connectivity", {}))
         if payload == self.snapshot:
             return
         if trace:
@@ -654,6 +667,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.reverse_dns = status
         if self.snapshot and self.snapshot.get("reverse_dns") != status:
             self._publish({**self.snapshot, "reverse_dns": status}, False)
+
+    @callback
+    def publish_identity_probes(self, status: dict[str, dict[str, Any]]) -> None:
+        """Publish what the identification probes do when it changes."""
+        self.identity_probes = status
+        if self.snapshot and self.snapshot.get("identity_probes") != status:
+            self._publish({**self.snapshot, "identity_probes": status}, False)
 
     @callback
     def _lost_sources(self) -> list[dict[str, Any]]:

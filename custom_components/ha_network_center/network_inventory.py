@@ -18,6 +18,7 @@ from .const import DOMAIN, REPORT_REVIEWS
 from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, registered_trackers, suggested_sources, tracker_router
 from .equipment_edits import edited_record, still_referenced, tracking
 from .provider_settings import DISABLED_SOURCES, device_enabled
+from .radios import radios_of
 from .sources import is_kuma_status
 from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
@@ -274,6 +275,11 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         item = row(key, r["name"], tracking(r), "topology", key, device, r.get("mac_addresses", ()))
         if r.get("node_type"):
             item["identity"].append({"field": "type", "value": r["node_type"], "source": "topology"})
+        if r.get("node_type") in INTERFACE_OWNER_TYPES:
+            # The BSSIDs a radio equipment declares let a radio interface its router reports
+            # as a client be recognised, whatever its distance from the equipment's own MAC.
+            item["bssids"] = sorted({network["bssid"] for radio in radios_of(r)
+                                     for network in radio.get("networks", ()) if network.get("bssid")})
         item["publish"] = list(r.get("inventory_entities", ()))
         item["declared"].extend((MONITOR, host, "uptime_kuma") for host in _monitored_hosts(hass, r, entities, disabled))
 
@@ -408,26 +414,36 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
 
 
 INFRASTRUCTURE_TYPES = frozenset({"gateway", "router", "switch", "access_point"})
+# The roles that broadcast declared radios (`wifi.radios`), whose BSSIDs name their interfaces.
+INTERFACE_OWNER_TYPES = frozenset({"gateway", "router", "access_point"})
 
 
 def _suggest_interfaces(rows: Sequence[dict[str, Any]]) -> None:
-    """Propose configured infrastructure as the owner of a new device whose address is next to one of its own.
+    """Propose configured infrastructure as the owner of a new device whose address is one of its interfaces.
 
     Network equipment numbers its interfaces in sequence: an unknown globally administered
     address one or two steps from a configured router, switch or access point is probably
-    another interface of it. The proposal is offered only when a single equipment qualifies.
+    another interface of it. A radio is also recognised by the BSSID its equipment declares:
+    a BSSID is most often the interface address with the locally administered bit set, or
+    with another first octet, so an address that shares its last five octets with a declared
+    BSSID belongs to that equipment, however far it lies from the equipment's own MAC.
+    The proposal is offered only when a single equipment qualifies.
     """
     near: dict[tuple[str, int], set[str]] = defaultdict(set)
+    tails: dict[str, set[str]] = defaultdict(set)
     for r in rows:
         if r["node"] and any(f["field"] == "type" and f["value"] in INFRASTRUCTURE_TYPES for f in r.get("identity", ())):
             for mac in r["macs"]:
                 for step in (-2, -1, 1, 2):
                     near[mac[:14], (int(mac[15:], 16) + step) % 256].add(r["key"])
+        if r["node"]:
+            for bssid in r.get("bssids", ()):
+                tails[bssid[3:]].add(r["key"])
     for r in rows:
         if r["node"] or r["policy"] != "review" or len(r["macs"]) != 1 or r.get("report_review") or r.get("conflict"):
             continue
         mac = r["macs"][0]
-        owners = near.get((mac[:14], int(mac[15:], 16)), set())
+        owners = near.get((mac[:14], int(mac[15:], 16)), set()) | tails.get(mac[3:], set())
         if int(mac[:2], 16) & 2 == 0 and len(owners) == 1:
             r["suggested_owner"] = next(iter(owners))
 

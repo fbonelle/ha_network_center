@@ -30,6 +30,8 @@ interface TopologyNode {
   network_router_id?: string | null;
   wifi_band_ghz?: number | null;
   mapAssociation?: "estimated" | "last_known" | "network";
+  // Set by the views when the link they draw is the detected one, not a declaration.
+  linkDetected?: boolean;
   reported_medium?: string | null;
   wifi_issues?: string[];
   observed_ssid?: string | null;
@@ -64,6 +66,15 @@ interface TopologyNode {
   last_wifi_at?: number | null;
   // The administrator accepted that no source names this client's access point.
   access_point_unknown?: boolean;
+  // The link detected for an equipment that declares none: the link, where it comes from and,
+  // for the last known one, its time and band.
+  detected_link?: "wired" | "wifi";
+  detected_link_source?: "router" | "radio" | "last_known";
+  detected_link_at?: number;
+  detected_band_ghz?: number;
+  // The administrator accepts that nobody knows the link; or the link is to specify in To do.
+  link_unknown?: boolean;
+  link_to_specify?: boolean;
   // Radios of the router's tree that may serve a client waiting for placement, and those its
   // network name sets aside.
   access_point_candidates?: string[];
@@ -96,8 +107,10 @@ interface TopologyNode {
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
-  /** `reverse_dns` when the proposed name comes from the reverse DNS probe rather than from a source. */
-  suggested_name_source?: "reverse_dns";
+  /** The probe that obtained the proposed name, when no source reports it: an identification probe or reverse DNS. */
+  suggested_name_source?: ProbeName | "reverse_dns";
+  /** The description the device declares over SNMP, shown as read and never parsed into a model. */
+  snmp_description?: string;
   family: string | null;
   effective_status: string;
   own_status?: string;
@@ -153,6 +166,8 @@ interface NodeDetails {
   wifi_diagnostics?: Record<string, {entity:string; quality:string; value?:string; at?:number; access_point?:string; band?:number}>;
   source_diagnostics?: {
     connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
+    // Every tracker read for the equipment's presence; the one that decides is marked.
+    trackers?: {entity_id: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean; decides?: boolean}[];
     power?: string;
     traffic?: string;
     power_switch?: string;
@@ -219,6 +234,8 @@ interface Snapshot {
   address_plans?: AddressPlan[] | null;
   /** What the reverse DNS probe does: the names it proposes and the counts of its last questions. */
   reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; asked?: number; named?: number};
+  /** What each identification probe does, and the counts of its last questions. */
+  identity_probes?: Record<ProbeName, {state: "off" | "ok" | "unavailable"; reason?: "networks" | "library"; asked?: number; answered?: number}>;
   // Sources that list equipment as present without its address for a day, and ignored
   // records no source has seen for thirty days (`listed`: Home Assistant still has the device).
   address_findings?: {
@@ -287,7 +304,18 @@ function macText(node: {mac_addresses?: string[]}): string {
   return (node.mac_addresses ?? []).map(mac => mac.toUpperCase()).join(", ");
 }
 
+/** The IP address of an equipment, else its MAC address, else "no address" for one declared without an address. */
+function equipmentAddress(messages: TopologyMessages, node: TopologyNode): string {
+  return node.ip ?? (macText(node) || (node.unmanaged ? messages.addresses.no_address : ""));
+}
+
 /** The name of an address or identity source: a known one in words, any other as the router that reports it. */
+/** Where a proposed name comes from, when a probe obtained it rather than a source. */
+function suggestedNameNote(messages: TopologyMessages, source: TopologyNode["suggested_name_source"]): string {
+  const a = messages.addresses;
+  return source === "reverse_dns" ? a.reverse_note : source ? a.probe_notes[source] : "";
+}
+
 function addressSourceLabel(messages: TopologyMessages, source: string | null | undefined): string {
   const names: Record<string, string> = messages.addresses.sources;
   return source ? names[source] ?? names.router : "";
@@ -415,7 +443,9 @@ function isUnassigned(node: TopologyNode): boolean {
 // keeps the access point question, since a router sees the clients of an access point
 // outside its mesh as wired.
 function seenWired(node: TopologyNode): boolean {
-  return (!node.link || node.link === "unknown") && node.reported_medium === "wired";
+  // The views draw a detected link in place of a missing declaration: it is still not declared.
+  const undeclared = !node.link || node.link === "unknown" || (node.link === "wired" && node.linkDetected);
+  return !!undeclared && node.reported_medium === "wired";
 }
 
 // Only a client that answers can be placed with evidence: one that is offline, asleep or unknown
@@ -562,7 +592,9 @@ interface SharedFeed {
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
 // The switches of Configuration › Operation, in the order they are listed.
 const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automatic_discovery", "discovery_events",
-  "discovery_notifications", "address_sweep", "reverse_dns"];
+  "discovery_notifications", "address_sweep", "reverse_dns", "probe_mdns", "probe_netbios", "probe_snmp"];
+/** The identification probes, in the order a proposed name is taken from them. */
+type ProbeName = "mdns" | "netbios" | "snmp";
 
 // What the panel holds for the open record: its details, a failed reading, the number of the
 // selection they belong to, the published row they were read with (a new row reads them

@@ -210,6 +210,15 @@
       },
       "reverse_dns": {
         "name": "Namen via reverse DNS"
+      },
+      "probe_mdns": {
+        "name": "Namen via mDNS"
+      },
+      "probe_netbios": {
+        "name": "Namen via NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identificatie via SNMP"
       }
     },
     "device_tracker": {
@@ -350,6 +359,9 @@
               "link": "Verbinding",
               "speed_mbps": "Opgegeven ethernetsnelheid (Mbit/s)",
               "link_confirmed": "Fysieke verbinding gecontroleerd"
+            },
+            "data_description": {
+              "link": "‘Volgens de waarnemingen’ neemt de verbinding die de bronnen detecteren: vandaag {detected}. Kies alleen een verbinding om het gedetecteerde te corrigeren."
             }
           },
           "presence": {
@@ -545,7 +557,10 @@
           "supervision_enabled": "Netwerkbewaking",
           "discovery_notify_targets": "Meldingsdoelen (leeg voor Home Assistant)",
           "address_sweep": "Adressweep (zoekt elk adres van de eigen netwerken van Home Assistant op)",
-          "reverse_dns": "Namen via reverse DNS (vraagt de private naamserver van het netwerk naar de naam van apparaten die alleen bij hun MAC-adres bekend zijn)"
+          "reverse_dns": "Namen via reverse DNS (vraagt de private naamserver van het netwerk naar de naam van apparaten die alleen bij hun MAC-adres bekend zijn)",
+          "probe_mdns": "Namen via mDNS (vraagt elk apparaat op zijn adres naar de naam die het zichzelf geeft op het lokale netwerk)",
+          "probe_netbios": "Namen via NetBIOS (vraagt computers, NAS en printers naar de naam die ze via NetBIOS publiceren)",
+          "probe_snmp": "Identificatie via SNMP (leest, alleen lezend met de community ‘public’, de naam, fabrikant en het model die een apparaat opgeeft)"
         }
       },
       "alert_rules": {
@@ -616,7 +631,7 @@
         "wired": "Bedraad",
         "wifi": "Wifi",
         "mesh": "Mesh",
-        "unknown": "Onbekend",
+        "unknown": "Volgens de waarnemingen",
         "entity": "Entiteit",
         "ping_entity": "Ping",
         "uptime_kuma": "Uptime Kuma",
@@ -630,7 +645,11 @@
         "mqtt": "MQTT",
         "dynamic": "Dynamisch (gegeven door DHCP, kan veranderen)",
         "reserved": "Gereserveerd (vastgezet door DHCP op de router)",
-        "static": "Ingesteld op het apparaat (buiten DHCP)"
+        "static": "Ingesteld op het apparaat (buiten DHCP)",
+        "detected_none": "nog niets gedetecteerd",
+        "detected_router": "gedetecteerd door de router",
+        "detected_radio": "gedetecteerd via de radio",
+        "detected_last_known": "de laatst bekende"
       }
     }
   },

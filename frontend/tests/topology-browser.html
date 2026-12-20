@@ -67,9 +67,10 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, asked: 4, named: 1},
+      identity_probes: {mdns: {state: "ok", asked: 5, answered: 2}, netbios: {state: "ok", asked: 5, answered: 0}, snmp: {state: "unavailable"}},
       supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, incident_retention_days: 30, incident_history_limit: 500 },
       thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])) };
     if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
@@ -213,7 +214,7 @@
           if (message.changes.sleepy) return {before:"online", after:"unknown", reason:"insufficient_evidence"};
           return {};
         }
-        if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;return {updated:message.node_ids.length};}
+        if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;(window.bulkUpdates ??= []).push(message);return {updated:message.node_ids.length};}
         if (type === "ha_network_center/set_wifi_radios") {
           window.radioWrite=message;
           if (window.radioRefusal) throw {code:window.radioRefusal};
@@ -337,7 +338,7 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]},
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources") return {
@@ -668,7 +669,7 @@
       assert(shown()==="infra_new_radio" && !leaks(),"Search did not filter");
       journalSearch.value="zzz";
       journalSearch.dispatchEvent(new Event("input"));
-      assert(journal.textContent.includes("Aucune entrée ne correspond à « zzz »."),"Empty search message");
+      assert(journal.textContent.includes("Aucune entrée ne correspond à « zzz »."),"Empty search message");
       journalSearch.value="";
       journalSearch.dispatchEvent(new Event("input"));
       // The equipment choice lists the devices the day names and keeps only their lines.
@@ -830,6 +831,19 @@
         await settle();
         assert(fold.open, "Refresh collapsed the open diagnostics");
         assert(/Reading expired|Mesure périmée/.test(details.textContent), "Live source quality was not updated");
+        // Known through its trackers alone, the equipment lists them in Diagnostics, the one that decides marked.
+        window.sourceDiagnostics = {connectivity: {quality: "not_configured"}, trackers: [
+          {entity_id: "device_tracker.synthetic_router", kind: "router", quality: "stale", at: 1700000000},
+          {entity_id: "device_tracker.synthetic_scan", kind: "scan", quality: "observed", at: 1700000500, home: true, decides: true}]};
+        diagnosticNodes[2] = {...diagnosticNodes[2], source: "device"};
+        publish({ ...snapshot, revision: 5, nodes: diagnosticNodes });
+        await settle();
+        await settle();
+        const trackerRows = [...details.querySelectorAll(".diagnostic-trackers tbody tr")];
+        assert(trackerRows.length === 2 && trackerRows[1].hasAttribute("data-decides") &&
+          /(decides|décide)$/.test(trackerRows[1].textContent) && /(set aside|ignored|ignoré)$/.test(trackerRows[0].textContent) &&
+          !/Not configured|Non configuré/.test(fold.textContent),
+          "The trackers must be listed in Diagnostics, without a connectivity measurement that is not configured: " + trackerRows.map(row => row.textContent).join(" | "));
         buttons().find((button) => /Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
         publish({ ...snapshot, revision: 4 });
       } else {
@@ -1128,6 +1142,9 @@
           "A match accepted by the backend must not ask for a validation");
         assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
           /Peut-être une autre interface de (Station météo|Weather station)/.test(line.textContent)), "An interface proposal must name its equipment");
+        assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
+          /Fabricant\s:\sSynthetic Networks \(préfixe MAC\)/.test(line.textContent)),
+          "A manufacturer deduced from the MAC prefix must name that origin");
         assert(!inventoryAction(/^Nouveaux · /)?.textContent.endsWith(" 2"), "A proposal waits in the review queue, not among the new devices");
         networkInventory.querySelector('.inventory-results [data-item="iface"]').click();
         const proposalDialog = panelRoot.querySelector("dialog.inventory-record");
@@ -1236,7 +1253,7 @@
         recordDialog.querySelector('.nc-segmented [data-value="observe"]').click();
         await new Promise(resolve => setTimeout(resolve, 450));
         assert(JSON.stringify(window.settingPreviews.at(-1).changes)===JSON.stringify({tracking:"observe"}) && !trackingEffect.hidden &&
-          trackingEffect.querySelector("p").textContent==="L’incident ouvert sur Wired fixture sera clos comme « suite à un réglage »." &&
+          trackingEffect.querySelector("p").textContent==="L’incident ouvert sur Wired fixture sera clos comme « suite à un réglage »." &&
           trackingEffect.querySelector(".nc-effect-more").textContent==="Son absence n’ouvrira plus d’incident et n’enverra plus d’alerte. Son état reste Hors ligne." &&
           trackingEffect.querySelector(".status-pill").dataset.health==="offline" && !saveButton().disabled,
           "Observing must announce the end of the incident and the state that stays: "+trackingEffect.textContent);
@@ -1475,7 +1492,7 @@
           announced[0].dataset.tone==="info" && announced[0].querySelector("strong").textContent==="À l’enregistrement" &&
           announced[0].querySelector("p").textContent==="Demo passera de Hors ligne à En ligne : la nouvelle source répond en ce moment." &&
           [...announced[0].querySelectorAll(".status-pill")].map(pill=>pill.dataset.health).join()==="offline,online" &&
-          announced[0].querySelector(".nc-effect-more").textContent.startsWith("L’incident ouvert sera clos comme « suite à un réglage », sans notification de retour.") &&
+          announced[0].querySelector(".nc-effect-more").textContent.startsWith("L’incident ouvert sera clos comme « suite à un réglage », sans notification de retour.") &&
           announced[1].dataset.tone==="warning" && announced[1].querySelector("strong").textContent==="Source qui ne publie qu’à ses changements" &&
           announced[1].textContent.includes("(demo_cloud)") && announced[1].textContent.includes("cela ne dit rien de l’appareil") &&
           ![...equipmentEditor.querySelectorAll("footer button")].at(-1).disabled,
@@ -1553,7 +1570,7 @@
         assert(bulkAsked.type==="ha_network_center/tracking_preview" && bulkAsked.tracking==="observe" && bulkAsked.node_ids.length===1 &&
           !bulkEffect.hidden && bulkEffect.nextElementSibling.matches("footer") &&
           bulkEffect.querySelector(".nc-effect").dataset.tone==="info" && bulkEffect.querySelector("strong").textContent==="À l’application" &&
-          bulkEffect.querySelector("p").textContent==="1 incident ouvert sera clos comme « suite à un réglage » : "+snapshot.nodes.find(node=>node.node_id===bulkAsked.node_ids[0]).name+"." &&
+          bulkEffect.querySelector("p").textContent==="1 incident ouvert sera clos comme « suite à un réglage » : "+snapshot.nodes.find(node=>node.node_id===bulkAsked.node_ids[0]).name+"." &&
           bulkEffect.querySelector(".nc-effect-more").textContent.startsWith("L’absence de cet équipement n’ouvrira plus d’incident"),
           "The tracking of a selection must announce the incidents it ends: "+bulkEffect.textContent);
         bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
@@ -1659,7 +1676,7 @@
         assert(waitingDialog?.open && waitingDialog.querySelectorAll(".nc-waiting-client").length === 2,
           "The clients without a known access point must each get their question");
         const known = waitingDialog.querySelector(".nc-waiting-known").textContent;
-        assert(/2,4 GHz/.test(known) && known.includes("« Demo-IoT »") && known.includes(nodes[1].name),
+        assert(/2,4 GHz/.test(known) && known.includes("« Demo-IoT »") && known.includes(nodes[1].name),
           "The question must start from what is known: " + known);
         const save = () => waitingDialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
         assert(save().disabled && !waitingDialog.querySelector(".nc-waiting-client input:checked"), "Nothing may be chosen in advance");
@@ -1671,15 +1688,15 @@
         sameForAll.value = "0";
         sameForAll.dispatchEvent(new Event("change"));
         assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="0"]').checked &&
-          save().textContent === "Enregistrer 2 choix", "One access point for all must answer every client");
+          save().textContent === "Enregistrer 2 réponses", "One access point for all must answer every client");
         second.querySelector('input[value="unknown"]').click();
-        assert(save().textContent === "Enregistrer 2 choix" && !save().disabled, "The save action must count the choices");
+        assert(save().textContent === "Enregistrer 2 réponses" && !save().disabled, "The save action must count the answers");
         save().click();
         await settle();
         await settle();
         assert(window.waitingCommits?.join() === "waiting:0" && window.bulkUpdate?.access_point_unknown === true &&
           window.bulkUpdate.node_ids.join() === "waiting-2", "Waiting placement choices were not applied");
-        assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Choix enregistrés"), "The choices were not confirmed");
+        assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "The choices were not confirmed");
         waitingDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // A client without a declared link that the router sees on a cable is asked for its
@@ -1691,12 +1708,12 @@
         [...workshopPanel("attachments").querySelectorAll("button")].find(b=>/^Choisir parmi les 1 /.test(b.textContent)).click();
         const cableDialog = panelRoot.querySelector("dialog.waiting-placement");
         const cableChoices = [...cableDialog.querySelectorAll(".nc-waiting-choice strong")].map(choice=>choice.textContent);
-        assert(cableDialog.open && cableDialog.querySelector(".nc-dialog-title").textContent==="Choisir où il est branché" &&
+        assert(cableDialog.open && cableDialog.querySelector(".nc-dialog-title").textContent==="Placer les appareils" &&
           cableChoices.includes("Demo switch") && !cableChoices.includes(nodes[1].name) && !cableDialog.querySelector(".nc-waiting-all") &&
           cableDialog.querySelector(".nc-waiting-known").textContent.includes("jamais sur une borne Wi-Fi"),
           "A client seen on a cable must be asked for a switch or the router, never for an access point");
         cableDialog.querySelector('.nc-waiting-choice input[value="sw"]').click();
-        [...cableDialog.querySelectorAll("button")].find(b=>/^Enregistrer 1 choix$/.test(b.textContent)).click();
+        [...cableDialog.querySelectorAll("button")].find(b=>/^Enregistrer 1 réponse$/.test(b.textContent)).click();
         await settle();
         await settle();
         assert(window.bulkUpdate?.node_ids.join()==="cabled" && window.bulkUpdate.parent_id==="sw" && window.bulkUpdate.link==="wired",
@@ -1709,9 +1726,58 @@
           topologyLocale("fr"), ["w1","c1"]);
         const mixedDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
         assert(mixedDialog.querySelector(".nc-dialog-subtitle").textContent ===
-          "1 client répond sans qu’aucune source ne donne sa borne. 1 autre est vu en filaire : sa question porte sur son branchement.",
+          "2 appareils · 1 sans borne connue · 1 branchement à préciser",
           "A mixed placement dialog must count each kind of client apart: "+mixedDialog.querySelector(".nc-dialog-subtitle").textContent);
         mixedDialog.querySelector(".nc-dialog-close").click();
+        // To do: the devices to place are one card, and one window asks each the question that fits it.
+        publishAll({...snapshot, revision: 924, nodes:[{...nodes[0], is_root:true, link:"unknown", node_type:"router"}, ...nodes.slice(1),
+          {node_id:"sw", name:"Demo switch", node_type:"switch", parent_id:"0", link:"wired", effective_status:"online"},
+          {node_id:"unlinked-1", name:"Garage sensor", parent_id:null, link:"unknown", network_router_id:"0",
+           own_status:"online", effective_status:"online", link_to_specify:true},
+          {node_id:"unlinked-2", name:"Irrigation gateway", parent_id:null, link:"unknown",
+           own_status:"online", effective_status:"online", link_to_specify:true},
+          {node_id:"absent-wifi", name:"Absent tablet", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"offline"}]});
+        await settle();
+        workshopTab("todo").click();
+        await settle();
+        const placeCard = [...workshopPanel("todo").querySelectorAll(".nc-todo-card")]
+          .find(card => card.querySelector("h3").textContent.startsWith("Appareils à placer"));
+        assert(placeCard?.querySelector("h3").textContent==="Appareils à placer · 2" &&
+          /2 dont la liaison est inconnue depuis plus de 3\sjours\./.test(placeCard.querySelector("p").textContent) &&
+          /absents ne sont pas demandés\s:\s1\./.test(placeCard.querySelector("p").textContent) &&
+          ![...workshopPanel("todo").querySelectorAll(".nc-todo-card h3")].some(h => h.textContent.startsWith("Liaison à préciser")),
+          "One card must count the devices to place, each kind apart, and the absent ones: "+placeCard?.textContent);
+        [...placeCard.querySelectorAll("button")].find(b=>b.textContent==="Placer…").click();
+        await settle();
+        const linkDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        const linkSave = () => linkDialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        const [garage, irrigation] = linkDialog.querySelectorAll(".nc-waiting-client");
+        assert(linkDialog.querySelector(".nc-dialog-title").textContent==="Placer les appareils" &&
+          linkDialog.querySelector(".nc-dialog-subtitle").textContent==="2 appareils · 2 liaisons inconnues" &&
+          garage.querySelector("legend").textContent==="Garage sensor" && linkSave().disabled &&
+          !linkDialog.querySelector("input:checked"), "The window must ask for each link and choose nothing in advance");
+        garage.querySelector('input[value="wired"]').click();
+        const host = garage.querySelector("select");
+        assert(!host.hidden && [host.options[1].value, host.options[2].value].sort().join()==="0,sw" && linkSave().disabled &&
+          linkDialog.querySelector(".nc-dialog-note").textContent==="Choisissez où il est branché.",
+          "A cable must ask where it is plugged in, its router and the switches under it first");
+        host.value = "sw";
+        host.dispatchEvent(new Event("change"));
+        assert(linkSave().textContent==="Enregistrer 1 réponse" && !linkSave().disabled &&
+          linkDialog.querySelector(".nc-dialog-note").textContent==="1 réponse sur 2 ; les autres attendront.",
+          "A chosen host makes an answer, and the others wait: "+linkDialog.querySelector(".nc-dialog-note").textContent);
+        irrigation.querySelector('input[value="unknown"]').click();
+        window.bulkUpdates = [];
+        linkSave().click();
+        await settle();
+        await settle();
+        const [cable, stop] = window.bulkUpdates;
+        assert(cable?.node_ids.join()==="unlinked-1" && cable.parent_id==="sw" && cable.link==="wired" &&
+          stop?.node_ids.join()==="unlinked-2" && stop.link_unknown===true &&
+          linkDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"),
+          "The cable must be declared under its switch, and “I don't know” stop the question");
+        linkDialog.querySelector(".nc-dialog-close").click();
+        await settle();
         // To do: the faults that last name the threshold as a minimum and the oldest date, in one sentence.
         const longAgo = Date.now()/1000 - 10*86400;
         publishAll({...snapshot, revision: 925, nodes: nodes.map((node, index) => index===1 || index===2
@@ -1864,23 +1930,36 @@
         [...movedCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
         await settle();
         assert(window.addressAck?.node_ids.join()==="sw1", "The acknowledgement must name the listed equipment: "+JSON.stringify(window.addressAck));
-        // Equipment no source names: the reverse DNS probe, off by default, is offered once from the names card.
+        // Equipment no source names: the mDNS and NetBIOS probes and reverse DNS, off by default, are offered from the names card.
         const anonymousNodes = [...findingNodes, {node_id:"anon", name:"02:00:5E:10:00:99", parent_id:"0", link:"wired", effective_status:"online", ip:"192.0.2.99"}];
         const controlsBefore = window.controlWrites ?? 0;
         publishAll({...findingSnapshot, revision: 9261, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: false}});
         await settle();
         const namesCard = todoCard("Noms à donner");
         assert(namesCard?.querySelector("p").textContent==="1 équipement porte encore son adresse MAC comme nom et aucune source ne donne son nom d’hôte. "+
+          "mDNS et NetBIOS peuvent demander ce nom aux appareils eux-mêmes ; rien n’est renommé sans vous. "+
           "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
-          "An equipment no source names must offer the reverse DNS probe: "+namesCard?.querySelector("p").textContent);
-        [...namesCard.querySelectorAll("button")].find(b=>b.textContent==="Activer le DNS inverse").click();
+          "An equipment no source names must offer the name probes: "+namesCard?.querySelector("p").textContent);
+        [...namesCard.querySelectorAll("button")].find(b=>b.textContent==="Activer mDNS et NetBIOS").click();
         await settle();
-        assert(window.controlWrites===controlsBefore+1 && snapshot.network_controls.reverse_dns===true, "The names card must turn the probe on through its switch");
-        publishAll({...findingSnapshot, revision: 9262, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: true}});
+        assert(window.controlWrites===controlsBefore+2 && snapshot.network_controls.probe_mdns===true && snapshot.network_controls.probe_netbios===true
+          && snapshot.network_controls.probe_snmp===false, "The names card must turn mDNS and NetBIOS on through their switches, and SNMP not");
+        // The fixture answers a switch with its own snapshot: the findings are published again, with both probes on.
+        publishAll({...findingSnapshot, revision: 92605, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls,
+          reverse_dns: false, probe_mdns: true, probe_netbios: true}});
+        await settle();
+        const reverseOnly = todoCard("Noms à donner");
+        assert(!reverseOnly.querySelector("p").textContent.includes("mDNS") && ![...reverseOnly.querySelectorAll("button")].some(b=>b.textContent==="Activer mDNS et NetBIOS"),
+          "Once mDNS and NetBIOS are on, the card offers reverse DNS alone: "+reverseOnly.textContent);
+        [...reverseOnly.querySelectorAll("button")].find(b=>b.textContent==="Activer le DNS inverse").click();
+        await settle();
+        assert(window.controlWrites===controlsBefore+3 && snapshot.network_controls.reverse_dns===true, "The names card must turn the probe on through its switch");
+        publishAll({...findingSnapshot, revision: 9262, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls,
+          reverse_dns: true, probe_mdns: true, probe_netbios: true}});
         await settle();
         assert(!todoCard("Noms à donner"), "Once the probe is on, the card waits for a name to propose");
         // The fixture goes back to the probe's default for the checks of Configuration.
-        snapshot.network_controls = {...snapshot.network_controls, reverse_dns: false};
+        snapshot.network_controls = {...snapshot.network_controls, reverse_dns: false, probe_mdns: false, probe_netbios: false};
         window.controlWrites = controlsBefore;
         publishAll({...findingSnapshot, revision: 9263});
         await settle();
@@ -2359,10 +2438,11 @@
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
         const switches = [...configPage.querySelectorAll('input[data-control]')];
-        // Six switches, the two probes last; both are off until an administrator turns them on.
+        // Nine switches, the probes last: the sweep, reverse DNS, then the three identification probes,
+        // all off until an administrator turns them on.
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
-        assert(controlKeys.length === 6 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
-          controlKeys[5] === "reverse_dns","Wrong control grouping: "+controlKeys);
+        assert(controlKeys.length === 9 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
+          controlKeys.slice(5).join() === "reverse_dns,probe_mdns,probe_netbios,probe_snmp","Wrong control grouping: "+controlKeys);
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -2396,13 +2476,19 @@
         flowDialog.querySelector("footer button:last-child").click();
         await settle();
         assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
-        assert(switches.length === 6 && switches.map(el=>el.checked).join() === "true,false,false,false,false,false","Network defaults");
+        assert(switches.length === 9 && switches.map(el=>el.checked).join() === "true,false,false,false,false,false,false,false,false","Network defaults");
         for (const control of switches) {
           control.click();
           await settle();
           assert(!control.disabled && control.checked === (control.dataset.control !== "supervision_enabled"), "Control state was not confirmed");
         }
-        assert(window.controlWrites === 6, "Expected six independent writes");
+        assert(window.controlWrites === 9, "Expected nine independent writes");
+        // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
+        const probeText = key => configPage.querySelector(`[data-control="${key}"]`).closest("label").textContent;
+        assert(probeText("probe_mdns").endsWith("5 appareils interrogés au dernier relevé · 2 ont répondu")
+          && probeText("probe_netbios").endsWith("5 appareils interrogés au dernier relevé · aucun n’a répondu")
+          && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
+          "The identification probes must say what they asked: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));
         // Once on, the reverse DNS probe says what it asked and obtained.
         assert(configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent
           .endsWith("4 noms demandés à la dernière lecture · 1 obtenu"),
@@ -2458,7 +2544,7 @@
         const limit = name => thresholds.querySelector('input[data-threshold="'+name+'"]');
         const limitBar = thresholds.querySelector(".nc-save-bar");
         const limitStatus = () => thresholds.querySelector('[role="status"]').textContent;
-        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===21 &&
+        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===22 &&
           limit("signal_good_dbm").value==="-60" && limit("signal_good_dbm").min==="-90" && limitBar.hidden &&
           configPage.querySelector(".nc-settings-heading small").textContent==="S’applique à tous les utilisateurs." &&
           settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",

@@ -101,13 +101,16 @@ class EquipmentDiagnostic {
     }
     if (path.length) fact(m.diagnosis.path,path.join(" → "));
     if (detail.state_entity) fact(m.connectivity_source,detail.state_entity,detail.state_entity);
+    // Without a presence entity of its own, the equipment's presence comes from its trackers.
+    const trackers = detail.source_diagnostics?.trackers ?? [];
+    if (!detail.state_entity && trackers.length) fact(m.connectivity_source, m.trackers.by_trackers);
     for (const service of node.services ?? []) {
       const quality = service.quality === "online" ? status("online") :
         m.source_quality[service.quality as keyof typeof m.source_quality] ?? m.unknown;
       const time = (sources[service.entity_id]?.at ?? NaN)*1000;
       fact(service.name, Number.isFinite(time) ? quality + " · " + this.formatTime(time) : quality, service.entity_id);
     }
-    const key=JSON.stringify([facts,sources]);
+    const key=JSON.stringify([facts,sources,trackers]);
     if (key!==this.factsKey) {
       this.factsKey=key;
       const paragraph=({name,value,entity}:{name:string;value:string;entity?:string})=>{
@@ -147,11 +150,55 @@ class EquipmentDiagnostic {
         section.className="diagnostic-group";
         heading.textContent=m.journal.groups[name];
         section.append(heading,...facts.filter(item=>item.group===name).map(paragraph));
+        if (name==="path" && trackers.length) section.append(this.trackerTable(trackers,m));
         return section;
       }));
     }
     if (this.element.open && (prior?.node.node_id!==node.node_id || prior.detail.status_entity!==detail.status_entity ||
         prior.event!==snapshot.change_entity_id || prior.messages!==m)) void this.load();
+  }
+  /**
+   * Every tracker read for the presence, as one table: its name, which opens the entity, and
+   * its kind; what it says and when it reported; its part (it decides, it is in reserve, or it
+   * is set aside because it is stale, unavailable or turned off).
+   */
+  private trackerTable(trackers:NonNullable<NonNullable<NodeDetails["source_diagnostics"]>["trackers"]>,m:TopologyMessages) {
+    const t=m.trackers, qualities:Record<string,string>=t.qualities, hass=this.hass();
+    const table=document.createElement("table"), caption=document.createElement("caption"), head=document.createElement("tr");
+    table.className="diagnostic-trackers";
+    caption.textContent=t.caption;
+    for (const label of [t.col_tracker,t.col_says,t.col_role]) {
+      const th=document.createElement("th");
+      th.scope="col";
+      th.textContent=label;
+      head.append(th);
+    }
+    const body=document.createElement("tbody");
+    for (const item of trackers) {
+      const row=document.createElement("tr");
+      if (item.decides) row.dataset.decides="";
+      const name=document.createElement("th"), says=document.createElement("td"), role=document.createElement("td");
+      name.scope="row";
+      const friendly=hass?.states?.[item.entity_id]?.attributes?.friendly_name;
+      const label=typeof friendly==="string" ? friendly : item.entity_id;
+      if (hass?.states?.[item.entity_id]) {
+        const open=document.createElement("button");
+        open.type="button";
+        open.textContent=label;
+        open.onclick=()=>open.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:item.entity_id},bubbles:true,composed:true}));
+        name.append(open);
+      } else name.append(label);
+      name.append(Object.assign(document.createElement("small"),{textContent:t.kind_labels[item.kind]}));
+      says.textContent=item.home===undefined ? qualities[item.quality] ?? m.unknown : item.home ? t.home : t.away;
+      if (item.at!=null) says.append(Object.assign(document.createElement("small"),{textContent:this.formatTime(item.at*1000)}));
+      role.textContent=item.decides ? t.roles.decides : item.home!==undefined ? t.roles.reserve : t.roles.ignored;
+      row.append(name,says,role);
+      body.append(row);
+    }
+    const thead=document.createElement("thead");
+    thead.append(head);
+    table.append(caption,thead,body);
+    return table;
   }
   private async diagnose() {
     const context=this.context,hass=this.hass();

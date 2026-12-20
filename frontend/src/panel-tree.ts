@@ -84,7 +84,7 @@ function lanTopologyRenderTreeList(this: LanTopologyView, snapshot: Snapshot, st
       title.append(name);
       // Second line, as in the overview: the IP address, or the MAC address when no IP is
       // known. The link stays in the badge on the right.
-      const subtitle = node.ip ?? macText(node);
+      const subtitle = equipmentAddress(this.messages, node);
       if (subtitle) {
         const sub = document.createElement("small");
         sub.className = "device-label-sub";

@@ -126,6 +126,12 @@ window.thresholdCatalogue = {
   "min": 1,
   "max": 365,
   "decimals": 0
+ },
+ "link_unknown_days": {
+  "default": 3,
+  "min": 1,
+  "max": 90,
+  "decimals": 0
  }
 };
 window.thresholdOrdered = [["signal_fair_dbm", "signal_good_dbm"], ["response_fast_ms", "response_slow_ms"], ["response_slow_ms", "latency_failed_ms"], ["availability_fair_percent", "availability_good_percent"]];

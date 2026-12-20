@@ -82,6 +82,9 @@
               "confirmed": {
                 "type": "boolean"
               },
+              "type_unknown": {
+                "type": "boolean"
+              },
               "speed_mbps": {
                 "type": "integer",
                 "minimum": 1,

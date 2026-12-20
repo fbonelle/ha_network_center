@@ -158,7 +158,7 @@ class NetworkExplorer {
       const meta = document.createElement("span");
       meta.className = "explorer-meta";
       const status = m.statuses[node.effective_status as keyof typeof m.statuses] ?? m.unknown;
-      meta.textContent = [node.ip ?? macText(node), node.parent_id || node.link && node.link !== "unknown" ? link(node) : "",
+      meta.textContent = [equipmentAddress(m, node), node.parent_id || node.link && node.link !== "unknown" ? link(node) : "",
         node.mapAssociation === "estimated" ? estimatedLabel(m, node)
           : node.mapAssociation === "last_known" ? m.wifi_last_known : ""].filter(Boolean).join(" · ");
       text.append(name,meta);

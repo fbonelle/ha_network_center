@@ -9,6 +9,8 @@ interface LanTopologyView {
   recordLocationFacts: typeof lanTopologyRecordLocationFacts;
   recordHardwareFacts: typeof lanTopologyRecordHardwareFacts;
   recordStateFacts: typeof lanTopologyRecordStateFacts;
+  recordLinkFact: typeof lanTopologyRecordLinkFact;
+  recordTrackerFacts: typeof lanTopologyRecordTrackerFacts;
   recordTechnicalFacts: typeof lanTopologyRecordTechnicalFacts;
   recordTrackingSummary: typeof lanTopologyRecordTrackingSummary;
   recordWifiIssues: typeof lanTopologyRecordWifiIssues;
@@ -22,6 +24,8 @@ LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
 LanTopologyView.prototype.recordLocationFacts = lanTopologyRecordLocationFacts;
 LanTopologyView.prototype.recordHardwareFacts = lanTopologyRecordHardwareFacts;
 LanTopologyView.prototype.recordStateFacts = lanTopologyRecordStateFacts;
+LanTopologyView.prototype.recordLinkFact = lanTopologyRecordLinkFact;
+LanTopologyView.prototype.recordTrackerFacts = lanTopologyRecordTrackerFacts;
 LanTopologyView.prototype.recordTechnicalFacts = lanTopologyRecordTechnicalFacts;
 LanTopologyView.prototype.recordTrackingSummary = lanTopologyRecordTrackingSummary;
 LanTopologyView.prototype.recordWifiIssues = lanTopologyRecordWifiIssues;
@@ -110,7 +114,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.record.renderKey = key;
   this.detailIdentity.replaceChildren(equipmentIcon(node.node_type, node.icon));
   this.detailBadges.replaceChildren(statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown));
-  if (node.link && node.link !== "unknown" || node.wifi_band_ghz) this.appendBand(this.detailBadges, node);
+  if (node.link && node.link !== "unknown" || node.wifi_band_ghz || node.detected_link) this.appendBand(this.detailBadges, node);
   this.detailBadges.append(topologyRole(downstream,this.locale));
   const facts = recordFacts();
   this.recordReadingFacts(node, facts, statuses);
@@ -286,7 +290,7 @@ function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode
       .filter(Boolean).join(" · ") : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
-    facts.add(a.hostname, node.suggested_name, node.suggested_name_source === "reverse_dns" ? a.reverse_note : "");
+    facts.add(a.hostname, node.suggested_name, suggestedNameNote(this.messages, node.suggested_name_source));
     if (editable) {
       const rename = document.createElement("button");
       rename.type = "button";
@@ -370,8 +374,72 @@ function lanTopologyRecordLocationFacts(this: LanTopologyView, node: TopologyNod
     }
   }
 
+  this.recordLinkFact(node, facts);
   facts.add(this.messages.declared_speed, this.linkSpeed(node));
   if (node.parent_port != null) facts.add(this.messages.ports.parent_port, this.format(this.messages.ports.port, {number: node.parent_port}));
+}
+
+/**
+ * The link of the equipment and where it comes from: declared (flagged when its router
+ * contradicts it), detected by the router or by a radio, the last one known with its time,
+ * or unknown, with the way to say it when no source has told it for long.
+ */
+function lanTopologyRecordLinkFact(this: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
+  // The root without an uplink is the Internet access, not an equipment with a link to tell.
+  if (node.is_root && !node.parent_id) return;
+  const l = this.messages.links, language = this.locale.language;
+  const declared = node.link && node.link !== "unknown" ? node.link : undefined;
+  const medium = declared ?? node.detected_link;
+  const lastBand = node.detected_link_source === "last_known" && node.detected_band_ghz != null
+    ? node.detected_band_ghz.toLocaleString(language) + " GHz" : "";
+  const value = medium === "wifi" ? ["Wi-Fi", this.bandLabel(node) || lastBand].filter(Boolean).join(" · ")
+    : medium ? this.messages.link_options[medium as keyof typeof this.messages.link_options] ?? medium : l.unknown;
+  const contradicted = node.wifi_issues?.includes("medium_difference") ? l.contradicted_wifi
+    : node.wifi_issues?.includes("reported_wired") ? l.contradicted_wired : "";
+  const note = declared ? contradicted || l.declared
+    : node.detected_link_source === "router" ? l.detected_router
+    : node.detected_link_source === "radio" ? l.detected_radio
+    : node.detected_link_source === "last_known" && node.detected_link_at != null
+      ? this.format(l.last_known, {age: agoText(language, node.detected_link_at)})
+    : node.link_unknown ? l.unknown_accepted : l.to_specify;
+  facts.add(l.label, value, note);
+  if (contradicted) facts.last()?.setAttribute("data-contradicted", "");
+  // Nothing tells the link of an equipment that answers: the record asks for it, as To do does.
+  if (!medium && !node.link_unknown && node.own_status === "online" && (this.manage || this.config.editable)) {
+    const specify = document.createElement("button");
+    specify.type = "button";
+    specify.className = "secondary-action";
+    specify.textContent = l.specify;
+    specify.disabled = this.busy;
+    specify.setAttribute("aria-haspopup", "dialog");
+    specify.onclick = () => this.openWaitingPlacement([node.node_id]);
+    facts.last()?.append(" ", specify);
+  }
+}
+
+/**
+ * The presence of an equipment read from its trackers: the one that decides, with when it
+ * reported, then each other tracker with what it says. Shown when a tracker was read.
+ */
+function lanTopologyRecordTrackerFacts(this: LanTopologyView, facts: RecordFacts) {
+  const trackers = this.record.details?.source_diagnostics?.trackers;
+  if (!trackers?.length) return;
+  const t = this.messages.trackers, language = this.locale.language;
+  const name = (id: string) => {
+    const friendly = this.current?.states?.[id]?.attributes?.friendly_name;
+    return typeof friendly === "string" ? friendly : id;
+  };
+  const decides = trackers.find(item => item.decides);
+  if (decides?.at != null) facts.add(t.presence, decides.home ? t.home : t.away,
+    this.format(t.decided_by, {source: t.kinds[decides.kind], age: agoText(language, decides.at)}));
+  const qualities: Record<string, string> = t.qualities;
+  for (const item of trackers) {
+    if (item.decides) continue;
+    const said = item.home === undefined ? qualities[item.quality] ?? this.messages.unknown : item.home ? t.home : t.away;
+    const when = item.at == null ? "" : item.quality === "stale" ? this.format(t.since, {age: agoText(language, item.at, true)})
+      : agoText(language, item.at);
+    facts.add(t.kind_labels[item.kind], said, [name(item.entity_id), when].filter(Boolean).join(" · "));
+  }
 }
 
 /** Hardware: manufacturer and model with the way they were filled, the power, then the quality of the link. */
@@ -386,6 +454,8 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
   const filled = !origins.length ? "" : !reported.length ? a.hardware_manual
     : this.format(a.hardware_auto, {source: reported.map(value => addressSourceLabel(this.messages, value)).join(", ")});
   facts.add(this.messages.hardware_model, hardware || null, filled);
+  // What the device declares of itself over SNMP: shown as read, never parsed into a model.
+  if (node.snmp_description) facts.add(a.snmp_description, node.snmp_description, a.snmp_description_note);
   facts.add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
   this.linkQualityFacts(node, facts.group, facts.add, facts.rows);
 }
@@ -400,6 +470,7 @@ function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, 
   if (node.branch?.counts.supervised) facts.add(this.messages.branch_coverage,
     `${node.branch.counts.known}/${node.branch.counts.supervised}`);
   if (activeIncidents) facts.add(this.messages.active_incidents, activeIncidents);
+  this.recordTrackerFacts(facts);
   const source = node.source ?? this.record.details?.source;
   const sourceLabels: Record<string, string> = this.messages.source_labels;
   facts.add(this.messages.active_source, source ? sourceLabels[source] ?? source : null);
@@ -447,7 +518,9 @@ function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNo
   const diagnostics = this.record.details?.source_diagnostics;
   if (diagnostics) {
     const connectivity = diagnostics.connectivity;
-    facts.add(this.messages.connectivity_measurement, [
+    // Known through its trackers alone, the equipment has no connectivity measurement to name:
+    // Diagnostics shows its trackers instead.
+    if (connectivity.quality !== "not_configured" || !diagnostics.trackers?.length) facts.add(this.messages.connectivity_measurement, [
       connectivity.provider && sourceLabels[connectivity.provider],
       qualities[connectivity.quality],
       connectivity.scope && scopes[connectivity.scope],

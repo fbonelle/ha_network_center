@@ -458,6 +458,7 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     vol.Optional("link"): vol.In(("wired", "wifi", "mesh", "unknown")),
     vol.Optional("tracking"): vol.In(("supervise", "observe", "ignore")),
     vol.Optional("access_point_unknown"): bool,
+    vol.Optional("link_unknown"): bool,
     vol.Optional("name"): vol.All(str, vol.Length(min=1, max=120)),
     vol.Optional("unmanaged"): bool,
     vol.Optional("ip_assignment"): vol.In(("dynamic", "reserved", "static")),
@@ -469,7 +470,8 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 
     The Administration equipment table sends the selected records; the placement dialog
     also uses it to stop or resume asking for the access point of clients that no source
-    names (`access_point_unknown`), one record takes the host name its sources report as
+    names (`access_point_unknown`), Administration stops asking how equipment that no source
+    describes is linked (`link_unknown`), one record takes the host name its sources report as
     its name (`name`), the To do section declares switches without a network address
     (`unmanaged`), and the address plan declares how addresses are assigned (`ip_assignment`).
     Ignoring a record that
@@ -520,8 +522,8 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
             record_change(hass, entry.entry_id, "tracking_changed", key=uid, name=new["name"], sources=["panel"], node=uid,
                           before=tracking_of(old), after=tracking)
     _LOGGER.info("Updated equipment from Administration: count=%d, moved=%s, link=%s, tracking=%s, "
-                 "access_point_unknown=%s", len(selected), "parent_id" in msg, msg.get("link", "unchanged"),
-                 tracking or "unchanged", msg.get("access_point_unknown", "unchanged"))
+                 "access_point_unknown=%s, link_unknown=%s", len(selected), "parent_id" in msg, msg.get("link", "unchanged"),
+                 tracking or "unchanged", msg.get("access_point_unknown", "unchanged"), msg.get("link_unknown", "unchanged"))
     connection.send_result(msg["id"], {"updated": len(selected)})
 
 

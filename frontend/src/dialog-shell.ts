@@ -685,7 +685,8 @@ const dialogShellStyles = `
     .nc-dialog-body {padding:4px 16px 16px;gap:20px}
     .nc-dialog-banner,.nc-dialog-result,.nc-dialog-effect {margin-inline:16px}
     .nc-dialog-footer {padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
-    .nc-dialog-note {display:none}
+    /* The reason a button stays greyed keeps its own line above the buttons. */
+    .nc-dialog-note {flex-basis:100%;text-align:start}
     .nc-dialog-actions {flex:1}
     .nc-dialog-actions .nc-button[data-kind=primary] {flex:1}
     .nc-dialog-position {min-width:44px}

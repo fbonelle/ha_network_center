@@ -934,6 +934,8 @@ const designStyles = `
   .inspector-facts dd[data-signal] > .signal-bars {margin-inline-end:6px}
   /* An old measurement: its second line, which says so, takes the warning colour; a slow answer too. */
   .inspector-facts dd[data-stale] > .fact-note {color:var(--warning-color,#b17822)}
+  /* A declared link its router contradicts: the line that says so takes the warning colour. */
+  .inspector-facts dd[data-contradicted] > .fact-note {color:var(--warning-color,#b17822)}
   .inspector-facts dd[data-response="slow"] {color:var(--warning-color,#b17822)}
   .inspector-facts dd[data-response="slow"] > .fact-note {color:var(--secondary-text-color)}
   .wifi-signal[data-stale] {opacity:.65;text-decoration:underline dotted;text-underline-offset:3px}

@@ -11,6 +11,10 @@ The optional address sweep makes equipment that no source reports resolvable: it
 empty datagram to each address of the host's own private IPv4 networks, which makes the
 host's network stack resolve that address (ARP). The answers are then read from the same
 ARP table as before. Nothing is sent outside those networks, and no port is opened.
+
+The optional identification probes (mDNS, NetBIOS, SNMP; see ``identity_probes``) ask the
+devices themselves for their name and identity, once a day at most each. Their names are
+proposed; the manufacturer and model SNMP reads fill the identity at the lowest rank.
 """
 
 from __future__ import annotations
@@ -36,14 +40,23 @@ from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_plan import handed_out, sweep_scope
 from .address_readings import address_readings, IDENTITY_FIELDS, followed_addresses, kept_identity, reported_hostname, reported_identity
 from .address_sweep import host_interfaces, resolve_addresses, sweep_plan, sweep_status, unknown_devices
-from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, REVERSE_DNS, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
+from .const import (
+    ADDRESS_SWEEP,
+    ADDRESS_SWEEP_MINUTES,
+    REVERSE_DNS,
+    SUPERVISION_DEFAULTS,
+    SUPERVISION_RANGES,
+    VIRTUAL_NEIGHBORS,
+)
 from .event import journal_committed, record_change
 from .thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from .thresholds import resolve as resolve_thresholds
 from .equipment_edits import tracking
-from .models import named_by_mac
+from .identity_probes import proposed_name
+from .models import meaningful_hostname, named_by_mac
 from .network_info import vendors
 from .network_inventory import NETWORK, arp_neighbors, presentation, preview, readable
+from .probe_runner import Interruptible, ProbeRunner
 from .provider_settings import DISABLED_SOURCES
 from .reverse_dns import RETRY_SECONDS, is_private, private_resolver, reverse_names
 from .transfer import NODE
@@ -67,7 +80,18 @@ def address_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, 1, f"ha_network_center.{entry_id}.addresses", private=True)
 
 
-class AddressMonitor:
+
+def _keep_hostname(state: dict[str, Any], row: Mapping[str, Any]) -> None:
+    """Keep the host name a source reports; a source that stops reporting takes nothing back.
+
+    A generic name kept from an earlier reading or version is dropped, so it is no longer offered.
+    """
+    if hostname := reported_hostname(row):
+        state["hostname"] = hostname
+    elif not meaningful_hostname(state.get("hostname")):
+        state.pop("hostname", None)
+
+class AddressMonitor(Interruptible):
     """Read the addresses on a schedule, sweep when asked to, and write what changed."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -100,6 +124,9 @@ class AddressMonitor:
         self.resolver: str | None = None
         self.reverse_counts: tuple[int, int] | None = None
         self.reverse_on: bool | None = None
+        # The identification probes (mDNS, NetBIOS, SNMP), which of them were on at the last configuration.
+        self.probes = ProbeRunner(hass, entry, self._publish_probes)
+        self.probes_on: frozenset[str] | None = None
         self.minutes: int | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
@@ -110,6 +137,7 @@ class AddressMonitor:
         data = await self.store.async_load()
         if not isinstance(data, dict):
             return
+        self.probes.restore(data.get("probes"))
         nodes = data.get("nodes")
         if isinstance(nodes, dict):
             self.nodes = {key: value for key, value in nodes.items() if isinstance(key, str) and isinstance(value, dict)}
@@ -142,9 +170,11 @@ class AddressMonitor:
         minutes = self.period()
         enabled = bool(self.entry.options.get(ADDRESS_SWEEP))
         asks_names = bool(self.entry.options.get(REVERSE_DNS))
-        # Turning either probe on reads the addresses at once.
-        turned_on = (enabled and self.sweep_on is False) or (asks_names and self.reverse_on is False)
-        self.sweep_on, self.reverse_on = enabled, asks_names
+        probes = frozenset(self.probes.enabled())
+        # Turning a probe on reads the addresses at once.
+        turned_on = ((enabled and self.sweep_on is False) or (asks_names and self.reverse_on is False)
+                     or (self.probes_on is not None and bool(probes - self.probes_on)))
+        self.sweep_on, self.reverse_on, self.probes_on = enabled, asks_names, probes
         if not enabled and self.sweep["state"] != "off":
             self._publish_sweep({"state": "off", "addresses": 0})
         first = self.unsubscribe is None
@@ -170,7 +200,10 @@ class AddressMonitor:
         self.unsubscribe = self.cancel_start = None
 
     async def close(self) -> None:
+        """Stop the schedule, cancel the questions in flight and wait for the reading to end."""
         self.stop()
+        self.interrupt()
+        self.probes.close()
         async with self.lock:
             pass
 
@@ -245,6 +278,7 @@ class AddressMonitor:
                 for row in rows:
                     if row.get("node") and len(found := await vendors(row["macs"])) == 1:
                         makers[row["node"]] = readable(found[0])[:160]
+            await self.probes.run(rows, self.nodes, self.networks, dt_util.utcnow().timestamp())
             if self.closed or self.entry.runtime_data is not runtime:
                 return
             if runtime.import_lock.locked():
@@ -308,7 +342,7 @@ class AddressMonitor:
         if self.resolver is None:
             self._publish_reverse("unavailable")
             return changed
-        found, asked = await reverse_names(self.resolver, waiting)
+        found, asked = await self.interruptible(reverse_names(self.resolver, waiting), ({}, 0))
         for key, name in found.items():
             state = self.nodes[key]
             state["reverse_at"] = now
@@ -323,6 +357,15 @@ class AddressMonitor:
                          len(waiting) - asked)
         self._publish_reverse("ok")
         return changed
+
+    def _publish_probes(self, status: dict[str, dict[str, Any]]) -> None:
+        runtime = getattr(self.entry, "runtime_data", None)
+        if runtime is not None:
+            runtime.publish_identity_probes(status)
+
+    def annotate(self, rows: Iterable[dict[str, Any]]) -> None:
+        """Add to inventory rows what the identification probes obtained (see ``ProbeRunner.annotate``)."""
+        self.probes.annotate(rows)
 
     def _publish_reverse(self, state: str) -> None:
         """Publish what the probe does: its state, the names it proposes and the counts of its last questions."""
@@ -366,6 +409,13 @@ class AddressMonitor:
                 # Declared dynamic again, the address is free to change.
                 del state["fixed_change"]
             self._note_presence(state, row, now)
+            # The trackers of the equipment and of its attached reports: each refresh reads
+            # them all to decide its presence (see ``read_trackers``).
+            if trackers := sorted({*row.get("trackers", ()), *(tracker for report in row.get("reports", ())
+                                                               for tracker in report.get("trackers", ()))}):
+                state["trackers"] = trackers
+            else:
+                state.pop("trackers", None)
             macs = sorted(row["macs"])
             if macs and not row.get("conflict") and set(macs) > set(record.get("mac_addresses", ())):
                 changed[key]["mac_addresses"] = macs
@@ -378,22 +428,8 @@ class AddressMonitor:
                         batch.append(self._address_change(record, state, before, ip, sources, carried, now, stamp))
                 state.update(ip=ip, ip_source=sources[0] if sources else None, ip_at=now)
                 state["gave"] = sorted({*state.get("gave", ()), *sources})
-            identity = reported_identity(self.hass, row, record)
-            if "manufacturer" not in identity and key in makers:
-                identity["manufacturer"] = {"value": makers[key], "source": "oui"}
-            previous = {field: state[field] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict)}
-            identity = kept_identity(identity, previous)
-            state.update(identity)
-            old = " ".join(previous[field]["value"] for field in IDENTITY_FIELDS if field in previous)
-            new = " ".join(state[field]["value"] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict))
-            # The first identity read is a starting point; a later, more precise one is told.
-            if old and new != old:
-                origin = [value["source"] for field, value in identity.items() if value != previous.get(field)]
-                batch.append({"kind": "identity_updated", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
-                              "name": record["name"], "node": key, "device": record.get("device_id"),
-                              "before": old, "after": new, "sources": list(dict.fromkeys(origin))})
-            if hostname := reported_hostname(row):
-                state["hostname"] = hostname
+            if line := self._identity(state, row, record, makers.get(key), stamp):
+                batch.append(line)
         batch.extend(self._withdrawn(records, changed, runtime, stamp))
         learned = self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ()))
         if changed:
@@ -426,6 +462,48 @@ class AddressMonitor:
             _LOGGER.info("Recorded address and identity changes: count=%d", len(batch))
         self._publish_findings(self._findings(records, now))
         return differs and not changed
+
+    def _identity(self, state: dict[str, Any], row: Mapping[str, Any], record: Mapping[str, Any], maker: str | None,
+                  stamp: str) -> dict[str, Any] | None:
+        """Keep the most precise manufacturer, model and host name of an equipment; return the Journal line of a change.
+
+        The sources come first, then what SNMP reads, then the vendor of the MAC prefix. A
+        name the probes obtained is proposed while the record is still named by its MAC address.
+        """
+        key = record["node_id"]
+        line = None
+        identity = reported_identity(self.hass, row, record)
+        probed = self.probes.results_for(row["macs"], record.get("ip"))
+        # What SNMP reads fills what no source gives, above the vendor of the MAC prefix only.
+        snmp: dict[str, Any] = probed["snmp"] if isinstance(probed.get("snmp"), dict) else {}
+        for field in IDENTITY_FIELDS:
+            if field not in identity and isinstance(snmp.get(field), str):
+                identity[field] = {"value": snmp[field], "source": "snmp"}
+        # The description the device declares is shown as it is read, and never parsed into a model.
+        if isinstance(snmp.get("description"), str):
+            state["snmp_description"] = snmp["description"]
+        else:
+            state.pop("snmp_description", None)
+        if "manufacturer" not in identity and maker:
+            identity["manufacturer"] = {"value": maker, "source": "oui"}
+        previous = {field: state[field] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict)}
+        identity = kept_identity(identity, previous)
+        state.update(identity)
+        old = " ".join(previous[field]["value"] for field in IDENTITY_FIELDS if field in previous)
+        new = " ".join(state[field]["value"] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict))
+        # The first identity read is a starting point; a later, more precise one is told.
+        if old and new != old:
+            origin = [value["source"] for field, value in identity.items() if value != previous.get(field)]
+            line = {"kind": "identity_updated", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
+                    "name": record["name"], "node": key, "device": record.get("device_id"),
+                    "before": old, "after": new, "sources": list(dict.fromkeys(origin))}
+        _keep_hostname(state, row)
+        # A name the probes obtained is proposed while the record is still named by its MAC address.
+        if not state.get("hostname") and named_by_mac(record["name"]) and (name := proposed_name(probed)):
+            state["probe_name"] = {"value": name[0], "source": name[1]}
+        else:
+            state.pop("probe_name", None)
+        return line
 
     def _withdrawn(self, records: Mapping[str, Mapping[str, Any]], changed: dict[str, dict[str, Any]],
                    runtime: Any, stamp: str) -> list[dict[str, Any]]:
@@ -603,7 +681,7 @@ class AddressMonitor:
             return len(done)
 
     def payload(self) -> dict[str, Any]:
-        return {"nodes": self.nodes, "pending": self.pending}
+        return {"nodes": self.nodes, "pending": self.pending, "probes": self.probes.results}
 
     async def flush_pending(self) -> None:
         """Write the saved Journal lines; a line leaves the store once the Recorder holds it."""

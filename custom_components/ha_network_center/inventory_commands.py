@@ -219,6 +219,8 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
                          change["policy"], len(change["publish"]))
     result = presentation(scanned or inventory_preview(hass, entry, neighbors), msg["include_optional"])
     await add_vendors(result["rows"], entry.options.get(DISABLED_SOURCES, ()))
+    if (addresses := getattr(entry.runtime_data, "address_monitor", None)) is not None:
+        addresses.annotate(result["rows"])
     result["scan_status"] = monitor.status()
     result["aliases"] = entry.options.get(MERGED_NODES, {})
     _LOGGER.debug("Network inventory reviewed: rows=%d", len(result["rows"]))

@@ -26,7 +26,7 @@ const thresholdGroups: {group: "link" | "wifi" | "quality" | "addresses"; fields
     ["degraded_minutes", "minutes"], ["latency_failed_ms", "ms"], ["recurring_min_days", "days"],
     ["recurring_latency_factor", "times"], ["recurring_latency_ms", "ms"]]},
   {group: "addresses", fields: [["address_gap_hours", "hours"], ["stale_ignored_days", "days"],
-    ["backbone_review_days", "days"], ["last_radio_days", "days"]]},
+    ["backbone_review_days", "days"], ["last_radio_days", "days"], ["link_unknown_days", "days"]]},
 ];
 
 /** The message that explains a refused pair, by its two thresholds. */

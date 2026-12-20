@@ -371,7 +371,7 @@ class AdminWorkshop {
       name.onclick = () => this.host.openOptions(node.node_id, node.name);
       const kind = document.createElement("small");
       // Role and room, then the IP address, or the MAC address when no IP is known.
-      kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area, node.ip ?? macText(node)]
+      kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area, equipmentAddress(m, node)]
         .filter(Boolean).join(" · ");
       const device = cell(name, "cell", "nc-cell-name");
       device.style.setProperty("--depth", String(Math.min(depth, 6)));

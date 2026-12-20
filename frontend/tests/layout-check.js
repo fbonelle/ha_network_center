@@ -1,10 +1,11 @@
 // Layout rules of a phone-width screen, evaluated in the panel fixture by the Chrome bench.
 // A screen is checked as the reader sees it: the open window when there is one, the page
-// otherwise. Three rules, each named in its report:
+// otherwise. Four rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
 //   the strips made to (the tab bar, a tab list, a path);
 // - no word is cut in the middle to fit its line;
-// - every control offers a target of at least 24 × 24 px.
+// - every control offers a target of at least 24 × 24 px;
+// - a window that says why its action waits (the note of its footer) shows that sentence.
 const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host';
 
 function deepAll(root, found = []) {
@@ -59,6 +60,12 @@ export function layoutProblems() {
         const lines = new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
         if (lines.size > 1) problems.add("word cut in two: “" + word[0] + "” in " + named(element));
       }
+    }
+  }
+  // The note of a window's footer says why a button stays greyed: it must be read, at any width.
+  if (dialog) {
+    for (const note of deepAll(dialog).filter(element => element.classList?.contains("nc-dialog-note"))) {
+      if (!note.hidden && note.textContent.trim() && !shown(note)) problems.add("footer note hidden: " + note.textContent.trim().slice(0, 40));
     }
   }
   if (document.scrollingElement.scrollWidth > innerWidth + 1) problems.add("the page scrolls sideways (" + document.scrollingElement.scrollWidth + " px)");

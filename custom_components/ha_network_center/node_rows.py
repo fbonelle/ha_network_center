@@ -20,6 +20,7 @@ from .const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
 from .icons import equipment_icon
+from .link_detection import detected_payload
 from .link_quality import LinkSources
 from .models import Node, named_by_mac
 from .network_sources import RADIO_NODES
@@ -29,6 +30,7 @@ from .provider_settings import SourceStates
 from .radios import radio_payload
 from .refresh_readings import compact
 from .sources import read_services
+from .thresholds import LINK_UNKNOWN_DAYS
 from .topology import Topology
 
 # Evidence fields served per equipment by get_node rather than published in every snapshot.
@@ -40,6 +42,7 @@ class NodeRows:
 
     _candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]]
     _deduced_wifi: set[UUID]
+    _detected_links: dict[UUID, tuple[str, str, float | None, float | None]]
     _link_sources: dict[UUID, LinkSources]
     _organizations: dict[UUID, dict[str, Any]]
     _path_rates: dict[UUID, dict[str, Any]]
@@ -54,12 +57,14 @@ class NodeRows:
     identity_profiles: Mapping[str, Mapping[str, str]]
     last_answer: dict[UUID, float]
     link_quality: dict[UUID, dict[str, Any]]
+    link_unknown_since: dict[UUID, float]
     maintenance: dict[UUID, float | None]
     node_entities: NodeEntities
     node_power: dict[UUID, Any]
     source_states: SourceStates
     supervision: dict[str, Any]
     switched_off: dict[UUID, float]
+    thresholds: dict[str, float]
     topology: Topology
 
     def _node_payload(self, node: Node, entities: Any, now: float, wifi: dict[UUID, dict[str, Any]], wifi_bands: dict[UUID, tuple[Any, Any]], observed_wifi: dict[UUID, str], network_routers: dict[Any, str],
@@ -76,6 +81,7 @@ class NodeRows:
             "last_wifi_parent_id": last_wifi[node.node_id][0] if node.node_id in last_wifi else None,
             "last_wifi_at": last_wifi[node.node_id][1] if node.node_id in last_wifi else None,
             "access_point_unknown": node.access_point_unknown,
+            **self._link_payload(node, health.own == "online", now),
             **self._candidate_payload(node, observed_wifi, estimated_wifi, network_routers.get(node.node_id),
                                       wifi[node.node_id]),
             **{key: value for key, value in wifi[node.node_id].items() if key not in EVIDENCE_FIELDS},
@@ -121,6 +127,23 @@ class NodeRows:
         # How an estimated access point was found: the client's subnet, or its network name.
         return {"estimated_wifi_source": "ssid" if node.node_id in self._deduced_wifi else "subnet", **link}
 
+    def _link_payload(self, node: Node, online: bool, now: float) -> dict[str, Any]:
+        """The link detected for an equipment that declares none, and whether to ask how it is linked.
+
+        An equipment that answers while no source has told its link for ``link_unknown_days``
+        is to specify (``link_to_specify``), unless the administrator accepted that nobody knows
+        (``link_unknown``) or it hangs from a switch, which can only be a cable.
+        """
+        found = detected_payload(self._detected_links.get(node.node_id))
+        if node.link_unknown:
+            found["link_unknown"] = True
+        since = self.link_unknown_since.get(node.node_id)
+        parent = self.topology.nodes.get(node.parent_id) if node.parent_id else None
+        if (online and since is not None and not found and (parent is None or parent.node_type != "switch")
+                and now - since >= self.thresholds[LINK_UNKNOWN_DAYS] * 86400):
+            found["link_to_specify"] = True
+        return found
+
     def _declared_payload(self, node: Node) -> dict[str, Any]:
         """What the declarations and the link readings add to an equipment, each only when it has something to say."""
         # Asked for every equipment at every refresh: a reading nobody has is not looked up for each.
@@ -161,8 +184,11 @@ class NodeRows:
         # here can read the MAC address behind it, which has to be typed.
         networks = self.address_monitor.networks if self.address_monitor else ()
         off_link = bool("mac" in missing and ip and networks and not any(IPv4Address(ip) in network for network in networks))
-        # A host name a source reports always wins over the name the reverse DNS probe obtained.
-        hostname = seen.get("hostname") or seen.get("reverse_name")
+        # A host name a source reports always wins over a name the identification probes obtained
+        # (mDNS, NetBIOS, then SNMP), and those over the name the reverse DNS probe obtained.
+        probed: dict[str, Any] = seen["probe_name"] if isinstance(seen.get("probe_name"), dict) else {}
+        hostname = seen.get("hostname") or probed.get("value") or seen.get("reverse_name")
+        origin = None if seen.get("hostname") else probed.get("source") if probed.get("value") else "reverse_dns"
         return compact({
             "mac_addresses": list(node.mac_addresses),
             "ip_source": (seen.get("ip_source") if seen.get("ip") == ip else "manual") if ip else None,
@@ -173,7 +199,8 @@ class NodeRows:
             "identity": identity or None,
             # Offered as a name while the equipment still carries its MAC address as one.
             "suggested_name": hostname if hostname and named_by_mac(node.name) and hostname != node.name else None,
-            "suggested_name_source": "reverse_dns" if hostname and not seen.get("hostname") and named_by_mac(node.name) else None,
+            "suggested_name_source": origin if hostname and named_by_mac(node.name) else None,
+            "snmp_description": seen.get("snmp_description"),
         })
 
     def _organization(self, node: Node) -> dict[str, Any]:

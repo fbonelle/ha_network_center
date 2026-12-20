@@ -210,6 +210,15 @@
       },
       "reverse_dns": {
         "name": "Noms per DNS invers"
+      },
+      "probe_mdns": {
+        "name": "Noms per mDNS"
+      },
+      "probe_netbios": {
+        "name": "Noms per NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identificació per SNMP"
       }
     },
     "device_tracker": {
@@ -350,6 +359,9 @@
               "link": "Enllaç",
               "speed_mbps": "Velocitat Ethernet declarada (Mbit/s)",
               "link_confirmed": "Connexió física verificada"
+            },
+            "data_description": {
+              "link": "«Segons les observacions» pren l’enllaç que detecten les fonts: avui {detected}. Trieu un enllaç només per corregir el que s’ha detectat."
             }
           },
           "presence": {
@@ -545,7 +557,10 @@
           "supervision_enabled": "Supervisió de la xarxa",
           "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)",
           "address_sweep": "Escombratge d’adreces (resol cada adreça de les xarxes de Home Assistant)",
-          "reverse_dns": "Noms per DNS invers (demana al servidor DNS privat de la xarxa el nom dels equips coneguts només per la seva adreça MAC)"
+          "reverse_dns": "Noms per DNS invers (demana al servidor DNS privat de la xarxa el nom dels equips coneguts només per la seva adreça MAC)",
+          "probe_mdns": "Noms per mDNS (pregunta a cada dispositiu, a la seva adreça, el nom que s’atribueix a la xarxa local)",
+          "probe_netbios": "Noms per NetBIOS (pregunta el nom als ordinadors, NAS i impressores que el publiquen en NetBIOS)",
+          "probe_snmp": "Identificació per SNMP (llegeix, només en lectura amb la comunitat «public», el nom, el fabricant i el model que declara el dispositiu)"
         }
       },
       "alert_rules": {
@@ -616,7 +631,7 @@
         "wired": "Per cable",
         "wifi": "Wi-Fi",
         "mesh": "Malla",
-        "unknown": "Desconegut",
+        "unknown": "Segons les observacions",
         "entity": "Entitat",
         "ping_entity": "Ping",
         "uptime_kuma": "Uptime Kuma",
@@ -630,7 +645,11 @@
         "mqtt": "MQTT",
         "dynamic": "Dinàmica (donada per DHCP, pot canviar)",
         "reserved": "Reservada (fixada per DHCP a l’encaminador)",
-        "static": "Fixada a l’equip (fora de DHCP)"
+        "static": "Fixada a l’equip (fora de DHCP)",
+        "detected_none": "res detectat de moment",
+        "detected_router": "detectat per l’encaminador",
+        "detected_radio": "detectat per la ràdio",
+        "detected_last_known": "l’últim conegut"
       }
     }
   },

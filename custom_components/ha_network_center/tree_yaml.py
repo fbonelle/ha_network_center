@@ -19,7 +19,7 @@ KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,119}$")
 PATHS = {
     "node_id": "id", "name": "name", "node_type": "role", "icon": "icon", "family": "family",
     "is_root": "root", "parent_id": "uplink.parent", "link": "uplink.type",
-    "link_confirmed": "uplink.confirmed", "speed_mbps": "uplink.speed_mbps", "parent_port": "uplink.port",
+    "link_confirmed": "uplink.confirmed", "link_unknown": "uplink.type_unknown", "speed_mbps": "uplink.speed_mbps", "parent_port": "uplink.port",
     "port_count": "ports.count", "port_speed_mbps": "ports.speed_mbps", "fast_port_count": "ports.fast.count",
     "fast_port_speed_mbps": "ports.fast.speed_mbps", "uplink_port": "ports.uplink",
     "ip": "network.ip", "hostname": "network.hostname", "assigned_router_id": "network.router",
@@ -48,7 +48,7 @@ FIELDS = {path: field for field, path in PATHS.items()}
 # A value equal to what an absent field means is not written: a record saved by a form
 # carries these explicitly, and the export stays the same as before the save.
 EXPORT_DEFAULTS: dict[str, Any] = {
-    "is_root": False, "link_confirmed": False, "unmanaged": False, "access_point_unknown": False,
+    "is_root": False, "link_confirmed": False, "unmanaged": False, "access_point_unknown": False, "link_unknown": False,
     "strict": False, "sleepy": False, "absence_notify_recovery": False, "checkin_tolerance": 0,
     "importance": "normal", "node_type": "device", "link": "unknown", "ip_assignment": "dynamic",
 }

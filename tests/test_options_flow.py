@@ -54,6 +54,19 @@ def run(coroutine):
     return asyncio.run(coroutine)
 
 
+# The equipment form reads its own translations for the help of the link field: the synthetic
+# Home Assistant holds none, so each word reads as its key.
+_TRANSLATIONS = patch("custom_components.ha_network_center.equipment_form.async_get_translations", AsyncMock(return_value={}))
+
+
+def setUpModule():
+    _TRANSLATIONS.start()
+
+
+def tearDownModule():
+    _TRANSLATIONS.stop()
+
+
 class MenuTests(unittest.TestCase):
     def test_menu_follows_the_configuration(self):
         flow, entry = options_flow(components={"dhcp"})

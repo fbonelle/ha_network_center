@@ -57,6 +57,13 @@ if (view === "placement") {
     access_point_excluded: ["cellar-ap"]});
   nodes.find(node => node.node_id === "phone3").effective_status = "offline";
 }
+// The link question: two devices answer while no source has told their link for days.
+if (view === "linkquestion") {
+  for (const [node_id, name] of [["plug", fr ? "Prise du garage" : "Garage plug"], ["doorbell", fr ? "Sonnette" : "Doorbell"]]) {
+    nodes.push({node_id, name, parent_id: null, network_router_id: "router", link: "unknown", ip: "192.0.2." + (node_id === "plug" ? 70 : 71),
+      own_status: "online", effective_status: "online", link_to_specify: true});
+  }
+}
 // How each record is configured, as the Administration equipment table shows it.
 const setup = (presence, extra = {}) => ({tracking: "supervise", presence, services: 0, critical: false, absence_alert_minutes: null,
   intermittent: false, grace_period: null, area_id: null, ...extra});
@@ -144,9 +151,10 @@ const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
-    address_sweep: true, reverse_dns: true},
+    address_sweep: true, reverse_dns: true, probe_mdns: true, probe_netbios: true, probe_snmp: false},
   address_sweep: {state: "ok", addresses: 253, answered: 27, unknown: 2},
   reverse_dns: {state: "ok", proposed: 1, asked: 3, named: 1},
+  identity_probes: {mdns: {state: "ok", asked: 6, answered: 3}, netbios: {state: "ok", asked: 6, answered: 1}, snmp: {state: "off"}},
   wifi_proposals: [{node_id: "ap", ssid: "Demo-Guests", bssid: "02:00:5e:20:00:14", band_ghz: 5, client_id: "client2", ambiguous: false}],
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
     incident_retention_days: 30, incident_history_limit: 500},
@@ -382,7 +390,7 @@ if (cardViews[view]) {
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration"};
+    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -550,6 +558,22 @@ if (cardViews[view]) {
     if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
       throw new Error("The record does not name what the inventory holds");
   }
+  if (view === "linkquestion") {
+    // Administration places the devices nothing describes, in one window that asks each its question.
+    const card = [...root.querySelectorAll(".nc-todo-card")].find(item => /^(Appareils à placer|Devices to place)/.test(item.querySelector("h3").textContent));
+    if (!card) throw new Error("To do does not list the devices to place");
+    [...card.querySelectorAll("button")].find(button => /^(Placer|Place)…$/.test(button.textContent)).click();
+    await settle(300);
+    const dialog = root.querySelector("dialog.waiting-placement[open]");
+    if (!dialog) throw new Error("The placement window did not open over Administration");
+    const input = dialog.querySelector('input[name^="link-"][value="wired"]');
+    if (!input) throw new Error("The placement window does not ask for the link");
+    input.click();
+    await settle(100);
+    if (input.closest("label").querySelector("select").hidden) throw new Error("A cable must ask where it is plugged in");
+    const box = dialog.getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+  }
   if (view === "bulkeffect") {
     // The tracking about to be applied to a selection says which incidents it will end.
     const workshop = root.querySelector(".nc-workshop") ?? root;
@@ -591,7 +615,7 @@ if (cardViews[view]) {
     dialog.querySelector('.nc-segmented [data-value="observe"]').click();
     const effect = dialog.querySelector(".nc-dialog-effect");
     for (let attempt = 0; attempt < 40 && effect.hidden; attempt++) await settle(50);
-    if (!/(sera clos comme « suite à un réglage »|will be closed as “following a setting”)/.test(effect.textContent))
+    if (!/(sera clos comme « suite à un réglage »|will be closed as “following a setting”)/.test(effect.textContent))
       throw new Error("The tracking window does not announce what the tracking will do: " + effect.textContent);
     const box = dialog.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});

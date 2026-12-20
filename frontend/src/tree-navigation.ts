@@ -7,9 +7,11 @@ function displayNode(node: TopologyNode): TopologyNode {
   const parent = node.parent_id || observed || estimated || last || node.network_router_id;
   const mapAssociation = node.parent_id || observed ? undefined
     : estimated ? "estimated" : last ? "last_known" : node.network_router_id ? "network" : undefined;
+  // A declared link wins; without one, the link the sources show now or last showed.
+  const declared = node.link && node.link !== "unknown";
   const link = node.link === "wired" ? "wired" : node.observed_wifi_parent_id ||
-    (node.wifi_band_ghz != null && (!node.link || node.link === "unknown")) ? "wifi" : node.link;
-  return {...node, parent_id:parent ?? null, mapAssociation, link};
+    (node.wifi_band_ghz != null && !declared) ? "wifi" : declared ? node.link : node.detected_link ?? node.link;
+  return {...node, parent_id:parent ?? null, mapAssociation, link, linkDetected: !declared && link === node.detected_link};
 }
 
 function topologyChildren(nodes: TopologyNode[]) {

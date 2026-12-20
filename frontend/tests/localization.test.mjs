@@ -102,3 +102,11 @@ test("every merge conflict and nested alert setting has a standalone label in al
     assert.notEqual(value("digest",false),"false");
   }
 });
+
+test("French quotation marks hold their words with a narrow no-break space", () => {
+  // An ordinary space lets « or » begin or end a line alone, away from the name it quotes.
+  const french = [JSON.stringify(locale("fr").messages), readFileSync(new URL("translations/fr.json", component), "utf8")];
+  for (const text of french) {
+    assert.doesNotMatch(text, /« | »/, "an ordinary space beside a French quotation mark");
+  }
+});

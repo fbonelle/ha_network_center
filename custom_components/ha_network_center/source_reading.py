@@ -23,7 +23,7 @@ from .models import Node
 from .network_sources import client_band
 from .refresh_readings import RefreshReadings
 from .setting_preview import power_switch_quality, switch_says_off
-from .sources import inventory_observation, read_connectivity
+from .sources import read_connectivity, read_trackers, tracker_silence
 from .wifi import wifi_report
 
 if TYPE_CHECKING:
@@ -41,6 +41,8 @@ class SourceReading:
     """The reading steps of a supervision refresh. Mixed into the runtime class."""
 
     _link_sources: dict[UUID, LinkSources]
+    # The topology the owners of declared trackers were listed for, and those owners.
+    _tracker_owners: tuple[Any, dict[str, UUID]] = (None, {})
     _wired_without_candidate: int
     hass: HomeAssistant
     last_answer: dict[UUID, float]
@@ -61,6 +63,7 @@ class SourceReading:
         def _read_ports(self, readings: RefreshReadings) -> None: ...
         def _read_wan(self, now: float) -> None: ...
         def _remember_radios(self, readings: RefreshReadings, now: float) -> None: ...
+        def _detect_links(self, readings: RefreshReadings, now: float) -> None: ...
         def maintenance_payload(self) -> dict[str, Any]: ...
         def still_switched_off(self, node_id: UUID, observation: Any) -> bool: ...
 
@@ -84,6 +87,7 @@ class SourceReading:
         self._deduce_from_networks(readings)
         self._read_ports(readings)
         self._remember_radios(readings, now)
+        self._detect_links(readings, now)
         return readings
 
     def _place_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
@@ -118,21 +122,32 @@ class SourceReading:
                 if (ap := associations.get(node.node_id)) and serving_router(self.topology, UUID(ap)) != node.assigned_router_id:
                     associations.pop(node.node_id)
 
-    def _read_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float, observer_root: UUID | None) -> None:
-        """Read one equipment's connectivity, presence, power and traffic sources."""
-        sources = readings.sources
-        observation, connectivity_diagnostic = read_connectivity(
-            node, self.source_states, entities, self.observer_id,
-            observer_root == self.topology.roots[node.node_id], now,
-            self.supervision[CONNECTIVITY_DEFAULT_AGE],
-        )
-        if (observation is not None and observation.reachable and not observation.service
-                and observation.observed_at > self.last_answer.get(node.node_id, 0)):
-            self.last_answer[node.node_id] = observation.observed_at
-            # Written at most every five minutes, and on shutdown by the store itself.
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
-        diagnostics: dict[str, Any] = {"connectivity": connectivity_diagnostic}
-        tracker_observation = inventory_observation(node, self.source_states, entities, now)
+    def attached_trackers(self, node: Node) -> tuple[str, ...]:
+        """The trackers of the record's attached reports, as the last address reading found them.
+
+        A record with a presence entity of its own reads none of them; a tracker another
+        record declares as its own is that record's.
+        """
+        monitor = getattr(self, "address_monitor", None)
+        if node.state_entity or monitor is None:
+            return ()
+        found = monitor.nodes.get(str(node.node_id), {}).get("trackers", ())
+        if self._tracker_owners[0] is not self.topology:
+            self._tracker_owners = (self.topology, {
+                tracker: other.node_id for other in self.topology.nodes.values()
+                for tracker in (other.router_tracker, other.inventory_tracker) if tracker})
+        owners = self._tracker_owners[1]
+        return tuple(tracker for tracker in found if isinstance(tracker, str) and owners.get(tracker, node.node_id) == node.node_id)
+
+    def _read_presence(self, node: Node, readings: RefreshReadings, entities: Any, now: float,
+                       observation: Any, diagnostics: dict[str, Any]) -> None:
+        """Read the trackers of one equipment, and what its optional inventory entities publish."""
+        tracker_observation, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
+        if trackers:
+            diagnostics["trackers"] = trackers
+        if not node.state_entity and (silent := tracker_silence(trackers)):
+            # A record known through its trackers alone is without news because they are.
+            diagnostics["presence"] = silent
         if tracker_observation:
             readings.observations.append(tracker_observation)
             if (tracker_observation.reachable and node.link != "wired"
@@ -155,6 +170,22 @@ class SourceReading:
                     (tracker_observation is not None and tracker_observation.reachable is False)
                     or (observation is not None and observation.reachable is False and not observation.service)) else None,
             }
+
+    def _read_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float, observer_root: UUID | None) -> None:
+        """Read one equipment's connectivity, presence, power and traffic sources."""
+        sources = readings.sources
+        observation, connectivity_diagnostic = read_connectivity(
+            node, self.source_states, entities, self.observer_id,
+            observer_root == self.topology.roots[node.node_id], now,
+            self.supervision[CONNECTIVITY_DEFAULT_AGE],
+        )
+        if (observation is not None and observation.reachable and not observation.service
+                and observation.observed_at > self.last_answer.get(node.node_id, 0)):
+            self.last_answer[node.node_id] = observation.observed_at
+            # Written at most every five minutes, and on shutdown by the store itself.
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+        diagnostics: dict[str, Any] = {"connectivity": connectivity_diagnostic}
+        self._read_presence(node, readings, entities, now, observation, diagnostics)
         readings.node_sources[node.node_id] = diagnostics
         if observation is not None:
             readings.observations.append(observation)
