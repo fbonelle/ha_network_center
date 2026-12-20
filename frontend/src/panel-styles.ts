@@ -408,6 +408,17 @@ const panelStyleSheet = `
       .equipment-diagnostic ol > li > time {margin-inline-end:8px}
       .diagnostic-group h5 {margin:10px 0 4px;font-size:var(--nc-font-s);color:var(--secondary-text-color);text-transform:none}
       .diagnostic-group p {margin:2px 0}
+      /* The trackers read for the presence: one row each, the one that decides marked. */
+      .diagnostic-trackers {width:100%;margin:6px 0 2px;border-collapse:collapse;table-layout:fixed;font-size:var(--nc-font-s)}
+      .diagnostic-trackers caption {text-align:start;color:var(--secondary-text-color);padding-bottom:4px}
+      .diagnostic-trackers th,.diagnostic-trackers td {padding:6px 6px 6px 0;border-top:1px solid var(--divider-color);text-align:start;vertical-align:top;overflow-wrap:anywhere;font-weight:400}
+      .diagnostic-trackers thead th {color:var(--secondary-text-color);border-top:0}
+      .diagnostic-trackers th:first-child {width:46%}
+      .diagnostic-trackers th:last-child {width:24%}
+      .diagnostic-trackers small {display:block;color:var(--secondary-text-color)}
+      .diagnostic-trackers button {all:unset;cursor:pointer;color:var(--primary-color);overflow-wrap:anywhere;min-height:24px;display:inline-block}
+      .diagnostic-trackers button:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
+      .diagnostic-trackers tr[data-decides] td:last-child {font-weight:500;color:var(--primary-color)}
       .equipment-diagnostic time {font-variant-numeric:tabular-nums}
       .diagnostic-fold {margin-block:6px}
       .diagnostic-fold summary {font-size:var(--nc-font-s);font-weight:600;color:var(--secondary-text-color)}

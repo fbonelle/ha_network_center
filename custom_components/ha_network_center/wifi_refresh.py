@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from .attachment import serving_router
 from .attachment_changes import AttachmentTracker
 from .event import record_change
+from .link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
 from .models import Node
 from .network_sources import RADIO_NODES
 from .ports import path_rates, port_facts
@@ -38,6 +39,7 @@ class WifiRefresh:
     _attachments_topology: Any
     _candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]]
     _deductions: tuple[Any, dict[tuple[Any, ...], Any]]
+    _links_saved_at: float
     _last_radio_saved: dict[UUID, float]
     _path_cache: tuple[Any, Any, dict[UUID, dict[str, Any]]]
     _port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]]
@@ -45,7 +47,9 @@ class WifiRefresh:
     attachments: AttachmentTracker
     entry_id: str
     hass: HomeAssistant
+    last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    link_unknown_since: dict[UUID, float]
     maintenance_store: Any
     paused_since: float | None
     source_states: SourceStates
@@ -178,6 +182,53 @@ class WifiRefresh:
             if router and str(serving_router(self.topology, access_point)) != router:
                 continue
             readings.last_wifi[node_id] = (ap, at)
+
+    def _detect_links(self, readings: RefreshReadings, now: float) -> None:
+        """Detect the link of each equipment that declares none, and remember it while it is away.
+
+        The link the readings show now is kept with its time; without a current reading the
+        last one stands, as the last known link, for as long as the last access point does
+        (``last_radio_days``). An equipment no source has ever described is dated from the
+        first refresh that knows nothing of its link, so Administration can ask about it.
+        The store is written when a link appears, changes or is lost, and once an hour for
+        the times of the links still read. A link declared by the administrator ends the
+        wait of an equipment nothing described: if the declaration is withdrawn later, the
+        wait starts again from that refresh.
+        """
+        topology, changed = self.topology, False
+        keep = self.thresholds[LAST_RADIO_DAYS] * 86400
+        for node in topology.nodes.values():
+            node_id = node.node_id
+            if (node.link in DECLARED_LINKS or node.is_root or node.node_type in INFRASTRUCTURE_ROLES
+                    or topology.children[node_id]):
+                changed |= self.link_unknown_since.pop(node_id, None) is not None
+                continue
+            band = readings.wifi_bands.get(node_id, (None, None))[0]
+            found = current_link(readings.wifi[node_id], band,
+                                 readings.observed_wifi.get(node_id) or readings.estimated_wifi.get(node_id))
+            if found is not None:
+                link, source = found
+                previous = self.last_link.get(node_id)
+                # The band of a Wi-Fi link is remembered with it, the last one read while none is read now.
+                band = band if link == "wifi" and band is not None else previous[2] if previous and link == "wifi" == previous[0] else None
+                self.last_link[node_id] = (link, now, band)
+                changed |= previous is None or previous[0] != link or previous[2] != band
+                readings.detected_links[node_id] = (link, source, None, None)
+            elif (kept := self.last_link.get(node_id)) and now - kept[1] < keep:
+                readings.detected_links[node_id] = (kept[0], "last_known", kept[1], kept[2])
+            if node_id in readings.detected_links:
+                changed |= self.link_unknown_since.pop(node_id, None) is not None
+            elif node_id not in self.link_unknown_since:
+                self.link_unknown_since[node_id] = now
+                changed = True
+        # The times of the links still read are written once an hour for every equipment at once.
+        if not changed and self.last_link and now - self._links_saved_at >= 3600:
+            changed = True
+        if changed:
+            self._links_saved_at = now
+            _LOGGER.debug("Detected links updated: detected=%d, unknown=%d",
+                          len(readings.detected_links), len(self.link_unknown_since))
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
 
     def _track_attachments(self, readings: RefreshReadings, now: float) -> None:
         """Tell the Journal when a client's band, medium or router-named access point changes and holds.

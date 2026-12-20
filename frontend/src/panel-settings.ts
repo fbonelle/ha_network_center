@@ -209,6 +209,15 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
           probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none];
       if (said.length) hint.textContent += " · " + said.join(" · ");
     }
+    // Each identification probe says how many devices it asked and how many answered, or why it asks nothing.
+    if (key.startsWith("probe_") && state) {
+      const probe = this.snapshot?.identity_probes?.[key.slice(6) as ProbeName], a = this.messages.addresses;
+      const said = probe?.state === "unavailable" ? [probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable]
+        : probe?.state !== "ok" ? [] : probe.asked == null ? [a.probe_idle]
+        : [this.plural(a.probe_asked_one, a.probe_asked_other, probe.asked),
+          probe.answered ? this.plural(a.probe_answered_one, a.probe_answered_other, probe.answered) : a.probe_answered_none];
+      if (said.length) hint.textContent += " · " + said.join(" · ");
+    }
     input.disabled = input.dataset.pending === "true" || state === undefined;
     input.indeterminate = state === undefined;
     input.checked = state === true;

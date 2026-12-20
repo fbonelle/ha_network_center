@@ -13,9 +13,24 @@ MAX_CONNECTIVITY_MAX_AGE = 604800
 _MAC_NAME = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
 
 
+# Host names that say nothing about a device: the defaults operating systems, firmware and
+# routers send or show when a device names nothing, and the placeholders of name services.
+GENERIC_HOST_NAMES = frozenset({
+    "localhost", "unknown", "none", "null", "host", "client", "device", "dhcp",
+    "linux", "android", "espressif", "private", "network device",
+})
+
+
 def named_by_mac(name: str) -> bool:
     """Whether a name is a MAC address: an equipment added before any source named it."""
     return bool(_MAC_NAME.fullmatch(name.strip()))
+
+
+def meaningful_hostname(name: str | None) -> bool:
+    """Whether a reported host name says something: not empty, not a MAC address, not a generic default."""
+    text = (name or "").strip()
+    return bool(text) and not named_by_mac(text) and not named_by_mac(text.replace("-", ":")) \
+        and text.casefold() not in GENERIC_HOST_NAMES
 
 
 class Status(StrEnum):
@@ -105,6 +120,9 @@ class Node:
     # The administrator accepts that no source names this client's access point: it stays
     # on its router's network without being offered for placement again.
     access_point_unknown: bool = False
+    # The administrator accepts that no source tells how this equipment is linked: Administration
+    # stops asking until the equipment changes parent or its link is declared.
+    link_unknown: bool = False
     network_max_age: int = DEFAULT_CONNECTIVITY_MAX_AGE
     yaml_key: str | None = None
     speed_mbps: int | None = None

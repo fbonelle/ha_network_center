@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.1"
+VERSION = "2026.12.3.2"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -63,9 +63,16 @@ ADDRESS_SWEEP = "address_sweep"
 # Reverse DNS: ask the network's own private name server for the name of equipment still known
 # by its MAC address only. Off unless an administrator turns it on.
 REVERSE_DNS = "reverse_dns"
+# Identification probes: ask the equipment itself for its name (mDNS, NetBIOS) and for its
+# name, manufacturer and model (SNMP, read only). Each is off unless an administrator turns it on.
+PROBE_MDNS = "probe_mdns"
+PROBE_NETBIOS = "probe_netbios"
+PROBE_SNMP = "probe_snmp"
+# The option of each probe, by the probe's name.
+PROBE_OPTIONS = {"mdns": PROBE_MDNS, "netbios": PROBE_NETBIOS, "snmp": PROBE_SNMP}
 NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
                     DISCOVERY_NOTIFICATIONS: False, SUPERVISION_ENABLED: True, ADDRESS_SWEEP: False,
-                    REVERSE_DNS: False}
+                    REVERSE_DNS: False, PROBE_MDNS: False, PROBE_NETBIOS: False, PROBE_SNMP: False}
 
 # Alert when the IP address of a backbone equipment changes: off unless an administrator turns
 # it on, sent to one notify entity or, without one, as a Home Assistant persistent notification.

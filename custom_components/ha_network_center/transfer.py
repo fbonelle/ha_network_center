@@ -117,6 +117,7 @@ NODE_FIELDS = vol.Schema({
     vol.Optional("backhaul"): vol.In(BACKHAULS),
     vol.Optional("reported_ap_name"): vol.All(str, vol.Length(max=120)),
     vol.Optional("access_point_unknown"): bool,
+    vol.Optional("link_unknown"): bool,
     vol.Optional("network_max_age"): vol.All(int, vol.Range(min=1, max=MAX_CONNECTIVITY_MAX_AGE)),
     vol.Optional("wifi_subnets"): vol.All(str, vol.Length(max=512)),
     vol.Optional("lan_subnets"): vol.All(str, vol.Length(max=512)),

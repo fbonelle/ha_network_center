@@ -45,6 +45,9 @@ class RefreshReadings:
     # The declared ports of each switch, and the smallest declared capacity on the path to each equipment.
     ports: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     path_rates: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    # The link detected for each equipment without a declared one: the link, its origin
+    # (radio, router or last_known) and, for a remembered link, the time it was last seen and its band.
+    detected_links: dict[UUID, tuple[str, str, float | None, float | None]] = field(default_factory=dict)
     # Clients their tracker no longer reports, kept on the network of the router declared for it.
     kept_on_router: int = 0
 

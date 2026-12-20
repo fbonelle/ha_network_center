@@ -80,6 +80,8 @@ class JournalWording {
     if (entry.kind === "topology_imported") return {label: j.whole_network};
     // The devices one scan discovered together: the scan is the subject, each device follows as a link.
     if (entry.kind === "devices_discovered") return {label: j.discovery_scan};
+    // The identities one reading updated together: the reading is the subject, each equipment follows as a link.
+    if (entry.kind === "identities_updated") return {label: j.identity_reading};
     // A rule removed with its record: the record is gone, and has no name left to show.
     if (entry.kind === "alert_rule_removed" && !entry.name) return {label: j.removed_equipment};
     if (!entry.node_id && ["maintenance", "maintenance_ended"].includes(entry.kind)) return {label: j.whole_network};
@@ -93,6 +95,12 @@ class JournalWording {
     const before = entry.detail.before, after = entry.detail.after;
     if (entry.kind === "sleeps") return this.plural(lines.sleeps_one, lines.sleeps_other, count);
     if (entry.kind === "devices_discovered") return this.plural(lines.devices_discovered_one, lines.devices_discovered_other, count);
+    if (entry.kind === "identities_updated") {
+      // A reading whose every change came from SNMP says so: the probe is the one source to check.
+      const snmp = Array.isArray(entry.detail.sources) && entry.detail.sources.length > 0 && entry.detail.sources.every(source => source === "snmp");
+      return snmp ? this.plural(lines.identities_snmp_one, lines.identities_snmp_other, count)
+        : this.plural(lines.identities_updated_one, lines.identities_updated_other, count);
+    }
     // A fault that ended because a setting changed did not end by an answer.
     if (entry.kind === "fault_resolved" && entry.detail.resolution === "setting_changed") return lines.fault_closed_setting;
     if (entry.kind === "alert_rule_removed" && entry.detail.scope === "network") return lines.alert_rule_removed_network;
@@ -246,14 +254,17 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
   const action = document.createElement("span");
   action.textContent = wording.action(entry);
   li.append(action);
-  // The devices of one scan, each a link to its own record.
-  if (entry.kind === "devices_discovered" && Array.isArray(entry.detail.items)) {
+  // The devices of one scan, or the equipment one reading identified, each a link to its own record.
+  if ((entry.kind === "devices_discovered" || entry.kind === "identities_updated") && Array.isArray(entry.detail.items)) {
     const names = document.createElement("span");
     names.className = "journal-items";
-    (entry.detail.items as {key?: string; name?: string; node_id?: string | null}[]).forEach((item, index) => {
+    (entry.detail.items as {key?: string; name?: string; node_id?: string | null; before?: string; after?: string}[]).forEach((item, index) => {
       if (index) names.append(", ");
       const name = String(item.name ?? "");
-      names.append(subjectLink({node_id: item.node_id, key: item.key ?? item.node_id ?? undefined, name}, name) ?? name);
+      const link = subjectLink({node_id: item.node_id, key: item.key ?? item.node_id ?? undefined, name}, name);
+      // An updated identity keeps what it was and what it became, read on the name.
+      if (link && item.before && item.after) link.title = item.before + " → " + item.after;
+      names.append(link ?? name);
     });
     li.append(names);
   }

@@ -13,7 +13,7 @@ from custom_components.ha_network_center.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, presentation, preview, readable,
 )
 from custom_components.ha_network_center.models import Node
-from custom_components.ha_network_center.sources import inventory_observation
+from custom_components.ha_network_center.sources import inventory_observation, read_trackers, tracker_silence
 
 
 class InventoryTests(TestCase):
@@ -232,6 +232,28 @@ class InventoryTests(TestCase):
         for key in ("far", "private", "beside-client"):
             self.assertNotIn("suggested_owner", out[key], key)
 
+    def test_radio_interface_is_recognised_by_a_declared_bssid(self):
+        def row(key, mac, kind=None, bssids=()):
+            item = dict(key=key, node=key if kind else None, policy="supervise" if kind else "review", macs=[mac],
+                        ips=[], sources=["registry"], identity=[{"field": "type", "value": kind}] if kind else [])
+            return dict(item, bssids=list(bssids)) if bssids else item
+        ap = row("ap", "1c:00:00:00:01:10", "access_point",
+                 ["1e:00:00:00:01:11", "1e:00:00:00:01:12", "02:00:00:00:01:13"])
+        clients = [row("one", "1c:00:00:00:01:11"), row("two", "1c:00:00:00:01:12"), row("three", "1c:00:00:00:01:13")]
+        out = {r["key"]: r for r in presentation({"rows": [ap, *clients]})["rows"]}
+        self.assertEqual({key: out[key].get("suggested_owner") for key in ("one", "two", "three")},
+                         {"one": "ap", "two": "ap", "three": "ap"},
+                         "the third radio, three steps away, is recognised by its declared BSSID")
+        private = row("private", "1e:00:00:00:01:13")
+        self.assertNotIn("suggested_owner", {r["key"]: r for r in presentation({"rows": [ap, private]})["rows"]}["private"],
+                         "a locally administered address proposes nothing")
+        other = row("other", "2c:00:00:00:02:10", "access_point", ["2e:00:00:00:01:13"])
+        out = {r["key"]: r for r in presentation({"rows": [ap, other, clients[2]]})["rows"]}
+        self.assertNotIn("suggested_owner", out["three"], "two access points could own it: nothing is proposed")
+        stranger = row("stranger", "1c:00:00:00:09:99")
+        self.assertNotIn("suggested_owner", {r["key"]: r for r in presentation({"rows": [ap, stranger]})["rows"]}["stranger"],
+                         "an address that matches no BSSID and lies far from the access point proposes nothing")
+
     def test_adopted_tracker_joins_its_router_network(self):
         router, client = str(UUID(int=7)), str(UUID(int=8))
         records = [{"node_id": router, "name": "Synthetic Router", "node_type": "router", "device_id": "router-device"}]
@@ -260,6 +282,70 @@ class InventoryTests(TestCase):
         self.assertTrue(read(device_id="cast-device", inventory_tracker="device_tracker.lab").reachable,
                         "linking another Home Assistant device keeps the declared tracker")
         self.assertIsNone(read(state_entity="binary_sensor.lab"), "a reachability entity stays the only proof")
+
+    def test_every_attached_tracker_counts_and_the_most_direct_fresh_one_decides(self):
+        # Synthetic trackers: a router's client list, an Nmap scan and a phone's position.
+        entries = {"device_tracker.router": Obj(platform="synthetic_router", disabled_by=None, device_id="router-device"),
+                   "device_tracker.nmap": Obj(platform="nmap_tracker", disabled_by=None, device_id="nmap-device"),
+                   "device_tracker.phone": Obj(platform="mobile_app", disabled_by=None, device_id="phone-device")}
+        states = {}
+
+        def tracker(entity_id, value, at, source_type="router"):
+            states[entity_id] = Obj(state=value, last_reported=Obj(timestamp=lambda: at), attributes={"source_type": source_type})
+
+        def read(now=400, **fields):
+            node = Node(UUID(self.node), "Laptop", router_tracker="device_tracker.router", network_max_age=300, **fields)
+            return read_trackers(node, Obj(get=states.get, disabled=()), Obj(async_get=entries.get), now,
+                                 ("device_tracker.nmap", "device_tracker.phone"))
+
+        tracker("device_tracker.router", "home", 10)
+        tracker("device_tracker.nmap", "home", 350)
+        tracker("device_tracker.phone", "home", 380, "gps")
+        observation, listed = read()
+        self.assertEqual((observation.entity_id, observation.reachable), ("device_tracker.nmap", True),
+                         "the router is stale: the scan decides before the position")
+        self.assertEqual({item["entity_id"]: item["quality"] for item in listed},
+                         {"device_tracker.router": "stale", "device_tracker.nmap": "observed", "device_tracker.phone": "observed"})
+        self.assertEqual([item["entity_id"] for item in listed if item.get("decides")], ["device_tracker.nmap"])
+        tracker("device_tracker.router", "not_home", 390)
+        observation, _ = read()
+        self.assertEqual((observation.entity_id, observation.reachable), ("device_tracker.router", False),
+                         "a fresh absence from the router wins over an older presence from the scan")
+        tracker("device_tracker.router", "home", 10)
+        tracker("device_tracker.nmap", "home", 10)
+        tracker("device_tracker.phone", "Work", 390, "gps")
+        observation, _ = read()
+        self.assertEqual((observation.entity_id, observation.reachable), ("device_tracker.phone", False),
+                         "the position decides last: a phone in another zone is away")
+        tracker("device_tracker.phone", "home", 10, "gps")
+        observation, listed = read()
+        self.assertIsNone(observation, "every tracker stale: without news")
+        self.assertEqual(tracker_silence(listed), {"provider": "tracker", "quality": "stale", "reported_at": 10})
+        entries["device_tracker.nmap"].disabled_by = "user"
+        tracker("device_tracker.nmap", "home", 395)
+        observation, listed = read()
+        self.assertIsNone(observation, "a disabled tracker is not read")
+        self.assertEqual(next(item for item in listed if item["entity_id"] == "device_tracker.nmap")["quality"], "disabled")
+        entries["device_tracker.nmap"].disabled_by = None
+        observation, listed = read(state_entity="binary_sensor.laptop")
+        self.assertEqual((observation, listed), (None, []), "a presence entity of its own keeps the trackers out")
+        states["device_tracker.ble"] = Obj(state="home", last_reported=Obj(timestamp=lambda: 395), attributes={"source_type": "bluetooth_le"})
+        entries["device_tracker.ble"] = Obj(platform="synthetic_ble", disabled_by=None, device_id="ble-device")
+        node = Node(UUID(self.node), "Laptop", network_max_age=300)
+        self.assertEqual(read_trackers(node, Obj(get=states.get), Obj(async_get=entries.get), 400, ("device_tracker.ble",)),
+                         (None, []), "a Bluetooth tracker says nothing of the network")
+        self.assertIsNone(tracker_silence([]))
+
+    def test_an_attached_tracker_another_record_declares_is_that_records(self):
+        from custom_components.ha_network_center.source_reading import SourceReading
+        mine, other = UUID(int=21), UUID(int=22)
+        laptop = Node(mine, "Laptop")
+        reader = SourceReading()
+        reader.topology = Obj(nodes={mine: laptop, other: Node(other, "Phone", inventory_tracker="device_tracker.phone")})
+        reader.address_monitor = Obj(nodes={str(mine): {"trackers": ["device_tracker.phone", "device_tracker.nmap"]}})
+        self.assertEqual(reader.attached_trackers(laptop), ("device_tracker.nmap",))
+        self.assertEqual(reader.attached_trackers(Node(mine, "Laptop", state_entity="binary_sensor.laptop")), (),
+                         "a presence entity of its own: no attached tracker is read")
 
     def test_tracker_evidence_requires_external_fresh_router_source(self):
         node = Node(UUID(self.node), "Lab", device_id="device", inventory_tracker="device_tracker.lab")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -216,27 +216,84 @@ def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
-def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float) -> Observation | None:
-    """Read presence from a router tracker, as weak evidence.
+# Trackers that scan the network from the Home Assistant host rather than read a router's client list.
+SCAN_TRACKER_PLATFORMS = frozenset({"nmap_tracker", "ping"})
+# When the trackers of an equipment disagree, the most direct one decides: the router that
+# serves the client, then a scan of the network, then a position (a phone's GPS).
+TRACKER_RANK = {"router": 0, "scan": 1, "gps": 2}
+
+
+def _tracker_kind(entry: Any, state: State | None) -> str | None:
+    """``router``, ``scan`` or ``gps``; None for a tracker that says nothing of the network (Bluetooth)."""
+    if entry.platform in SCAN_TRACKER_PLATFORMS:
+        return "scan"
+    source_type = state.attributes.get("source_type") if state is not None else None
+    if source_type == "gps" or entry.platform == "mobile_app":
+        return "gps"
+    return "router" if source_type in ("router", None) else None
+
+
+def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
+                  attached: Collection[str] = ()) -> tuple[Observation | None, list[dict[str, Any]]]:
+    """Read presence from every tracker attached to the record, as weak evidence.
 
     The tracker adopted with the record's device counts while it still belongs to that
-    device. The declared router tracker counts for a record that has no reachability
-    entity of its own, so a client known only through its router is not left unknown.
+    device. For a record without a presence entity of its own, the declared router tracker
+    and the trackers of its attached reports (``attached``, as the last address reading
+    found them) count too. A tracker read within the record's reading age counts; a stale,
+    unavailable or disabled one counts neither way. Among those that count the most direct
+    decides (``TRACKER_RANK``), the most recent between two of one kind, even when it says
+    absent. Returns the decision and each tracker read, the one that decides marked.
     """
-    candidates: list[tuple[str, str | None]] = []
+    candidates: dict[str, str | None] = {}
     if node.inventory_tracker and node.device_id:
-        candidates.append((node.inventory_tracker, node.device_id))
-    if node.router_tracker and not node.state_entity:
-        candidates.append((node.router_tracker, None))
-    for tracker, device_id in candidates:
+        candidates[node.inventory_tracker] = node.device_id
+    if not node.state_entity:
+        for tracker in (node.router_tracker, *attached):
+            if tracker:
+                # Declared or attached, the tracker counts whichever device it belongs to.
+                candidates[tracker] = None
+    listed: list[dict[str, Any]] = []
+    for tracker, device_id in candidates.items():
         entry = entities.async_get(tracker)
-        state = states.get(tracker)
-        if (not entry or entry.platform == DOMAIN or entry.disabled_by or state is None
-                or (device_id is not None and entry.device_id != device_id)
-                or observation_issue(state, now, node.network_max_age) or state.attributes.get("source_type") != "router"
-                or state.state not in ("home", "not_home")):
+        if not entry or entry.platform == DOMAIN or (device_id is not None and entry.device_id != device_id):
             continue
-        seen = state.last_reported.timestamp()
-        return Observation(tracker, "registry_tracker", node.node_id, Source.DEVICE,
-                           seen, seen + node.network_max_age, state.state == "home", entity_id=tracker)
-    return None
+        state = states.get(tracker)
+        if (kind := _tracker_kind(entry, state)) is None:
+            continue
+        item: dict[str, Any] = {"entity_id": tracker, "kind": kind}
+        if entry.disabled_by or entry.platform in getattr(states, "disabled", ()):
+            item["quality"] = "disabled"
+        else:
+            item["quality"] = observation_issue(state, now, node.network_max_age) or "observed"
+        if state is not None and item["quality"] not in ("missing", "disabled"):
+            item["at"] = state.last_reported.timestamp()
+        if item["quality"] == "observed" and state is not None:
+            item["home"] = state.state == "home"
+        listed.append(item)
+    counted = [item for item in listed if "home" in item]
+    if not counted:
+        return None, listed
+    chosen = min(counted, key=lambda item: (TRACKER_RANK[item["kind"]], -item["at"]))
+    chosen["decides"] = True
+    seen = chosen["at"]
+    return Observation(chosen["entity_id"], "registry_tracker", node.node_id, Source.DEVICE,
+                       seen, seen + node.network_max_age, chosen["home"], entity_id=chosen["entity_id"]), listed
+
+
+def tracker_silence(listed: Collection[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Why the trackers of a record without a presence entity say nothing, in the form of a connectivity diagnostic."""
+    if not listed or any("home" in item for item in listed):
+        return None
+    qualities = {item["quality"] for item in listed}
+    quality = "stale" if "stale" in qualities else "disabled" if qualities == {"disabled"} else "unavailable"
+    found: dict[str, Any] = {"provider": "tracker", "quality": quality}
+    if quality == "stale":
+        found["reported_at"] = max(item["at"] for item in listed if item["quality"] == "stale")
+    return found
+
+
+def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float,
+                          attached: Collection[str] = ()) -> Observation | None:
+    """The presence the trackers of the record decide, as ``read_trackers`` reads it."""
+    return read_trackers(node, states, entities, now, attached)[0]

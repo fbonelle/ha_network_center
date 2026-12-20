@@ -42,6 +42,7 @@ ADDRESS_GAP_HOURS = "address_gap_hours"
 STALE_IGNORED_DAYS = "stale_ignored_days"
 BACKBONE_REVIEW_DAYS = "backbone_review_days"
 LAST_RADIO_DAYS = "last_radio_days"
+LINK_UNKNOWN_DAYS = "link_unknown_days"
 
 
 class Threshold(NamedTuple):
@@ -76,6 +77,7 @@ SPEC: dict[str, Threshold] = {
     STALE_IGNORED_DAYS: Threshold(30, 1, 365),
     BACKBONE_REVIEW_DAYS: Threshold(7, 1, 90),
     LAST_RADIO_DAYS: Threshold(30, 1, 365),
+    LINK_UNKNOWN_DAYS: Threshold(3, 1, 90),
 }
 
 # Pairs that only make sense in this order: the first value stays strictly below the second.

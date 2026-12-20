@@ -46,5 +46,6 @@ Recorder keeps the state history of the integration's entities; the Journal, the
 | [Apache ECharts](https://echarts.apache.org/) and ZRender | Charts of the Quality tab, bundled in `quality-charts.js` | Apache License 2.0, BSD 3-Clause |
 | tslib | Runtime helpers of the chart bundle | 0BSD |
 | [aiooui](https://github.com/Bluetooth-Devices/aiooui) | Network interface vendor from a MAC address prefix, through Home Assistant | MIT |
+| [pysnmp](https://github.com/lextudio/pysnmp) and pyasn1 | The read-only GET of the SNMP identification probe, from the version Home Assistant's own SNMP integration pins and below the next major version | BSD 2-Clause |
 
 The chart bundle starts with the notices of the components it contains.

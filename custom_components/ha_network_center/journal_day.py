@@ -294,25 +294,36 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
                             after=attributes.get("after"), sources=attributes.get("sources") or None,
                             flags=attributes.get("flags") or None, field=attributes.get("field") or None,
                             count=attributes.get("count") or None, **_facts(inputs, kind, attributes.get("facts"))))
-    return _grouped_discoveries(lines), starts, malformed
+    # The history of one equipment keeps its own lines: a grouped line names no single equipment.
+    return (lines if inputs.node is not None else _grouped_discoveries(lines)), starts, malformed
+
+
+# Changes told one by one that a single reading can make for many equipment at once: such a
+# reading becomes one line that counts them and names each, still reachable through its link.
+GROUPED_KINDS = {"device_discovered": "devices_discovered", "identity_updated": "identities_updated"}
 
 
 def _grouped_discoveries(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One line for the devices a single scan discovered together, each of them still named and reachable."""
-    scans: dict[float, list[dict[str, Any]]] = {}
+    """One line for the devices a single scan discovered together, and one for the identities a single reading updated."""
+    batches: dict[tuple[str, float], list[dict[str, Any]]] = {}
     for line in lines:
-        if line["kind"] == "device_discovered":
-            scans.setdefault(line["at"], []).append(line)
-    grouped = {at: found for at, found in scans.items() if len(found) > 1}
+        if line["kind"] in GROUPED_KINDS:
+            batches.setdefault((line["kind"], line["at"]), []).append(line)
+    grouped = {batch: found for batch, found in batches.items() if len(found) > 1}
     if not grouped:
         return lines
-    kept = [line for line in lines if line["kind"] != "device_discovered" or line["at"] not in grouped]
-    for at, found in grouped.items():
+    kept = [line for line in lines if (line["kind"], line["at"]) not in grouped]
+    for (kind, at), found in grouped.items():
         found.sort(key=lambda line: (line["name"].casefold(), line["id"]))
         sources = sorted({source for line in found for source in line["detail"].get("sources", ())})
-        kept.append(_entry(at, "discovery", "devices_discovered", None, "", count=len(found), sources=sources or None,
-                           items=[{"key": line["detail"].get("key"), "name": line["name"], "node_id": line["node_id"]}
-                                  for line in found]))
+        items = []
+        for line in found:
+            item = {"key": line["detail"].get("key"), "name": line["name"], "node_id": line["node_id"]}
+            # An identity keeps what it was and what it became, for the tooltip of its name.
+            item.update({field: line["detail"][field] for field in ("before", "after") if line["detail"].get(field)})
+            items.append(item)
+        kept.append(_entry(at, EVENT_FAMILIES[kind], GROUPED_KINDS[kind], None, "", count=len(found),
+                           sources=sources or None, items=items))
     return kept
 
 

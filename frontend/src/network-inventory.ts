@@ -11,6 +11,8 @@ interface InventoryRow {
   identity?: {field: string; value: string; source: string}[];
   // Vendor of the MAC prefix, given only when the record reports no manufacturer.
   vendor?: string;
+  // A name an identification probe obtained, when no source reports a host name.
+  probe_name?: {value: string; source: ProbeName};
 }
 interface NetworkInventoryResult {aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
 
@@ -45,6 +47,16 @@ function inventoryAddress(item: {name: string; ips: string[]; macs: string[]}) {
   const bare = (value: string) => value.toLowerCase().replace(/[^0-9a-f]/g, "");
   if (item.ips[0]) return item.ips[0];
   return item.macs[0] && bare(item.macs[0]) !== bare(item.name) ? item.macs[0] : "";
+}
+
+/**
+ * The name an identification probe obtained for a device still known by its MAC address only,
+ * with the probe that obtained it; empty otherwise. It is proposed, never applied.
+ */
+function inventoryProbeLine(item: {name: string; probe_name?: {value: string; source: string}}, template: string,
+                            probeName: (key: string) => string) {
+  if (!item.probe_name || !macLike(item.name)) return "";
+  return template.replace("{name}", item.probe_name.value).replace("{source}", probeName(item.probe_name.source));
 }
 
 // A locally administered MAC address (second bit of its first byte set) is one a phone or a
@@ -193,7 +205,8 @@ class NetworkInventory {
   }
   providerName(key:string) {
     return this.hass()?.localize?.("component."+key+".title")
-      || ({tplink_router:"TP-Link Router",nmap_tracker:"Nmap Tracker",dlna_dmr:"DLNA Digital Media Renderer"} as Record<string,string>)[key] || key.replaceAll("_"," ");
+      || ({tplink_router:"TP-Link Router",nmap_tracker:"Nmap Tracker",dlna_dmr:"DLNA Digital Media Renderer",
+        mdns:"mDNS",netbios:"NetBIOS",snmp:"SNMP"} as Record<string,string>)[key] || key.replaceAll("_"," ");
   }
   private sourceNames(item:InventoryRow) {
     const topology = this.messages?.topology ?? "";
@@ -463,8 +476,13 @@ class NetworkInventory {
           info.className = "inventory-facts";
           const pending = pendingReports(item);
           const near = item.suggested_owner ? this.data!.rows.find(other => other.key === item.suggested_owner) : undefined;
-          // A reported manufacturer, or else the vendor of the interface's MAC prefix.
-          const maker = (item.identity ?? []).find(fact=>fact.field==="manufacturer")?.value ?? item.vendor;
+          // A reported manufacturer, or else the vendor of the interface's MAC prefix; a manufacturer the
+          // device declared over SNMP, or deduced from the MAC prefix, names that origin beside it.
+          const reported = (item.identity ?? []).find(fact=>fact.field==="manufacturer");
+          const origins = labels.panel_tasks.manufacturer_origin as Record<string, string>;
+          const origin = reported ? origins[reported.source] : item.vendor ? origins.oui : undefined;
+          const named = reported?.value ?? item.vendor;
+          const maker = named && origin ? named + " (" + origin + ")" : named;
           info.textContent = [
             privateAddresses(item) ? labels.panel_tasks.private_address : "",
             category==="duplicates" && pending.length ? labels.panel_tasks.proposal_line.replace("{names}", pending.map(r=>
@@ -472,6 +490,8 @@ class NetworkInventory {
             category==="duplicates" && near ? labels.panel_tasks.interface_line.replace("{name}", near.name) : "",
             category==="ignored" && !item.node ? labels.panel_tasks.excluded_line
               : (category==="known" || category==="ignored") && item.policy!=="review" ? tracked[item.policy] : "",
+            // A name an identification probe obtained, proposed for a device known by its MAC address only.
+            inventoryProbeLine(item, labels.panel_tasks.name_line, key => this.providerName(key)),
             maker ? labels.panel_tasks.manufacturer_line.replace("{name}", maker) : "",
             labels.panel_tasks.sources_line.replace("{names}", sourceNames(item).join(", ")),
           ].filter(Boolean).join(" · ");

@@ -23,7 +23,7 @@ from .const import CONNECTIVITY_DEFAULT_AGE, FAILURE_GRACE
 from .health import Health, evaluate
 from .incidents import reconcile
 from .models import Node, Source, Status
-from .sources import CONNECTIVITY_PROVIDERS, inventory_observation, push_class, read_connectivity, silence
+from .sources import CONNECTIVITY_PROVIDERS, push_class, read_connectivity, read_trackers, silence, tracker_silence
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -81,6 +81,10 @@ class SettingPreview:
     supervision: dict[str, int]
     switched_off: dict[UUID, float]
     topology: Topology
+
+    if TYPE_CHECKING:
+        # Defined by the runtime class this is mixed into.
+        def attached_trackers(self, node: Node) -> tuple[str, ...]: ...
 
     def preview_setting(self, topology: Topology, node_id: UUID) -> dict[str, Any]:
         """Say what saving ``topology`` would do to one equipment, compared with what is published.
@@ -186,7 +190,10 @@ class SettingPreview:
         observation, diagnostic = read_connectivity(
             node, self.source_states, entities, self.observer_id, observer_root == topology.roots[node.node_id], now,
             self.supervision[CONNECTIVITY_DEFAULT_AGE])
-        tracker = inventory_observation(node, self.source_states, entities, now)
+        tracker, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
+        if not node.state_entity and (silent := tracker_silence(trackers)):
+            # Known through its trackers alone, the equipment is without news because they are.
+            diagnostic = silent
         read = [item for item in observations if item.node_id != node.node_id]
         read += [item for item in (tracker, observation) if item is not None]
         # A declared power off holds until host reachability observed after it; a switch may also say off.

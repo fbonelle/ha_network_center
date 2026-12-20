@@ -140,4 +140,9 @@ test("what a setting did is told as a setting, and a scan's devices as one line"
   const scan=line("devices_discovered",{count:3,items:[{key:"mac:1",name:"Synthetic plug"}]});
   assert.equal(wording.subject(scan).label,"Discovery");
   assert.equal(wording.action(scan),"3 devices discovered");
+  // The identities one reading updated together make one line, the reading as its subject.
+  const read=line("identities_updated",{count:2,items:[{key:"a",name:"Synthetic switch"},{key:"b",name:"Synthetic printer"}]});
+  assert.equal(wording.subject(read).label,"Identification");
+  assert.equal(wording.action(read),"Manufacturer or model updated · 2 equipment:");
+  assert.equal(wording.action({...read,detail:{...read.detail,sources:["snmp"]}}),"Manufacturer or model set by SNMP · 2 equipment:");
 });

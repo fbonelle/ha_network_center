@@ -17,8 +17,10 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 
 from .address_plan import ASSIGNMENTS, without_ranges
+from .const import DOMAIN
 from .discovery import device_macs
 from .event import record_change
 from .flow_base import FlowBase, entity_field, seconds_field, select_field
@@ -284,6 +286,9 @@ class EquipmentForm(FlowBase):
             # meaningless (another parent, a link that is no longer a cable, a role that is not a switch).
             if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
                 proposed.pop("parent_port", None)
+            # Another parent or a declared link answers the question of the link: it may be asked again.
+            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link", "unknown") != "unknown":
+                proposed.pop("link_unknown", None)
             without_switch_ports(proposed)
             # Address ranges are declared in the address plan: they leave with the role that owns a network.
             without_ranges(proposed)
@@ -339,7 +344,38 @@ class EquipmentForm(FlowBase):
                 for name, names in NODE_SECTIONS.items() if name in grouped
             }),
             errors=errors,
+            description_placeholders={"detected": await self._detected_link_text()},
         )
+
+    async def _detected_link_text(self) -> str:
+        """The link the sources detect for this equipment, in the reader's language, for the help of the link field.
+
+        "Following the observations" is the link left undeclared: the help names what it
+        follows today (the medium, and the band of a Wi-Fi link), or that nothing is detected yet.
+        """
+        language = self.hass.config.language
+        words = await async_get_translations(self.hass, language, "selector", [DOMAIN])
+
+        def word(key: str) -> str:
+            return words.get(f"component.{DOMAIN}.selector.node.options.{key}", key)
+
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        rows = getattr(runtime, "snapshot", None) or {}
+        row: dict[str, Any] = next((item for item in rows.get("nodes", ()) if item.get("node_id") == self.node_id), {}) if self.node_id else {}
+        link = row.get("detected_link")
+        if link not in ("wired", "wifi"):
+            return word("detected_none")
+        text = word(link)
+        band = row.get("detected_band_ghz")
+        if link == "wifi" and isinstance(band, (int, float)):
+            # Every supported language but English writes the decimal comma.
+            figure = f"{band:g}" if language.split("-")[0] == "en" else f"{band:g}".replace(".", ",")
+            text = f"{text} · {figure} GHz"
+        # Where the detection comes from: the router, a radio reading, or the last link known.
+        origin = row.get("detected_link_source")
+        if origin in ("router", "radio", "last_known"):
+            text = f"{text}, {word('detected_' + origin)}"
+        return text
 
     def _journal_node(self, node_id: str, proposed: dict[str, Any], records: list[dict[str, Any]]) -> None:
         """Tell the Journal that a record was added, or moved under another parent."""

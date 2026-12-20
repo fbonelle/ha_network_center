@@ -30,6 +30,20 @@ class TreeTests(TestCase):
             self.assertEqual(parse_backup(exported)[0], parse_yaml(exported))
         self.assertEqual({k.schema for k in NODE_FIELDS.schema}, {*PATHS, "yaml_key", "wifi_radios"})
 
+    def test_a_link_nobody_knows_round_trips_and_is_left_out_when_false(self):
+        doc = parse_yaml("""schema_version: 1
+nodes:
+  gateway: {name: Gateway, role: gateway, root: true}
+  sensor: {name: Sensor, uplink: {parent: gateway, type_unknown: true}}
+  lamp: {name: Lamp, uplink: {parent: gateway, type_unknown: false}}
+""")
+        graph, _, _, _ = prepare_import(configuration({}), doc, "replace")
+        exported = export_yaml(graph)
+        jsonschema.validate(yaml.safe_load(exported), json.loads((DOCS / "tree.schema.json").read_text()))
+        nodes = yaml.safe_load(exported)["nodes"]
+        self.assertTrue(nodes["sensor"]["uplink"]["type_unknown"])
+        self.assertNotIn("type_unknown", nodes["lamp"]["uplink"])
+
     def test_tracking_is_one_word_and_older_documents_are_still_read(self):
         older = parse_yaml("""schema_version: 1
 nodes:

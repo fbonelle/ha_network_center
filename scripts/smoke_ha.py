@@ -339,6 +339,24 @@ async def verify_addresses(request, entry, client):
         await hass.async_block_till_done()
         await monitor.run()
     assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
+    # The identification probes are off until an administrator turns them on. Turned on, one
+    # reads the addresses at once and asks only devices at a private address of the host's own
+    # networks: the remaining record has no address, so nothing is sent.
+    assert runtime.get_snapshot()["identity_probes"] == {probe: {"state": "off"} for probe in ("mdns", "netbios", "snmp")}
+    from custom_components.ha_network_center import probe_runner
+    with patch.object(probe_runner, "mdns_name", AsyncMock(return_value=(None, False))) as question, \
+            patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)):
+        with patch.object(monitor, "tick", AsyncMock()) as started:
+            assert (await request("set_network_control", key="probe_mdns", enabled=True))["success"]
+            await hass.async_block_till_done(wait_background_tasks=True)
+            started.assert_awaited_once()
+        await monitor.run()
+        question.assert_not_awaited()
+        assert runtime.get_snapshot()["identity_probes"]["mdns"]["state"] in ("ok", "unavailable")
+        assert (await request("set_network_control", key="probe_mdns", enabled=False))["success"]
+        await hass.async_block_till_done()
+        await monitor.run()
+    assert runtime.get_snapshot()["identity_probes"]["mdns"] == {"state": "off"}
     # The remaining record has no address and no source reports one: nothing is invented.
     node_id = entry.data["nodes"][0]["node_id"]
     row = next(node for node in runtime.get_snapshot()["nodes"] if node["node_id"] == node_id)

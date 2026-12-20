@@ -27,7 +27,8 @@
   "issue_tracker": "https://github.com/fbonelle/ha_network_center/issues",
   "requirements": [
     "aiooui>=0.1.9",
-    "dbus-fast>=5.0.22,<6"
+    "dbus-fast>=5.0.22,<6",
+    "pysnmp>=7.1.27,<8"
   ],
-  "version": "2026.12.3.1"
+  "version": "2026.12.3.2"
 }

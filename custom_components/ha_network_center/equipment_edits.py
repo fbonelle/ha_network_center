@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 # The fields of a bulk change, as the update_nodes command accepts them.
-CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown", "name", "unmanaged", "ip_assignment"})
+CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown", "link_unknown", "name", "unmanaged", "ip_assignment"})
 
 
 def tracking(record: Mapping[str, Any]) -> str:
@@ -47,15 +47,23 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
             # answers the question of the access point.
             result.pop("assigned_router_id", None)
             result.pop("access_point_unknown", None)
+            result.pop("link_unknown", None)
             if "link" in change:
                 result["link_confirmed"] = True
     if "link" in change:
         result["link"] = change["link"]
+        # A declared link answers the question of the link.
+        if change["link"] != "unknown":
+            result.pop("link_unknown", None)
         # A declared speed describes a cable only.
         if change["link"] != "wired":
             result.pop("speed_mbps", None)
         if change["link"] in ("wifi", "mesh"):
             result.pop("parent_port", None)
+    if change.get("link_unknown") is True:
+        result["link_unknown"] = True
+    elif "link_unknown" in change:
+        result.pop("link_unknown", None)
     if change.get("access_point_unknown") is True:
         result["access_point_unknown"] = True
     elif "access_point_unknown" in change:

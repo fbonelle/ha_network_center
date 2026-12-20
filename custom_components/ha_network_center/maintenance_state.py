@@ -26,6 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 class MaintenanceState:
     """Maintenance, intentional power off and the other state kept across restarts. Mixed into the runtime class."""
 
+    _links_saved_at: float
     _last_radio_saved: dict[UUID, float]
     attachments: AttachmentTracker
     entry_id: str
@@ -34,7 +35,9 @@ class MaintenanceState:
     hass: HomeAssistant
     last_answer: dict[UUID, float]
     last_export: float | None
+    last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    link_unknown_since: dict[UUID, float]
     maintenance: dict[UUID, float | None]
     maintenance_store: Any
     snapshot: dict[str, Any]
@@ -125,6 +128,7 @@ class MaintenanceState:
                 self._last_radio_saved[key] = at
             else:
                 rejected += 1
+        rejected += self._restore_links(data)
         exported = data.get("last_export")
         valid_export = exported is None or (type(exported) in (int, float) and isfinite(exported))
         self.last_export = exported if valid_export else None
@@ -135,6 +139,36 @@ class MaintenanceState:
         if rejected:
             _LOGGER.warning("Ignored damaged maintenance data: rejected_entries=%d", rejected)
 
+    def _restore_links(self, data: Mapping[str, Any]) -> int:
+        """Restore the last detected links and since when the others are unknown; returns the entries rejected."""
+        rejected = 0
+        links = data.get("last_link", {})
+        self.last_link = {}
+        for node_id, value in (links.items() if isinstance(links, dict) else ()):
+            try:
+                key, (link, at, *rest) = UUID(node_id), value
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            band = rest[0] if rest and type(rest[0]) in (int, float) and isfinite(rest[0]) else None
+            if link in ("wired", "wifi") and type(at) in (int, float) and isfinite(at):
+                self.last_link[key] = (link, at, band)
+            else:
+                rejected += 1
+        unknown = data.get("link_unknown_since", {})
+        self.link_unknown_since = {}
+        for node_id, at in (unknown.items() if isinstance(unknown, dict) else ()):
+            try:
+                key = UUID(node_id)
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            if type(at) in (int, float) and isfinite(at):
+                self.link_unknown_since[key] = at
+            else:
+                rejected += 1
+        return rejected
+
     def maintenance_payload(self) -> dict[str, Any]:
         """Return the maintenance windows in their stored form."""
         return {
@@ -144,6 +178,8 @@ class MaintenanceState:
             "switched_off": {str(node_id): since for node_id, since in self.switched_off.items()},
             "last_answer": {str(node_id): at for node_id, at in self.last_answer.items()},
             "last_radio": {str(node_id): [ap, at] for node_id, (ap, at) in self.last_radio.items()},
+            "last_link": {str(node_id): [link, at, band] for node_id, (link, at, band) in self.last_link.items()},
+            "link_unknown_since": {str(node_id): at for node_id, at in self.link_unknown_since.items()},
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
         }
@@ -162,6 +198,9 @@ class MaintenanceState:
         self.last_radio = {node_id: (ap, at) for node_id, (ap, at) in self.last_radio.items()
                            if node_id in self.topology.nodes and UUID(ap) in self.topology.nodes
                            and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
+        self.last_link = {node_id: (link, at, band) for node_id, (link, at, band) in self.last_link.items()
+                          if node_id in self.topology.nodes and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
+        self.link_unknown_since = {node_id: at for node_id, at in self.link_unknown_since.items() if node_id in self.topology.nodes}
         declared = {node_id: since for node_id, since in self.switched_off.items() if node_id in self.topology.nodes}
         if declared != self.switched_off:
             _LOGGER.info("Intentional power off removed with its equipment: count=%d", len(self.switched_off) - len(declared))

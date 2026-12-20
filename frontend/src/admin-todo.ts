@@ -6,6 +6,7 @@ interface AdminWorkshop {
   todoCount: typeof adminWorkshopTodoCount;
   anonymous: typeof adminWorkshopAnonymous;
   enableReverseDns: typeof adminWorkshopEnableReverseDns;
+  enableNameProbes: typeof adminWorkshopEnableNameProbes;
   backboneChanges: typeof adminWorkshopBackboneChanges;
   acknowledgeAddressChanges: typeof adminWorkshopAcknowledgeAddressChanges;
   lostSources: typeof adminWorkshopLostSources;
@@ -23,6 +24,7 @@ AdminWorkshop.prototype.contradictions = adminWorkshopContradictions;
 AdminWorkshop.prototype.todoCount = adminWorkshopTodoCount;
 AdminWorkshop.prototype.anonymous = adminWorkshopAnonymous;
 AdminWorkshop.prototype.enableReverseDns = adminWorkshopEnableReverseDns;
+AdminWorkshop.prototype.enableNameProbes = adminWorkshopEnableNameProbes;
 AdminWorkshop.prototype.backboneChanges = adminWorkshopBackboneChanges;
 AdminWorkshop.prototype.acknowledgeAddressChanges = adminWorkshopAcknowledgeAddressChanges;
 AdminWorkshop.prototype.lostSources = adminWorkshopLostSources;
@@ -55,7 +57,7 @@ function adminWorkshopContradictions(this: AdminWorkshop, snapshot: Snapshot) {
 function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
   const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
   return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
-    + (this.contradictions(snapshot) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
+    + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
     + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
     + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
     + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
@@ -67,10 +69,31 @@ function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
     + (this.radiosToComplete(snapshot).length ? 1 : 0);
 }
 
-/** Equipment still named by its MAC address that no source names, while the reverse DNS probe is off. */
+/** Which ways of asking for a name are off: the mDNS and NetBIOS probes, and reverse DNS. */
+function nameProbesOff(snapshot: Snapshot) {
+  const controls = snapshot.network_controls;
+  return {probes: controls?.probe_mdns === false || controls?.probe_netbios === false, reverse: controls?.reverse_dns === false};
+}
+
+/** Equipment still named by its MAC address that no source names, while a way of asking for its name is off. */
 function adminWorkshopAnonymous(this: AdminWorkshop, snapshot: Snapshot) {
-  if (snapshot.network_controls?.reverse_dns !== false) return [];
+  const off = nameProbesOff(snapshot);
+  if (!off.probes && !off.reverse) return [];
   return snapshot.nodes.filter(node => namedByMac(node.name) && !node.suggested_name);
+}
+
+async function adminWorkshopEnableNameProbes(this: AdminWorkshop) {
+  const hass = this.host.hass();
+  if (!hass) return;
+  try {
+    for (const key of ["probe_mdns", "probe_netbios"]) {
+      await hass.callWS({type: "ha_network_center/set_network_control", key, enabled: true});
+    }
+    console.info("[ha_network_center] mDNS and NetBIOS probes turned on from Administration");
+  } catch (error) {
+    console.warn("[ha_network_center] Name probes could not be turned on: code=%s", requestErrorCode(error));
+    this.host.showToast(this.host.messages().addresses.probes_enable_failed);
+  }
 }
 
 async function adminWorkshopEnableReverseDns(this: AdminWorkshop) {
@@ -171,11 +194,31 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
         this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
       ], list));
   }
+  // The devices that answer while nothing says where they are attached, on one card: the Wi-Fi
+  // clients without a known access point, the clients seen on a cable without knowing where, and
+  // the equipment whose link no source has told for the time set in the thresholds. One window
+  // asks each the question that fits it.
   const waiting = this.host.waitingNodeIds();
-  if (waiting.length) {
-    cards.push(this.card("warning", w.tabs.attachments,
-      unplacedSummary(m.home, language, countUnplaced(snapshot.nodes.map(displayNode))),
-      [this.button(w.place, "secondary", () => this.host.openWaitingPlacement(waiting))]));
+  const unlinked = snapshot.nodes.filter(node => node.link_to_specify && !waiting.includes(node.node_id))
+    .sort((a, b) => a.name.localeCompare(b.name, language, {numeric: true}));
+  if (waiting.length || unlinked.length) {
+    const w2 = m.waiting_placement;
+    const byId = new Map(snapshot.nodes.map(node => [node.node_id, displayNode(node)]));
+    const wired = waiting.filter(id => { const node = byId.get(id); return !!node && seenWired(node); }).length;
+    const days = (snapshot.thresholds?.link_unknown_days ?? 3).toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
+    const parts = [
+      waiting.length - wired ? this.host.plural(w2.todo_ap_one, w2.todo_ap_other, waiting.length - wired) : "",
+      wired ? this.host.plural(w2.todo_wired_one, w2.todo_wired_other, wired) : "",
+      unlinked.length ? this.host.plural(w2.todo_link_one, w2.todo_link_other, unlinked.length).replace("{days}", days) : "",
+    ].filter(Boolean);
+    // An absent client is never asked: counted apart, so the card says why it is not in the window.
+    const counts = countUnplaced(snapshot.nodes.map(displayNode));
+    const absent = counts.offline + counts.resting;
+    const total = waiting.length + unlinked.length;
+    cards.push(this.card("warning", w2.todo_title.replace("{count}", total.toLocaleString(language)),
+      w2.todo_lead.replace("{parts}", parts.join(", "))
+        + (absent ? " " + w2.todo_absent.replace("{count}", absent.toLocaleString(language)) : ""),
+      [this.button(w2.todo_place, "secondary", () => this.host.openWaitingPlacement([...waiting, ...unlinked.map(node => node.node_id)]))]));
   }
   const contradictions = this.contradictions(snapshot);
   if (contradictions) {
@@ -327,14 +370,21 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   const unnamed = snapshot.nodes.filter(node => node.suggested_name);
   // Equipment no source names: the reverse DNS probe, off by default, can ask the network's name server.
   const anonymous = this.anonymous(snapshot);
+  const namesOff = nameProbesOff(snapshot);
   if (unnamed.length || anonymous.length) {
     const {list, toggle} = listed("names", [...unnamed, ...anonymous], node => node.suggested_name
-      ? node.suggested_name + (node.suggested_name_source === "reverse_dns" ? " · " + a.reverse_note : "") : node.ip ?? "");
+      ? node.suggested_name + (node.suggested_name_source ? " · " + suggestedNameNote(m, node.suggested_name_source) : "")
+      : node.ip ?? "");
     cards.push(this.card("info", a.todo_names_title, [
       unnamed.length ? this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length) : "",
-      anonymous.length ? this.host.plural(a.todo_anonymous_one, a.todo_anonymous_other, anonymous.length) + " " + a.todo_anonymous_hint : "",
-    ].filter(Boolean).join(" "), [toggle, ...(anonymous.length
-      ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
+      anonymous.length ? this.host.plural(a.todo_anonymous_one, a.todo_anonymous_other, anonymous.length) : "",
+      anonymous.length && namesOff.probes ? a.todo_anonymous_probes_hint : "",
+      anonymous.length && namesOff.reverse ? a.todo_anonymous_hint : "",
+    ].filter(Boolean).join(" "), [toggle,
+      ...(anonymous.length && namesOff.probes
+        ? [this.button(a.todo_anonymous_probes_action, "quiet", () => void this.enableNameProbes())] : []),
+      ...(anonymous.length && namesOff.reverse
+        ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
   }
   if (this.host.sourcesNeedAttention()) {
     cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),

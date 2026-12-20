@@ -13,7 +13,7 @@ from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.equipment_form import _normalized_macs
 from custom_components.ha_network_center.discovery import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.equipment_edits import edited_record
-from custom_components.ha_network_center.models import named_by_mac
+from custom_components.ha_network_center.models import meaningful_hostname, named_by_mac
 from custom_components.ha_network_center.network_inventory import (
     DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview, private_ipv4,
 )
@@ -222,6 +222,15 @@ class IdentityTests(TestCase):
         self.assertIsNone(reported_hostname(row("b")))
         self.assertTrue(named_by_mac("00:71:47:A3:5D:9A") and named_by_mac("00-71-47-a3-5d-9a"))
         self.assertFalse(named_by_mac("Synthetic printer"))
+        generic = row("c")
+        generic["identity"] = [{"field": "hostname", "value": "Linux", "source": "tplink_router", "at": 9},
+                               {"field": "hostname", "value": "linux", "source": "dhcp"},
+                               {"field": "hostname", "value": "network device", "source": "tplink_router", "at": 8}]
+        self.assertIsNone(reported_hostname(generic), "a generic default name says nothing about the device")
+        generic["identity"].append({"field": "hostname", "value": "kitchen-speaker", "source": "dhcp", "at": 1})
+        self.assertEqual(reported_hostname(generic), "kitchen-speaker", "a meaningful name is still offered")
+        self.assertTrue(meaningful_hostname("android-3"), "a suffixed default stays out of scope")
+        self.assertFalse(any(meaningful_hostname(name) for name in ("", None, "  ", "ESPRESSIF", "localhost")))
 
 
 class MonitorTests(unittest.IsolatedAsyncioTestCase):
@@ -301,6 +310,14 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(monitor.nodes[self.node]["hostname"], "printer-office")
         self.runtime.update_topology.assert_not_called()
         self.runtime.request_refresh.assert_called_once_with(None)
+        # A host name the source stops reporting is kept; a generic one kept from an earlier
+        # version is dropped at the next reading, so it is no longer offered as a name.
+        printer["identity"] = printer["identity"][:2]
+        await monitor.run()
+        self.assertEqual(monitor.nodes[self.node]["hostname"], "printer-office")
+        monitor.nodes[self.node]["hostname"] = "linux"
+        await monitor.run()
+        self.assertNotIn("hostname", monitor.nodes[self.node])
 
     async def test_a_source_that_stops_reporting_takes_no_identity_back(self):
         monitor = AddressMonitor(self.hass, self.entry)
@@ -436,6 +453,18 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(item["node_id"], item["listed"]) for item in monitor.findings["stale_ignored"]],
                          [(guest, False), (old, False)], "ignored records no source has seen for thirty days")
         self.assertEqual(self.stored(self.node)["ip"], "192.168.1.60")
+
+    async def test_the_trackers_of_a_record_and_of_its_attached_reports_are_kept_for_its_presence(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        report = {**row("report", [], node=False), "trackers": ["device_tracker.synthetic_nmap"]}
+        self.rows[:] = [row(self.node, [], trackers=["device_tracker.synthetic_router"], reports=[report])]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            self.assertEqual(monitor.nodes[self.node]["trackers"],
+                             ["device_tracker.synthetic_nmap", "device_tracker.synthetic_router"])
+            self.rows[:] = [row(self.node, [])]
+            await monitor.run()
+        self.assertNotIn("trackers", monitor.nodes[self.node], "a report taken out takes its tracker with it")
 
     async def test_an_ignored_record_a_tracker_still_places_is_not_stale(self):
         phone, tag, gone = (str(UUID(int=n)) for n in (3, 4, 5))

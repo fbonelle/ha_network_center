@@ -317,7 +317,7 @@ try {
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings",
-      "effect","bulkeffect"];
+      "effect","bulkeffect","linkquestion"];
     for (const [width,language] of [[360,"fr"],[390,"en"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       for (const screen of screens) {

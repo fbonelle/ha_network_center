@@ -222,7 +222,9 @@ class InventoryRecordDialog {
       title: macLike(row.name) ? r.unidentified : row.name,
       // The addresses first, MAC then IP, then what the equipment probably is.
       subtitle: [(row.macs[0] ?? "").replaceAll("-", ":").toUpperCase(), row.ips[0] ?? "",
-        type ? r.probable.replace("{type}", type) : "", maker ?? ""].filter(Boolean).join(" · "),
+        type ? r.probable.replace("{type}", type) : "", maker ?? "",
+        // A name an identification probe obtained, proposed and never applied.
+        inventoryProbeLine(row, m.panel_tasks.name_line, key => this.host.providerName(key))].filter(Boolean).join(" · "),
       chips: [chip],
     });
     shell.setNavigation(this.navigation(m));

@@ -49,13 +49,18 @@ class Probe(SettingPreview):
         self.supervision = {CONNECTIVITY_DEFAULT_AGE: 300, FAILURE_GRACE: 120}
         self.source_states = SimpleNamespace(push_class={"esphome": "local", "tuya": "cloud"}.get, get=lambda _entity: None)
 
+    def attached_trackers(self, node):
+        """No attached report: the trackers the record declares are the only ones."""
+        return ()
+
     def preview(self, read=None, platform="ping", **device):
         """Preview the record with these fields, the new source giving ``read`` (an observation or none)."""
         registry = MagicMock()
         registry.async_get.side_effect = lambda entity: SimpleNamespace(platform=platform, disabled_by=None) if entity else None
         diagnostic = device.pop("diagnostic", {"quality": "observed"})
+        trackers = device.pop("trackers", (None, []))
         with (patch.object(setting_preview, "read_connectivity", return_value=(read, diagnostic)),
-              patch.object(setting_preview, "inventory_observation", return_value=None),
+              patch.object(setting_preview, "read_trackers", return_value=trackers),
               patch.object(setting_preview.er, "async_get", return_value=registry),
               patch.object(setting_preview.dt_util, "utcnow", return_value=SimpleNamespace(timestamp=lambda: 1100.0))):
             hidden = device.pop("hidden", False)
@@ -109,6 +114,12 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual((stale["silent"], stale["silent_age"]), ("stale", 600))
         missing = Probe(own=Status.ONLINE, incident=False).preview(None, state_entity=NEW, diagnostic={"quality": "missing"})
         self.assertEqual((missing["silent"], "silent_age" in missing), ("unavailable", False))
+
+    def test_an_equipment_known_through_its_trackers_is_without_news_when_they_are_stale(self):
+        stale = [{"entity_id": "device_tracker.synthetic", "kind": "router", "quality": "stale", "at": 800.0}]
+        silent = Probe(own=Status.ONLINE, incident=False).preview(
+            None, state_entity=None, router_tracker="device_tracker.synthetic", tracker_router_id=ROOT, trackers=(None, stale))
+        self.assertEqual((silent["after"], silent["silent"], silent["silent_age"]), ("unknown", "stale", 300))
 
     def test_a_source_that_says_absent_opens_an_incident_at_once(self):
         absent = Probe(own=Status.ONLINE, incident=False).preview(reading(False, NEW), state_entity=NEW)

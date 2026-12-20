@@ -210,6 +210,15 @@
       },
       "reverse_dns": {
         "name": "Nomi tramite DNS inverso"
+      },
+      "probe_mdns": {
+        "name": "Nomi tramite mDNS"
+      },
+      "probe_netbios": {
+        "name": "Nomi tramite NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identificazione tramite SNMP"
       }
     },
     "device_tracker": {
@@ -350,6 +359,9 @@
               "link": "Collegamento",
               "speed_mbps": "Velocità Ethernet dichiarata (Mbit/s)",
               "link_confirmed": "Collegamento fisico verificato"
+            },
+            "data_description": {
+              "link": "«Secondo le osservazioni» riprende il collegamento che le fonti rilevano: oggi {detected}. Scegli un collegamento solo per correggere quanto rilevato."
             }
           },
           "presence": {
@@ -545,7 +557,10 @@
           "supervision_enabled": "Monitoraggio della rete",
           "discovery_notify_targets": "Destinatari delle notifiche (vuoto per Home Assistant)",
           "address_sweep": "Scansione degli indirizzi (risolve ogni indirizzo delle reti di Home Assistant)",
-          "reverse_dns": "Nomi tramite DNS inverso (chiede al server DNS privato della rete il nome dei dispositivi noti solo dal loro indirizzo MAC)"
+          "reverse_dns": "Nomi tramite DNS inverso (chiede al server DNS privato della rete il nome dei dispositivi noti solo dal loro indirizzo MAC)",
+          "probe_mdns": "Nomi tramite mDNS (chiede a ogni dispositivo, al suo indirizzo, il nome che si attribuisce sulla rete locale)",
+          "probe_netbios": "Nomi tramite NetBIOS (chiede il nome a computer, NAS e stampanti che lo pubblicano in NetBIOS)",
+          "probe_snmp": "Identificazione tramite SNMP (legge, in sola lettura con la community «public», il nome, il produttore e il modello che il dispositivo dichiara)"
         }
       },
       "alert_rules": {
@@ -616,7 +631,7 @@
         "wired": "Cablato",
         "wifi": "Wi-Fi",
         "mesh": "Mesh",
-        "unknown": "Sconosciuto",
+        "unknown": "Secondo le osservazioni",
         "entity": "Entità",
         "ping_entity": "Ping",
         "uptime_kuma": "Uptime Kuma",
@@ -630,7 +645,11 @@
         "mqtt": "MQTT",
         "dynamic": "Dinamico (dato dal DHCP, può cambiare)",
         "reserved": "Riservato (fissato dal DHCP sul router)",
-        "static": "Impostato sul dispositivo (fuori dal DHCP)"
+        "static": "Impostato sul dispositivo (fuori dal DHCP)",
+        "detected_none": "niente rilevato per ora",
+        "detected_router": "rilevato dal router",
+        "detected_radio": "rilevato dalla radio",
+        "detected_last_known": "l’ultimo noto"
       }
     }
   },
