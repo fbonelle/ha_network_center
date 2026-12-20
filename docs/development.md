@@ -50,7 +50,7 @@ See the [user guide](user-guide.md#troubleshooting) for diagnostic logging.
 
 ## Where the workflows run
 
-The workflows in `.github/workflows` run on GitHub-hosted Ubuntu runners: CI, Security and Validate on every push and pull request and once a day, Compatibility on a schedule. Steps that need a pinned image call `scripts/in_image.sh`, which copies the repository into the container and copies the requested outputs back. Chrome for Testing 153.0.8010.12 is installed for the browser checks. Python advisories come from the OSV database.
+The workflows in `.github/workflows` run CI, Security and Validate on every push and pull request and once a day, and Compatibility on a schedule. Pull requests always run on GitHub-hosted Ubuntu runners, so code proposed from a fork never reaches the maintainer's machine; every other trigger (push, schedule, manual run, release qualification) runs on the maintainer's self-hosted runner, labelled `self-hosted` and `trigkey`, whose jobs use a Docker daemon of their own. Each job chooses with `runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}`; a reusable workflow called by another sees the caller's event. Steps that need a pinned image call `scripts/in_image.sh`, which copies the repository into the container and copies the requested outputs back. Chrome for Testing 153.0.8010.12 is installed for the browser checks. Python advisories come from the OSV database.
 
 ## Release qualification
 

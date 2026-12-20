@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   hassfest:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +30,7 @@ jobs:
   hacs:
     # The HACS action only validates public repositories.
     if: ${{ !github.event.repository.private }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     steps:
       - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
@@ -39,7 +39,7 @@ jobs:
   python-lint:
     # Static checks with pinned, hash-verified tools; Home Assistant types are
     # not installed here, the exact-Core behaviour is covered by the CI tests.
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

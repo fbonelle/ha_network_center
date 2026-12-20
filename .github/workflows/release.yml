@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   version:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -93,7 +93,7 @@ jobs:
   # and is refused when something is reported or when the inventory could not finish.
   deprecations:
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -145,7 +145,7 @@ jobs:
     uses: ./.github/workflows/validate.yml
   qualify:
     needs: [deprecations, tests, security, compatibility, validation]
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -197,7 +197,7 @@ jobs:
   publish:
     needs: qualify
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 10
     permissions:
       contents: write
