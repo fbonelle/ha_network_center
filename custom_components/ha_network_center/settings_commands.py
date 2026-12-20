@@ -8,13 +8,14 @@ All are for administrators. They are registered with the other commands of the
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
+from .command_payloads import SetThresholds
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -182,24 +183,26 @@ def set_thresholds(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     ``order:<lower>:<higher>``) when the values are out of range or contradict each other.
     A threshold applies from the next reading and writes nothing to the Journal.
     """
+    # What the schema above accepted, read through its type.
+    request = cast(SetThresholds, msg)
     if not (entry := _entry(hass, connection, msg)):
         return
     current = resolve_thresholds(entry.options.get(THRESHOLDS))
-    if any(current[key] != value for key, value in msg["previous"].items()):
-        connection.send_error(msg["id"], "settings_changed", "Thresholds changed since the form was opened")
+    if any(current[key] != value for key, value in request["previous"].items()):
+        connection.send_error(request["id"], "settings_changed", "Thresholds changed since the form was opened")
         return
     values = {key: None if value is None else (int(value) if SPEC[key].decimals == 0 and value == int(value) else value)
-              for key, value in msg["values"].items()}
+              for key, value in request["values"].items()}
     stored, reason = updated_thresholds(entry.options.get(THRESHOLDS), values)
     if stored is None:
         _LOGGER.warning("Thresholds refused: reason=%s", reason)
-        connection.send_error(msg["id"], "invalid_thresholds", reason or "invalid")
+        connection.send_error(request["id"], "invalid_thresholds", reason or "invalid")
         return
     if stored != entry.options.get(THRESHOLDS, {}):
         # The options listener applies them and refreshes every open panel and card.
         hass.config_entries.async_update_entry(entry, options={**entry.options, THRESHOLDS: stored})
         _LOGGER.info("Thresholds saved from the panel: changed=%d", len(stored))
-    connection.send_result(msg["id"], {"values": resolve_thresholds(stored)})
+    connection.send_result(request["id"], {"values": resolve_thresholds(stored)})
 
 
 @websocket_api.websocket_command({

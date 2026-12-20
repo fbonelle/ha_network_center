@@ -46,7 +46,8 @@ class DiscoverySettings {
     const summary = messages.config_summary;
     summarize(this.title, messages.discovery.title, count ? (count === 1 ? summary.recipients_one : summary.recipients_other)
       .replace("{count}", count.toLocaleString(this.hass()?.language)) : summary.recipients_none);
-    this.legend.textContent = messages.discovery.targets;
+    // Saved as they change; the discovery window says it once under its title instead.
+    this.legend.replaceChildren(messages.discovery.targets, " ", saveModeLabel("now", messages.settings.save_now));
     this.scope.textContent = messages.discovery.targets_scope;
     this.defaultDestination.textContent=messages.panel_tasks.destination;
     this.defaultDestination.hidden=!!settings?.targets?.length;

@@ -564,9 +564,11 @@ interface CardOptions {
   show_header?: boolean;
   show_network_status?: boolean;
   wan_gateway?: string;
-  /** What a tap on a device does in a card: its details (default), its state entity's
-   * more-info dialog, or a navigation such as "#reseau" that opens a pop-up engine. */
-  tap_action?: {action: "details"} | {action: "more-info"} | {action: "navigate"; navigation_path: string};
+  /** What a tap on a device does in a card: its details (default, also for `none`, which the
+   * editor offers and which existing dashboards rely on), its state entity's more-info
+   * dialog, or a navigation such as "#reseau" that opens a pop-up engine. */
+  tap_action?: {action: "details"} | {action: "none"} | {action: "more-info"}
+    | {action: "navigate"; navigation_path: string; navigation_replace?: boolean};
   /** Shares the device selected here with the other Network Center cards of the page. */
   share_selection?: boolean;
 }

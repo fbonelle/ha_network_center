@@ -15,7 +15,14 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
     const active = () => topologyFeeds.get(connection) === created && created.listeners.size > 0;
     const publish = (snapshot: Snapshot, delta?: SnapshotDelta) => {
       created.latest = snapshot;
-      for (const receive of created.listeners) receive(snapshot, delta);
+      // One card that fails to draw never keeps the revision from the others.
+      for (const receive of created.listeners) {
+        try {
+          receive(snapshot, delta);
+        } catch (error) {
+          console.warn("[ha_network_center] A view failed on a topology revision: error=%s", (error as Error | null)?.name ?? "Error");
+        }
+      }
     };
     const recover = async (generation: number) => {
       recovering = true;

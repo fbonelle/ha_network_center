@@ -4,9 +4,9 @@ Les cartes utilisent `custom:network-center-…-card`. La liste hiérarchique, l
 
 [English](../cards.md) · **Français**
 
-Les neuf cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
+Les dix cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
 
-**[Copier le YAML de chacune des dix cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
+**[Copier le YAML de chacune des onze cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
 
 Le sélecteur de cartes propose deux vues d’ensemble : **Vue d’ensemble** (`custom:network-center-overview-card`), avec les vues en onglets, et **Vue d’ensemble sans onglets** (`custom:network-center-home-card`), la synthèse seule, que le panneau utilise aussi.
 
@@ -66,7 +66,7 @@ Parcourez une branche de haut en bas en colonnes côte à côte. Chaque colonne 
 
 ## Constellation du réseau
 
-Voyez tout le réseau d’un coup d’œil. Chaque équipement auquel des appareils sont rattachés est un concentrateur ; ses appareils gravitent autour, les filaires sur l’anneau intérieur et les Wi-Fi sur l’anneau extérieur en pointillés. Les concentrateurs suivent l’arbre physique de gauche à droite, ou de haut en bas sur une carte étroite, et les liaisons entre eux affichent la vitesse Ethernet déclarée. Le trafic mesuré circule le long d’une liaison, plus vite quand le débit monte. Chaque icône porte une pastille d’état : répond, en vérification pendant le délai de grâce, absent, injoignable à cause d’une panne en amont (anneau creux), en veille autorisée, en maintenance, éteint ou inconnu (anneau gris). Le nom d’un appareil s’affiche au survol, au focus ou à la sélection, et toujours pour un appareil qui demande votre attention ; réglez `show_leaf_names` pour tous les afficher. Les appareils sains au-delà de la capacité d’un anneau se replient dans une bulle **+N** ; sélectionnez-la pour déplier l’anneau. Un appareil qui demande votre attention n’est jamais replié. Les clients Wi-Fi vus seulement sur le réseau d’un routeur gravitent autour d’un concentrateur en pointillés **Borne à confirmer**. Le concentrateur **Internet** se place au-dessus de la passerelle et ouvre la fiche Internet ; il apparaît selon la même règle que dans le diagramme (voir `wan_gateway`). Sélectionnez un appareil pour lire sa fiche, dont sa dernière preuve de vie ; la constellation l’amène dans le cadre et le chemin au-dessus liste ses ancêtres. Une carte limitée à une branche par `root` affiche l’équipement amont sous forme de bulle : la sélectionner, ou sélectionner un ancêtre dans le chemin, sélectionne cet appareil et élargit la constellation pour l’inclure. Lorsque la bulle sort du cadre, son nom reste accessible au bord. **−**, **Ajuster** et **+** restent dans le coin supérieur droit du cadre ; **Ajuster** reste en surbrillance tant que toute la constellation est affichée ; une constellation agrandie ou étroite défile jusqu’à ses bords. La légende reprend les types de liaison et les états affichés. Un anneau en pointillés regroupe les clients dont le type de liaison est inconnu. La légende de chaque client indique la bande Wi-Fi ou le débit Ethernet déclaré selon les réglages des pastilles.
+Voyez tout le réseau d’un coup d’œil. Chaque équipement auquel des appareils sont rattachés est un concentrateur ; ses appareils gravitent autour, les filaires sur l’anneau intérieur et les Wi-Fi sur l’anneau extérieur en pointillés. Les concentrateurs suivent l’arbre physique de gauche à droite, ou de haut en bas sur une carte étroite, et les liaisons entre eux affichent la vitesse Ethernet déclarée. Le trafic mesuré circule le long d’une liaison, plus vite quand le débit monte. Chaque icône porte une pastille d’état : répond, en vérification pendant le délai de grâce, absent, injoignable à cause d’une panne en amont (anneau creux), en veille autorisée, en maintenance, éteint ou inconnu (anneau gris). Le nom d’un appareil s’affiche au survol, au focus ou à la sélection, et toujours pour un appareil qui demande votre attention ; réglez `show_leaf_names` pour tous les afficher. Les appareils sains au-delà de la capacité d’un anneau se replient dans une bulle **+N** ; sélectionnez-la pour déplier l’anneau. Un appareil qui demande votre attention n’est jamais replié. Les clients Wi-Fi vus seulement sur le réseau d’un routeur gravitent autour d’un concentrateur en pointillés **Borne à confirmer**. Le concentrateur **Internet** se place au-dessus de la passerelle et ouvre la fiche Internet ; il apparaît selon la même règle que dans le diagramme (voir `wan_gateway`). Sélectionnez un appareil pour lire sa fiche, dont sa dernière preuve de vie ; la constellation l’amène dans le cadre et le chemin au-dessus liste ses ancêtres. Une carte limitée à une branche par `root` affiche l’équipement amont sous forme de bulle : la sélectionner, ou sélectionner un ancêtre dans le chemin, sélectionne cet appareil et élargit la constellation pour l’inclure. Lorsque la bulle sort du cadre, son nom reste accessible au bord. **−**, **Ajuster** et **+** restent dans le coin supérieur droit du cadre ; **Ajuster** reste en surbrillance tant que toute la constellation est affichée ; une constellation agrandie ou étroite défile jusqu’à ses bords. Quand le dessin dépasse son cadre, parce qu’**Ajuster** ne peut pas tout montrer sur téléphone ou parce que vous avez zoomé, une ligne au-dessus de lui indique **Vue partielle** et les bords du cadre se dégradent, avec une flèche, du côté où le dessin continue ; faites-le glisser pour voir le reste. Chaque appareil répond à un toucher un peu autour de sa pastille, et les noms des concentrateurs et de l’appareil choisi restent lisibles quel que soit le zoom. La légende reprend les types de liaison et les états affichés. Un anneau en pointillés regroupe les clients dont le type de liaison est inconnu. La légende de chaque client indique la bande Wi-Fi ou le débit Ethernet déclaré selon les réglages des pastilles.
 
 Dans la Constellation et le Diagramme, maintenez **Ctrl** (ou **⌘** sur Mac) et tournez la molette pour zoomer autour du pointeur. Faites glisser le fond avec le bouton gauche ou utilisez le bouton du milieu pour déplacer le graphique agrandi. La molette seule fait défiler la vue.
 
@@ -137,12 +137,12 @@ Vérifier le réseau local et Internet avec un compte du foyer. Un appui sur une
 
 [English](../cards.md#options-and-defaults)
 
-L’éditeur affiche les noms des équipements et enregistre les UUID de la topologie. L’état et la sévérité définissent les filtres initiaux. Laissez le champ de départ vide pour afficher tout le réseau.
+L’éditeur affiche les noms des équipements et enregistre les UUID de la topologie. L’état et la sévérité définissent les filtres initiaux. Laissez le champ de départ vide pour afficher tout le réseau. Dans l’éditeur d’une carte de dessin, les pièces, les étiquettes et les équipements exclus se replient sous **Filtres avancés**, dont le titre compte ceux qui sont actifs ; un réglage qui dépend d’un autre (l’état du réseau et l’illustration de l’en-tête, les animations des liens) est grisé avec la raison tant que l’autre est désactivé. Si le formulaire ne se charge pas, l’éditeur le dit à sa place, avec **Réessayer** et un lien vers ce guide.
 
 | Option | Cartes | Défaut | Valeurs et effet |
 | --- | --- | --- | --- |
-| `type` | Les dix cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
-| `show_header` | Les neuf cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
+| `type` | Les onze cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
+| `show_header` | Les dix cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
 | `root` | Vue d’ensemble, Infrastructure, Arbre des équipements, Diagramme, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
 | `root` | Explorateur réseau, Constellation du réseau | — | Ouvre cet équipement. L’explorateur affiche sa colonne avec le chemin de ses ancêtres ; la constellation affiche sa branche et son équipement amont sous forme de bulle qui élargit la vue. |
 | `root` | Résumé du foyer | — | Affiche l’état de la branche (ou de l’équipement terminal) et celui de la connexion Internet du foyer. |
@@ -153,11 +153,11 @@ L’éditeur affiche les noms des équipements et enregistre les UUID de la topo
 | `severity` | Vue d’ensemble, Incidents | `—` | normal, critical |
 | `labels` | Vue d’ensemble, Diagramme | `name` | name, ip, hidden |
 | `wan_gateway` | Vue d’ensemble, Diagramme, Constellation | `—` | UUID de la passerelle racine à relier au nœud Internet. Sans ce réglage, la seule passerelle de premier niveau est utilisée quand une connexion Internet est configurée dans l’intégration. |
-| `show_network_status` | Les huit cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
+| `show_network_status` | Les dix cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
 | `compact` | Vue d’ensemble, Diagramme | `false` | Masquer les outils du diagramme et les états en ligne. |
-| `animations` | Les huit cartes de topologie | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
-| `illustration` | Les huit cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
-| `accent_color` | Les huit cartes de topologie | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
+| `animations` | Les dix cartes de topologie | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
+| `illustration` | Les dix cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
+| `accent_color` | Les dix cartes de topologie | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
 | `status_labels` | Toutes les cartes de topologie sauf Incidents et Incohérences | `attention_only` | `attention_only` n’affiche le libellé de statut que si l’équipement demande votre attention ; `all_devices` l’affiche pour tous. |
 | `lan_entity` | Synthèse du foyer | `sensor.ha_network_center` | Capteur d’état du LAN. |
 | `wan_entity` | Synthèse du foyer | `sensor.ha_network_center_wan` | Capteur de disponibilité Internet. |
@@ -218,6 +218,17 @@ Gardez un en-tête classique et affichez les adresses IP lorsque vous passez au 
 type: custom:network-center-overview-card
 illustration: false
 labels: ip
+```
+
+<a id="yaml-home"></a>
+
+### Vue d’ensemble sans onglets · YAML
+
+La synthèse du réseau seule, les bornes et ce qui est à surveiller, sur un tableau de bord à part ; son en-tête indique l’état du réseau.
+
+```yaml
+type: custom:network-center-home-card
+show_network_status: true
 ```
 
 <a id="yaml-infrastructure"></a>

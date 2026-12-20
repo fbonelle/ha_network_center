@@ -147,7 +147,7 @@ function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
   }
   const action = this.config.tap_action;
   // No action, "none" (the editor's default) or "details" keep the card's own details.
-  if (!action || action.action === "details" || (action.action as string) === "none" || nodeId === "wan") return;
+  if (!action || action.action === "details" || action.action === "none" || nodeId === "wan") return;
   if (action.action === "more-info") {
     // The device's effective-status entity, read from its details.
     void this.current?.callWS<{node: NodeDetails}>({type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1})
@@ -162,8 +162,11 @@ function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
   if (!path) return;
   // A path made only of a hash keeps the current dashboard, so Bubble Card opens its pop-up.
   const target = path.startsWith("#") ? location.pathname + location.search + path : path;
-  history.pushState(null, "", target);
-  window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
+  // As Home Assistant's own navigate action: `navigation_replace` replaces the page in the history.
+  const replace = action.navigation_replace === true;
+  if (replace) history.replaceState(null, "", target);
+  else history.pushState(null, "", target);
+  window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace}}));
   console.debug("[ha_network_center] Card tap action navigated");
 }
 
@@ -251,6 +254,15 @@ function lanTopologyPositionInspector(this: LanTopologyView) {
   } else if (this.detailDialog.open || this.detailRegion.parentElement === this.detailDialog) {
     this.detailDialog.close();
     this.workspace.append(this.detailRegion);
+    // A record that stood in the place of the tracking window and closes by itself, its
+    // equipment removed meanwhile, closes that window too, which would stay hidden otherwise.
+    // Closed by the reader, the selection is already cleared and the close button unwinds it.
+    if (this.recordWindow && this.recordClosed && this.selection) {
+      const closed = this.recordClosed;
+      this.recordClosed = undefined;
+      this.recordGoingBack = false;
+      closed(false);
+    }
   }
 }
 

@@ -114,14 +114,6 @@ def due_alerts(episodes: dict[UUID, Absence], topology: Topology, health: Any, n
     return due
 
 
-def valid_group_intent(intent: Any) -> bool:
-    """Accept a saved alert-rule notification only when every field has the type the queue writes."""
-    return (isinstance(intent, dict) and intent.get("kind") == "group"
-            and all(isinstance(intent.get(key), str) for key in ("notification_id", "title", "message", "at"))
-            and (intent.get("target") is None or isinstance(intent["target"], str))
-            and intent.get("phase") in {"ready", "sending"})
-
-
 async def deliver_alert(hass: HomeAssistant, entry_id: str, node: Node, label: str, recovery_seconds: float | None = None) -> None:
     """Deliver one alert, falling back to Home Assistant when the target is unavailable."""
     notification_id = f"ha_network_center_absence_{entry_id}_{node.node_id}"

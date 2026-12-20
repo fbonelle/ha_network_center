@@ -33,10 +33,12 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "setting_applied", "alert_rule_removed", "entities_withdrawn", "device_relinked", "source_relinked", "source_lost",
          # Interventions by an administrator, or their end.
          "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
-         "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended")
+         "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended",
+         # The settings an administrator saved, a discovery asked from the panel, a pass that failed.
+         "settings_changed", "discovery_run", "discovery_failed")
 
 
-def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, name: str, sources: list[str], node: str | None = None, device: Any = None, before: Any = None, after: Any = None, change_id: str | None = None, occurred_at: float | None = None,
+def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, name: str, sources: list[str], node: str | None = None, device: Any = None, before: Any = None, after: Any = None, change_id: str | None = None, occurred_at: float | str | None = None,
                   flags: list[str] | None = None, field: str | None = None, count: int | None = None,
                   facts: Mapping[str, Any] | None = None) -> None:
     """Send only to this entry's entity. Discovery bus events are independently optional.

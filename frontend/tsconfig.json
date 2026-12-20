@@ -40,6 +40,7 @@
     "src/network-explorer.ts",
     "src/network-quality.ts", "src/network-overview.ts", "src/network-infrastructure.ts",
     "src/placement.ts",
+    "src/attachment-commit.ts",
     "src/waiting-placement.ts",
     "src/declaration-window.ts",
     "src/radio-window.ts", "src/port-window.ts", "src/address-plan.ts", "src/link-quality.ts",

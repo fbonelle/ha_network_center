@@ -240,13 +240,15 @@ const hass = {language, locale: {time_zone: "server"}, config: {time_zone: "Euro
           line(560, "faults", "fault", "printer", {duration: 2400, absence_alert: base + 590 * 60}),
           line(510, "interventions", "maintenance", "nas", {duration: 1800}),
           line(480, "wifi", "band_changed", "client2", {before: 5, after: 2.4}),
+          line(440, "system", "settings_changed", null, {count: 1, sources: ["panel"], settings: [{key: "address_sweep", before: false, after: true}]}),
+          line(430, "system", "runs", null, {mechanism: "addresses", counts: {runs: 86, replaced: 1, sweep_addresses: 254, sweep_answered: 38}}, true),
           line(420, "wifi", "ip_changed", "client3", {before: "192.0.2.43", after: "192.0.2.53", sources: ["dhcp"]}),
           line(360, "discovery", "devices_discovered", null, {count: 2, items: [
             {key: "mac:02:00:5e:10:00:71", name: fr ? "Prise connectée" : "Smart plug"}, {key: "mac:02:00:5e:10:00:72", name: fr ? "Ampoule du salon" : "Living room bulb"}]}),
           line(300, "availability", "sleeps", "sensor", {count: 6, first: base + 60 * 60, last: base + 300 * 60}, true),
           line(185, "internet", "internet_down", null, {duration: 240}),
           line(182, "system", "ha_started", null, {count: 1})].sort((a, b) => b.at - a.at);
-        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 3, discovery: 1, trends: 0, system: 1, routine: 1};
+        const counts = {faults: 1, availability: 0, internet: 1, interventions: 1, wifi: 3, discovery: 1, trends: 0, system: 2, routine: 2};
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
@@ -347,6 +349,46 @@ if (cardViews[view]) {
     // The gallery shows each diagram whole: press its Fit control.
     for (const card of gallery.querySelectorAll("network-center-diagram-card")) card.shadowRoot.querySelector(".diagram-zoom button:nth-child(2)")?.click();
     await settle(600);
+    // On a phone the constellation keeps its devices operable and says when Fit shows part of it.
+    if (view === "constellation" && params.get("check") === "phone") {
+      const card = gallery.querySelector("network-center-constellation-card").shadowRoot;
+      const stage = card.querySelector(".constellation-view"), plane = card.querySelector(".constellation-plane");
+      const scale = parseFloat(plane.style.getPropertyValue("--constellation-scale"));
+      if (!(scale >= 0.7 && scale < 1)) throw new Error("Fit should stop at its floor on a phone: " + scale);
+      const partial = card.querySelector(".constellation-partial");
+      if (partial.hidden || !partial.offsetHeight) throw new Error("A partial view is not announced");
+      if (!/· (vue partielle|partial view)$/.test(card.querySelector('[data-map-key="fit"]').getAttribute("aria-label"))) throw new Error("Fit does not say that it shows part of the network");
+      const shown = () => [...card.querySelectorAll(".constellation-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
+      if (!shown().includes("right")) throw new Error("No edge says that the drawing goes on: " + shown());
+      stage.scrollLeft = stage.scrollWidth; stage.dispatchEvent(new Event("scroll"));
+      await settle(50);
+      if (shown().includes("right")) throw new Error("The right edge stays once the drawing ends there");
+      // Each device answers a press anywhere in a target of at least 24 px on the screen.
+      for (const node of card.querySelectorAll(".constellation-leaf")) {
+        const before = getComputedStyle(node, "::before");
+        const reach = (node.offsetWidth - 2 * parseFloat(before.left)) * scale;
+        if (reach < 24) throw new Error("A device target measures " + reach.toFixed(1) + " px on the screen");
+      }
+      // The names of the hubs keep 12 px on the screen whatever the zoom.
+      for (const label of card.querySelectorAll(".constellation-hub > .constellation-label")) {
+        const size = parseFloat(getComputedStyle(label).fontSize) * scale;
+        if (Math.abs(size - 12) > 0.5) throw new Error("A hub name reads at " + size.toFixed(1) + " px");
+      }
+      // The keyboard reaches a device; the page around the card never scrolls sideways.
+      const leaf = card.querySelector(".constellation-leaf:not(.constellation-fold)") ?? card.querySelector(".constellation-leaf");
+      leaf.focus();
+      if (card.activeElement !== leaf) throw new Error("A device cannot take the focus");
+      if (document.documentElement.scrollWidth > innerWidth) throw new Error("The page scrolls sideways");
+      // A folded group, once expanded, keeps the same targets.
+      const fold = card.querySelector(".constellation-fold");
+      if (fold) {
+        fold.click();
+        await settle(400);
+        const expanded = card.querySelectorAll(".constellation-leaf:not(.constellation-fold)");
+        const after = parseFloat(card.querySelector(".constellation-plane").style.getPropertyValue("--constellation-scale"));
+        if ([...expanded].some(node => (node.offsetWidth + 8) * after < 24)) throw new Error("An expanded device lost its target");
+      }
+    }
     const box = gallery.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});
     document.body.dataset.result = "passed";

@@ -271,7 +271,10 @@
               "topology_imported": "Topologie importiert",
               "switched_off": "Absichtlich ausgeschaltet",
               "switched_off_withdrawn": "Abschalterklärung zurückgezogen",
-              "switched_off_ended": "Antwortet nach Abschaltung wieder"
+              "switched_off_ended": "Antwortet nach Abschaltung wieder",
+              "settings_changed": "Einstellungen geändert",
+              "discovery_run": "Erkennung von Hand gestartet",
+              "discovery_failed": "Erkennungsdurchlauf fehlgeschlagen"
             }
           }
         }

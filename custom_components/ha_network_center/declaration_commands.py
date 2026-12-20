@@ -9,7 +9,7 @@ the other commands of the `ha_network_center/` namespace.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import probatio as vol
 from homeassistant.components import websocket_api
@@ -18,6 +18,7 @@ from homeassistant.core import callback
 from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS
 from .address_plan import declared as declared_ranges
 from .address_plan import in_another_network
+from .command_payloads import SetWifiRadios, SetSwitchPorts, SetAddressRanges
 from .const import REFUSED_PROPOSALS
 from .coordinator import parse_nodes
 from .equipment_commands import _uuid
@@ -57,41 +58,43 @@ def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     declares, a standard that does not exist on a band) answers `invalid_radios`; radios
     that changed since the window was opened answer `settings_changed`.
     """
+    # What the schema above accepted, read through its type.
+    request = cast(SetWifiRadios, msg)
     if not (entry := _entry(hass, connection, msg)):
         return
     current = configuration(entry.data)
     records = {node["node_id"]: node for node in current["nodes"]}
-    record = records.get(msg["node_id"])
+    record = records.get(request["node_id"])
     if record is None or record.get("node_type") not in RADIO_TYPES:
         _LOGGER.debug("Radio declaration rejected: the record is absent or is not a radio equipment")
-        connection.send_error(msg["id"], "not_found", "Radio equipment does not exist")
+        connection.send_error(request["id"], "not_found", "Radio equipment does not exist")
         return
     try:
-        radios = validated_radios(msg["radios"])
-        previous = validated_radios(msg["previous"])
+        radios = validated_radios(request["radios"])
+        previous = validated_radios(request["previous"])
     except vol.Invalid:
         _LOGGER.warning("Radio declaration rejected: reason=invalid_radios")
-        connection.send_error(msg["id"], "invalid_radios", "The radios are invalid")
+        connection.send_error(request["id"], "invalid_radios", "The radios are invalid")
         return
     if previous != validated_radios(radios_of(record)):
         _LOGGER.debug("Radio declaration rejected: the radios changed since the window was opened")
-        connection.send_error(msg["id"], "settings_changed", "The radios changed meanwhile")
+        connection.send_error(request["id"], "settings_changed", "The radios changed meanwhile")
         return
     proposed = {key: value for key, value in record.items() if key not in ("radio_bssids", "broadcast_ssids", "wifi_radios")}
     if radios:
         proposed["wifi_radios"] = radios
     for field in ("mesh_role", "backhaul"):
-        if field in msg:
-            if msg[field] is None:
+        if field in request:
+            if request[field] is None:
                 proposed.pop(field, None)
             else:
-                proposed[field] = msg[field]
+                proposed[field] = request[field]
     try:
-        records[msg["node_id"]] = NODE(proposed)
+        records[request["node_id"]] = NODE(proposed)
         topology = parse_nodes(records.values())
     except (ValueError, vol.Invalid):
         _LOGGER.warning("Radio declaration rejected: reason=invalid_radios")
-        connection.send_error(msg["id"], "invalid_radios", "The radios are invalid")
+        connection.send_error(request["id"], "invalid_radios", "The radios are invalid")
         return
     # No await between reading, validating and replacing the config entry.
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": list(records.values())})
@@ -99,7 +102,7 @@ def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     _LOGGER.info("Declared equipment radios: radios=%d, networks=%d, mesh_role=%s, backhaul=%s", len(radios),
                  sum(len(radio["networks"]) for radio in radios), proposed.get("mesh_role", "unset"),
                  proposed.get("backhaul", "unset"))
-    connection.send_result(msg["id"], {"radios": radios})
+    connection.send_result(request["id"], {"radios": radios})
 
 
 _PORT_NUMBER = vol.All(int, vol.Range(min=1, max=MAX_PORTS))
@@ -116,7 +119,7 @@ _ASSIGNMENTS = vol.Schema({vol.All(str, _uuid): vol.Any(None, int)})
     vol.Required("type"): "ha_network_center/set_switch_ports",
     vol.Required("node_id"): vol.All(str, _uuid),
     vol.Required("ports"): _PORTS,
-    vol.Optional("assignments"): _ASSIGNMENTS,
+    vol.Optional("assignments"): vol.Any(None, _ASSIGNMENTS),
     # What the window was opened with (`ports` and `assignments`): the write is refused when it changed meanwhile.
     vol.Required("previous"): vol.Schema({vol.Required("ports"): _PORTS, vol.Required("assignments"): _ASSIGNMENTS}),
 })
@@ -130,39 +133,41 @@ def set_switch_ports(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     a record that is not declared under the switch answers `invalid_ports`; a declaration
     that changed since the window was opened answers `settings_changed`.
     """
+    # What the schema above accepted, read through its type.
+    request = cast(SetSwitchPorts, msg)
     if not (entry := _entry(hass, connection, msg)):
         return
     current = configuration(entry.data)
     records = {node["node_id"]: node for node in current["nodes"]}
-    record = records.get(msg["node_id"])
+    record = records.get(request["node_id"])
     if record is None or record.get("node_type") != "switch":
         _LOGGER.debug("Port declaration rejected: the record is absent or is not a switch")
-        connection.send_error(msg["id"], "not_found", "Switch does not exist")
+        connection.send_error(request["id"], "not_found", "Switch does not exist")
         return
-    if msg["previous"] != declared_ports(records, msg["node_id"]):
+    if request["previous"] != declared_ports(records, request["node_id"]):
         _LOGGER.debug("Port declaration rejected: the ports changed since the window was opened")
-        connection.send_error(msg["id"], "settings_changed", "The ports changed meanwhile")
+        connection.send_error(request["id"], "settings_changed", "The ports changed meanwhile")
         return
     try:
-        changed = applied_ports(records, msg["node_id"], msg["ports"], msg.get("assignments", {}))
+        changed = applied_ports(records, request["node_id"], request["ports"], request.get("assignments") or {})
         for key, proposed in changed.items():
             records[key] = NODE(proposed)
         # A contradiction on the switch or on any record plugged into it refuses the whole declaration.
-        if any(key == msg["node_id"] or records[key].get("parent_id") == msg["node_id"]
+        if any(key == request["node_id"] or records[key].get("parent_id") == request["node_id"]
                for key, _ in port_errors(records.values())):
             raise ValueError("The ports contradict the tree")
         topology = parse_nodes(records.values())
     except (ValueError, vol.Invalid):
         _LOGGER.warning("Port declaration rejected: reason=invalid_ports")
-        connection.send_error(msg["id"], "invalid_ports", "The ports are invalid")
+        connection.send_error(request["id"], "invalid_ports", "The ports are invalid")
         return
     # No await between reading, validating and replacing the config entry.
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": list(records.values())})
     entry.runtime_data.update_topology(topology, entry.runtime_data.observer_id)
-    result = declared_ports(records, msg["node_id"])
+    result = declared_ports(records, request["node_id"])
     _LOGGER.info("Declared switch ports: declared=%s, ports=%d, numbered=%d", result["ports"] is not None,
                  (result["ports"] or {}).get("count", 0), len(result["assignments"]))
-    connection.send_result(msg["id"], result)
+    connection.send_result(request["id"], result)
 
 
 _RANGE = vol.All([str], vol.Length(min=2, max=2))
@@ -188,41 +193,43 @@ def set_address_ranges(hass: HomeAssistant, connection: ActiveConnection, msg: d
     that are not private IPv4 addresses, run backwards or overlap answer `invalid_ranges`;
     ranges that changed since the window was opened answer `settings_changed`.
     """
+    # What the schema above accepted, read through its type.
+    request = cast(SetAddressRanges, msg)
     if not (entry := _entry(hass, connection, msg)):
         return
     current = configuration(entry.data)
     records = {node["node_id"]: node for node in current["nodes"]}
-    record = records.get(msg["node_id"])
+    record = records.get(request["node_id"])
     monitor = getattr(entry.runtime_data, "address_monitor", None)
     # Two routers of one network: its ranges belong to the one the plan is drawn for.
     if record is None or record.get("node_type") not in NETWORK_OWNERS or in_another_network(
             current["nodes"], monitor.networks if monitor else (), record):
         _LOGGER.debug("Range declaration rejected: the record is absent or owns no network")
-        connection.send_error(msg["id"], "not_found", "Router does not exist")
+        connection.send_error(request["id"], "not_found", "Router does not exist")
         return
-    if msg["previous"] != declared_ranges(record):
+    if request["previous"] != declared_ranges(record):
         _LOGGER.debug("Range declaration rejected: the ranges changed since the window was opened")
-        connection.send_error(msg["id"], "settings_changed", "The ranges changed meanwhile")
+        connection.send_error(request["id"], "settings_changed", "The ranges changed meanwhile")
         return
     proposed = {key: value for key, value in record.items() if key not in RANGE_FIELDS}
-    if msg["dhcp_range"]:
-        proposed["dhcp_range"] = msg["dhcp_range"]
-    if msg["static_ranges"]:
-        proposed["static_ranges"] = msg["static_ranges"]
+    if request["dhcp_range"]:
+        proposed["dhcp_range"] = request["dhcp_range"]
+    if request["static_ranges"]:
+        proposed["static_ranges"] = request["static_ranges"]
     try:
-        records[msg["node_id"]] = NODE(proposed)
+        records[request["node_id"]] = NODE(proposed)
         topology = parse_nodes(records.values())
     except (ValueError, vol.Invalid):
         _LOGGER.warning("Range declaration rejected: reason=invalid_ranges")
-        connection.send_error(msg["id"], "invalid_ranges", "The ranges are invalid")
+        connection.send_error(request["id"], "invalid_ranges", "The ranges are invalid")
         return
     # No await between reading, validating and replacing the config entry.
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": list(records.values())})
     entry.runtime_data.update_topology(topology, entry.runtime_data.observer_id)
-    result = declared_ranges(records[msg["node_id"]])
+    result = declared_ranges(records[request["node_id"]])
     _LOGGER.info("Declared network address ranges: dhcp=%s, static_ranges=%d", result["dhcp_range"] is not None,
                  len(result["static_ranges"]))
-    connection.send_result(msg["id"], result)
+    connection.send_result(request["id"], result)
 
 
 @websocket_api.websocket_command({

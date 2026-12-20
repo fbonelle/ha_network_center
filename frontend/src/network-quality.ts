@@ -533,9 +533,15 @@ class NetworkQuality {
       const hint=qualityElement("small","",q.zoom_hint);
       hint.hidden=true;
       head.append(qualityElement("h3","",q.measures),hint);
-      measures.append(head,charts);
+      // What each chart shows, in words: read without hovering, and the description of the chart itself.
+      const said=this.chartSummaries(report,buckets,locale,days,zone,samples,amount);
+      const summaries=qualityElement("div","quality-summaries");
+      summaries.id="quality-summaries-"+request;
+      summaries.append(...said.map(text=>qualityElement("p","",text)));
+      for (const svg of charts.querySelectorAll("svg")) svg.setAttribute("aria-describedby",summaries.id);
+      measures.append(head,charts,summaries);
       main.append(measures);
-      this.enhance(charts,rows,hint,report,hass,locale,days,request,describe,index=>select(index,true),()=>selected);
+      this.enhance(charts,rows,hint,report,hass,locale,days,request,describe,index=>select(index,true),()=>selected,said.join(" "));
     }
     side.append(selectedCard,outageCard,patternCard);
     this.outageItems(outageList,outages,report,hass,locale,from=>{
@@ -547,6 +553,59 @@ class NetworkQuality {
     while (recent>=0 && !roles.some(role=>(buckets[recent].networks[role]?.outages ?? 0)>0)) recent--;
     if (recent>=0) select(recent,false);
     else earlier.disabled=later.disabled=false;
+  }
+
+  /**
+   * One sentence per chart, from the periods of the report: the median latency or the mean
+   * rates, the lowest and highest periods with their dates, the samples, and where nothing was
+   * measured (the longest stretch, then how many others).
+   */
+  private chartSummaries(report:QualityReport, buckets:QualityBucket[], locale:ReturnType<typeof topologyLocale>, days:number,
+                         zone:string|undefined, samples:(role:"latency"|"download"|"upload",count:number)=>string,
+                         amount:(value:number,digits?:number)=>string) {
+    const q=locale.messages.quality, m=locale.messages, language=locale.language, plural=new Intl.PluralRules(language);
+    const when=new Intl.DateTimeFormat(language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+      : {weekday:"short",day:"numeric",month:"short",timeZone:zone});
+    const span=new Intl.DateTimeFormat(language, days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
+      : {day:"numeric",month:"short",timeZone:zone});
+    const gaps=(role:"latency"|"download"|"upload")=>{
+      const runs:[number,number][]=[];
+      buckets.forEach((bucket,index)=>{
+        if (bucket.metrics[role]?.value!=null) return;
+        const last=runs.at(-1);
+        if (last && last[1]===index-1) last[1]=index;
+        else runs.push([index,index]);
+      });
+      if (!runs.length) return q.chart_gap_none;
+      const [first,last]=runs.reduce((best,run)=>run[1]-run[0]>best[1]-best[0] ? run : best);
+      const range=span.formatRange(buckets[first].start*1000,buckets[last].end*1000-1000);
+      const more=runs.length-1;
+      return formatTopologyMessage(q.chart_gap,language,{range})
+        +(more ? " "+formatTopologyMessage(plural.select(more)==="one" ? q.chart_gap_more_one : q.chart_gap_more_other,language,{count:more}) : "");
+    };
+    const said:string[]=[];
+    const latency=report.metrics.latency;
+    if (latency) {
+      const known=buckets.map((bucket,index)=>({index,value:bucket.metrics.latency?.value})).filter(item=>item.value!=null) as {index:number;value:number}[];
+      if (latency.median==null || !known.length) said.push(formatTopologyMessage(q.chart_empty,language,{name:q.median_latency}));
+      else {
+        const low=known.reduce((a,b)=>b.value<a.value ? b : a), high=known.reduce((a,b)=>b.value>a.value ? b : a);
+        said.push(formatTopologyMessage(q.chart_latency,language,{name:q.median_latency,value:amount(latency.median)+" "+latency.unit,
+          min:amount(low.value)+" "+latency.unit,min_when:when.format(buckets[low.index].start*1000),
+          max:amount(high.value)+" "+latency.unit,max_when:when.format(buckets[high.index].start*1000),
+          samples:samples("latency",latency.count)+", "+gaps("latency")}));
+      }
+    }
+    const down=report.metrics.download, up=report.metrics.upload, rate=down ?? up;
+    if (rate) {
+      const rateRole=down ? "download" as const : "upload" as const;
+      if (down?.mean==null && up?.mean==null) said.push(formatTopologyMessage(q.chart_empty,language,{name:q.rates}));
+      else said.push(formatTopologyMessage(q.chart_rates,language,{name:q.rates,
+        down:down?.mean!=null ? amount(down.mean)+" "+down.unit : m.unknown,
+        up:up?.mean!=null ? amount(up.mean)+" "+up.unit : m.unknown,
+        samples:samples(rateRole,rate.count)+", "+gaps(rateRole)}));
+    }
+    return said;
   }
 
   // One line per outage: its network, when it started and how long it lasted. With equipment
@@ -579,7 +638,7 @@ class NetworkQuality {
   // axis of the availability strips: the plots keep the same left gutter as the strips' labels.
   private enhance(box:HTMLElement, rows:HTMLElement, hint:HTMLElement, report:QualityReport, hass:TopologyHass,
                   locale:ReturnType<typeof topologyLocale>, days:number, request:number,
-                  describe:(bucket:QualityBucket)=>string, select:(index:number)=>void, selected:()=>number) {
+                  describe:(bucket:QualityBucket)=>string, select:(index:number)=>void, selected:()=>number, summary:string) {
     const buckets=report.buckets ?? [], m=locale.messages;
     void loadQualityCharts().then(module=>{
       if (request!==this.request || !box.isConnected) return;
@@ -592,7 +651,7 @@ class NetworkQuality {
           latency:bucket.metrics.latency?.value ?? null,download:bucket.metrics.download?.value ?? null,
           upload:bucket.metrics.upload?.value ?? null,text:describe(bucket)})),
         labels:{latency:m.quality.median_latency,
-          download:m.metric_labels.download,upload:m.metric_labels.upload,summary:m.quality.title,
+          download:m.metric_labels.download,upload:m.metric_labels.upload,summary:summary || m.quality.title,
           latencyUnit:report.metrics.latency?.unit ?? "ms",rateUnit:report.metrics.download?.unit ?? report.metrics.upload?.unit ?? ""},
         colors:{text:css("--primary-text-color","#212121"),surface:css("--card-background-color","#fff"),
           secondary:css("--secondary-text-color","#727272"),divider:css("--divider-color","#e0e0e0"),

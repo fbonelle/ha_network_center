@@ -317,6 +317,20 @@ class BulkUpdateTests(unittest.TestCase):
         target.send_result.assert_called_once_with(4, {"updated": 2})
         self.assertEqual(len(updates), 1, "only the accepted change was written")
 
+    def test_an_attachment_changed_since_the_window_opened_is_refused(self):
+        hass, entry, updates = self.setup()
+        printer = self.records(entry.data)[self.PRINTER]
+        seen = {"parent_id": printer.get("parent_id"), "link": printer.get("link")}
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 9, "node_ids": [self.PRINTER], "parent_id": self.SWITCH, "link": "wired",
+                                                  "previous": {self.PRINTER: {**seen, "parent_id": self.SWITCH}}})
+        self.assertEqual(target.send_error.call_args.args[:2], (9, "settings_changed"))
+        self.assertEqual(updates, [], "nothing is written")
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 10, "node_ids": [self.PRINTER], "parent_id": self.SWITCH, "link": "wired",
+                                                  "previous": {self.PRINTER: seen}})
+        target.send_result.assert_called_once_with(10, {"updated": 1})
+
     def test_access_point_unknown_is_set_and_cleared(self):
         hass, entry, updates = self.setup()
         target = connection()

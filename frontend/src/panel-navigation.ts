@@ -363,6 +363,14 @@ function lanTopologyShowRecord(this: LanTopologyView, nodeId: string, fromTracki
     this.recordHost = host;
   }
   host.recordFromTracking = fromTracking;
+  host.recordGoingBack = false;
+  // From the tracking window: back to it, or closed with it, as one window.
+  host.recordClosed = fromTracking ? back => this.networkInventory.stepBack(!back) : undefined;
+  const arrow = document.createElement("span");
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "← ";
+  host.detailBack.replaceChildren(arrow, this.messages.record_tabs.tracking);
+  host.detailBack.hidden = !fromTracking;
   console.debug("[ha_network_center] Record shown as a window over a page");
   host.adoptSelection(nodeId);
   return true;
@@ -385,13 +393,12 @@ function settingsWindowShell(view: LanTopologyView, title: string, subtitle: str
 
 /** The discovery settings over the inventory: the discovery switches, the recipients and the scope. */
 function lanTopologyShowDiscoveryWindow(this: LanTopologyView) {
-  // The summary of the Operation section, as a sentence of its own.
-  const immediate = this.messages.panel_tasks.immediate;
-  const shell = settingsWindowShell(this, this.messages.discovery.title,
-    immediate.charAt(0).toLocaleUpperCase(this.locale.language) + immediate.slice(1), "mdi:radar", () => {
+  const shell = settingsWindowShell(this, this.messages.discovery.title, "", "mdi:radar", () => {
     this.windowControls = undefined;
     this.discoveryWindowSettings = undefined;
   });
+  // Its switches and recipients are saved as they change: the window says so under its title.
+  shell.setSaveMode("now", this.messages.settings.save_now);
   const switches = document.createElement("div");
   switches.className = "network-switches";
   this.windowControls = new Map();
@@ -421,6 +428,7 @@ function lanTopologyShowSourcesWindow(this: LanTopologyView) {
   });
   section.hidden = false;
   section.open = true;
+  shell.setSaveMode("now", this.messages.settings.save_now);
   shell.body.replaceChildren(section);
   this.renderNetworkControls();
   shell.show(this.shadowRoot!);

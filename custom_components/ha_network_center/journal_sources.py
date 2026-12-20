@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from homeassistant.util import dt as dt_util
+
 from .const import DOMAIN
 from .journal_day import DayInputs
 from .node_entities import node_identifier
@@ -81,4 +83,6 @@ def journal_inputs(runtime: Runtime, start: float, end: float, history: Mapping[
         flapping=int(runtime.thresholds[FLAPPING_TRANSITIONS]),
         bursts=runtime.attachments.journal(),
         now=now,
+        # The automatic passes of the day, counted per mechanism; one equipment's history has none.
+        runs=runtime.run_log.day(dt_util.as_local(dt_util.utc_from_timestamp(start)).date().isoformat()) if node is None else {},
     )

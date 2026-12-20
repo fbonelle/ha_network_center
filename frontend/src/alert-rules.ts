@@ -37,7 +37,8 @@ class AlertRulesList {
     const changed = messages !== this.messages || locale !== this.locale;
     this.messages = messages;
     this.locale = locale;
-    this.heading.textContent = messages.alert_rules.title;
+    // A rule is saved in its own window, not with the bar of the section.
+    this.heading.replaceChildren(messages.alert_rules.title, " ", saveModeLabel("rule", messages.settings.save_rule));
     this.hint.textContent = messages.alert_rules.order;
     this.add.textContent = messages.alert_rules.add;
     if (this.rules === undefined) void this.load();

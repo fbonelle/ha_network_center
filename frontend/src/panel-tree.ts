@@ -97,7 +97,9 @@ function lanTopologyRenderTreeList(this: LanTopologyView, snapshot: Snapshot, st
       if (query && matching?.has(id)) label.classList.add("search-match");
       registerControl(label, `node:${id}`);
       const stateLabel = statuses[node.effective_status] ?? this.messages.unknown;
-      label.setAttribute("aria-label", node.name + " · " + stateLabel);
+      // The accessible name starts with what the row shows (its name, then its address), so a
+      // reader who speaks the visible words to a voice control finds the row; the state follows.
+      label.setAttribute("aria-label", [node.name, subtitle].filter(Boolean).join(" ") + " · " + stateLabel);
       row.append(label);
       this.appendBand(row, node);
       row.append(statusPill(node.effective_status, stateLabel));

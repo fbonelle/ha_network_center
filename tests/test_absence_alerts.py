@@ -129,12 +129,12 @@ class ScopedDeliveryTests(IsolatedAsyncioTestCase):
         self.assertFalse(runtime.pending_absences)
 
     async def test_queued_notification_survives_a_restart_and_recovers_locally(self):
-        from custom_components.ha_network_center.absence_alerts import valid_group_intent
+        from custom_components.ha_network_center.stored_records import decode_queued_alert
         runtime = self.group_runtime()
         runtime._deliver_group("area:hall", "stable", "Area", "Connected")
         saved = runtime.absence_payload()["pending"]
-        self.assertTrue(all(valid_group_intent(intent) for intent in saved.values()))
-        self.assertFalse(valid_group_intent({**next(iter(saved.values())), "target": 3}))
+        self.assertTrue(all(decode_queued_alert(intent, ()) == intent for intent in saved.values()))
+        self.assertIsNone(decode_queued_alert({**next(iter(saved.values())), "target": 3}, ()))
         # The process stopped while the external recipient was being called: the restart posts it locally once.
         restarted = self.group_runtime()
         restarted.pending_absences = {token: {**intent, "phase": "sending"} for token, intent in saved.items()}

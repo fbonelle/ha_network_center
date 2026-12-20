@@ -296,10 +296,51 @@ class DurableAbsenceTests(unittest.IsolatedAsyncioTestCase):
             # The failing alert moved behind the other one, which is delivered next.
             self.assertEqual(list(rt.pending_absences), ["fine", "broken"])
             self.assertEqual(rt.pending_absences["broken"]["failures"], 1)
+            # The new count of failures is saved at once, not at the next delivery.
+            self.assertEqual(rt.absence_store.async_save.await_args.args[0]["pending"]["broken"]["failures"], 1)
             for _ in range(alert_delivery.MAX_ALERT_FAILURES - 1):
                 with self.assertLogs(alert_delivery._LOGGER,"WARNING"):
                     await rt.flush_absences()
         self.assertEqual(rt.pending_absences, {})
+        self.assertNotIn("broken", rt.absence_store.async_save.await_args.args[0]["pending"], "the alert given up is saved as gone")
+
+    async def test_an_unload_lets_the_alert_in_flight_finish_and_keeps_the_others_queued(self):
+        from unittest.mock import AsyncMock
+        rt = runtime()
+        others = [UUID(int=n) for n in (2, 3)]
+        rt.topology = Topology([Node(NODE, "First"), *(Node(node, "Other") for node in others)])
+        rt.absence_store = AsyncMock()
+        base = {"minutes":5, "phase":"ready", "at":"2026-12-04T08:00:00Z", "target":None,
+                "elapsed":None, "source":"ping", "quiet":False}
+        for name, node in (("first", NODE), ("second", others[0]), ("third", others[1])):
+            rt.pending_absences[name] = {**base, "node":str(node)}
+
+        async def deliver(*_args, **_kwargs):
+            rt.delivery_closing = True
+
+        with patch.object(alert_delivery,"record_change"), patch.object(alert_delivery,"journal_committed",new_callable=AsyncMock), \
+                patch.object(alert_delivery,"deliver_alert",side_effect=deliver) as send:
+            await rt.flush_absences()
+        self.assertEqual(send.await_count, 1)
+        self.assertEqual(list(rt.pending_absences), ["second", "third"])
+        rt.schedule_delivery()
+        self.assertIsNone(rt.delivery_task, "nothing new is started once the unload began")
+
+class PublishTests(unittest.TestCase):
+    def test_a_failing_subscriber_keeps_the_revision_from_none_of_the_others(self):
+        rt = runtime()
+        seen = []
+
+        def failing():
+            raise RuntimeError("synthetic")
+
+        rt.listeners = {failing}
+        rt.listeners.add(lambda: seen.append(rt.revision))
+        before = rt.revision
+        with patch.object(coordinator, "snapshot_delta", return_value=None), self.assertLogs(coordinator._LOGGER, "WARNING"):
+            rt._publish({"nodes": []}, False)
+        self.assertEqual(seen, [before + 1])
+
 
 class UnloadTests(unittest.IsolatedAsyncioTestCase):
     async def test_disk_error_still_saves_other_stores_and_removes_panel(self):

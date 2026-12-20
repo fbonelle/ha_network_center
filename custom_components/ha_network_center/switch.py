@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.helpers.entity_platform import async_get_current_platform
 
 from .const import NETWORK_CONTROLS, set_network_control
+from .setting_changes import setting_origin
 from .entity import NodeEntity, RuntimeEntity
 
 if TYPE_CHECKING:
@@ -61,7 +62,9 @@ class NetworkControl(SwitchEntity):
         self._set(False)
 
     def _set(self, enabled: bool) -> None:
-        set_network_control(self.hass, self.entry, self.key, enabled)
+        # Told in the Journal as changed by a Home Assistant switch (an automation, a dashboard).
+        with setting_origin("switch"):
+            set_network_control(self.hass, self.entry, self.key, enabled)
 
 
 class MaintenanceSwitch(RuntimeEntity, SwitchEntity):

@@ -271,7 +271,10 @@
               "topology_imported": "Topologie importée",
               "switched_off": "Éteint exprès",
               "switched_off_withdrawn": "Déclaration d’extinction retirée",
-              "switched_off_ended": "Répond de nouveau après une extinction"
+              "switched_off_ended": "Répond de nouveau après une extinction",
+              "settings_changed": "Réglages modifiés",
+              "discovery_run": "Découverte lancée à la main",
+              "discovery_failed": "Passage de découverte en échec"
             }
           }
         }

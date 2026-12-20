@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.2";
+  static readonly integrationVersion = "2026.12.3.3";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -29,9 +29,14 @@ class LanTopologyView extends HTMLElement {
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details
   // column: this view draws no list, and its record is a dialog. `recordFromTracking` says the
-  // window was asked from the tracking window, which stays open under it.
+  // record takes the place of the tracking window, in the same window: it offers the way back
+  // to it, and `recordClosed` says how it was left (back to the tracking, or closed).
   recordWindow = false;
   recordFromTracking = false;
+  recordClosed?: (back: boolean) => void;
+  recordGoingBack = false;
+  // The way back to the tracking window, above the record's header.
+  detailBack = document.createElement("button");
   // In the panel, the view that shows a record as a window, created when first asked.
   recordHost?: LanTopologyView;
   /**
@@ -175,8 +180,10 @@ class LanTopologyView extends HTMLElement {
       if (!visible) this.inventoryPage.append(this.conflictSection);
     },
   }), nodeId => {
-    // A configured device's record, asked from its tracking window: a window over that one.
-    this.showRecord(nodeId, true);
+    // A configured device's record, asked from its tracking window, takes its place in the
+    // same window: the tracking window steps aside, unseen, and comes back with the way back.
+    this.networkInventory.stepAside();
+    if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
   wifiInventory = new WifiInventory(() => this.current);

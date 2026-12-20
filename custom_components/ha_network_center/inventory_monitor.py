@@ -25,6 +25,8 @@ from .inventory_insights import attachment_finding, capture, compare, restore_da
 from .network_inventory import arp_neighbors, presentation, preview
 from .notifications import send_message
 from .provider_settings import DISABLED_SOURCES
+from .run_log import failure_line
+from .stored_records import decode_list, decode_pending_change
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -149,6 +151,8 @@ class InventoryMonitor:
         self.cancel_start: Callable[[], None] | None = None
         self.closed = False
         self.error = False
+        # The step a scan is at, named in the Journal line of a scan that fails.
+        self.stage = "inventory"
 
     async def restore(self) -> None:
         data = await self.store.async_load()
@@ -158,12 +162,12 @@ class InventoryMonitor:
                     and isinstance(data.get("count"), int)):
                 _LOGGER.warning("Invalid discovery history: next scan will establish a silent baseline")
                 return
-            pending = data.get("pending", [])
-            self.pending = [item for item in pending if isinstance(item, dict) and item.keys() <= {
-                            "kind", "change_id", "sources", "key", "name", "occurred_at", "node", "device", "before", "after"
-                        } and item.get("kind") in KINDS
-                            and isinstance(item.get("change_id"), str) and isinstance(item.get("sources"), list)
-                            and all(isinstance(item.get(k), str) for k in ("key", "name", "occurred_at"))] if isinstance(pending, list) else []
+            # Each Journal line waiting to be written is decoded on its own; a field a later
+            # version added is left out and the line kept.
+            pending, rejected = decode_list(data.get("pending"), lambda raw: decode_pending_change(raw, KINDS))
+            self.pending = [dict(item) for item in pending]
+            if rejected:
+                _LOGGER.warning("Set aside unreadable discovery Journal lines: count=%d", rejected)
             outputs = data.get("outputs", [])
             if isinstance(outputs, list):
                 self.outputs = [item for item in outputs if valid_output(item)]
@@ -218,10 +222,34 @@ class InventoryMonitor:
             self.error = True
 
     async def scan(self, *, automatic: bool = False) -> dict[str, Any]:
+        """Scan the inventory; a failure is told in the Journal (once per episode for the scheduled scans)."""
+        self.stage = "inventory"
+        try:
+            return await self._scan(automatic=automatic)
+        except Exception as err:
+            if automatic:
+                runtime = getattr(self.entry, "runtime_data", None)
+                if runtime is not None:
+                    runtime.run_log.add("discovery", dt_util.utcnow().timestamp(), {"failed": 1})
+            if not (automatic and self.error):
+                await self.tell_failure(automatic, type(err).__name__)
+            raise
+
+    async def tell_failure(self, automatic: bool, error: str) -> None:
+        """One Journal line for a scan that failed, with the step it failed at; never the error's text."""
+        self.pending = [*self.pending, failure_line(self.entry.entry_id, "discovery", self.stage, error, automatic)]
+        try:
+            await self.flush_pending()
+        except Exception as err:  # noqa: BLE001 - the line waits in memory for the next delivery
+            _LOGGER.debug("Discovery failure line not delivered yet: error=%s", type(err).__name__)
+
+    async def _scan(self, *, automatic: bool = False) -> dict[str, Any]:
         started = monotonic()
         async with self.lock:
+            self.stage = "arp"
             neighbors: Sequence[Any] | None = () if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) else await self.hass.async_add_executor_job(partial(
                 arp_neighbors, include_virtual=self.entry.options.get(VIRTUAL_NEIGHBORS, False)))
+            self.stage = "inventory"
             snapshot = preview(self.hass, self.entry, neighbors)
             if self.closed or (automatic and not self.entry.options.get(AUTO_DISCOVERY)):
                 return snapshot
@@ -237,7 +265,9 @@ class InventoryMonitor:
                              now.isoformat(), neighbors, runtime.journal.resolved if runtime else (), runtime.offline_since if runtime else {})
             today = dt_util.as_local(now).date().isoformat()
             disabled = self.entry.options.get(DISABLED_SOURCES, ())
+            self.stage = "network_manager"
             host = await host_network() if runtime and "network_manager" not in disabled else {}
+            self.stage = "inventory"
             if "dhcp" in disabled:
                 host.pop("dhcp_server", None)
             previous = self.days[max(self.days)] if self.days else {}
@@ -272,9 +302,15 @@ class InventoryMonitor:
                               node=owner or equipment["node"], device=equipment["device"],
                               sources=list(dict.fromkeys([*row["sources"], *row.get("providers", [])])),
                               after=row["name"] if owner else None)
+            found = sum(kind == "device_discovered" for kind, _, _ in changes)
+            if not automatic:
+                # A scan asked by an administrator has its own line; the scheduled ones are counted per day.
+                stage("discovery_run", key=self.entry.entry_id, name="", count=len(rows), facts={"found": found},
+                      sources=sorted({source for row in rows for source in row["sources"]}))
             outputs = [*self.outputs, *discovery_outputs(changes, self.entry.options)]
             pending = self.pending + batch
             payload = self.payload(seen, addresses, now.isoformat(), len(changes), days, recognized)
+            self.stage = "store"
             await self.store.async_save({**payload, "pending": pending, "outputs": outputs})
             self.outputs = outputs
             self.pending = pending
@@ -284,10 +320,11 @@ class InventoryMonitor:
             if self.error:
                 _LOGGER.info("Automatic inventory scan recovered")
             self.error = False
+            if automatic and runtime is not None:
+                runtime.run_log.add("discovery", now.timestamp(), {"runs": 1, "new": found})
             if self.closed or (automatic and not self.entry.options.get(AUTO_DISCOVERY)):
                 return snapshot
             if changes:
-                found = sum(kind == "device_discovered" for kind, _, _ in changes)
                 _LOGGER.info("Inventory changes detected: equipment=%d, sources=%d, duration_ms=%d",
                              found, len(changes) - found, (monotonic() - started) * 1000)
             elif not automatic:

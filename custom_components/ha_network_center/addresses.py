@@ -49,12 +49,14 @@ from .const import (
     VIRTUAL_NEIGHBORS,
 )
 from .event import journal_committed, record_change
+from .stored_records import decode_list, decode_pending_change
 from .thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from .thresholds import resolve as resolve_thresholds
 from .equipment_edits import tracking
 from .identity_probes import proposed_name
 from .models import meaningful_hostname, named_by_mac
 from .network_info import vendors
+from .run_log import failure_line
 from .network_inventory import NETWORK, arp_neighbors, presentation, preview, readable
 from .probe_runner import Interruptible, ProbeRunner
 from .provider_settings import DISABLED_SOURCES
@@ -70,7 +72,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # The fields of the observed state that move at every reading without changing what the panel shows.
 _READING_TIMES = frozenset({"ip_at", "seen_at"})
-JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn")
+JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn", "discovery_failed")
 # The optional entities that only a Wi-Fi client can fill.
 WIFI_ENTITIES = ("band", "access_point")
 
@@ -132,6 +134,10 @@ class AddressMonitor(Interruptible):
         self.cancel_start: Callable[[], None] | None = None
         self.closed = False
         self.failed = False
+        # The step a reading is at, named in the Journal line of a reading that fails.
+        self.stage = "inventory"
+        # What reverse DNS asked in the reading in progress: (questions, names), or None.
+        self.reverse_now: tuple[int, int] | None = None
 
     async def restore(self) -> None:
         data = await self.store.async_load()
@@ -141,12 +147,10 @@ class AddressMonitor(Interruptible):
         nodes = data.get("nodes")
         if isinstance(nodes, dict):
             self.nodes = {key: value for key, value in nodes.items() if isinstance(key, str) and isinstance(value, dict)}
-        pending = data.get("pending")
-        if isinstance(pending, list):
-            self.pending = [item for item in pending if isinstance(item, dict) and isinstance(item.get("change_id"), str)
-                            and item.get("kind") in JOURNAL_KINDS
-                            and all(isinstance(item.get(k), str) for k in ("key", "name", "occurred_at"))
-                            and isinstance(item.get("sources"), list)]
+        pending, rejected = decode_list(data.get("pending"), lambda raw: decode_pending_change(raw, JOURNAL_KINDS))
+        self.pending = [dict(item) for item in pending]
+        if rejected:
+            _LOGGER.warning("Set aside unreadable address Journal lines: count=%d", rejected)
 
     @property
     def limits(self) -> dict[str, float]:
@@ -210,11 +214,22 @@ class AddressMonitor(Interruptible):
     async def tick(self, _: Any = None) -> None:
         if self.closed:
             return
+        self.stage = "inventory"
         try:
             await self.run()
         except Exception as err:  # noqa: BLE001 - the next scheduled reading tries again
+            runtime = getattr(self.entry, "runtime_data", None)
+            if runtime is not None:
+                runtime.run_log.add("addresses", dt_util.utcnow().timestamp(), {"failed": 1})
             if not self.failed:
                 _LOGGER.warning("Address reading failed: error=%s", type(err).__name__)
+                # One Journal line per failure episode, with the step it failed at; never the error's text.
+                self.pending = [*self.pending, failure_line(self.entry.entry_id, "addresses", self.stage,
+                                                            type(err).__name__, True)]
+                try:
+                    await self.flush_pending()
+                except Exception as flush_error:  # noqa: BLE001 - the line waits in memory for the next delivery
+                    _LOGGER.debug("Address failure line not delivered yet: error=%s", type(flush_error).__name__)
             self.failed = True
 
     def _publish_sweep(self, status: dict[str, Any]) -> None:
@@ -260,15 +275,19 @@ class AddressMonitor(Interruptible):
         async with self.lock:
             if self.closed:
                 return
+            self.stage = "sweep"
             targets, state = await self._sweep()
             disabled = self.entry.options.get(DISABLED_SOURCES, ())
+            self.stage = "arp"
             neighbors: Sequence[Any] | None = () if "arp" in disabled else await self.hass.async_add_executor_job(partial(
                 arp_neighbors, include_virtual=self.entry.options.get(VIRTUAL_NEIGHBORS, False)))
             runtime = getattr(self.entry, "runtime_data", None)
             if self.closed or runtime is None:
                 return
+            self.stage = "inventory"
             rows = presentation(preview(self.hass, self.entry, neighbors), include_optional=True)["rows"]
-            self._publish_sweep(sweep_status(state, targets, neighbors, rows, self.sweep_limited))
+            swept = sweep_status(state, targets, neighbors, rows, self.sweep_limited)
+            self._publish_sweep(swept)
             self.unknown = unknown_devices(rows)
             self.readings += 1
             # The vendor of a MAC prefix is read from a file: look it up before the records
@@ -278,6 +297,7 @@ class AddressMonitor(Interruptible):
                 for row in rows:
                     if row.get("node") and len(found := await vendors(row["macs"])) == 1:
                         makers[row["node"]] = readable(found[0])[:160]
+            self.stage = "probes"
             await self.probes.run(rows, self.nodes, self.networks, dt_util.utcnow().timestamp())
             if self.closed or self.entry.runtime_data is not runtime:
                 return
@@ -286,17 +306,37 @@ class AddressMonitor(Interruptible):
                 _LOGGER.debug("Address reading postponed: the configuration is being changed")
                 return
             now = dt_util.utcnow()
+            self.stage = "inventory"
+            waiting = len(self.pending)
             refresh = self._apply(rows, makers, now.timestamp(), now.isoformat())
+            replaced = sum(item["kind"] == "ip_changed" for item in self.pending[waiting:])
+            self.stage = "store"
             await self.store.async_save(self.payload())
+            self.stage = "names"
+            self.reverse_now = None
             if await self._ask_names(now.timestamp()):
+                self.stage = "store"
                 await self.store.async_save(self.payload())
                 refresh = True
+            self._count(runtime, now.timestamp(), swept, replaced)
             if refresh:
                 runtime.request_refresh(None)
             if self.failed:
                 _LOGGER.info("Address reading recovered")
             self.failed = False
         await self.flush_pending()
+
+    def _count(self, runtime: Any, now: float, swept: Mapping[str, Any], replaced: int) -> None:
+        """Add this reading to the day's counters: the reading, the sweep, the probes and reverse DNS that asked."""
+        latest = {"sweep_addresses": swept["addresses"], "sweep_answered": swept.get("answered", 0)} if swept["state"] == "ok" else {}
+        runtime.run_log.add("addresses", now, {"runs": 1, "replaced": replaced}, latest)
+        if asked := self.probes.asked_now:
+            counts: dict[str, float] = {"runs": 1}
+            for probe, (devices, answered) in asked.items():
+                counts[f"{probe}_asked"], counts[f"{probe}_answered"] = devices, answered
+            runtime.run_log.add("probes", now, counts)
+        if self.reverse_now is not None:
+            runtime.run_log.add("reverse_dns", now, {"runs": 1, "asked": self.reverse_now[0], "named": self.reverse_now[1]})
 
     async def _name_server(self) -> str | None:
         """The private name server the network gave the host: a DHCP name server, else the gateway."""
@@ -352,7 +392,7 @@ class AddressMonitor(Interruptible):
             else:
                 state.pop("reverse_name", None)
         if asked:
-            self.reverse_counts = (asked, sum(1 for name in found.values() if name))
+            self.reverse_counts = self.reverse_now = (asked, sum(1 for name in found.values() if name))
             _LOGGER.info("Reverse DNS asked: questions=%d, names=%d, waiting=%d", asked, self.reverse_counts[1],
                          len(waiting) - asked)
         self._publish_reverse("ok")
@@ -473,7 +513,7 @@ class AddressMonitor(Interruptible):
         key = record["node_id"]
         line = None
         identity = reported_identity(self.hass, row, record)
-        probed = self.probes.results_for(row["macs"], record.get("ip"))
+        probed = self.probes.results_for(row["macs"])
         # What SNMP reads fills what no source gives, above the vendor of the MAC prefix only.
         snmp: dict[str, Any] = probed["snmp"] if isinstance(probed.get("snmp"), dict) else {}
         for field in IDENTITY_FIELDS:

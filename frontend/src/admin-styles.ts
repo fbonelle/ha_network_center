@@ -8,8 +8,8 @@ const workshopStyles = `
     background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
   .nc-workshop-nav button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   .nc-workshop-count {min-width:20px;padding:0 6px;border-radius:10px;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;
-    text-align:center;color:var(--secondary-text-color);background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
-  .nc-workshop-count[data-alert] {color:var(--primary-text-color);background:color-mix(in srgb,var(--topology-warning,#f0a020) 30%,transparent)}
+    text-align:center;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+  .nc-workshop-count[data-alert] {color:var(--primary-text-color);background:color-mix(in srgb,var(--topology-warning,#f0a020) 18%,transparent)}
   .nc-workshop-panel {margin:0;padding:0;border:0;border-radius:0;min-width:0}
   .nc-workshop-panel[hidden] {display:none}
   .nc-workshop-empty {margin:0;padding:16px;color:var(--secondary-text-color)}
@@ -29,7 +29,7 @@ const workshopStyles = `
     background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
   .nc-todo-card h3 {font-size:var(--nc-font-s);font-weight:500}
   .nc-todo-card[data-tone=critical] h3 {color:var(--topology-critical)}
-  .nc-todo-card[data-tone=warning] h3 {color:var(--warning-color,#b26b00)}
+  .nc-todo-card[data-tone=warning] h3 {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-todo-card[data-tone=info] h3 {color:var(--lt-accent-ink,var(--topology-accent))}
   .nc-todo-card p {margin:0;flex:1;font-size:var(--nc-font-m);line-height:20px}
   .nc-todo-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -66,7 +66,7 @@ const workshopStyles = `
   .nc-cell-name {display:grid;gap:2px;min-width:0;padding-inline-start:calc(var(--depth,0) * 12px)}
   .nc-cell-name small,.nc-row-head {overflow-wrap:anywhere}
   .nc-cell-name small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-cell-parent[data-warning] {color:var(--warning-color,#b26b00)}
+  .nc-cell-parent[data-warning] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-row > div {min-width:0;overflow-wrap:anywhere}
   .nc-row-chips {display:flex;flex-wrap:wrap;gap:4px}
   .nc-row-chips .nc-chip {font-size:var(--nc-font-s)}

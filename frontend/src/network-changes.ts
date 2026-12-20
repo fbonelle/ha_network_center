@@ -47,6 +47,19 @@ class NetworkChanges {
   // The equipment whose lines alone are shown, among those the day names; empty for all.
   private equipment = document.createElement("select");
   private filters = document.createElement("div");
+  // On a phone the families and the equipment fold behind one button that counts the filters in use;
+  // a line then says what the list shows, with the way back to every line.
+  private filterToggle = inventoryButton("",()=>{this.filtersOpen=!this.filtersOpen;this.apply();});
+  private active = document.createElement("p");
+  private showAll = inventoryButton("",()=>{
+    this.family="";
+    this.equipment.value="";
+    this.search.value="";
+    console.debug("[ha_network_center] Cleared the journal filters");
+    this.apply();
+  });
+  private activeText = document.createElement("span");
+  private filtersOpen = false;
   private context = document.createElement("section");
   private quiet = document.createElement("p");
   private list = document.createElement("ol");
@@ -85,13 +98,19 @@ class NetworkChanges {
       this.apply();
     };
     this.filters.className = "journal-filters";
-    this.filters.append(this.search, this.equipment);
+    this.summary.id = "journal-summary-" + Math.random().toString(36).slice(2, 9);
+    this.filterToggle.className = "journal-filter-toggle";
+    this.filterToggle.setAttribute("aria-controls", this.summary.id);
+    this.filters.append(this.search, this.filterToggle, this.equipment);
+    this.active.className = "journal-active";
+    this.showAll.className = "journal-show-all";
+    this.active.append(this.activeText, this.showAll);
     this.context.className = "journal-context";
     this.quiet.className = "journal-quiet";
     this.notices.className = "journal-notices";
     this.routine.className = "journal-routine";
     this.filtered.setAttribute("role","status");
-    this.element.append(this.header,this.pending,this.notices,this.summary,this.filters,this.context,this.quiet,
+    this.element.append(this.header,this.pending,this.notices,this.summary,this.filters,this.active,this.context,this.quiet,
       this.status,this.list,this.filtered,this.routine);
   }
 
@@ -130,7 +149,8 @@ class NetworkChanges {
     this.refresh.title=messages.refresh;
     this.today.textContent=messages.panel_tasks.today;
     this.pending.textContent=messages.panel_tasks.newer_entries;
-    this.search.placeholder=messages.journal.search;
+    // A short placeholder fits beside the filters on a phone; the field keeps its full name.
+    this.search.placeholder=messages.journal.search_short;
     this.search.setAttribute("aria-label",messages.journal.search);
     this.equipment.setAttribute("aria-label",messages.journal.equipment_label);
     this.summary.setAttribute("aria-label",messages.journal.summary);
@@ -197,6 +217,18 @@ class NetworkChanges {
     }
     for (const tile of Array.from(this.summary.children) as HTMLButtonElement[])
       tile.setAttribute("aria-pressed",String((tile.dataset.family ?? "")===this.family));
+    // The filters in use: a family, an equipment. The button counts them; the line names them.
+    const language=this.hass()?.language ?? "en";
+    const used=[this.family ? m.journal.families[this.family as keyof typeof m.journal.families] : "",
+      this.equipment.value ? this.equipment.selectedOptions[0]?.textContent ?? "" : ""].filter(Boolean);
+    this.filterToggle.textContent=(used.length ? formatTopologyMessage(m.journal.filters_count,language,{count:used.length}) : m.journal.filters)
+      +(this.filtersOpen ? " ▴" : " ▾");
+    this.filterToggle.setAttribute("aria-expanded",String(this.filtersOpen));
+    this.element.toggleAttribute("data-filters-open",this.filtersOpen);
+    this.active.hidden=!used.length && !query;
+    this.activeText.textContent=[...used,formatTopologyMessage(new Intl.PluralRules(language).select(shown)==="one" ? m.journal.shown_of_one : m.journal.shown_of_other,
+      language,{shown,total:this.list.children.length})].join(" · ")+" · ";
+    this.showAll.textContent=m.journal.show_all;
     this.routine.hidden=!routineCount || !!query;
     this.routine.setAttribute("aria-expanded",String(this.showRoutine));
     this.routine.textContent=this.showRoutine ? m.journal.routine_hide

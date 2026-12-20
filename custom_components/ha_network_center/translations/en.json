@@ -271,7 +271,10 @@
               "topology_imported": "Topology imported",
               "switched_off": "Switched off on purpose",
               "switched_off_withdrawn": "Switch-off declaration withdrawn",
-              "switched_off_ended": "Answering again after a switch-off"
+              "switched_off_ended": "Answering again after a switch-off",
+              "settings_changed": "Settings changed",
+              "discovery_run": "Discovery run from the panel",
+              "discovery_failed": "Discovery pass failed"
             }
           }
         }

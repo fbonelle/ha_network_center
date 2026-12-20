@@ -85,7 +85,7 @@ class ThresholdSettings {
     this.element.hidden = !current;
     const words = messages.thresholds;
     summarize(this.title, words.title, this.summary());
-    this.intro.textContent = words.intro;
+    this.intro.replaceChildren(saveModeLabel("staged", messages.settings.save_staged), " ", words.intro);
     this.fixed.textContent = words.fixed;
     this.bar.label(messages);
     const labels: Record<string, string> = words.fields, units: Record<string, string> = words.units;

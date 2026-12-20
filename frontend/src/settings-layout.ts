@@ -208,7 +208,7 @@ class SettingsLayout {
     const appearance = snapshot.display?.appearance === "home_assistant" ? "home_assistant" : "integration";
     const title = document.createElement("span");
     title.className = "nc-subtitle";
-    title.textContent = s.colours;
+    title.append(s.colours, " ", saveModeLabel("now", s.save_now));
     const choice = shellSegmented(s.colours, [
       {value: "integration", label: s.colours_integration, effect: s.colours_integration_hint},
       {value: "home_assistant", label: s.colours_theme, effect: s.colours_theme_hint},
@@ -248,7 +248,8 @@ class SettingsLayout {
       }
     };
     const title = document.createElement("h4");
-    title.textContent = s.alert_address_title;
+    // Its switch and its recipient are saved as they change, unlike the delays above.
+    title.append(s.alert_address_title, " ", saveModeLabel("now", s.save_now));
     const toggle = shellSwitchRow(s.alert_address_switch, s.alert_address_effect, alert.enabled, enabled => void save({enabled}));
     // The recipient stays editable while the alert is off, like the discovery recipients.
     const select = document.createElement("select");
@@ -341,7 +342,7 @@ const settingsStyles = `
   .nc-settings-list button[hidden] {display:none}
   .nc-settings-list button span {font-size:var(--nc-font-m);font-weight:500}
   .nc-settings-list button small {font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
-  .nc-settings-list button small[data-attention] {color:var(--warning-color,#b26b00)}
+  .nc-settings-list button small[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-settings-list button[aria-selected=true] {background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
   .nc-settings-list button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   .nc-settings-device {display:grid;gap:4px;padding:12px;border:1px dashed var(--divider-color);border-radius:12px;font-size:var(--nc-font-s)}
@@ -381,7 +382,7 @@ const settingsStyles = `
   .nc-setting-value:focus-within {outline:2px solid var(--primary-color);outline-offset:1px}
   .nc-setting-value select {border:0;font:inherit;color:var(--secondary-text-color);background:transparent}
   .nc-setting-unit {color:var(--secondary-text-color);padding-inline-end:6px}
-  .nc-setting-state {font-size:var(--nc-font-s);color:var(--warning-color,#b26b00);text-align:end}
+  .nc-setting-state {font-size:var(--nc-font-s);color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121));text-align:end}
   .nc-save-bar {position:sticky;bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:10px 12px 10px 16px;
     border-radius:16px;background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);box-shadow:0 6px 20px rgb(0 0 0 / 18%)}
   .nc-save-bar[hidden] {display:none}

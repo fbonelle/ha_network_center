@@ -26,10 +26,13 @@ from .alert_rules import digest_store
 from .branding import async_display_name
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .coordinator import Runtime, parse_nodes
+from .event import record_change
 from .inventory_monitor import InventoryMonitor, history_store
 from .lifecycle import RegistryLifecycle, reconcile, tell
 from .notifications import delivery_store
 from .quality_monitor import pattern_store, schedule_quality
+from .run_log import run_store
+from .setting_changes import OBSERVER, current_origin, setting_changes, watched
 from .source_repairs import SourceRepairs
 from .tree_yaml import keyed
 from .wan import wan_settings
@@ -85,6 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data.animations = entry.options.get(STATUS_ANIMATIONS, True)
     # Before restoring the journal, so its history is pruned with the configured retention.
     entry.runtime_data.apply_supervision_options(entry.options, refresh=False)
+    entry.runtime_data.settings_seen = watched(entry.options, entry.data)
     monitor = InventoryMonitor(hass, entry)
     entry.runtime_data.inventory_monitor = monitor
     addresses = AddressMonitor(hass, entry)
@@ -153,6 +157,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if entry.state is ConfigEntryState.LOADED:
+        _tell_settings(hass, entry)
         entry.runtime_data.registry_lifecycle.schedule()
         entry.runtime_data.inventory_monitor.configure()
         entry.runtime_data.address_monitor.configure()
@@ -160,6 +165,24 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         entry.runtime_data.apply_display_options(entry.options)
         entry.runtime_data.apply_supervision_options(entry.options)
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
+
+
+def _tell_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Tell in the Journal the settings this update changed, on one line, with where the change came from."""
+    runtime = entry.runtime_data
+    now = watched(entry.options, entry.data)
+    changes = setting_changes(runtime.settings_seen, now)
+    runtime.settings_seen = now
+    if changes:
+        # The observer is told by its name, as the panel names it; a removed record has none left.
+        names = {record.get("node_id"): record.get("name") for record in entry.data.get("nodes", [])}
+        for change in changes:
+            if change["key"] == OBSERVER:
+                change["before"], change["after"] = names.get(change["before"]), names.get(change["after"])
+        origin = current_origin()
+        record_change(hass, entry.entry_id, "settings_changed", key=entry.entry_id, name="", sources=[origin],
+                      count=len(changes), facts={"settings": changes})
+        _LOGGER.info("Settings saved: count=%d, origin=%s", len(changes), origin)
 
 
 async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
@@ -192,6 +215,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if runtime.address_monitor:
         await runtime.address_monitor.close()
     runtime.stop()
+    # The alert being sent finishes (each send is bounded to 10 s); the queue behind it is
+    # saved below and sent at the next start, so an unload never waits for a long backlog.
+    runtime.delivery_closing = True
     if runtime.delivery_task:
         await runtime.delivery_task
     runtime.close_subscriptions()
@@ -227,6 +253,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await absence_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()
     await address_store(hass, entry.entry_id).async_remove()
+    await run_store(hass, entry.entry_id).async_remove()
     await journal.store.async_remove()
     await journal.recovery_store.async_remove()
     await import_backup(hass, entry.entry_id).async_remove()

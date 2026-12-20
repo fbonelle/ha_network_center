@@ -560,12 +560,48 @@ class NetworkMap {
       hint.textContent = o.edit_hint;
       parts.push(hint);
     }
+    // While the drawing goes beyond its stage (Fit stopped at its floor of 70 %, or a zoom), one
+    // line says so: the rest is reached by dragging, and the edges of the frame fade where the
+    // drawing goes on. The line follows the size of the drawing, not the scroll, so it does not
+    // move the stage while the reader pans or zooms within a partial view.
+    const partial = document.createElement("p");
+    partial.className = "constellation-partial";
+    partial.textContent = o.partial;
+    partial.hidden = true;
+    parts.push(partial);
     const frame = document.createElement("div");
     frame.className = "constellation-frame";
     // The zoom controls stand in the tools row above the drawing: over it, they hid the hub
     // or the device drawn in that corner.
     toolbar.append(zoom);
     frame.append(view);
+    // One edge per side, shown while the drawing continues beyond it, so a partial view is
+    // never taken for the whole network. They are decoration: the line above says it in words.
+    const edges = (["top","right","bottom","left"] as const).map(side => {
+      const edge = document.createElement("span");
+      edge.className = "constellation-edge";
+      edge.dataset.edge = side;
+      edge.setAttribute("aria-hidden","true");
+      edge.hidden = true;
+      frame.append(edge);
+      return edge;
+    });
+    const showEdges = () => {
+      // Measured on the drawing itself, against the stage's outer box: scrolled to its end, the
+      // drawing stops at that box, its last margin under the scrollbar.
+      const stage = view.getBoundingClientRect(), drawn = chart.getBoundingClientRect();
+      const beyond = {top:drawn.top < stage.top - 2, left:drawn.left < stage.left - 2,
+        bottom:drawn.bottom > stage.bottom + 2, right:drawn.right > stage.right + 2};
+      // The edges stand inside the scrollbars, over the drawing itself.
+      const [sideways, down] = [view.offsetWidth - view.clientWidth, view.offsetHeight - view.clientHeight];
+      partial.hidden = !(drawn.width > stage.width + 2 || drawn.height > stage.height + 2);
+      for (const edge of edges) {
+        edge.hidden = !beyond[edge.dataset.edge as keyof typeof beyond];
+        edge.style.right = edge.dataset.edge === "left" ? "" : sideways + "px";
+        edge.style.bottom = edge.dataset.edge === "top" ? "" : down + "px";
+      }
+    };
+    view.addEventListener("scroll",showEdges,{passive:true});
     if (parent) {
       const dock = tool(parent.name,"up-docked",ascend,formatTopologyMessage(o.up,locale.language,{name:parent.name}));
       dock.className = "constellation-docked";
@@ -634,8 +670,12 @@ class NetworkMap {
       view.toggleAttribute("data-zoomed",scrolls);
       const scale = this.zoom ?? fitScale();
       plane.style.transform = `scale(${scale})`;
+      // Names keep their size on the screen however small the drawing gets (see the styles).
+      plane.style.setProperty("--constellation-scale",String(scale));
       chart.style.width = W * scale + "px";
       chart.style.height = H * scale + "px";
+      fit.setAttribute("aria-label",floored ? `${o.fit} · ${o.partial_short}` : o.fit);
+      requestAnimationFrame(showEdges);
       return scale;
     };
     const zoomTo = (next: number | null) => {

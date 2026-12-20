@@ -105,6 +105,25 @@ class InventoryRecordDialog {
 
   close() { if (this.shell?.open) this.shell.dialog.close(); }
 
+  /**
+   * Steps aside while the record of its equipment stands in the same place: the window stays
+   * open, its staged changes kept, but is neither seen nor reached until it comes back.
+   */
+  stepAside() {
+    if (!this.shell?.open) return;
+    this.shell.dialog.inert = true;
+    this.shell.dialog.classList.add("nc-stepped-aside");
+  }
+  /** Comes back where the record stood; `close` closes it too, as one window, warning once about unsaved changes. */
+  stepBack(close: boolean) {
+    const shell = this.shell;
+    if (!shell?.open) return;
+    shell.dialog.inert = false;
+    shell.dialog.classList.remove("nc-stepped-aside");
+    if (close) shell.requestClose();
+    else shell.body.querySelector<HTMLElement>(".nc-record-open")?.focus({preventScroll: true});
+  }
+
   private ensureShell(m: TopologyMessages) {
     if (!this.shell) {
       this.shell = new DialogShell("inventory-record", m.record.close);
@@ -639,6 +658,7 @@ class InventoryRecordDialog {
       open.type = "button";
       open.className = "nc-button";
       open.dataset.kind = "quiet";
+      open.classList.add("nc-record-open");
       open.textContent = m.incident_text.open_record;
       const nodeId = row.node;
       open.onclick = () => this.host.openNode(nodeId);

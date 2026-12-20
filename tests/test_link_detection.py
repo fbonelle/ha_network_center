@@ -67,6 +67,39 @@ class DetectionTests(TestCase):
         Runtime._detect_links(coordinator, gone, 1100 + DEFAULTS[LAST_RADIO_DAYS] * DAY)
         self.assertNotIn(LAMP.node_id, gone.detected_links, "after the retention of the last access point it is unknown")
 
+    def test_a_fresh_cable_report_replaces_a_remembered_radio_link(self):
+        coordinator = runtime()
+        Runtime._detect_links(coordinator, readings(wifi_bands={LAMP.node_id: (5.0, "tracker")}), 1000)
+        # The tracker disappears: the radio link is remembered, with its band.
+        away = readings()
+        Runtime._detect_links(coordinator, away, 1600)
+        self.assertEqual(away.detected_links[LAMP.node_id], ("wifi", "last_known", 1000, 5.0))
+        # Plugged in meanwhile: the router reports a cable now, which wins over the memory.
+        wired = readings()
+        wired.wifi[LAMP.node_id]["reported_medium"] = "wired"
+        Runtime._detect_links(coordinator, wired, 2000)
+        self.assertEqual(wired.detected_links[LAMP.node_id], ("wired", "router", None, None))
+        self.assertEqual(coordinator.last_link[LAMP.node_id], ("wired", 2000, None), "a cable keeps no band")
+        # A radio reading again means Wi-Fi, whatever the router reports.
+        both = readings(wifi_bands={LAMP.node_id: (2.4, "tracker")})
+        both.wifi[LAMP.node_id]["reported_medium"] = "wired"
+        Runtime._detect_links(coordinator, both, 2100)
+        self.assertEqual(both.detected_links[LAMP.node_id], ("wifi", "radio", None, None))
+
+    def test_a_declared_link_overrides_detection_and_its_withdrawal_brings_the_memory_back(self):
+        coordinator = runtime()
+        Runtime._detect_links(coordinator, readings(wifi_bands={LAMP.node_id: (2.4, "tracker")}), 1000)
+        declared = Node(LAMP.node_id, "Lamp", link="wired")
+        coordinator.topology = Topology((ROUTER, SWITCH, declared, SENSOR, PRINTER, PLUGGED))
+        override = readings(wifi_bands={LAMP.node_id: (2.4, "tracker")})
+        Runtime._detect_links(coordinator, override, 1100)
+        self.assertNotIn(LAMP.node_id, override.detected_links, "a declared link is never detected")
+        coordinator.topology = Topology((ROUTER, SWITCH, LAMP, SENSOR, PRINTER, PLUGGED))
+        withdrawn = readings()
+        Runtime._detect_links(coordinator, withdrawn, 1200)
+        self.assertEqual(withdrawn.detected_links[LAMP.node_id], ("wifi", "last_known", 1000, 2.4),
+                         "the declaration withdrawn, the last link the sources gave stands again")
+
     def test_a_declared_link_ends_the_wait_and_the_store_is_written_once_an_hour(self):
         coordinator = runtime()
         Runtime._detect_links(coordinator, readings(), 1000)
@@ -125,6 +158,40 @@ class StoredLinkTests(TestCase):
         rejected = Runtime._restore_links(restored, stored)
         self.assertEqual((restored.last_link, restored.link_unknown_since, rejected),
                          ({LAMP.node_id: ("wifi", 1000.0, 5.0), SENSOR.node_id: ("wired", 900.0, None)}, {SENSOR.node_id: 900.0}, 3))
+
+    def test_after_a_restart_a_remembered_radio_link_meets_fresh_readings_and_expires_on_time(self):
+        keep = DEFAULTS[LAST_RADIO_DAYS] * DAY
+        restored = runtime()
+        Runtime._restore_links(restored, {"last_link": {str(LAMP.node_id): ["wifi", 1000.0, 5.0],
+                                                        str(SENSOR.node_id): ["wifi", 1000.0, 2.4]}})
+        # The first refresh after the start reads nothing yet: the remembered links stand, with their time and band.
+        first = readings()
+        Runtime._detect_links(restored, first, 2000)
+        self.assertEqual(first.detected_links[LAMP.node_id], ("wifi", "last_known", 1000.0, 5.0))
+        # A fresh cable report replaces the remembered radio link of one equipment, and only its own.
+        wired = readings()
+        wired.wifi[LAMP.node_id]["reported_medium"] = "wired"
+        Runtime._detect_links(restored, wired, 3000)
+        self.assertEqual(wired.detected_links[LAMP.node_id], ("wired", "router", None, None))
+        self.assertEqual(wired.detected_links[SENSOR.node_id], ("wifi", "last_known", 1000.0, 2.4))
+        # The tracker that reported the cable disappears: the cable is what is remembered now.
+        gone = readings()
+        Runtime._detect_links(restored, gone, 3100)
+        self.assertEqual(gone.detected_links[LAMP.node_id], ("wired", "last_known", 3000, None))
+        # The remembered radio link lasts as long as the last access point, to the second.
+        still = readings()
+        Runtime._detect_links(restored, still, 1000 + keep - 1)
+        self.assertEqual(still.detected_links[SENSOR.node_id][1], "last_known")
+        expired = readings()
+        Runtime._detect_links(restored, expired, 1000 + keep)
+        self.assertNotIn(SENSOR.node_id, expired.detected_links, "expired radio evidence leaves the link unknown")
+        self.assertIn(SENSOR.node_id, restored.link_unknown_since, "and the wait for an answer starts from then")
+        # A link declared by hand wins over a remembered or a fresh reading alike.
+        restored.topology = Topology((ROUTER, SWITCH, Node(LAMP.node_id, "Lamp", link="wifi"), SENSOR, PRINTER, PLUGGED))
+        declared = readings()
+        declared.wifi[LAMP.node_id]["reported_medium"] = "wired"
+        Runtime._detect_links(restored, declared, 1000 + keep + 1)
+        self.assertNotIn(LAMP.node_id, declared.detected_links)
 
 
 class FormHelpTests(TestCase):

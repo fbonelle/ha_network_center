@@ -345,7 +345,7 @@ const designStyles = `
     border-radius:18px;background:transparent;color:var(--topology-accent);cursor:pointer;--mdc-icon-size:20px}
   .explorer-detail:hover {background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
   .explorer-group {margin:10px 8px 2px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;
-    color:var(--warning-color,#b17822)}
+    color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .explorer-row {display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px;box-sizing:border-box;border:0;
     border-radius:12px;background:transparent;color:var(--primary-text-color);font:inherit;text-align:start;cursor:pointer}
   .explorer-row:hover {background:var(--lt-raised-hover)}
@@ -414,7 +414,8 @@ const designStyles = `
   .constellation-tools > .constellation-zoom {align-items:center;margin-block:0;padding:3px;border-radius:18px}
   .constellation-tools > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
   .constellation-tools > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
-  .constellation-tools > .constellation-zoom [aria-pressed="true"] {color:var(--topology-accent)}
+  .constellation-tools > .constellation-zoom [aria-pressed="true"] {color:var(--primary-text-color);font-weight:500;
+    background:color-mix(in srgb,var(--topology-accent) 18%,transparent)}
   /* Reserved details column: nothing selected yet. */
   .inspector[data-empty] :is(.inspector-heading,.inspector-actions) {display:none}
   .inspector-empty {margin:0;padding:32px 16px;text-align:center;color:var(--secondary-text-color);font-size:var(--nc-font-m);line-height:1.5}
@@ -429,7 +430,7 @@ const designStyles = `
   .constellation-tools > button {min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
     color:var(--primary-text-color);background:var(--lt-raised)}
   .constellation-tools > button:hover {background:var(--lt-raised-hover)}
-  .constellation-tools > [data-map-key="edit"][aria-pressed="true"] {color:var(--text-primary-color,#fff);background:var(--topology-accent)}
+  .constellation-tools > [data-map-key="edit"][aria-pressed="true"] {color:var(--nc-on-accent,var(--text-primary-color,#fff));background:var(--topology-accent)}
   .constellation-tools > [data-map-key="focus"] {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   .constellation-zoom {display:flex;gap:2px;margin-inline-start:auto;padding:3px;border-radius:20px;background:var(--lt-raised)}
   .constellation-zoom button {min-width:32px;height:32px;padding:0 10px;border:0;border-radius:16px;background:transparent;
@@ -442,6 +443,22 @@ const designStyles = `
   .constellation-banner button {min-height:32px;padding:0 14px;border:0;border-radius:16px;font:inherit;font-weight:500;cursor:pointer;
     color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
   .constellation-banner button:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
+  .constellation-partial {margin:2px 0 6px;padding:6px 12px;border-radius:12px;font-size:var(--nc-font-s);
+    background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
+  .constellation-partial[hidden],.constellation-edge[hidden] {display:none}
+  /* The edges of the frame fade where the drawing goes on, with an arrow towards it. */
+  .constellation-edge {position:absolute;z-index:2;display:grid;place-items:center;pointer-events:none;
+    color:var(--topology-accent,var(--primary-color));font-size:var(--nc-font-l);line-height:1}
+  .constellation-edge:is([data-edge=left],[data-edge=right]) {top:0;bottom:0;width:32px}
+  .constellation-edge:is([data-edge=top],[data-edge=bottom]) {left:0;right:0;height:32px}
+  .constellation-edge[data-edge=right] {right:0;background:linear-gradient(to right,transparent,var(--lt-raised));border-radius:0 var(--lt-radius) var(--lt-radius) 0}
+  .constellation-edge[data-edge=left] {left:0;background:linear-gradient(to left,transparent,var(--lt-raised));border-radius:var(--lt-radius) 0 0 var(--lt-radius)}
+  .constellation-edge[data-edge=bottom] {bottom:0;background:linear-gradient(to bottom,transparent,var(--lt-raised));border-radius:0 0 var(--lt-radius) var(--lt-radius)}
+  .constellation-edge[data-edge=top] {top:0;background:linear-gradient(to top,transparent,var(--lt-raised));border-radius:var(--lt-radius) var(--lt-radius) 0 0}
+  .constellation-edge[data-edge=right]::after {content:"›"}
+  .constellation-edge[data-edge=left]::after {content:"‹"}
+  .constellation-edge[data-edge=bottom]::after {content:"⌄"}
+  .constellation-edge[data-edge=top]::after {content:"⌃"}
   .constellation-hint {margin:2px 0 6px;padding:8px 12px;border-radius:12px;font-size:var(--nc-font-s);
     background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
   .constellation-view {overflow:hidden;border-radius:var(--lt-radius);background:var(--lt-raised)}
@@ -530,6 +547,14 @@ const designStyles = `
     color:var(--secondary-text-color);background:color-mix(in srgb,var(--lt-raised) 88%,transparent);pointer-events:none;
     opacity:0;transition:opacity .15s ease}
   .constellation-hub > .constellation-label {opacity:1;font-size:12px;font-weight:500;color:var(--primary-text-color)}
+  /* The names of the hubs, and of a device selected, hovered, focused or needing attention,
+     keep 12 px on the screen when the drawing is shrunk to fit: they grow in the plane as it shrinks. */
+  .constellation-hub > .constellation-label,
+  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label {
+    font-size:calc(12px / min(1, var(--constellation-scale, 1)));max-width:calc(11rem / min(1, var(--constellation-scale, 1)))}
+  /* A device keeps its drawn size but takes a touch target of 36 px of the plane, at least
+     25 px on the screen at the 70 % floor of Fit. */
+  .constellation-node:not(.constellation-hub)::before {content:"";position:absolute;inset:-4px;border-radius:50%}
   .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label,.constellation[data-leaf-names] .constellation-label {opacity:1;z-index:4}
   .constellation-node[data-attention] > .constellation-label {color:color-mix(in srgb,var(--status-tone) 70%,var(--primary-text-color))}
   .constellation-node:is(:hover,:focus-visible) {z-index:5;transform:translate(-50%,-50%) scale(1.12)}
@@ -628,7 +653,7 @@ const designStyles = `
   .inventory-report,.inventory-identity {margin-block:.5rem;overflow-wrap:anywhere}
   /* Review: the main answer is filled, the alternative outlined; certain matches in a banner. */
   .primary-action,.secondary-action {min-height:36px;padding:8px 16px;border-radius:18px;font:inherit;font-weight:500;cursor:pointer}
-  .primary-action {border:0;color:var(--text-primary-color,#fff);background:var(--topology-accent)}
+  .primary-action {border:0;color:var(--nc-on-accent,var(--text-primary-color,#fff));background:var(--topology-accent)}
   .secondary-action {color:var(--lt-accent-ink,var(--topology-accent));background:transparent;
     border:1px solid color-mix(in srgb,var(--topology-accent) 55%,transparent)}
   .primary-action:disabled,.secondary-action:disabled {opacity:.5;cursor:default}
@@ -660,7 +685,7 @@ const designStyles = `
   .network-changes ol > li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-top:1px solid var(--divider-color);padding:10px 0;overflow-wrap:anywhere}
   .network-changes ol > li :is(span,small,p) {grid-column:1/-1}
   /* An equipment link is a target of its own: at least 24 px high. */
-  .network-changes a {display:inline-block;min-height:24px;line-height:24px;color:var(--primary-color);font-weight:600}
+  .network-changes a {display:inline-block;min-height:24px;line-height:24px;color:var(--lt-accent-ink,var(--primary-color));font-weight:600}
   .network-changes :is(time,small) {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .change-controls {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
   .change-controls time {font-weight:600;white-space:nowrap}
@@ -689,8 +714,8 @@ const designStyles = `
   }
   .journal-tile span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .journal-tile[aria-pressed=true] {border-color:var(--topology-accent,var(--primary-color));box-shadow:inset 0 0 0 1px var(--topology-accent,var(--primary-color))}
-  .journal-tile[data-tone=faults] strong {color:var(--error-color,#b94444)}
-  .journal-tile[data-tone=internet] strong {color:var(--warning-color,#b17822)}
+  .journal-tile[data-tone=faults] strong {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color,#212121))}
+  .journal-tile[data-tone=internet] strong {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .journal-search {inline-size:100%;min-height:44px;box-sizing:border-box;margin-block:4px 8px;border:1px solid var(--divider-color);
     background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
   /* The search and the equipment choice share one row, wrapping on a narrow screen. */
@@ -708,6 +733,39 @@ const designStyles = `
   .journal-notice {margin:8px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--warning-color,#b17822) 12%,transparent)}
   .network-changes li[data-routine=true] {opacity:.8}
   .network-changes li[data-family=faults] > span {font-weight:600}
+  /* A change an administrator made: a quiet mark after its subject. */
+  .journal-subject-line {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .journal-action-tag {display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:6px;font-size:var(--nc-font-s);font-weight:500;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--info-color,#039be5) 16%,transparent)}
+  /* The filters fold behind their button on a phone only; the line of filters in use too. */
+  .journal-filter-toggle,.journal-active {display:none}
+  @container (max-width:599px) {
+    /* One column: the day on its own line, then the search, the Filters button and the
+       refresh on the next one, so the date stays whole at 360 px. */
+    .network-changes {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+    .network-changes > *,.network-changes > header > .change-controls {grid-column:1/-1}
+    .network-changes.network-changes > header {display:contents}
+    .network-changes > header > .change-controls {order:0;min-width:0;position:sticky;top:0;z-index:2;padding-block:6px;
+      background:var(--card-background-color,Canvas)}
+    .network-changes > .journal-notices {order:1}
+    .network-changes > .journal-filters {order:2;grid-column:1;min-width:0}
+    .network-changes > header > button {order:3;grid-column:2;align-self:start;margin-block:4px 8px}
+    .network-changes > .journal-active {order:4}
+    .network-changes > .journal-summary {order:5}
+    .network-changes > :is(.journal-context,.journal-quiet,[role=status],ol,.journal-routine) {order:6}
+    .network-changes > header h3 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .journal-filters {flex-wrap:wrap}
+    .journal-filters .journal-search {flex:1 1 140px;min-width:0}
+    .journal-filter-toggle {display:inline-flex;align-items:center;flex:none;min-height:44px;margin-block:4px 8px;padding:0 14px;border-radius:22px;
+      border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color);font:inherit;cursor:pointer}
+    .network-changes[data-filters-open] .journal-filter-toggle {border-color:var(--topology-accent,var(--primary-color))}
+    .network-changes:not([data-filters-open]) :is(.journal-summary,.journal-equipment) {display:none}
+    .journal-filters .journal-equipment {flex:1 1 100%;order:3}
+    .journal-active {display:block;margin:0 0 8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+    .journal-show-all {min-height:24px;padding:0;border:0;background:none;color:var(--lt-accent-ink,var(--primary-color));
+      font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+    .network-changes > .journal-summary {margin-block:0 8px}
+  }
   .journal-routine {min-height:44px;margin-block:8px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:20px;
     background:transparent;color:var(--primary-text-color);font:inherit;cursor:pointer}
   @container(max-width:480px){
@@ -790,9 +848,10 @@ const designStyles = `
   /* The key figures are the one text size above the interface scale. */
   .quality-figure {margin:0;font-size:28px;line-height:1.25;font-weight:500;font-variant-numeric:tabular-nums}
   .quality-figure small {display:inline;font-size:var(--nc-font-m);font-weight:400}
-  .quality-tile[data-tone=ok] .quality-figure > span {color:var(--success-color,#43a047)}
-  .quality-tile[data-tone=warn] .quality-figure > span {color:var(--warning-color,#ffa600)}
-  .quality-tile[data-tone=down] .quality-figure > span {color:var(--error-color,#db4437)}
+  /* The figure keeps its tone mixed with the body text, so it reads at 4.5:1 at its narrow size too. */
+  .quality-tile[data-tone=ok] .quality-figure > span {color:color-mix(in srgb,var(--success-color,#43a047) 70%,var(--primary-text-color,#212121))}
+  .quality-tile[data-tone=warn] .quality-figure > span {color:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--primary-text-color,#212121))}
+  .quality-tile[data-tone=down] .quality-figure > span {color:color-mix(in srgb,var(--error-color,#db4437) 70%,var(--primary-text-color,#212121))}
   .quality-spark {flex:none;width:100%;height:28px;margin-block-start:auto;padding-block-start:4px;overflow:visible}
   .quality-spark path {fill:none;stroke:var(--info-color,#039be5);stroke-width:1.5}
   .quality-coverage {margin:0;padding:10px 14px;border-radius:12px;background:var(--lt-raised);font-size:var(--nc-font-s);
@@ -833,6 +892,9 @@ const designStyles = `
   /* With the ECharts plots, the simple lines leave the page. */
   .quality-echarts {width:100%;min-width:0}
   .quality-charts-enhanced > svg,.quality-charts-enhanced > .quality-caption {display:none}
+  /* What each chart shows, in words, under the charts: read without hovering. */
+  .quality-summaries {display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .quality-summaries p {margin:0;font-size:var(--nc-font-m,14px);line-height:20px;color:var(--primary-text-color)}
   .quality-steps {flex:none;display:flex;gap:4px}
   .quality-steps button {width:32px;height:32px;padding:0;border:1px solid var(--divider-color);border-radius:50%;font:inherit;font-size:var(--nc-font-l);
     line-height:1;color:inherit;background:none;cursor:pointer}
@@ -933,13 +995,15 @@ const designStyles = `
   .signal-bar-empty {fill:color-mix(in srgb,var(--primary-text-color,CanvasText) 18%,transparent)}
   .inspector-facts dd[data-signal] > .signal-bars {margin-inline-end:6px}
   /* An old measurement: its second line, which says so, takes the warning colour; a slow answer too. */
-  .inspector-facts dd[data-stale] > .fact-note {color:var(--warning-color,#b17822)}
+  .inspector-facts dd[data-stale] > .fact-note {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   /* A declared link its router contradicts: the line that says so takes the warning colour. */
-  .inspector-facts dd[data-contradicted] > .fact-note {color:var(--warning-color,#b17822)}
-  .inspector-facts dd[data-response="slow"] {color:var(--warning-color,#b17822)}
+  .inspector-facts dd[data-contradicted] > .fact-note {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  .inspector-facts dd[data-response="slow"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .inspector-facts dd[data-response="slow"] > .fact-note {color:var(--secondary-text-color)}
   .wifi-signal[data-stale] {opacity:.65;text-decoration:underline dotted;text-underline-offset:3px}
-  .summary-silent {color:var(--warning-color,#b17822);font-weight:600}
+  /* Text in the warning tone mixes the warning colour with the body text: it stays an orange
+     that reads at 4.5:1 on light and dark themes, where the bare warning colour falls near 3:1. */
+  .summary-silent {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121));font-weight:600}
   .response-history {display:flex;align-items:center;gap:8px;margin-top:6px}
   .response-history small {flex:none;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .response-sparkline {width:160px;max-width:100%;height:28px;fill:none;stroke:var(--lt-accent-ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
@@ -983,8 +1047,8 @@ const designStyles = `
   .plan-figures div {display:flex;flex-direction:column}
   .plan-figures dt {font-size:var(--nc-font-xl,20px);font-weight:500;font-variant-numeric:tabular-nums}
   .plan-figures dd {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .plan-figures [data-tone="warning"] dt {color:var(--deep-orange-color,#c4553a)}
-  .plan-figures [data-tone="notice"] dt {color:var(--warning-color,#b17822)}
+  .plan-figures [data-tone="warning"] dt {color:color-mix(in srgb,var(--deep-orange-color,#c4553a) 70%,var(--primary-text-color,#212121))}
+  .plan-figures [data-tone="notice"] dt {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .plan-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(14px,1fr));gap:3px}
   .plan-cell {display:block;box-sizing:border-box;aspect-ratio:1;min-width:0;padding:0;border:1px solid transparent;border-radius:3px;
     background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent)}
@@ -1046,7 +1110,7 @@ const designStyles = `
   .infrastructure-name .explorer-text {min-width:0}
   .infrastructure-folded {display:none}
   .infrastructure-address {font-variant-numeric:tabular-nums;white-space:nowrap}
-  :is(.infrastructure-address,.inspector-facts dd)[data-missing] {color:var(--warning-color,#b17822);font-weight:500}
+  :is(.infrastructure-address,.inspector-facts dd)[data-missing] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121));font-weight:500}
   .infrastructure-uplink,.infrastructure-carries {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .infrastructure-address {font-size:var(--nc-font-s)}
   /* The table adapts to its own width, which is what is left beside the record: the uplink
@@ -1111,7 +1175,7 @@ const designStyles = `
   .issue-hint {display:block;margin-block-start:2px;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .overview-unplaced-action {min-height:36px;padding:6px 14px;border-radius:18px;border:1px solid var(--lt-accent-ink);background:transparent;
     color:var(--lt-accent-ink);font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer}
-  .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--text-primary-color,#fff)}
+  .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--nc-on-accent,var(--text-primary-color,#fff))}
   /* The device whose record is shown is marked wherever the overview names it. */
   :is(.overview-watch-item,.overview-point)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   /* Inventory: the review list first, then discovery and the day comparison in their own blocks. */
