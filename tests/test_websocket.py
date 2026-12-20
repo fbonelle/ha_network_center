@@ -7,7 +7,7 @@ from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 
-from custom_components.ha_network_center import report_commands, settings_commands, websocket_api
+from custom_components.ha_network_center import inventory_commands, report_commands, settings_commands, websocket_api
 from custom_components.ha_network_center.thresholds import DEFAULTS as THRESHOLDS
 
 
@@ -194,16 +194,16 @@ class InflightTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import patch
         runtime, entry = loaded_runtime()
         runtime.snapshot = {"nodes":[]}
-        entry.options = {websocket_api.DISABLED_SOURCES:["arp"]}
+        entry.options = {inventory_commands.DISABLED_SOURCES:["arp"]}
         entry.data = {"nodes":[]}
         hass, target = hass_with(entry), connection()
         row = {"key":"demo","node":None,"ips":[],"macs":[],"identity":[],"ip_conflict":False}
         async def change_policy(*args, **kwargs):
-            entry.options = {websocket_api.DISABLED_SOURCES:["arp","ssdp"]}
+            entry.options = {inventory_commands.DISABLED_SOURCES:["arp","ssdp"]}
             return {}
-        with patch.object(websocket_api, "inventory_preview"), patch.object(websocket_api, "presentation",return_value={"rows":[row]}), \
-                patch.object(websocket_api,"describe_network_identity", side_effect=change_policy):
-            await inspect.unwrap(websocket_api.inventory_identity)(hass,target,{"id":1,"key":"demo","profile":{"model":"demo"},"expected":{}})
+        with patch.object(inventory_commands, "inventory_preview"), patch.object(inventory_commands, "presentation",return_value={"rows":[row]}), \
+                patch.object(inventory_commands,"describe_network_identity", side_effect=change_policy):
+            await inspect.unwrap(inventory_commands.inventory_identity)(hass,target,{"id":1,"key":"demo","profile":{"model":"demo"},"expected":{}})
         target.send_error.assert_called_once_with(1,"stale","Refresh identity")
         self.assertNotIn("identity_profiles",entry.options)
 

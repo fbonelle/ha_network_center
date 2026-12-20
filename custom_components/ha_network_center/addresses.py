@@ -15,16 +15,13 @@ ARP table as before. Nothing is sent outside those networks, and no port is open
 
 from __future__ import annotations
 
-import asyncio
 import logging
-import re
-import socket
 from asyncio import Lock
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import timedelta
 from functools import partial
-from ipaddress import IPv4Interface, IPv4Network
+from ipaddress import IPv4Network
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -37,6 +34,8 @@ from homeassistant.util import dt as dt_util
 
 from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_plan import handed_out, sweep_scope
+from .address_readings import address_readings, IDENTITY_FIELDS, followed_addresses, kept_identity, reported_hostname, reported_identity
+from .address_sweep import host_interfaces, resolve_addresses, sweep_plan, sweep_status, unknown_devices
 from .const import ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, REVERSE_DNS, SUPERVISION_DEFAULTS, SUPERVISION_RANGES, VIRTUAL_NEIGHBORS
 from .event import journal_committed, record_change
 from .thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
@@ -56,15 +55,6 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
-# Addresses resolved by one sweep at most: beyond a /23 the host's neighbour table could
-# overflow, so a larger network is left to the passive sources.
-SWEEP_LIMIT = 510
-# The discard service: the datagram only has to leave the host for the address to be resolved.
-SWEEP_PORT = 9
-# The private address blocks of RFC 1918: a sweep never leaves them.
-_PRIVATE_BLOCKS = tuple(IPv4Network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
-_CONTAINER_ADAPTER = re.compile(r"(?:lo|hassio|docker[0-9]+|br-[a-fA-F0-9]{12}|veth[a-fA-F0-9]+)")
-IDENTITY_FIELDS = ("manufacturer", "model")
 # The fields of the observed state that move at every reading without changing what the panel shows.
 _READING_TIMES = frozenset({"ip_at", "seen_at"})
 JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn")
@@ -72,224 +62,9 @@ JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_wi
 WIFI_ENTITIES = ("band", "access_point")
 
 
-def identity_precision(source: Any) -> int:
-    """How precisely a source names a manufacturer or a model: the registry, then a report, then a MAC prefix."""
-    return 0 if source == "registry" else 2 if source == "oui" else 1
-
-
-def kept_identity(identity: Mapping[str, dict[str, str]], previous: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, str]]:
-    """What a reading may replace of the identity read before.
-
-    A source that stops reporting takes nothing back: the last identity a more precise source
-    gave is kept, and a vaguer one never replaces it.
-    """
-    return {field: value for field, value in identity.items() if field not in previous
-            or identity_precision(value["source"]) <= identity_precision(previous[field].get("source"))}
-
-
 def address_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """The private store of observed addresses and identities of one entry."""
     return Store(hass, 1, f"ha_network_center.{entry_id}.addresses", private=True)
-
-
-def host_interfaces(adapters: Iterable[Mapping[str, Any]]) -> list[IPv4Interface]:
-    """The IPv4 addresses of the host's enabled adapters, container networks left out."""
-    interfaces = []
-    for adapter in adapters:
-        if not adapter.get("enabled") or _CONTAINER_ADAPTER.fullmatch(str(adapter.get("name", ""))):
-            continue
-        for address in adapter.get("ipv4") or ():
-            try:
-                interfaces.append(IPv4Interface(f"{address['address']}/{address['network_prefix']}"))
-            except (KeyError, ValueError):
-                continue
-    return interfaces
-
-
-def sweep_plan(adapters: Iterable[Mapping[str, Any]],
-               scope: Mapping[IPv4Network, Sequence[Any] | int] | None = None) -> tuple[list[str], str, bool]:
-    """The addresses a sweep resolves, why there are none when the list is empty, and whether declared ranges bound it.
-
-    Only the private IPv4 networks an enabled adapter of the host is directly attached to
-    count; container networks and the host's own addresses are left out. While those
-    networks together hold no more addresses than the limit, every address is asked: a
-    device nobody knows is then found wherever it sits. Beyond the limit, a network whose
-    address ranges are declared (`scope`) is asked only those ranges and the addresses
-    already known outside them, and the limit applies to what is asked; without declared
-    ranges the networks are too large to sweep.
-    """
-    private = [interface for interface in host_interfaces(adapters)
-               if any(interface.ip in block for block in _PRIVATE_BLOCKS)]
-    own = {interface.ip for interface in private}
-    networks = {interface.network for interface in private}
-    if not networks:
-        return [], "no_network", False
-    limited = scope or {}
-    whole = sum(max(network.num_addresses - 2, 0) for network in networks)
-    bounded = whole > SWEEP_LIMIT and any(network in limited for network in networks)
-    if bounded:
-        asked = sum((found if isinstance(found := limited[network], int) else len(found)) if network in limited
-                    else max(network.num_addresses - 2, 0) for network in networks)
-    else:
-        asked = whole
-    if asked > SWEEP_LIMIT:
-        return [], "too_large", False
-    hosts: set[Any] = set()
-    for network in networks:
-        listed = limited.get(network) if bounded else None
-        # A count alone is more than any sweep may ask: it was refused above.
-        candidates = network.hosts() if listed is None else () if isinstance(listed, int) else listed
-        hosts.update(host for host in candidates if host not in own and host in network)
-    return sorted((str(host) for host in hosts), key=lambda value: tuple(map(int, value.split(".")))), "ok", bounded
-
-
-def sweep_targets(adapters: Iterable[Mapping[str, Any]],
-                  scope: Mapping[IPv4Network, Sequence[Any] | int] | None = None) -> tuple[list[str], str]:
-    """The addresses a sweep resolves, and why there are none when the list is empty."""
-    targets, state, _ = sweep_plan(adapters, scope)
-    return targets, state
-
-
-async def resolve_addresses(targets: Sequence[str]) -> int:
-    """Make the host resolve each address: one empty datagram, sent in small bursts.
-
-    Returns how many datagrams the network stack accepted. The answers are not read here:
-    they land in the host's ARP table, which the inventory already reads.
-    """
-    sent = 0
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setblocking(False)
-        for index, target in enumerate(targets):
-            try:
-                sock.sendto(b"", (target, SWEEP_PORT))
-                sent += 1
-            except OSError:
-                # A full queue or an unreachable network: the next sweep tries again.
-                pass
-            if index % 32 == 31:
-                await asyncio.sleep(0.05)
-    # Leave the neighbours time to answer before the table is read.
-    await asyncio.sleep(1.5)
-    return sent
-
-
-def _readings(row: Mapping[str, Any]) -> dict[str, tuple[int, list[str]]]:
-    """Every address read for an equipment and its confirmed reports: how direct, and from which sources."""
-    found: dict[str, tuple[int, list[str]]] = {}
-    for source in (row, *row.get("reports", ())):
-        for ip in source["ips"]:
-            rank = source.get("ip_rank", {}).get(ip, NETWORK)
-            names = source.get("ip_sources", {}).get(ip, [])
-            if ip in found:
-                rank = min(rank, found[ip][0])
-                names = list(dict.fromkeys([*found[ip][1], *names]))
-            found[ip] = (rank, list(names))
-    return found
-
-
-def _preferred(readings: Mapping[str, tuple[int, list[str]]], current: str | None) -> str | None:
-    """The address the most direct sources agree on, or None while they name several."""
-    if not readings:
-        return None
-    best = min(rank for rank, _ in readings.values())
-    ips = [ip for ip, (rank, _) in readings.items() if rank == best]
-    if len(ips) == 1:
-        return ips[0]
-    if current in ips:
-        return current
-    # Several interfaces answer: a router's client list names the one it routes to.
-    routed = [ip for ip in ips if any(source not in ("dhcp", "arp") for source in readings[ip][1])]
-    return routed[0] if len(routed) == 1 else None
-
-
-def followed_addresses(rows: Iterable[Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]]
-                       ) -> dict[str, tuple[str, int, list[str]]]:
-    """The address each configured equipment should carry now, with its directness and sources.
-
-    An address two equipment claim goes to the one whose reading is the most direct; when
-    the readings are equally direct nobody takes it.
-    """
-    wanted: dict[str, tuple[str, int, list[str]]] = {}
-    for row in rows:
-        key = row.get("node")
-        if not key or key not in records or row["policy"] == "ignore":
-            continue
-        readings = _readings(row)
-        if ip := _preferred(readings, records[key].get("ip")):
-            wanted[key] = (ip, *readings[ip])
-    claims = defaultdict(list)
-    for key, (ip, rank, _) in wanted.items():
-        claims[ip].append((rank, key))
-    for claimants in claims.values():
-        if len(claimants) > 1:
-            best = min(rank for rank, _ in claimants)
-            winners = [key for rank, key in claimants if rank == best]
-            for _, key in claimants:
-                if len(winners) != 1 or key != winners[0]:
-                    del wanted[key]
-    return wanted
-
-
-def reported_identity(hass: HomeAssistant, row: Mapping[str, Any], record: Mapping[str, Any]) -> dict[str, dict[str, str]]:
-    """The manufacturer and model the most precise source gives, each with its source.
-
-    The Home Assistant device linked to the record comes first, then the other registry
-    reports of the equipment, then what a router or another integration says about it.
-    """
-    found: dict[str, dict[str, str]] = {}
-    linked = dr.async_get(hass).async_get(record["device_id"]) if record.get("device_id") else None
-    if isinstance(linked, dr.DeviceEntry) and not linked.disabled_by:
-        for field in IDENTITY_FIELDS:
-            if isinstance(value := getattr(linked, field, None), str) and value.strip():
-                found[field] = {"value": readable(value.strip())[:160], "source": "registry"}
-    facts = [fact for source in (row, *row.get("reports", ())) for fact in source.get("identity", ())]
-    for fact in sorted(facts, key=lambda fact: fact["source"] != "registry"):
-        if fact["field"] in IDENTITY_FIELDS and fact["field"] not in found:
-            found[fact["field"]] = {"value": str(fact["value"])[:160], "source": fact["source"]}
-    return found
-
-
-def sweep_status(state: str, targets: Sequence[str], neighbors: Iterable[Any] | None,
-                 rows: Iterable[Mapping[str, Any]], limited: bool = False) -> dict[str, Any]:
-    """What one sweep covered: the addresses asked, those that answered, and the unknown devices among them.
-
-    An address answered when the host's neighbour table holds it after the sweep. A device is
-    unknown when its inventory record is neither configured nor ignored.
-    """
-    if state != "ok":
-        return {"state": state, "addresses": 0}
-    asked = set(targets)
-    answered = {ip for _, ip in neighbors or () if ip in asked}
-    unknown = sum(1 for row in rows if not row.get("node") and row["policy"] != "ignore" and answered & set(row["ips"]))
-    # `limited`: declared address ranges bound what was asked.
-    return {"state": "ok", "addresses": len(asked), "answered": len(answered), "unknown": unknown,
-            **({"limited": True} if limited else {})}
-
-
-def unknown_devices(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
-    """The devices the inventory sees at an address without a record of their own, configured or ignored.
-
-    Only an address a network reading gives counts (a router's client list, a lease, a
-    neighbour): what a device once stated about itself places nobody on the network now.
-    """
-    found = []
-    for row in rows:
-        if row.get("node") or row.get("policy") == "ignore":
-            continue
-        ranks = row.get("ip_rank", {})
-        for address in row.get("ips", ()):
-            if ranks.get(address, NETWORK) == NETWORK:
-                found.append({"ip": str(address), "name": str(row.get("name") or "")})
-    return sorted(found, key=lambda item: item["ip"])
-
-
-def reported_hostname(row: Mapping[str, Any]) -> str | None:
-    """The most recent host name a source reports for this equipment."""
-    names = [fact for source in (row, *row.get("reports", ())) for fact in source.get("identity", ())
-             if fact["field"] == "hostname" and not named_by_mac(str(fact["value"]))]
-    if not names:
-        return None
-    return str(max(names, key=lambda fact: fact.get("at", 0))["value"]).strip()[:120] or None
 
 
 class AddressMonitor:
@@ -709,8 +484,14 @@ class AddressMonitor:
         """Keep when a source last saw the equipment, and since when one lists it without its address."""
         state.setdefault("known_since", now)
         gaps = row.get("address_gaps") or ()
-        if gaps or any(rank == NETWORK for rank, _ in _readings(row).values()):
+        if gaps or any(rank == NETWORK for rank, _ in address_readings(row).values()):
             state["seen_at"] = now
+        else:
+            # Without an address, a tracker that places the equipment (a GPS, a radio that has it at home)
+            # still saw it, at the time of its last report.
+            located = max((float(source.get("located_at") or 0) for source in (row, *row.get("reports", ()))), default=0.0)
+            if located > float(state.get("seen_at") or 0):
+                state["seen_at"] = min(located, now)
         if gaps:
             if not isinstance(state.get("gap"), dict) or state["gap"].get("source") not in gaps:
                 state["gap"] = {"source": gaps[0], "since": now}

@@ -9,7 +9,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.ha_network_center import config_flow
+from custom_components.ha_network_center import backup_steps, config_flow, equipment_form, flow_base
 from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
 from custom_components.ha_network_center.const import (
     BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, SHOW_SIDEBAR_PANEL,
@@ -81,21 +81,21 @@ class MenuTests(unittest.TestCase):
 
     def test_equipment_form_is_in_sections(self):
         flow, _ = options_flow()
-        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]):
+        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]):
             form = run(flow.async_step_add_node())
         sections = list(form["data_schema"].schema)
-        self.assertEqual([str(marker) for marker in sections], list(config_flow.NODE_SECTIONS),
+        self.assertEqual([str(marker) for marker in sections], list(equipment_form.NODE_SECTIONS),
                          "a new record shows every section, radios included")
         opened = [str(marker) for marker, value in form["data_schema"].schema.items() if not value.options["collapsed"]]
-        self.assertEqual(opened, list(config_flow.OPEN_SECTIONS))
-        self.assertEqual(config_flow.flatten_sections({"identity": {"name": "A"}, "radios": {"wifi_subnets": "x"}}),
+        self.assertEqual(opened, list(equipment_form.OPEN_SECTIONS))
+        self.assertEqual(equipment_form.flatten_sections({"identity": {"name": "A"}, "radios": {"wifi_subnets": "x"}}),
                          {"name": "A", "wifi_subnets": "x"})
 
     def test_observed_equipment_keeps_its_tracking_through_the_form(self):
         nodes = [{**record, "importance": "ignored"} if record["node_id"] == PRINTER else record for record in records()]
         flow, entry = options_flow(data={"nodes": nodes})
-        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]), \
-                patch.object(config_flow, "record_change"):
+        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]), \
+                patch.object(equipment_form, "record_change"):
             form = run(flow.async_step_choose_node({"node_id": PRINTER}))
             offered = {str(marker) for section in form["data_schema"].schema.values() for marker in section.schema.schema}
             self.assertNotIn("importance", offered, "the form does not offer an importance to an observed equipment")
@@ -109,8 +109,8 @@ class MenuTests(unittest.TestCase):
         """The sections the form shows for one synthetic record edited in place."""
         nodes = [{**node, **record} if node["node_id"] == PRINTER else node for node in records()]
         flow, entry = options_flow(data={"nodes": nodes})
-        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]), \
-                patch.object(config_flow, "record_change"):
+        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]), \
+                patch.object(equipment_form, "record_change"):
             form = run(flow.async_step_choose_node({"node_id": PRINTER}))
             sections = [str(marker) for marker in form["data_schema"].schema]
             saved = run(flow.async_step_node({"identity": {"name": "Synthetic Printer", "node_type": record.get("node_type", "device")},
@@ -141,8 +141,8 @@ class MenuTests(unittest.TestCase):
         registry.async_get.return_value = SimpleNamespace(device_id="first-device")
         answer = {"identity": {"name": "Synthetic Printer", "node_type": "device", "device_id": "second-device"},
                   "position": {"parent_id": CLIENT}}
-        with patch.object(config_flow, "_unrelated_kuma_sensors", return_value=[]), \
-                patch.object(config_flow, "record_change"), patch.object(config_flow.er, "async_get", return_value=registry), \
+        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]), \
+                patch.object(equipment_form, "record_change"), patch.object(flow_base.er, "async_get", return_value=registry), \
                 patch.object(TopologyOptions, "_device_error", return_value=None), \
                 patch.object(TopologyOptions, "_binding_error", return_value=None):
             run(flow.async_step_choose_node({"node_id": PRINTER}))
@@ -161,14 +161,14 @@ class MenuTests(unittest.TestCase):
         flow.original = nodes[2]
         registry = MagicMock()
         registry.async_get.return_value = SimpleNamespace(device_id="first-device")
-        with patch.object(config_flow.er, "async_get", return_value=registry):
+        with patch.object(flow_base.er, "async_get", return_value=registry):
             self.assertTrue(flow._loses_tracker_presence({"device_id": "second-device"}))
             self.assertFalse(flow._loses_tracker_presence({"device_id": "first-device"}))
             self.assertFalse(flow._loses_tracker_presence(
                 {"device_id": "second-device", "router_tracker": "device_tracker.synthetic_printer"}))
             self.assertFalse(flow._loses_tracker_presence(
                 {"device_id": "second-device", "state_entity": "binary_sensor.synthetic_printer"}))
-        with patch.object(config_flow, "missing_organization", return_value=False):
+        with patch.object(equipment_form, "missing_organization", return_value=False):
             self.assertEqual(flow._binding_error({"router_tracker": "device_tracker.synthetic_printer"}, {}, False),
                              "router_required")
             self.assertIsNone(flow._binding_error(
@@ -299,7 +299,7 @@ class WanTests(unittest.TestCase):
                   "sensor.synthetic_rate": State("sensor.synthetic_rate", "3", {"unit_of_measurement": "kg"})}
         flow.hass.states.get = states.get
         registry = SimpleNamespace(async_get=lambda entity_id: None)
-        with patch.object(config_flow.er, "async_get", return_value=registry):
+        with patch.object(flow_base.er, "async_get", return_value=registry):
             self.assertEqual(run(flow.async_step_wan())["step_id"], "wan")
             refused = run(flow.async_step_wan({"wan_download_entity": "sensor.synthetic_rate",
                                                "wan_connectivity_entity": "light.kitchen"}))
@@ -320,8 +320,8 @@ class BackupTests(unittest.TestCase):
         self.assertIn("Synthetic Router", field.default())
         self.assertEqual(run(flow.async_step_export_document({}))["type"], FlowResultType.CREATE_ENTRY)
         empty = SimpleNamespace(async_load=AsyncMock(return_value=None))
-        with patch.object(config_flow, "recovery_store", return_value=empty), \
-                patch.object(config_flow, "import_backup", return_value=empty):
+        with patch.object(backup_steps, "recovery_store", return_value=empty), \
+                patch.object(backup_steps, "import_backup", return_value=empty):
             self.assertEqual(run(flow.async_step_previous_backup())["reason"], "no_backup")
 
     def test_unreadable_restore_is_refused(self):

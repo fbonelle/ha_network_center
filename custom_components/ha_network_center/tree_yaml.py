@@ -68,6 +68,22 @@ def described_radios(value: Any) -> bool:
     return isinstance(value, list) and any(not isinstance(radio, dict) or "bssid" not in radio for radio in value)
 
 
+def _described(record: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+    """The radios of a record as `wifi.radios` describes them, or None when only the older form can hold them.
+
+    The older lists accepted more than a described radio takes (more BSSIDs on one band, or more
+    names and BSSIDs without a band, than its count of networks): such a declaration is written
+    as it was stored, which a document still reads, instead of a description the import would refuse.
+    """
+    radios = radios_of(record)
+    if "wifi_radios" not in record:
+        try:
+            validated_radios(radios)
+        except vol.Invalid:
+            return None
+    return radios
+
+
 def keyed(records: Collection[Mapping[str, Any]]) -> list[Any]:
     """Allocate missing keys without changing any existing key or UUID."""
     used = [r["yaml_key"] for r in records if "yaml_key" in r]
@@ -229,8 +245,9 @@ def pack(document: Mapping[str, Any]) -> dict[str, Any]:
         node: dict[str, Any] = {}
         nodes[record["yaml_key"]] = node
         choice = tracking(record)
+        radios = _described(record)
         for field, path in PATHS.items():
-            if field not in record or field in RADIO_FIELDS or (field == "inventory_hidden" and choice == "ignore") or (
+            if field not in record or (field in RADIO_FIELDS and radios is not None) or (field == "inventory_hidden" and choice == "ignore") or (
                     field == "importance" and choice == "observe") or record[field] == EXPORT_DEFAULTS.get(field, _UNSET):
                 continue
             target = node
@@ -238,7 +255,7 @@ def pack(document: Mapping[str, Any]) -> dict[str, Any]:
             for group in groups:
                 target = target.setdefault(group, {})
             target[leaf] = encode_value(field, record[field], keys)
-        if radios := radios_of(record):
+        if radios:
             node.setdefault("wifi", {})["radios"] = radios
         if choice != "supervise":
             node.setdefault("supervision", {})["tracking"] = choice

@@ -75,6 +75,14 @@ def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[
     return result
 
 
+def with_setting(record: Mapping[str, Any], changes: Mapping[str, Any]) -> dict[str, Any]:
+    """The record as a form or the tracking window would save it: named fields replaced, emptied ones removed."""
+    result = {key: value for key, value in record.items() if key not in changes}
+    result.update({key: value for key, value in changes.items() if key != "tracking" and value not in (None, "", False)})
+    _apply_tracking(result, changes.get("tracking"))
+    return result
+
+
 def _apply_tracking(record: dict[str, Any], choice: str | None) -> None:
     if choice == "ignore":
         record["inventory_hidden"] = True

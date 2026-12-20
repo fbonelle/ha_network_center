@@ -318,7 +318,7 @@ class LinkSourceMemoTests(unittest.TestCase):
         runtime = SimpleNamespace(_link_sources={}, source_states={}, thresholds=dict(DEFAULTS))
         readings = SimpleNamespace(devices=None, link_quality={}, sources=None)
         found = LinkSources(None, False, (), None)
-        with patch("custom_components.ha_network_center.coordinator.link_sources", return_value=found) as lookup:
+        with patch("custom_components.ha_network_center.source_reading.link_sources", return_value=found) as lookup:
             Runtime._read_link(runtime, node, readings, None, NOW)
             Runtime._read_link(runtime, node, readings, None, NOW)
             self.assertEqual(lookup.call_count, 1, "a second refresh reads the states only")

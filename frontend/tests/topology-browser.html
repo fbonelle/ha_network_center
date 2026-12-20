@@ -81,7 +81,9 @@
         // The equipment form comes in sections, as the integration builds it.
         if (method === "GET") return window.optionsTarget==="2"
           ? {type:"form",step_id:"node",data_schema:[{name:"identity",type:"expandable",expanded:true,
-              schema:[{name:"name",description:{suggested_value:"Demo"}}]}]}
+              schema:[{name:"name",description:{suggested_value:"Demo"}}]},
+            {name:"presence",type:"expandable",schema:[{name:"state_entity",description:{suggested_value:"binary_sensor.old"}},
+              {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
         if (data?.node_id) {
@@ -198,6 +200,19 @@
           return {token:"merge",ready:Object.keys(conflicts).length===0,conflicts,moved:["Leaf"],services:[],retired_entities:["sensor.demo_status"]};
         }
         if (type === "ha_network_center/open_equipment_options") {window.optionsTarget=message.target;return "demo";}
+        if (type === "ha_network_center/tracking_preview") {
+          window.trackingPreviews = [...(window.trackingPreviews ?? []), message];
+          return message.tracking === "observe" ? {closes:[message.node_ids[0]], opens:[]} : {closes:[], opens:[]};
+        }
+        // What saving a setting would do, as the backend evaluates it on the record that is not saved.
+        if (type === "ha_network_center/setting_preview") {
+          window.settingPreviews = [...(window.settingPreviews ?? []), message];
+          if (message.changes.tracking === "observe") return {before:"offline", after:"offline", incident:"closes"};
+          if (message.changes.state_entity === "binary_sensor.new") return {before:"offline", after:"online", reason:"reachable",
+            incident:"closes", push:"cloud", integration:"demo_cloud"};
+          if (message.changes.sleepy) return {before:"online", after:"unknown", reason:"insufficient_evidence"};
+          return {};
+        }
         if (type === "ha_network_center/update_nodes") {window.bulkUpdate=message;return {updated:message.node_ids.length};}
         if (type === "ha_network_center/set_wifi_radios") {
           window.radioWrite=message;
@@ -1215,6 +1230,18 @@
         // Tracking and entities are staged until Save, which sends the equipment's inventory decision.
         const saveButton = () => recordAction(/^Enregistrer$/);
         assert(saveButton().disabled, "Nothing is staged when the window opens");
+        // A tracking that waits behind Save says what it will do to the incident and the state.
+        const trackingEffect = recordDialog.querySelector(".nc-dialog-effect");
+        const supervised = recordDialog.querySelector('.nc-segmented [data-value="supervise"]');
+        recordDialog.querySelector('.nc-segmented [data-value="observe"]').click();
+        await new Promise(resolve => setTimeout(resolve, 450));
+        assert(JSON.stringify(window.settingPreviews.at(-1).changes)===JSON.stringify({tracking:"observe"}) && !trackingEffect.hidden &&
+          trackingEffect.querySelector("p").textContent==="L’incident ouvert sur Wired fixture sera clos comme « suite à un réglage »." &&
+          trackingEffect.querySelector(".nc-effect-more").textContent==="Son absence n’ouvrira plus d’incident et n’enverra plus d’alerte. Son état reste Hors ligne." &&
+          trackingEffect.querySelector(".status-pill").dataset.health==="offline" && !saveButton().disabled,
+          "Observing must announce the end of the incident and the state that stays: "+trackingEffect.textContent);
+        supervised.click();
+        assert(trackingEffect.hidden && saveButton().disabled, "The tracking chosen back must withdraw the announcement");
         recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
         assert(!saveButton().disabled && recordDialog.querySelector(".nc-dialog-note").textContent.includes("1 modification"),
           "A staged choice must enable Save with its count");
@@ -1428,8 +1455,41 @@
           "Native option labels must use the active language resources on the first opening, section by section");
         // No empty band or helper line: a field without description has no helper, an unused band takes no room.
         assert(form.computeHelper({name:"name"},{path:["identity"]})===undefined &&
-          [...equipmentEditor.querySelectorAll(".nc-dialog-banner,.nc-dialog-result")].every(band=>band.hidden && !band.getClientRects().length),
+          [...equipmentEditor.querySelectorAll(".nc-dialog-banner,.nc-dialog-result,.nc-dialog-effect")].every(band=>band.hidden && !band.getClientRects().length),
           "The equipment form shows empty bands or helper lines");
+        // Before saving, the form says what a changed way of reading the presence will do: the
+        // state the equipment takes, what becomes of its incident, and a source that publishes
+        // on change only. The block stands just above the buttons and blocks nothing.
+        const effect = equipmentEditor.querySelector(".nc-dialog-effect");
+        const answer = async data => {
+          form.data = data;
+          form.dispatchEvent(new CustomEvent("value-changed",{detail:{value:data}}));
+          await new Promise(resolve => setTimeout(resolve, 450));
+        };
+        await answer({identity:{name:"Demo"},presence:{state_entity:"binary_sensor.new",sleepy:false}});
+        const announced = [...effect.querySelectorAll(".nc-effect")];
+        assert(JSON.stringify(window.settingPreviews.at(-1))===JSON.stringify({type:"ha_network_center/setting_preview",node_id:"2",
+            changes:{state_entity:"binary_sensor.new",connectivity_max_age:null,sleepy:false}}),
+          "The form must ask with the presence fields it shows, emptied ones included: "+JSON.stringify(window.settingPreviews.at(-1)));
+        assert(!effect.hidden && effect.nextElementSibling.matches("footer") && announced.length===2 &&
+          announced[0].dataset.tone==="info" && announced[0].querySelector("strong").textContent==="À l’enregistrement" &&
+          announced[0].querySelector("p").textContent==="Demo passera de Hors ligne à En ligne : la nouvelle source répond en ce moment." &&
+          [...announced[0].querySelectorAll(".status-pill")].map(pill=>pill.dataset.health).join()==="offline,online" &&
+          announced[0].querySelector(".nc-effect-more").textContent.startsWith("L’incident ouvert sera clos comme « suite à un réglage », sans notification de retour.") &&
+          announced[1].dataset.tone==="warning" && announced[1].querySelector("strong").textContent==="Source qui ne publie qu’à ses changements" &&
+          announced[1].textContent.includes("(demo_cloud)") && announced[1].textContent.includes("cela ne dit rien de l’appareil") &&
+          ![...equipmentEditor.querySelectorAll("footer button")].at(-1).disabled,
+          "The form must announce the state, the incident and the push source above its buttons: "+effect.textContent);
+        // Another name changes nothing in how the presence is read: no question, no block.
+        const asked = window.settingPreviews.length;
+        await answer({identity:{name:"Renamed"},presence:{state_entity:"binary_sensor.old",sleepy:false}});
+        assert(effect.hidden && !effect.children.length && window.settingPreviews.length===asked,
+          "An edit that leaves the presence alone must announce nothing and ask nothing");
+        // A state that gets worse is told in the warning tone, with the name being typed.
+        await answer({identity:{name:"Renamed"},presence:{state_entity:"binary_sensor.old",sleepy:true}});
+        assert(effect.querySelectorAll(".nc-effect").length===1 && effect.querySelector(".nc-effect").dataset.tone==="warning" &&
+          effect.querySelector("p").textContent==="Renamed passera de En ligne à Sans nouvelles : aucune lecture ne permet de trancher.",
+          "A state without news must be announced as a warning: "+effect.textContent);
         equipmentEditor.querySelector("footer button").click();
         await settle();
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
@@ -1483,7 +1543,21 @@
         // The dialog opens on the selection's current tracking, never on a default of its own.
         assert(bulkDialog.querySelector('.nc-segmented [aria-checked="true"]')?.dataset.value==="supervise",
           "The tracking dialog must open on the current tracking");
+        // A tracking that would end incidents says so before it is applied, just above the buttons;
+        // the tracking already in place announces nothing.
+        const bulkEffect = bulkDialog.querySelector(".nc-dialog-effect");
+        assert(bulkEffect.hidden, "Nothing is announced while the tracking in place is the one chosen");
+        bulkDialog.querySelector('.nc-segmented [data-value="observe"]').click();
+        await new Promise(resolve => setTimeout(resolve, 450));
+        const bulkAsked = window.trackingPreviews.at(-1);
+        assert(bulkAsked.type==="ha_network_center/tracking_preview" && bulkAsked.tracking==="observe" && bulkAsked.node_ids.length===1 &&
+          !bulkEffect.hidden && bulkEffect.nextElementSibling.matches("footer") &&
+          bulkEffect.querySelector(".nc-effect").dataset.tone==="info" && bulkEffect.querySelector("strong").textContent==="À l’application" &&
+          bulkEffect.querySelector("p").textContent==="1 incident ouvert sera clos comme « suite à un réglage » : "+snapshot.nodes.find(node=>node.node_id===bulkAsked.node_ids[0]).name+"." &&
+          bulkEffect.querySelector(".nc-effect-more").textContent.startsWith("L’absence de cet équipement n’ouvrira plus d’incident"),
+          "The tracking of a selection must announce the incidents it ends: "+bulkEffect.textContent);
         bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
+        assert(bulkEffect.hidden && !bulkEffect.children.length, "The tracking chosen back must withdraw the announcement");
         [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
@@ -1754,6 +1828,14 @@
         assert([...standardChoice.options].map(option=>option.value).join()===",wifi4,wifi6,wifi7", "A 2.4 GHz radio must not offer Wi-Fi 5 or 6E");
         standardChoice.value = "wifi6";
         standardChoice.dispatchEvent(new Event("change"));
+        // A name is kept as typed, and of the place in the mesh only what this window changed is sent.
+        const iotName = gridRows()[1].querySelector('input[type="text"]');
+        assert(iotName.value==="Demo-IoT", "The second row must be the network without a band: "+iotName.value);
+        iotName.value = "Demo-IoT ";
+        iotName.dispatchEvent(new Event("input"));
+        const backhaulChoice = radioDialog.querySelectorAll(".nc-radio-place select")[1];
+        backhaulChoice.value = "wired";
+        backhaulChoice.dispatchEvent(new Event("change"));
         // A refusal stays in the window; a second Save applies.
         window.radioRefusal = "settings_changed";
         radioSave().click();
@@ -1763,13 +1845,14 @@
         window.radioRefusal = "";
         radioSave().click();
         await settle();
-        assert(!radioDialog.open && window.radioWrite.node_id==="0" && window.radioWrite.mesh_role==="controller" && window.radioWrite.backhaul===null &&
+        assert(!radioDialog.open && window.radioWrite.node_id==="0" && !("mesh_role" in window.radioWrite) && window.radioWrite.backhaul==="wired" &&
           JSON.stringify(window.radioWrite.previous)===JSON.stringify(findingNodes[0].wifi_radios) &&
           JSON.stringify(window.radioWrite.radios)===JSON.stringify([
             {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
             {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
-            {networks:[{ssid:"Demo-IoT"}]}]),
-          "Saving must send the radios once, with what the window was opened on: "+JSON.stringify(window.radioWrite));
+            {networks:[{ssid:"Demo-IoT "}]}]),
+          "Saving must send the radios once, with what the window was opened on, the names as typed and only the place it changed: "+
+          JSON.stringify(window.radioWrite));
         // A backbone address that changed stays to review until the administrator acknowledges it.
         const movedCard = todoCard("Ossature dont l’adresse a changé");
         assert(movedCard?.querySelector("p").textContent.replace(/\s/g," ")==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+

@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
 from unittest import TestCase
-from uuid import UUID
+from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import aiohttp
@@ -154,6 +154,20 @@ async def verify_placements(ws, entry, device_id):
     assert (await request("place_clients", **manual, selected=[client], confirmation=second["confirmation"]))["success"]
     assert entry.data["nodes"][1]["parent_id"] == target and entry.data["nodes"][1]["link"] == "wifi"
     assert (await request("place_clients", node=target, target=client, mode="wired"))["result"]["rows"][0]["status"] == "invalid"
+    # Before a setting is saved, the panel is told what it would do, from the evidence at hand; nothing is written.
+    runtime.hass.states.async_set("binary_sensor.synthetic_preview", "on", {"device_class": "connectivity"})
+    await runtime.hass.async_block_till_done()
+    stored, held = entry.data["nodes"], dict(runtime.health)
+    assert runtime.health[UUID(client)].own.value == "unknown"
+    told = (await request("setting_preview", node_id=client, changes={"state_entity": "binary_sensor.synthetic_preview"}))["result"]
+    assert told == {"before": "unknown", "after": "online", "reason": "reachable"}, told
+    assert entry.data["nodes"] is stored and runtime.health == held
+    assert (await request("setting_preview", node_id=client, changes={"network_max_age": 600}))["result"] == {}
+    assert (await request("tracking_preview", node_ids=[client, target], tracking="observe"))["result"] == {"closes": [], "opens": []}
+    assert not (await request("tracking_preview", node_ids=[], tracking="observe"))["success"]
+    assert (await request("setting_preview", node_id=client, changes={"state_source": "nothing"}))["result"] == {}
+    assert (await request("setting_preview", node_id=str(uuid4()), changes={"sleepy": True}))["error"]["code"] == "not_found"
+    assert not (await request("setting_preview", node_id=client, changes={"name": "Other"}))["success"]
     assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=original))["success"]
     # Preview a configured-record merge and exercise the stale confirmation guard.
     shadow = {"node_id": client, "name": "Duplicate fixture", "service_entities": ["sensor.fixture_service"]}
@@ -725,6 +739,10 @@ async def main():
                                 (6, {"type":"ha_network_center/place_clients","target":"00000000-0000-0000-0000-000000000001","mode":"network","text":"example"}),
                                 (7, {"type": "ha_network_center/set_switched_off",
                                      "node_id": "00000000-0000-0000-0000-000000000001", "enabled": True}),
+                                (8, {"type": "ha_network_center/setting_preview",
+                                     "node_id": "00000000-0000-0000-0000-000000000001", "changes": {"sleepy": True}}),
+                                (9, {"type": "ha_network_center/tracking_preview",
+                                     "node_ids": ["00000000-0000-0000-0000-000000000001"], "tracking": "observe"}),
                             ):
                                 await ws.send_json({"id": command_id, **command})
                                 denied = await ws.receive_json()

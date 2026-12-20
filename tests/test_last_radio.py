@@ -99,6 +99,14 @@ class CandidateTests(TestCase):
                          [str(ROUTER.node_id), str(LIVING.node_id), str(UPSTAIRS.node_id)])
         self.assertEqual(result["access_point_excluded"], [str(CELLAR.node_id)])
 
+    def test_a_declared_name_is_compared_as_written_spaces_included(self):
+        spaced = Node(UUID(int=8), "Garage", node_type="access_point", parent_id=ROUTER.node_id, link="wired", broadcast_ssids="Home_2G ")
+        def read(ssid):
+            return Runtime._candidate_payload(runtime(ROUTER, LIVING, spaced, SCREEN), SCREEN, {}, {}, str(ROUTER.node_id),
+                                              {"observed_ssid": ssid})
+        self.assertEqual(read("Home_2G")["access_point_excluded"], [str(spaced.node_id)], "a space at the end makes another network")
+        self.assertEqual(read("Home_2G ")["access_point_candidates"], [str(spaced.node_id)])
+
     def test_without_a_network_name_every_radio_of_the_router_is_a_candidate(self):
         result = self.payload(SCREEN)
         self.assertEqual(len(result["access_point_candidates"]), 4)
@@ -138,12 +146,12 @@ class PlacementTraceTests(TestCase):
         coordinator._wired_without_candidate = 2
         kept = readings()
         kept.kept_on_router = 3
-        with self.assertLogs("custom_components.ha_network_center.coordinator", "DEBUG") as logs:
+        with self.assertLogs("custom_components.ha_network_center.source_reading", "DEBUG") as logs:
             Runtime._trace_placement(coordinator, kept)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("absent_clients_kept_on_router_network=3, wired_clients_without_access_point_candidate=2", logs.output[0])
         for private in ("Screen", "device_tracker", str(ROUTER.node_id)):
             self.assertNotIn(private, logs.output[0], "the trace carries counts only")
-        with self.assertNoLogs("custom_components.ha_network_center.coordinator", "DEBUG"):
+        with self.assertNoLogs("custom_components.ha_network_center.source_reading", "DEBUG"):
             Runtime._trace_placement(coordinator, kept)
 

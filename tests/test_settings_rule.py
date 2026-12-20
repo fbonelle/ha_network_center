@@ -10,7 +10,8 @@ from uuid import UUID
 
 from custom_components.ha_network_center.absence_alerts import Absence, due_alerts
 from custom_components.ha_network_center.alert_delivery import AlertQueue
-from custom_components.ha_network_center.coordinator import PRESENCE_FIELDS, Runtime
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.setting_preview import PRESENCE_FIELDS
 from custom_components.ha_network_center.health import Health, evaluate
 from custom_components.ha_network_center.incidents import Incident, reconcile
 from custom_components.ha_network_center.journal_day import DayInputs, assemble_day

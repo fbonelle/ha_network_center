@@ -51,7 +51,7 @@ def access_point_candidates(topology: Topology, node: Node, router: str | None, 
         if (radio.node_type not in RADIO_NODES or radio.node_id == node.node_id
                 or router_id not in topology.path(radio.node_id, topology.roots[radio.node_id])):
             continue
-        names = {name.strip() for name in radio.broadcast_ssids.splitlines() if name.strip()}
+        names = {name for name in radio.broadcast_ssids.splitlines() if name}
         (excluded if ssid and names and ssid not in names else candidates).append(str(radio.node_id))
     result = {"access_point_candidates": candidates, "access_point_excluded": excluded}
     if shared and memo is not None:

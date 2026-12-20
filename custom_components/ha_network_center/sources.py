@@ -76,7 +76,7 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
         # absence, except just after a Home Assistant start, while devices reconnect. A cloud
         # one also loses its entities with its service or the Internet access: unavailable
         # then says nothing about the device.
-        push = _push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
+        push = push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
         if push == "local" and _is_connectivity(state) and state is not None and state.state == "unavailable":
             quality, reachable = _pushed_absence(state, now, age, getattr(states, "started_at", 0.0))
         else:
@@ -116,7 +116,7 @@ def _pushed_absence(state: State, now: float, max_age: float, started_at: float 
     return "observed", False
 
 
-def _push_class(states: Any, platform: str) -> str | None:
+def push_class(states: Any, platform: str) -> str | None:
     """``local`` or ``cloud`` when the platform publishes on change; readers without the check poll."""
     check = getattr(states, "push_class", None)
     return check(platform) if check is not None else None

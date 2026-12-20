@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
@@ -11,61 +10,31 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
-    MERGED_NODES,
-    REPORT_REVIEWS,
     SCHEMA_VERSION,
-    VIRTUAL_NEIGHBORS,
 )
 from .config_flow import PANEL_STEPS
 from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES, candidates
 from .equipment_edits import CHANGE_FIELDS, edited_record, still_referenced
 from .equipment_edits import tracking as tracking_of
-from .equipment_merge import merge_plan
 from .event import record_change
-from .inventory_insights import (
-    PROFILE_FIELDS,
-    PROFILE_MAX_LENGTH,
-    attachment,
-    confirmed_reports,
-    identify,
-    identity_facts,
-    observation_times,
-    reported_network,
-    subnet_rules,
-    unique_address,
-    updated_profiles,
-)
-from .network_info import add_vendors, describe_network_identity, network_info
-from .network_inventory import arp_neighbors, presentation
-from .network_inventory import decision as inventory_decision
-from .network_inventory import preview as inventory_preview
+from .network_info import network_info
 from .node_entities import node_identifier
 from .placement import placement_candidates, placement_rows
-from .provider_settings import DISABLED_SOURCES, source_catalog
+from .provider_settings import DISABLED_SOURCES
 from .source_repairs import REPAIR_TARGET
 from .storage import encode
 from .transfer import (
-    MAX_DOCUMENT_BYTES,
     NODE,
     _uuid,
     configuration,
-    export_yaml,
     fingerprint,
-    full_backup,
-    import_backup,
     import_reason,
-    parse_import_yaml,
-    prepare_import,
 )
-from .tree_yaml import PATHS
-from .wifi import inventory
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api import ActiveConnection
@@ -349,113 +318,6 @@ def get_candidates(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
 
 @websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/export_topology",
-    vol.Optional("backup", default=False): bool,
-    vol.Optional("settings", default=False): bool,
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def export_topology(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Export the topology as YAML, the full settings backup, or the last automatic backup taken before an import."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    if msg["settings"]:
-        backup = full_backup(entry)
-        content = await hass.async_add_executor_job(export_yaml, backup)
-        _LOGGER.info("Exported YAML: source=settings backup, nodes=%d", len(backup["topology"]["nodes"]))
-        entry.runtime_data.record_export()
-        connection.send_result(msg["id"], {"yaml": content})
-        return
-    if msg["backup"]:
-        async with entry.runtime_data.import_lock:
-            document = await import_backup(hass, entry.entry_id).async_load()
-        if document is None:
-            _LOGGER.debug("YAML backup export requested before a backup exists")
-            connection.send_error(msg["id"], "not_found", "No import backup exists")
-            return
-    else:
-        document = configuration(entry.data)
-    content = await hass.async_add_executor_job(export_yaml, document)
-    _LOGGER.info("Exported YAML: source=%s, nodes=%d",
-                 "backup" if msg["backup"] else "active configuration", len(document["nodes"]))
-    entry.runtime_data.record_export()
-    connection.send_result(msg["id"], {"yaml": content})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/import_topology",
-    vol.Required("yaml"): vol.All(str, vol.Length(max=MAX_DOCUMENT_BYTES)),
-    vol.Required("mode"): vol.In(("merge", "replace")),
-    vol.Optional("confirmation"): vol.Match(r"^[0-9a-f]{64}$"),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Preview or apply a YAML topology, replacing or merging with the current one."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    runtime = entry.runtime_data
-    try:
-        baseline = configuration(entry.data)
-        incoming = await hass.async_add_executor_job(parse_import_yaml, msg["yaml"], baseline["nodes"],
-                                                          baseline["observer_node_id"] if msg["mode"] == "merge" else None)
-    except ValueError as err:
-        _LOGGER.warning("YAML import rejected: document could not be parsed or validated")
-        connection.send_error(msg["id"], "invalid_topology", import_reason(err))
-        return
-    async with runtime.import_lock:
-        if entry.state is not ConfigEntryState.LOADED or not _serves(entry, runtime):
-            connection.send_error(msg["id"], "not_loaded", "Network Center is not loaded")
-            return
-        try:
-            current = configuration(entry.data)
-            if baseline != current:
-                connection.send_error(msg["id"], "revision_conflict", "Preview the import again")
-                return
-            document, topology, observer, diff = prepare_import(current, incoming, msg["mode"])
-        except (ValueError, vol.Invalid) as err:
-            _LOGGER.warning("YAML import rejected: resulting graph is invalid")
-            connection.send_error(msg["id"], "invalid_topology", import_reason(err))
-            return
-        confirmation = fingerprint(current, incoming, msg["mode"])
-        previous = {n["node_id"]: n for n in current["nodes"]}
-        cleared = {n["yaml_key"]: sorted(PATHS[field] for field in previous[n["node_id"]].keys() - n.keys() if field in PATHS)
-                   for n in document["nodes"] if n["node_id"] in previous and previous[n["node_id"]].keys() - n.keys()}
-        result = {"diff": diff, "cleared_fields": cleared}
-        if msg.get("confirmation") is None:
-            _LOGGER.debug("Prepared YAML import preview: mode=%s, added=%d, updated=%d, removed=%d",
-                          msg["mode"], diff["added"], diff["updated"], diff["removed"])
-            connection.send_result(msg["id"], {**result, "confirmation": confirmation})
-            return
-        if msg["confirmation"] != confirmation:
-            _LOGGER.debug("YAML confirmation rejected: preview is out of date")
-            connection.send_error(msg["id"], "revision_conflict", "Preview the import again")
-            return
-        if current != document:
-            backup = import_backup(hass, entry.entry_id)
-            await backup.async_save(current)
-            if await backup.async_load() != current:
-                _LOGGER.error("YAML import stopped: could not verify the recovery backup")
-                connection.send_error(msg["id"], "backup_failed", "Could not save the current topology")
-                return
-            if entry.state is not ConfigEntryState.LOADED or configuration(entry.data) != current:
-                _LOGGER.debug("YAML import stopped: configuration changed during backup")
-                connection.send_error(msg["id"], "revision_conflict", "Preview the import again")
-                return
-            hass.config_entries.async_update_entry(entry, data={
-                **entry.data, "nodes": document["nodes"], "observer_node_id": document["observer_node_id"],
-            })
-            runtime.update_topology(topology, observer)
-            record_change(hass, entry.entry_id, "topology_imported", key="topology", name="", sources=["panel"],
-                          before=msg["mode"], after=f"+{diff['added']} ~{diff['updated']} -{diff['removed']}")
-            _LOGGER.info("Applied YAML import: mode=%s, added=%d, updated=%d, removed=%d, backup_verified=true",
-                         msg["mode"], diff["added"], diff["updated"], diff["removed"])
-        else:
-            _LOGGER.debug("YAML import was already applied: configuration is unchanged")
-        connection.send_result(msg["id"], {**result, "applied": True})
-
-
-@websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/open_equipment_options",
     vol.Required("target"): vol.Any("wan", "observer", "alert_rules", vol.In(PANEL_STEPS), vol.All(str, _uuid)),
 })
@@ -663,252 +525,6 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     connection.send_result(msg["id"], {"updated": len(selected)})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/wifi_sources",
-                                 vol.Optional("enable"): vol.All([str], vol.Length(max=256))})
-@websocket_api.require_admin
-@callback
-def wifi_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """List the Wi-Fi entities the review can use and enable those the user selected."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    registry = er.async_get(hass)
-    nodes = entry.runtime_data.topology.nodes.values()
-    rows = inventory(registry, entry.runtime_data.source_states, nodes, entry.options.get(DISABLED_SOURCES, ()))
-    requested = set(msg.get("enable", ()))
-    eligible = {row["entity"] for row in rows if row["disabled"] in {"user", "integration"}}
-    enabled = []
-    for entity in sorted(requested & eligible):
-        registry.async_update_entity(entity, disabled_by=None)
-        enabled.append(entity)
-    if requested:
-        _LOGGER.info("Wi-Fi source activation: requested=%d, enabled=%d", len(requested), len(enabled))
-        rows = inventory(registry, entry.runtime_data.source_states, nodes, entry.options.get(DISABLED_SOURCES, ()))
-    connection.send_result(msg["id"], {"rows": rows, "enabled": enabled, "skipped": sorted(requested-set(enabled))})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/network_sources",
-    vol.Optional("change"): {vol.Required("key"): str, vol.Required("enabled"): bool},
-})
-@websocket_api.require_admin
-@callback
-def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Read or patch one source without changing the HA integration that provides it."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    rows = source_catalog(hass, entry)
-    disabled = set(entry.options.get(DISABLED_SOURCES, ()))
-    if change := msg.get("change"):
-        key = change["key"]
-        if key not in {row["key"] for row in rows}:
-            connection.send_error(msg["id"], "unknown_source", "Unknown network source")
-            return
-        if change["enabled"]:
-            disabled.discard(key)
-        else:
-            disabled.add(key)
-        hass.config_entries.async_update_entry(entry, options={**entry.options, DISABLED_SOURCES: sorted(disabled)})
-        _LOGGER.info("Updated network source policy: enabled=%s, disabled_count=%d", change["enabled"], len(disabled))
-    connection.send_result(msg["id"], [{**row, "enabled": row["key"] not in disabled} for row in rows])
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/merge_equipment",
-    vol.Required("keep"): vol.All(str, _uuid), vol.Required("remove"): vol.All(str, _uuid),
-    vol.Optional("choices", default=dict): {str: vol.In(("primary", "secondary"))},
-    vol.Optional("confirmation"): str,
-})
-@websocket_api.require_admin
-@callback
-def merge_equipment(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Preview and commit exactly the reviewed transition in a single event-loop turn."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    keep, remove = msg["keep"], msg["remove"]
-    runtime = entry.runtime_data
-    entry_nodes_before = list(entry.data.get("nodes", ()))
-    try:
-        if runtime.import_lock.locked():
-            raise ValueError("inventory_changed")
-        plan, document, options = merge_plan(entry.data, entry.options, keep, remove, msg["choices"])
-        registry = er.async_get(hass)
-        prefix = node_identifier(entry.entry_id, remove) + "_"
-        plan["retired_entities"] = sorted(e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)
-                                          if e.platform == DOMAIN and e.unique_id.startswith(prefix))
-        plan["token"] = fingerprint(plan["token"], plan["retired_entities"], "registry")
-        if "confirmation" in msg:
-            if not plan["ready"] or msg["confirmation"] != plan["token"]:
-                raise ValueError("inventory_changed")
-            topology = parse_nodes(document["nodes"])
-            observer = UUID(document["observer_node_id"]) if document["observer_node_id"] else None
-            hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": document["nodes"],
-                                                   "observer_node_id": document["observer_node_id"]}, options=options)
-            runtime.update_topology(topology, observer)
-            survivor: dict[str, Any] = next((node for node in document["nodes"] if node["node_id"] == keep), {})
-            removed: dict[str, Any] = next((node for node in entry_nodes_before if node["node_id"] == remove), {})
-            record_change(hass, entry.entry_id, "equipment_merged", key=keep, name=survivor.get("name", ""), sources=["panel"],
-                          node=keep, before=removed.get("name"))
-            _LOGGER.info("Merged topology equipment: redirected=%d", len(plan["moved"]))
-        else:
-            _LOGGER.debug("Previewed equipment merge: conflicts=%d", len(plan["conflicts"]))
-    except (ValueError, vol.Invalid) as err:
-        code = "inventory_changed" if str(err) == "inventory_changed" else "invalid_association"
-        _LOGGER.warning("Equipment merge rejected: reason=%s", code)
-        connection.send_error(msg["id"], code, "Review the equipment and its connections")
-        return
-    connection.send_result(msg["id"], plan)
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/network_inventory",
-    vol.Optional("scan", default=False): bool,
-    vol.Optional("include_optional", default=False): bool,
-    vol.Optional("decision"): vol.Any({
-        vol.Required("key"): str, vol.Required("owner"): str, vol.Required("token"): str,
-        vol.Required("report_action"): vol.In(("confirm", "reject", "clear", "attach")),
-    }, {
-        vol.Required("key"): str, vol.Required("token"): str,
-        vol.Required("policy"): vol.In(("supervise", "observe", "ignore")),
-        vol.Optional("target"): str,
-        vol.Required("publish"): vol.All([vol.In(("presence", "access_point", "band"))], vol.Unique()),
-    }),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Review candidates or atomically apply one explicit inventory decision."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    monitor = entry.runtime_data.inventory_monitor
-    scanned = await monitor.scan() if msg["scan"] and not msg.get("decision") else None
-    neighbors = None if scanned or "arp" in entry.options.get(DISABLED_SOURCES, ()) else await hass.async_add_executor_job(partial(
-        arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
-    if entry.state is not ConfigEntryState.LOADED:
-        connection.send_error(msg["id"], "not_loaded", "Network Center is not loaded")
-        return
-    runtime = entry.runtime_data
-    if change := msg.get("decision"):
-        if runtime.import_lock.locked():
-            connection.send_error(msg["id"], "inventory_changed", "Inventory changed")
-            return
-        try:
-            records, options = inventory_decision(hass, entry, change, neighbors)
-            topology = parse_nodes(records)
-        except (ValueError, vol.Invalid) as err:
-            reason = str(err)
-            if reason not in ("inventory_changed", "invalid_association", "inventory_in_use", "existing_tracker"):
-                reason = "invalid_topology"
-            _LOGGER.warning("Inventory decision rejected: reason=%s", reason)
-            connection.send_error(msg["id"], reason, "Review the inventory before applying changes")
-            return
-        prior_review = entry.options.get(REPORT_REVIEWS, {}).get(change["key"])
-        prior_records = {node["node_id"]: node for node in entry.data.get("nodes", ())}
-        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records}, options=options)
-        if "report_action" in change:
-            if prior_review != options.get(REPORT_REVIEWS, {}).get(change["key"]):
-                owner = next(row for row in records if row["node_id"] == change["owner"])
-                subject = dr.async_get(hass).async_get(change["key"])
-                kind = {"confirm": "review_confirmed", "attach":"review_confirmed", "reject": "review_rejected", "clear": "review_cleared"}[change["report_action"]]
-                record_change(hass, entry.entry_id, kind, key=change["owner"], node=change["owner"],
-                              name=owner["name"], device=owner.get("device_id"), sources=["manual"],
-                              after=(subject.name_by_user or subject.name) if subject else None)
-            _LOGGER.info("Applied network inventory report decision: action=%s", change["report_action"])
-        else:
-            runtime.update_topology(topology, runtime.observer_id)
-            # A record created from the inventory is an addition; one already there changes its tracking.
-            for record in records:
-                prior = prior_records.get(record["node_id"])
-                if prior is None:
-                    record_change(hass, entry.entry_id, "equipment_added", key=record["node_id"], name=record["name"],
-                                  sources=["panel"], node=record["node_id"])
-                elif tracking_of(prior) != tracking_of(record):
-                    record_change(hass, entry.entry_id, "tracking_changed", key=record["node_id"], name=record["name"],
-                                  sources=["panel"], node=record["node_id"], before=tracking_of(prior), after=tracking_of(record))
-            _LOGGER.info("Applied network inventory decision: policy=%s, optional_entities=%d",
-                         change["policy"], len(change["publish"]))
-    result = presentation(scanned or inventory_preview(hass, entry, neighbors), msg["include_optional"])
-    await add_vendors(result["rows"], entry.options.get(DISABLED_SOURCES, ()))
-    result["scan_status"] = monitor.status()
-    result["aliases"] = entry.options.get(MERGED_NODES, {})
-    _LOGGER.debug("Network inventory reviewed: rows=%d", len(result["rows"]))
-    connection.send_result(msg["id"], result)
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/diagnose", vol.Required("node_id"): vol.All(str, _uuid),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def diagnose_equipment(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    from .on_demand import diagnose
-
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    runtime = entry.runtime_data
-    nodes = {n["node_id"]: n for n in runtime.snapshot.get("nodes", [])}
-    if not (node := nodes.get(msg["node_id"])):
-        connection.send_error(msg["id"], "unknown_node", "Unknown equipment")
-        return
-    if runtime.diagnostic_lock.locked():
-        connection.send_error(msg["id"], "busy", "Diagnostic in progress")
-        return
-    async with runtime.diagnostic_lock:
-        checks = await diagnose(node, nodes, "ping" not in entry.options.get(DISABLED_SOURCES, ()))
-    connection.send_result(msg["id"], {"checks": checks})
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/inventory_identity", vol.Required("key"): str,
-    vol.Optional("profile"): {vol.Optional(field): vol.All(str, vol.Length(max=PROFILE_MAX_LENGTH))
-                              for field in PROFILE_FIELDS},
-    vol.Optional("expected"): {str: str},
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def inventory_identity(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    disabled = entry.options.get(DISABLED_SOURCES, ())
-    neighbors = () if "arp" in disabled else await hass.async_add_executor_job(partial(
-        arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
-    rows = presentation(inventory_preview(hass, entry, neighbors), True)["rows"]
-    row = next((r for r in rows if r["key"] == msg["key"]), None)
-    if not row:
-        connection.send_error(msg["id"], "not_found", "Inventory changed")
-        return
-    reports = confirmed_reports(row)
-    nodes = {n["node_id"]: n for n in entry.runtime_data.snapshot.get("nodes", [])}
-    node = nodes.get(row["node"], {})
-    router, ap = attachment(node, nodes)
-    ip = unique_address(row, reports, node, nodes, rows)
-    router = router or reported_network(subnet_rules(entry.data.get("nodes", [])), [ip] if ip else [])
-    runtime = entry.runtime_data
-    configuration = entry.data
-    info = await describe_network_identity(hass, {m for r in reports for m in r["macs"]}, ip, disabled, detailed=True)
-    facts = identity_facts(reports, info)
-    if entry.state is not ConfigEntryState.LOADED:
-        connection.send_error(msg["id"], "not_loaded", "Inventory changed")
-        return
-    if (entry.runtime_data is not runtime or entry.data is not configuration
-            or entry.options.get(DISABLED_SOURCES, ()) != disabled
-            or next((r for r in presentation(inventory_preview(hass, entry, neighbors), True)["rows"]
-                     if r["key"] == msg["key"]), None) != row):
-        connection.send_error(msg["id"], "stale", "Refresh identity")
-        return
-    profiles = entry.options.get("identity_profiles", {})
-    profile = profiles.get(row["key"], {})
-    if "profile" in msg:
-        if msg.get("expected") != profile:
-            connection.send_error(msg["id"], "stale", "Refresh identity")
-            return
-        profiles, profile = updated_profiles(profiles, row["key"], msg["profile"])
-        hass.config_entries.async_update_entry(entry, options={**entry.options, "identity_profiles": profiles})
-        _LOGGER.info("Updated assisted identification: fields=%d", len(profile))
-    connection.send_result(msg["id"], {"candidates": identify(facts), "profile": profile, "facts": facts, "read_at": dt_util.utcnow().isoformat(),
-        "router": nodes.get(router, {}).get("name"), "ap": nodes.get(ap, {}).get("name"),
-        "band": node.get("wifi_band_ghz"), "link": node.get("link"), "observations": observation_times(reports)})
-
-
 @callback
 def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
     """Whether the entry is still served by this runtime (a reload replaces it)."""
@@ -920,8 +536,13 @@ def register(hass: HomeAssistant) -> None:
     from .declaration_commands import refuse_wifi_proposal, set_address_ranges, set_switch_ports, set_wifi_radios
     from .equipment_commands import (
         acknowledge_address_changes, acknowledge_lost_sources, link_history, remove_ignored, set_address_alert,
+        setting_preview, tracking_preview,
+    )
+    from .inventory_commands import (
+        diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, wifi_sources,
     )
     from .report_commands import inventory_report, journal_day, network_quality
+    from .transfer_commands import export_topology, import_topology
     from .settings_commands import (
         delivery_status, list_alert_rules, read_thresholds, retention_preview, set_discovery_setting, set_display,
         set_supervision, set_thresholds, test_notification, update_network_control,
@@ -929,7 +550,7 @@ def register(hass: HomeAssistant) -> None:
 
     for command in (
         set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
-        set_address_ranges, link_history, acknowledge_lost_sources,
+        set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):

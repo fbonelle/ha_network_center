@@ -40,6 +40,7 @@ class DialogShell {
   private readonly close = document.createElement("button");
   private readonly banner = document.createElement("div");
   private readonly result = document.createElement("div");
+  private readonly effect = document.createElement("div");
   private readonly footer = document.createElement("footer");
   private readonly navigation = document.createElement("div");
   private readonly note = document.createElement("span");
@@ -85,12 +86,15 @@ class DialogShell {
     this.result.className = "nc-dialog-result";
     this.result.setAttribute("role", "status");
     this.result.hidden = true;
+    this.effect.className = "nc-dialog-effect";
+    this.effect.setAttribute("role", "status");
+    this.effect.hidden = true;
     this.navigation.className = "nc-dialog-nav";
     this.note.className = "nc-dialog-note";
     this.actions.className = "nc-dialog-actions";
     this.footer.className = "nc-dialog-footer";
     this.footer.append(this.navigation, this.note, this.actions);
-    this.dialog.append(handle, this.header, this.banner, this.body, this.result, this.footer);
+    this.dialog.append(handle, this.header, this.banner, this.body, this.result, this.effect, this.footer);
     // Escape asks the same question as the close button.
     this.dialog.addEventListener("cancel", event => {
       event.preventDefault();
@@ -208,6 +212,12 @@ class DialogShell {
   }
 
   clearBanner() { this.banner.hidden = true; this.banner.replaceChildren(); }
+
+  /** What saving will do, just above the actions; no block, nothing shown. */
+  setEffect(blocks: HTMLElement[]) {
+    this.effect.replaceChildren(...blocks);
+    this.effect.hidden = !blocks.length;
+  }
 
   setBusy(busy: boolean) {
     this.dialog.toggleAttribute("aria-busy", busy);
@@ -403,6 +413,15 @@ const dialogShellStyles = `
   .nc-section-title {margin:0;font-size:var(--nc-font-l);font-weight:500;line-height:24px}
   .nc-dialog-result {margin:0 24px 16px;padding:12px 12px 12px 16px;border-radius:12px;display:flex;align-items:center;gap:12px;
     color:var(--card-background-color,Canvas);background:var(--primary-text-color);--mdc-icon-size:20px}
+  .nc-dialog-effect {margin:0 24px 16px;display:grid;gap:8px;max-height:40%;overflow-y:auto;flex:none}
+  .nc-effect {--tone:var(--topology-accent,var(--primary-color));display:grid;gap:6px;padding:12px 14px;border-radius:12px;
+    border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);background:color-mix(in srgb,var(--tone) 10%,var(--card-background-color,Canvas))}
+  .nc-effect[data-tone=warning] {--tone:var(--topology-warning,var(--warning-color,#b17822))}
+  .nc-effect strong {font-size:var(--nc-font-s);line-height:16px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;
+    color:color-mix(in srgb,var(--tone) 60%,var(--primary-text-color))}
+  .nc-effect p {margin:0;font-size:var(--nc-font-m);line-height:22px;overflow-wrap:anywhere}
+  .nc-effect p.nc-effect-more {font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color)}
+  .nc-effect .status-pill {vertical-align:baseline}
   .nc-dialog-result span {flex:1;font-size:var(--nc-font-m);line-height:20px}
   .nc-dialog-result button {min-height:36px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:500;cursor:pointer;
     color:var(--card-background-color,Canvas);background:color-mix(in srgb,var(--card-background-color,Canvas) 18%,transparent)}
@@ -664,7 +683,7 @@ const dialogShellStyles = `
     .nc-dialog-icon {width:40px;height:40px;border-radius:12px;--mdc-icon-size:20px}
     .nc-dialog-title {font-size:var(--nc-font-l);line-height:24px}
     .nc-dialog-body {padding:4px 16px 16px;gap:20px}
-    .nc-dialog-banner,.nc-dialog-result {margin-inline:16px}
+    .nc-dialog-banner,.nc-dialog-result,.nc-dialog-effect {margin-inline:16px}
     .nc-dialog-footer {padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
     .nc-dialog-note {display:none}
     .nc-dialog-actions {flex:1}
