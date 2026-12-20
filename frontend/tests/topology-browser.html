@@ -1372,6 +1372,22 @@
         await settle();
         assert(!overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && !recordDialog.open,
           "Closing the record must close the tracking window with it, as one window");
+        // An equipment removed meanwhile closes its record, and the tracking window under it
+        // with it: that window never stays open, hidden and inert, over the panel.
+        [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
+        await settle();
+        recordAction(/^Ouvrir la fiche$/).click();
+        await settle();
+        await settle();
+        assert(overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && recordDialog.classList.contains("nc-stepped-aside"),
+          "The record must stand in the place of the tracking window again");
+        publishAll({...snapshot, revision: 78, nodes: nodes.filter(node => node.node_id!=="3")});
+        await settle();
+        await settle();
+        assert(!overInventory.shadowRoot.querySelector("dialog.detail-dialog").open && !recordDialog.open,
+          "A record whose equipment was removed must close the tracking window under it");
+        publishAll({...snapshot, revision: 79, nodes});
+        await settle();
         // The same record in the Network tab, reached through the tab bar: three tabs.
         panelRoot.querySelector('nav [data-view="topology"]').click();
         await settle();
@@ -1774,6 +1790,12 @@
         assert(window.waitingCommits?.join() === "waiting:0" && window.bulkUpdate?.access_point_unknown === true &&
           window.bulkUpdate.node_ids.join() === "waiting-2", "Waiting placement choices were not applied");
         assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "The choices were not confirmed");
+        // Once saved, a client stays out of one access point for all: nothing is sent for it again.
+        const another = [...sameForAll.options].map(option => option.value).find(value => value && value!=="0") ?? "0";
+        sameForAll.value = another;
+        sameForAll.dispatchEvent(new Event("change"));
+        assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="unknown"]').checked && save().disabled,
+          "A saved client must stay out of the access point chosen for all");
         waitingDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // A client without a declared link that the router sees on a cable is asked for its

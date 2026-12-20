@@ -83,3 +83,19 @@ class RestoreTests(TestCase):
         self.assertEqual([item["change_id"] for item in monitor.pending], ["c1", "c3"])
         self.assertEqual(monitor.pending[0]["facts"], {"found": 2}, "a manual discovery keeps its figures across a restart")
         self.assertIn("count=1", logs.output[0])
+
+    def test_an_address_reading_that_failed_keeps_its_line_across_a_restart(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from custom_components.ha_network_center.addresses import AddressMonitor
+        from custom_components.ha_network_center.run_log import failure_line
+
+        failed = failure_line("entry", "addresses", "arp", "OSError", True)
+        monitor = AddressMonitor.__new__(AddressMonitor)
+        monitor.store = SimpleNamespace(async_load=AsyncMock(return_value={"pending": [failed]}))
+        monitor.probes, monitor.nodes, monitor.pending = MagicMock(), {}, []
+        asyncio.run(AddressMonitor.restore(monitor))
+        self.assertEqual([item["kind"] for item in monitor.pending], ["discovery_failed"],
+                         "a failure waiting to be written at a restart is written after it")

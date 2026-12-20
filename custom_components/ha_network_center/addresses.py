@@ -72,7 +72,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # The fields of the observed state that move at every reading without changing what the panel shows.
 _READING_TIMES = frozenset({"ip_at", "seen_at"})
-JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn")
+JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn", "discovery_failed")
 # The optional entities that only a Wi-Fi client can fill.
 WIFI_ENTITIES = ("band", "access_point")
 

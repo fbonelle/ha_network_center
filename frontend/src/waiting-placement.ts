@@ -58,6 +58,8 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
   const choices = new Map<string, string>();
   // Per client, how to select a given access point from outside its own questions.
   const appliers: ((value: string) => void)[] = [];
+  // The devices whose answer was saved: locked, and left alone by the choice for all.
+  const saved = new Set<string>();
   // The attachment each device had when the window opened: a save refuses what changed since.
   const seen = new Map(clients.map(client => [client.node_id, attachmentSeen(client)]));
   const sections = clients.map(client => linkClients.has(client.node_id) ? linkSection(client) : clientSection(client));
@@ -171,6 +173,7 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
     section.append(group);
     // One access point for every client does not answer where a cable ends.
     if (!wired) appliers.push(value => {
+      if (saved.has(client.node_id)) return;
       const direct = group.querySelector<HTMLInputElement>(`input[value="${CSS.escape(value)}"]`);
       if (direct) {
         direct.checked = true;
@@ -288,6 +291,7 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
       if (outcome.ok) {
         // A saved answer is locked: it is no longer pending, and the next save leaves it alone.
         choices.delete(outcome.node);
+        saved.add(outcome.node);
         line.textContent = words.row_saved;
         if (section) for (const input of section.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) input.disabled = true;
       } else {
