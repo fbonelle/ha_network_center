@@ -33,7 +33,7 @@ def attachment(node: Mapping[str, Any], nodes: Mapping[Any, Any]) -> tuple[Any, 
     return router, ap
 
 
-def confirmed_reports(row: Mapping[str, Any]) -> list[dict[str, Any]]:
+def confirmed_reports(row: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [row, *(r for r in row.get("reports", []) if (r.get("report_review") or {}).get("status") == "confirmed")]
 
 

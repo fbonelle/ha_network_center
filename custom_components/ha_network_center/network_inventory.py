@@ -350,7 +350,7 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
 
 def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) -> dict[str, Any]:
     """Project registry reports onto equipment without changing the saved identities."""
-    visible = [dict(r, reports=[]) for r in snapshot["rows"]
+    visible: list[dict[str, Any]] = [dict(r, reports=[]) for r in snapshot["rows"]
                if include_optional or not r.get("optional_kind")]
     configured = defaultdict(set)
     by_key = {r["key"]: r for r in visible}
