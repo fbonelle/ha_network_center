@@ -1,6 +1,6 @@
 # Network Center
 
-[![Home Assistant Core 2026.12.2](https://img.shields.io/badge/Home_Assistant_Core-2026.12.2-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
+[![Home Assistant Core 2026.12.3](https://img.shields.io/badge/Home_Assistant_Core-2026.12.3-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
 
 <p align="center"><img src="docs/assets/ha_network_center.svg" alt="Network Center" width="120"></p>
 
@@ -8,7 +8,7 @@
 
 **See how your home network fits together in Home Assistant.** Trace the path to a device, see which access point serves it when the radio is known, and find the devices affected by an outage.
 
-Choose the devices and entities you want to monitor. Explore them in the optional sidebar panel or assemble your own dashboard with **ten independent Lovelace cards**.
+Declare your equipment and its links, then choose the entities that tell whether each one answers. Network Center follows addresses, Wi-Fi attachments, incidents and quality from there, in a sidebar panel or on your own dashboard with **eleven independent Lovelace cards**. It reads what Home Assistant already holds and changes nothing on your network equipment.
 
 [![Open the Network Center repository in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fbonelle&repository=ha_network_center&category=integration)
 
@@ -24,21 +24,53 @@ Choose the devices and entities you want to monitor. Explore them in the optiona
 | See when equipment, addresses or Wi-Fi attachments changed | [Network changes](docs/network-inventory.md#network-changes) |
 | Control discovery, events, notifications and supervision | [Network controls](docs/network-inventory.md#discovery-and-supervision-controls) |
 | Describe physical wiring, APs and link speeds | [Tree YAML and tested examples](docs/tree-yaml.md) |
-| Assemble my own dashboard | [Nine cards, visual settings and YAML](docs/cards.md) |
+| Declare what an access point broadcasts or the ports of a switch | [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate) |
+| Know which addresses are taken, reserved or free | [Address plan](docs/user-guide.md#address-plan) |
+| Assemble my own dashboard | [Eleven cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
+| Be told when a device stays absent | [Absence alerts](docs/user-guide.md#equipment-absence-alerts) · [Alert rules](docs/user-guide.md#network-quality-and-alert-rules) |
+| Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
 | Read recorded LAN and Internet quality | [Network quality and alert rules](docs/user-guide.md#network-quality-and-alert-rules) |
 
 ## Features
 
-- **Physical topology.** Declare wired, Wi-Fi and mesh links. Associate Home Assistant devices and choose the sources for each node. [Tree YAML reference and tested examples](docs/tree-yaml.md)
-- **Nine Lovelace cards.** Place the list, diagram, Wi-Fi and incidents on your dashboard independently, or combine them in a tabbed card. Inspect devices and trace their path from the observer.
-- **Inventory.** Bring together the Home Assistant registry, the DHCP cache and the local ARP table, review each match, and compare one day with another. Choose which discovery methods and installed integrations supply data in **Configuration → Network sources**. [Inventory guide](docs/network-inventory.md)
-- **Monitoring.** Track reachability, power and link activity. Choose how long each device can be offline before Home Assistant notifies you. Select independent WAN connectivity, throughput and latency sources.
-- **Incidents and Journal.** Correlate qualified upstream failures with affected branches, browse resolved incidents and read each day's network changes.
-- **Equipment diagnostics.** Inspect the upstream path, individual services and the last 24 hours of the equipment. Test equipment, gateway, DNS and TLS on demand from Home Assistant Core. [Equipment diagnostics](docs/user-guide.md#equipment-diagnostics-and-history)
-- **Maintenance and backups.** Pause supervision for a branch or the whole network. Preview YAML changes before applying them and export a backup.
+**Describe your network**
 
-Administrators can [review and apply client placements](docs/user-guide.md#client-placement) individually or paste a client list from a router or access point.
+- **Physical topology.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
+- **Access points and switches.** Declare what an access point broadcasts (radios, bands, Wi-Fi standards, network names and BSSIDs, place in the mesh) and the ports of a switch. The record of an equipment then gives its **end-to-end rate**: the smallest capacity declared on its path. [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports and end-to-end rate](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate)
+- **Import, export and backup.** Preview a YAML tree before merging it or replacing yours, export it, and download or restore the full settings backup.
+
+**Find and identify devices**
+
+- **Inventory.** Bring together the Home Assistant registry, router trackers, the DHCP cache and the local ARP table. Review new devices one after the other, attach secondary reports to their equipment, merge duplicates, and choose for each record whether to supervise, observe or ignore it. Compare one day with another and export the result as CSV. [Inventory guide](docs/network-inventory.md)
+- **Discovery.** Scan on demand or every five minutes, with optional Home Assistant events and notifications for new devices. Choose which discovery methods and installed integrations supply data in **Configuration → Network sources**.
+- **Addresses.** The MAC address identifies an equipment and its IP address follows what the sources report. Two optional probes, both off by default, complete the picture: the **address sweep** finds devices no source reports, and **reverse DNS** proposes a name for equipment still named by its MAC address. Manufacturer and model are filled from the most precise source. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep)
+- **Address plan.** Declare the DHCP and static ranges of each network and how each address is assigned. See the addresses in use and the free ones on a grid, and what contradicts your declarations: supervised equipment without a reservation, a fixed address that changed, an address two records hold. [Address plan](docs/user-guide.md#address-plan)
+
+**Follow Wi-Fi**
+
+- **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. Clients the router sees without naming their access point are gathered so that you can place them, one question per client, or by pasting the client list of a router or an access point. [Client placement](docs/user-guide.md#client-placement)
+- **Link quality.** The Wi-Fi signal with its level, the rate the radio negotiated, and the response time of the host probe with its last 24 hours. [Link quality](docs/user-guide.md#link-quality)
+
+**Supervise**
+
+- **States that say why.** Online, offline, unreachable behind a failed parent, sleeping, under maintenance, switched off on purpose or without news, seen from the observer you choose. Reachability, power and link traffic come from the entities you select; Internet connectivity, rates and latency have their own sources.
+- **Incidents.** A qualified failure opens one incident for its cause and the branch behind it, with a severity. Browse active and resolved incidents, declare a device switched off on purpose, or pause a device, a branch or the whole network for maintenance.
+- **Alerts.** Choose how long each device may stay absent before a notification, and whether its return is announced. Rules by device, label, area or network add reconnection notices, quiet hours and a daily summary. An optional alert tells when the address of a backbone equipment changes. [Network quality and alert rules](docs/user-guide.md#network-quality-and-alert-rules)
+- **No surprise from a setting.** Before you save a change in how an equipment is read or tracked, the panel says what it will do: the state the equipment will take and what becomes of its incident.
+- **Thresholds.** What counts as a good signal, a slow response, an unstable device or a degraded period is yours to set in **Configuration → Thresholds**. [Thresholds](docs/user-guide.md#thresholds)
+
+**Look back**
+
+- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries and trends.
+- **Network quality.** Availability of the local network and of the Internet access over 1, 7 or 30 days, outages, median latency, mean traffic and degradations that recur at the same hours, read from what Home Assistant records. A report never starts a speed test.
+- **Equipment diagnostics.** The upstream path, each service and the last 24 hours of an equipment; on demand, a test of the equipment, the gateway, DNS and TLS from Home Assistant Core. [Equipment diagnostics](docs/user-guide.md#equipment-diagnostics-and-history)
+
+**Use it your way**
+
+- **A sidebar panel and eleven Lovelace cards**, in seven languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
+- **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, clients to place, missing addresses, declarations the network contradicts.
+- **Home Assistant entities and events** for your automations and dashboards. [What Network Center adds to Home Assistant](#what-network-center-adds-to-home-assistant)
 
 <a id="card-catalogue"></a>
 
@@ -47,6 +79,7 @@ Administrators can [review and apply client placements](docs/user-guide.md#clien
 | Preview | Card and guide | Use | YAML type | Access |
 | --- | --- | --- | --- | --- |
 | <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview" width="145"></a> | [Overview](docs/cards.md#overview) | Network health, access points and what needs attention, with five more views in tabs. | [`custom:network-center-overview-card`](docs/cards.md#yaml-overview) | Admin |
+| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview without tabs" width="145"></a> | [Overview without tabs](docs/cards.md#overview) | The network summary alone: access points and what needs attention. | `custom:network-center-home-card` | Admin |
 | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure" width="145"></a> | [Infrastructure](docs/cards.md#infrastructure) | Read the backbone with its MAC and IP addresses. | [`custom:network-center-infrastructure-card`](docs/cards.md#yaml-infrastructure) | Admin |
 | <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device tree" width="145"></a> | [Device tree](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
 | <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Diagram" width="145"></a> | [Diagram](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
@@ -57,20 +90,32 @@ Administrators can [review and apply client placements](docs/user-guide.md#clien
 | <a href="docs/screenshots/conflicts-en.jpg"><img src="docs/screenshots/conflicts-en.jpg" alt="Network inconsistencies" width="145"></a> | [Network inconsistencies](docs/cards.md#network-inconsistencies-and-wi-fi-sources) | Compare configured and observed network evidence. | [`custom:network-center-conflicts-card`](docs/cards.md#yaml-conflicts) | Admin |
 | <a href="docs/screenshots/summary-en.jpg"><img src="docs/screenshots/summary-en.jpg" alt="Household summary" width="145"></a> | [Household summary](docs/cards.md#summary) | Check LAN and Internet with a household account. | [`custom:network-center-summary-card`](docs/cards.md#yaml-summary) | Household |
 
-The nine topology views require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for all nine cards](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
+The ten topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for each card](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
 
 ## Sidebar panel
 
-The sidebar panel is enabled by default. To hide it, open **Settings → Devices & services → Network Center → Configure → Sidebar panel** and turn off **Show Network Center in the sidebar**. The change applies without a restart. Lovelace cards and monitoring remain available, and the integration’s card in **Settings → Devices & services** still opens the panel.
+The sidebar panel is enabled by default. To take it out of the sidebar, open **Settings → Devices & services → Network Center → Configure → Display** and turn off **Show Network Center in the sidebar**. The change applies without a restart. Lovelace cards and monitoring remain available, and the integration’s card in **Settings → Devices & services** still opens the panel.
 
-Open **Network Center** in the sidebar using an administrator account. Use the diagram to trace the observer path, or open the maintenance and YAML controls to manage the topology. [Sidebar guide](docs/user-guide.md#use-the-sidebar-panel)
+Open **Network Center** with an administrator account. The panel has ten tabs. A click inside a tab never leaves that tab: an equipment opens its record beside the view or in a window over it. [Sidebar guide](docs/user-guide.md#use-the-sidebar-panel)
 
-**Journal**, immediately after **Incidents**, opens the daily network change history. **Inventory** holds the device review and the network inconsistencies. **Administration** groups client placement, maintenance, equipment management, YAML import/export and network sources. **Configuration** groups display, supervision, discovery and notifications, network sources and access to native integration options.
+| Tab | What you find there |
+| --- | --- |
+| **Overview** | Network health, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
+| **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, and the address plan of each network. |
+| **Network** | The whole topology in four views: List, Explorer, Schematic and Constellation. |
+| **Wi-Fi** | Clients by access point and band, with their signal. |
+| **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
+| **Incidents** | Active and resolved faults with their cause, severity and impact. |
+| **Journal** | What happened on the network, day by day. |
+| **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
+| **Administration** | **To do**, **Equipment**, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
+| **Configuration** | **Operation**, **Supervision and alerts**, **Thresholds**, **Discovery**, **Network sources** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
 
-- **Home Assistant Core 2026.12.2** or later. Each release is tested on the Core version named by its first three numbers.
+- **Home Assistant Core 2026.12.3** or later. Each release is tested on the Core version named by its first three numbers.
 - An administrator account.
+- The **Recorder** integration, part of Home Assistant's default configuration: the Journal, the quality report and the 24-hour histories are read from what it records.
 
 ## Installation
 
@@ -90,15 +135,23 @@ Updating the files of an already loaded integration takes effect after a Core re
 
 ## Configuration
 
-### Integration
+### Where the settings are
 
-In **Settings → Devices & services → Network Center → Configure**, add the network devices and set their physical parents. Select the node that represents Home Assistant as the **observer**. For each monitored device, choose its connectivity source and any power or parent-link traffic sensor. Use **Configure Internet (WAN)** to set independent Internet sources. [Integration configuration guide](docs/user-guide.md#configure-the-network)
+| To… | Open |
+| --- | --- |
+| Add, edit, attach or remove equipment, and choose its tracking | The panel, **Administration → Equipment**. **Add** offers the devices the inventory found, or a blank record. |
+| Choose the observer and the Internet (WAN) sources, turn a source on or off | The panel, **Configuration → Network sources** |
+| Set the delays, the alert rules, the thresholds, discovery and the two optional probes | The panel, **Configuration** |
+| Use Home Assistant's own forms instead | **Settings → Devices & services → Network Center → Configure**: Equipment, Configure Internet (WAN), Supervision, Alert rules, Network inventory, Display, Save and restore |
+
+The **observer** is the record that stands for Home Assistant: states are evaluated from where it sits. For each supervised device, choose its presence source (a Ping or other connectivity sensor, an Uptime Kuma monitor, an entity of an MQTT device or its router tracker) and, optionally, a power sensor and a traffic sensor for its link. [Integration configuration guide](docs/user-guide.md#configure-the-network)
 
 ### Your first topology
 
-1. Add a router as the physical root and an access point as its wired child. Add one Wi-Fi client under that access point if the association is known.
-2. Add the device running Home Assistant at its actual position and select it as the observer. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity.
-3. Edit a dashboard, add **Network Center Diagram** and select the client. Check its path, its status and the selected source in its details.
+1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
+2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Network sources**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
+3. Open the **Network** tab, or add the **Network Center Diagram** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
+4. Open **Inventory** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
 
 ## Supported integrations
 
@@ -115,9 +168,11 @@ The inventory brings together topology records, the HA registry, the DHCP cache 
 | Source | Contribution | Setup |
 | --- | --- | --- |
 | Local ARP table | Resolved IPv4 neighbours visible to Core, including unnamed devices | Read automatically when available on Linux |
+| Home Assistant DHCP cache | The MAC address, IP address and host name of the leases Home Assistant's DHCP discovery observed | Read automatically when [DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) is loaded |
 | Address sweep | The IP address of equipment no source reports: Home Assistant resolves every address of its own private networks (ARP), then reads the table above | Off by default. **Configuration → Operation → Address sweep** |
 | Signal sensor of your devices | The Wi-Fi signal a device measures itself, in dBm (the **WiFi Signal** sensor of an ESPHome device, the RSSI sensor of many Wi-Fi devices) | Read from the Home Assistant device linked to the equipment when its router gives no signal, and only when the device has a single such sensor |
 | Address sensors of your devices | The IPv4 address a device states in one of its sensors (an **IP address** sensor of an MQTT or ESPHome device, for example), and the address of its configuration page | Read from the Home Assistant device linked to the equipment, while no network source gives an address |
+| Reverse DNS | A name for equipment still named by its MAC address: one reverse question per equipment, at most once a day, to the private name server your network gave Home Assistant. The name is proposed, never applied | Off by default. **Configuration → Operation → Names by reverse DNS** |
 | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Existing HA network trackers for the ranges you configured | [![Add Nmap Tracker](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nmap_tracker) |
 
 [Home Assistant DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) supplies optional, on-demand suggestions for linking existing nodes to registry devices. Review and confirm each match under **Configure → Review DHCP associations**. [Matching rules](docs/network-discovery.md).
@@ -130,6 +185,9 @@ Open a device in the topology and expand its technical details. **mDNS / DNS-SD*
 | --- | --- | --- | --- |
 | [Orange Livebox](https://github.com/cyr-ius/hass-livebox-component) | Tracked clients, WAN connectivity and the access type from its `link_type` attribute. Optional line measurements such as the received fibre power. Enable wired tracking when needed. | Is the client present? Is the WAN reachable? Fibre or DSL, and how is the line? | [![Install Orange Livebox through HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cyr-ius&repository=hass-livebox-component&category=integration) · [![Add Orange Livebox in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=livebox) |
 | [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Install via HACS and enable device trackers. Depending on firmware, they report client presence, IPv4 address, host name, radio band and access point name; on an EasyMesh network, the access point name needs the integration's “Collect ap_name/signal of EasyMesh clients” option. Where the router gives them, the signal of a Wi-Fi client (dBm) and the rate its radio negotiated are read from the same trackers for the link quality of the equipment. | Which clients does the router see? Which band or access point does it report? | [![Add TP-Link Router in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
+| [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/), [UniFi Network](https://www.home-assistant.io/integrations/unifi/), ASUSRouter and other router integrations | Their router device trackers, read the same way whatever the integration: presence and, when the tracker publishes them under the usual attribute names, the IP address (`ip`), the host name, the wired or Wi-Fi connection (`connection`), the access point name (`ap_name`) and the signal (`signal`, `rssi`). | Which clients does the router see, and what does it say about each? | Enable the integration's device trackers |
+
+Each source can be turned off for Network Center alone in **Configuration → Network sources**: the integration that provides it keeps running.
 
 ### Wi-Fi association and radio band
 
@@ -165,11 +223,55 @@ A compatible router tracker, such as one from [ASUSWRT](https://www.home-assista
 
 A router may see the Ethernet uplink of an access point. For a client behind it, verify the last hop before assigning Ethernet.
 
+## What Network Center adds to Home Assistant
+
+Each configured equipment is a Home Assistant device. Home Assistant's Recorder keeps the history of its entities.
+
+| Entity | For | What it says |
+| --- | --- | --- |
+| **Connectivity** (binary sensor) | Each equipment | Whether the equipment answers. |
+| **Status** (sensor) | Each equipment | Its effective status: online, offline, unreachable, sleeping, maintenance, powered off or unknown. |
+| **Branch** (sensor) | An equipment with children, while its branch supervises something | The health of everything below it. |
+| **Maintenance** (switch) | Each supervised equipment | Pauses its supervision. |
+| **Network presence** (device tracker), **Wi-Fi band**, **Observed access point** (sensors) | Optional, chosen per equipment in its **Tracking and reports** window | Presence on the network, and for a Wi-Fi client its band and its access point. |
+| **Network Center**, **Network Center Active Incidents**, **Network Center WAN** (sensors) | The network | The health of the local network with its counts, the open incidents and the Internet access. |
+| **Network Center Maintenance**, **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS** (switches) | The network | Maintenance of the whole network and the six controls of **Configuration → Operation**. |
+| **Network changes** (event) | The network | Each change of the Journal: a new device, an address, an access point, an intervention. |
+
+For automations, the integration also fires `ha_network_center_incident_opened`, `ha_network_center_incident_updated` and `ha_network_center_incident_resolved` on the Home Assistant event bus and, when **Discovery events** is on, `ha_network_center_device_discovered` and `ha_network_center_source_discovered`. [States and entities](docs/user-guide.md#interpret-states-and-entities) · [Optional entities](docs/network-inventory.md#home-assistant-entities)
+
+## What it does on your network
+
+Network Center is local and read-only.
+
+- It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch, an access point or another integration.
+- The **address sweep** (off by default) stays inside the private IPv4 networks Home Assistant is directly attached to, covers at most 510 addresses and sends one empty datagram per address so that the host resolves it.
+- **Reverse DNS** (off by default) asks only the private name server your network gave the Home Assistant host, about private addresses already observed. A public name server is never asked.
+- The **on-demand diagnostic** of an equipment, started by an administrator, pings that equipment and the gateway, then resolves `www.home-assistant.io` and checks a TLS connection to it. This is the only contact outside your network, and nothing about your network is sent.
+- Cards, charts and translations are served by Home Assistant itself: no resource is loaded from the Internet.
+- Logs carry counts and classifications, never device names, addresses or identifiers. [Security policy](SECURITY.md)
+
 ## Screenshots
 
 [![Synthetic network inventory](docs/screenshots/inventory-en.png)](docs/network-inventory.md)
 
-The screenshots and animations show Network Center on Home Assistant Core 2026.12.1 with synthetic equipment. Select an image to open it at full size.
+Every screenshot shows synthetic equipment. Select an image to open it at full size.
+
+| The panel: what needs attention | The backbone, with its addresses |
+| --- | --- |
+| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with access points and what needs attention" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
+
+| Address plan of a network | Radios and Wi-Fi networks of an access point |
+| --- | --- |
+| <a href="docs/screenshots/address-plan-en.png"><img src="docs/screenshots/address-plan-en.png" alt="Address plan with its ranges, its grid and its findings" width="410"></a> | <a href="docs/screenshots/wifi-radios-en.png"><img src="docs/screenshots/wifi-radios-en.png" alt="Radios and Wi-Fi networks declared on an access point" width="410"></a> |
+
+| Network quality over a period | Link quality of an equipment |
+| --- | --- |
+| <a href="docs/screenshots/network-quality-en.png"><img src="docs/screenshots/network-quality-en.png" alt="Network quality report with availability, latency and traffic" width="410"></a> | <a href="docs/screenshots/link-quality-en.png"><img src="docs/screenshots/link-quality-en.png" alt="Wi-Fi signal, negotiated rate and response time of an equipment" width="410"></a> |
+
+| The Journal of a day | What a setting will do, before saving |
+| --- | --- |
+| <a href="docs/screenshots/changes-en.png"><img src="docs/screenshots/changes-en.png" alt="Journal of the network changes of a day" width="410"></a> | <a href="docs/screenshots/setting-effect-en.png"><img src="docs/screenshots/setting-effect-en.png" alt="Announcement of what a tracking change will do" width="410"></a> |
 
 | Overview and physical branches | Narrow layout in dark theme |
 | --- | --- |

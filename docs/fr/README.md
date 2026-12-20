@@ -1,6 +1,6 @@
 # Centre réseau
 
-[![Home Assistant Core 2026.12.2](https://img.shields.io/badge/Home_Assistant_Core-2026.12.2-1687ad)](../../hacs.json) [![Version](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Version&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validation](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![Licence : GPL v3](https://img.shields.io/badge/Licence-GPLv3-34566b)](../../LICENSE)
+[![Home Assistant Core 2026.12.3](https://img.shields.io/badge/Home_Assistant_Core-2026.12.3-1687ad)](../../hacs.json) [![Version](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Version&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validation](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![Licence : GPL v3](https://img.shields.io/badge/Licence-GPLv3-34566b)](../../LICENSE)
 
 <p align="center"><img src="../assets/ha_network_center.svg" alt="Centre réseau" width="120"></p>
 
@@ -8,7 +8,7 @@
 
 **Visualisez votre réseau domestique dans Home Assistant.** Suivez le chemin jusqu’à un équipement, identifiez sa borne Wi-Fi lorsque la radio est connue et repérez les appareils touchés par une panne.
 
-Choisissez les appareils et les entités à superviser. Explorez votre réseau dans le panneau latéral facultatif ou composez votre tableau de bord avec **dix cartes Lovelace indépendantes**.
+Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui disent si chacun répond. Le Centre réseau suit à partir de là les adresses, les rattachements Wi-Fi, les incidents et la qualité, dans un panneau latéral ou sur votre propre tableau de bord avec **onze cartes Lovelace indépendantes**. Il lit ce que Home Assistant connaît déjà et ne modifie rien sur vos équipements réseau.
 
 [![Ouvrir le dépôt du Centre réseau dans le Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fbonelle&repository=ha_network_center&category=integration)
 
@@ -24,21 +24,53 @@ Choisissez les appareils et les entités à superviser. Explorez votre réseau d
 | Retrouver un changement d’équipement, d’adresse ou de borne Wi-Fi | [Changements du réseau](inventaire-reseau.md#changements-du-réseau) |
 | Régler la découverte, les événements, les notifications et la supervision | [Commandes réseau](inventaire-reseau.md#découverte-et-supervision) |
 | Décrire le câblage, les bornes et les vitesses | [Arbre YAML et exemples testés](arbre-yaml.md) |
-| Construire mon tableau de bord | [Catalogue, options et YAML des dix cartes](cartes.md) |
+| Déclarer ce que diffuse une borne ou les ports d’un switch | [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout) |
+| Savoir quelles adresses sont prises, réservées ou libres | [Plan d’adressage](user-guide.md#plan-dadressage) |
+| Construire mon tableau de bord | [Catalogue, options et YAML des onze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
+| Être prévenu quand un appareil reste absent | [Alertes d’absence](user-guide.md#alertes-dabsence-par-équipement) · [Règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
+| Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
 
 ## Fonctionnalités
 
-- **Topologie physique.** Déclarez les liens filaires, Wi-Fi et maillés. Associez les appareils Home Assistant et choisissez les sources de chaque nœud. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
-- **Neuf cartes Lovelace.** Placez la liste, le schéma, le Wi-Fi et les incidents séparément sur votre tableau de bord, ou réunissez-les dans une carte à onglets. Inspectez les appareils et suivez leur chemin depuis l’observateur.
-- **Inventaire.** Réunissez le registre Home Assistant, le cache DHCP et la table ARP locale, validez chaque rapprochement et comparez un jour à un autre. Choisissez dans **Configuration → Sources réseau** les méthodes de découverte et les intégrations qui fournissent des données. [Guide de l’inventaire](inventaire-reseau.md)
-- **Supervision.** Suivez l’accessibilité, la consommation et l’activité des liens. Choisissez combien de temps un appareil peut rester hors ligne avant que Home Assistant vous prévienne. Choisissez séparément les sources de connectivité, de débits et de latence Internet.
-- **Incidents et Journal.** Reliez les pannes amont avérées aux branches touchées, parcourez les incidents résolus et lisez les changements du réseau jour par jour.
-- **Diagnostic d’un équipement.** Consultez le chemin amont, chaque service et les 24 dernières heures de l’équipement. Testez à la demande l’équipement, la passerelle, le DNS et le TLS depuis Home Assistant Core. [Diagnostic d’un équipement](user-guide.md#diagnostic-et-historique-dun-équipement)
-- **Maintenance et sauvegardes.** Suspendez la supervision d’une branche ou de tout le réseau. Prévisualisez les changements YAML avant de les appliquer et exportez une sauvegarde.
+**Décrire votre réseau**
 
-Les administrateurs peuvent [vérifier et appliquer les rattachements de clients](user-guide.md#rattacher-des-clients-au-réseau) un par un ou coller la liste des clients d’un routeur ou d’une borne.
+- **Topologie physique.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
+- **Bornes et switches.** Déclarez ce que diffuse une borne (radios, bandes, normes Wi-Fi, noms de réseau et BSSID, place dans le maillage) et les ports d’un switch. La fiche d’un équipement donne alors son **débit de bout en bout** : la plus petite capacité déclarée sur son chemin. [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch et débit de bout en bout](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)
+- **Import, export et sauvegarde.** Prévisualisez un arbre YAML avant de le fusionner ou de remplacer le vôtre, exportez-le, téléchargez ou restaurez la sauvegarde complète des réglages.
+
+**Trouver et identifier les appareils**
+
+- **Inventaire.** Réunissez le registre Home Assistant, les traceurs des routeurs, le cache DHCP et la table ARP locale. Passez en revue les nouveaux appareils l’un après l’autre, rattachez les signalements secondaires à leur équipement, fusionnez les doublons et choisissez pour chaque fiche de la superviser, de l’observer ou de l’ignorer. Comparez un jour à un autre et exportez le résultat en CSV. [Guide de l’inventaire](inventaire-reseau.md)
+- **Découverte.** Lancez un balayage à la demande ou toutes les cinq minutes, avec en option des événements Home Assistant et des notifications pour les nouveaux appareils. Choisissez dans **Configuration → Sources réseau** quelles méthodes de découverte et quelles intégrations installées fournissent des données.
+- **Adresses.** L’adresse MAC identifie un équipement et son adresse IP suit ce que rapportent les sources. Deux sondes facultatives, désactivées par défaut, complètent le tableau : le **balayage des adresses** trouve les appareils qu’aucune source ne signale, et le **DNS inverse** propose un nom aux équipements encore nommés par leur adresse MAC. Le fabricant et le modèle sont remplis depuis la source la plus précise. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage)
+- **Plan d’adressage.** Déclarez les plages DHCP et statiques de chaque réseau et la façon dont chaque adresse est attribuée. Voyez sur une grille les adresses occupées et libres, et ce qui contredit vos déclarations : un équipement supervisé sans réservation, une adresse fixe qui a changé, une adresse tenue par deux fiches. [Plan d’adressage](user-guide.md#plan-dadressage)
+
+**Suivre le Wi-Fi**
+
+- **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les clients que le routeur voit sans nommer leur borne sont regroupés pour que vous les placiez, une question par client, ou en collant la liste des clients d’un routeur ou d’une borne. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
+- **Qualité du lien.** Le signal Wi-Fi avec son niveau, le débit négocié par la radio, et le temps de réponse de la sonde de l’hôte avec ses 24 dernières heures. [Qualité du lien](user-guide.md#qualité-du-lien)
+
+**Superviser**
+
+- **Des états qui disent pourquoi.** En ligne, hors ligne, injoignable derrière un parent en panne, en veille, en maintenance, éteint exprès ou sans nouvelles, vus depuis l’observateur que vous choisissez. L’accessibilité, la puissance et le trafic d’un lien viennent des entités que vous sélectionnez ; la connectivité, les débits et la latence d’Internet ont leurs propres sources.
+- **Incidents.** Une panne avérée ouvre un seul incident pour sa cause et la branche qui en dépend, avec une gravité. Parcourez les incidents actifs et résolus, déclarez un appareil éteint exprès, ou mettez en maintenance un appareil, une branche ou tout le réseau.
+- **Alertes.** Choisissez combien de temps chaque appareil peut rester absent avant une notification, et si son retour est annoncé. Des règles par équipement, étiquette, pièce ou réseau ajoutent les avis de reconnexion, des heures calmes et un résumé quotidien. Une alerte facultative prévient quand l’adresse d’un équipement d’ossature change. [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte)
+- **Pas de surprise après un réglage.** Avant d’enregistrer un changement dans la façon de lire ou de suivre un équipement, le panneau annonce son effet : l’état que prendra l’équipement et ce que devient son incident.
+- **Seuils.** Ce qui compte comme un bon signal, une réponse lente, un appareil instable ou une période dégradée se règle dans **Configuration → Seuils**. [Seuils](user-guide.md#seuils)
+
+**Revenir en arrière**
+
+- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes et tendances.
+- **Qualité du réseau.** Disponibilité du réseau local et de l’accès Internet sur 1, 7 ou 30 jours, coupures, latence médiane, trafic moyen et dégradations qui reviennent aux mêmes heures, lus dans ce que Home Assistant enregistre. Un rapport ne lance jamais de test de débit.
+- **Diagnostic d’un équipement.** Le chemin amont, chaque service et les 24 dernières heures d’un équipement ; à la demande, un test de l’équipement, de la passerelle, du DNS et du TLS depuis Home Assistant Core. [Diagnostic d’un équipement](user-guide.md#diagnostic-et-historique-dun-équipement)
+
+**À votre façon**
+
+- **Un panneau latéral et onze cartes Lovelace**, en sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
+- **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, clients à placer, adresses manquantes, déclarations que le réseau contredit.
+- **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
 
 <a id="card-catalogue"></a>
 
@@ -47,6 +79,7 @@ Les administrateurs peuvent [vérifier et appliquer les rattachements de clients
 | Aperçu | Carte et guide | Usage | Type YAML | Accès |
 | --- | --- | --- | --- | --- |
 | <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Vue d’ensemble" width="145"></a> | [Vue d’ensemble](cartes.md#overview) | État du réseau, bornes et ce qui est à surveiller, avec cinq autres vues en onglets. | [`custom:network-center-overview-card`](cartes.md#yaml-overview) | Admin |
+| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Vue d’ensemble sans onglets" width="145"></a> | [Vue d’ensemble sans onglets](cartes.md#overview) | La synthèse du réseau seule : les bornes et ce qui est à surveiller. | `custom:network-center-home-card` | Admin |
 | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Infrastructure" width="145"></a> | [Infrastructure](cartes.md#infrastructure) | Lire l’ossature du réseau avec ses adresses MAC et IP. | [`custom:network-center-infrastructure-card`](cartes.md#yaml-infrastructure) | Admin |
 | <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Arbre des équipements" width="145"></a> | [Arbre des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
 | <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Diagramme" width="145"></a> | [Diagramme](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
@@ -57,20 +90,32 @@ Les administrateurs peuvent [vérifier et appliquer les rattachements de clients
 | <a href="../screenshots/conflicts-fr.jpg"><img src="../screenshots/conflicts-fr.jpg" alt="Incohérences réseau" width="145"></a> | [Incohérences réseau](cartes.md#incohérences-et-sources-wi-fi) | Examiner les écarts entre configuration et observations. | [`custom:network-center-conflicts-card`](cartes.md#yaml-conflicts) | Admin |
 | <a href="../screenshots/summary-fr.jpg"><img src="../screenshots/summary-fr.jpg" alt="Synthèse du foyer" width="145"></a> | [Synthèse du foyer](cartes.md#summary) | Vérifier le réseau local et Internet avec un compte du foyer. | [`custom:network-center-summary-card`](cartes.md#yaml-summary) | Foyer |
 
-Les neuf vues de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML des dix cartes](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
+Les dix cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML de chaque carte](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
 
 ## Panneau latéral
 
-Le panneau est activé par défaut. Pour le masquer, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Panneau latéral** et désactivez **Afficher Centre réseau dans la barre latérale**. Le réglage prend effet sans redémarrage. Les cartes Lovelace et la supervision restent actives, et la carte de l’intégration dans **Paramètres → Appareils et services** ouvre toujours le panneau.
+Le panneau est activé par défaut. Pour le retirer de la barre latérale, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Affichage** et désactivez **Afficher Centre réseau dans la barre latérale**. Le réglage prend effet sans redémarrage. Les cartes Lovelace et la supervision restent actives, et la carte de l’intégration dans **Paramètres → Appareils et services** ouvre toujours le panneau.
 
-Ouvrez **Centre réseau** dans la barre latérale avec un compte administrateur. Le diagramme permet de suivre le chemin de l’observateur. Les commandes de maintenance et de transfert YAML servent à gérer la topologie. [Guide du panneau latéral](user-guide.md#utiliser-le-panneau-latéral)
+Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix onglets. Un clic dans un onglet ne fait jamais quitter cet onglet : un équipement ouvre sa fiche à côté de la vue ou dans une fenêtre par-dessus. [Guide du panneau latéral](user-guide.md#utiliser-le-panneau-latéral)
 
-**Journal**, juste après **Incidents**, ouvre l’historique quotidien des changements du réseau. **Inventaire** regroupe la revue des appareils et les incohérences réseau. **Administration** regroupe le rattachement des clients, la maintenance, la gestion des équipements, l’import/export YAML et les sources réseau. **Configuration** regroupe affichage, surveillance, découverte et notifications, sources réseau et accès aux options natives.
+| Onglet | Ce que vous y trouvez |
+| --- | --- |
+| **Vue d’ensemble** | L’état du réseau, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
+| **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, et le plan d’adressage de chaque réseau. |
+| **Réseau** | Toute la topologie en quatre vues : Liste, Explorateur, Schéma et Constellation. |
+| **Wi-Fi** | Les clients par borne et par bande, avec leur signal. |
+| **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
+| **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
+| **Journal** | Ce qui s’est passé sur le réseau, jour par jour. |
+| **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
+| **Administration** | **À faire**, **Équipements**, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
+| **Configuration** | **Fonctionnement**, **Supervision et alertes**, **Seuils**, **Découverte**, **Sources réseau** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
 
-- **Home Assistant Core 2026.12.2** ou plus récent. Chaque version est testée sur la version de Core désignée par ses trois premiers nombres.
+- **Home Assistant Core 2026.12.3** ou plus récent. Chaque version est testée sur la version de Core désignée par ses trois premiers nombres.
 - Un compte administrateur.
+- L’intégration **Recorder**, incluse dans la configuration par défaut de Home Assistant : le Journal, le rapport de qualité et les historiques sur 24 heures sont lus dans ce qu’elle enregistre.
 
 ## Installation
 
@@ -90,15 +135,23 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 
 ## Configuration
 
-### Intégration
+### Où se trouvent les réglages
 
-Dans **Paramètres → Appareils et services → Centre réseau → Configurer**, ajoutez les équipements et indiquez leur parent physique. Choisissez l’équipement qui représente Home Assistant comme **observateur**. Pour chaque équipement supervisé, sélectionnez la source de connectivité et les capteurs éventuels de puissance ou de débit du lien parent. Utilisez **Configurer Internet (WAN)** pour choisir les sources propres à Internet. [Guide de configuration](user-guide.md#configurer-le-réseau)
+| Pour… | Ouvrez |
+| --- | --- |
+| Ajouter, modifier, rattacher ou retirer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
+| Choisir l’observateur et les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
+| Régler les délais, les règles d’alerte, les seuils, la découverte et les deux sondes facultatives | Le panneau, **Configuration** |
+| Passer par les formulaires de Home Assistant | **Paramètres → Appareils et services → Centre réseau → Configurer** : Équipements, Configurer Internet (WAN), Supervision, Règles d’alerte, Inventaire réseau, Affichage, Sauvegarder et restaurer |
+
+L’**observateur** est la fiche qui représente Home Assistant : les états sont évalués depuis sa place. Pour chaque équipement supervisé, choisissez sa source de présence (un capteur Ping ou un autre capteur de connectivité, une sonde Uptime Kuma, une entité d’un appareil MQTT ou son traceur de routeur) et, si vous le souhaitez, un capteur de puissance et un capteur de trafic pour sa liaison. [Guide de configuration de l’intégration](user-guide.md#configurer-le-réseau)
 
 ### Votre première topologie
 
-1. Ajoutez un routeur comme racine physique, puis une borne reliée au routeur en Ethernet. Ajoutez un client Wi-Fi sous cette borne si le rattachement est connu.
-2. Placez l’appareil qui héberge Home Assistant à son emplacement réel et sélectionnez-le comme observateur. Pour le client Wi-Fi, choisissez une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
-3. Dans l’éditeur de tableau de bord, ajoutez la carte Diagramme du Centre réseau et sélectionnez le client. Vérifiez son chemin, son état et la source affichée dans sa fiche.
+1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
+2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Sources réseau**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
+3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte Diagramme du Centre réseau à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
+4. Ouvrez **Inventaire** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
 
 ## Intégrations prises en charge
 
@@ -115,9 +168,11 @@ L’inventaire réunit fiches de topologie, registre HA, cache DHCP et table ARP
 | Source | Apport | Configuration |
 | --- | --- | --- |
 | Table ARP locale | Voisins IPv4 résolus visibles par Core, même sans nom | Lecture automatique si disponible sous Linux |
+| Cache DHCP de Home Assistant | L’adresse MAC, l’adresse IP et le nom d’hôte des baux que la découverte DHCP de Home Assistant a observés | Lu automatiquement quand la [découverte DHCP](https://www.home-assistant.io/integrations/dhcp/) est chargée |
 | Balayage des adresses | L’adresse IP des équipements qu’aucune source ne signale : Home Assistant résout chaque adresse de ses propres réseaux privés (ARP), puis lit la table ci-dessus | Désactivé par défaut. **Configuration → Fonctionnement → Balayage des adresses** |
 | Capteur de signal de vos appareils | Le signal Wi-Fi qu’un appareil mesure lui-même, en dBm (le capteur **WiFi Signal** d’un appareil ESPHome, le capteur RSSI de nombreux appareils Wi-Fi) | Lu sur l’appareil Home Assistant lié à l’équipement quand son routeur ne donne pas de signal, et seulement si l’appareil n’a qu’un seul capteur de ce type |
 | Capteurs d’adresse de vos appareils | L’adresse IPv4 qu’un appareil indique dans l’un de ses capteurs (le capteur **Adresse IP** d’un appareil MQTT ou ESPHome, par exemple), et l’adresse de sa page de configuration | Lus sur l’appareil Home Assistant lié à l’équipement, tant qu’aucune source réseau ne donne d’adresse |
+| DNS inverse | Un nom pour les équipements encore nommés par leur adresse MAC : une question inverse par équipement, au plus une fois par jour, au serveur DNS privé que votre réseau a donné à Home Assistant. Le nom est proposé, jamais appliqué | Désactivé par défaut. **Configuration → Fonctionnement → Noms par DNS inverse** |
 | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Trackers réseau déjà enregistrés par HA pour les plages que vous avez configurées | [![Ajouter Nmap Tracker](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nmap_tracker) |
 
 [DHCP Discovery de Home Assistant](https://www.home-assistant.io/integrations/dhcp/) permet de rapprocher à la demande des équipements existants du registre. Vérifiez chaque proposition sous **Configurer → Examiner les associations DHCP**. [Règles de rapprochement, en anglais](../network-discovery.md).
@@ -130,6 +185,9 @@ Ouvrez un équipement dans la topologie et dépliez ses détails techniques. **m
 | --- | --- | --- | --- |
 | [Orange Livebox](https://github.com/cyr-ius/hass-livebox-component) | Présence des clients suivis, connectivité WAN et type d’accès lu dans l’attribut `link_type`. Mesures facultatives de la ligne, comme la puissance fibre reçue. Activez le suivi filaire si nécessaire. | Le client est-il présent ? Le WAN est-il joignable ? Fibre ou DSL, et dans quel état est la ligne ? | [![Installer Orange Livebox via HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cyr-ius&repository=hass-livebox-component&category=integration) · [![Ajouter Orange Livebox dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=livebox) |
 | [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Activez les traceurs après installation via HACS. Selon le modèle, ils fournissent la présence, l’adresse IPv4, le nom d’hôte, la bande et le nom de la borne ; sur un réseau EasyMesh, le nom de la borne demande l’option « Collecter ap_name/signal des clients EasyMesh » de l’intégration. Quand le routeur les donne, le signal d’un client Wi-Fi (dBm) et le débit négocié par sa radio sont lus sur les mêmes traceurs pour la qualité du lien de l’équipement. | Quels clients le routeur voit-il ? Quelle bande ou borne indique-t-il ? | [![Ajouter TP-Link Router dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
+| [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/), [UniFi Network](https://www.home-assistant.io/integrations/unifi/), ASUSRouter et les autres intégrations de routeur | Leurs traceurs d’appareils de type routeur, lus de la même façon quelle que soit l’intégration : la présence et, quand le traceur les publie sous les noms d’attribut habituels, l’adresse IP (`ip`), le nom d’hôte, la connexion filaire ou Wi-Fi (`connection`), le nom de la borne (`ap_name`) et le signal (`signal`, `rssi`). | Quels clients le routeur voit-il, et que dit-il de chacun ? | Activez les traceurs d’appareils de l’intégration |
+
+Chaque source peut être désactivée pour le seul Centre réseau dans **Configuration → Sources réseau** : l’intégration qui la fournit continue de fonctionner.
 
 ### Association Wi-Fi et bande radio
 
@@ -165,11 +223,55 @@ Un traceur de routeur compatible, par exemple celui d’[ASUSWRT](https://www.ho
 
 Un routeur peut voir la liaison Ethernet d’une borne. Pour un client derrière cette borne, vérifiez le dernier tronçon avant de choisir « Filaire ».
 
+## Ce que le Centre réseau ajoute à Home Assistant
+
+Chaque équipement configuré est un appareil Home Assistant. Le Recorder de Home Assistant garde l’historique de ses entités.
+
+| Entité | Pour | Ce qu’elle dit |
+| --- | --- | --- |
+| **Connectivité** (capteur binaire) | Chaque équipement | Si l’équipement répond. |
+| **État** (capteur) | Chaque équipement | Son état effectif : en ligne, hors ligne, injoignable, en veille, en maintenance, éteint ou inconnu. |
+| **Branche** (capteur) | Un équipement qui a des enfants, tant que sa branche supervise quelque chose | La santé de tout ce qui est dessous. |
+| **Maintenance** (interrupteur) | Chaque équipement supervisé | Suspend sa supervision. |
+| **Présence réseau** (traceur d’appareil), **Bande Wi-Fi**, **Borne observée** (capteurs) | Facultatives, choisies par équipement dans sa fenêtre **Suivi et signalements** | La présence sur le réseau et, pour un client Wi-Fi, sa bande et sa borne. |
+| **Topologie réseau**, **Incidents actifs du réseau**, **État Internet (WAN)** (capteurs) | Le réseau | La santé du réseau local avec ses compteurs, les incidents ouverts et l’accès Internet. |
+| **Maintenance du réseau**, **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de nouveaux équipements**, **Balayage des adresses**, **Noms par DNS inverse** (interrupteurs) | Le réseau | La maintenance de tout le réseau et les six commandes de **Configuration → Fonctionnement**. |
+| **Changements du réseau** (événement) | Le réseau | Chaque changement du Journal : un nouvel appareil, une adresse, une borne, une intervention. |
+
+Pour les automatisations, l’intégration émet aussi `ha_network_center_incident_opened`, `ha_network_center_incident_updated` et `ha_network_center_incident_resolved` sur le bus d’événements de Home Assistant et, quand **Événements de découverte** est activé, `ha_network_center_device_discovered` et `ha_network_center_source_discovered`. [États et entités](user-guide.md#interpréter-les-états) · [Entités facultatives](inventaire-reseau.md)
+
+## Ce qu’il fait sur votre réseau
+
+Le Centre réseau est local et en lecture seule.
+
+- Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch, d’une borne ni d’une autre intégration.
+- Le **balayage des adresses** (désactivé par défaut) reste dans les réseaux IPv4 privés auxquels Home Assistant est directement relié, couvre au plus 510 adresses et envoie un datagramme vide par adresse pour que l’hôte la résolve.
+- Le **DNS inverse** (désactivé par défaut) n’interroge que le serveur DNS privé que votre réseau a donné à l’hôte Home Assistant, sur des adresses privées déjà observées. Un serveur DNS public n’est jamais interrogé.
+- Le **diagnostic à la demande** d’un équipement, lancé par un administrateur, envoie un ping à cet équipement et à la passerelle, puis résout `www.home-assistant.io` et vérifie une connexion TLS vers lui. C’est le seul contact hors de votre réseau, et rien de votre réseau n’y est envoyé.
+- Les cartes, les graphiques et les traductions sont servis par Home Assistant lui-même : aucune ressource n’est chargée depuis Internet.
+- Les journaux portent des compteurs et des classifications, jamais de nom d’appareil, d’adresse ni d’identifiant. [Politique de sécurité](../../SECURITY.md)
+
 ## Captures d’écran
 
 [![Inventaire réseau de démonstration](../screenshots/inventory-fr.png)](inventaire-reseau.md)
 
-Les captures et animations montrent Centre réseau sur Home Assistant Core 2026.12.1 avec des équipements fictifs. Sélectionnez une image pour l’ouvrir en taille réelle.
+Toutes les captures montrent des équipements fictifs. Sélectionnez une image pour l’ouvrir en taille réelle.
+
+| Le panneau : ce qui est à surveiller | L’ossature, avec ses adresses |
+| --- | --- |
+| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec les bornes et ce qui est à surveiller" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
+
+| Plan d’adressage d’un réseau | Radios et réseaux Wi-Fi d’une borne |
+| --- | --- |
+| <a href="../screenshots/address-plan-fr.png"><img src="../screenshots/address-plan-fr.png" alt="Plan d’adressage avec ses plages, sa grille et ses constats" width="410"></a> | <a href="../screenshots/wifi-radios-fr.png"><img src="../screenshots/wifi-radios-fr.png" alt="Radios et réseaux Wi-Fi déclarés sur une borne" width="410"></a> |
+
+| Qualité du réseau sur une période | Qualité du lien d’un équipement |
+| --- | --- |
+| <a href="../screenshots/network-quality-fr.png"><img src="../screenshots/network-quality-fr.png" alt="Rapport de qualité du réseau avec disponibilité, latence et trafic" width="410"></a> | <a href="../screenshots/link-quality-fr.png"><img src="../screenshots/link-quality-fr.png" alt="Signal Wi-Fi, débit négocié et temps de réponse d’un équipement" width="410"></a> |
+
+| Le Journal d’une journée | L’effet d’un réglage, avant d’enregistrer |
+| --- | --- |
+| <a href="../screenshots/changes-fr.png"><img src="../screenshots/changes-fr.png" alt="Journal des changements du réseau d’une journée" width="410"></a> | <a href="../screenshots/setting-effect-fr.png"><img src="../screenshots/setting-effect-fr.png" alt="Annonce de l’effet d’un changement de suivi" width="410"></a> |
 
 | Vue d’ensemble et branches physiques | Format étroit en thème sombre |
 | --- | --- |
