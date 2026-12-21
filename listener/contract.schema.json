@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fbonelle/ha_network_center/listener/contract.schema.json",
+  "title": "Network Center Wi-Fi listener payloads, contract 1",
+  "$defs": {
+    "mac": {"type": "string", "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"},
+    "band": {"enum": ["2.4", "5"]},
+    "frequency": {"type": "integer", "minimum": 2400, "maximum": 5899},
+    "channel": {"type": "integer", "minimum": 1, "maximum": 196},
+    "instant": {"type": "string", "format": "date-time"},
+    "client": {
+      "type": "object",
+      "required": ["contract", "mac", "bssid", "ssid", "band", "frequency", "channel", "listener_rssi", "last_seen", "last_seen_ts", "frames"],
+      "properties": {
+        "contract": {"const": 1},
+        "mac": {"$ref": "#/$defs/mac"},
+        "bssid": {"$ref": "#/$defs/mac"},
+        "ssid": {"type": ["string", "null"], "maxLength": 32},
+        "band": {"$ref": "#/$defs/band"},
+        "frequency": {"$ref": "#/$defs/frequency"},
+        "channel": {"$ref": "#/$defs/channel"},
+        "listener_rssi": {"type": ["integer", "null"], "minimum": -128, "maximum": 0},
+        "last_seen": {"$ref": "#/$defs/instant"},
+        "last_seen_ts": {"type": "integer", "minimum": 0},
+        "frames": {"type": "integer", "minimum": 0}
+      }
+    },
+    "radio": {
+      "type": "object",
+      "required": ["contract", "bssid", "ssid", "band", "frequency", "channel", "channel_width", "standard", "last_beacon", "last_beacon_ts"],
+      "properties": {
+        "contract": {"const": 1},
+        "bssid": {"$ref": "#/$defs/mac"},
+        "ssid": {"type": ["string", "null"], "maxLength": 32},
+        "band": {"$ref": "#/$defs/band"},
+        "frequency": {"$ref": "#/$defs/frequency"},
+        "channel": {"$ref": "#/$defs/channel"},
+        "channel_width": {"enum": [20, 40, 80, 160, 320, null]},
+        "standard": {"enum": ["wifi4", "wifi5", "wifi6", "wifi7", null]},
+        "last_beacon": {"oneOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+        "last_beacon_ts": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "info": {
+      "type": "object",
+      "required": ["contract", "state", "version", "interface", "bands", "declared", "frequencies", "clients", "dropped"],
+      "properties": {
+        "contract": {"const": 1},
+        "state": {"enum": ["listening", "idle", "error"]},
+        "version": {"type": "string"},
+        "interface": {"type": "string"},
+        "bands": {"type": "array", "items": {"$ref": "#/$defs/band"}, "uniqueItems": true},
+        "declared": {"type": "integer", "minimum": 0, "maximum": 76},
+        "frequencies": {"type": "array", "items": {"$ref": "#/$defs/frequency"}},
+        "clients": {"type": "integer", "minimum": 0},
+        "dropped": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/client"}, {"$ref": "#/$defs/radio"}, {"$ref": "#/$defs/info"}]
+}

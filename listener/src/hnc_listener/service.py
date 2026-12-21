@@ -1,0 +1,389 @@
+"""The listener service: the card, the capture, the channel plan and the MQTT session.
+
+Logs carry counts, states and error types only: never an address, a network name, a host
+name or a user name.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import ssl
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import aiomqtt
+
+from .addresses import SLOTS, colon, normalize, parse_slot
+from .capture import Capture, Event, threadsafe
+from .config import Config
+from .contract import (
+    HOME,
+    NOT_HOME,
+    OFFLINE,
+    ONLINE,
+    Contract,
+    client_attributes,
+    info_payload,
+    radio_attributes,
+    radio_state,
+)
+from .frames import ClientFrame
+from .hopper import HopPlan
+from .radio import Card, RadioError
+from .tracker import Action, Change, Kind, Tracker
+
+_LOGGER = logging.getLogger(__name__)
+_MODEL = "Wi-Fi listener (Docker)"
+_QUEUE_SIZE = 4096
+_TICK = 5.0
+_HEALTH_EVERY = 10.0
+# Retained messages arrive right after a subscription: the restore ends after this quiet time.
+_RESTORE_QUIET = 1.0
+_RESTORE_LONGEST = 10.0
+_RECONNECT_FIRST, _RECONNECT_LONGEST = 1.0, 30.0
+# The service reports itself unhealthy after this long without a broker.
+_MQTT_GRACE = 300.0
+
+
+class Service:
+    """One listener, from the start of the card to its release."""
+
+    def __init__(self, config: Config, card: Card | None = None, clock: Callable[[], float] = time.time) -> None:
+        self._config = config
+        self._card = card or Card(config.interface)
+        self._clock = clock
+        self._tracker = Tracker(config.away_after, config.forget_after)
+        self._slots: list[frozenset[str]] = [frozenset()] * SLOTS
+        self._client: aiomqtt.Client | None = None
+        # Since when no broker is connected (the start counts as such).
+        self._mqtt_down_since: float | None = clock()
+        self._tuned: int | None = None
+        self._restored = False
+        self._frequencies: tuple[int, ...] = ()
+        self._listening: tuple[int, ...] = ()
+        self._dropped = [0]
+        self._capture: Capture | None = None
+        self._contract: Contract | None = None
+        self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
+        self._hop_wake = asyncio.Event()
+
+    @property
+    def declared(self) -> frozenset[str]:
+        return frozenset().union(*self._slots)
+
+    # Lifecycle ---------------------------------------------------------------------------
+
+    async def run(self, stop: asyncio.Event) -> None:
+        """Listen until ``stop`` is set, then give the card back."""
+        try:
+            listener_id = self._card.mac().replace(":", "")
+            self._frequencies = await self._card.frequencies()
+            await self._card.enter_monitor()
+        except RadioError as err:
+            _LOGGER.error("The card could not be prepared: %s", err)
+            raise
+        self._contract = Contract(listener_id, self._config.name, self._config.language, _MODEL, self._config.discovery_prefix)
+        self._capture = Capture(self._config.interface, threadsafe(asyncio.get_running_loop(), self._queue, self._dropped))
+        try:
+            self._capture.open(self.declared)
+            _LOGGER.info("Listening on %d frequencies", len(self._frequencies))
+            async with asyncio.TaskGroup() as group:
+                tasks = [
+                    group.create_task(self._mqtt_loop()),
+                    group.create_task(self._event_loop()),
+                    group.create_task(self._hop_loop()),
+                    group.create_task(self._tick_loop()),
+                    group.create_task(self._health_loop()),
+                ]
+                await stop.wait()
+                for task in tasks:
+                    task.cancel()
+        finally:
+            self._capture.close()
+            with contextlib.suppress(RadioError):
+                await self._card.leave_monitor()
+            self._write_health(False)
+            _LOGGER.info("Stopped; the card is back in station mode")
+
+    # MQTT --------------------------------------------------------------------------------
+
+    def _mqtt_client(self) -> aiomqtt.Client:
+        contract = self._require_contract()
+        tls_context = None
+        if self._config.mqtt_tls:
+            tls_context = ssl.create_default_context(cafile=self._config.mqtt_ca_file)
+        return aiomqtt.Client(
+            self._config.mqtt_host,
+            self._config.mqtt_port,
+            username=self._config.mqtt_username,
+            password=self._config.mqtt_password,
+            identifier=f"hnc_listener_{contract.listener_id}",
+            will=aiomqtt.Will(contract.status_topic, OFFLINE, qos=1, retain=True),
+            tls_context=tls_context,
+            keepalive=30,
+        )
+
+    async def _mqtt_loop(self) -> None:
+        delay = _RECONNECT_FIRST
+        while True:
+            try:
+                async with self._mqtt_client() as client:
+                    await self._session(client)
+            except aiomqtt.MqttError as err:
+                _LOGGER.warning("The MQTT session ended (%s); next attempt in %.0f s", type(err).__name__, delay)
+            finally:
+                if self._client is not None:
+                    self._mqtt_down_since = self._clock()
+                self._client = None
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, _RECONNECT_LONGEST)
+
+    async def _session(self, client: aiomqtt.Client) -> None:
+        contract = self._require_contract()
+        pending: list[Change] = []
+        if not self._restored:
+            pending = await self._restore(client)
+            self._restored = True
+        self._client = client
+        self._mqtt_down_since = None
+        await self._announce_all()
+        for change in pending:
+            await self._publish_change(change)
+        await client.publish(contract.status_topic, ONLINE, qos=1, retain=True)
+        for n in range(1, SLOTS + 1):
+            await client.subscribe(contract.slot_command_topic(n), qos=1)
+        await client.subscribe(contract.birth_topic, qos=1)
+        _LOGGER.info("Connected to the MQTT broker; %d BSSIDs declared", len(self.declared))
+        async for message in client.messages:
+            payload = message.payload.decode("utf-8", errors="replace") if isinstance(message.payload, bytes) else str(message.payload or "")
+            topic = str(message.topic)
+            if topic == contract.birth_topic:
+                if payload == ONLINE:
+                    _LOGGER.info("Home Assistant started; the discovery is sent again")
+                    await self._announce_all()
+                    await client.publish(contract.status_topic, ONLINE, qos=1, retain=True)
+                continue
+            for n in range(1, SLOTS + 1):
+                if topic == contract.slot_command_topic(n):
+                    await self._set_slot(n, payload)
+
+    async def _restore(self, client: aiomqtt.Client) -> list[Change]:
+        """Take back the slots, clients and radios the broker kept from the last run.
+
+        Returns the removals of the radios kept for BSSIDs no longer declared.
+        """
+        contract = self._require_contract()
+        topics = [f"{contract.base}/bssids/+", f"{contract.base}/client/+/attributes", f"{contract.base}/radio/+/attributes"]
+        for topic in topics:
+            await client.subscribe(topic, qos=1)
+        now, deadline = self._clock(), asyncio.get_running_loop().time() + _RESTORE_LONGEST
+        counts = {"slots": 0, "clients": 0, "radios": 0}
+        messages = client.messages
+        while asyncio.get_running_loop().time() < deadline:
+            try:
+                message = await asyncio.wait_for(anext(messages), _RESTORE_QUIET)
+            except TimeoutError:
+                break
+            parts = str(message.topic).removeprefix(contract.base + "/").split("/")
+            payload = message.payload.decode("utf-8", errors="replace") if isinstance(message.payload, bytes) else ""
+            if len(parts) == 2 and parts[0] == "bssids" and parts[1].isdigit() and 1 <= int(parts[1]) <= SLOTS:
+                parsed = parse_slot(payload)
+                if parsed is not None:
+                    self._slots[int(parts[1]) - 1] = parsed
+                    counts["slots"] += 1
+                continue
+            if len(parts) != 3 or not payload:
+                continue
+            address = normalize(colon(parts[1])) if len(parts[1]) == 12 else None
+            try:
+                attributes = json.loads(payload)
+            except ValueError:
+                continue
+            if address is None or not isinstance(attributes, dict):
+                continue
+            if parts[0] == "client":
+                self._tracker.restore_client(address, attributes, now)
+                counts["clients"] += 1
+            elif parts[0] == "radio":
+                self._tracker.restore_radio(address, attributes)
+                counts["radios"] += 1
+        for topic in topics:
+            await client.unsubscribe(topic)
+        removals = self._apply_declared()
+        _LOGGER.info(
+            "Restored %d slots, %d clients and %d radios from the broker", counts["slots"], counts["clients"], counts["radios"]
+        )
+        return removals
+
+    async def _set_slot(self, n: int, payload: str) -> None:
+        parsed = parse_slot(payload)
+        if parsed is None:
+            _LOGGER.warning("A BSSID list was refused: it does not follow the slot form")
+            return
+        contract = self._require_contract()
+        self._slots[n - 1] = parsed
+        await self._publish(contract.slot_topic(n), " ".join(sorted(b.replace(":", "") for b in parsed)))
+        for change in self._apply_declared():
+            await self._publish_change(change)
+        await self._publish_info()
+        self._hop_wake.set()
+        _LOGGER.info("BSSID list %d changed; %d BSSIDs declared", n, len(self.declared))
+
+    def _apply_declared(self) -> list[Change]:
+        declared = self.declared
+        if self._capture is not None:
+            self._capture.set_declared(declared)
+        return self._tracker.set_declared(declared)
+
+    async def _announce_all(self) -> None:
+        contract = self._require_contract()
+        for topic, payload in [contract.info_config(), *contract.slot_configs()]:
+            await self._publish(topic, payload)
+        for n in range(1, SLOTS + 1):
+            await self._publish(contract.slot_topic(n), " ".join(sorted(b.replace(":", "") for b in self._slots[n - 1])))
+        for bssid, radio in list(self._tracker.radios.items()):
+            if radio.announced:
+                await self._publish_change(Change(Kind.RADIO, bssid, Action.ANNOUNCE))
+        for mac in list(self._tracker.clients):
+            await self._publish_change(Change(Kind.CLIENT, mac, Action.ANNOUNCE))
+        await self._publish_info()
+
+    async def _publish_change(self, change: Change) -> None:
+        contract = self._require_contract()
+        if change.kind is Kind.CLIENT:
+            if change.action is Action.REMOVE:
+                for topic in contract.client_removal(change.key):
+                    await self._publish(topic, "")
+                return
+            client = self._tracker.clients.get(change.key)
+            if client is None:
+                return
+            radio = self._tracker.radios.get(client.bssid)
+            if change.action is Action.ANNOUNCE:
+                await self._publish(*contract.client_config(change.key))
+            if change.action in (Action.ANNOUNCE, Action.STATE):
+                await self._publish(contract.client_topic(change.key, "state"), HOME if client.home else NOT_HOME)
+            if change.action in (Action.ANNOUNCE, Action.ATTRIBUTES):
+                await self._publish(contract.client_topic(change.key, "attributes"), client_attributes(client, radio))
+            return
+        if change.action is Action.REMOVE:
+            for topic in contract.radio_removal(change.key):
+                await self._publish(topic, "")
+            return
+        found = self._tracker.radios.get(change.key)
+        if found is None:
+            return
+        if change.action is Action.ANNOUNCE:
+            await self._publish(*contract.radio_config(change.key))
+        await self._publish(contract.radio_topic(change.key, "state"), radio_state(found))
+        await self._publish(contract.radio_topic(change.key, "attributes"), radio_attributes(found))
+
+    async def _publish_info(self) -> None:
+        contract = self._require_contract()
+        state = "listening" if self.declared else "idle"
+        if self._capture is not None and not self._capture.running:
+            state = "error"
+        payload = info_payload(
+            state,
+            interface=self._config.interface,
+            declared=len(self.declared),
+            frequencies=list(self._listening),
+            clients=sum(1 for c in self._tracker.clients.values() if c.home),
+            dropped=self._dropped[0],
+        )
+        await self._publish(contract.info_topic, payload)
+
+    async def _publish(self, topic: str, payload: str) -> None:
+        """Publish a retained message; while no broker is connected the next session publishes it all again."""
+        client = self._client
+        if client is None:
+            return
+        try:
+            await client.publish(topic, payload, qos=1, retain=True)
+        except aiomqtt.MqttError as err:
+            _LOGGER.debug("A publication was lost (%s); the next session publishes again", type(err).__name__)
+
+    # Capture, channels and time ----------------------------------------------------------
+
+    async def _event_loop(self) -> None:
+        while True:
+            event = await self._queue.get()
+            now = self._clock()
+            if isinstance(event, ClientFrame):
+                changes = self._tracker.client_frame(event, now)
+            else:
+                changes = self._tracker.beacon(event, now)
+                if any(c.action is Action.ANNOUNCE for c in changes):
+                    # A radio found: the plan may leave the sweep.
+                    self._hop_wake.set()
+            for change in changes:
+                await self._publish_change(change)
+
+    async def _hop_loop(self) -> None:
+        plan = HopPlan(self._frequencies)
+        failed_until: dict[int, float] = {}
+        while True:
+            now = self._clock()
+            heard = {b: (r.frequency, r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon}
+            cycle, sweep = plan.cycle(now, self.declared, heard)
+            cycle = tuple(f for f in cycle if failed_until.get(f, 0.0) <= now)
+            if cycle != self._listening:
+                self._listening = cycle
+                await self._publish_info()
+            if not cycle:
+                self._hop_wake.clear()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._hop_wake.wait(), 60.0)
+                continue
+            for frequency in cycle:
+                if frequency != self._tuned:
+                    try:
+                        await self._card.tune(frequency)
+                    except RadioError as err:
+                        # A frequency the card refuses is left out for an hour.
+                        self._tuned = None
+                        failed_until[frequency] = self._clock() + 3600.0
+                        _LOGGER.warning("Tuning failed (%s); the frequency is left out for an hour", err)
+                        continue
+                    self._tuned = frequency
+                self._hop_wake.clear()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._hop_wake.wait(), self._config.dwell)
+                if self._hop_wake.is_set() and not sweep:
+                    break
+            if sweep:
+                plan.swept(self._clock(), self.declared)
+
+    async def _tick_loop(self) -> None:
+        while True:
+            await asyncio.sleep(_TICK)
+            for change in self._tracker.tick(self._clock()):
+                await self._publish_change(change)
+
+    async def _health_loop(self) -> None:
+        last_info = 0.0
+        while True:
+            now = self._clock()
+            capture_ok = self._capture is not None and self._capture.running
+            down = self._mqtt_down_since
+            mqtt_ok = down is None or now - down < _MQTT_GRACE
+            self._write_health(capture_ok and mqtt_ok)
+            if now - last_info >= 60.0:
+                last_info = now
+                await self._publish_info()
+            await asyncio.sleep(_HEALTH_EVERY)
+
+    def _write_health(self, healthy: bool) -> None:
+        path: Path = self._config.health_file
+        with contextlib.suppress(OSError):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"healthy": healthy, "at": round(self._clock())}), encoding="ascii")
+
+    def _require_contract(self) -> Contract:
+        if self._contract is None:
+            raise RuntimeError("the listener has not started")
+        return self._contract

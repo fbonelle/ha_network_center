@@ -16,7 +16,8 @@ concurrency:
 jobs:
   changes:
     # Whether the commit touches more than documentation: a pull request that only changes
-    # Markdown or documentation images skips the heavy jobs. Other events always run them.
+    # Markdown, documentation images or the Wi-Fi listener (tested by its own workflow)
+    # skips the heavy jobs. Other events always run them.
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 5
     outputs:
@@ -36,14 +37,15 @@ jobs:
           if [[ "$EVENT" == pull_request ]]; then
             # Documentation only: Markdown outside the packaged integration, and pictures under
             # docs/. A file under custom_components/ is never documentation only: the package
-            # build checks every file there. The list is read whole, never through grep -q,
-            # whose early exit would fail the pipeline.
+            # build checks every file there. The listener/ folder is not part of the integration:
+            # listener.yml tests it. The list is read whole, never through grep -q, whose early
+            # exit would fail the pipeline.
             changed=$(git diff --name-only "$BASE...$HEAD")
             others=$({ grep -E '^custom_components/' <<< "$changed"
-                       grep -Ev '\.md$|^docs/.*\.(png|jpe?g|gif|svg|webp)$' <<< "$changed"; } || true)
+                       grep -Ev '\.md$|^docs/.*\.(png|jpe?g|gif|svg|webp)$|^listener/' <<< "$changed"; } || true)
             if [[ -n "$changed" && -z "$others" ]]; then
               heavy=false
-              echo "Documentation only: the heavy jobs are skipped."
+              echo "Documentation or listener only: the heavy jobs are skipped."
             fi
           fi
           echo "heavy=$heavy" >> "$GITHUB_OUTPUT"

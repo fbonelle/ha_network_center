@@ -1,0 +1,12 @@
+aiomqtt==2.5.1 \
+    --hash=sha256:25a0a47d157e8f158d2da1110ea4786c0615518751e94f7b04976c977a8ff20d \
+    --hash=sha256:fd58c3593160e4d475d90ce911cdfc4239cd64de96b0ba22edf6c86bd7afa278
+    # via hnc-listener (pyproject.toml)
+paho-mqtt==2.2.0 \
+    --hash=sha256:3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d \
+    --hash=sha256:bcf706f03f1f49e0fc3ae166dc7b67ee35463496f8bdfd7c9c36181f6ba635c9
+    # via aiomqtt
+pyroute2==0.9.8 \
+    --hash=sha256:4da73bd27ac317f482571fb5a88efd7ce8d7b5a823b0c7d405147d8d3d347458 \
+    --hash=sha256:ceaf4a5920a9fa8052195a714013c5920ba7644c43c99c5be665891837c8ce2c
+    # via hnc-listener (pyproject.toml)

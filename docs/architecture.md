@@ -34,6 +34,8 @@ The bundle carries the English messages. Each other language is a script of its 
 
 The Quality tab's charts are a separate ES module, `frontend/charts/quality-charts.ts`. The build type-checks it and bundles it with esbuild, together with the parts of [Apache ECharts](https://echarts.apache.org/) it uses, into `custom_components/ha_network_center/frontend/quality-charts.js`. The panel imports that file from the integration's own static path the first time the Quality tab draws, so cards and other tabs never load it. If the module cannot load, the panel keeps its simple HTML and SVG drawing. ECharts and ZRender are redistributed under the Apache License 2.0 and the BSD 3-Clause License, tslib under 0BSD; the bundle starts with their notices.
 
+The passive Wi-Fi listener in `listener/` is a separate program, not part of the integration package: a Python service shipped as its own container image, with its own tests and workflow (`listener.yml`). It speaks to Home Assistant only through MQTT discovery, following [the listener contract](listener-contract.md), which an ESPHome listener follows too. `frames.py` decodes the radiotap and 802.11 headers with the standard library, `capture.py` reads the card behind a kernel filter of the declared BSSIDs, `hopper.py` chooses the channels, `tracker.py` decides what to publish and when, `contract.py` writes the topics and payloads and `service.py` ties them to the MQTT session; the decision modules hold no clock and no connection, so their unit tests run on synthetic frames.
+
 ## Data flow
 
 Network Center reads what Home Assistant already knows: the device and entity registries, the states of the entities chosen for each equipment, Core's DHCP discovery cache and, when available, the local ARP table. It does not configure network equipment. The only probes it starts itself are the on-demand checks described in the [user guide](user-guide.md#on-demand-diagnostics-and-assisted-identification), and only towards configured targets.
@@ -49,6 +51,8 @@ Recorder keeps the state history of the integration's entities; the Journal, the
 | [Apache ECharts](https://echarts.apache.org/) and ZRender | Charts of the Quality tab, bundled in `quality-charts.js` | Apache License 2.0, BSD 3-Clause |
 | tslib | Runtime helpers of the chart bundle | 0BSD |
 | [aiooui](https://github.com/Bluetooth-Devices/aiooui) | Network interface vendor from a MAC address prefix, through Home Assistant | MIT |
+| [libpcap](https://www.tcpdump.org/), [pyroute2](https://github.com/svinota/pyroute2), [aiomqtt](https://github.com/empicano/aiomqtt) and paho-mqtt | Compilation of the capture filter (loaded with ctypes), interface state and MQTT session of the Wi-Fi listener image (not the integration) | BSD 3-Clause, GPL-2.0-or-later or Apache 2.0 (used under Apache 2.0), BSD 3-Clause, EPL-2.0 or BSD 3-Clause (used under BSD 3-Clause) |
+| [Scapy](https://scapy.net/) | Builds the synthetic frames of the listener's tests, in its test image only; the listener decodes frames with its own code and ships without it | GPL-2.0-only |
 | [pysnmp](https://github.com/lextudio/pysnmp) and pyasn1 | The read-only GET of the SNMP identification probe, from the version Home Assistant's own SNMP integration pins and below the next major version | BSD 2-Clause |
 
 The chart bundle starts with the notices of the components it contains.
