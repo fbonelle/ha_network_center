@@ -147,13 +147,17 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Thresholds an administrator may change (Configuration › Thresholds), as resolved from the options.
         self.thresholds: dict[str, float] = dict(THRESHOLD_DEFAULTS)
         self.diagnostic_lock = Lock()
-        self.quality_reads: dict[tuple[int, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
+        # Which thresholds and time zone the reports are read with: it moves each time they
+        # change, so that a read started before never answers or fills a cache after.
+        self.assembled_generation = 0
+        # Quality reports being read, shared by identical requests of one generation.
+        self.quality_reads: dict[tuple[int, int, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
         # Recent quality reports and Journal views of the present, with when they were read.
         self.quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
         self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
         # Journal days being read, shared by identical requests, and past days already
         # assembled (they no longer change), newest last.
-        self.journal_reads: dict[tuple[str, str | None], Future[Any]] = {}
+        self.journal_reads: dict[tuple[int, str, str | None], Future[Any]] = {}
         self.attachments = AttachmentTracker()
         # The topology whose removed devices the tracker has already forgotten.
         self._attachments_topology: Any = None

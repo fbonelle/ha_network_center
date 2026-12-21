@@ -216,6 +216,15 @@ class SweepTests(TestCase):
                          "without a declared range the network is swept whole")
         self.assertEqual(sweep_targets(self.adapters, {}), (targets, "ok"))
 
+    def test_a_prefix_that_reaches_beyond_the_private_blocks_never_takes_the_sweep_outside_them(self):
+        # An adapter of 192.168.1.1/15 covers 192.168.0.0 to 192.169.255.255: the second half is public.
+        wide = IPv4Network("192.168.0.0/15")
+        adapters = [{"name": "eth0", "enabled": True, "ipv4": [{"address": "192.168.1.1", "network_prefix": 15}]}]
+        scope = {wide: [IPv4Address(value) for value in ("192.168.1.2", "192.168.1.5", "192.169.1.8")]}
+        targets, state, bounded = sweep_plan(adapters, scope)
+        self.assertEqual((targets, state, bounded), (["192.168.1.2", "192.168.1.5"], "ok", True),
+                         "a public address a declaration names is never swept")
+
     def test_a_large_network_with_a_declared_range_can_be_swept(self):
         wide = IPv4Network("192.168.0.0/21")
         adapters = [{"name": "eth0", "enabled": True, "ipv4": [{"address": "192.168.0.10", "network_prefix": 21}]}]

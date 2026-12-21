@@ -12,11 +12,25 @@ from .tree_yaml import REFERENCES
 
 
 _RADIO_FIELDS = ("wifi_radios", "radio_bssids", "broadcast_ssids")
+# Lists that are one declaration rather than a set of items: the address ranges. Two equal
+# declarations merge as one, two different ones are a choice; their items are never joined.
+_DECLARATIONS = ("dhcp_range", "static_ranges")
+
+
+def _joinable(*values: Any) -> bool:
+    """Whether lists can be joined item by item: every item is hashable, as names and addresses are."""
+    try:
+        for value in values:
+            for item in value:
+                hash(item)
+    except TypeError:
+        return False
+    return True
 
 
 def _merged_fields(primary: Mapping[str, Any], secondary: Mapping[str, Any],
                    choices: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, list[Any]]]:
-    """Combine two records: lists join, missing fields carry over, differing values need a choice."""
+    """Combine two records: lists of names and addresses join, missing fields carry over, differing values need a choice."""
     result = dict(primary)
     conflicts: dict[str, list[Any]] = {}
     # The radios are one declaration whatever form holds them: the survivor keeps its own,
@@ -34,7 +48,8 @@ def _merged_fields(primary: Mapping[str, Any], secondary: Mapping[str, Any],
             continue
         if key not in primary:
             result[key] = value
-        elif isinstance(value, list):
+        elif (key not in _DECLARATIONS and isinstance(value, list) and isinstance(primary[key], list)
+              and _joinable(primary[key], value)):
             result[key] = list(dict.fromkeys([*primary[key], *value]))
         elif primary[key] != value:
             conflicts[key] = [primary[key], value]

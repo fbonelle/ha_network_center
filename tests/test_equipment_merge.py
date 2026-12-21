@@ -35,6 +35,21 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(opts[REPORT_REVIEWS]["z"]["owner"], self.keep)
         self.assertEqual(self.data["nodes"][2]["parent_id"], self.old)
 
+    def test_declared_address_ranges_merge_as_declarations(self):
+        static = [["192.168.1.2", "192.168.1.9"]]
+        for record, dhcp in ((self.data["nodes"][0], ["192.168.1.50", "192.168.1.99"]),
+                             (self.data["nodes"][1], ["192.168.1.100", "192.168.1.199"])):
+            record.update(node_type="router", ip="192.168.1.1", static_ranges=static, dhcp_range=dhcp)
+        preview, _, _ = merge_plan(self.data, {}, self.keep, self.old, {"device_id": "primary"})
+        self.assertEqual(preview["conflicts"]["dhcp_range"], [["192.168.1.50", "192.168.1.99"], ["192.168.1.100", "192.168.1.199"]],
+                         "two different DHCP ranges are a choice, never four addresses")
+        self.assertNotIn("static_ranges", preview["conflicts"], "two equal static ranges merge as one")
+        plan, doc, _ = merge_plan(self.data, {}, self.keep, self.old, {"device_id": "primary", "dhcp_range": "secondary"})
+        self.assertTrue(plan["ready"])
+        survivor = next(node for node in doc["nodes"] if node["node_id"] == self.keep)
+        self.assertEqual((survivor["dhcp_range"], survivor["static_ranges"]),
+                         (["192.168.1.100", "192.168.1.199"], static))
+
     def test_rule_transfer_conflicts_and_preview_invalidation(self):
         choices = {"device_id": "primary"}
         rules = {f"device:{self.old}": {"minutes": 5}, f"network:{self.old}": {"minutes": 30}}

@@ -69,6 +69,7 @@ class OptionUpdates:
     offline_since: dict[str, float]
     paused_since: float | None
     quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
+    assembled_generation: int
     resumed_at: float
     snapshot: dict[str, Any]
     source_repairs: SourceRepairs
@@ -111,6 +112,9 @@ class OptionUpdates:
         self.quality_cache.clear()
         self.journal_recent.clear()
         self.journal_days.clear()
+        # A read still running was started with the former settings: it may still answer the
+        # request that started it, but no later request joins it and its result is not kept.
+        self.assembled_generation += 1
 
     @callback
     def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:

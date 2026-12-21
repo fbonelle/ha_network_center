@@ -178,7 +178,7 @@ class QualityGuardTests(unittest.IsolatedAsyncioTestCase):
 
 class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
     def loaded(self):
-        return setup(journal_days={}, journal_recent={}, journal_reads={})
+        return setup(journal_days={}, journal_recent={}, journal_reads={}, assembled_generation=0)
 
     async def test_journal_refuses_missing_recorder_unknown_equipment_and_bad_dates(self):
         hass, _, _ = self.loaded()
@@ -241,6 +241,28 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
                 await inspect.unwrap(report_commands.journal_day)(hass, connection(), {"id": ident, **msg})
         self.assertIn((yesterday, None), runtime.journal_days)
         self.assertIn(("last_24_hours", str(NODE)), runtime.journal_recent)
+
+    async def test_a_day_read_before_the_settings_changed_is_answered_but_not_kept(self):
+        hass, _, runtime = self.loaded()
+        recorder = MagicMock(keep_days=10)
+
+        async def read(*args):
+            # The time zone or the thresholds change while the day is read.
+            runtime.assembled_generation += 1
+            return {}
+        recorder.async_add_executor_job.side_effect = lambda *args: asyncio.ensure_future(read())
+        yesterday = (dt_util.utcnow() - timedelta(days=1)).date().isoformat()
+        target = connection()
+        with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
+                patch.object(websocket_api.er, "async_get"), \
+                patch("custom_components.ha_network_center.journal_sources.journal_entities",
+                      return_value=SimpleNamespace(all=list)), \
+                patch("custom_components.ha_network_center.journal_sources.journal_inputs"), \
+                patch("custom_components.ha_network_center.journal_day.assemble_day",
+                      side_effect=lambda inputs: {"entries": [], "counts": {"routine": 0}}):
+            await inspect.unwrap(report_commands.journal_day)(hass, target, {"id": 1, "date": yesterday})
+        target.send_result.assert_called_once()
+        self.assertFalse(runtime.journal_days, "a day read with the former settings is not kept")
 
 
 class NodeDetailTests(unittest.IsolatedAsyncioTestCase):

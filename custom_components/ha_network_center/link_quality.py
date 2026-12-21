@@ -36,8 +36,8 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .freshness import observation_issue
 from .measurements import measurement
-from .models import Node, Source
-from .sources import CONNECTIVITY_PROVIDERS, is_kuma_status
+from .models import Node
+from .sources import kuma_host_binding
 from .thresholds import (
     DEFAULTS, LATENCY_FAILED_MS, LINK_STALE_MINUTES, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM,
 )
@@ -180,8 +180,7 @@ def response_sensor(node: Node, entities: Any) -> str | None:
     if not node.state_entity:
         return None
     entry = entities.async_get(node.state_entity)
-    provider = node.state_source or CONNECTIVITY_PROVIDERS.get(entry.platform if entry else None)
-    if not is_kuma_status(entry) or provider != Source.KUMA or node.kuma_mode != "reachability" or not entry.device_id:
+    if not kuma_host_binding(entry, node.state_source, node.kuma_mode) or not entry.device_id:
         return None
     for sibling in er.async_entries_for_device(entities, entry.device_id):
         if sibling.platform == "uptime_kuma" and sibling.domain == "sensor" and sibling.translation_key == "response_time":
