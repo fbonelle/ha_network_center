@@ -46,13 +46,17 @@ def _at(day: date, hour: int) -> float:
     return datetime.combine(day, time(hour), tzinfo=dt_util.get_default_time_zone()).timestamp()
 
 
+def _anchor_day(now: float, hour: int) -> date:
+    """The local day whose opening hour is the latest at or before now: today, else yesterday."""
+    today = dt_util.as_local(dt_util.utc_from_timestamp(now)).date()
+    return today if _at(today, hour) <= now else today - timedelta(days=1)
+
+
 def cycle_start(now: float, hours: int, hour: int | None) -> float | None:
     """When the cycle in progress opened, or None when no hour is fixed (each device keeps its own interval)."""
     if hour is None:
         return None
-    today = dt_util.as_local(dt_util.utc_from_timestamp(now)).date()
-    # The latest opening of the day's hour at or before now: today's, else yesterday's.
-    day = today if _at(today, hour) <= now else today - timedelta(days=1)
+    day = _anchor_day(now, hour)
     if hours % 24 == 0:
         # Every N days, counted in calendar days from a fixed day.
         days = hours // 24
@@ -77,9 +81,9 @@ def next_cycle(now: float, hours: int, hour: int | None) -> float | None:
         return _at(day, hour)
     following = opened + hours * 3600
     if hours < 24:
-        # The count of a day stops at the next day's hour.
-        today = dt_util.as_local(dt_util.utc_from_timestamp(opened)).date()
-        return min(following, _at(today + timedelta(days=1), hour))
+        # The count of a day stops at the next opening hour, counted from the day the count
+        # started on: a cycle that crossed midnight still ends at that morning's hour.
+        return min(following, _at(_anchor_day(now, hour) + timedelta(days=1), hour))
     return following
 
 

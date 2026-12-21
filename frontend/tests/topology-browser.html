@@ -913,6 +913,16 @@
           /mDNS/.test(announced[0].textContent) && /printer\.local/.test(announced[0].textContent) && /NetBIOS/.test(announced[1].textContent) &&
           /Announced names|Noms annoncés/.test(announced[0].previousElementSibling.textContent),
           "The announced names must be listed with their probe, a changed one with its former name: " + announced.map(dd => dd.textContent).join(" | "));
+        // A probe that asks again leaves the equipment's row as it was: the open record still reads
+        // its names again, and a device back on its former name loses the warning.
+        window.announcedNames = [{source: "mdns", name: "printer.local", at: 1700001200}, {source: "netbios", name: "PRINTER", at: 1700001200}];
+        publish({ ...snapshot, revision: 7, nodes: diagnosticNodes,
+          identity_probes: {...snapshot.identity_probes, mdns: {...snapshot.identity_probes.mdns, at: 1700001200}} });
+        await settle();
+        await settle();
+        const again = [...details.querySelectorAll(".inspector-facts dd")].filter(dd => /printer\.local|PRINTER/.test(dd.textContent));
+        assert(again.length === 2 && !again.some(dd => dd.hasAttribute("data-contradicted")) && !/printer-new/.test(details.textContent),
+          "An open record must read the announced names again once a probe asked: " + again.map(dd => dd.textContent).join(" | "));
         window.announcedNames = undefined;
         buttons().find((button) => /Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
         publish({ ...snapshot, revision: 4 });

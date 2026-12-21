@@ -111,7 +111,10 @@ function lanTopologyRowSignature(this: LanTopologyView, nodeId: string) {
   const row = this.snapshot?.nodes.find(item => item.node_id === nodeId);
   if (!row) return "null";
   const {power_watts: _power, traffic_mbps: _traffic, ...stable} = row;
-  return JSON.stringify(stable);
+  // The names a device announces are served with the details, not in its row: when a probe has
+  // asked again (the time of its last questions moves), the open record reads them again.
+  const asked = Object.values(this.snapshot?.identity_probes ?? {}).map(probe => probe?.at ?? "").join(",");
+  return JSON.stringify(stable) + "|" + asked;
 }
 
 // Reads the open record's details again, keeping the current ones on screen until the answer.

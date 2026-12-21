@@ -56,6 +56,12 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(next_cycle(at(2026, 12, 20, 23, 30), 5, 3), at(2026, 12, 21, 3),
                          "the count of the day stops at the next day's hour")
         self.assertEqual(cycle_start(at(2026, 12, 20, 1), 5, 3), at(2026, 12, 19, 23))
+        # A cycle that crossed midnight still ends at that morning's hour: with seven hours from
+        # 03:00, the cycle open at 01:00 started at midnight and the next one opens at 03:00.
+        self.assertEqual(cycle_start(at(2026, 12, 20, 1), 7, 3), at(2026, 12, 20, 0))
+        self.assertEqual(next_cycle(at(2026, 12, 20, 1), 7, 3), at(2026, 12, 20, 3))
+        self.assertFalse(due(at(2026, 12, 20, 0, 30), at(2026, 12, 20, 2, 59), 7, 3))
+        self.assertTrue(due(at(2026, 12, 20, 0, 30), at(2026, 12, 20, 3), 7, 3), "due when the next cycle opens, as announced")
         opened = cycle_start(at(2026, 12, 20, 12), 36, 3)
         self.assertEqual(next_cycle(at(2026, 12, 20, 12), 36, 3) - opened, 36 * 3600, "an interval over a day in hours")
 
