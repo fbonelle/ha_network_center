@@ -608,13 +608,13 @@ const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automa
 /** The identification probes, in the order a proposed name is taken from them. */
 type ProbeName = "mdns" | "netbios" | "snmp";
 
-// What the panel holds for the open record: its details, a failed reading, the number of the
-// selection they belong to, the published row they were read with (a new row reads them
-// again), the number of the last reading (older answers are dropped) and the last drawing key.
+// What the panel holds for the open record: its details, a failed reading, the published row
+// they were read with (a new row reads them again), the number of the last reading (older
+// answers are dropped) and the last drawing key. Which record is open, and whether an answer
+// still belongs to it, is the view's ViewSelection.
 interface RecordState {
   details?: NodeDetails;
   error: boolean;
-  request: number;
   row?: string;
   reading: number;
   renderKey: string;

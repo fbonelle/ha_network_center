@@ -74,7 +74,7 @@ async function lanTopologySetAppearance(this: LanTopologyView, appearance: "inte
     await hass.callWS({type: "ha_network_center/set_display", appearance});
     console.debug("[ha_network_center] Colours confirmed: appearance=%s", appearance);
   } catch (error) {
-    if (hass.connection === this.connection) {
+    if (hass.connection === this.feed.connection) {
       console.warn("[ha_network_center] Colours change failed: code=%s", requestErrorCode(error));
       this.showToast(this.messages.display_change_failed);
     }
@@ -89,7 +89,7 @@ async function lanTopologySetAnimations(this: LanTopologyView, enabled: boolean)
     await hass.callWS({type: "ha_network_center/set_display", animations: enabled});
     console.debug("[ha_network_center] Display preference confirmed", enabled);
   } catch (error) {
-    if (hass.connection === this.connection) {
+    if (hass.connection === this.feed.connection) {
       console.warn("[ha_network_center] Display preference change failed: code=%s", requestErrorCode(error));
       this.displayToggle.checked = !enabled;
       this.displayError.textContent = this.messages.display_change_failed;
@@ -356,7 +356,7 @@ async function lanTopologySetSwitchedOff(this: LanTopologyView, nodeId: string, 
     await hass.callWS({type: "ha_network_center/set_switched_off", node_id: nodeId, enabled});
     console.debug("[ha_network_center] Intentional power off confirmed", enabled);
   } catch (error) {
-    if (hass.connection === this.connection) {
+    if (hass.connection === this.feed.connection) {
       console.warn("[ha_network_center] Intentional power off request failed: enabled=%s, code=%s", enabled, requestErrorCode(error));
       this.switchedOffError = this.messages.switched_off_failed;
     }

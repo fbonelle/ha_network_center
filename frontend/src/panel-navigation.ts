@@ -1,7 +1,6 @@
 // Panel navigation: the address bar view, the tab bar and the pages it opens.
 
 interface LanTopologyView {
-  addressView: typeof lanTopologyAddressView;
   syncPanelAddress: typeof lanTopologySyncPanelAddress;
   openNativeOptions: typeof lanTopologyOpenNativeOptions;
   openQuality: typeof lanTopologyOpenQuality;
@@ -23,7 +22,6 @@ interface LanTopologyView {
   settingsSummary: typeof lanTopologySettingsSummary;
 }
 
-LanTopologyView.prototype.addressView = lanTopologyAddressView;
 LanTopologyView.prototype.syncPanelAddress = lanTopologySyncPanelAddress;
 LanTopologyView.prototype.openNativeOptions = lanTopologyOpenNativeOptions;
 LanTopologyView.prototype.openQuality = lanTopologyOpenQuality;
@@ -44,30 +42,10 @@ LanTopologyView.prototype.sourcesSummary = lanTopologySourcesSummary;
 LanTopologyView.prototype.sourcesNeedAttention = lanTopologySourcesNeedAttention;
 LanTopologyView.prototype.settingsSummary = lanTopologySettingsSummary;
 
-// The view named by the panel address, when it is one the panel can open.
-function lanTopologyAddressView(this: LanTopologyView) : TopologyView | PanelPage | undefined {
-  const view = new URLSearchParams(location.search).get("view");
-  return isPanelPage(view) || this.navigationCards.some(card => card.view === view)
-    ? view as TopologyView | PanelPage : undefined;
-}
-
-// Writes the open view into the panel address: each change of view becomes a browser
-// history step, so Back and Forward move between views instead of leaving the panel.
+// Writes the open view into the panel address (see ViewNavigation.writeAddress): each change
+// of view becomes a browser history step, so Back and Forward move between views.
 function lanTopologySyncPanelAddress(this: LanTopologyView) {
-  if (!this.manage || !this.isConnected || this.view === this.panelAddressView) return;
-  const url = new URL(location.href);
-  // A bookmark or a link naming a view the panel does not have opens the default view,
-  // and says so rather than changing the page silently.
-  const named = url.searchParams.get("view");
-  if (this.panelAddressView === undefined && named && named !== this.view && !this.addressView()) {
-    console.warn("[ha_network_center] Unknown panel view in the address: default view opened");
-    this.addressNoticePending = true;
-  }
-  url.searchParams.set("view", this.view);
-  if (this.panelAddressView !== undefined) url.searchParams.delete("equipment");
-  if (this.panelAddressView === undefined) history.replaceState(history.state, "", url);
-  else history.pushState(history.state, "", url);
-  this.panelAddressView = this.view;
+  if (this.manage && this.isConnected) this.navigation.writeAddress();
 }
 
 function lanTopologyOpenNativeOptions(this: LanTopologyView, target: string, title: string) {
@@ -76,35 +54,35 @@ function lanTopologyOpenNativeOptions(this: LanTopologyView, target: string, tit
 
 function lanTopologyOpenQuality(this: LanTopologyView) {
   this.clearDetails();
-  this.view = "quality";
+  this.navigation.go("quality");
   this.render();
   console.debug("[ha_network_center] Opened network quality");
 }
 
 function lanTopologyOpenInventory(this: LanTopologyView) {
   this.clearDetails();
-  this.view = "inventory";
+  this.navigation.go("inventory");
   this.render();
   console.debug("[ha_network_center] Opened network inventory");
 }
 
 function lanTopologyOpenJournal(this: LanTopologyView) {
   this.clearDetails();
-  this.view = "journal";
+  this.navigation.go("journal");
   this.render();
   console.debug("[ha_network_center] Opened network journal");
 }
 
 function lanTopologyOpenConfiguration(this: LanTopologyView) {
   this.clearDetails();
-  this.view = "configuration";
+  this.navigation.go("configuration");
   this.render();
   console.debug("[ha_network_center] Opened configuration");
 }
 
 function lanTopologyOpenAdministration(this: LanTopologyView, nodeId?: string) {
   if (nodeId) this.conflictSection.open = false;
-  this.view = "administration";
+  this.navigation.go("administration");
   // A device given here opens Maintenance and switch-offs with that device chosen.
   if (nodeId && this.snapshot?.nodes.some(node => node.node_id === nodeId)) this.adminWorkshop.show("maintenance", nodeId);
   this.render();
@@ -148,8 +126,7 @@ function lanTopologyLabelIncidentsTab(this: LanTopologyView, button: HTMLButtonE
 function lanTopologyRenderPanel(this: LanTopologyView) {
   this.syncPanelAddress();
   // The notice waits for Home Assistant's language, known once the panel has its state.
-  if (this.addressNoticePending && this.current) {
-    this.addressNoticePending = false;
+  if (this.current && this.navigation.takeNotice()) {
     this.showToast(this.messages.unknown_view);
   }
   // The header keeps the same content and height on every tab.
@@ -338,7 +315,7 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
   card.setAttribute("data-embedded","");
   // A record of the Network tab can be shown in another of its views: the selection goes with it.
   card.navigateTo = (view, nodeId) => {
-    if (nodeId) card.selection = nodeId;
+    if (nodeId) card.selectionState.carry(nodeId);
     this.openPanelView?.(view);
   };
 }

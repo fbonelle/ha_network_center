@@ -55,8 +55,8 @@ LanTopologyView.prototype.openPlanFindings = lanTopologyOpenPlanFindings;
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
   this.diagnosticFold.open = false;
-  this.record.request++;
-  this.selection = this.record.details = this.record.row = undefined;
+  this.selectionState.clear();
+  this.record.details = this.record.row = undefined;
   this.record.error = false;
   // A record opens on its overview.
   this.record.tab = "overview";
@@ -67,20 +67,20 @@ function lanTopologyClearDetails(this: LanTopologyView) {
 
 // Carry a selection made in another panel view into this one.
 function lanTopologyAdoptSelection(this: LanTopologyView, nodeId?: string) {
-  if (!nodeId || nodeId === this.selection) return;
+  if (!nodeId) return;
+  const adoption = this.selectionState.adopt(nodeId, !!this.snapshot);
+  if (adoption === "none") return;
   console.debug("[ha_network_center] Selection carried between panel views");
-  if (this.snapshot) void this.selectNode(nodeId, false, true);
-  else this.pendingSelection = nodeId;
+  if (adoption === "select") void this.selectNode(nodeId, false, true);
 }
 
 async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focus = true, reveal = focus) {
   const hass = this.current;
   if (!hass) return;
   this.clearDetails();
-  this.selection = nodeId;
+  const request = this.selectionState.choose(nodeId);
   if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;
-  const request = this.record.request;
-  const generation = this.generation;
+  const generation = this.feed.epoch;
   this.render();
   if (focus) {
     this.detailContent.scrollTop = 0;
@@ -93,12 +93,12 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
     const response = await hass.callWS<{ node: NodeDetails }>({
       type: "ha_network_center/get_node", include_network_info: true, node_id: nodeId, schema_version: 1,
     });
-    if (request !== this.record.request || generation !== this.generation) return;
+    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch) return;
     this.record.details = response.node;
     this.record.row = this.rowSignature(nodeId);
     console.debug("[ha_network_center] Loaded node details");
   } catch (error) {
-    if (request !== this.record.request || generation !== this.generation) return;
+    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch) return;
     this.record.error = true;
     console.warn("[ha_network_center] Node details request failed: code=%s", requestErrorCode(error));
   }
@@ -125,12 +125,12 @@ async function lanTopologyRefreshDetails(this: LanTopologyView, nodeId: string) 
   // a failed reading is tried again at the next update of the row.
   this.record.row = this.rowSignature(nodeId);
   const reading = ++this.record.reading;
-  const request = this.record.request, generation = this.generation;
+  const request = this.selectionState.ticket, generation = this.feed.epoch;
   try {
     const response = await hass.callWS<{ node: NodeDetails }>({
       type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1,
     });
-    if (request !== this.record.request || generation !== this.generation || this.selection !== nodeId
+    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch
       || reading !== this.record.reading) return;
     // Advertised services and the MAC vendor change rarely: the first read keeps them.
     this.record.details = {...response.node, network_info: this.record.details?.network_info};
@@ -359,10 +359,10 @@ async function lanTopologyReadLinkHistory(this: LanTopologyView, nodeId: string,
   const key = nodeId + "|" + entity;
   if (!this.current || this.record.linkHistoryKey === key) return;
   this.record.linkHistoryKey = key;
-  const request = this.record.request;
+  const request = this.selectionState.ticket;
   try {
     const history = await this.current.callWS<LinkHistory>({type: "ha_network_center/link_history", node_id: nodeId});
-    if (request !== this.record.request || this.selection !== nodeId) return;
+    if (!this.selectionState.isCurrent(request, nodeId)) return;
     this.record.linkHistory = history;
     console.debug("[ha_network_center] Read a response time history: samples=%d", history.samples);
     this.render();

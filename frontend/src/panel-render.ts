@@ -15,7 +15,7 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.manage && (this.view === "inventory" || this.view === "conflicts")) {
     const next = this.conflictSection.open ? "conflicts" : "inventory";
     if (next !== this.view) this.clearDetails();
-    this.view = next;
+    this.navigation.go(next);
   }
   // Switching views slides the new content in; conflicts and the inventory share one page.
   const page = this.view === "conflicts" && this.manage ? "inventory" : this.view;
@@ -110,7 +110,7 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.recordWindow) return;
 
   if (!this.snapshot) {
-    this.list.textContent = this.failed
+    this.list.textContent = this.feed.failed
       ? this.messages.topology_unavailable
       : this.messages.loading;
     return;

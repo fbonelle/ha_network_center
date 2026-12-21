@@ -15,16 +15,23 @@ class LanTopologyView extends HTMLElement {
   static readonly integrationVersion = "2026.12.3.7";
   current?: TopologyHass;
   locale = topologyLocale();
-  connection?: TopologyHass["connection"];
-  unsubscribe?: () => void;
-  generation = 0;
-  snapshot?: Snapshot;
-  failed = false;
+  // The subscription to the topology: the connection followed, the last revision and the
+  // retries after a failure. The view draws what it receives (panel-feed.ts).
+  readonly feed = new ViewFeed({
+    reset: () => this.forgetConnection(),
+    revision: (snapshot, previous, delta) => this.receiveRevision(snapshot, previous, delta),
+    failure: () => this.render(),
+  }, {label: () => this.fixedView ?? (this.manage ? "panel" : "overview")});
+  /** The last revision of the topology, read by every part of the view. */
+  get snapshot(): Snapshot | undefined { return this.feed.snapshot; }
   collapsedNetworkGroups = new Set<string>();
   collapsedBranches = new Set<string>();
-  selection?: string;
+  // The equipment whose record is open, changed only through its ViewSelection.
+  readonly selectionState = new ViewSelection();
+  /** The equipment whose record is open (`wan` for the Internet access), if any. */
+  get selection(): string | undefined { return this.selectionState.id; }
   // The open record: its details and the readings that produced them.
-  record: RecordState = {error: false, request: 0, reading: 0, renderKey: "", tab: "overview"};
+  record: RecordState = {error: false, reading: 0, renderKey: "", tab: "overview"};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details
@@ -79,10 +86,6 @@ class LanTopologyView extends HTMLElement {
   // In the panel, the details offer the same device in the other graph views.
   viewLinks = document.createElement("div");
   openPanelView?: (view: TopologyView) => void;
-  // View last written to the panel address; undefined until the first draw.
-  panelAddressView?: string;
-  // Set when the panel address named a view the panel does not have, until that is said.
-  addressNoticePending = false;
   wifiButton = document.createElement("button");
   list = document.createElement("div");
   search = document.createElement("input");
@@ -138,11 +141,14 @@ class LanTopologyView extends HTMLElement {
   // Set by the panel on its embedded explorer so the path joins the sub-view bar.
   explorerPathHost?: HTMLElement;
   readonly viewModeButtons = new Map<TopologyView, HTMLButtonElement>();
-  readonly lastGroupView: Record<PanelViewGroup, TopologyView> = {topology: "topology"};
   readonly embeddedCards = new Map<TopologyView, LanTopologyView>();
   embeddedScroll = 0;
   diagramButton = document.createElement("button");
-  view: TopologyView | PanelPage;
+  // The view shown, the view each tab opens again and the panel address: changed only
+  // through this ViewNavigation.
+  readonly navigation: ViewNavigation;
+  /** The view shown. */
+  get view(): ShownView { return this.navigation.view; }
   workspace = document.createElement("div");
   changesArea = document.createElement("section");
   panelOptions = new PanelOptions();
@@ -271,7 +277,6 @@ class LanTopologyView extends HTMLElement {
   viewSettingsLabel = document.createElement("summary");
   fullView = document.createElement("button");
   diagramUpstream?: TopologyNode;
-  pendingSelection?: string;
   diagramTools = document.createElement("div");
   diagramZoom = document.createElement("div");
   diagramStage = document.createElement("div");
@@ -298,10 +303,10 @@ class LanTopologyView extends HTMLElement {
   diagramKey = "";
   busy = false;
   supervisionSettings = new SupervisionSettings({
-    hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
+    hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
   thresholdSettings = new ThresholdSettings({
-    hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
+    hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
   // Configuration: operation, supervision and alerts, thresholds, discovery, network sources, display.
   settingsLayout = new SettingsLayout({
@@ -347,7 +352,7 @@ class LanTopologyView extends HTMLElement {
     importFile: text => this.yamlTransfer.loadText(text),
   });
   yamlTransfer = new YamlTransfer({
-    hass: () => this.current, connection: () => this.connection, busy: () => this.busy,
+    hass: () => this.current, connection: () => this.feed.connection, busy: () => this.busy,
     setBusy: busy => { this.busy = busy; }, render: () => this.render(),
     format: (message, values) => this.format(message, values),
   });
@@ -355,7 +360,7 @@ class LanTopologyView extends HTMLElement {
   constructor(readonly manage = false, readonly fixedView?: TopologyView) {
     super();
     // The panel and the tabbed card open on the overview.
-    this.view = fixedView ?? "overview";
+    this.navigation = new ViewNavigation(fixedView ?? "overview", this.navigationCards.map(card => card.view));
     const root = this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = panelStyleSheet;
@@ -502,7 +507,7 @@ class LanTopologyView extends HTMLElement {
     // Line measurements are read from Home Assistant directly; refresh open Internet details.
     if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
       this.renderInternetDetails();
-    if ((previousLocale !== this.locale.language || timeFormatChanged) && value.connection === this.connection) {
+    if ((previousLocale !== this.locale.language || timeFormatChanged) && value.connection === this.feed.connection) {
       console.debug("[ha_network_center] Updated the interface locale", this.locale.language);
       this.render();
     }
@@ -539,12 +544,8 @@ class LanTopologyView extends HTMLElement {
     if (this.manage) {
       // An address naming a view (a bookmark, a reload, Back after leaving the panel)
       // opens that view instead of the overview.
-      const requested = this.addressView();
-      if (requested && requested !== this.view) {
-        this.view = requested;
-        const group = isPanelPage(requested) ? undefined : panelViewGroup(requested);
-        if (group) this.lastGroupView[group] = requested as TopologyView;
-      }
+      const requested = this.navigation.fromAddress();
+      if (requested) this.navigation.go(requested);
       window.addEventListener("popstate", this.followPanelAddress);
       this.sizePanel();
       window.addEventListener("resize",this.sizePanel);
@@ -577,24 +578,15 @@ class LanTopologyView extends HTMLElement {
     this.equipmentDiagnostic.reset();
     this.panelOptions.close();
     window.removeEventListener("popstate", this.followPanelAddress);
-    this.panelAddressView = undefined;
+    this.navigation.forgetAddress();
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
-    window.clearTimeout(this.retryTimer);
-    this.retryDelay = 1000;
     this.sizing?.disconnect();
     this.diagramResize.disconnect();
     this.networkMap.disconnect();
     this.sizing = undefined;
-    this.generation++;
-    if (this.connection) console.debug("[ha_network_center] Disconnected panel updates");
-    this.unsubscribe?.();
-    this.unsubscribe = undefined;
-    this.connection = undefined;
+    this.feed.stop();
   }
-
-  retryTimer?: number;
-  retryDelay = 1000;
 
   // A closed Administration section still says whether something needs doing there.
   plural(one: string, other: string, count: number) {
@@ -604,9 +596,8 @@ class LanTopologyView extends HTMLElement {
 
   // Back and Forward: open the view the restored address names, without a new step.
   readonly followPanelAddress = () => {
-    const view = this.addressView();
-    if (!view || view === this.view) return;
-    this.panelAddressView = view;
+    const view = this.navigation.followAddress();
+    if (!view) return;
     console.debug("[ha_network_center] Followed the panel address", view);
     if (view === "administration") this.openAdministration();
     else if (view === "quality") this.openQuality();
