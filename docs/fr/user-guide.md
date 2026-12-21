@@ -448,6 +448,21 @@ Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID
 
 Un client vu sur un réseau, ou sur une bande, que sa borne ne déclare pas est listé dans **Inventaire → Incohérences** : soit la déclaration est incomplète, soit le client n’est pas là où l’arbre le dit.
 
+## Écouteurs Wi-Fi
+
+[English](../user-guide.md#wi-fi-listeners)
+
+Un routeur voit les clients d’une borne hors de son maillage comme filaires, et ne dit pas quelle borne les sert. Un **écouteur Wi-Fi** comble ce manque : une machine Linux dotée d’une carte Wi-Fi inutilisée ([le service Docker](../../listener/README.fr.md)) ou un appareil ESPHome entend, sans rien émettre, les trames échangées avec les BSSID que vous déclarez dans **Radios et réseaux Wi-Fi**, et les publie dans Home Assistant par MQTT ([le contrat de l’écouteur](../listener-contract.md)). Centre réseau n’a besoin d’aucun réglage : il reconnaît un écouteur à son appareil, et rapproche chaque client entendu par son adresse MAC.
+
+- **Placement.** Un client qu’un écouteur entend avec un BSSID déclaré est placé sous cette borne, avec la mention *borne entendue par l’écouteur Wi-Fi*, et la bande de la trame quand aucune source n’en mesure une. Un parent déclaré, une borne que nomment le routeur ou le BSSID du client lui-même, et un routeur qui place le client sur un autre réseau l’emportent toujours ; l’écouteur l’emporte sur une estimation d’après l’adresse IP et sur une déduction par le nom du réseau.
+- **Présence.** Le traceur d’un écouteur compte comme un scan du réseau, après la liste des clients du routeur : un téléphone en veille n’émet rien et se lit absent pour l’écouteur alors que son routeur le liste encore.
+- **Inventaire.** Chaque client entendu rejoint l’appareil de son adresse MAC, avec l’écouteur parmi ses sources ; un appareil que le routeur ne liste pas arrive dans **Nouveaux**. L’écouteur lui-même n’est pas un appareil à examiner.
+- **Radios.** **Radios et réseaux Wi-Fi** montre, sur chaque radio qu’un écouteur entend, son canal, sa largeur de canal et sa norme, avec **Compléter**, qui remplit la norme et la largeur là où elles ne sont pas encore précisées ; rien n’est enregistré avant **Enregistrer**.
+- **BSSID à écouter.** Centre réseau écrit les BSSID déclarés dans les quatre entités **BSSID à écouter** de l’écouteur (76 BSSID au plus) pendant que la supervision tourne, et seulement quand ils diffèrent : ce sont les seules entités d’une autre intégration qu’il écrit. L’écouteur ne garde que les trames de ces BSSID.
+- **Le couper.** **Configuration → Sources réseau → Écouteurs Wi-Fi** coupe la source pour Centre réseau : rien de ce que publie un écouteur n’est lu, et ses entités de BSSID sont vidées, si bien que l’écouteur ne garde plus rien. La même ligne dit, pour chaque écouteur, s’il est à l’écoute et combien de BSSID et de clients il a.
+
+Le signal que lit un écouteur dit comment il entend le client, jamais la qualité du lien du client : il n’est pas présenté comme qualité de lien. Un écouteur n’entend que le 2,4 et le 5 GHz, un canal à la fois, dans sa propre portée.
+
 ## Ports d’un switch et débit de bout en bout
 
 [English](../user-guide.md#ports-of-a-switch-and-end-to-end-rate)

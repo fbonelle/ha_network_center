@@ -223,7 +223,8 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
     const band = this.bandLabel(node) || this.messages.unknown;
     // A band read from the client's BSSID, or deduced from a network name on a single band, says so.
     facts.add(this.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID"
-      : node.wifi_band_source === "ssid" ? band + " · " + this.messages.radios.band_deduced : band);
+      : node.wifi_band_source === "ssid" ? band + " · " + this.messages.radios.band_deduced
+      : node.wifi_band_source === "listener" ? band + " · " + this.messages.radios.band_listener : band);
   }
   // The radio of its access point gives the Wi-Fi standard and the declared capacity of the link.
   if (node.wifi_standard || node.wifi_rate_mbps) {

@@ -122,7 +122,15 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
         dependency = {"dhcp":"dhcp", "mdns":"zeroconf", "ssdp":"ssdp"}.get(key)
         rows.append({"key": key, "name": name, "native": True, "enabled": key not in disabled,
                      "provides": [key], "state": "available" if not dependency or dependency in loaded else "unavailable"})
-    for key in sorted((set(evidence) | disabled) - NATIVE.keys()):
+    # The Wi-Fi listeners are one source whatever integration carries them (MQTT today), with
+    # each listener's state: Network Center reads their trackers and radios, and fills their slots.
+    from .listeners import LISTENER_SOURCE, ListenerIndex, listener_rows
+    listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices)
+    enabled = LISTENER_SOURCE not in disabled
+    rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
+                 "state": ("used" if enabled else "available") if listeners else "unavailable",
+                 "provides": ["listener"] if listeners else ["absent"], "listeners": listeners})
+    for key in sorted((set(evidence) | disabled) - NATIVE.keys() - {LISTENER_SOURCE}):
         capabilities = sorted(evidence.get(key, ()))
         usage = "used" if key in used and key not in disabled else "available" if capabilities else "unavailable"
         rows.append({"key": key, "name": PROVIDERS.get(key, key), "native": False, "enabled": key not in disabled,

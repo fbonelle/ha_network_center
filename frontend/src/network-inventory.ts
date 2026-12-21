@@ -214,7 +214,8 @@ class NetworkInventory {
   }
   private sourceNames(item:InventoryRow) {
     const topology = this.messages?.topology ?? "";
-    return [...item.sources.map(s=>s==="arp"?"ARP":s==="dhcp"?"DHCP":s==="registry"?"Home Assistant":topology),
+    return [...item.sources.map(s=>s==="arp"?"ARP":s==="dhcp"?"DHCP":s==="registry"?"Home Assistant"
+      :s==="wifi_listener"?this.messages?.listeners.name ?? s:topology),
       ...(item.providers ?? []).map(key => this.providerName(key))];
   }
   private compare(row:InventoryRow) {

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from .const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
 from .link_quality import link_sources, read_link_from
+from .listeners import LISTENER_SOURCE, Heard, ListenerCache, heard_clients, heard_radios
 from .measurements import measurement
 from .models import Node
 from .network_sources import client_band
@@ -35,12 +37,17 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# Equipment a listener never places: it carries clients, it is not one.
+INFRASTRUCTURE_TYPES = frozenset({"router", "gateway", "switch", "access_point"})
+
 
 
 class SourceReading:
     """The reading steps of a supervision refresh. Mixed into the runtime class."""
 
     _link_sources: dict[UUID, LinkSources]
+    # The listeners' entities, read again from the entity registry every few seconds.
+    listener_cache: ListenerCache
     # The topology the owners of declared trackers were listed for, and those owners.
     _tracker_owners: tuple[Any, dict[str, UUID]] = (None, {})
     _wired_without_candidate: int
@@ -82,8 +89,16 @@ class SourceReading:
                 readings.network_routers.setdefault(key, router)
         self._read_wan(now)
         observer_root = self.topology.roots.get(self.observer_id) if self.observer_id else None
+        heard: dict[str, Heard] = {}
+        if LISTENER_SOURCE not in self.source_states.disabled:
+            index = self.listener_cache.get(entities)
+            radios = self.topology.network_sources.radios
+            heard = heard_clients(index, self.source_states, radios)
+            readings.heard_radios = heard_radios(index, self.source_states, radios)
         for node in self.topology.nodes.values():
             self._place_node(node, readings, entities, now)
+            if heard and node.mac_addresses:
+                self._place_heard(node, readings, heard)
             self._read_node(node, readings, entities, now, observer_root)
         # Before anything reads the medium a router reports: a Wi-Fi interface on a cable is
         # seen through a bridge.
@@ -125,6 +140,38 @@ class SourceReading:
             for associations in (readings.estimated_wifi, readings.observed_wifi):
                 if (ap := associations.get(node.node_id)) and serving_router(self.topology, UUID(ap)) != node.assigned_router_id:
                     associations.pop(node.node_id)
+
+    def _place_heard(self, node: Node, readings: RefreshReadings, heard: Mapping[str, Heard]) -> None:
+        """Place a client a Wi-Fi listener hears with a declared BSSID under that access point.
+
+        An estimate (``estimated_wifi_source: listener``): it gives way to a declared parent,
+        to an access point a source names (the router or the client's own BSSID), and to a
+        router that places the client on another network; it wins over the subnet and, the
+        deduction from the network name running afterwards, over that deduction. The band of
+        the frame is the band when no source measures one.
+        """
+        if (node.parent_id or node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
+                or self.topology.children[node.node_id] or node.node_id in readings.observed_wifi):
+            return
+        frames = [found for mac in node.mac_addresses if (found := heard.get(mac))]
+        if not frames:
+            return
+        latest = max(frames, key=lambda item: item.at)
+        access_point = self.topology.network_sources.radios.get(latest.bssid)
+        if access_point is None:
+            return
+        router = serving_router(self.topology, UUID(access_point))
+        placed = readings.network_routers.get(node.node_id)
+        if node.assigned_router_id and router != node.assigned_router_id:
+            return
+        if placed and router and placed != str(router):
+            return
+        readings.estimated_wifi[node.node_id] = access_point
+        readings.listener_wifi.add(node.node_id)
+        if router and not placed:
+            readings.network_routers[node.node_id] = str(router)
+        if latest.band_ghz is not None and not readings.wifi_bands.get(node.node_id, (None, None))[0]:
+            readings.wifi_bands[node.node_id] = (latest.band_ghz, "listener")
 
     def attached_trackers(self, node: Node) -> tuple[str, ...]:
         """The trackers of the record's attached reports, as the last address reading found them.

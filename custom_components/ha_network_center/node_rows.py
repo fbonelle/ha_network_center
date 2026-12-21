@@ -42,6 +42,8 @@ class NodeRows:
 
     _candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]]
     _deduced_wifi: set[UUID]
+    _listener_wifi: set[UUID]
+    _heard_radios: dict[str, dict[str, Any]]
     _detected_links: dict[UUID, tuple[str, str, float | None, float | None]]
     _link_sources: dict[UUID, LinkSources]
     _organizations: dict[UUID, dict[str, Any]]
@@ -120,12 +122,22 @@ class NodeRows:
         """The declared radios of a radio equipment, or what its access point's radios say of a client."""
         if node.node_type in RADIO_NODES:
             return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
-                            "backhaul": node.backhaul})
+                            "backhaul": node.backhaul, "heard_radios": self._radios_heard(node) or None})
         link = (self._wifi_links and self._wifi_links.get(node.node_id)) or {}
         if not estimated_wifi or node.node_id not in estimated_wifi:
             return link
-        # How an estimated access point was found: the client's subnet, or its network name.
-        return {"estimated_wifi_source": "ssid" if node.node_id in self._deduced_wifi else "subnet", **link}
+        # How an estimated access point was found: a listener that hears the client with one of
+        # its BSSIDs, the client's network name, or its subnet.
+        source = ("listener" if node.node_id in self._listener_wifi
+                  else "ssid" if node.node_id in self._deduced_wifi else "subnet")
+        return {"estimated_wifi_source": source, **link}
+
+    def _radios_heard(self, node: Node) -> list[dict[str, Any]]:
+        """What the listeners hear of the declared BSSIDs of a radio equipment, in BSSID order."""
+        if not self._heard_radios:
+            return []
+        declared = {network.bssid for radio in node.wifi_radios for network in radio.networks if network.bssid}
+        return [dict(self._heard_radios[bssid]) for bssid in sorted(declared) if bssid in self._heard_radios]
 
     def _link_payload(self, node: Node, online: bool, now: float) -> dict[str, Any]:
         """The link detected for an equipment that declares none, and whether to ask how it is linked.

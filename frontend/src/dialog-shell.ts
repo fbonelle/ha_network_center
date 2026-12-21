@@ -647,6 +647,8 @@ const dialogShellStyles = `
   .nc-radio-section > .nc-button {align-self:flex-start}
   .nc-radio-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px}
   .nc-radio-card {display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--divider-color);border-radius:16px;min-width:0}
+  .nc-radio-heard {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px}
+  .nc-radio-heard p {margin:0;flex:1 1 12rem}
   .nc-radio-card-head {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--nc-font-l)}
   .nc-radio-card-head select {font-weight:500}
   .nc-radio-field {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--nc-font-m);

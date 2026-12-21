@@ -30,6 +30,35 @@ class InventoryTests(TestCase):
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get", return_value=Obj()))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device", return_value=[]))
 
+    def test_a_listener_is_no_client_and_the_clients_it_hears_join_their_rows(self):
+        """A Wi-Fi listener's device holds every client tracker: each joins the row of its MAC address."""
+        from homeassistant.core import State
+
+        known = Obj(entity_id="device_tracker.known", unique_id="hnc_listener_020000000001_client_020000000001",
+                    platform="mqtt", disabled_by=None, device_id="listener", domain="device_tracker")
+        new = Obj(entity_id="device_tracker.new", unique_id="hnc_listener_020000000001_client_020000000003",
+                  platform="mqtt", disabled_by=None, device_id="listener", domain="device_tracker")
+        self.entry.data["nodes"][0]["mac_addresses"] = [self.mac]
+        self.devices.append(Obj(id="listener", name="Synthetic listener", name_by_user=None, disabled_by=None,
+                                identifiers={("mqtt", "hnc_listener_020000000001")}, connections=set(),
+                                manufacturer="Network Center", model="Wi-Fi listener (Docker)"))
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get",
+                                return_value=Obj(entities={known.entity_id: known, new.entity_id: new})))
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                return_value=[known, new]))
+        states = {"device_tracker.known": State("device_tracker.known", "home", {"mac": self.mac}),
+                  "device_tracker.new": State("device_tracker.new", "not_home", {"mac": "02:00:00:00:00:03"})}
+        self.hass.states = Obj(get=states.get)
+        rows = {row["key"]: row for row in preview(self.hass, self.entry)["rows"]}
+        self.assertNotIn("listener", rows, "the listener itself is not a device to review")
+        self.assertEqual((rows[self.node]["sources"], rows[self.node]["trackers"]),
+                         (["topology", "wifi_listener"], ["device_tracker.known"]))
+        self.assertEqual((rows["mac:02:00:00:00:00:03"]["policy"], rows["mac:02:00:00:00:00:03"]["sources"]),
+                         ("review", ["wifi_listener"]), "a device the router does not list is new to review")
+        self.entry.options = {"disabled_network_sources": ["wifi_listener"]}
+        rows = {row["key"]: row for row in preview(self.hass, self.entry)["rows"]}
+        self.assertEqual(list(rows), [self.node], "the listeners' source turned off reads nothing of them")
+
     def test_names_decoded_twice_are_read_again(self):
         doubled = "Example Co.\uff0cLtd".encode().decode("latin-1")
         self.assertEqual(readable(doubled), "Example Co.\uff0cLtd", "a UTF-8 name read as Latin-1 is read again")

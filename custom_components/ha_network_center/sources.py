@@ -8,6 +8,7 @@ from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS
 
+from .listeners import is_listener_tracker
 from .const import DOMAIN
 from .freshness import observation_issue
 from .measurements import connectivity
@@ -235,8 +236,12 @@ TRACKER_RANK = {"router": 0, "scan": 1, "gps": 2}
 
 
 def _tracker_kind(entry: Any, state: State | None) -> str | None:
-    """``router``, ``scan`` or ``gps``; None for a tracker that says nothing of the network (Bluetooth)."""
-    if entry.platform in SCAN_TRACKER_PLATFORMS:
+    """``router``, ``scan`` or ``gps``; None for a tracker that says nothing of the network (Bluetooth).
+
+    A Wi-Fi listener's tracker ranks as a scan: it hears a client only while the client
+    transmits, so a device asleep reads away from it while its router still lists it.
+    """
+    if entry.platform in SCAN_TRACKER_PLATFORMS or is_listener_tracker(entry):
         return "scan"
     source_type = state.attributes.get("source_type") if state is not None else None
     if source_type == "gps" or entry.platform == "mobile_app":

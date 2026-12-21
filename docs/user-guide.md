@@ -447,6 +447,21 @@ Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is
 
 A client seen on a network, or on a band, that its access point does not declare is listed in **Inventory → Inconsistencies**: either the declaration is incomplete, or the client is not where the tree says.
 
+## Wi-Fi listeners
+
+[Français](fr/user-guide.md#écouteurs-wi-fi)
+
+A router sees the clients of an access point outside its mesh as wired, and does not say which access point serves them. A **Wi-Fi listener** fills that gap: a Linux host with a spare Wi-Fi card ([the Docker service](../listener/README.md)) or an ESPHome device hears, without transmitting, the frames exchanged with the BSSIDs you declare under **Radios and Wi-Fi networks**, and publishes them to Home Assistant through MQTT ([the listener contract](listener-contract.md)). Network Center needs no setting: it recognises a listener by its device, and matches each client it hears by the client's MAC address.
+
+- **Placement.** A client a listener hears with a declared BSSID is placed under that access point, marked *heard by the Wi-Fi listener*, with the band of the frame when no source measures one. A declared parent, an access point the router or the client's own BSSID names, and a router that places the client on another network always win; the listener wins over an estimate from the IP address and over a deduction from the network name.
+- **Presence.** A listener's tracker counts like a network scan, after the router's client list: a phone asleep transmits nothing and reads away from the listener while its router still lists it.
+- **Inventory.** Each client heard joins the device of its MAC address, with the listener among its sources; a device the router does not list arrives in **New**. The listener itself is not a device to review.
+- **Radios.** **Radios and Wi-Fi networks** shows, on each radio a listener hears, its channel, channel width and standard, with **Fill in**, which completes the standard and the width where they are not specified yet; nothing is saved before **Save**.
+- **BSSIDs to listen to.** Network Center writes the declared BSSIDs into the listener's four **BSSIDs to listen to** entities (76 BSSIDs at most) while supervision runs, and only when they differ: these are the only entities of another integration it writes to. The listener keeps only the frames of those BSSIDs.
+- **Turning it off.** **Configuration → Network sources → Wi-Fi listeners** turns the source off for Network Center: nothing a listener publishes is read, and its BSSID entities are emptied, so the listener keeps nothing. The same line says, for each listener, whether it is listening and how many BSSIDs and clients it has.
+
+The signal a listener reads is how well it hears the client, never the quality of the client's link: it is not shown as link quality. A listener hears 2.4 and 5 GHz only, one channel at a time, within its own range.
+
 ## Ports of a switch and end-to-end rate
 
 [Français](fr/user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)

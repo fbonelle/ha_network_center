@@ -13,6 +13,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
+from .listeners import is_listener_device, is_listener_tracker
 from .measurements import MEASUREMENTS
 from .provider_settings import device_enabled, device_entry_ids
 from .sources import CONNECTIVITY_PROVIDERS, is_kuma_status
@@ -149,7 +150,8 @@ def candidates(hass: HomeAssistant, topology: Topology, excluded: Collection[str
     mac_counts = Counter(mac for macs in macs_by_device.values() for mac in macs)
     result: list[dict[str, Any]] = []
     for device in devices:
-        if device.id in ineligible or (disabled and not device_enabled(hass, device, disabled)):
+        # A Wi-Fi listener hears clients and is not one of them.
+        if device.id in ineligible or (disabled and not device_enabled(hass, device, disabled)) or is_listener_device(device):
             continue
         macs = macs_by_device[device.id]
         if not macs and not registered_trackers(er.async_entries_for_device(entities, device.id, include_disabled_entities=True)):
@@ -231,7 +233,8 @@ def tracker_router(hass: HomeAssistant, records: Collection[Any], tracker: str,
     """
     entities = er.async_get(hass)
     entity = entities.async_get(tracker)
-    if entity is None or not entity.config_entry_id:
+    # A Wi-Fi listener's tracker belongs to the listener's integration (MQTT), never to a router.
+    if entity is None or not entity.config_entry_id or is_listener_tracker(entity):
         return None
     devices = dr.async_get(hass)
     routers = set()

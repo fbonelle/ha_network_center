@@ -115,10 +115,11 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
   this.sourceFeedback.replaceChildren();
   this.sourceControlsBody.inert = true;
   try {
-    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable"}[]>({
+    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable";listeners?:ListenerRow[]}[]>({
       type:"ha_network_center/network_sources",...(change ? {change} : {})});
-    // Integrations are named as Home Assistant names them, from their manifests.
-    const unnamed = rows.filter(row => !row.native && !this.integrationNames.has(row.key)).map(row => row.key);
+    // Integrations are named as Home Assistant names them, from their manifests; the Wi-Fi
+    // listeners are a source of this integration, named in the reader's language.
+    const unnamed = rows.filter(row => !row.native && row.key !== "wifi_listener" && !this.integrationNames.has(row.key)).map(row => row.key);
     if (unnamed.length) {
       try {
         const manifests = await this.current.callWS<{domain:string; name:string}[]>({type:"manifest/list", integrations:unnamed});
@@ -139,13 +140,21 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
           input.checked=row.enabled;
           void this.loadSourceControls({key:row.key,enabled});
         };
-        const name = (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
+        const name = row.key === "wifi_listener" ? this.messages.listeners.name
+          : (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
         input.setAttribute("aria-label",this.messages.panel_tasks.use_source+" · "+name);
         // The group legend already states whether the source is used.
         label.append(input,name);
         const description = document.createElement("small");
         description.textContent = row.provides.map(key=>this.messages.source_capabilities[key]).join(" · ");
         label.append(description);
+        // Each listener says whether it listens, how many BSSIDs it listens to and how many clients it hears.
+        for (const listener of row.listeners ?? []) {
+          const line = document.createElement("small");
+          line.className = "source-listener";
+          line.textContent = listenerLine(this.messages, this.locale.language, listener);
+          label.append(line);
+        }
         group.append(label);
       }
       this.sourceControlsBody.append(group);
@@ -158,6 +167,19 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
   }
   finally { this.sourceControlsBody.inert = false; }
+}
+
+/** One Wi-Fi listener as the network sources describe it. */
+interface ListenerRow { name?: string | null; state: "listening" | "idle" | "error" | "offline"; declared?: number; clients?: number }
+
+/** A listener's line: its name, its state, the BSSIDs it listens to and the clients it hears. */
+function listenerLine(messages: TopologyMessages, language: string, listener: ListenerRow): string {
+  const words = messages.listeners;
+  const count = (one: string, other: string, value: number) =>
+    (new Intl.PluralRules(language).select(value) === "one" ? one : other).replace("{count}", value.toLocaleString(language));
+  return [(listener.name || words.unnamed) + " · " + words.states[listener.state],
+    listener.declared != null ? count(words.declared_one, words.declared_other, listener.declared) : "",
+    listener.clients != null ? count(words.clients_one, words.clients_other, listener.clients) : ""].filter(Boolean).join(" · ");
 }
 
 // One switch per line: its name and what it does on the left, the switch on the right.

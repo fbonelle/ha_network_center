@@ -113,6 +113,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     const origin = (value: string) => value === this.messages.wifi_observed ? groups.origin_observed
       : value === this.messages.wifi_estimated_by_ip ? groups.origin_estimated
       : value === this.messages.radios.deduced_ap ? this.messages.radios.origin_deduced
+      : value === this.messages.radios.listener_ap ? this.messages.radios.origin_listener
       : value === this.messages.wifi_last_known ? groups.origin_last_known : groups.origin_declared;
     explanation.textContent = hints.size > 1
       ? this.format(groups.mixed, {origins: [...hints].map(([value, count]) =>
@@ -120,6 +121,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       : hint === this.messages.wifi_observed ? groups.observed
       : hint === this.messages.wifi_estimated_by_ip ? groups.estimated
       : hint === this.messages.radios.deduced_ap ? this.messages.radios.group_deduced
+      : hint === this.messages.radios.listener_ap ? this.messages.radios.group_listener
       : hint === this.messages.wifi_last_known ? groups.last_known
       : hint === this.messages.network_only ? groups.network
       : station ? groups.declared : groups.unknown;

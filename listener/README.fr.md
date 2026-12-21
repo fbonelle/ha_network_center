@@ -78,3 +78,12 @@ Une carte entend un canal à la fois : avec des bornes sur plusieurs canaux, l'�
 de l'un à l'autre, et un client qui émet peu peut être entendu avec quelques secondes de
 retard. Il n'entend pas le 6 GHz. Le signal qu'il publie (`listener_rssi`) dit comment
 l'écouteur entend le client, pas la qualité de la liaison du client.
+
+## Dans Centre réseau
+
+Centre réseau trouve l'écouteur tout seul : rien n'est à régler. Il écrit les BSSID déclarés
+dans **Radios et réseaux Wi-Fi** dans les quatre entités **BSSID à écouter**, place chaque client
+entendu sous la borne de son BSSID, ajoute à l'inventaire les clients que le routeur ne liste
+pas, et propose dans la fenêtre des radios ce que l'écouteur entend de chaque radio. Couper
+**Écouteurs Wi-Fi** dans **Configuration → Sources réseau** vide ces entités : l'écouteur ne
+garde alors plus rien. Voir [Écouteurs Wi-Fi](../docs/fr/user-guide.md#écouteurs-wi-fi).

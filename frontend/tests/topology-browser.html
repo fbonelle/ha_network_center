@@ -201,7 +201,9 @@
           if (window.sourceFault) throw Error("synthetic sources failure");
           if (message.change) window.arpEnabled=message.change.enabled;
           return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
-                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"}];
+                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"},
+                  {key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
+                   listeners:[{name:"Garage listener",state:"listening",declared:6,clients:1}]}];
         }
         if (type === "ha_network_center/merge_equipment") {
           if (message.confirmation) window.mergedDevice = message.remove;
@@ -2013,7 +2015,8 @@
         const findingNodes = [
           {...nodes[0], is_root:true, link:"unknown", node_type:"router", mesh_role:"controller", wifi_radios:[
             {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
-            {networks:[{ssid:"Demo-IoT"}]}]},
+            {networks:[{ssid:"Demo-IoT"}]}],
+            heard_radios:[{bssid:"02:00:00:00:00:05", band_ghz:5, channel:36, channel_width_mhz:80, standard:"wifi6"}]},
           {...nodes[1], node_type:"access_point"}, nodes[2], nodes[3],
           {node_id:"sw1", name:"Switch A", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"sw2", name:"Switch B", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
@@ -2097,6 +2100,17 @@
         refusals().querySelector("button").click();
         await settle();
         assert(window.__proposalDecisions[1].refused===false && !refusals(), "A refused proposal must be offered again on request");
+        // What a Wi-Fi listener hears of a radio is offered on its card: only what is not specified yet is filled in.
+        const heardLine = radioDialog.querySelector(".nc-radio-heard");
+        assert(heardLine?.querySelector("p").textContent==="Entendue par l’écouteur Wi-Fi : canal 36 · 80 MHz · Wi-Fi 6." &&
+          heardLine.querySelector("button")?.textContent==="Compléter" &&
+          heardLine.querySelector("button").getAttribute("aria-label")==="Compléter la radio 5 GHz avec ce que l’écouteur Wi-Fi entend",
+          "A radio a listener hears must say what it hears and offer to fill it in: "+heardLine?.textContent);
+        heardLine.querySelector("button").click();
+        const heardCard = radioDialog.querySelector(".nc-radio-card");
+        assert(heardCard.querySelectorAll("select")[1].value==="wifi6" && heardCard.querySelectorAll("select")[2].value==="80" &&
+          !radioDialog.querySelector(".nc-radio-heard button") && !radioSave().disabled,
+          "Filling in must set the width only, keep the declared standard and leave nothing more to fill");
         radioDialog.querySelector(".nc-radio-proposals li button").click();
         assert(gridRows().length===3 && gridRows()[2].hasAttribute("data-proposed") && !radioDialog.querySelector(".nc-radio-proposals") &&
           radioDialog.querySelectorAll(".nc-radio-card").length===3 && !radioSave().disabled, "An accepted proposal must add its radio and its network, dashed until saved");
@@ -2134,7 +2148,7 @@
         assert(!radioDialog.open && window.radioWrite.node_id==="0" && !("mesh_role" in window.radioWrite) && window.radioWrite.backhaul==="wired" &&
           JSON.stringify(window.radioWrite.previous)===JSON.stringify(findingNodes[0].wifi_radios) &&
           JSON.stringify(window.radioWrite.radios)===JSON.stringify([
-            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
+            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, channel_width_mhz:80, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
             {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
             {networks:[{ssid:"Demo-IoT "}]}]),
           "Saving must send the radios once, with what the window was opened on, the names as typed and only the place it changed: "+
@@ -2660,6 +2674,12 @@
         await settle();
         const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
         assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
+        // The Wi-Fi listeners are named in the reader's language, each with its state, BSSIDs and clients.
+        const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.querySelector(".source-listener"));
+        assert(listenerSource?.firstChild.nextSibling?.textContent==="Écouteurs Wi-Fi" &&
+          listenerSource.querySelector("small").textContent==="Clients Wi-Fi entendus près des bornes déclarées" &&
+          listenerSource.querySelector(".source-listener").textContent==="Garage listener · à l’écoute · 6 BSSID écoutés · 1 client entendu",
+          "The listeners must be named with their state: "+listenerSource?.textContent);
         arp.click(); await settle();
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");

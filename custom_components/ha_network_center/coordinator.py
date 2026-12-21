@@ -45,6 +45,7 @@ from .health import Health, evaluate
 from .identity_probes import PROBES
 from .incidents import reconcile
 from .link_quality import LinkSources, published_links
+from .listeners import LISTENER_SOURCE, ListenerCache, ListenerSlots
 from .maintenance_state import MaintenanceState
 from .models import Node, Source, Status
 from .node_entities import NodeEntities
@@ -251,6 +252,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.placement_summary: tuple[int, int] | None = None
         self._wired_without_candidate = 0
         self._deduced_wifi: set[UUID] = set()
+        # Clients a Wi-Fi listener places, and what the listeners hear of each declared radio.
+        self._listener_wifi: set[UUID] = set()
+        self._heard_radios: dict[str, dict[str, Any]] = {}
+        # The listeners' entities, and the BSSID slots kept equal to the declared radios.
+        self.listener_cache = ListenerCache()
+        self.listener_slots = ListenerSlots(hass)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -472,6 +479,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         for remove in self.unsubscribe:
             remove()
         self.unsubscribe.clear()
+        self.listener_slots.cancel()
         _LOGGER.debug("Stopped supervision subscriptions")
 
     @callback
@@ -528,6 +536,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         entities = er.async_get(self.hass)
         readings, changes, old_ids = self._evaluate(now, entities, trace)
         self.effects.run("incident_events", self._announce_incidents, changes, old_ids)
+        # The listeners receive the declared BSSIDs, or nothing while their source is off.
+        self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(entities),
+                         self.topology, LISTENER_SOURCE not in self.source_states.disabled, now)
         payload, previous_evidence = self._build_snapshot(readings, entities, now)
         if payload == self.snapshot:
             return
@@ -589,6 +600,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What the equipment rows read besides the health: kept for them and for get_node.
         self._wired_without_candidate = 0
         self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
+        self._listener_wifi, self._heard_radios = readings.listener_wifi, readings.heard_radios
         self._ports, self._path_rates = readings.ports, readings.path_rates
         self._detected_links = readings.detected_links
         self.radio_fills = readings.radio_fills

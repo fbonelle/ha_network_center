@@ -78,3 +78,12 @@ One card hears one channel at a time: with access points on several channels, th
 goes from one to the other, so a client that sends little may be heard a few seconds late. It
 does not hear 6 GHz. The signal it reports (`listener_rssi`) is how well the listener hears the
 client, not the quality of the client's link.
+
+## In Network Center
+
+Network Center finds the listener by itself: nothing is set. It writes the BSSIDs declared
+under **Radios and Wi-Fi networks** into the four **BSSIDs to listen to** entities, places each
+client heard under the access point of its BSSID, adds the clients the router does not list to
+the inventory, and offers what the listener hears of each radio in the radio window. Turning
+**Wi-Fi listeners** off in **Configuration → Network sources** empties those entities: the
+listener then keeps nothing. See [Wi-Fi listeners](../docs/user-guide.md#wi-fi-listeners).

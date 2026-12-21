@@ -38,12 +38,12 @@ interface TopologyNode {
   usual_ssid?: string;
   observed_bssid?: string | null;
   radio_ap?: string | null;
-  // Where the band comes from: the router's report, the radio of the client's BSSID, or a
-  // network name its access point broadcasts on a single band.
-  wifi_band_source?: "tracker" | "bssid" | "ssid" | null;
-  // How an estimated access point was found: the client's subnet, or a network name that a
-  // single access point broadcasts.
-  estimated_wifi_source?: "subnet" | "ssid";
+  // Where the band comes from: the router's report, the radio of the client's BSSID, a
+  // network name its access point broadcasts on a single band, or a Wi-Fi listener's frame.
+  wifi_band_source?: "tracker" | "bssid" | "ssid" | "listener" | null;
+  // How an estimated access point was found: the client's subnet, a network name that a
+  // single access point broadcasts, or a Wi-Fi listener that hears it with one of its BSSIDs.
+  estimated_wifi_source?: "subnet" | "ssid" | "listener";
   // The Wi-Fi standard and the declared capacity of the radio the client is on.
   wifi_standard?: WifiStandard;
   wifi_rate_mbps?: number;
@@ -57,6 +57,8 @@ interface TopologyNode {
   // An access point, router or gateway: its radios with the networks each broadcasts, its
   // place in a mesh and how it reaches the wired network.
   wifi_radios?: WifiRadio[];
+  /** What the Wi-Fi listeners hear of its declared BSSIDs: band, channel, channel width and standard. */
+  heard_radios?: HeardRadio[];
   mesh_role?: "controller" | "agent" | "standalone";
   backhaul?: "wired" | "wireless";
   observed_wifi_parent_id?: string | null;
@@ -156,6 +158,8 @@ interface WifiRadio {
   channel_width_mhz?: number;
   networks: WifiNetwork[];
 }
+/** What a Wi-Fi listener hears of one declared BSSID, in the values the radio declarations accept. */
+interface HeardRadio { bssid: string; band_ghz: number; channel?: number; channel_width_mhz?: number; standard?: WifiStandard }
 interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
@@ -358,9 +362,10 @@ function radioSummary(messages: TopologyMessages, language: string, node: {wifi_
     bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : ""].filter(Boolean).join(" · ");
 }
 
-/** The label of an estimated access point: found from the client's subnet, or from its network name. */
+/** The label of an estimated access point: found from the client's subnet, its network name or a Wi-Fi listener. */
 function estimatedLabel(messages: TopologyMessages, node: {estimated_wifi_source?: string}): string {
-  return node.estimated_wifi_source === "ssid" ? messages.radios.deduced_ap : messages.wifi_estimated_by_ip;
+  return node.estimated_wifi_source === "ssid" ? messages.radios.deduced_ap
+    : node.estimated_wifi_source === "listener" ? messages.radios.listener_ap : messages.wifi_estimated_by_ip;
 }
 
 /** Whether an equipment belongs to the backbone: network equipment, or anything others hang from. */

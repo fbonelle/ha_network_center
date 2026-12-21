@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from ipaddress import IPv4Address
 from itertools import islice
 from pathlib import Path
@@ -17,6 +17,8 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN, REPORT_REVIEWS
 from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, registered_trackers, suggested_sources, tracker_router
 from .equipment_edits import edited_record, still_referenced, tracking
+from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device
+from .network_sources import bssid as parse_bssid
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
 from .sources import kuma_host_binding
@@ -262,8 +264,11 @@ def _source_devices(record: Mapping[str, Any], entities: Any, disabled: Collecti
 
 
 def _inventoried(hass: HomeAssistant, dev: Any, disabled: Collection[str]) -> bool:
-    """Whether a registry device belongs in the inventory: enabled, from an enabled source, not ours."""
-    if dev.disabled_by or (disabled and not device_enabled(hass, dev, disabled)):
+    """Whether a registry device belongs in the inventory: enabled, from an enabled source, not ours.
+
+    A Wi-Fi listener hears clients and is not one: its trackers are read by their MAC instead.
+    """
+    if dev.disabled_by or (disabled and not device_enabled(hass, dev, disabled)) or is_listener_device(dev):
         return False
     return isinstance(dev, dr.ChildDeviceEntry) or not any(i and i[0] == DOMAIN for i in dev.identifiers)
 
@@ -278,6 +283,38 @@ def _address_observations(hass: HomeAssistant, disabled: Collection[str],
                      for info in async_discovered_service_info(hass) if re.fullmatch(r"[a-fA-F0-9]{12}", info.macaddress))
     found.extend((mac, ip, None, "arp") for mac, ip in (() if "arp" in disabled else neighbors or ()))
     return found
+
+
+def _heard_clients(hass: HomeAssistant, entities: Any) -> list[tuple[str, str]]:
+    """Each Wi-Fi listener's client tracker with the client's MAC address, as the tracker publishes it."""
+    found = []
+    for tracker in ListenerIndex.read(entities).client_trackers():
+        state = hass.states.get(tracker)
+        value = state.attributes.get("mac") if state is not None else None
+        if isinstance(value, str) and (mac := parse_bssid(value)):
+            found.append((tracker, mac))
+    return found
+
+
+def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection[str], rows: Mapping[str, dict[str, Any]],
+                        owners: Mapping[str, set[str]], new_row: Callable[[str], Any]) -> None:
+    """Join each client a Wi-Fi listener hears to the row of its MAC address, or make one to review.
+
+    A device the router does not list, heard talking to a declared access point, is new to
+    review; a known one gains the listener as a source and its tracker, read as a scan.
+    Nothing is read while the listeners' source is turned off.
+    """
+    if LISTENER_SOURCE in disabled:
+        return
+    for tracker, mac in _heard_clients(hass, entities):
+        if not owners[mac]:
+            new_row(mac)
+        for key in owners[mac]:
+            item = rows[key]
+            if LISTENER_SOURCE not in item["sources"]:
+                item["sources"].append(LISTENER_SOURCE)
+            if tracker not in item["trackers"]:
+                item["trackers"] = sorted({*item["trackers"], tracker})
 
 
 def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
@@ -365,6 +402,8 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
     for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
         observe(mac, ip, name, source)
+    _join_heard_clients(hass, entities, disabled, rows, owners,
+                        lambda mac: row("mac:" + mac, mac, "review", LISTENER_SOURCE, macs=[mac]))
     _mark_conflicts(hass, rows, owners)
     return rows
 

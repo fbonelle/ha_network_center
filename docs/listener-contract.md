@@ -121,6 +121,19 @@ longer declared has its entity removed.
 | `clients` | Clients currently `home`. |
 | `dropped` | Frames dropped because the listener could not keep up. |
 
+## What Network Center does with it
+
+Network Center reads the listener through Home Assistant only and needs no setting: it knows a
+listener by its device (manufacturer and model above) and each entity by its unique identifier.
+It fills the slots with the BSSIDs it declares while its supervision runs, writing a slot only
+when its published value differs, and empties every slot while its **Wi-Fi listeners** source is
+turned off. A client tracker that is `home` with a declared BSSID places that client under the
+access point of the BSSID, as an estimate below what a router or the client's own BSSID names,
+and counts as presence evidence of the rank of a network scan; the client joins the inventory by
+its `mac`. A radio's `channel_width` and `standard` are offered in the radio window, never
+written without the administrator. `listener_rssi` is never read as link quality. See the
+[specification](../SPECIFICATION.md#sources-freshness-and-attachment).
+
 ## Listening plan
 
 One card hears one channel at a time. While a declared BSSID has not been found, or its
