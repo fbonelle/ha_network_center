@@ -15,8 +15,9 @@ The frontend is a set of global TypeScript scripts assembled in the order of `fr
 | `wifi-inventory.ts`, `tree-navigation.ts`, `network-explorer.ts`, `network-overview.ts`, `network-infrastructure.ts`, `placement.ts` | Wi-Fi review, tree, column explorer, overview, backbone table and client placement. |
 | `topology-model.ts`, `topology-feed.ts`, `topology-styles.ts` | Snapshot types, the shared WebSocket feed and the shared stylesheet. |
 | `ha_network_center.ts` | The card and sidebar element: its state, constructor and lifecycle. |
+| `view-feed.ts`, `view-selection.ts`, `view-navigation.ts` | What each view holds through one object, which alone changes it: its topology subscription (the connection followed, the last revision, the epoch that tells a stale answer, the retries), its selection (the record open, a selection waiting for the first revision, whether an answer still belongs to the record) and its navigation (the view shown, the view each tab opens again, the page address and its history steps). The element reads them and reacts; their unit tests run without a browser. |
 | `panel-styles.ts`, `panel-build.ts`, `panel-pages.ts` | The element's style sheet, the construction of its shadow DOM and its tab pages. |
-| `panel-feed.ts`, `panel-navigation.ts`, `panel-settings.ts` | The topology feed, the address and tab navigation, and the settings it edits. |
+| `panel-feed.ts`, `panel-navigation.ts`, `panel-settings.ts` | What the element forgets on a new connection and draws from a revision, the tab bar and the pages it opens, and the settings it edits. |
 | `panel-render.ts`, `panel-overview.ts`, `panel-filters.ts`, `panel-tree.ts`, `panel-wifi-list.ts`, `panel-incidents.ts` | Rendering of each view from the snapshot. |
 | `panel-details.ts`, `panel-inspector.ts`, `panel-record-commands.ts`, `panel-declared-blocks.ts` | Selection and inspector: the record of an equipment, its tabs and commands, and its declared blocks (radios, ports, end-to-end rate). |
 | `panel-diagram.ts`, `panel-diagram-draw.ts` | The schematic and its drawing. |

@@ -45,11 +45,11 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
   this.topologyButton.type = "button";
   this.incidentsButton.type = "button";
   this.topologyButton.addEventListener("click", () => {
-    this.view = "topology";
+    this.navigation.go("topology");
     this.render();
   });
   this.incidentsButton.addEventListener("click", () => {
-    this.view = "incidents";
+    this.navigation.go("incidents");
     if (this.incidentPaging.state === "resolved") void this.loadIncidentHistory();
     else this.render();
   });
@@ -100,7 +100,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.incidentPrevious, this.incidentNext, this.incidentRefresh);
   this.diagramButton.type = "button";
   this.diagramButton.addEventListener("click", () => {
-    this.view = "diagram";
+    this.navigation.go("diagram");
     this.render();
   });
   if (this.manage) {
@@ -108,9 +108,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     const openView = (view: TopologyView) => {
       if (this.view === view) return;
       this.clearDetails();
-      this.view = view;
-      const group = panelViewGroup(view);
-      if (group) this.lastGroupView[group] = view;
+      this.navigation.go(view);
       this.render();
       console.debug("[ha_network_center] Opened panel navigation card", view);
     };
@@ -121,8 +119,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.view = view;
-      const group = panelViewGroup(view);
-      button.onclick = () => openView(group ? this.lastGroupView[group] : view);
+      button.onclick = () => openView(this.navigation.tabTarget(view));
       this.navigationButtons.set(view,button);
       nav.append(button);
     }
@@ -148,17 +145,17 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
   else nav.append(this.homeButton, this.infrastructureButton, this.topologyButton, this.diagramButton, this.wifiButton, this.incidentsButton);
   this.homeButton.type = "button";
   this.homeButton.addEventListener("click", () => {
-    this.view = "overview";
+    this.navigation.go("overview");
     this.render();
   });
   this.infrastructureButton.type = "button";
   this.infrastructureButton.addEventListener("click", () => {
-    this.view = "infrastructure";
+    this.navigation.go("infrastructure");
     this.render();
   });
   this.wifiButton.type = "button";
   this.wifiButton.addEventListener("click", () => {
-    this.view = "wifi";
+    this.navigation.go("wifi");
     this.render();
   });
 

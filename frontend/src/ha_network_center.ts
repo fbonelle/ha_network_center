@@ -86,10 +86,6 @@ class LanTopologyView extends HTMLElement {
   // In the panel, the details offer the same device in the other graph views.
   viewLinks = document.createElement("div");
   openPanelView?: (view: TopologyView) => void;
-  // View last written to the panel address; undefined until the first draw.
-  panelAddressView?: string;
-  // Set when the panel address named a view the panel does not have, until that is said.
-  addressNoticePending = false;
   wifiButton = document.createElement("button");
   list = document.createElement("div");
   search = document.createElement("input");
@@ -145,11 +141,14 @@ class LanTopologyView extends HTMLElement {
   // Set by the panel on its embedded explorer so the path joins the sub-view bar.
   explorerPathHost?: HTMLElement;
   readonly viewModeButtons = new Map<TopologyView, HTMLButtonElement>();
-  readonly lastGroupView: Record<PanelViewGroup, TopologyView> = {topology: "topology"};
   readonly embeddedCards = new Map<TopologyView, LanTopologyView>();
   embeddedScroll = 0;
   diagramButton = document.createElement("button");
-  view: TopologyView | PanelPage;
+  // The view shown, the view each tab opens again and the panel address: changed only
+  // through this ViewNavigation.
+  readonly navigation: ViewNavigation;
+  /** The view shown. */
+  get view(): ShownView { return this.navigation.view; }
   workspace = document.createElement("div");
   changesArea = document.createElement("section");
   panelOptions = new PanelOptions();
@@ -361,7 +360,7 @@ class LanTopologyView extends HTMLElement {
   constructor(readonly manage = false, readonly fixedView?: TopologyView) {
     super();
     // The panel and the tabbed card open on the overview.
-    this.view = fixedView ?? "overview";
+    this.navigation = new ViewNavigation(fixedView ?? "overview", this.navigationCards.map(card => card.view));
     const root = this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = panelStyleSheet;
@@ -545,12 +544,8 @@ class LanTopologyView extends HTMLElement {
     if (this.manage) {
       // An address naming a view (a bookmark, a reload, Back after leaving the panel)
       // opens that view instead of the overview.
-      const requested = this.addressView();
-      if (requested && requested !== this.view) {
-        this.view = requested;
-        const group = isPanelPage(requested) ? undefined : panelViewGroup(requested);
-        if (group) this.lastGroupView[group] = requested as TopologyView;
-      }
+      const requested = this.navigation.fromAddress();
+      if (requested) this.navigation.go(requested);
       window.addEventListener("popstate", this.followPanelAddress);
       this.sizePanel();
       window.addEventListener("resize",this.sizePanel);
@@ -583,7 +578,7 @@ class LanTopologyView extends HTMLElement {
     this.equipmentDiagnostic.reset();
     this.panelOptions.close();
     window.removeEventListener("popstate", this.followPanelAddress);
-    this.panelAddressView = undefined;
+    this.navigation.forgetAddress();
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
     this.sizing?.disconnect();
@@ -601,9 +596,8 @@ class LanTopologyView extends HTMLElement {
 
   // Back and Forward: open the view the restored address names, without a new step.
   readonly followPanelAddress = () => {
-    const view = this.addressView();
-    if (!view || view === this.view) return;
-    this.panelAddressView = view;
+    const view = this.navigation.followAddress();
+    if (!view) return;
     console.debug("[ha_network_center] Followed the panel address", view);
     if (view === "administration") this.openAdministration();
     else if (view === "quality") this.openQuality();
