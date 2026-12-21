@@ -49,6 +49,8 @@ class WifiRefresh:
     hass: HomeAssistant
     last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    radio_seen: dict[UUID, tuple[str, float]]
+    _radio_seen_saved_at: float
     link_unknown_since: dict[UUID, float]
     maintenance_store: Any
     paused_since: float | None
@@ -151,6 +153,52 @@ class WifiRefresh:
         if self._path_cache[0] is not topology or self._path_cache[1] != (parents, rates):
             self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
         readings.path_rates = self._path_cache[2]
+
+    def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float) -> None:
+        """Read a router's cable report for a Wi-Fi interface as a client seen through a bridge.
+
+        A MAC address belongs to one interface: the address a radio reading described (a band,
+        an access point, a BSSID, a network name, or the router's own list of Wi-Fi clients)
+        is a Wi-Fi interface and never comes on a cable. When the router reports it wired, it
+        sees it through a bridge: an access point on a cable whose clients it has not learnt
+        yet (a mesh access point the client just roamed to), or one outside its mesh. Within
+        ``last_radio_days`` of the last radio reading of the same router tracker, such a report
+        is read as Wi-Fi with its access point unknown: the Journal tells no change of medium,
+        the detected link stays Wi-Fi with the band last read, and no contradiction is flagged.
+        The raw report stays in the record's evidence, marked ``bridged``. An address never
+        described by a radio reading keeps the medium its router reports.
+
+        Runs after every equipment was read and before anything uses the reported medium.
+        The store is written when a client is first described by a radio, or changes tracker,
+        and once an hour for the times of the others.
+        """
+        keep, changed, set_aside = self.thresholds[LAST_RADIO_DAYS] * 86400, False, 0
+        for node in self.topology.nodes.values():
+            node_id, tracker = node.node_id, node.router_tracker
+            if (not tracker or node.link == "wired" or node.is_root or node.node_type in INFRASTRUCTURE_ROLES
+                    or self.topology.children[node_id]):
+                continue
+            info = readings.wifi[node_id]
+            medium = info.get("reported_medium")
+            on_radio = bool(readings.wifi_bands.get(node_id, (None, None))[0] is not None or node_id in readings.observed_wifi
+                            or info.get("observed_bssid") or info.get("observed_ssid") or medium == "wifi")
+            if on_radio:
+                previous = self.radio_seen.get(node_id)
+                changed |= previous is None or previous[0] != tracker
+                self.radio_seen[node_id] = (tracker, now)
+            seen = self.radio_seen.get(node_id)
+            if medium == "wired" and seen is not None and seen[0] == tracker and now - seen[1] < keep:
+                info["reported_medium"] = "wifi"
+                info["bridged_wired"] = True
+                info["wifi_issues"] = [issue for issue in info["wifi_issues"] if issue != "reported_wired"]
+                if link := info["wifi_evidence"].get("link"):
+                    info["wifi_evidence"]["link"] = {**link, "bridged": True}
+                set_aside += 1
+        if changed or (self.radio_seen and now - self._radio_seen_saved_at >= 3600):
+            self._radio_seen_saved_at = now
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+        if set_aside:
+            _LOGGER.debug("Cable reports read as seen through a bridge: clients=%d", set_aside)
 
     def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
         """Keep each client's last observed access point, and offer it when nothing places it now.
