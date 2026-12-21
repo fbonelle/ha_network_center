@@ -1,0 +1,118 @@
+"""Settings read from the environment of the container.
+
+A refused setting names its variable, never its value: a value may be a host name or a
+user name, which stay out of the logs.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from .strings import LANGUAGES
+
+_INTERFACE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
+_PREFIX = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
+
+
+class ConfigError(ValueError):
+    """A setting is missing or out of its bounds."""
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    """What the listener needs to run."""
+
+    interface: str
+    name: str
+    language: str
+    mqtt_host: str
+    mqtt_port: int
+    mqtt_username: str | None
+    mqtt_password: str | None
+    mqtt_tls: bool
+    mqtt_ca_file: str | None
+    discovery_prefix: str
+    away_after: float
+    forget_after: float
+    dwell: float
+    health_file: Path
+
+
+def load(env: Mapping[str, str] | None = None) -> Config:
+    """The settings of ``env`` (the process environment by default)."""
+    source = os.environ if env is None else env
+
+    def text(key: str, default: str | None = None) -> str | None:
+        value = source.get(key, "").strip()
+        return value or default
+
+    def required(key: str) -> str:
+        value = text(key)
+        if value is None:
+            raise ConfigError(f"{key} is required")
+        return value
+
+    def number(key: str, default: int, low: int, high: int) -> int:
+        raw = text(key)
+        if raw is None:
+            return default
+        try:
+            value = int(raw)
+        except ValueError:
+            raise ConfigError(f"{key} must be a whole number") from None
+        if not low <= value <= high:
+            raise ConfigError(f"{key} must lie between {low} and {high}")
+        return value
+
+    def flag(key: str) -> bool:
+        raw = (text(key) or "false").lower()
+        if raw not in ("true", "false", "1", "0", "yes", "no"):
+            raise ConfigError(f"{key} must be true or false")
+        return raw in ("true", "1", "yes")
+
+    interface = required("LISTENER_INTERFACE")
+    if not _INTERFACE.match(interface):
+        raise ConfigError("LISTENER_INTERFACE is not an interface name")
+    language = (text("LISTENER_LANGUAGE", "en") or "en").lower()
+    if language not in LANGUAGES:
+        raise ConfigError(f"LISTENER_LANGUAGE must be one of {', '.join(LANGUAGES)}")
+    name = text("LISTENER_NAME") or ""
+    if len(name) > 64:
+        raise ConfigError("LISTENER_NAME must hold at most 64 characters")
+    prefix = text("DISCOVERY_PREFIX", "homeassistant") or "homeassistant"
+    if not _PREFIX.match(prefix):
+        raise ConfigError("DISCOVERY_PREFIX is not a topic prefix")
+    password = text("MQTT_PASSWORD")
+    password_file = text("MQTT_PASSWORD_FILE")
+    if password and password_file:
+        raise ConfigError("give MQTT_PASSWORD or MQTT_PASSWORD_FILE, not both")
+    if password_file:
+        try:
+            password = Path(password_file).read_text(encoding="utf-8").strip() or None
+        except OSError:
+            raise ConfigError("MQTT_PASSWORD_FILE cannot be read") from None
+    ca_file = text("MQTT_CA_FILE")
+    if ca_file and not Path(ca_file).is_file():
+        raise ConfigError("MQTT_CA_FILE cannot be read")
+    away = number("AWAY_AFTER_SECONDS", 300, 30, 86_400)
+    forget = number("FORGET_AFTER_DAYS", 7, 1, 365) * 86_400
+    return Config(
+        interface=interface,
+        name=name,
+        language=language,
+        mqtt_host=required("MQTT_HOST"),
+        mqtt_port=number("MQTT_PORT", 1883, 1, 65_535),
+        mqtt_username=text("MQTT_USERNAME"),
+        mqtt_password=password,
+        mqtt_tls=flag("MQTT_TLS") or ca_file is not None,
+        mqtt_ca_file=ca_file,
+        discovery_prefix=prefix,
+        away_after=float(away),
+        forget_after=float(forget),
+        dwell=number("DWELL_MS", 250, 120, 5_000) / 1000,
+        health_file=Path(text("HEALTH_FILE", "/run/hnc-listener/health") or "/run/hnc-listener/health"),
+    )

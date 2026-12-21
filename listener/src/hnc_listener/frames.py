@@ -1,0 +1,221 @@
+"""What one captured frame says: a client heard with a declared BSSID, or a declared radio.
+
+Only headers are read, with the standard library: the radiotap header (frequency, received
+signal, frame check flags), the 802.11 header (type, direction bits, addresses) and the
+information elements of beacons and probe responses. The body of data frames is encrypted
+and never looked at. A truncated or malformed frame says nothing.
+
+References: radiotap (https://www.radiotap.org), IEEE 802.11-2020 §9.2 to §9.4 and
+802.11be §9.4.2.321 for the EHT Operation element.
+"""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass
+
+from .addresses import is_unicast
+from .channels import channel_of
+
+# Radiotap fields read, by bit of the first presence word: (alignment, size).
+_RT_TSFT, _RT_FLAGS, _RT_RATE, _RT_CHANNEL, _RT_FHSS, _RT_SIGNAL = range(6)
+_RT_LAYOUT = {_RT_TSFT: (8, 8), _RT_FLAGS: (1, 1), _RT_RATE: (1, 1), _RT_CHANNEL: (2, 4), _RT_FHSS: (2, 2), _RT_SIGNAL: (1, 1)}
+_RT_EXTENDED = 1 << 31
+# Radiotap flags: the frame ends with its 4-byte check sequence; that check failed.
+_FLAG_FCS, _FLAG_BAD_FCS = 0x10, 0x40
+
+_MANAGEMENT, _DATA = 0, 2
+_PROBE_RESPONSE, _BEACON = 5, 8
+# Management frames that show a client joined to the BSS: (re)association, authentication and
+# action frames. A probe request only shows a device that knows the network, possibly passing
+# by, and deauthentication or disassociation a client leaving: neither makes a client present.
+_JOINED_SUBTYPES = frozenset({0, 1, 2, 3, 11, 13})
+_TO_DS, _FROM_DS, _ORDER = 0x01, 0x02, 0x80
+_HEADER = 24
+# Timestamp, beacon interval and capabilities precede the elements of a beacon.
+_BEACON_FIXED = 12
+
+_EID_SSID, _EID_DSSS, _EID_HT_OPERATION, _EID_VHT_OPERATION, _EID_EXTENSION = 0, 3, 61, 192, 255
+_EXT_HE_OPERATION, _EXT_EHT_OPERATION = 36, 106
+# EHT Operation channel width codes, in MHz.
+_EHT_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160, 4: 320}
+
+
+@dataclass(frozen=True, slots=True)
+class ClientFrame:
+    """A frame between a client and a declared BSSID."""
+
+    client: str
+    bssid: str
+    frequency: int
+    rssi: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class RadioBeacon:
+    """What a declared radio announces in a beacon or a probe response."""
+
+    bssid: str
+    frequency: int
+    ssid: str | None
+    channel: int | None
+    channel_width: int | None
+    standard: str | None
+
+
+def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon | None:
+    """What a radiotap frame says about the declared BSSIDs, or None when it says nothing usable."""
+    radiotap = _radiotap(data)
+    if radiotap is None:
+        return None
+    start, frequency, rssi, has_fcs = radiotap
+    frame = data[start:-4] if has_fcs else data[start:]
+    if len(frame) < _HEADER:
+        return None
+    control, flags = frame[0], frame[1]
+    kind, subtype = (control >> 2) & 0x3, (control >> 4) & 0xF
+    addr1, addr2, addr3 = _mac(frame, 4), _mac(frame, 10), _mac(frame, 16)
+    if kind == _MANAGEMENT and subtype in (_BEACON, _PROBE_RESPONSE):
+        if addr3 not in declared:
+            return None
+        body = _HEADER + (4 if flags & _ORDER else 0) + _BEACON_FIXED
+        return _radio(frame[body:], addr3, frequency)
+    pair = _client_and_bssid(kind, subtype, flags, addr1, addr2, addr3, declared)
+    if pair is None:
+        return None
+    return ClientFrame(pair[0], pair[1], frequency, rssi)
+
+
+def _radiotap(data: bytes) -> tuple[int, int, int | None, bool] | None:
+    """Where the 802.11 frame starts, its frequency, its signal and whether it ends with a check sequence."""
+    if len(data) < 8 or data[0] != 0:
+        return None
+    length = struct.unpack_from("<H", data, 2)[0]
+    if length < 8 or length > len(data):
+        return None
+    # Every presence word comes before the fields; only the first one's fields are read.
+    present = struct.unpack_from("<I", data, 4)[0]
+    offset, word = 8, present
+    while word & _RT_EXTENDED:
+        if offset + 4 > length:
+            return None
+        word = struct.unpack_from("<I", data, offset)[0]
+        offset += 4
+    frequency = flags = 0
+    rssi: int | None = None
+    for bit in range(_RT_SIGNAL + 1):
+        if not present & (1 << bit):
+            continue
+        align, size = _RT_LAYOUT[bit]
+        offset = (offset + align - 1) & ~(align - 1)
+        if offset + size > length:
+            return None
+        if bit == _RT_FLAGS:
+            flags = data[offset]
+        elif bit == _RT_CHANNEL:
+            frequency = struct.unpack_from("<H", data, offset)[0]
+        elif bit == _RT_SIGNAL:
+            rssi = struct.unpack_from("<b", data, offset)[0]
+        offset += size
+    if not frequency or flags & _FLAG_BAD_FCS:
+        return None
+    return length, frequency, rssi, bool(flags & _FLAG_FCS)
+
+
+def _mac(frame: bytes, offset: int) -> str:
+    return frame[offset:offset + 6].hex(":")
+
+
+def _client_and_bssid(
+    kind: int, subtype: int, flags: int, addr1: str, addr2: str, addr3: str, declared: frozenset[str]
+) -> tuple[str, str] | None:
+    """The client and the declared BSSID a management or data frame is exchanged between."""
+    to_ds, from_ds = bool(flags & _TO_DS), bool(flags & _FROM_DS)
+    if kind == _DATA:
+        if to_ds and not from_ds:
+            # Client to access point: the receiver is the BSSID, the transmitter the client.
+            bssid, client = addr1, addr2
+        elif from_ds and not to_ds:
+            # Access point to client.
+            bssid, client = addr2, addr1
+        elif not to_ds and not from_ds:
+            # Within the BSS (direct link): addr3 names the BSSID.
+            bssid, client = addr3, addr2 if addr2 != addr3 else addr1
+        else:
+            # Four addresses: a frame between two access points (mesh backhaul, WDS).
+            return None
+    elif kind == _MANAGEMENT and subtype in _JOINED_SUBTYPES:
+        # Association, authentication, action: addr3 names the BSSID.
+        bssid, client = addr3, addr2 if addr2 != addr3 else addr1
+    else:
+        # Control frames carry too few addresses to tell the BSS.
+        return None
+    if bssid not in declared or client == bssid or client in declared or not is_unicast(client):
+        return None
+    return client, bssid
+
+
+def _elements(body: bytes) -> dict[int, bytes]:
+    """The information elements of a beacon body; an extension element is keyed 256 + its extension id."""
+    found: dict[int, bytes] = {}
+    offset = 0
+    while offset + 2 <= len(body):
+        element, size = body[offset], body[offset + 1]
+        value = body[offset + 2:offset + 2 + size]
+        if len(value) < size:
+            break
+        if element == _EID_EXTENSION and value:
+            found.setdefault(256 + value[0], value[1:])
+        else:
+            found.setdefault(element, value)
+        offset += 2 + size
+    return found
+
+
+def _radio(body: bytes, bssid: str, frequency: int) -> RadioBeacon:
+    """The network name, channel, width and Wi-Fi generation a beacon announces."""
+    elements = _elements(body)
+    raw = elements.get(_EID_SSID, b"")
+    ssid = raw.decode("utf-8", errors="replace") if raw.strip(b"\x00") else None
+    channel = channel_of(frequency)
+    if dsss := elements.get(_EID_DSSS):
+        channel = dsss[0]
+    elif (ht := elements.get(_EID_HT_OPERATION)) and ht[0]:
+        channel = ht[0]
+    return RadioBeacon(bssid, frequency, ssid, channel, _width(elements), _standard(elements))
+
+
+def _standard(elements: dict[int, bytes]) -> str | None:
+    """The newest Wi-Fi generation whose operation element the beacon carries."""
+    if 256 + _EXT_EHT_OPERATION in elements:
+        return "wifi7"
+    if 256 + _EXT_HE_OPERATION in elements:
+        return "wifi6"
+    if _EID_VHT_OPERATION in elements:
+        return "wifi5"
+    if _EID_HT_OPERATION in elements:
+        return "wifi4"
+    return None
+
+
+def _width(elements: dict[int, bytes]) -> int | None:
+    """The channel width in MHz the operation elements announce, the widest one first."""
+    eht = elements.get(256 + _EXT_EHT_OPERATION)
+    # Parameters (1 byte, bit 0: operation information present), basic MCS set (4 bytes), then
+    # the operation information: control (bits 0-2: width), CCFS0, CCFS1.
+    if eht and len(eht) >= 6 and eht[0] & 0x01:
+        width = _EHT_WIDTHS.get(eht[5] & 0x07)
+        if width:
+            return width
+    vht = elements.get(_EID_VHT_OPERATION)
+    if vht and len(vht) >= 3:
+        code, centre0, centre1 = vht[0], vht[1], vht[2]
+        if code == 1:
+            # 80 MHz, or 160 MHz (or 80+80) announced with a second centre.
+            return 160 if centre1 and abs(centre1 - centre0) >= 8 else 80
+        if code in (2, 3):
+            return 160
+    ht = elements.get(_EID_HT_OPERATION)
+    if ht and len(ht) >= 2:
+        return 40 if ht[1] & 0x04 else 20
+    return 20 if _EID_DSSS in elements else None

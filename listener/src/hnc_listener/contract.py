@@ -1,0 +1,234 @@
+"""The MQTT contract between a listener and Home Assistant (docs/listener-contract.md).
+
+Every listener, the Docker service or an ESPHome device, publishes the same topics and the
+same discovery payloads, so that Network Center reads them the same way. A listener is
+named by the MAC address of its listening interface (``<id>``, 12 hexadecimal digits).
+
+Topics under ``ha_network_center/listener/<id>/``:
+
+- ``status``: ``online`` or ``offline`` (retained; ``offline`` is the last will)
+- ``info``: the listener's state and description, JSON (retained)
+- ``bssids/<n>`` and ``bssids/<n>/set``: the BSSID slots, state and command
+- ``client/<mac>/state`` and ``client/<mac>/attributes``: one client (retained)
+- ``radio/<bssid>/state`` and ``radio/<bssid>/attributes``: one declared radio (retained)
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from . import CONTRACT_VERSION, __version__
+from .addresses import SLOT_PATTERN, SLOTS, compact
+from .channels import band_of, channel_of
+from .strings import text
+from .tracker import Client, Radio
+
+ROOT = "ha_network_center/listener"
+REPOSITORY = "https://github.com/fbonelle/ha_network_center"
+HOME, NOT_HOME = "home", "not_home"
+ONLINE, OFFLINE = "online", "offline"
+
+
+def _iso(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, UTC).isoformat(timespec="seconds")
+
+
+@dataclass(frozen=True, slots=True)
+class Contract:
+    """Topics and payloads of one listener."""
+
+    listener_id: str
+    name: str
+    language: str
+    model: str
+    discovery_prefix: str = "homeassistant"
+
+    # Topics ------------------------------------------------------------------------------
+
+    @property
+    def base(self) -> str:
+        return f"{ROOT}/{self.listener_id}"
+
+    @property
+    def status_topic(self) -> str:
+        return f"{self.base}/status"
+
+    @property
+    def info_topic(self) -> str:
+        return f"{self.base}/info"
+
+    def slot_topic(self, n: int) -> str:
+        return f"{self.base}/bssids/{n}"
+
+    def slot_command_topic(self, n: int) -> str:
+        return f"{self.base}/bssids/{n}/set"
+
+    def client_topic(self, mac: str, leaf: str) -> str:
+        return f"{self.base}/client/{compact(mac)}/{leaf}"
+
+    def radio_topic(self, bssid: str, leaf: str) -> str:
+        return f"{self.base}/radio/{compact(bssid)}/{leaf}"
+
+    def config_topic(self, component: str, object_id: str) -> str:
+        return f"{self.discovery_prefix}/{component}/hnc_listener_{self.listener_id}/{object_id}/config"
+
+    @property
+    def birth_topic(self) -> str:
+        """Home Assistant announces its start here: the discovery is then sent again."""
+        return f"{self.discovery_prefix}/status"
+
+    # Discovery ---------------------------------------------------------------------------
+
+    def _common(self, object_id: str) -> dict[str, Any]:
+        return {
+            "unique_id": f"hnc_listener_{self.listener_id}_{object_id}",
+            "availability_topic": self.status_topic,
+            "payload_available": ONLINE,
+            "payload_not_available": OFFLINE,
+            "device": {
+                "identifiers": [f"hnc_listener_{self.listener_id}"],
+                "name": self.name or text(self.language, "device"),
+                "manufacturer": "Network Center",
+                "model": self.model,
+                "sw_version": __version__,
+            },
+            "origin": {"name": "Network Center listener", "sw_version": __version__, "support_url": REPOSITORY},
+        }
+
+    def info_config(self) -> tuple[str, str]:
+        payload = self._common("status") | {
+            "name": text(self.language, "status"),
+            "state_topic": self.info_topic,
+            "value_template": "{{ value_json.state }}",
+            "json_attributes_topic": self.info_topic,
+            "entity_category": "diagnostic",
+            "icon": "mdi:access-point-network",
+        }
+        return self.config_topic("sensor", "status"), _dump(payload)
+
+    def slot_config(self, n: int) -> tuple[str, str]:
+        payload = self._common(f"bssids_{n}") | {
+            "name": text(self.language, "slot", n=n),
+            "command_topic": self.slot_command_topic(n),
+            "state_topic": self.slot_topic(n),
+            "pattern": SLOT_PATTERN,
+            "min": 0,
+            "max": 255,
+            "mode": "text",
+            "entity_category": "config",
+            "icon": "mdi:format-list-bulleted",
+        }
+        return self.config_topic("text", f"bssids_{n}"), _dump(payload)
+
+    def client_config(self, mac: str) -> tuple[str, str]:
+        object_id = f"client_{compact(mac)}"
+        payload = self._common(object_id) | {
+            "name": text(self.language, "client", mac=mac),
+            "state_topic": self.client_topic(mac, "state"),
+            "json_attributes_topic": self.client_topic(mac, "attributes"),
+            "payload_home": HOME,
+            "payload_not_home": NOT_HOME,
+            "source_type": "router",
+            "icon": "mdi:wifi",
+        }
+        return self.config_topic("device_tracker", object_id), _dump(payload)
+
+    def radio_config(self, bssid: str) -> tuple[str, str]:
+        object_id = f"radio_{compact(bssid)}"
+        payload = self._common(object_id) | {
+            "name": text(self.language, "radio", bssid=bssid),
+            "state_topic": self.radio_topic(bssid, "state"),
+            "json_attributes_topic": self.radio_topic(bssid, "attributes"),
+            "entity_category": "diagnostic",
+            "icon": "mdi:access-point",
+        }
+        return self.config_topic("sensor", object_id), _dump(payload)
+
+    def client_removal(self, mac: str) -> list[str]:
+        """Topics whose retained message is cleared when a client is forgotten."""
+        return [
+            self.config_topic("device_tracker", f"client_{compact(mac)}"),
+            self.client_topic(mac, "state"),
+            self.client_topic(mac, "attributes"),
+        ]
+
+    def radio_removal(self, bssid: str) -> list[str]:
+        """Topics whose retained message is cleared when a radio is no longer declared."""
+        return [
+            self.config_topic("sensor", f"radio_{compact(bssid)}"),
+            self.radio_topic(bssid, "state"),
+            self.radio_topic(bssid, "attributes"),
+        ]
+
+    def slot_configs(self) -> list[tuple[str, str]]:
+        return [self.slot_config(n) for n in range(1, SLOTS + 1)]
+
+
+# Payloads ----------------------------------------------------------------------------------
+
+
+def client_attributes(client: Client, radio: Radio | None) -> str:
+    """What a client's tracker carries: where it was heard, and how."""
+    return _dump(
+        {
+            "contract": CONTRACT_VERSION,
+            "mac": client.mac,
+            "bssid": client.bssid,
+            "ssid": radio.ssid if radio else None,
+            "band": band_of(client.frequency),
+            "frequency": client.frequency,
+            "channel": channel_of(client.frequency),
+            "listener_rssi": client.rssi,
+            "last_seen": _iso(client.last_seen),
+            "last_seen_ts": round(client.last_seen),
+            "frames": client.frames,
+        }
+    )
+
+
+def radio_state(radio: Radio) -> str:
+    """The channel of a radio, the state of its sensor."""
+    channel = radio.channel or channel_of(radio.frequency)
+    return str(channel) if channel is not None else ""
+
+
+def radio_attributes(radio: Radio) -> str:
+    """What a declared radio announces in its beacons."""
+    return _dump(
+        {
+            "contract": CONTRACT_VERSION,
+            "bssid": radio.bssid,
+            "ssid": radio.ssid,
+            "band": band_of(radio.frequency),
+            "frequency": radio.frequency,
+            "channel": radio.channel or channel_of(radio.frequency),
+            "channel_width": radio.channel_width,
+            "standard": radio.standard,
+            "last_beacon": _iso(radio.last_beacon) if radio.last_beacon else None,
+            "last_beacon_ts": round(radio.last_beacon) if radio.last_beacon else None,
+        }
+    )
+
+
+def info_payload(state: str, *, interface: str, declared: int, frequencies: list[int], clients: int, dropped: int) -> str:
+    """The listener's state (``listening``, ``idle`` with no declared BSSID, ``error``) and description."""
+    return _dump(
+        {
+            "contract": CONTRACT_VERSION,
+            "state": state,
+            "version": __version__,
+            "interface": interface,
+            "bands": sorted({b for b in (band_of(f) for f in frequencies) if b}),
+            "declared": declared,
+            "frequencies": frequencies,
+            "clients": clients,
+            "dropped": dropped,
+        }
+    )
+
+
+def _dump(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
