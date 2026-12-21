@@ -1,32 +1,137 @@
 name: CI
+# One run per commit: a branch is tested through its pull request, main through its push, and
+# release qualification and the nightly run call this workflow. A new commit of a pull request
+# cancels the run of the previous one.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
-  schedule:
-    - cron: '17 4 * * *'
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  core-and-frontend:
+  changes:
+    # Whether the commit touches more than documentation: a pull request that only changes
+    # Markdown or documentation images skips the heavy jobs. Other events always run them.
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.files.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: files
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          heavy=true
+          if [[ "$EVENT" == pull_request ]]; then
+            # Documentation only: Markdown anywhere, and pictures under docs/. The list is read
+            # whole, never through grep -q, whose early exit would fail the pipeline.
+            changed=$(git diff --name-only "$BASE...$HEAD")
+            others=$(grep -Ev '\.md$|^docs/.*\.(png|jpe?g|gif|svg|webp)$' <<< "$changed" || true)
+            if [[ -n "$changed" && -z "$others" ]]; then
+              heavy=false
+              echo "Documentation only: the heavy jobs are skipped."
+            fi
+          fi
+          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+  audit-gate:
+    # A pull request waits for Codex to review its head commit (scripts/codex_gate.py): the heavy
+    # jobs start once both reviews are complete without an open finding, or after 20 minutes
+    # without an answer. It runs on a hosted runner, so waiting never holds the self-hosted one.
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Wait for the Codex review of the head commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 -I scripts/codex_gate.py --pull-request "$NUMBER" --head "$HEAD"
+  heavy:
+    # The heavy checks, in five parts: in parallel on the hosted runners of a pull request, one
+    # after the other on the self-hosted runner, so that its measurements are never shared with
+    # another job and no part waits beyond its time limit.
+    needs: [changes, audit-gate]
+    if: ${{ !cancelled() && needs.changes.outputs.heavy == 'true' && needs.audit-gate.result != 'failure' }}
+    name: ${{ matrix.part }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ github.event_name == 'pull_request' && 5 || 1 }}
+      matrix:
+        part: [frontend, dependencies, backend, package, performance]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '26.13.1'
+          persist-credentials: false
       - name: Read pinned qualification images
         run: |
           printf 'HA_IMAGE=%s\n' "$(jq -er .core .github/qualification-images.json)" >> "$GITHUB_ENV"
           printf 'TRIVY_IMAGE=%s\n' "$(jq -er .trivy .github/qualification-images.json)" >> "$GITHUB_ENV"
-      - run: npm --prefix frontend ci --ignore-scripts
-      - run: npm --prefix frontend audit --audit-level high
-      - run: npm --prefix frontend sbom --sbom-format cyclonedx > frontend-sbom.cdx.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ matrix.part == 'frontend' || matrix.part == 'dependencies' }}
+        with:
+          node-version: '26.13.1'
+          # The npm download cache, keyed by the lock file: installs stay exactly as locked.
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - if: ${{ matrix.part == 'frontend' || matrix.part == 'dependencies' }}
+        run: npm --prefix frontend ci --ignore-scripts
+
+      # Frontend: build, unit tests, Chrome interactions, layout and coverage.
+      - name: Install the pinned Chrome for Testing
+        if: ${{ matrix.part == 'frontend' }}
+        run: |
+          # The browser checks and their visual baselines use this exact build.
+          # The hosted runner image already carries the system libraries Chrome needs.
+          installed=$(npx --yes @puppeteer/browsers@3.3.0 install chrome@153.0.8010.12 --path "$RUNNER_TEMP/chrome")
+          printf 'CHROME_BIN=%s\n' "$(awk 'END {print $NF}' <<< "$installed")" >> "$GITHUB_ENV"
+          # Ubuntu 24.04 restricts the user namespaces Chrome's sandbox needs; allow them when
+          # the runner lets this job change it.
+          if sudo -n true 2>/dev/null; then sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true; fi
+      - if: ${{ matrix.part == 'frontend' }}
+        run: npm --prefix frontend run build
+      - if: ${{ matrix.part == 'frontend' }}
+        run: npm --prefix frontend test
+      - name: Test Chrome interactions, layout and frontend coverage
+        if: ${{ matrix.part == 'frontend' }}
+        run: node frontend/tests/browser-coverage.mjs reports/browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.part == 'frontend' }}
+        with:
+          name: browser-verification
+          path: reports/browser/
+          if-no-files-found: error
+          overwrite: true
+      - if: ${{ matrix.part == 'frontend' }}
+        run: git diff --exit-code -- custom_components/ha_network_center/frontend
+
+      # Dependencies: audits, inventories and licences of what the package carries.
+      - if: ${{ matrix.part == 'dependencies' }}
+        run: npm --prefix frontend audit --audit-level high
+      - if: ${{ matrix.part == 'dependencies' }}
+        run: npm --prefix frontend sbom --sbom-format cyclonedx > frontend-sbom.cdx.json
       - name: Inventory and audit integration Python dependencies
+        if: ${{ matrix.part == 'dependencies' }}
         run: |
           scripts/in_image.sh --entrypoint python "$HA_IMAGE" scripts/runtime_sbom.py > runtime-sbom.cdx.json
           # Every runtime package must have no known vulnerability in the OSV database.
@@ -37,6 +142,7 @@ jobs:
               | jq -e --arg package "$name@$version" '(.vulns // []) | length == 0 or (error("advisory for " + $package))'
           done < <(jq -r '.components[] | .name + " " + .version' runtime-sbom.cdx.json)
       - name: Check frontend dependency licences
+        if: ${{ matrix.part == 'dependencies' }}
         run: |
           jq -e 'all(.components[]; (.licenses // []) | length > 0)' frontend-sbom.cdx.json
           # The check concerns the dependencies: the project's own GPL-3.0 licence, carried by the
@@ -45,6 +151,7 @@ jobs:
           scripts/in_image.sh --entrypoint trivy "$TRIVY_IMAGE" \
             sbom --scanners license --severity UNKNOWN,HIGH,CRITICAL --exit-code 1 frontend-dependencies.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.part == 'dependencies' }}
         with:
           name: frontend-build-sbom
           path: |
@@ -52,29 +159,12 @@ jobs:
             runtime-sbom.cdx.json
           if-no-files-found: error
           overwrite: true
-      - name: Install the pinned Chrome for Testing
-        run: |
-          # The browser checks and their visual baselines use this exact build.
-          # The hosted runner image already carries the system libraries Chrome needs.
-          installed=$(npx --yes @puppeteer/browsers@3.3.0 install chrome@153.0.8010.12 --path "$RUNNER_TEMP/chrome")
-          printf 'CHROME_BIN=%s\n' "$(awk 'END {print $NF}' <<< "$installed")" >> "$GITHUB_ENV"
-          # Ubuntu 24.04 restricts the user namespaces Chrome's sandbox needs; allow them when
-          # the runner lets this job change it.
-          if sudo -n true 2>/dev/null; then sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true; fi
-      - run: npm --prefix frontend run build
-      - run: npm --prefix frontend test
-      - name: Test Chrome interactions, layout and frontend coverage
-        run: node frontend/tests/browser-coverage.mjs reports/browser
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: browser-verification
-          path: reports/browser/
-          if-no-files-found: error
-          overwrite: true
-      - run: git diff --exit-code -- custom_components/ha_network_center/frontend
-      - run: docker pull "$HA_IMAGE"
+
+      # Backend: tests and smoke test with coverage, and types, on exact Core.
+      - if: ${{ matrix.part != 'frontend' && matrix.part != 'dependencies' }}
+        run: docker pull "$HA_IMAGE"
       - name: Measure backend coverage on exact Home Assistant Core
+        if: ${{ matrix.part == 'backend' }}
         run: |
           mkdir -p reports
           scripts/in_image.sh --env PYTHONPATH=/repo --env COVERAGE_FILE=/tmp/ha_network_center.coverage \
@@ -84,31 +174,8 @@ jobs:
               python -m coverage xml -o reports/backend-coverage.xml
               python -m coverage report --fail-under=90
             '
-      - name: Bound the supervision refresh on synthetic topologies
-        # The median refresh at 300 equipment must stay under 60 ms on exact Core; the report
-        # also gives 41 and 1,000 equipment and the snapshot size per equipment.
-        run: scripts/in_image.sh --env PYTHONPATH=/repo --entrypoint python "$HA_IMAGE" scripts/profile_refresh.py --max-ms 60
-      - name: Measure the supervision under load against the runner's budgets
-        # Bursts of state changes with 0, 1 and 10 subscribers, reconnections and the delay of
-        # the event loop at 300 and 1,000 equipment (scripts/load_bench.py), against the budgets
-        # of the self-hosted runner. It runs on main only, for a push and for release
-        # qualification (which calls this workflow), not for other branches, pull requests or
-        # the daily run.
-        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-        run: |
-          mkdir -p reports
-          args=(--report reports/load-bench.json --machine trigkey --budgets benchmarks/budgets/trigkey.json)
-          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/load-bench.json --entrypoint python "$HA_IMAGE" \
-            scripts/load_bench.py "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-        with:
-          name: load-bench
-          path: reports/load-bench.json
-          if-no-files-found: ignore
-          overwrite: true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'backend' }}
         with:
           name: backend-coverage
           path: reports/backend-coverage.xml
@@ -118,30 +185,83 @@ jobs:
         # The lint job checks the integration's own annotations without Home Assistant; this
         # step checks them against Core's real types. Only the pinned, hashed type checker is
         # downloaded; the integration runs nothing.
+        if: ${{ matrix.part == 'backend' }}
         run: |
           scripts/in_image.sh --network bridge --entrypoint sh "$HA_IMAGE" -ec '
             python -m pip install --quiet --disable-pip-version-check --no-deps --require-hashes \
               --target /tmp/typing -r .github/core-typing-requirements.txt
             PYTHONPATH=/tmp/typing python -m mypy --config-file mypy.ini custom_components/ha_network_center
           '
+
+      # Package: native discovery on an isolated bridge, then the package built, checked and run.
       - name: Verify mDNS and SSDP arrival, withdrawal and return on an isolated bridge
+        if: ${{ matrix.part == 'package' }}
         run: |
           network=$(docker network create --internal lan-discovery-lab)
           trap 'docker network rm "$network"' EXIT
           scripts/in_image.sh --network "$network" --tmpfs /lab/config --env PYTHONPATH=/repo \
             --entrypoint python "$HA_IMAGE" scripts/study_native_discovery.py
       - name: Build and verify integration package
+        if: ${{ matrix.part == 'package' }}
         run: |
           scripts/in_image.sh --out dist --entrypoint python "$HA_IMAGE" scripts/build_package.py
           (cd dist && sha256sum --check ./*.sha256)
       - name: Test the package on exact Home Assistant Core
+        if: ${{ matrix.part == 'package' }}
         run: |
           package=$(basename "$(ls dist/ha_network_center-*.zip)")
           scripts/in_image.sh --env HA_NETWORK_CENTER_PACKAGE="/repo/dist/$package" --entrypoint python "$HA_IMAGE" scripts/smoke_ha.py
           scripts/in_image.sh --entrypoint python "$HA_IMAGE" scripts/cold_boot.py "dist/$package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.part == 'package' }}
         with:
           name: integration-development-package
           path: dist/
           if-no-files-found: error
           overwrite: true
+
+      # Performance: the quiet refresh everywhere, the load bench on main against the runner's budgets.
+      - name: Bound the supervision refresh on synthetic topologies
+        # The median refresh at 300 equipment must stay under 60 ms on exact Core; the report
+        # also gives 41 and 1,000 equipment and the snapshot size per equipment.
+        if: ${{ matrix.part == 'performance' }}
+        run: scripts/in_image.sh --env PYTHONPATH=/repo --entrypoint python "$HA_IMAGE" scripts/profile_refresh.py --max-ms 60
+      - name: Measure the supervision under load against the runner's budgets
+        # Bursts of state changes with 0, 1 and 10 subscribers, reconnections and the delay of
+        # the event loop at 300 and 1,000 equipment (scripts/load_bench.py), against the budgets
+        # of the self-hosted runner. It runs on main only, for a push and for release
+        # qualification (which calls this workflow), alone on the runner.
+        if: ${{ matrix.part == 'performance' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        run: |
+          mkdir -p reports
+          args=(--report reports/load-bench.json --machine trigkey --budgets benchmarks/budgets/trigkey.json)
+          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/load-bench.json --entrypoint python "$HA_IMAGE" \
+            scripts/load_bench.py "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.part == 'performance' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        with:
+          name: load-bench
+          path: reports/load-bench.json
+          if-no-files-found: ignore
+          overwrite: true
+  core-and-frontend:
+    # The check main requires, under its former name: it passes when every part passed, or when
+    # a pull request touches documentation only and the parts were skipped.
+    needs: [changes, audit-gate, heavy]
+    if: ${{ always() }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Collect the results of the heavy checks
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          HEAVY_WANTED: ${{ needs.changes.outputs.heavy }}
+          GATE: ${{ needs.audit-gate.result }}
+          HEAVY: ${{ needs.heavy.result }}
+        run: |
+          echo "changes=$CHANGES heavy_wanted=$HEAVY_WANTED audit_gate=$GATE heavy=$HEAVY"
+          [[ "$CHANGES" == success ]] || { echo "::error::The change detection did not succeed."; exit 1; }
+          [[ "$GATE" == success || "$GATE" == skipped ]] || { echo "::error::The Codex review left open findings."; exit 1; }
+          if [[ "$HEAVY_WANTED" == true ]]; then
+            [[ "$HEAVY" == success ]] || { echo "::error::A heavy check did not succeed."; exit 1; }
+          fi

@@ -1,7 +1,6 @@
 name: Track stable Home Assistant Core
+# Each night through the Nightly workflow, and in release qualification.
 on:
-  schedule:
-    - cron: '43 4 * * *'
   workflow_dispatch:
   workflow_call:
 permissions:

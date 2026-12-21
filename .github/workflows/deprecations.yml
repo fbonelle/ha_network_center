@@ -4,10 +4,10 @@ name: Track deprecations
 # opened or rewritten while something is reported or while the inventory could not finish,
 # closed once a complete inventory reports nothing. Release qualification refuses the first
 # version of a new Core series while that issue is open.
+# Each night through the Nightly workflow.
 on:
-  schedule:
-    - cron: '17 5 * * *'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:

@@ -9,6 +9,9 @@
     "ssdp",
     "zeroconf"
   ],
+  "categories": [
+    "computers_network"
+  ],
   "codeowners": [
     "@fbonelle"
   ],
@@ -30,5 +33,5 @@
     "dbus-fast>=5.0.22,<6",
     "pysnmp>=7.1.27,<8"
   ],
-  "version": "2026.12.3.6"
+  "version": "2026.12.3.7"
 }
