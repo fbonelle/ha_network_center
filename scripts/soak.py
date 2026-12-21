@@ -32,7 +32,7 @@ import random
 import resource
 import sys
 import tracemalloc
-from pathlib import Path
+from pathlib import Path, PurePath
 from time import monotonic
 from typing import Any
 
@@ -69,6 +69,12 @@ def _own(target: Any) -> bool:
     return bool(module and module.__name__.startswith(f"custom_components.{DOMAIN}"))
 
 
+def _own_coroutine(coroutine: Any) -> bool:
+    """Whether a task runs code of the integration: the file its coroutine was compiled from, not its name."""
+    code = getattr(coroutine, "cr_code", None) or getattr(coroutine, "gi_code", None)
+    return bool(code and OWN_FILES in PurePath(code.co_filename).as_posix())
+
+
 def leftovers(hass: HomeAssistant) -> dict[str, int]:
     """What the integration left behind after an unload: its listeners, timers and tasks.
 
@@ -89,7 +95,7 @@ def leftovers(hass: HomeAssistant) -> dict[str, int]:
                 listeners += _own(target)
     timers = sum(1 for handle in getattr(hass.loop, "_scheduled", ())
                  if not handle.cancelled() and _own(getattr(handle, "_callback", None)))
-    tasks = sum(1 for task in asyncio.all_tasks() if not task.done() and OWN_FILES in repr(task.get_coro()))
+    tasks = sum(1 for task in asyncio.all_tasks() if not task.done() and _own_coroutine(task.get_coro()))
     return {**({"listeners": listeners} if listeners else {}), **({"timers": timers} if timers else {}),
             **({"tasks": tasks} if tasks else {})}
 

@@ -87,26 +87,39 @@ class Subscriber:
 
 
 class LagSampler:
-    """How late the event loop wakes a timer that asks to run every few milliseconds."""
+    """How late the event loop wakes a timer that asks to run every few milliseconds.
+
+    The timer is armed before the measured work starts (entering waits until it is), and
+    leaving lets the timer that was waiting while the work ran report how late it woke:
+    work that blocks the loop is always measured, even when it ends before the next turn.
+    """
 
     def __init__(self) -> None:
         self.delays: list[float] = []
         self._task: asyncio.Task[None] | None = None
+        self._armed = asyncio.Event()
 
     async def _run(self) -> None:
         loop = asyncio.get_running_loop()
         while True:
             asked = loop.time()
+            self._armed.set()
             await asyncio.sleep(LAG_PERIOD)
             self.delays.append(max(0.0, (loop.time() - asked - LAG_PERIOD) * 1000))
 
-    def __enter__(self) -> LagSampler:
+    async def __aenter__(self) -> LagSampler:
         self._task = asyncio.get_running_loop().create_task(self._run())
+        await self._armed.wait()
         return self
 
-    def __exit__(self, *_exc: object) -> None:
-        if self._task is not None:
-            self._task.cancel()
+    async def __aexit__(self, *_exc: object) -> None:
+        if self._task is None:
+            return
+        # The timer armed before the work, or during it, wakes and reports before it is stopped.
+        count = len(self.delays)
+        while len(self.delays) == count and not self._task.done():
+            await asyncio.sleep(LAG_PERIOD)
+        self._task.cancel()
 
 
 class RefreshCounter:
@@ -147,7 +160,7 @@ async def burst(hass: HomeAssistant, runtime: Any, clients: list[str], state: st
     counter = RefreshCounter(runtime)
     sent_before = sum(follower.sent for follower in followers)
     revision = runtime.revision
-    with LagSampler() as lag:
+    async with LagSampler() as lag:
         started = perf_counter()
         for entity_id in clients[:BURST]:
             hass.states.async_set(entity_id, state, {"device_class": "connectivity"})
@@ -176,7 +189,7 @@ async def reconnect(hass: HomeAssistant, runtime: Any) -> dict[str, float]:
         subscribe(hass, follower, n)
     await settle(hass)
     before = sum(follower.sent for follower in followers)
-    with LagSampler() as lag:
+    async with LagSampler() as lag:
         await asyncio.sleep(LAG_PERIOD * 4)
         started = perf_counter()
         for n, follower in enumerate(followers, 1):

@@ -94,8 +94,11 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   const snapshot = this.snapshot!;
   const updates = Object.entries(delta.node_changes);
   const searchesMetadata = !!this.search.value.trim();
-  const full = (this.view === "conflicts" && updates.some(([, fields]) => "wifi_issues" in fields || "name" in fields)) || updates.some(([, fields]) =>
-    ["name", "parent_id", "speed_mbps", "wifi_issues", "reported_medium", "observed_wifi_parent_id", "wifi_band_ghz", "wifi_band_source", "estimated_wifi_parent_id", "last_wifi_parent_id", "access_point_unknown", "access_point_candidates", "network_router_id", "is_root", "link", "node_type", "icon", "ip", "family", "mac_addresses", "ip_source", "address_missing", "identity", "suggested_name", "unmanaged", "ports", "parent_port", "path_rate", "ip_assignment", "estimated_wifi_source", "wifi_standard", "wifi_rate_mbps", "wifi_radios", "mesh_role", "backhaul", "mac_off_link"].some(key => key in fields) ||
+  // A row that lost a field is drawn again as a whole, as when such a revision came as a full
+  // snapshot: what a view draws from a field that is gone is not listed field by field.
+  const lostFields = Object.keys(delta.node_removed ?? {}).length > 0;
+  const full = lostFields || (this.view === "conflicts" && updates.some(([, fields]) => "wifi_issues" in fields || "name" in fields)) || updates.some(([, fields]) =>
+    ["name", "parent_id", "speed_mbps", "wifi_issues", "reported_medium", "observed_wifi_parent_id", "wifi_band_ghz", "wifi_band_source", "estimated_wifi_parent_id", "last_wifi_parent_id", "access_point_unknown", "access_point_candidates", "network_router_id", "is_root", "link", "node_type", "icon", "ip", "family", "mac_addresses", "ip_source", "address_missing", "identity", "suggested_name", "unmanaged", "ports", "parent_port", "path_rate", "ip_assignment", "estimated_wifi_source", "wifi_standard", "wifi_rate_mbps", "wifi_radios", "mesh_role", "backhaul", "mac_off_link", "detected_link", "detected_link_source", "detected_link_at", "detected_band_ghz", "link_unknown", "link_to_specify"].some(key => key in fields) ||
     ("organization" in fields && (searchesMetadata || this.config.areas?.length || this.config.ha_labels?.length)) ||
     ("effective_status" in fields && (!!this.statusFilter.value || this.config.sort_by==="status")));
   // A changed health state can promote a folded client and change the legend.

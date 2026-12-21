@@ -1068,6 +1068,13 @@
         "A delta that removes a field must still update the view");
       publish({base_revision:9, revision:10, changes:{}, node_changes:{}, node_removed:{w23:["missing_field"]}});
       assert(card.snapshot.revision === 10, "Removing a field the row lacks is harmless");
+      // A field no redraw rule names: its arrival draws nothing anew, its removal redraws the view,
+      // as a revision that came whole did (a detected link that expires, for example).
+      publish({base_revision:10, revision:11, changes:{}, node_changes:{w23:{synthetic_marker:1}}});
+      const tileBefore = root.querySelector(".wifi-tile");
+      publish({base_revision:11, revision:12, changes:{}, node_changes:{}, node_removed:{w23:["synthetic_marker"]}});
+      assert(tileBefore && !tileBefore.isConnected && root.querySelector(".wifi-tile"),
+        "A row that lost a field must redraw the view");
       buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
       find("");
       assert(!root.querySelector('[data-diagram-node="2"]'), "Search lost previous collapse state");
