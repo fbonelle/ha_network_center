@@ -44,4 +44,4 @@ Reviewers, human or automated, check these rules on every pull request. Treat a 
 
 ### Releases
 
-- The four-part version matches in the manifest, `const.py` and the frontend bundle, and `docs/releases/<version>.md` holds the notes, in English then in French. Commits, pull request descriptions and release notes name no AI assistant and carry no generated-by signature.
+- The four-part version matches in the manifest, `const.py` and the frontend bundle, and `docs/releases/<version>.md` holds the notes, in English then in French.
