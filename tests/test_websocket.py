@@ -113,11 +113,12 @@ class SupervisionTests(unittest.TestCase):
 
 
 class SubscriptionTests(unittest.TestCase):
-    def subscribe(self):
+    def subscribe(self, removals=False):
         runtime, entry = loaded_runtime()
         target = connection()
         websocket_api.subscribe_topology(hass_with(entry), target,
-                                         {"id": 5, "type": "ha_network_center/subscribe_topology", "incremental": True})
+                                         {"id": 5, "type": "ha_network_center/subscribe_topology", "incremental": True,
+                                          "removals": removals})
         return runtime, target
 
     def test_subscription_sends_a_snapshot_then_stops_on_request(self):
@@ -146,6 +147,15 @@ class SubscriptionTests(unittest.TestCase):
         runtime.last_delta = {"base_revision": 1, "revision": 5}
         next(iter(runtime.listeners))()
         target.send_event.assert_called_with(5, {"revision": 3})
+
+    def test_a_delta_that_removes_fields_goes_to_browsers_that_apply_removals_only(self):
+        removing = {"base_revision": 3, "revision": 4, "node_changes": {}, "changes": {}, "node_removed": {"n": ["silent"]}}
+        for removals, expected in ((True, removing), (False, {"revision": 3})):
+            with self.subTest(removals=removals):
+                runtime, target = self.subscribe(removals)
+                runtime.last_delta = removing
+                next(iter(runtime.listeners))()
+                target.send_event.assert_called_with(5, expected)
 
 
 if __name__ == "__main__":

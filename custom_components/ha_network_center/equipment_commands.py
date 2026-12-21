@@ -77,7 +77,7 @@ def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": kept})
     runtime = entry.runtime_data
     runtime.update_topology(topology, runtime.observer_id)
-    runtime.publish_address_findings({**runtime.address_findings, "stale_ignored": [
+    runtime.publish_fields(address_findings={**runtime.address_findings, "stale_ignored": [
         item for item in runtime.address_findings["stale_ignored"] if item["node_id"] not in selected]})
     for uid in selected:
         record_change(hass, entry.entry_id, "equipment_removed", key=uid, name=records[uid]["name"], sources=["panel"],

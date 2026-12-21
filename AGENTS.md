@@ -13,3 +13,35 @@ Read [SPECIFICATION.md](SPECIFICATION.md) before changing behavior. Its linked s
 - Log only allowlisted operational facts. Keep device names, entity and registry identifiers, IP/MAC addresses, credentials, confirmation tokens, document contents and raw external exceptions out of logs, including browser traces. Use parameterized Python logging, and verify useful output and redaction on affected paths.
 - Write project and contributor documentation in English. Maintain the user-facing integration, Lovelace card and sidebar guides in English and French as GitHub-rendered Markdown. Keep the language links, installation steps and screenshots in sync. Use synthetic data for screenshots and refresh them when the documented interface changes.
 - When adding or changing a supported source, update the English and French README catalogues in the same change. Group entries by use case, describe what the integration actually consumes, and keep setup links current. Link to the catalogues from user guides.
+
+## Code Review Rules
+
+Reviewers, human or automated, check these rules on every pull request. Treat a breach of any of them as P1, and name the rule in the finding.
+
+### Privacy and logging
+
+- Logs, Python or browser console, carry only allowlisted counts, classifications, error types and code locations, through parameterized logging. A device name, an entity or registry identifier, an IP or MAC address, a credential, a token, a confirmation token or the text of an external exception in a log is a breach.
+- Committed fixtures, examples and screenshots are synthetic: documentation addresses (192.0.2.0/24, 198.51.100.0/24), locally administered MAC addresses, invented names.
+
+### Network behaviour
+
+- The integration questions nothing beyond what this file allows: the address sweep, reverse DNS and the identification probes, each off until an administrator turns it on and within its limits. Every target is a private IPv4 address (RFC 1918) on a network the Home Assistant host is directly attached to; nothing is ever written to network equipment.
+
+### Contracts
+
+- A change of behaviour updates `SPECIFICATION.md` and its linked field reference, the English and French user guides where users see it, and a regression test, in the same pull request.
+- A change of the snapshot or of a WebSocket command keeps working with a browser that still runs the previous bundle: what a subscription that does not ask for a new behaviour receives stays what it received before (see `removals` in `subscribe_topology`).
+- Health is decided in the backend, and the supervision engine stays independent of Home Assistant and of the frontend.
+
+### Frontend
+
+- Every text a user reads, accessible names included, comes from the locale catalogs in English, French, Spanish, Italian, German, Catalan and Dutch.
+- A click inside a tab never leaves that tab, and every control keeps a target of at least 24 × 24 px at phone width.
+
+### Stores and lifecycle
+
+- What the integration reads back from its own stores is decoded field by field before anything acts on it, and an unload leaves no listener, timer, task or pending store write of the integration.
+
+### Releases
+
+- The four-part version matches in the manifest, `const.py` and the frontend bundle, and `docs/releases/<version>.md` holds the notes, in English then in French. Commits, pull request descriptions and release notes name no AI assistant and carry no generated-by signature.

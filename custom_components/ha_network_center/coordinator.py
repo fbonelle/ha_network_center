@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import logging
-import traceback
 from asyncio import Future, Handle, Lock, Task
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import timedelta
-from pathlib import PurePath
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -56,17 +54,18 @@ from .radios import legacy_strings, radio_objects, radios_of
 from .refresh_readings import RefreshReadings, published_power
 from .source_repairs import SourceRepairs
 from .option_updates import OptionUpdates
+from .refresh_effects import EffectGuard, failure_of
 from .run_log import RunLog
 from .setting_preview import SettingPreview, presence_changes
+from .snapshot_builder import SnapshotInputs, annotate_rows, build_snapshot, lost_source_rows, node_evidence
+from .snapshot_publisher import SnapshotPublisher
 from .source_reading import SourceReading
-from .sources import silence
 from .storage import IncidentJournal, maintenance_store
 from .stored_records import QueuedAlert, decode_queued_alert
 from .summary import summarize
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import LATENCY_FAILED_MS
 from .topology import Topology
-from .updates import snapshot_delta
 from .wan import read_wan, wan_entities
 from .wifi_refresh import WifiRefresh
 
@@ -108,6 +107,14 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
         if not data.get("inventory_hidden"):
             nodes.append(Node(**data))
     return Topology(nodes)
+
+
+# The top-level snapshot fields other parts of the integration publish between two refreshes,
+# each kept on the runtime under the same name (see ``publish_fields``).
+PUBLISHED_FIELDS = frozenset({
+    "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
+    "paused_since", "discovery_settings", "network_controls", "address_alert",
+})
 
 
 class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPreview, SourceReading, OptionUpdates):
@@ -171,7 +178,6 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The link readings as published, each kept until the reading moves enough to be told again.
         self.link_quality: dict[UUID, dict[str, Any]] = {}
         self.branches: dict[UUID, Any] = {}
-        self.revision = 0
         self.configuration_revision = 0
         self.inventory_values: dict[UUID, dict[str, str | bool | None]] = {}
         # Per-equipment evidence (Wi-Fi readings and source quality, with their timestamps), kept
@@ -194,10 +200,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.delivery_task: Task[None] | None = None
         self.alerts_ready = False
         self.offline_since: dict[str, float] = {}
-        self.snapshot: dict[str, Any] = {}
-        self.last_delta: dict[str, Any] | None = None
+        # The published snapshot, its revision, its delta and its subscribers (see ``snapshot_publisher``).
+        self.publisher = SnapshotPublisher()
+        # The effects of a refresh outside the snapshot, each kept from stopping the others.
+        self.effects = EffectGuard()
         self.pending_refresh: Handle | None = None
-        self.listeners: set[Callable[..., None]] = set()
         # Exception class and code location of the last failed refresh, None once healthy.
         self.refresh_failure: tuple[str, str] | None = None
         # Callbacks ending WebSocket subscriptions when this runtime is unloaded.
@@ -276,6 +283,40 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.address_alert: dict[str, Any] = {"enabled": False, "target": None}
         self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}",
                                    "reserve": "The address is in the DHCP range: reserve one on the router so that it stops changing"}
+
+    # The publication state lives in the publisher; these names are how the rest of the
+    # integration and its subscribers have always read it.
+    @property
+    def snapshot(self) -> dict[str, Any]:
+        return self.publisher.snapshot
+
+    @snapshot.setter
+    def snapshot(self, value: dict[str, Any]) -> None:
+        self.publisher.snapshot = value
+
+    @property
+    def revision(self) -> int:
+        return self.publisher.revision
+
+    @revision.setter
+    def revision(self, value: int) -> None:
+        self.publisher.revision = value
+
+    @property
+    def last_delta(self) -> dict[str, Any] | None:
+        return self.publisher.last_delta
+
+    @last_delta.setter
+    def last_delta(self, value: dict[str, Any] | None) -> None:
+        self.publisher.last_delta = value
+
+    @property
+    def listeners(self) -> set[Callable[..., None]]:
+        return self.publisher.listeners
+
+    @listeners.setter
+    def listeners(self, value: set[Callable[..., None]]) -> None:
+        self.publisher.listeners = value
 
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
@@ -437,9 +478,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         try:
             self._refresh()
         except Exception as err:  # noqa: BLE001 - any failure is reported, then retried by the next refresh
-            frame = traceback.extract_tb(err.__traceback__)[-1]
             # Only the exception class and code position are reported: messages can quote entity data.
-            failure = (type(err).__name__, f"{PurePath(frame.filename).name}:{frame.lineno}")
+            failure = failure_of(err)
             if failure != self.refresh_failure:
                 self.refresh_failure = failure
                 # Error type and code location only, never the message: it can quote entity data.
@@ -467,13 +507,41 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         ir.async_delete_issue(self.hass, DOMAIN, self.refresh_issue_id)
 
     def _refresh(self) -> None:
-        """Read every source, evaluate health and incidents, then publish a snapshot if it changed."""
+        """One supervision pass, in three steps that each own their part.
+
+        1. Evaluation (``_evaluate``): read every source, decide the health of every equipment
+           and reconcile the incidents. A failure here keeps the last snapshot and is reported
+           in Repairs by ``refresh``.
+        2. Construction (``_build_snapshot``): arrange what was decided into the snapshot, with
+           no effect outside the runtime (``snapshot_builder``).
+        3. Delivery: tell the world, each effect on its own (``refresh_effects``), then publish
+           a snapshot that changed to its subscribers (``snapshot_publisher``). One effect that
+           fails never withholds the snapshot nor the other effects.
+        """
         now = dt_util.utcnow().timestamp()
+        trace = _LOGGER.isEnabledFor(logging.DEBUG)
+        entities = er.async_get(self.hass)
+        readings, changes, old_ids = self._evaluate(now, entities, trace)
+        self.effects.run("incident_events", self._announce_incidents, changes, old_ids)
+        payload, previous_evidence = self._build_snapshot(readings, entities, now)
+        if payload == self.snapshot:
+            return
+        if trace:
+            self._trace_wifi_review(readings.wifi, previous_evidence)
+        if self.paused_since is None:
+            # Against the snapshot still published: a transition is told from what subscribers saw.
+            self.effects.run("journal_transitions", self._record_transitions, payload, now)
+        self._publish(payload, trace)
+
+    def _evaluate(self, now: float, entities: Any, trace: bool) -> tuple[RefreshReadings, tuple[Any, ...], set[UUID]]:
+        """Read the sources, decide health and reconcile incidents: the runtime's state after this pass.
+
+        Returns the readings the snapshot is built from, the incidents that changed and the
+        identifiers of those open before, for their events.
+        """
         self.expire_maintenance(now)
         if self.paused_since is None:
             self.source_repairs.refresh(self.topology, self.wan_settings, now)
-        trace = _LOGGER.isEnabledFor(logging.DEBUG)
-        entities = er.async_get(self.hass)
         # Candidate access points depend on the topology alone: computed once per router and
         # network name per refresh, shared by the deductions and the published records.
         self._candidate_memo = {}
@@ -494,10 +562,34 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             global_maintenance=self.global_maintenance, grace_period=self.supervision[FAILURE_GRACE],
             settled=self.reassess.keys(),
         )
-        self._apply_settings(now)
-        self._publish_refresh(readings, entities, now, trace)
+        self._apply_settings()
+        old_ids = {item.incident_id for item in self.incidents.values()}
+        changes: tuple[Any, ...] = ()
+        if self.paused_since is None:
+            if self.alerts_ready:
+                # The absence episodes advance and their alerts are queued together: protected as
+                # one effect, an episode a failure interrupted goes on at the next refresh.
+                self.effects.run("absence_alerts", self._advance_absences, now, readings.observations,
+                                 readings.network_routers)
+            self.incidents, changes = reconcile(self.topology, self.health, self.incidents, now, self.setting_changes)
+            self.journal.update(self.incidents, changes, now)
+        previous_lan = self.lan_summary.status if self.lan_summary else None
+        self.lan_summary, self.branches = summarize(
+            self.topology, self.health, self.incidents, global_maintenance=self.global_maintenance,
+        )
+        if previous_lan != self.lan_summary.status:
+            _LOGGER.info("LAN summary changed: previous=%s, current=%s, known=%d, supervised=%d",
+                         previous_lan, self.lan_summary.status, self.lan_summary.counts["known"],
+                         self.lan_summary.counts["supervised"])
+        # What the equipment rows read besides the health: kept for them and for get_node.
+        self._wired_without_candidate = 0
+        self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
+        self._ports, self._path_rates = readings.ports, readings.path_rates
+        self._detected_links = readings.detected_links
+        self.radio_fills = readings.radio_fills
+        return readings, changes, old_ids
 
-    def _apply_settings(self, now: float) -> None:
+    def _apply_settings(self) -> None:
         """Tell the states a changed setting gave, as a setting and never as an event of the network.
 
         An equipment whose presence is read differently was just evaluated from the evidence at
@@ -512,111 +604,57 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 continue
             changed.add(node_id)
             episode = self.absences.pop(node_id, None)
-            if episode is not None and episode.notified_at is not None:
-                persistent_notification.async_dismiss(self.hass, f"ha_network_center_absence_{self.entry_id}_{node_id}")
             self.offline_since.pop(str(node_id), None)
             _LOGGER.info("Equipment state follows a setting: fields=%s, before=%s, after=%s",
                          ",".join(fields), before, state.own.value)
-            record_change(self.hass, self.entry_id, "setting_applied", key=str(node_id), name=node.name, sources=[],
-                          node=str(node_id), device=node.device_id, before=before, after=state.own.value,
-                          facts={"setting": list(fields)})
+            self.effects.run("setting_lines", self._tell_setting, node, fields, before, state.own.value,
+                             episode is not None and episode.notified_at is not None)
         self.reassess = {}
         self.setting_changes = frozenset(changed)
 
-    def _publish_refresh(self, readings: RefreshReadings, entities: Any, now: float, trace: bool) -> None:
-        """Reconcile incidents, build the snapshot and publish it when it changed."""
-        observations, network_routers, wifi = readings.observations, readings.network_routers, readings.wifi
-        node_sources, inventory_values = readings.node_sources, readings.inventory_values
-        old_ids = {item.incident_id for item in self.incidents.values()}
-        changes: Iterable[Any] = ()
-        if self.paused_since is None:
-            if self.alerts_ready:
-                self._advance_absences(now, observations, network_routers)
-            self.incidents, changes = reconcile(self.topology, self.health, self.incidents, now, self.setting_changes)
-            self.journal.update(self.incidents, changes, now)
-        previous_lan = self.lan_summary.status if self.lan_summary else None
-        self.lan_summary, self.branches = summarize(
-            self.topology, self.health, self.incidents, global_maintenance=self.global_maintenance,
-        )
-        if previous_lan != self.lan_summary.status:
-            _LOGGER.info("LAN summary changed: previous=%s, current=%s, known=%d, supervised=%d",
-                         previous_lan, self.lan_summary.status, self.lan_summary.counts["known"],
-                         self.lan_summary.counts["supervised"])
-        self._announce_incidents(changes, old_ids)
-        self._wired_without_candidate = 0
-        self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
-        self._ports, self._path_rates = readings.ports, readings.path_rates
-        self._detected_links = readings.detected_links
-        self.radio_fills = readings.radio_fills
-        payload: dict[str, Any] = {
-            "schema_version": SCHEMA_VERSION,
-            "configuration_revision": self.configuration_revision,
-            "lan": self.lan_summary.payload(),
-            "wan": self.wan,
-            "display": {"animations": self.animations, "appearance": self.appearance},
-            "last_export": self.last_export,
-            "discovery_settings": self.discovery_settings,
-            "address_alert": self.address_alert,
-            "network_controls": self.network_controls,
-            "address_sweep": self.address_sweep,
-            "reverse_dns": self.reverse_dns,
-            "identity_probes": self.identity_probes,
-            "probe_cycle": self.probe_cycle,
-            "address_plans": self._address_plans(),
-            "address_findings": self.address_findings,
-            "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
+    def _tell_setting(self, node: Node, fields: tuple[str, ...], before: str, after: str, notified: bool) -> None:
+        """The Journal line of a state a setting gave, and the end of the absence alert it had."""
+        if notified:
+            persistent_notification.async_dismiss(self.hass, f"ha_network_center_absence_{self.entry_id}_{node.node_id}")
+        record_change(self.hass, self.entry_id, "setting_applied", key=str(node.node_id), name=node.name, sources=[],
+                      node=str(node.node_id), device=node.device_id, before=before, after=after,
+                      facts={"setting": list(fields)})
+
+    def _build_snapshot(self, readings: RefreshReadings, entities: Any,
+                        now: float) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+        """Arrange what this refresh decided into the snapshot, and keep the evidence get_node serves.
+
+        Returns the snapshot and the evidence of the refresh before, which only the trace of
+        the Wi-Fi review compares with: nothing keeps it longer than this refresh.
+        """
+        wifi, node_sources = readings.wifi, readings.node_sources
+        rows = [
+            self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
+                               readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
+            for node in self.topology.nodes.values()
+        ]
+        payload = build_snapshot(SnapshotInputs(
+            schema_version=SCHEMA_VERSION, configuration_revision=self.configuration_revision,
+            lan=self.lan_summary.payload() if self.lan_summary else {}, wan=self.wan,
+            animations=self.animations, appearance=self.appearance, last_export=self.last_export,
+            discovery_settings=self.discovery_settings, address_alert=self.address_alert,
+            network_controls=self.network_controls, address_sweep=self.address_sweep,
+            reverse_dns=self.reverse_dns, identity_probes=self.identity_probes, probe_cycle=self.probe_cycle,
+            address_plans=self._address_plans(), address_findings=self.address_findings,
+            access_point_detail_missing=self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
-            # Networks the clients report that an access point does not declare yet.
-            "wifi_proposals": [{key: value for key, value in item.items() if key != "entity"}
-                               for item in readings.radio_proposals
-                               if (item["node_id"], item["ssid"], item.get("bssid")) not in self.refused_proposals],
-            # The proposals an administrator refused: they are no longer made, and can be offered again.
-            "wifi_refusals": [{"node_id": node_id, "ssid": ssid, **({"bssid": bssid} if bssid else {})}
-                              for node_id, ssid, bssid in sorted(self.refused_proposals, key=lambda item: (item[0], item[1], item[2] or ""))],
-            "lost_sources": self._lost_sources(),
-            "supervision": dict(self.supervision),
-            "thresholds": dict(self.thresholds),
-            "paused_since": self.paused_since,
-            "global_maintenance": self.global_maintenance,
-            "global_maintenance_until": self.global_maintenance_until,
-            "observer_node_id": str(self.observer_id) if self.observer_id else None,
-            "nodes": [
-                self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
-                                   network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
-                for node in self.topology.nodes.values()
-            ],
-            "incidents": [
-                {
-                    "incident_id": str(item.incident_id), "cause": str(item.cause),
-                    "severity": item.severity, "opened_at": item.opened_at,
-                    "affected": sorted(str(node_id) for node_id in item.affected),
-                }
-                for item in self.incidents.values()
-            ],
-        }
+            radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
+            lost_sources=lost_source_rows(self.lost_sources, self.topology),
+            supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,
+            global_maintenance=self.global_maintenance, global_maintenance_until=self.global_maintenance_until,
+            observer_id=self.observer_id, incidents=self.incidents.values(),
+        ), rows)
         self._trace_placement(readings)
-        self.inventory_values = inventory_values
-        previous_evidence, self.node_evidence = self.node_evidence, {
-            str(node.node_id): {"wifi_evidence": wifi[node.node_id]["wifi_evidence"],
-                                "wifi_diagnostics": wifi[node.node_id]["wifi_diagnostics"],
-                                "source_diagnostics": node_sources[node.node_id],
-                                # When the signal was measured: it changes at every report, so only an open record reads it.
-                                **({"signal_at": at} if (at := readings.link_quality.get(node.node_id, {}).get("signal_at")) else {})}
-            for node in self.topology.nodes.values()}
-        for item in payload["nodes"]:
-            if values := inventory_values.get(UUID(item["node_id"])):
-                item["inventory_readings"] = values
-            if item["effective_status"] == "unknown":
-                # No news: what is missing, so that the panel says it instead of a bare "unknown".
-                read = node_sources.get(UUID(item["node_id"]), {})
-                item["silent"] = silence(read.get("presence") or read.get("connectivity", {}))
-        if payload == self.snapshot:
-            return
-        if trace:
-            self._trace_wifi_review(wifi, previous_evidence)
-        if self.paused_since is None:
-            self._record_transitions(payload, now)
-        self._publish(payload, trace)
+        self.inventory_values = readings.inventory_values
+        previous_evidence, self.node_evidence = self.node_evidence, node_evidence(
+            self.topology.nodes, wifi, node_sources, readings.link_quality)
+        annotate_rows(payload["nodes"], readings.inventory_values, node_sources)
+        return payload, previous_evidence
 
     def _read_wan(self, now: float) -> None:
         """Read the Internet access and log status changes once, not on every refresh."""
@@ -651,11 +689,19 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             })
 
     @callback
-    def publish_address_sweep(self, status: dict[str, Any]) -> None:
-        """Publish what the address sweep covers when it changes."""
-        self.address_sweep = status
-        if self.snapshot and self.snapshot.get("address_sweep") != status:
-            self._publish({**self.snapshot, "address_sweep": status}, False)
+    def publish_fields(self, **fields: Any) -> None:
+        """Keep new values of top-level snapshot fields and publish them at once when they changed.
+
+        Used for what other parts of the integration publish between two refreshes: what the
+        address sweep covers, the interrogation cycle, what the probes did, the address findings.
+        """
+        if unknown := fields.keys() - PUBLISHED_FIELDS:
+            # A programming error, not a runtime condition: a field the snapshot does not carry.
+            raise ValueError(f"not a published field: {sorted(unknown)}")
+        for name, value in fields.items():
+            setattr(self, name, value)
+        if (payload := self.publisher.changed_fields(fields)) is not None:
+            self._publish(payload, False)
 
     def _address_plans(self) -> list[dict[str, Any]] | None:
         """The address plan of each network, computed again when the records or the address readings changed.
@@ -677,46 +723,6 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),
                           sum(plan["counts"]["occupied"] for plan in plans))
         return self._plan_cache[1]
-
-    @callback
-    def publish_probe_cycle(self, cycle: dict[str, Any]) -> None:
-        """Publish the interrogation cycle when it changes: a setting saved, a cycle opened, a request made or completed."""
-        self.probe_cycle = cycle
-        if self.snapshot and self.snapshot.get("probe_cycle") != cycle:
-            self._publish({**self.snapshot, "probe_cycle": cycle}, False)
-
-    @callback
-    def publish_reverse_dns(self, status: dict[str, Any]) -> None:
-        """Publish what the reverse DNS probe does when it changes."""
-        self.reverse_dns = status
-        if self.snapshot and self.snapshot.get("reverse_dns") != status:
-            self._publish({**self.snapshot, "reverse_dns": status}, False)
-
-    @callback
-    def publish_identity_probes(self, status: dict[str, dict[str, Any]]) -> None:
-        """Publish what the identification probes do when it changes."""
-        self.identity_probes = status
-        if self.snapshot and self.snapshot.get("identity_probes") != status:
-            self._publish({**self.snapshot, "identity_probes": status}, False)
-
-    @callback
-    def _lost_sources(self) -> list[dict[str, Any]]:
-        """The records that lost a source entity Home Assistant deleted and still name none in its place."""
-        found = []
-        for key, fields in sorted(self.lost_sources.items()):
-            try:
-                node = self.topology.nodes.get(UUID(key))
-            except ValueError:
-                continue
-            if node is not None and (still := [field for field in fields if not getattr(node, field, None)]):
-                found.append({"node_id": key, "fields": still})
-        return found
-
-    def publish_address_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
-        """Publish the sources that stopped giving addresses and the ignored records no longer seen."""
-        self.address_findings = findings
-        if self.snapshot and self.snapshot.get("address_findings") != findings:
-            self._publish({**self.snapshot, "address_findings": findings}, False)
 
     @callback
     def alert_address_change(self, key: str, name: str, before: str, after: str, carried: int, movable: bool = False) -> bool:
@@ -755,10 +761,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             _LOGGER.debug("Wi-Fi review changed: conflicts=%s, source_quality=%s", dict(findings), dict(quality))
 
     def _publish(self, payload: dict[str, Any], trace: bool) -> None:
-        """Store a changed snapshot with its delta, bump the revision and notify subscribers."""
-        self.last_delta = snapshot_delta(self.snapshot, payload, self.revision)
-        self.snapshot = payload
-        self.revision += 1
+        """Publish a changed snapshot with its delta under the next revision, then tell its subscribers."""
+        self.publisher.store(payload)
         if trace:
             # What changed, then the status summary only when it differs from the last one
             # logged: a new Internet reading every 30 s does not repeat unchanged counts.
@@ -776,13 +780,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             else:
                 _LOGGER.debug("Published topology revision %d: changed=%s, nodes_changed=%d",
                               self.revision, changed, nodes)
-        # One subscriber that fails (a closed connection, an entity being removed) never keeps
-        # the revision from the others: each is called on its own.
-        for notify in tuple(self.listeners):
-            try:
-                notify()
-            except Exception as err:  # noqa: BLE001 - the error type only; its text can quote device names
-                _LOGGER.warning("Topology subscriber failed on revision %d: error=%s", self.revision, type(err).__name__)
+        self.publisher.notify()
 
     @callback
     def update_topology(self, topology: Topology, observer_id: UUID | None  =  None) -> None:

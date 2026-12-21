@@ -16,6 +16,11 @@ from custom_components.ha_network_center.reverse_dns import (
     MAX_PER_READING, answer, is_private, private_resolver, question, reverse_name, reverse_names, usable_name,
 )
 
+
+def published(mock, field):
+    """The last value the runtime was asked to publish for one snapshot field (``publish_fields``)."""
+    return [call.kwargs[field] for call in mock.call_args_list if field in call.kwargs][-1]
+
 MAC = "02:00:00:00:00:01"
 ADDRESS = "192.168.1.41"
 
@@ -144,7 +149,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             side_effect=lambda resolver, waiting: ({key: "laptop" for key, _ in waiting}, len(waiting)))))
 
     def published(self):
-        return self.runtime.publish_reverse_dns.call_args.args[0]
+        return published(self.runtime.publish_fields, "reverse_dns")
 
     async def test_only_anonymous_records_at_a_private_address_are_asked_once_per_cycle(self):
         self.assertTrue(await self.monitor._ask_names(1000.0))

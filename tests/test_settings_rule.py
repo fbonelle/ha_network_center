@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from uuid import UUID
 
+from custom_components.ha_network_center.refresh_effects import EffectGuard
 from custom_components.ha_network_center.absence_alerts import Absence, due_alerts
 from custom_components.ha_network_center.alert_delivery import AlertQueue
 from custom_components.ha_network_center.coordinator import Runtime
@@ -96,6 +97,8 @@ def coordinator(topology, health, **values):
         configuration_revision=0, _candidate_memo={}, _link_sources={}, stop=MagicMock(), start=MagicMock(),
         node_entities=MagicMock(), offline_since={}, setting_changes=frozenset(), hass=MagicMock(), entry_id="entry")
     fake.__dict__.update(values)
+    fake.effects = EffectGuard()
+    fake._tell_setting = lambda *args: Runtime._tell_setting(fake, *args)
     return fake
 
 
@@ -164,7 +167,7 @@ class AppliedSettingTests(unittest.TestCase):
                            absences={DEVICE: episode} if episode else {}, offline_since={str(DEVICE): 5.0, "kept": 1.0})
         with patch("custom_components.ha_network_center.coordinator.record_change") as record, \
                 patch("custom_components.ha_network_center.coordinator.persistent_notification") as notification:
-            Runtime._apply_settings(fake, 100.0)
+            Runtime._apply_settings(fake)
         return fake, record, notification
 
     def test_a_state_a_setting_gave_is_told_as_an_intervention_and_ends_the_alert_silently(self):

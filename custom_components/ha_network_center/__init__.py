@@ -228,6 +228,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
               ("maintenance", runtime.maintenance_store, runtime.maintenance_payload())]
     if runtime.journal.active or runtime.journal.resolved:
         writes.append(("incidents", runtime.journal.store, runtime.journal.payload()))
+    if runtime.run_log.pending:
+        # Written now rather than a minute later by a runtime that no longer exists: a reload
+        # in between would otherwise see its counters overwritten by the former ones.
+        writes.append(("runs", runtime.run_log.store, runtime.run_log.payload()))
     try:
         for scope, store, payload in writes:
             try:

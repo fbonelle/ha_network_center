@@ -28,6 +28,11 @@ from custom_components.ha_network_center.identity_probes import (
 )
 from custom_components.ha_network_center.reverse_dns import question
 
+
+def published(mock, field):
+    """The last value the runtime was asked to publish for one snapshot field (``publish_fields``)."""
+    return [call.kwargs[field] for call in mock.call_args_list if field in call.kwargs][-1]
+
 ADDRESS = "192.168.1.41"
 MAC = "02:00:00:00:00:01"
 V2C = api.PROTOCOL_MODULES[api.SNMP_VERSION_2C]
@@ -212,7 +217,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await self.monitor.probes.run(self.rows if rows is None else rows, self.monitor.networks, now)
 
     def published(self):
-        return self.runtime.publish_identity_probes.call_args.args[0]
+        return published(self.runtime.publish_fields, "identity_probes")
 
     def asked(self, mock):
         return sorted(call.args[0] for call in mock.await_args_list)

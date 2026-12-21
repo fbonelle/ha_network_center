@@ -54,6 +54,8 @@ class RunLog:
         self.store = run_store(hass, entry_id)
         # Local date (YYYY-MM-DD) → mechanism → counter or latest value → number.
         self.days: dict[str, dict[str, dict[str, float]]] = {}
+        # Counters waiting for their delayed write: the unload writes them at once (see ``payload``).
+        self.pending = False
 
     async def restore(self) -> None:
         """Read the saved counters, setting aside a day or a counter that cannot be read."""
@@ -88,7 +90,13 @@ class RunLog:
         bucket.update(latest or {})
         bucket["last"] = at
         self._prune(today)
-        self.store.async_delay_save(lambda: {"days": self.days}, SAVE_DELAY_SECONDS)
+        self.pending = True
+        self.store.async_delay_save(self.payload, SAVE_DELAY_SECONDS)
+
+    def payload(self) -> dict[str, Any]:
+        """What the store holds; reading it for a write means nothing waits any longer."""
+        self.pending = False
+        return {"days": self.days}
 
     def day(self, local_date: str) -> dict[str, dict[str, float]]:
         """The counters of one local day, by mechanism."""

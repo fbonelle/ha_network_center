@@ -82,7 +82,10 @@ class NodeEntity(RuntimeEntity):
     @callback
     def _updated(self) -> None:
         delta = self.runtime.last_delta
-        if delta is None or str(self.node_id) in delta["node_changes"]:
+        # A row concerned by a delta gained, changed or lost fields: the last two are in
+        # different parts of the delta (see ``snapshot_delta``).
+        key = str(self.node_id)
+        if delta is None or key in delta["node_changes"] or key in delta.get("node_removed", {}):
             super()._updated()
 
     @property

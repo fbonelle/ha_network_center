@@ -21,6 +21,15 @@ from custom_components.ha_network_center.network_inventory import (
     DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview, private_ipv4,
 )
 
+
+def published(mock, field):
+    """The last value the runtime was asked to publish for one snapshot field (``publish_fields``)."""
+    return [call.kwargs[field] for call in mock.call_args_list if field in call.kwargs][-1]
+
+def assert_published(mock, field, value):
+    """The last value published for that field is this one."""
+    assert published(mock, field) == value, (published(mock, field), value)
+
 MAC = "02:00:00:00:00:01"
 OTHER = "02:00:00:00:00:02"
 
@@ -437,13 +446,13 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         monitor.interrogate_now()
         self.assertIsNotNone(monitor.probes.forced_at)
         self.assertEqual(self.started, ["ha_network_center address reading"], "a reading starts at once")
-        self.assertTrue(self.runtime.publish_probe_cycle.call_args.args[0]["requested"])
-        self.assertEqual({key: value for key, value in self.runtime.publish_probe_cycle.call_args.args[0].items() if key != "requested"},
+        self.assertTrue(published(self.runtime.publish_fields, "probe_cycle")["requested"])
+        self.assertEqual({key: value for key, value in published(self.runtime.publish_fields, "probe_cycle").items() if key != "requested"},
                          {"interval_hours": 24, "start_hour": None, "next": None})
         with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
             await monitor.run()
         self.assertIsNone(monitor.probes.forced_at, "no probe and no reverse DNS question left: the request is over")
-        self.assertFalse(self.runtime.publish_probe_cycle.call_args.args[0]["requested"])
+        self.assertFalse(published(self.runtime.publish_fields, "probe_cycle")["requested"])
         self.assertEqual(self.store.async_save.call_args.args[0]["probe_status"]["forced_at"], None)
 
     async def test_a_request_made_during_a_reading_is_answered_by_the_next_one(self):
@@ -618,16 +627,16 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
                 await monitor.run()
             send.assert_awaited_once_with(["192.168.1.1", "192.168.1.3", "192.168.1.4", "192.168.1.5", "192.168.1.6"])
-            self.runtime.publish_address_sweep.assert_called_with(
-                {"state": "ok", "addresses": 5, "answered": 2, "unknown": 1})
+            assert_published(self.runtime.publish_fields, "address_sweep",
+                             {"state": "ok", "addresses": 5, "answered": 2, "unknown": 1})
             self.rows[:] = []
             self.entry.options = {addresses.ADDRESS_SWEEP: True, "disabled_network_sources": ["arp"]}
             await monitor.run()
-            self.runtime.publish_address_sweep.assert_called_with({"state": "unavailable", "addresses": 0})
+            assert_published(self.runtime.publish_fields, "address_sweep", {"state": "unavailable", "addresses": 0})
             self.assertEqual(send.await_count, 1, "without the ARP reader a sweep would have nothing to read")
             self.entry.options = {}
             await monitor.run()
-            self.runtime.publish_address_sweep.assert_called_with({"state": "off", "addresses": 0})
+            assert_published(self.runtime.publish_fields, "address_sweep", {"state": "off", "addresses": 0})
 
     async def test_a_source_that_stops_giving_addresses_and_stale_ignored_records_are_found(self):
         self.entry.data = {"nodes": [*self.entry.data["nodes"],
@@ -652,7 +661,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(monitor.findings["address_gaps"],
                              [{"source": "tplink_router", "node_ids": [self.node], "lost": 1}],
                              "the router lists the client for a day without the address it gave before")
-            self.runtime.publish_address_findings.assert_called_with(monitor.findings)
+            assert_published(self.runtime.publish_fields, "address_findings", monitor.findings)
             self.rows[0] = present
             self.rows[3] = {**row(guest, []), "policy": "ignore"}
             with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(days=32)):
