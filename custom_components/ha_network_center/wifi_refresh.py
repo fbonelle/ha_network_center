@@ -18,7 +18,7 @@ from .attachment_changes import AttachmentTracker
 from .event import record_change
 from .link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
 from .models import Node
-from .network_sources import RADIO_NODES
+from .network_sources import RADIO_NODES, client_band
 from .ports import path_rates, port_facts
 from .provider_settings import SourceStates
 from .refresh_readings import RefreshReadings, compact
@@ -49,6 +49,8 @@ class WifiRefresh:
     hass: HomeAssistant
     last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    radio_seen: dict[UUID, tuple[str, float]]
+    _radio_seen_saved_at: float
     link_unknown_since: dict[UUID, float]
     maintenance_store: Any
     paused_since: float | None
@@ -152,6 +154,55 @@ class WifiRefresh:
             self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
         readings.path_rates = self._path_cache[2]
 
+    def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float) -> None:
+        """Read a router's cable report for a Wi-Fi interface as a client seen through a bridge.
+
+        A MAC address belongs to one interface: the address its router tracker described on a
+        radio (the tracker's own band, BSSID or network name, or the router listing it among its
+        Wi-Fi clients) is a Wi-Fi interface and never comes on a cable. Only what that tracker
+        says counts: another tracker or a sensor of the same record may describe another
+        interface of the equipment (a laptop's Wi-Fi beside its dock). When the router reports it wired, it
+        sees it through a bridge: an access point on a cable whose clients it has not learnt
+        yet (a mesh access point the client just roamed to), or one outside its mesh. Within
+        ``last_radio_days`` of the last radio reading of the same router tracker, such a report
+        is read as Wi-Fi with its access point unknown: the Journal tells no change of medium,
+        the detected link stays Wi-Fi with the band last read, and no contradiction is flagged.
+        The raw report stays in the record's evidence, marked ``bridged``. An address never
+        described by a radio reading keeps the medium its router reports.
+
+        Runs after every equipment was read and before anything uses the reported medium.
+        The store is written when a client is first described by a radio, or changes tracker,
+        and once an hour for the times of the others.
+        """
+        keep, changed, set_aside = self.thresholds[LAST_RADIO_DAYS] * 86400, False, 0
+        for node in self.topology.nodes.values():
+            node_id, tracker = node.node_id, node.router_tracker
+            if (not tracker or node.link == "wired" or node.is_root or node.node_type in INFRASTRUCTURE_ROLES
+                    or self.topology.children[node_id]):
+                continue
+            info = readings.wifi[node_id]
+            medium, evidence = info.get("reported_medium"), info.get("wifi_evidence", {})
+            on_radio = (medium == "wifi"
+                        or any((item := evidence.get(key)) and item.get("entity") == tracker for key in ("ssid", "bssid"))
+                        or client_band(self.source_states.get(tracker), now, node.network_max_age) is not None)
+            if on_radio:
+                previous = self.radio_seen.get(node_id)
+                changed |= previous is None or previous[0] != tracker
+                self.radio_seen[node_id] = (tracker, now)
+            seen = self.radio_seen.get(node_id)
+            if medium == "wired" and seen is not None and seen[0] == tracker and now - seen[1] < keep:
+                info["reported_medium"] = "wifi"
+                info["bridged_wired"] = True
+                info["wifi_issues"] = [issue for issue in info["wifi_issues"] if issue != "reported_wired"]
+                if link := info["wifi_evidence"].get("link"):
+                    info["wifi_evidence"]["link"] = {**link, "bridged": True}
+                set_aside += 1
+        if changed or (self.radio_seen and now - self._radio_seen_saved_at >= 3600):
+            self._radio_seen_saved_at = now
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+        if set_aside:
+            _LOGGER.debug("Cable reports read as seen through a bridge: clients=%d", set_aside)
+
     def _remember_radios(self, readings: RefreshReadings, now: float) -> None:
         """Keep each client's last observed access point, and offer it when nothing places it now.
 
@@ -211,9 +262,16 @@ class WifiRefresh:
                 previous = self.last_link.get(node_id)
                 # The band of a Wi-Fi link is remembered with it, the last one read while none is read now.
                 band = band if link == "wifi" and band is not None else previous[2] if previous and link == "wifi" == previous[0] else None
-                self.last_link[node_id] = (link, now, band)
+                # Seen through a bridge, the router names no radio now: the link is the last one a
+                # radio described, kept and published with the time of that reading, so that it
+                # lasts last_radio_days from the reading and not from the cable reports.
+                bridged = self.radio_seen.get(node_id) if readings.wifi[node_id].get("bridged_wired") else None
+                self.last_link[node_id] = (link, bridged[1] if bridged else now, band)
                 changed |= previous is None or previous[0] != link or previous[2] != band
-                readings.detected_links[node_id] = (link, source, None, None)
+                if bridged:
+                    readings.detected_links[node_id] = ("wifi", "last_known", bridged[1], band)
+                else:
+                    readings.detected_links[node_id] = (link, source, None, None)
             elif (kept := self.last_link.get(node_id)) and now - kept[1] < keep:
                 readings.detected_links[node_id] = (kept[0], "last_known", kept[1], kept[2])
             if node_id in readings.detected_links:

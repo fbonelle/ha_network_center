@@ -37,6 +37,7 @@ class MaintenanceState:
     last_export: float | None
     last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    radio_seen: dict[UUID, tuple[str, float]]
     link_unknown_since: dict[UUID, float]
     maintenance: dict[UUID, float | None]
     maintenance_store: Any
@@ -140,7 +141,8 @@ class MaintenanceState:
             _LOGGER.warning("Ignored damaged maintenance data: rejected_entries=%d", rejected)
 
     def _restore_links(self, data: Mapping[str, Any]) -> int:
-        """Restore the last detected links and since when the others are unknown; returns the entries rejected."""
+        """Restore the last detected links, the last radio readings of the router trackers and since when the
+        other links are unknown; returns the entries rejected."""
         rejected = 0
         links = data.get("last_link", {})
         self.last_link = {}
@@ -153,6 +155,18 @@ class MaintenanceState:
             band = rest[0] if rest and type(rest[0]) in (int, float) and isfinite(rest[0]) else None
             if link in ("wired", "wifi") and type(at) in (int, float) and isfinite(at):
                 self.last_link[key] = (link, at, band)
+            else:
+                rejected += 1
+        seen = data.get("radio_seen", {})
+        self.radio_seen = {}
+        for node_id, value in (seen.items() if isinstance(seen, dict) else ()):
+            try:
+                key, (tracker, at) = UUID(node_id), value
+            except (AttributeError, TypeError, ValueError):
+                rejected += 1
+                continue
+            if isinstance(tracker, str) and tracker.startswith("device_tracker.") and type(at) in (int, float) and isfinite(at):
+                self.radio_seen[key] = (tracker, at)
             else:
                 rejected += 1
         unknown = data.get("link_unknown_since", {})
@@ -179,6 +193,7 @@ class MaintenanceState:
             "last_answer": {str(node_id): at for node_id, at in self.last_answer.items()},
             "last_radio": {str(node_id): [ap, at] for node_id, (ap, at) in self.last_radio.items()},
             "last_link": {str(node_id): [link, at, band] for node_id, (link, at, band) in self.last_link.items()},
+            "radio_seen": {str(node_id): [tracker, at] for node_id, (tracker, at) in self.radio_seen.items()},
             "link_unknown_since": {str(node_id): at for node_id, at in self.link_unknown_since.items()},
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
@@ -200,6 +215,8 @@ class MaintenanceState:
                            and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
         self.last_link = {node_id: (link, at, band) for node_id, (link, at, band) in self.last_link.items()
                           if node_id in self.topology.nodes and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
+        self.radio_seen = {node_id: (tracker, at) for node_id, (tracker, at) in self.radio_seen.items()
+                           if node_id in self.topology.nodes and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
         self.link_unknown_since = {node_id: at for node_id, at in self.link_unknown_since.items() if node_id in self.topology.nodes}
         declared = {node_id: since for node_id, since in self.switched_off.items() if node_id in self.topology.nodes}
         if declared != self.switched_off:

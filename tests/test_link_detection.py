@@ -28,6 +28,7 @@ DAY = 86400
 def runtime(*nodes):
     return SimpleNamespace(topology=Topology(nodes or (ROUTER, SWITCH, LAMP, SENSOR, PRINTER, PLUGGED)),
                            last_link={}, _links_saved_at=0.0, link_unknown_since={}, _detected_links={},
+                           radio_seen={}, source_states={},
                            maintenance_store=MagicMock(), maintenance_payload=dict, thresholds=dict(DEFAULTS))
 
 
@@ -74,7 +75,9 @@ class DetectionTests(TestCase):
         away = readings()
         Runtime._detect_links(coordinator, away, 1600)
         self.assertEqual(away.detected_links[LAMP.node_id], ("wifi", "last_known", 1000, 5.0))
-        # Plugged in meanwhile: the router reports a cable now, which wins over the memory.
+        # Plugged in meanwhile: the router reports a cable now, which wins over the memory. (For a
+        # tracker a radio described within last_radio_days the report is first read as seen
+        # through a bridge: see BridgedCableTests.)
         wired = readings()
         wired.wifi[LAMP.node_id]["reported_medium"] = "wired"
         Runtime._detect_links(coordinator, wired, 2000)
@@ -192,6 +195,158 @@ class StoredLinkTests(TestCase):
         declared.wifi[LAMP.node_id]["reported_medium"] = "wired"
         Runtime._detect_links(restored, declared, 1000 + keep + 1)
         self.assertNotIn(LAMP.node_id, declared.detected_links)
+
+
+PHONE = Node(UUID(int=7), "Phone", router_tracker="device_tracker.phone", tracker_router_id=ROUTER.node_id)
+
+
+def bridged_runtime(*nodes):
+    coordinator = runtime(*(nodes or (ROUTER, SWITCH, PHONE)))
+    coordinator.radio_seen, coordinator._radio_seen_saved_at = {}, 0.0
+    return coordinator
+
+
+def cable_report(node=PHONE, **values):
+    """A refresh where the router reports ``node`` on a cable, as wifi_report leaves it."""
+    current = readings(**values)
+    current.wifi[node.node_id].update(reported_medium="wired", wifi_issues=["reported_wired"],
+                                      wifi_evidence={"link": {"entity": node.router_tracker, "at": 1.0, "value": "wired"}})
+    return current
+
+
+def radio_report(node=PHONE, band=6.0):
+    """A refresh where the router lists ``node`` among its Wi-Fi clients, on ``band``."""
+    current = readings(wifi_bands={node.node_id: (band, "tracker")})
+    current.wifi[node.node_id].update(reported_medium="wifi", wifi_issues=[], wifi_evidence={})
+    return current
+
+
+class BridgedCableTests(TestCase):
+    """A Wi-Fi interface its router reports on a cable is seen through a bridge (a roam to a mesh access point)."""
+
+    def test_the_roam_seen_in_production_tells_no_change_of_medium(self):
+        # 16:30 on 6 GHz, 16:51 on 5 GHz, then 16 minutes "wired" without band, signal or access
+        # point while the router had not learnt the client of the mesh access point, then 6 GHz again.
+        coordinator, minute = bridged_runtime(), 60
+        sequence = [radio_report(band=6.0), radio_report(band=5.0), *[cable_report() for _ in range(16)], radio_report(band=6.0)]
+        media, links = [], []
+        for step, current in enumerate(sequence):
+            now = 1000 + step * minute
+            Runtime._set_aside_bridged_wired(coordinator, current, now)
+            Runtime._detect_links(coordinator, current, now)
+            media.append(current.wifi[PHONE.node_id]["reported_medium"])
+            links.append(current.detected_links[PHONE.node_id][0])
+        self.assertEqual(set(media), {"wifi"}, "the medium the Journal follows never becomes wired")
+        self.assertEqual(set(links), {"wifi"}, "nor does the detected link")
+        during = cable_report()
+        Runtime._set_aside_bridged_wired(coordinator, during, 5000)
+        info = during.wifi[PHONE.node_id]
+        self.assertTrue(info["bridged_wired"])
+        self.assertEqual(info["wifi_issues"], [], "a Wi-Fi declaration is not flagged as contradicted")
+        self.assertEqual(info["wifi_evidence"]["link"], {"entity": PHONE.router_tracker, "at": 1.0, "value": "wired", "bridged": True},
+                         "the raw report stays in the evidence, marked as seen through a bridge")
+        Runtime._detect_links(coordinator, during, 5000)
+        seen_at = 1000 + 18 * minute
+        self.assertEqual(during.detected_links[PHONE.node_id], ("wifi", "last_known", seen_at, 6.0))
+        self.assertEqual(detected_payload(during.detected_links[PHONE.node_id]),
+                         {"detected_link": "wifi", "detected_link_source": "last_known", "detected_link_at": seen_at,
+                          "detected_band_ghz": 6.0}, "the published link carries the band and the time of the last radio")
+
+    def test_the_time_of_the_radio_reading_is_kept_after_the_cable_reports(self):
+        # A radio reading at 1000, cable reports at 2000, then nothing: the link stays dated from
+        # the radio reading and expires last_radio_days after it.
+        keep = DEFAULTS[LAST_RADIO_DAYS] * DAY
+        coordinator = bridged_runtime()
+        for now, current in ((1000, radio_report()), (2000, cable_report())):
+            Runtime._set_aside_bridged_wired(coordinator, current, now)
+            Runtime._detect_links(coordinator, current, now)
+        self.assertEqual(coordinator.last_link[PHONE.node_id], ("wifi", 1000, 6.0))
+        away = readings()
+        Runtime._detect_links(coordinator, away, 2100)
+        self.assertEqual(away.detected_links[PHONE.node_id], ("wifi", "last_known", 1000, 6.0))
+        gone = readings()
+        Runtime._detect_links(coordinator, gone, 1000 + keep)
+        self.assertNotIn(PHONE.node_id, gone.detected_links, "the memory ends last_radio_days after the radio reading")
+
+    def test_an_address_never_described_by_a_radio_keeps_its_cable(self):
+        coordinator = bridged_runtime()
+        current = cable_report()
+        Runtime._set_aside_bridged_wired(coordinator, current, 1000)
+        self.assertEqual(current.wifi[PHONE.node_id]["reported_medium"], "wired")
+        self.assertEqual(current.wifi[PHONE.node_id]["wifi_issues"], ["reported_wired"])
+        self.assertNotIn(PHONE.node_id, coordinator.radio_seen)
+
+    def test_only_the_router_tracker_itself_describes_its_address(self):
+        # A band read by another tracker of the record (a laptop's Wi-Fi beside its dock), or a
+        # network name from another sensor, says nothing of the address the router reports wired.
+        coordinator = bridged_runtime()
+        other = cable_report(wifi_bands={PHONE.node_id: (5.0, "tracker")})
+        other.wifi[PHONE.node_id]["wifi_evidence"]["ssid"] = {"entity": "sensor.laptop_ssid", "at": 1.0, "value": "Home"}
+        Runtime._set_aside_bridged_wired(coordinator, other, 1000)
+        self.assertEqual(other.wifi[PHONE.node_id]["reported_medium"], "wired")
+        self.assertNotIn(PHONE.node_id, coordinator.radio_seen)
+        # The network name or the band the router tracker itself gives describes its address.
+        named = cable_report()
+        named.wifi[PHONE.node_id].update(reported_medium=None, wifi_evidence={
+            "ssid": {"entity": PHONE.router_tracker, "at": 1.0, "value": "Home"}})
+        Runtime._set_aside_bridged_wired(coordinator, named, 1000)
+        self.assertEqual(coordinator.radio_seen[PHONE.node_id], (PHONE.router_tracker, 1000))
+        banded = bridged_runtime()
+        banded.source_states = {PHONE.router_tracker: MagicMock(
+            state="home", attributes={"band": "6G", "connection": "host"},
+            last_reported=MagicMock(timestamp=lambda: 1995.0), last_updated=MagicMock(timestamp=lambda: 1995.0))}
+        current = readings()
+        current.wifi[PHONE.node_id].update(reported_medium=None, wifi_issues=[], wifi_evidence={})
+        Runtime._set_aside_bridged_wired(banded, current, 2000)
+        self.assertEqual(banded.radio_seen.get(PHONE.node_id), (PHONE.router_tracker, 2000))
+
+    def test_the_memory_belongs_to_one_tracker_and_lasts_last_radio_days(self):
+        keep = DEFAULTS[LAST_RADIO_DAYS] * DAY
+        coordinator = bridged_runtime()
+        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 1000)
+        late = cable_report()
+        Runtime._set_aside_bridged_wired(coordinator, late, 1000 + keep)
+        self.assertEqual(late.wifi[PHONE.node_id]["reported_medium"], "wired", "an old radio reading proves nothing now")
+        rebound = Node(PHONE.node_id, "Phone", router_tracker="device_tracker.dock", tracker_router_id=ROUTER.node_id)
+        coordinator = bridged_runtime(ROUTER, SWITCH, rebound)
+        coordinator.radio_seen[PHONE.node_id] = (PHONE.router_tracker, 1000)
+        other = cable_report(rebound)
+        Runtime._set_aside_bridged_wired(coordinator, other, 2000)
+        self.assertEqual(other.wifi[PHONE.node_id]["reported_medium"], "wired", "another tracker is another address")
+
+    def test_declared_cables_infrastructure_and_parents_are_left_as_reported(self):
+        cabled = Node(PHONE.node_id, "Phone", link="wired", router_tracker=PHONE.router_tracker, tracker_router_id=ROUTER.node_id)
+        access_point = Node(UUID(int=8), "Access point", node_type="access_point", router_tracker="device_tracker.ap",
+                            tracker_router_id=ROUTER.node_id)
+        for node in (cabled, access_point):
+            with self.subTest(node=node.name):
+                coordinator = bridged_runtime(ROUTER, SWITCH, node)
+                coordinator.radio_seen[node.node_id] = (node.router_tracker, 1000)
+                current = cable_report(node)
+                Runtime._set_aside_bridged_wired(coordinator, current, 2000)
+                self.assertEqual(current.wifi[node.node_id]["reported_medium"], "wired")
+
+    def test_the_store_is_written_on_a_first_reading_and_then_once_an_hour(self):
+        coordinator = bridged_runtime()
+        store = coordinator.maintenance_store
+        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 1000)
+        self.assertEqual(store.async_delay_save.call_count, 1)
+        for now in range(1005, 4600, 5):
+            Runtime._set_aside_bridged_wired(coordinator, radio_report(), now)
+        self.assertEqual(store.async_delay_save.call_count, 1)
+        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 4600)
+        self.assertEqual(store.async_delay_save.call_count, 2)
+
+    def test_the_memory_survives_a_restart_and_damaged_entries_are_dropped(self):
+        stored = {"radio_seen": {str(PHONE.node_id): ["device_tracker.phone", 1000.0], str(LAMP.node_id): ["sensor.x", 1.0],
+                                 "bad": ["device_tracker.y", 1.0], str(SENSOR.node_id): ["device_tracker.z", "never"]}}
+        restored = bridged_runtime()
+        rejected = Runtime._restore_links(restored, stored)
+        self.assertEqual((restored.radio_seen, rejected), ({PHONE.node_id: ("device_tracker.phone", 1000.0)}, 3))
+        restored.last_answer, restored.last_radio, restored.switched_off, restored.maintenance = {}, {}, {}, {}
+        restored.global_maintenance, restored.global_maintenance_until, restored.last_export = False, None, None
+        restored.attachments = MagicMock(export=dict)
+        self.assertEqual(Runtime.maintenance_payload(restored)["radio_seen"], {str(PHONE.node_id): ["device_tracker.phone", 1000.0]})
 
 
 class FormHelpTests(TestCase):

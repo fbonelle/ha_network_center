@@ -224,6 +224,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.link_unknown_since: dict[UUID, float] = {}
         # When the times of the detected links were last written: once an hour for all of them.
         self._links_saved_at = 0.0
+        # The router tracker of each client and the last time a radio reading described it:
+        # that tracker's address is a Wi-Fi interface, so a router reporting it on a cable
+        # sees it through a bridge (see _set_aside_bridged_wired).
+        self.radio_seen: dict[UUID, tuple[str, float]] = {}
+        self._radio_seen_saved_at = 0.0
         # Status summary of the last "Published topology revision" line, repeated only on change.
         self._logged_summary: tuple[Any, ...] | None = None
         self._candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
