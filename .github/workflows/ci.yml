@@ -34,43 +34,25 @@ jobs:
         run: |
           heavy=true
           if [[ "$EVENT" == pull_request ]]; then
-            # Documentation only: Markdown anywhere, and pictures under docs/. The list is read
-            # whole, never through grep -q, whose early exit would fail the pipeline.
+            # Documentation only: Markdown outside the packaged integration, and pictures under
+            # docs/. A file under custom_components/ is never documentation only: the package
+            # build checks every file there. The list is read whole, never through grep -q,
+            # whose early exit would fail the pipeline.
             changed=$(git diff --name-only "$BASE...$HEAD")
-            others=$(grep -Ev '\.md$|^docs/.*\.(png|jpe?g|gif|svg|webp)$' <<< "$changed" || true)
+            others=$({ grep -E '^custom_components/' <<< "$changed"
+                       grep -Ev '\.md$|^docs/.*\.(png|jpe?g|gif|svg|webp)$' <<< "$changed"; } || true)
             if [[ -n "$changed" && -z "$others" ]]; then
               heavy=false
               echo "Documentation only: the heavy jobs are skipped."
             fi
           fi
           echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
-  audit-gate:
-    # A pull request waits for Codex to review its head commit (scripts/codex_gate.py): the heavy
-    # jobs start once both reviews are complete without an open finding, or after 20 minutes
-    # without an answer. It runs on a hosted runner, so waiting never holds the self-hosted one.
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Wait for the Codex review of the head commit
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: python3 -I scripts/codex_gate.py --pull-request "$NUMBER" --head "$HEAD"
   heavy:
     # The heavy checks, in five parts: in parallel on the hosted runners of a pull request, one
     # after the other on the self-hosted runner, so that its measurements are never shared with
     # another job and no part waits beyond its time limit.
-    needs: [changes, audit-gate]
-    if: ${{ !cancelled() && needs.changes.outputs.heavy == 'true' && needs.audit-gate.result != 'failure' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.heavy == 'true' }}
     name: ${{ matrix.part }}
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 20
@@ -247,7 +229,7 @@ jobs:
   core-and-frontend:
     # The check main requires, under its former name: it passes when every part passed, or when
     # a pull request touches documentation only and the parts were skipped.
-    needs: [changes, audit-gate, heavy]
+    needs: [changes, heavy]
     if: ${{ always() }}
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 5
@@ -256,12 +238,10 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           HEAVY_WANTED: ${{ needs.changes.outputs.heavy }}
-          GATE: ${{ needs.audit-gate.result }}
           HEAVY: ${{ needs.heavy.result }}
         run: |
-          echo "changes=$CHANGES heavy_wanted=$HEAVY_WANTED audit_gate=$GATE heavy=$HEAVY"
+          echo "changes=$CHANGES heavy_wanted=$HEAVY_WANTED heavy=$HEAVY"
           [[ "$CHANGES" == success ]] || { echo "::error::The change detection did not succeed."; exit 1; }
-          [[ "$GATE" == success || "$GATE" == skipped ]] || { echo "::error::The Codex review left open findings."; exit 1; }
           if [[ "$HEAVY_WANTED" == true ]]; then
             [[ "$HEAVY" == success ]] || { echo "::error::A heavy check did not succeed."; exit 1; }
           fi

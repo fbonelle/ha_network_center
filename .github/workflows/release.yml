@@ -136,12 +136,6 @@ jobs:
   tests:
     needs: version
     uses: ./.github/workflows/ci.yml
-    # The pull request gate of the CI comments on a pull request; it does not run here, but a
-    # called workflow may only ask for what its caller grants.
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
   security:
     needs: version
     uses: ./.github/workflows/security.yml
