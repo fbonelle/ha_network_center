@@ -8,8 +8,13 @@ pull request, reads that state until both reviews of the head commit are complet
 - both complete without an open finding: success, the heavy jobs may start;
 - an open finding on the head commit: failure, naming the review, so that nothing heavy
   runs on code that is about to change;
+- an open finding on the head commit fails the gate as soon as its review is complete,
+  without waiting for the other review;
 - no review of the head commit after ``--request-after`` seconds (Codex reviews a pull
   request when it opens, not at every push): one ``@codex review`` comment asks for it;
+  a token that may not comment (a pull request from a fork) or a failed request leaves a
+  warning and the wait goes on, never a failure;
+- a GitHub read that fails is tried again at the next interval;
 - nothing complete after ``--timeout`` seconds: a warning, and the heavy jobs start
   anyway, so that an unavailable Codex never blocks the CI.
 
@@ -25,6 +30,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -75,15 +81,36 @@ def verdict(state: dict[str, Any] | None, head: str) -> tuple[str, str]:
     if state is None:
         return "waiting", "no Codex review yet"
     reviews = {name: state.get(name) or {} for name in ("code_review", "security_review")}
+    # A complete review of the head commit with open findings decides at once: the other
+    # review, still running or never started, cannot clear them.
+    for name, review in reviews.items():
+        if (review.get("commit_sha") == head and review.get("status") == "completed"
+                and review.get("has_unresolved_findings")):
+            return "failed", f"{name} left open findings on the head commit"
     for name, review in reviews.items():
         if review.get("commit_sha") != head:
             return "waiting", f"{name} has not reviewed the head commit yet"
         if review.get("status") != "completed":
             return "waiting", f"{name} is still running"
-    for name, review in reviews.items():
-        if review.get("has_unresolved_findings"):
-            return "failed", f"{name} left open findings on the head commit"
     return "passed", "both Codex reviews of the head commit are complete without open findings"
+
+
+def ask_review(repository: str, number: int, token: str, marker: str) -> bool:
+    """Post the one ``@codex review`` comment; whether GitHub accepted it.
+
+    A refusal (a read-only token on a pull request from a fork) or a network failure is a
+    warning: the gate keeps waiting and never tries again, so a forbidden write is not
+    repeated at every interval.
+    """
+    try:
+        call("POST", f"/repos/{repository}/issues/{number}/comments", token, {"body": f"{REQUEST}\n\n{marker}"})
+    except (urllib.error.URLError, TimeoutError) as err:
+        status = getattr(err, "code", None)
+        print(f"::warning::the Codex review could not be asked ({type(err).__name__}"
+              f"{f' {status}' if status else ''}): the gate waits without it.", flush=True)
+        return False
+    print("Asked Codex to review the head commit", flush=True)
+    return True
 
 
 def main() -> int:
@@ -98,8 +125,14 @@ def main() -> int:
     started, requested = time.monotonic(), False
     marker = f"<!-- codex-gate:{options.head} -->"
     while True:
-        items = comments(repository, options.pull_request, token)
-        outcome, reason = verdict(review_state(items), options.head)
+        try:
+            items = comments(repository, options.pull_request, token)
+        except (urllib.error.URLError, TimeoutError, ValueError) as err:
+            # A failed read is no verdict: the next interval reads again, within the timeout.
+            print(f"Could not read the pull request comments ({type(err).__name__})", flush=True)
+            items = None
+        outcome, reason = verdict(review_state(items), options.head) if items is not None else (
+            "waiting", "the comments could not be read")
         print(f"Codex review: {reason}", flush=True)
         if outcome == "passed":
             return 0
@@ -110,12 +143,12 @@ def main() -> int:
         if elapsed >= options.timeout:
             print(f"::warning::{reason} after {options.timeout} s: the heavy jobs start without it.")
             return 0
-        already = requested or any(marker in (item.get("body") or "") for item in items)
-        if elapsed >= options.request_after and not already and not started_on(review_state(items), options.head):
-            call("POST", f"/repos/{repository}/issues/{options.pull_request}/comments", token,
-                 {"body": f"{REQUEST}\n\n{marker}"})
+        if items is not None and not requested and elapsed >= options.request_after:
+            already = any(marker in (item.get("body") or "") for item in items)
+            if not already and not started_on(review_state(items), options.head):
+                ask_review(repository, options.pull_request, token, marker)
+            # Asked, refused or already asked by an earlier run: never again in this run.
             requested = True
-            print("Asked Codex to review the head commit", flush=True)
         time.sleep(options.interval)
 
 
