@@ -19,7 +19,7 @@ from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, regist
 from .equipment_edits import edited_record, still_referenced, tracking
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
-from .sources import is_kuma_status
+from .sources import kuma_host_binding
 from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
 from .wifi import tracker_medium
@@ -167,11 +167,15 @@ def network_addresses(item: Mapping[str, Any]) -> list[str]:
 
 
 def _monitored_hosts(hass: HomeAssistant, record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> list[str]:
-    """The address an Uptime Kuma host monitor bound to this record pings, when it is a literal one."""
-    if not (entity_id := record.get("state_entity")) or "uptime_kuma" in disabled or record.get("kuma_mode") == "service":
+    """The address an Uptime Kuma host monitor bound to this record pings, when it is a literal one.
+
+    Only a monitor read as the equipment's host reachability names its address, by the rule
+    supervision applies: a binding without a mode is read as an application service.
+    """
+    if not (entity_id := record.get("state_entity")) or "uptime_kuma" in disabled:
         return []
     entry = entities.async_get(entity_id)
-    if entry is None or not is_kuma_status(entry) or not entry.device_id:
+    if not kuma_host_binding(entry, record.get("state_source"), record.get("kuma_mode")) or not entry.device_id:
         return []
     types = {e.translation_key: hass.states.get(e.entity_id)
              for e in er.async_entries_for_device(entities, entry.device_id) if e.platform == "uptime_kuma"}

@@ -158,7 +158,7 @@ class SourceTests(TestCase):
 
     def test_a_host_monitor_gives_the_address_it_pings(self):
         self.device.configuration_url = None
-        self.record.update(state_entity="sensor.monitor_status", state_source="uptime_kuma")
+        self.record.update(state_entity="sensor.monitor_status", state_source="uptime_kuma", kuma_mode="reachability")
         self.sensor("sensor.monitor_status", "up", "uptime_kuma", "kuma", "status")
         self.sensor("sensor.monitor_type", "ping", "uptime_kuma", "kuma", "type")
         self.sensor("sensor.monitor_hostname", "192.168.50.42", "uptime_kuma", "kuma", "hostname")
@@ -169,6 +169,10 @@ class SourceTests(TestCase):
         self.record["kuma_mode"] = "service"
         self.assertEqual(self.address()[0], [], "a monitor read as an application service does not either")
         self.record.pop("kuma_mode")
+        # Supervision reads a native status sensor bound without a mode as an application service.
+        self.assertEqual(self.address()[0], [], "nor a monitor bound without a mode")
+        self.record["kuma_mode"] = "reachability"
+        self.assertEqual(self.address()[0], ["192.168.50.42"])
         self.entry.options = {"disabled_network_sources": ["uptime_kuma"]}
         self.assertEqual(self.address()[0], [])
 

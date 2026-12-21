@@ -25,7 +25,8 @@ def hass_with(*entries):
 
 def loaded_runtime():
     runtime = SimpleNamespace(listeners=set(), subscription_closers=set(), revision=3, last_delta=None,
-                              get_snapshot=lambda: {"revision": 3}, thresholds=dict(THRESHOLDS))
+                              get_snapshot=lambda: {"revision": 3}, thresholds=dict(THRESHOLDS),
+                              assembled_generation=0)
     return runtime, SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime)
 
 
@@ -187,6 +188,41 @@ class InflightTests(unittest.IsolatedAsyncioTestCase):
             await request(hass, third, {"id": 3, "days": 30})
         recorder.async_add_executor_job.assert_called_once()
         third.send_result.assert_called_once_with(3, {"metrics":{}})
+
+    async def test_a_read_started_before_a_threshold_change_is_neither_joined_nor_kept(self):
+        import asyncio
+        import inspect
+        from unittest.mock import patch
+        runtime, entry = loaded_runtime()
+        runtime.wan_settings, runtime.quality_reads, runtime.quality_cache = {}, {}, {}
+        entry.entry_id = "demo"
+        hass = hass_with(entry)
+        hass.config = SimpleNamespace(components={"recorder"})
+        former, current = asyncio.get_running_loop().create_future(), asyncio.get_running_loop().create_future()
+        recorder = MagicMock()
+        recorder.async_add_executor_job.side_effect = [former, current]
+        request = inspect.unwrap(report_commands.network_quality)
+        registry = MagicMock()
+        registry.async_get_entity_id.return_value = "sensor.synthetic_status"
+        first, second = connection(), connection()
+        with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
+                patch.object(websocket_api.er, "async_get", return_value=registry):
+            started = asyncio.create_task(request(hass, first, {"id": 1, "days": 7}))
+            await asyncio.sleep(0)
+            # The thresholds change while the report is read (as forget_assembled_days does).
+            runtime.quality_cache.clear()
+            runtime.assembled_generation += 1
+            again = asyncio.create_task(request(hass, second, {"id": 2, "days": 7}))
+            await asyncio.sleep(0)
+            self.assertEqual(recorder.async_add_executor_job.call_count, 2, "a request under the new thresholds reads again")
+            former.set_result({"metrics": {"latency": 3000}})
+            await started
+            self.assertFalse(runtime.quality_cache, "the report read with the former thresholds is not kept")
+            current.set_result({"metrics": {"latency": 20}})
+            await again
+        first.send_result.assert_called_once_with(1, {"metrics": {"latency": 3000}})
+        second.send_result.assert_called_once_with(2, {"metrics": {"latency": 20}})
+        self.assertEqual([result for _, result in runtime.quality_cache.values()], [{"metrics": {"latency": 20}}])
 
     async def test_a_failed_quality_read_answers_unavailable(self):
         import asyncio

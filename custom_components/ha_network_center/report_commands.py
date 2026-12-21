@@ -108,14 +108,16 @@ async def network_quality(hass: HomeAssistant, connection: ActiveConnection, msg
         _LOGGER.debug("Network quality answered from the recent read: days=%d", msg["days"])
         connection.send_result(msg["id"], cached[1])
         return
-    if key not in runtime.quality_reads:
+    generation = runtime.assembled_generation
+    job = (generation, *key)
+    if job not in runtime.quality_reads:
         future = get_instance(hass).async_add_executor_job(
             read_quality, hass, sources, end - timedelta(days=msg["days"]), end, msg["days"], units, dict(runtime.thresholds))
-        runtime.quality_reads[key] = future
-        future.add_done_callback(lambda _: runtime.quality_reads.pop(key, None))
+        runtime.quality_reads[job] = future
+        future.add_done_callback(lambda _: runtime.quality_reads.pop(job, None))
     started = monotonic()
     try:
-        result = await shield(runtime.quality_reads[key])
+        result = await shield(runtime.quality_reads[job])
     except Exception as err:  # noqa: BLE001 - a failed Recorder read must reach the panel as an error
         # The error type only: a database message can quote recorded states.
         _LOGGER.warning("Network quality could not be read: days=%d, error=%s", msg["days"], type(err).__name__)
@@ -125,7 +127,10 @@ async def network_quality(hass: HomeAssistant, connection: ActiveConnection, msg
     # Reports past their few minutes are dropped: the cache holds what can still be answered.
     for stale in [item for item, (read_at, _) in runtime.quality_cache.items() if now - read_at >= QUALITY_CACHE_SECONDS]:
         del runtime.quality_cache[stale]
-    runtime.quality_cache[key] = (now, result)
+    if runtime.assembled_generation == generation:
+        runtime.quality_cache[key] = (now, result)
+    else:
+        _LOGGER.debug("Network quality read with former settings not kept: days=%d", msg["days"])
     _LOGGER.debug("Read network quality: days=%d, sources=%d, hourly_metrics=%d, duration_ms=%d",
                   msg["days"], len(sources), len(result.get("hourly_metrics", ())), (monotonic() - started) * 1000)
     connection.send_result(msg["id"], result)
@@ -188,13 +193,15 @@ async def journal_day(hass: HomeAssistant, connection: ActiveConnection, msg: di
         return
     chosen = [UUID(node)] if node is not None else list(runtime.topology.nodes)
     entities = journal_entities(er.async_get(hass), entry.entry_id, chosen)
-    if key not in runtime.journal_reads:
+    generation = runtime.assembled_generation
+    job = (generation, *key)
+    if job not in runtime.journal_reads:
         future = get_instance(hass).async_add_executor_job(read_history, hass, entities.all(), start, min(end, now))
-        runtime.journal_reads[key] = future
-        future.add_done_callback(lambda _: runtime.journal_reads.pop(key, None))
+        runtime.journal_reads[job] = future
+        future.add_done_callback(lambda _: runtime.journal_reads.pop(job, None))
     started = monotonic()
     try:
-        history = await shield(runtime.journal_reads[key])
+        history = await shield(runtime.journal_reads[job])
     except Exception as err:  # noqa: BLE001 - a failed Recorder read must reach the panel as an error
         _LOGGER.warning("Journal day could not be read: error=%s", type(err).__name__)
         connection.send_error(msg["id"], "unavailable", "Recorder read failed")
@@ -206,7 +213,10 @@ async def journal_day(hass: HomeAssistant, connection: ActiveConnection, msg: di
     _LOGGER.debug("Assembled a Journal day: scope=%s, entries=%d, routine=%d, past=%s, duration_ms=%d",
                   "equipment" if node else "network", len(result["entries"]), result["counts"]["routine"], past,
                   (monotonic() - started) * 1000)
-    if past:
+    if runtime.assembled_generation != generation:
+        # Read with a former time zone or thresholds: answered, never kept.
+        _LOGGER.debug("Journal day read with former settings not kept")
+    elif past:
         runtime.journal_days[key] = result
         while len(runtime.journal_days) > JOURNAL_CACHE_DAYS:
             runtime.journal_days.pop(next(iter(runtime.journal_days)))

@@ -28,6 +28,17 @@ def is_kuma_status(entry: Any) -> bool:
                 and entry.translation_key == "status")
 
 
+def kuma_host_binding(entry: Any, state_source: Any, kuma_mode: Any) -> bool:
+    """Whether a record's presence entity is an Uptime Kuma monitor read as the equipment's host reachability.
+
+    Supervision reads a native status sensor bound without a mode as an application service
+    (see ``read_connectivity``): only a monitor explicitly read as host reachability times the
+    equipment's link and names its address.
+    """
+    provider = state_source or CONNECTIVITY_PROVIDERS.get(entry.platform if entry else None)
+    return is_kuma_status(entry) and provider == Source.KUMA and kuma_mode == "reachability"
+
+
 def max_age(node: Node, default: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> float:
     """Age after which a connectivity reading of this equipment no longer counts."""
     return node.connectivity_max_age if node.connectivity_max_age is not None else default

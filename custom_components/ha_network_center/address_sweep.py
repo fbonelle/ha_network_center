@@ -41,6 +41,11 @@ def host_interfaces(adapters: Iterable[Mapping[str, Any]]) -> list[IPv4Interface
     return interfaces
 
 
+def _private(address: Any) -> bool:
+    """Whether an address lies in one of the private blocks of RFC 1918."""
+    return any(address in block for block in _PRIVATE_BLOCKS)
+
+
 def sweep_plan(adapters: Iterable[Mapping[str, Any]],
                scope: Mapping[IPv4Network, Sequence[Any] | int] | None = None) -> tuple[list[str], str, bool]:
     """The addresses a sweep resolves, why there are none when the list is empty, and whether declared ranges bound it.
@@ -53,8 +58,7 @@ def sweep_plan(adapters: Iterable[Mapping[str, Any]],
     already known outside them, and the limit applies to what is asked; without declared
     ranges the networks are too large to sweep.
     """
-    private = [interface for interface in host_interfaces(adapters)
-               if any(interface.ip in block for block in _PRIVATE_BLOCKS)]
+    private = [interface for interface in host_interfaces(adapters) if _private(interface.ip)]
     own = {interface.ip for interface in private}
     networks = {interface.network for interface in private}
     if not networks:
@@ -74,7 +78,9 @@ def sweep_plan(adapters: Iterable[Mapping[str, Any]],
         listed = limited.get(network) if bounded else None
         # A count alone is more than any sweep may ask: it was refused above.
         candidates = network.hosts() if listed is None else () if isinstance(listed, int) else listed
-        hosts.update(host for host in candidates if host not in own and host in network)
+        # Every address is checked against the private blocks, not only the adapter's own: an
+        # interface whose prefix reaches beyond them never takes the sweep outside them.
+        hosts.update(host for host in candidates if host not in own and host in network and _private(host))
     return sorted((str(host) for host in hosts), key=lambda value: tuple(map(int, value.split(".")))), "ok", bounded
 
 
