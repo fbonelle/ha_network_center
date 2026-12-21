@@ -82,7 +82,7 @@ class OptionUpdates:
 
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into, and by its other parts.
-        def _publish(self, payload: dict[str, Any], trace: bool) -> None: ...
+        def publish_fields(self, **fields: Any) -> None: ...
         def absence_payload(self) -> dict[str, Any]: ...
         def refresh(self, _event: Any = None) -> None: ...
         def request_refresh(self, _event: Any) -> None: ...
@@ -183,12 +183,12 @@ class OptionUpdates:
                 self.resumed_at = now
             if refresh:
                 self.stop()
-                if not enabled and self.snapshot:
-                    self._publish({**self.snapshot, "paused_since": now, **panel_settings}, False)
+                if not enabled:
+                    self.publish_fields(paused_since=now, **panel_settings)
                 self.start()
             _LOGGER.info("Network supervision changed: enabled=%s", enabled)
-        if refresh and self.snapshot and any(self.snapshot.get(k) != v for k, v in panel_settings.items()):
-            self._publish({**self.snapshot, **panel_settings}, False)
+        if refresh:
+            self.publish_fields(**panel_settings)
         settings = {}
         for key, default in SUPERVISION_DEFAULTS.items():
             low, high = SUPERVISION_RANGES[key]

@@ -79,6 +79,9 @@ def get_topology(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/subscribe_topology",
     vol.Optional("incremental", default=False): bool,
+    # The browser applies the fields a delta removes from a row (``node_removed``); without
+    # it, such a revision is sent whole, as browsers that predate it expect.
+    vol.Optional("removals", default=False): bool,
     vol.Optional("schema_version", default=SCHEMA_VERSION): SCHEMA_VERSION,
 })
 @websocket_api.require_admin
@@ -96,7 +99,12 @@ def subscribe_topology(hass: HomeAssistant, connection: ActiveConnection, msg: d
         """Send the last delta when it starts from the browser's revision, otherwise a full snapshot."""
         nonlocal revision
         delta = runtime.last_delta
-        event = delta if msg["incremental"] and delta and delta["base_revision"] == revision else runtime.get_snapshot()
+        event: dict[str, Any]
+        if (msg["incremental"] and delta is not None and delta["base_revision"] == revision
+                and (msg["removals"] or "node_removed" not in delta)):
+            event = delta
+        else:
+            event = runtime.get_snapshot()
         connection.send_event(msg["id"], event)
         revision = runtime.revision
 

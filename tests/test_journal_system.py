@@ -104,6 +104,9 @@ class RunLogTests(unittest.IsolatedAsyncioTestCase):
                                                  "addresses": {"runs": 2, "sweep_addresses": 200, "last": at + 60}})
         store.async_delay_save.assert_called()
         self.assertEqual(log.day("2026-12-01"), {})
+        self.assertTrue(log.pending, "counters wait for their delayed write")
+        self.assertEqual(log.payload(), {"days": log.days})
+        self.assertFalse(log.pending, "once written, nothing waits")
 
 
 class DayLineTests(unittest.TestCase):

@@ -585,6 +585,8 @@ interface SnapshotDelta {
   base_revision: number;
   revision: number;
   node_changes: Record<string, Partial<TopologyNode>>;
+  /** Fields a row no longer carries (row identifier → field names), present only when one was removed. */
+  node_removed?: Record<string, string[]>;
   changes: Partial<Omit<Snapshot, "nodes" | "revision">>;
 }
 // Sent once by the integration when it unloads, after which the subscription no longer exists.

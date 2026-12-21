@@ -406,7 +406,7 @@ class CommandTests(TestCase):
     def setup(self, nodes=None, observer=None):
         from homeassistant.config_entries import ConfigEntryState
 
-        runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None, publish_address_findings=MagicMock(),
+        runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None, publish_fields=MagicMock(),
                                   address_findings={"address_gaps": [], "stale_ignored": [{"node_id": PUMP, "name": "Heat pump"}]})
         self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="entry",
                                      data={"nodes": nodes or records(), "observer_node_id": observer})
@@ -471,4 +471,4 @@ class CommandTests(TestCase):
         self.assertEqual([node["node_id"] for node in self.entry.data["nodes"] if node["node_id"] == PUMP], [])
         target.send_result.assert_called_once_with(5, {"removed": 1})
         self.assertEqual((journal.call_args.args[2], journal.call_args.kwargs["sources"]), ("equipment_removed", ["panel"]))
-        self.entry.runtime_data.publish_address_findings.assert_called_once_with({"address_gaps": [], "stale_ignored": []})
+        self.entry.runtime_data.publish_fields.assert_called_once_with(address_findings={"address_gaps": [], "stale_ignored": []})

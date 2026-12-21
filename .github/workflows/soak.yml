@@ -1,0 +1,63 @@
+name: Soak
+# Run the integration for hours and through many reloads on the self-hosted runner, on the
+# exact Core release qualification uses, and watch what it leaves behind and how its memory
+# grows (scripts/soak.py). Started by hand only: a run occupies the runner for its duration.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Duration of the loaded run, in hours
+        default: '3'
+        required: true
+      cycles:
+        description: Unload and load cycles before the run
+        default: '50'
+        required: true
+      size:
+        description: Synthetic equipment
+        default: '300'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: ha_network_center-soak
+  cancel-in-progress: false
+jobs:
+  soak:
+    runs-on: [self-hosted, trigkey]
+    # The longest run the inputs accept (12 hours) and its reloads.
+    timeout-minutes: 780
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the inputs
+        env:
+          HOURS: ${{ inputs.hours }}
+          CYCLES: ${{ inputs.cycles }}
+          SIZE: ${{ inputs.size }}
+        run: |
+          set -euo pipefail
+          [[ "$HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v h="$HOURS" 'BEGIN { exit !(h > 0 && h <= 12) }' \
+            || { echo "::error::hours must be a number above 0 and at most 12."; exit 1; }
+          [[ "$CYCLES" =~ ^[0-9]+$ && "$CYCLES" -le 1000 ]] || { echo "::error::cycles must be a whole number up to 1000."; exit 1; }
+          [[ "$SIZE" =~ ^[0-9]+$ && "$SIZE" -ge 41 && "$SIZE" -le 1000 ]] || { echo "::error::size must be a whole number from 41 to 1000."; exit 1; }
+      - name: Read the pinned qualification image
+        run: printf 'HA_IMAGE=%s\n' "$(jq -er .core .github/qualification-images.json)" >> "$GITHUB_ENV"
+      - run: docker pull "$HA_IMAGE"
+      - name: Soak the integration
+        env:
+          HOURS: ${{ inputs.hours }}
+          CYCLES: ${{ inputs.cycles }}
+          SIZE: ${{ inputs.size }}
+        run: |
+          mkdir -p reports
+          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/soak.json --entrypoint python "$HA_IMAGE" \
+            scripts/soak.py --hours "$HOURS" --cycles "$CYCLES" --size "$SIZE" --report reports/soak.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: soak
+          path: reports/soak.json
+          if-no-files-found: warn
+          overwrite: true

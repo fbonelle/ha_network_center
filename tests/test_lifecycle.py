@@ -277,6 +277,7 @@ class LostSourceReviewTests(TestCase):
 
         from custom_components.ha_network_center.coordinator import Runtime
         from custom_components.ha_network_center.models import Node
+        from custom_components.ha_network_center.snapshot_builder import lost_source_rows
         from custom_components.ha_network_center.topology import Topology
 
         with patch("custom_components.ha_network_center.storage.Store"):
@@ -287,9 +288,9 @@ class LostSourceReviewTests(TestCase):
         runtime.apply_supervision_options({lifecycle.LOST_SOURCES: {
             self.CAMERA: memory, "00000000-0000-0000-0000-000000000099": memory, "damaged": "x", "not-a-uuid": memory}}, refresh=False)
         # Only the entities a record reads are to review, while the record names nothing in their place.
-        self.assertEqual(runtime._lost_sources(), [{"node_id": self.CAMERA, "fields": ["state_entity"]}])
+        self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [{"node_id": self.CAMERA, "fields": ["state_entity"]}])
         runtime.apply_supervision_options({lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}}}, refresh=False)
-        self.assertEqual(runtime._lost_sources(), [])
+        self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [])
         runtime.apply_supervision_options({}, refresh=False)
         self.assertEqual(runtime.lost_sources, {})
 

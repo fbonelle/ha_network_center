@@ -14,6 +14,11 @@ from custom_components.ha_network_center.const import BACKBONE_IP_ALERT, BACKBON
 from custom_components.ha_network_center.network_inventory import NETWORK
 from custom_components.ha_network_center.topology import Topology
 
+
+def published(mock, field):
+    """The last value the runtime was asked to publish for one snapshot field (``publish_fields``)."""
+    return [call.kwargs[field] for call in mock.call_args_list if field in call.kwargs][-1]
+
 SWITCH, PRINTER, CAMERA, HUB = (str(UUID(int=number)) for number in (1, 2, 3, 4))
 
 
@@ -106,7 +111,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("custom_components.ha_network_center.coordinator.parse_nodes"))
 
     def findings(self):
-        return self.runtime.publish_address_findings.call_args.args[0]["backbone_changes"]
+        return published(self.runtime.publish_fields, "address_findings")["backbone_changes"]
 
     async def test_a_backbone_change_is_marked_alerted_and_kept_to_review(self):
         monitor = AddressMonitor(self.hass, self.entry)

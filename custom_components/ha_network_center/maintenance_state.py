@@ -47,7 +47,7 @@ class MaintenanceState:
 
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into.
-        def _publish(self, payload: dict[str, Any], trace: bool) -> None: ...
+        def publish_fields(self, **fields: Any) -> None: ...
         def refresh(self, _event: Any = None) -> None: ...
 
     def restore_maintenance(self, data: Mapping[str, Any]) -> None:
@@ -251,10 +251,8 @@ class MaintenanceState:
     @callback
     def record_export(self) -> None:
         """Remember a YAML export and show its time at once, even while supervision is paused."""
-        self.last_export = dt_util.utcnow().timestamp()
+        self.publish_fields(last_export=dt_util.utcnow().timestamp())
         self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
-        if self.snapshot:
-            self._publish({**self.snapshot, "last_export": self.last_export}, False)
 
     def _entry_options(self, entry_id: str | None) -> Mapping[str, Any]:
         """Options of another integration's config entry, read only to explain missing evidence."""

@@ -5,6 +5,7 @@ from ipaddress import IPv4Address
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
+from custom_components.ha_network_center import snapshot_publisher
 from custom_components.ha_network_center import alert_delivery, coordinator, maintenance_state, node_rows, refresh_readings
 from custom_components.ha_network_center.coordinator import Runtime
 from custom_components.ha_network_center.node_rows import node_setup
@@ -337,7 +338,8 @@ class PublishTests(unittest.TestCase):
         rt.listeners = {failing}
         rt.listeners.add(lambda: seen.append(rt.revision))
         before = rt.revision
-        with patch.object(coordinator, "snapshot_delta", return_value=None), self.assertLogs(coordinator._LOGGER, "WARNING"):
+        with patch.object(snapshot_publisher, "snapshot_delta", return_value=None), \
+                self.assertLogs(snapshot_publisher._LOGGER, "WARNING"):
             rt._publish({"nodes": []}, False)
         self.assertEqual(seen, [before + 1])
 
@@ -362,6 +364,26 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         rt.maintenance_store.async_save.assert_awaited_once()
         panel.assert_called_once()
         js.assert_called_once()
+
+    async def test_pass_counters_waiting_for_their_write_are_written_by_the_unload(self):
+        from unittest.mock import AsyncMock
+        from custom_components import ha_network_center as integration
+        hass, entry, rt = MagicMock(), MagicMock(), runtime()
+        entry.runtime_data = rt
+        rt.node_entities.wait = AsyncMock()
+        rt.inventory_monitor = AsyncMock()
+        for store in ("absence_store", "maintenance_store"):
+            setattr(rt, store, AsyncMock())
+        rt.digests.store = AsyncMock()
+        rt.run_log.store = AsyncMock()
+        rt.run_log.store.async_delay_save = MagicMock()
+        rt.run_log.add("discovery", 1_000_000.0, {"runs": 1})
+        hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+        with patch.object(integration.frontend, "async_remove_panel"), patch.object(integration.frontend, "remove_extra_js_url"), \
+                patch.object(rt, "clear_refresh_issue"), patch.object(rt.source_repairs, "clear"):
+            self.assertTrue(await integration.async_unload_entry(hass, entry))
+        rt.run_log.store.async_save.assert_awaited_once_with({"days": rt.run_log.days})
+        self.assertFalse(rt.run_log.pending)
 
 
 class RecordedLastAnswerTests(unittest.IsolatedAsyncioTestCase):

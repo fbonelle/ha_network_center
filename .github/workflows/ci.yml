@@ -11,7 +11,7 @@ permissions:
 jobs:
   core-and-frontend:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,6 +88,25 @@ jobs:
         # The median refresh at 300 equipment must stay under 60 ms on exact Core; the report
         # also gives 41 and 1,000 equipment and the snapshot size per equipment.
         run: scripts/in_image.sh --env PYTHONPATH=/repo --entrypoint python "$HA_IMAGE" scripts/profile_refresh.py --max-ms 60
+      - name: Measure the supervision under load against the runner's budgets
+        # Bursts of state changes with 0, 1 and 10 subscribers, reconnections and the delay of
+        # the event loop at 300 and 1,000 equipment (scripts/load_bench.py), against the budgets
+        # of the self-hosted runner. It runs on main only, for a push and for release
+        # qualification (which calls this workflow), not for other branches, pull requests or
+        # the daily run.
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        run: |
+          mkdir -p reports
+          args=(--report reports/load-bench.json --machine trigkey --budgets benchmarks/budgets/trigkey.json)
+          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/load-bench.json --entrypoint python "$HA_IMAGE" \
+            scripts/load_bench.py "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        with:
+          name: load-bench
+          path: reports/load-bench.json
+          if-no-files-found: ignore
+          overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

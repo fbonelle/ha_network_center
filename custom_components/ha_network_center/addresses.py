@@ -277,7 +277,7 @@ class AddressMonitor(Interruptible):
         self.sweep = status
         runtime = getattr(self.entry, "runtime_data", None)
         if runtime is not None:
-            runtime.publish_address_sweep(status)
+            runtime.publish_fields(address_sweep=status)
 
     async def _sweep(self) -> tuple[list[str], str]:
         """Resolve the addresses of the host's own networks, when the sweep is on.
@@ -476,13 +476,13 @@ class AddressMonitor(Interruptible):
             return
         self.cycle = cycle
         runtime = getattr(self.entry, "runtime_data", None)
-        if runtime is not None and hasattr(runtime, "publish_probe_cycle"):
-            runtime.publish_probe_cycle(cycle)
+        if runtime is not None and hasattr(runtime, "publish_fields"):
+            runtime.publish_fields(probe_cycle=cycle)
 
     def _publish_probes(self, status: dict[str, dict[str, Any]]) -> None:
         runtime = getattr(self.entry, "runtime_data", None)
         if runtime is not None:
-            runtime.publish_identity_probes(status)
+            runtime.publish_fields(identity_probes=status)
 
     def annotate(self, rows: Iterable[dict[str, Any]]) -> None:
         """Add to inventory rows what the identification probes obtained (see ``ProbeRunner.annotate``)."""
@@ -502,7 +502,7 @@ class AddressMonitor(Interruptible):
         self.reverse = status
         runtime = getattr(self.entry, "runtime_data", None)
         if runtime is not None:
-            runtime.publish_reverse_dns(status)
+            runtime.publish_fields(reverse_dns=status)
 
     def _apply(self, rows: Sequence[Mapping[str, Any]], makers: Mapping[str, str], now: float, stamp: str) -> bool:
         """Write the followed addresses and MACs, update the observed state and stage the Journal lines.
@@ -814,7 +814,7 @@ class AddressMonitor(Interruptible):
         self.findings = findings
         runtime = getattr(self.entry, "runtime_data", None)
         if runtime is not None:
-            runtime.publish_address_findings(findings)
+            runtime.publish_fields(address_findings=findings)
 
     async def acknowledge_changes(self, node_ids: Collection[str]) -> int:
         """Take address changes out of review, at the administrator's word.

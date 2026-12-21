@@ -97,6 +97,11 @@ class EntityLifecycleTests(unittest.IsolatedAsyncioTestCase):
         runtime.last_delta = {"node_changes": {str(NODE): {"effective_status": "online"}}}
         entity._updated()
         entity.async_write_ha_state.assert_called_once()
+        # A row that only lost fields concerns its entities too.
+        entity._published_state = (True, "stale", None)
+        runtime.last_delta = {"node_changes": {}, "node_removed": {str(NODE): ["silent"]}}
+        entity._updated()
+        self.assertEqual(entity.async_write_ha_state.call_count, 2)
 
     def test_identifiers_and_platform_names(self):
         runtime = synthetic_runtime()

@@ -48,6 +48,27 @@ The **Validate** workflow runs hassfest and the HACS action, the two checks the 
 
 See the [user guide](user-guide.md#troubleshooting) for diagnostic logging.
 
+## Performance and long runs
+
+Three scripts start a real Home Assistant Core on synthetic topologies through `scripts/bench_harness.py`; each takes its own free HTTP port, so two of them can run on one machine at once.
+
+```sh
+# The quiet refresh: median at 300 equipment under 60 ms, with 41 and 1,000 equipment reported.
+PYTHONPATH=. python scripts/profile_refresh.py --max-ms 60
+# Under load: steady refreshes (p50, p95, p99), bursts of state changes with 0, 1 and 10
+# subscribers (coalesced refreshes, delay of the event loop, bytes sent per revision) and
+# ten subscribers reconnecting at once, at 300 and 1,000 equipment.
+PYTHONPATH=. python scripts/load_bench.py --budgets benchmarks/budgets/trigkey.json
+# Reloads and hours of activity: what an unload leaves behind, memory and processor use.
+PYTHONPATH=. python scripts/soak.py --cycles 50 --hours 1
+```
+
+Budgets belong to one machine. CI runs the load bench on `main` only, for a push and for release qualification, on the self-hosted runner with its budgets, `benchmarks/budgets/trigkey.json`, and fails when a figure exceeds its budget; other branches, pull requests and the daily run skip it. A missing budget file only reports and prints the budgets that run would give. Calibrate a machine on a quiet host with `--calibrate 5 --write benchmarks/budgets/<machine>.json --machine <machine>`: the highest value of the five runs plus 50 % for times, at least 5 ms more, and plus 10 % for bytes. Calibrate again after a deliberate change of what is measured, and say why in the commit.
+
+The **Soak** workflow, started by hand, runs `soak.py` on the self-hosted runner for the hours, reload cycles and size given (12 hours at most). After every unload nothing of the integration may remain (its listeners, its timers, a pending write of one of its stores, its tasks); during the run the slope of the resident memory, after a warm-up, must stay under 8 MB per hour, and the report lists the lines of the integration whose memory grew. A long delay of the event loop at 1,000 equipment comes mostly from Python's full garbage collections over the whole Home Assistant heap, not from one refresh: compare `steady.p99_ms` with `steady.p95_ms` before reading it as a regression of the code.
+
+`scripts/refresh_trace.py` checks that a reorganisation of the supervision publishes exactly what it published before. It drives a synthetic topology through a fixed scenario on a controlled clock (quiet polls, a failure through its grace, an upstream outage, maintenance, a presence setting, a pause and a resume, recoveries) and records, step by step, the snapshot, its delta, the incident events and the Journal changes. Run `--write before.json` on the code before the change and `--compare before.json` after it; it names the first step and field that differ. A change that alters deltas on purpose compares with `--ignore delta`.
+
 ## Where the workflows run
 
 The workflows in `.github/workflows` run CI, Security and Validate on every push and pull request and once a day, and Compatibility on a schedule. Pull requests always run on GitHub-hosted Ubuntu runners, so code proposed from a fork never reaches the maintainer's machine; every other trigger (push, schedule, manual run, release qualification) runs on the maintainer's self-hosted runner, labelled `self-hosted` and `trigkey`, whose jobs use a Docker daemon of their own. Each job chooses with `runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}`; a reusable workflow called by another sees the caller's event. Steps that need a pinned image call `scripts/in_image.sh`, which copies the repository into the container and copies the requested outputs back. Chrome for Testing 153.0.8010.12 is installed for the browser checks. Python advisories come from the OSV database.

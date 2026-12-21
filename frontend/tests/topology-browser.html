@@ -99,7 +99,8 @@
         }
         return {type:"create_entry"};
       },
-      connection: { subscribeMessage: async (receive) => {
+      connection: { subscribeMessage: async (receive, message) => {
+        window.lastTopologySubscription = message;
         if (!publish) publish = receive;
         receivers.add(receive);
         receive(snapshot);
@@ -1052,6 +1053,21 @@
       assert(wifiPill?.dataset.health === "online", "Wi-Fi tile lacks its status badge");
       publish({base_revision:6, revision:7, changes:{}, node_changes:{w23:{effective_status:"offline"}}});
       assert(wifiPill.dataset.health === "offline", "Wi-Fi tile status did not update in place");
+      // A row that loses a field: the feed asked for removals, deletes the field and tells the views.
+      assert(window.lastTopologySubscription?.removals === true && window.lastTopologySubscription?.incremental === true,
+        "The feed must ask for incremental updates with removed fields");
+      publish({base_revision:7, revision:8, changes:{}, node_changes:{w23:{suggested_name:"synthetic-host"}}});
+      assert(card.snapshot.nodes.find(node => node.node_id === "w23").suggested_name === "synthetic-host", "Added field not applied");
+      publish({base_revision:8, revision:9, changes:{}, node_changes:{w23:{effective_status:"online"}},
+        node_removed:{w23:["suggested_name"]}});
+      const changedRow = card.snapshot.nodes.find(node => node.node_id === "w23");
+      assert(!("suggested_name" in changedRow) && changedRow.effective_status === "online" && card.snapshot.revision === 9,
+        "A removed field must leave the row, the other changes kept");
+      // The lost field is one a view draws: the view is drawn again, so the tile is looked up anew.
+      assert(root.querySelector(".wifi-tile .status-pill")?.dataset.health === "online",
+        "A delta that removes a field must still update the view");
+      publish({base_revision:9, revision:10, changes:{}, node_changes:{}, node_removed:{w23:["missing_field"]}});
+      assert(card.snapshot.revision === 10, "Removing a field the row lacks is harmless");
       buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
       find("");
       assert(!root.querySelector('[data-diagram-node="2"]'), "Search lost previous collapse state");

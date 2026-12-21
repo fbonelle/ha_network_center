@@ -70,13 +70,22 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
         void recover(epoch);
         return;
       }
-      const nodes = Object.keys(event.node_changes).length ? previous.nodes.map(node =>
-        Object.hasOwn(event.node_changes, node.node_id) ? {...node, ...event.node_changes[node.node_id]} : node) : previous.nodes;
-      publish({...previous, ...event.changes, nodes, revision:event.revision}, event);
+      // A field a row lost is named in node_removed. The views receive it among the row's
+      // changes, as undefined, so that a change of what a row shows is seen however it happened.
+      const changes: Record<string, Partial<TopologyNode>> = {...event.node_changes};
+      for (const [id, fields] of Object.entries(event.node_removed ?? {}))
+        changes[id] = {...changes[id], ...Object.fromEntries(fields.map(field => [field, undefined]))};
+      const nodes = Object.keys(changes).length ? previous.nodes.map(node => {
+        if (!Object.hasOwn(changes, node.node_id)) return node;
+        const next: Record<string, unknown> = {...node, ...changes[node.node_id]};
+        for (const field of event.node_removed?.[node.node_id] ?? []) delete next[field];
+        return next as unknown as TopologyNode;
+      }) : previous.nodes;
+      publish({...previous, ...event.changes, nodes, revision:event.revision}, {...event, node_changes:changes});
     };
     const open = async () => {
       const close = await connection.subscribeMessage<Snapshot | SnapshotDelta | SubscriptionEnd>(
-        receive, {type:"ha_network_center/subscribe_topology", schema_version:1, incremental:true});
+        receive, {type:"ha_network_center/subscribe_topology", schema_version:1, incremental:true, removals:true});
       // Every listener may have left while the request was pending.
       if (active()) created.close = close;
       else close();
