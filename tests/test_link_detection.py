@@ -252,6 +252,22 @@ class BridgedCableTests(TestCase):
                          {"detected_link": "wifi", "detected_link_source": "last_known", "detected_link_at": seen_at,
                           "detected_band_ghz": 6.0}, "the published link carries the band and the time of the last radio")
 
+    def test_the_time_of_the_radio_reading_is_kept_after_the_cable_reports(self):
+        # A radio reading at 1000, cable reports at 2000, then nothing: the link stays dated from
+        # the radio reading and expires last_radio_days after it.
+        keep = DEFAULTS[LAST_RADIO_DAYS] * DAY
+        coordinator = bridged_runtime()
+        for now, current in ((1000, radio_report()), (2000, cable_report())):
+            Runtime._set_aside_bridged_wired(coordinator, current, now)
+            Runtime._detect_links(coordinator, current, now)
+        self.assertEqual(coordinator.last_link[PHONE.node_id], ("wifi", 1000, 6.0))
+        away = readings()
+        Runtime._detect_links(coordinator, away, 2100)
+        self.assertEqual(away.detected_links[PHONE.node_id], ("wifi", "last_known", 1000, 6.0))
+        gone = readings()
+        Runtime._detect_links(coordinator, gone, 1000 + keep)
+        self.assertNotIn(PHONE.node_id, gone.detected_links, "the memory ends last_radio_days after the radio reading")
+
     def test_an_address_never_described_by_a_radio_keeps_its_cable(self):
         coordinator = bridged_runtime()
         current = cable_report()

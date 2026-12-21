@@ -262,12 +262,14 @@ class WifiRefresh:
                 previous = self.last_link.get(node_id)
                 # The band of a Wi-Fi link is remembered with it, the last one read while none is read now.
                 band = band if link == "wifi" and band is not None else previous[2] if previous and link == "wifi" == previous[0] else None
-                self.last_link[node_id] = (link, now, band)
+                # Seen through a bridge, the router names no radio now: the link is the last one a
+                # radio described, kept and published with the time of that reading, so that it
+                # lasts last_radio_days from the reading and not from the cable reports.
+                bridged = self.radio_seen.get(node_id) if readings.wifi[node_id].get("bridged_wired") else None
+                self.last_link[node_id] = (link, bridged[1] if bridged else now, band)
                 changed |= previous is None or previous[0] != link or previous[2] != band
-                if readings.wifi[node_id].get("bridged_wired") and (seen := self.radio_seen.get(node_id)):
-                    # Seen through a bridge: the router names no radio now, so the link reads as the
-                    # last one a radio described, with its band and the time of that reading.
-                    readings.detected_links[node_id] = ("wifi", "last_known", seen[1], band)
+                if bridged:
+                    readings.detected_links[node_id] = ("wifi", "last_known", bridged[1], band)
                 else:
                     readings.detected_links[node_id] = (link, source, None, None)
             elif (kept := self.last_link.get(node_id)) and now - kept[1] < keep:
