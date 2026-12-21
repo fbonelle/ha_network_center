@@ -67,10 +67,11 @@ function lanTopologyClearDetails(this: LanTopologyView) {
 
 // Carry a selection made in another panel view into this one.
 function lanTopologyAdoptSelection(this: LanTopologyView, nodeId?: string) {
+  if (!nodeId) return;
   const adoption = this.selectionState.adopt(nodeId, !!this.snapshot);
   if (adoption === "none") return;
   console.debug("[ha_network_center] Selection carried between panel views");
-  if (adoption === "select") void this.selectNode(nodeId!, false, true);
+  if (adoption === "select") void this.selectNode(nodeId, false, true);
 }
 
 async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focus = true, reveal = focus) {
@@ -92,12 +93,12 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
     const response = await hass.callWS<{ node: NodeDetails }>({
       type: "ha_network_center/get_node", include_network_info: true, node_id: nodeId, schema_version: 1,
     });
-    if (!this.selectionState.isCurrent(request) || generation !== this.feed.epoch) return;
+    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch) return;
     this.record.details = response.node;
     this.record.row = this.rowSignature(nodeId);
     console.debug("[ha_network_center] Loaded node details");
   } catch (error) {
-    if (!this.selectionState.isCurrent(request) || generation !== this.feed.epoch) return;
+    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch) return;
     this.record.error = true;
     console.warn("[ha_network_center] Node details request failed: code=%s", requestErrorCode(error));
   }

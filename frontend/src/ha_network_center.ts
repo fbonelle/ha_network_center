@@ -21,7 +21,7 @@ class LanTopologyView extends HTMLElement {
     reset: () => this.forgetConnection(),
     revision: (snapshot, previous, delta) => this.receiveRevision(snapshot, previous, delta),
     failure: () => this.render(),
-  }, undefined, undefined, () => this.fixedView ?? (this.manage ? "panel" : "overview"));
+  }, {label: () => this.fixedView ?? (this.manage ? "panel" : "overview")});
   /** The last revision of the topology, read by every part of the view. */
   get snapshot(): Snapshot | undefined { return this.feed.snapshot; }
   collapsedNetworkGroups = new Set<string>();

@@ -6,7 +6,9 @@ import { runInNewContext } from "node:vm";
 
 import { bundle } from "./bundle-source.mjs";
 
-const quiet = {debug() {}, warn() {}, info() {}, error() {}};
+const warnings = [];
+// Warnings as the console prints them: each %s takes the next argument.
+const quiet = {debug() {}, info() {}, error() {}, warn: (format, ...args) => warnings.push(String(format).replace(/%s/g, () => String(args.shift())))};
 const {ViewFeed} = runInNewContext(bundle + "\n({ViewFeed})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: quiet,
    document: {createElement: () => ({})}});
@@ -15,7 +17,7 @@ const revision = (number) => ({revision: number, nodes: [], incidents: []});
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 // A feed whose subscriptions, timers and handlers are recorded instead of reaching Home Assistant.
-function harness() {
+function harness(view = {}) {
   const calls = {reset: 0, revisions: [], failures: 0, subscriptions: [], timers: [], cleared: []};
   const subscribe = (hass, listener) => new Promise((resolve, reject) => {
     const subscription = {hass, listener, closed: 0, resolve: () => resolve(() => subscription.closed++), reject};
@@ -26,10 +28,10 @@ function harness() {
     clear(handle) { if (handle !== undefined) calls.cleared.push(handle); },
   };
   const feed = new ViewFeed({
-    reset: () => calls.reset++,
+    reset: () => { calls.reset++; view.reset?.(); },
     revision: (snapshot, previous, delta) => calls.revisions.push({snapshot, previous, delta}),
-    failure: () => calls.failures++,
-  }, subscribe, timers);
+    failure: () => { calls.failures++; view.failure?.(); },
+  }, {subscribe, timers});
   return {feed, calls};
 }
 const hassOn = (connection) => ({connection});
@@ -130,4 +132,31 @@ test("stopping ends the subscription and the retry, and keeps the last revision 
   assert.equal(calls.subscriptions.length, 2, "a retry that fires after a stop opens nothing");
   calls.subscriptions[1].listener(revision(9));
   assert.equal(calls.revisions.length, 1, "nothing arrives once stopped");
+});
+
+test("a retry subscribes with the newest state Home Assistant gave on the same connection", async () => {
+  const {feed, calls} = harness();
+  const connection = {};
+  feed.follow({connection, version: 1});
+  assert.equal(feed.follow({connection, version: 2}), false, "a new state on the same connection opens nothing");
+  calls.subscriptions[0].reject({code: "unknown_error"});
+  await settle();
+  calls.timers.at(-1).callback();
+  assert.equal(calls.subscriptions[1].hass.version, 2);
+});
+
+test("a view that fails to forget or to say a failure still keeps its feed going", async () => {
+  const {feed, calls} = harness({
+    reset() { throw new TypeError("broken view"); },
+    failure() { throw new RangeError("broken drawing"); },
+  });
+  warnings.length = 0;
+  assert.equal(feed.follow(hassOn({})), true);
+  assert.equal(calls.subscriptions.length, 1, "the subscription opens despite the failed reset");
+  calls.subscriptions[0].reject({code: "unknown_error"});
+  await settle();
+  assert.equal(calls.timers.length, 1, "the retry is scheduled despite the failed drawing");
+  assert.ok(warnings.some(line => line.includes("handler=reset") && line.includes("error=TypeError")));
+  assert.ok(warnings.some(line => line.includes("handler=failure") && line.includes("error=RangeError")));
+  assert.ok(!warnings.some(line => line.includes("broken")), "the text of the error is not logged");
 });

@@ -21,6 +21,19 @@ interface ViewFeedTimers {
 
 type TopologySubscriber = (hass: TopologyHass, listener: SnapshotListener) => Promise<() => void>;
 
+/** How a feed subscribes, waits and names its view; each has a default for the browser. */
+interface ViewFeedOptions {
+  subscribe?: TopologySubscriber;
+  timers?: ViewFeedTimers;
+  /** Names the view in the diagnostic log: the panel, the overview or a fixed view. */
+  label?: () => string;
+}
+
+const browserFeedTimers: ViewFeedTimers = {
+  set: (callback, delay) => window.setTimeout(callback, delay),
+  clear: handle => window.clearTimeout(handle),
+};
+
 class ViewFeed {
   /** The first wait before a failed subscription is tried again, and the longest one. */
   static readonly firstRetryDelay = 1000;
@@ -35,16 +48,15 @@ class ViewFeed {
   private latest?: Snapshot;
   private broken = false;
 
-  constructor(
-    private readonly handlers: ViewFeedHandlers,
-    private readonly subscribe: TopologySubscriber = subscribeTopology,
-    private readonly timers: ViewFeedTimers = {
-      set: (callback, delay) => window.setTimeout(callback, delay),
-      clear: handle => window.clearTimeout(handle),
-    },
-    /** Names the view in the diagnostic log: the panel, the overview or a fixed view. */
-    private readonly label: () => string = () => "view",
-  ) {}
+  private readonly subscribe: TopologySubscriber;
+  private readonly timers: ViewFeedTimers;
+  private readonly label: () => string;
+
+  constructor(private readonly handlers: ViewFeedHandlers, options: ViewFeedOptions = {}) {
+    this.subscribe = options.subscribe ?? subscribeTopology;
+    this.timers = options.timers ?? browserFeedTimers;
+    this.label = options.label ?? (() => "view");
+  }
 
   /** The connection followed, if any. */
   get connection(): TopologyHass["connection"] | undefined { return this.current; }
@@ -59,24 +71,29 @@ class ViewFeed {
   get epoch(): number { return this.era; }
 
   /**
-   * Follows the connection of `hass`. Nothing happens for the connection already followed or
-   * without a connection; otherwise the previous subscription ends, the view forgets what it
-   * read and a new subscription opens. Returns whether a new subscription opened.
+   * Follows the connection of `hass`, and keeps `hass` as the newest state a retry subscribes
+   * with. Nothing opens for the connection already followed or without a connection;
+   * otherwise the previous subscription ends, the view forgets what it read and a new
+   * subscription opens. Returns whether a new subscription opened.
    */
   follow(hass: TopologyHass | undefined): boolean {
     const connection = hass?.connection;
-    if (!hass || !connection || connection === this.current) return false;
+    if (!hass || !connection) return false;
+    // A retry subscribes with the newest state Home Assistant gave, even on the same connection.
+    this.followed = hass;
+    if (connection === this.current) return false;
     this.timers.clear(this.retryTimer);
     this.retryTimer = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
-    this.followed = hass;
     this.current = connection;
     this.latest = undefined;
     this.broken = false;
     const epoch = ++this.era;
     console.debug("[ha_network_center] Connecting to topology updates", this.label());
-    this.handlers.reset();
+    // A view that fails to forget still gets its subscription: it is drawn again at the
+    // first revision instead of staying without one on this connection.
+    this.guard("reset", () => this.handlers.reset());
     void this.subscribe(hass, (snapshot, delta) => {
       if (epoch !== this.era) return;
       if (this.latest?.revision !== snapshot.revision) {
@@ -109,9 +126,19 @@ class ViewFeed {
       }
       console.warn("[ha_network_center] Could not subscribe to topology updates");
       this.broken = true;
-      this.handlers.failure();
+      this.guard("failure", () => this.handlers.failure());
     });
     return true;
+  }
+
+  /** Runs a handler of the view; its failure is logged by its type and the feed goes on. */
+  private guard(handler: "reset" | "failure", run: () => void) {
+    try {
+      run();
+    } catch (error) {
+      console.warn("[ha_network_center] A view failed to handle its feed: handler=%s error=%s", handler,
+        (error as Error | null)?.name ?? "Error");
+    }
   }
 
   /**
