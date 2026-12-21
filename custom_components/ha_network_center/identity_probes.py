@@ -38,8 +38,6 @@ from .reverse_dns import answer, question, usable_name
 _LOGGER = logging.getLogger(__name__)
 PROBES = ("mdns", "netbios", "snmp")
 TIMEOUT_SECONDS = 2.0
-# One question per device, per probe and per day at most, answered or not.
-RETRY_SECONDS = 86400
 # Devices asked in one reading at most, per probe; the others wait for the next reading.
 MAX_PER_READING = 50
 # Questions of one probe waiting for their answer at the same time.

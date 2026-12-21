@@ -88,6 +88,27 @@ class SupervisionTests(unittest.TestCase):
         hass.config_entries.async_update_entry.reset_mock()
         settings_commands.set_supervision(hass, connection(), {"id": 7, "type": "ha_network_center/set_supervision", **settings})
         hass.config_entries.async_update_entry.assert_not_called()
+        # The hour the interrogation cycle opens at: stored as sent, removed once cleared.
+        settings_commands.set_supervision(hass, connection(), {"id": 8, "type": "ha_network_center/set_supervision",
+                                                               "probe_interval_hours": 6, "probe_start_hour": 3})
+        self.assertEqual(hass.config_entries.async_update_entry.call_args.kwargs["options"],
+                         {**settings, "probe_interval_hours": 6, "probe_start_hour": 3})
+        entry.options = {**settings, "probe_start_hour": 3}
+        settings_commands.set_supervision(hass, connection(), {"id": 9, "type": "ha_network_center/set_supervision",
+                                                               "probe_start_hour": None})
+        self.assertNotIn("probe_start_hour", hass.config_entries.async_update_entry.call_args.kwargs["options"])
+
+    def test_an_interrogation_asked_by_hand_starts_the_address_monitor(self):
+        runtime, entry = loaded_runtime()
+        runtime.address_monitor = MagicMock()
+        target = connection()
+        settings_commands.interrogate_now(hass_with(entry), target, {"id": 10, "type": "ha_network_center/interrogate_now"})
+        runtime.address_monitor.interrogate_now.assert_called_once_with()
+        target.send_result.assert_called_once_with(10, {"requested": True})
+        runtime.address_monitor = None
+        refused = connection()
+        settings_commands.interrogate_now(hass_with(entry), refused, {"id": 11, "type": "ha_network_center/interrogate_now"})
+        self.assertEqual(refused.send_error.call_args.args[1], "unavailable")
 
 
 class SubscriptionTests(unittest.TestCase):

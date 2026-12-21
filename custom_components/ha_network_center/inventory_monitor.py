@@ -26,6 +26,7 @@ from .network_inventory import arp_neighbors, presentation, preview
 from .notifications import send_message
 from .provider_settings import DISABLED_SOURCES
 from .run_log import failure_line
+from .store_writes import GroupedWrites
 from .stored_records import decode_list, decode_pending_change
 
 if TYPE_CHECKING:
@@ -130,11 +131,24 @@ def discovery_outputs(changes: Iterable[tuple[str, Mapping[str, Any], str | None
                         "names": [" ".join(row["name"].splitlines()) for row in devices]})
     return outputs
 
+def _lasting(data: Mapping[str, Any]) -> dict[str, Any]:
+    """What matters in the discovery store: all of it but what each scan moves without changing anything.
+
+    The time of the last scan, its count of changes and the inventory kept for the current
+    day are replaced at every scan; the days kept (a new day, a day dropped) still matter.
+    """
+    days = data.get("days")
+    return {**{key: value for key, value in data.items() if key not in ("last", "count", "days")},
+            "days": sorted(days) if isinstance(days, dict) else []}
+
+
 class InventoryMonitor:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
         self.store = history_store(hass, entry.entry_id)
+        # What matters is written at once; a scan that only moves its time and the day's inventory is grouped.
+        self.writes = GroupedWrites(self.store, self.current, _lasting, "discovery")
         # The lock guards the discovery state and its store; deliveries run outside it, one at a time.
         self.lock = Lock()
         self.delivery_lock = Lock()
@@ -182,6 +196,7 @@ class InventoryMonitor:
             self.recognized = {k for k in reviews if isinstance(k, str)} if isinstance(reviews, list) else set()
             self.last = data["last"]
             self.count = data["count"]
+            self.writes.loaded(self.current())
 
     def configure(self) -> None:
         enabled = self.entry.options.get(AUTO_DISCOVERY, False)
@@ -208,7 +223,8 @@ class InventoryMonitor:
         async with self.delivery_lock:
             pass
         async with self.lock:
-            pass
+            # A grouped write waiting is made now: it must not land after a reload has read the store.
+            await self.writes.flush()
 
     async def tick(self, _: Any) -> None:
         if self.closed or not self.entry.options.get(AUTO_DISCOVERY):
@@ -311,7 +327,7 @@ class InventoryMonitor:
             pending = self.pending + batch
             payload = self.payload(seen, addresses, now.isoformat(), len(changes), days, recognized)
             self.stage = "store"
-            await self.store.async_save({**payload, "pending": pending, "outputs": outputs})
+            await self.writes.save({**payload, "pending": pending, "outputs": outputs})
             self.outputs = outputs
             self.pending = pending
             self.days, self.recognized = days, recognized
@@ -378,7 +394,7 @@ class InventoryMonitor:
 
     async def save_delivery(self) -> None:
         """Save the discovery state with the records still to deliver."""
-        await self.store.async_save(self.payload(self.seen or (), self.addresses, self.last, self.count, self.days, self.recognized))
+        await self.writes.save()
 
     async def deliver_notification(self, item: dict[str, Any], external: bool) -> None:
         """Send one discovery notification to its recipients, or post it locally.
@@ -395,6 +411,10 @@ class InventoryMonitor:
             return
         persistent_notification.async_create(self.hass, "\n".join("    " + name for name in names), title=message,
             notification_id=f"{DOMAIN}_discovery_{self.entry.entry_id}_{item['id']}")
+
+    def current(self) -> dict[str, Any]:
+        """The payload of the discovery state as it stands."""
+        return self.payload(self.seen or (), self.addresses, self.last, self.count, self.days, self.recognized)
 
     def payload(self, seen: Collection[str], addresses: dict[str, Any], last: str | None, count: int, days: dict[str, Any], recognized: Collection[str]) -> dict[str, Any]:
         return {"seen": sorted(seen), "addresses": addresses, "last": last, "count": count,
@@ -413,7 +433,7 @@ class InventoryMonitor:
                 if self.closed or end != today.isoformat() or key not in latest.get("findings", {}):
                     raise ValueError("stale")
                 recognized = self.recognized | {key} if review["recognized"] else self.recognized - {key}
-                await self.store.async_save(self.payload(self.seen or (), self.addresses, self.last, self.count, self.days, recognized))
+                await self.writes.save(self.payload(self.seen or (), self.addresses, self.last, self.count, self.days, recognized))
                 self.recognized = recognized
                 _LOGGER.info("Inventory finding review updated: recognized=%s", review["recognized"])
             baseline = self.days.get(start)

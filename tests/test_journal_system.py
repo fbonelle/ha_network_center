@@ -116,6 +116,8 @@ class DayLineTests(unittest.TestCase):
                                  "sources": ["arp", "dhcp"], "count": 41, "facts": {"found": 2}}),
             (START + 300, "t3", {"event_type": "discovery_failed", "equipment_key": "test", "equipment_name": "", "change_id": "f1",
                                  "facts": {"mechanism": "addresses", "stage": "arp", "error": "OSError", "automatic": True}}),
+            (START + 350, "t4", {"event_type": "interrogation_requested", "equipment_key": "test", "equipment_name": "",
+                                 "change_id": "i1", "facts": {"probes": ["mdns", "reverse_dns"]}}),
         ]
         runs = {"discovery": {"runs": 287, "new": 1, "last": START + 400}, "probes": {"mdns_asked": 3, "last": START + 5},
                 "reverse_dns": {"runs": 1, "asked": 5, "named": 3, "last": END + 50}}
@@ -124,6 +126,8 @@ class DayLineTests(unittest.TestCase):
         self.assertEqual(lines["settings_changed"]["detail"]["settings"],
                          [{"key": "address_sweep", "before": False, "after": True}])
         self.assertEqual(lines["discovery_run"]["detail"]["found"], 2)
+        self.assertEqual((lines["interrogation_requested"]["family"], lines["interrogation_requested"]["detail"]["probes"]),
+                         ("system", ["mdns", "reverse_dns"]), "an interrogation asked by hand is a System line")
         self.assertEqual(lines["discovery_failed"]["detail"],
                          {"key": "test", "mechanism": "addresses", "stage": "arp", "automatic": True},
                          "the error type stays out of the line")
@@ -132,7 +136,7 @@ class DayLineTests(unittest.TestCase):
                          [("reverse_dns", END, True), ("discovery", START + 400, True)],
                          "one routine line per mechanism that ran, at its last pass within the day")
         self.assertEqual(routine[1]["detail"]["counts"], {"runs": 287, "new": 1})
-        self.assertEqual((result["counts"]["system"], result["counts"]["routine"]), (3, 2))
+        self.assertEqual((result["counts"]["system"], result["counts"]["routine"]), (4, 2))
         self.assertEqual(len({item["id"] for item in result["entries"]}), len(result["entries"]))
         self.assertEqual(day(events=events, runs=runs, node="nas")["entries"], [],
                          "the history of one equipment holds none of them")
@@ -144,6 +148,7 @@ class DiscoveryRunTests(unittest.IsolatedAsyncioTestCase):
         self.hass.async_add_executor_job = AsyncMock(return_value=[])
         self.store = AsyncMock()
         self.store.async_load.return_value = None
+        self.store.async_delay_save = MagicMock()
         self.runtime = MagicMock()
         self.runtime.snapshot = {"nodes": []}
         self.runtime.detailed_nodes.return_value = []

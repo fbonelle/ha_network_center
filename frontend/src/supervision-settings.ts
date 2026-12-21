@@ -16,6 +16,7 @@ const supervisionUnits: Record<SupervisionSetting, {unit: "second" | "minute" | 
     {unit: "day", factor: 86400}],
   stale_fault_days: [{unit: "day", factor: 1}],
   address_sweep_minutes: [{unit: "minute", factor: 1}, {unit: "hour", factor: 60}],
+  probe_interval_hours: [{unit: "hour", factor: 1}, {unit: "day", factor: 24}],
   incident_retention_days: [{unit: "day", factor: 1}],
   incident_history_limit: [{unit: "count", factor: 1}],
 };
@@ -23,15 +24,23 @@ const supervisionUnits: Record<SupervisionSetting, {unit: "second" | "minute" | 
 /** The integration's defaults, as the backend applies them when a value is missing. */
 const supervisionDefaults: Record<SupervisionSetting, number> = {
   failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
-  incident_retention_days: 30, incident_history_limit: 500,
+  probe_interval_hours: 24, incident_retention_days: 30, incident_history_limit: 500,
 };
+
+/** The hour a cycle opens at, as the form holds it: −1 for none (the default). */
+const noFixedHour = -1;
 
 class SupervisionSettings {
   readonly element = document.createElement("details");
   private title = document.createElement("summary");
   private hint = document.createElement("p");
   private detectTitle = document.createElement("legend");
+  private probeTitle = document.createElement("legend");
   private retentionTitle = document.createElement("legend");
+  // The local hour the interrogation cycle opens at: a choice among the hours of the day, or none.
+  private startHour = document.createElement("select");
+  private startRow?: {label: HTMLSpanElement; help: HTMLElement; state: HTMLElement};
+  private cycle?: Snapshot["probe_cycle"];
   private rows = new Map<SupervisionSetting, {input: HTMLInputElement; unit: HTMLSelectElement; label: HTMLSpanElement;
     help: HTMLElement; state: HTMLElement}>();
   private bar = new StagedBar(() => { this.dirty = false; this.fill(true); }, () => void this.submit());
@@ -45,10 +54,12 @@ class SupervisionSettings {
 
   constructor(private host: SupervisionSettingsHost) {
     const fields = document.createElement("div");
-    const detection = document.createElement("fieldset"), retention = document.createElement("fieldset");
+    const detection = document.createElement("fieldset"), probing = document.createElement("fieldset");
+    const retention = document.createElement("fieldset");
     detection.append(this.detectTitle);
+    probing.append(this.probeTitle);
     retention.append(this.retentionTitle);
-    fields.append(detection, retention);
+    fields.append(detection, probing, retention);
     fields.className = "supervision-fields";
     for (const key of Object.keys(supervisionRanges) as SupervisionSetting[]) {
       const high = supervisionRanges[key][1];
@@ -68,16 +79,33 @@ class SupervisionSettings {
       fixed.className = "nc-setting-unit";
       fixed.hidden = !unit.hidden;
       value.append(unit, fixed);
-      (key.startsWith("incident_") ? retention : detection).append(row);
+      // The address readings and the interrogation of the devices share one block, as validated.
+      (key.startsWith("incident_") ? retention
+        : key === "address_sweep_minutes" || key === "probe_interval_hours" ? probing : detection).append(row);
       this.rows.set(key, {input, unit, label, help, state});
     }
+    // The hour the cycle opens at: the same row as the others, with a choice in place of a number.
+    const {row, text, label, value, input, state} = stagedRow("nc-setting-probe_start_hour", () => this.edited());
+    input.remove();
+    const help = document.createElement("small");
+    text.append(help);
+    this.startHour.dataset.setting = "probe_start_hour";
+    this.startHour.setAttribute("aria-labelledby", label.id);
+    this.startHour.add(new Option("", String(noFixedHour)));
+    for (let hour = 0; hour < 24; hour++) this.startHour.add(new Option("", String(hour)));
+    this.startHour.addEventListener("change", () => this.edited());
+    value.append(this.startHour);
+    probing.append(row);
+    this.startRow = {label, help, state};
     this.hint.className = "display-hint";
     this.element.append(this.title, this.hint, fields, this.status, this.bar.element);
   }
 
-  update(messages: TopologyMessages, current: Snapshot["supervision"] | undefined, language: string) {
+  update(messages: TopologyMessages, current: Snapshot["supervision"] | undefined, language: string,
+         cycle?: Snapshot["probe_cycle"]) {
     this.messages = messages;
     this.published = current;
+    this.cycle = cycle;
     this.language = language;
     this.element.hidden = !current;
     // Closed, the section states its delays and retention.
@@ -89,6 +117,15 @@ class SupervisionSettings {
     // The delays and the retention wait for the bar's Save: each block says so.
     this.detectTitle.replaceChildren(messages.panel_tasks.detect, " ", saveModeLabel("staged", messages.settings.save_staged));
     this.retentionTitle.replaceChildren(messages.panel_tasks.retention, " ", saveModeLabel("staged", messages.settings.save_staged));
+    this.probeTitle.replaceChildren(messages.panel_tasks.probe, " ", saveModeLabel("staged", messages.settings.save_staged));
+    // The hours of the day in the reader's notation, after "no fixed hour".
+    this.startHour.options[0].textContent = messages.settings.no_fixed_hour;
+    for (let hour = 0; hour < 24; hour++)
+      this.startHour.options[hour + 1].textContent = new Date(2026, 0, 1, hour).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
+    if (this.startRow) {
+      this.startRow.label.textContent = messages.supervision_fields.probe_start_hour;
+      this.startRow.help.textContent = messages.settings.help.probe_start_hour;
+    }
     this.bar.label(messages);
     const labels: Record<string, string> = messages.supervision_fields;
     const helps: Record<string, string> = messages.settings.help;
@@ -132,7 +169,19 @@ class SupervisionSettings {
           : (2).toLocaleString(this.language, {style: "unit", unit: choice.unit, unitDisplay: "long"}).replace(/^[\d\s ]+/u, "");
       }
     }
+    if (reset) this.startHour.value = String(this.cycle?.start_hour ?? noFixedHour);
     this.refreshStates();
+  }
+
+  /** The hour chosen, as the form holds it. */
+  private hour() {
+    return Number(this.startHour.value);
+  }
+
+  /** An hour in the reader's notation, or "no fixed hour". */
+  private hourText(hour: number) {
+    return hour === noFixedHour ? this.messages!.settings.no_fixed_hour
+      : new Date(2026, 0, 1, hour).toLocaleTimeString(this.language, timeOptions({hour: "2-digit", minute: "2-digit"}));
   }
 
   private edited() {
@@ -146,7 +195,7 @@ class SupervisionSettings {
     const m = this.messages;
     const current = this.published;
     if (!m || !current) return;
-    const settings = [...this.rows].map(([key, {state, input, unit}]): StagedSetting => ({
+    const settings: StagedSetting[] = [...this.rows].map(([key, {state, input, unit}]): StagedSetting => ({
       input, state, value: this.value(key), published: current[key], fallback: supervisionDefaults[key],
       describe: fallback => this.describe(key, fallback),
       restore: fallback => {
@@ -155,6 +204,11 @@ class SupervisionSettings {
         input.value = String(fallback / choice.factor);
       },
     }));
+    if (this.startRow && this.cycle) settings.push({
+      input: this.startHour, state: this.startRow.state, value: this.hour(), published: this.cycle.start_hour ?? noFixedHour,
+      fallback: noFixedHour, describe: hour => this.hourText(hour),
+      restore: hour => { this.startHour.value = String(hour); },
+    });
     if (!this.bar.refresh(settings, m, this.language, () => this.edited())) this.dirty = false;
   }
 
@@ -191,7 +245,7 @@ class SupervisionSettings {
     const hass = this.host.hass();
     const messages = this.messages;
     if (!hass || !messages) return;
-    const settings: Partial<Record<SupervisionSetting, number>> = {};
+    const settings: Partial<Record<SupervisionSetting, number>> & {probe_start_hour?: number | null} = {};
     for (const [key, {input}] of this.rows) {
       const value = this.value(key);
       const [low, high] = supervisionRanges[key];
@@ -203,6 +257,9 @@ class SupervisionSettings {
       }
       settings[key] = value;
     }
+    // The hour is sent only when it changed, so that a client that predates it leaves it alone.
+    if (this.cycle && this.hour() !== (this.cycle.start_hour ?? noFixedHour))
+      settings.probe_start_hour = this.hour() === noFixedHour ? null : this.hour();
     this.save.disabled = true;
     try {
       // A lower retention or limit cuts the incident history at once and for good: the count is

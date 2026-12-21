@@ -301,6 +301,19 @@ function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode
       facts.last()?.append(" ", rename);
     }
   }
+  // The names the device announces to the identification probes, each with its probe and when it
+  // was asked; a name that changed keeps the former one beside it, in the warning tone, until the
+  // device announces the same name again.
+  const sources: Record<string, string> = this.messages.source_labels;
+  for (const [index, item] of (this.record.details?.announced_names ?? []).entries()) {
+    const source = sources[item.source] ?? item.source;
+    const changed = item.previous !== undefined && item.changed_at !== undefined;
+    facts.add(index ? "" : a.announced, item.name, changed
+      ? this.format(a.announced_changed, {source, when: this.nearMoment(item.changed_at!),
+        previous: item.previous!})
+      : this.format(a.announced_asked, {source, when: this.nearMoment(item.at)}));
+    if (changed) facts.last()?.toggleAttribute("data-contradicted", true);
+  }
 }
 
 /** Location: the parent, the path, the room, the router and the access point, with the placement questions. */

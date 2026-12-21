@@ -316,8 +316,8 @@ class SettingsLayout {
     last.className = "nc-field-help";
     const record = this.last;
     if (record) {
-      const when = new Intl.DateTimeFormat(this.host.language(), {dateStyle: "medium", timeStyle: "short",
-        timeZone: this.host.timeZone()}).format(new Date(record.at * 1000));
+      const when = new Intl.DateTimeFormat(this.host.language(), timeOptions({dateStyle: "medium", timeStyle: "short",
+        timeZone: this.host.timeZone()})).format(new Date(record.at * 1000));
       const outcomes: Record<string, string> = {delivered: s.outcome_delivered, failed: s.outcome_failed, timeout: s.outcome_timeout};
       last.textContent = s.last_delivery.replace("{outcome}", outcomes[record.outcome] ?? record.outcome).replace("{when}", when);
     } else last.textContent = s.no_delivery;

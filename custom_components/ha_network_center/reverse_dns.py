@@ -29,8 +29,6 @@ from .models import GENERIC_HOST_NAMES, named_by_mac
 _LOGGER = logging.getLogger(__name__)
 DNS_PORT = 53
 TIMEOUT_SECONDS = 2.0
-# One question per equipment and per day at most, answered or not.
-RETRY_SECONDS = 86400
 # Questions asked in one reading at most; the others wait for the next reading.
 MAX_PER_READING = 50
 # Unanswered questions in a row after which the server is left alone until the next reading.

@@ -24,6 +24,7 @@ from .const import (
     NETWORK_CONTROLS,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
+    PROBE_START_HOUR,
     SUPERVISION_DEFAULTS,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
@@ -335,6 +336,10 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             _LOGGER.debug("Saved supervision settings from the options flow")
             saved = {key: value for key, value in options.items() if key != BACKBONE_IP_ALERT_TARGET}
             saved.update({key: int(user_input[key]) for key in SUPERVISION_RANGES})
+            # An hour left empty means no fixed hour: each device is asked again once its interval has passed.
+            saved.pop(PROBE_START_HOUR, None)
+            if user_input.get(PROBE_START_HOUR) is not None:
+                saved[PROBE_START_HOUR] = int(user_input[PROBE_START_HOUR])
             saved[BACKBONE_IP_ALERT] = bool(user_input.get(BACKBONE_IP_ALERT))
             if target := user_input.get(BACKBONE_IP_ALERT_TARGET):
                 saved[BACKBONE_IP_ALERT_TARGET] = target
@@ -344,10 +349,15 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             fields[vol.Required(key, default=(user_input or options).get(key, SUPERVISION_DEFAULTS[key]))] = vol.All(
                 selector.NumberSelector(selector.NumberSelectorConfig(min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX)),
                 vol.Coerce(int))
+        # The local hour the interrogation cycle opens at, optional.
+        fields[vol.Optional(PROBE_START_HOUR)] = vol.All(
+            selector.NumberSelector(selector.NumberSelectorConfig(min=0, max=23, step=1, mode=selector.NumberSelectorMode.BOX)),
+            vol.Coerce(int))
         # The alert on a backbone address change: off by default; without a recipient it is a persistent notification.
         fields[vol.Required(BACKBONE_IP_ALERT, default=(user_input or options).get(BACKBONE_IP_ALERT) is True)] = selector.BooleanSelector()
         fields[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = selector.EntitySelector(selector.EntitySelectorConfig(domain="notify"))
-        suggested = {BACKBONE_IP_ALERT_TARGET: (user_input or options).get(BACKBONE_IP_ALERT_TARGET)}
+        suggested = {BACKBONE_IP_ALERT_TARGET: (user_input or options).get(BACKBONE_IP_ALERT_TARGET),
+                     PROBE_START_HOUR: (user_input or options).get(PROBE_START_HOUR)}
         return self.async_show_form(step_id="supervision", errors=errors,
                                     description_placeholders={"removed": str(removed)},
                                     data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), suggested))

@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.3";
+  static readonly integrationVersion = "2026.12.3.4";
   current?: TopologyHass;
   locale = topologyLocale();
   connection?: TopologyHass["connection"];
@@ -192,6 +192,8 @@ class LanTopologyView extends HTMLElement {
   configuration = document.createElement("div");
   operation = document.createElement("section");
   controlStatus = document.createElement("p");
+  // The line of Operation that asks every known device once more (see renderInterrogation).
+  interrogation?: ReturnType<typeof interrogateRow>;
   operationTitle = document.createElement("h3");
   sourceHint = document.createElement("p");
   sourceFeedback = document.createElement("p");
@@ -477,6 +479,9 @@ class LanTopologyView extends HTMLElement {
 
   set hass(value: TopologyHass) {
     if (this.awaitCatalog(value)) return;
+    // The 12 or 24 hours of the reader's profile; a change draws the times again.
+    followTopologyTimeFormat(value.locale?.time_format);
+    const timeFormatChanged = !!this.current && this.current.locale?.time_format !== value.locale?.time_format;
     const previousLocale = this.locale.language;
     if (value.language !== this.current?.language) this.locale = topologyLocale(value.language);
     if (this.current && this.current.connection !== value.connection) {
@@ -497,7 +502,7 @@ class LanTopologyView extends HTMLElement {
     // Line measurements are read from Home Assistant directly; refresh open Internet details.
     if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
       this.renderInternetDetails();
-    if (previousLocale !== this.locale.language && value.connection === this.connection) {
+    if ((previousLocale !== this.locale.language || timeFormatChanged) && value.connection === this.connection) {
       console.debug("[ha_network_center] Updated the interface locale", this.locale.language);
       this.render();
     }

@@ -26,6 +26,7 @@ from .const import (
     REPORT_REVIEWS,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
+    PROBE_START_HOUR,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
@@ -315,7 +316,7 @@ def backup_thresholds(value: Any) -> dict[str, float]:
 def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
-            *SUPERVISION_RANGES, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
+            *SUPERVISION_RANGES, PROBE_START_HOUR, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
             BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS)
     # The alert rules, the typed identities and the changed thresholds are always written, empty
     # when there are none: a backup without them was made by a version that did not carry them
@@ -372,6 +373,7 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(EXCLUDED_DEVICES)] = [str]
         options.update({vol.Optional(key): vol.All(int, vol.Range(min=low, max=high))
                         for key, (low, high) in SUPERVISION_RANGES.items()})
+        options[vol.Optional(PROBE_START_HOUR)] = vol.All(int, vol.Range(min=0, max=23))
         validated = vol.Schema({vol.Required("backup_version"): 1, vol.Required("topology"): DOCUMENT,
                                 vol.Required("supervision"): options})(raw)
         return validated["topology"], validated["supervision"]

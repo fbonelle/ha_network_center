@@ -145,6 +145,12 @@ test("what a setting did is told as a setting, and a scan's devices as one line"
   assert.equal(wording.subject(read).label,"Identification");
   assert.equal(wording.action(read),"Manufacturer or model updated · 2 equipment:");
   assert.equal(wording.action({...read,detail:{...read.detail,sources:["snmp"]}}),"Manufacturer or model set by SNMP · 2 equipment:");
+  // A name a device announces differently: alone with its former and new name, or one line for a reading.
+  assert.equal(wording.action(line("announced_name_changed",{before:"printer.local",after:"android-7f3a.local"})),
+    "Announced name changed · printer.local → android-7f3a.local");
+  const names=line("announced_names_changed",{count:2,items:[{key:"a",name:"Synthetic NAS",before:"OLD",after:"NEW"}]});
+  assert.equal(wording.subject(names).label,"Identification");
+  assert.equal(wording.action(names),"Announced names changed · 2 equipment:");
 });
 
 test("the System family tells each saved setting, a discovery asked by hand, a failed pass and the day's passes",()=>{
@@ -156,6 +162,12 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   const wording=new JournalWording(topologyMessagesFr,hass,"UTC");
   const line=(kind,detail)=>({id:kind,at:0,family:"system",kind,node_id:null,name:"",detail,routine:kind==="runs"});
   // One setting: its name as Configuration shows it, before and after, and where the change came from.
+  // The interrogation cycle: an interval written exactly, an hour in the reader's notation, none when cleared.
+  const cycle=line("settings_changed",{count:2,sources:["panel"],settings:[
+    {key:"probe_interval_hours",before:24,after:6},{key:"probe_start_hour",before:null,after:3}]});
+  assert.equal(wording.action(cycle),"Supervision et alertes");
+  assert.equal(wording.details(cycle,0).replace(/\s/g," "),
+    "Intervalle entre deux interrogations : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
   const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});
   assert.equal(wording.subject(one).label,"Réglage modifié");
   assert.equal(wording.subject(one).link,undefined);
@@ -178,6 +190,10 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   const run=line("discovery_run",{count:41,found:2,sources:["arp","dhcp"]});
   assert.equal(wording.subject(run).label,"Découverte lancée à la main");
   assert.equal(wording.action(run),"41 appareils lus, 2 nouveaux");
+  // An interrogation asked by hand names what will ask.
+  const asked=line("interrogation_requested",{probes:["mdns","netbios","reverse_dns"]});
+  assert.equal(wording.subject(asked).label,"Interrogation lancée à la main");
+  assert.equal(wording.action(asked),"mDNS, NetBIOS, DNS inverse");
   const failed=line("discovery_failed",{mechanism:"addresses",stage:"arp",automatic:true});
   assert.equal(wording.subject(failed).label,"Lecture des adresses en échec");
   assert.equal(wording.action(failed),"la table ARP n’a pas pu être lue");

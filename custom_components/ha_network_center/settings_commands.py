@@ -24,6 +24,7 @@ from .const import (
     INCIDENT_RETENTION,
     NETWORK_CONTROLS,
     OPTIONAL_SUPERVISION,
+    PROBE_START_HOUR,
     STATUS_ANIMATIONS,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
@@ -117,6 +118,8 @@ def set_display(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
     # Settings that came later are optional: a client that predates them leaves them unchanged.
     **{(vol.Optional(key) if key in OPTIONAL_SUPERVISION else vol.Required(key)): vol.All(int, vol.Range(min=low, max=high))
        for key, (low, high) in SUPERVISION_RANGES.items()},
+    # The local hour the interrogation cycle opens at, or null for none.
+    vol.Optional(PROBE_START_HOUR): vol.Any(None, vol.All(int, vol.Range(min=0, max=23))),
 })
 @websocket_api.require_admin
 @callback
@@ -124,12 +127,35 @@ def set_supervision(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     """Store the supervision settings shared by every equipment (Configuration › Supervision)."""
     if not (entry := _entry(hass, connection, msg)):
         return
-    settings = {key: msg[key] for key in SUPERVISION_RANGES if key in msg}
+    settings = {key: msg[key] for key in (*SUPERVISION_RANGES, PROBE_START_HOUR) if key in msg}
     if any(entry.options.get(key) != value for key, value in settings.items()):
-        # The options listener applies them and refreshes every open panel and card.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, **settings})
+        # The options listener applies them and refreshes every open panel and card; an hour
+        # cleared is removed, so that the stored options say "no fixed hour" by its absence.
+        options = {**entry.options, **settings}
+        if options.get(PROBE_START_HOUR) is None:
+            options.pop(PROBE_START_HOUR, None)
+        hass.config_entries.async_update_entry(entry, options=options)
         _LOGGER.info("Supervision settings saved from the panel")
     connection.send_result(msg["id"], settings)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/interrogate_now"})
+@websocket_api.require_admin
+@callback
+def interrogate_now(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Ask every known device once more with the probes and reverse DNS turned on, even one asked in this cycle.
+
+    An action of the administrator, outside the cycle: the next reading starts at once and
+    the following ones go on until every device found was asked.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    monitor = entry.runtime_data.address_monitor
+    if monitor is None:
+        connection.send_error(msg["id"], "unavailable", "Address readings are not running")
+        return
+    monitor.interrogate_now()
+    connection.send_result(msg["id"], {"requested": True})
 
 
 @websocket_api.websocket_command({

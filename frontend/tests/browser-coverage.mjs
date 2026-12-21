@@ -328,8 +328,9 @@ try {
       "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings",
       "effect","bulkeffect","linkquestion"];
     // One width in the light theme and the other in the dark one, so the contrast of text is
-    // checked in both themes.
-    for (const [width,language,scheme] of [[360,"fr","light"],[390,"en","dark"]]) {
+    // checked in both themes; then the narrowest width again with times in 12 hours, as a
+    // profile may ask, where they are the longest.
+    for (const [width,language,scheme,hours] of [[360,"fr","light","language"],[390,"en","dark","language"],[360,"fr","light","12"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
       for (const screen of screens) {
@@ -337,11 +338,12 @@ try {
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);
         url.searchParams.set("check","layout");
+        url.searchParams.set("hours",hours);
         await command("Page.navigate",{url:url.href});
         const result = await untilReady(async () => (await command("Runtime.evaluate",{
           expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
           returnByValue:true})).result.value,"phone layout",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px, ${scheme}): ${result}`);
+        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px, ${scheme}, ${hours} h): ${result}`);
       }
     }
     // The constellation card on a phone: devices keep a target of 24 px at least, the names of

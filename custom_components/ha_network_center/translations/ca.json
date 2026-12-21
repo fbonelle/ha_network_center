@@ -236,6 +236,7 @@
               "source_discovered": "Font nova",
               "ip_changed": "Canvi d’IP",
               "identity_updated": "Fabricant o model actualitzat",
+              "announced_name_changed": "Nom anunciat canviat",
               "bssid_learned": "BSSID après per a una xarxa declarada",
               "infra_gateway": "Canvi de passarel·la",
               "infra_gateway_mac": "Canvi de MAC de la passarel·la",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Torna a respondre després d’una aturada",
               "settings_changed": "Configuració modificada",
               "discovery_run": "Descobriment llançat a mà",
+              "interrogation_requested": "Interrogació llançada a mà",
               "discovery_failed": "Passada de descobriment fallida"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Dies abans que una avaria persistent aparegui com a pendent",
           "address_sweep_minutes": "Minuts entre dues lectures de les adreces",
           "backbone_ip_alert": "Alerta quan canviï l’adreça IP d’un equip troncal",
-          "backbone_ip_alert_target": "Destinatari de l’alerta d’adreça"
+          "backbone_ip_alert_target": "Destinatari de l’alerta d’adreça",
+          "probe_interval_hours": "Hores entre dues interrogacions d’un dispositiu",
+          "probe_start_hour": "Hora d’obertura del cicle d’interrogació"
         },
         "data_description": {
           "failure_grace_seconds": "Temps que un equip pot deixar de respondre abans de quedar absent i obrir una incidència.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Les incidències resoltes més antigues surten de l’historial.",
           "incident_history_limit": "Nombre d’incidències resoltes conservades com a màxim.",
           "stale_fault_days": "Un equip que no respon des de fa aquests dies apareix a Administració › Per fer.",
-          "address_sweep_minutes": "Freqüència amb què es tornen a llegir les adreces i, amb l’escombratge d’adreces activat, amb què s’escombra la xarxa."
+          "address_sweep_minutes": "Freqüència amb què es tornen a llegir les adreces i, amb l’escombratge d’adreces activat, amb què s’escombra la xarxa.",
+          "probe_interval_hours": "Freqüència amb què les sondes d’identificació i el DNS invers tornen a interrogar cada dispositiu conegut (d’1 hora a 30 dies, 24 per defecte).",
+          "probe_start_hour": "Hora local (0–23) a la qual s’obre un cicle; un dispositiu absent a aquesta hora s’interroga tan aviat com torna a veure’s. Deixeu-la buida per tornar a interrogar cada dispositiu un cop passat l’interval."
         }
       },
       "inventory_settings": {

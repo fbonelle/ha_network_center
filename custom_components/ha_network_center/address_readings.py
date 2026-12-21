@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers import device_registry as dr
 
 from .models import meaningful_hostname
-from .network_inventory import NETWORK, readable
+from .network_inventory import NETWORK, handed_out, readable
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -92,6 +92,33 @@ def followed_addresses(rows: Iterable[Mapping[str, Any]], records: Mapping[str, 
                 if len(winners) != 1 or key != winners[0]:
                     del wanted[key]
     return wanted
+
+
+def released_addresses(rows: Iterable[Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """The followed address each configured equipment gives back because another device holds it now.
+
+    An address the equipment no longer reads itself, that a network reading (a router's
+    client list, a lease, a neighbour) gives to a device of other MAC addresses, was handed
+    out again: the record lets it go instead of hiding that device behind a remembered address.
+    A device that is probably another interface of the same network equipment does not count
+    (see ``handed_out``).
+    """
+    rows = list(rows)
+    held: dict[str, list[frozenset[str]]] = defaultdict(list)
+    for row in rows:
+        for source in (row, *row.get("reports", ())):
+            for ip in source["ips"]:
+                if source.get("ip_rank", {}).get(ip, NETWORK) == NETWORK:
+                    held[ip].append(frozenset(source.get("macs", ())))
+    released: dict[str, str] = {}
+    for row in rows:
+        key = row.get("node")
+        if not key or key not in records or row["policy"] == "ignore" or not (ip := records[key].get("ip")):
+            continue
+        own = {*row["macs"], *records[key].get("mac_addresses", ())}
+        if own and ip not in address_readings(row) and any(handed_out(macs, own, row) for macs in held.get(ip, ())):
+            released[key] = ip
+    return released
 
 
 def reported_identity(hass: HomeAssistant, row: Mapping[str, Any], record: Mapping[str, Any]) -> dict[str, dict[str, str]]:

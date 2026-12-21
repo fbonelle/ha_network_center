@@ -103,7 +103,7 @@ interface TopologyNode {
   /** What Home Assistant holds about the quality of the link: signal, negotiated rates, response time. */
   link_quality?: LinkQuality;
   // Why nothing is known of an equipment whose state is unknown, and since when its source is silent.
-  silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "other"; provider?: string; since?: number};
+  silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
@@ -181,6 +181,9 @@ interface NodeDetails {
   source_device_id: string | null;
   // When the address the record carries was last observed; null for a typed address.
   ip_at?: number | null;
+  // The names the device announces to the identification probes (mDNS, NetBIOS, SNMP), each with
+  // when it was last asked and, while it has not announced the same name again, the former one.
+  announced_names?: {source: ProbeName; name: string; at: number; previous?: string; changed_at?: number}[];
   state_entity?: string | null;
   power_sensor?: string | null;
   traffic_sensor?: string | null;
@@ -233,9 +236,13 @@ interface Snapshot {
   // Null until the first address reading: nothing is known of the networks before it.
   address_plans?: AddressPlan[] | null;
   /** What the reverse DNS probe does: the names it proposes and the counts of its last questions. */
-  reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; asked?: number; named?: number};
+  reverse_dns?: {state: "off" | "ok" | "unavailable"; proposed?: number; unnamed?: number; asked?: number; named?: number; at?: number};
   /** What each identification probe does, and the counts of its last questions. */
-  identity_probes?: Record<ProbeName, {state: "off" | "ok" | "unavailable"; reason?: "networks" | "library"; asked?: number; answered?: number}>;
+  identity_probes?: Record<ProbeName, {state: "off" | "ok" | "unavailable"; reason?: "networks" | "library"; asked?: number; answered?: number;
+    at?: number}>;
+  // The interrogation cycle of the probes and reverse DNS: its interval, the local hour it opens at,
+  // when the next one opens (null without a fixed hour) and an interrogation asked by hand still running.
+  probe_cycle?: {interval_hours: number; start_hour: number | null; next: number | null; requested: boolean} | null;
   // Sources that list equipment as present without its address for a day, and ignored
   // records no source has seen for thirty days (`listed`: Home Assistant still has the device).
   address_findings?: {
@@ -275,7 +282,7 @@ interface ImportPreview {
 
 interface TopologyHass {
   config?: {time_zone?:string};
-  locale?: {time_zone?:string};
+  locale?: {time_zone?:string; time_format?:string};
   callWS<T>(message: object): Promise<T>;
   callApi?<T>(method: string, path: string, data?: object): Promise<T>;
   loadBackendTranslation?(category: string, domain: string): Promise<unknown>;
@@ -505,12 +512,13 @@ function unplacedSummary(home: TopologyMessages["home"], language: string, count
 // Supervision settings of Configuration, with the accepted range of each, as the
 // integration validates them.
 type SupervisionSetting = "failure_grace_seconds" | "connectivity_max_age_default" | "stale_fault_days"
-  | "address_sweep_minutes" | "incident_retention_days" | "incident_history_limit";
+  | "address_sweep_minutes" | "probe_interval_hours" | "incident_retention_days" | "incident_history_limit";
 const supervisionRanges: Record<SupervisionSetting, [number, number]> = {
   failure_grace_seconds: [0, 3600],
   connectivity_max_age_default: [10, 604800],
   stale_fault_days: [1, 30],
   address_sweep_minutes: [1, 1440],
+  probe_interval_hours: [1, 720],
   incident_retention_days: [1, 365],
   incident_history_limit: [50, 5000],
 };

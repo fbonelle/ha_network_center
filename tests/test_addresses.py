@@ -7,13 +7,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 from custom_components.ha_network_center import address_readings, address_sweep, addresses
-from custom_components.ha_network_center.address_readings import followed_addresses, kept_identity, reported_hostname, reported_identity
+from custom_components.ha_network_center.address_readings import (
+    followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity,
+)
 from custom_components.ha_network_center.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_targets
 from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.equipment_form import _normalized_macs
 from custom_components.ha_network_center.discovery import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.models import meaningful_hostname, named_by_mac
+from custom_components.ha_network_center import network_inventory
 from custom_components.ha_network_center.network_inventory import (
     DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview, private_ipv4,
 )
@@ -233,6 +236,61 @@ class IdentityTests(TestCase):
         self.assertFalse(any(meaningful_hostname(name) for name in ("", None, "  ", "ESPRESSIF", "localhost")))
 
 
+class HandedOutAgainTests(TestCase):
+    """An address the DHCP server handed to another device is no longer an equipment's remembered address."""
+
+    def test_a_statement_another_device_holds_on_the_network_is_set_aside(self):
+        def declared(macs, *entries):
+            return {"macs": list(macs), "ips": [], "ip_rank": {}, "ip_sources": {}, "declared": list(entries)}
+        held = {"192.168.1.129": [frozenset({OTHER})]}
+        absent = declared([MAC], (LAST_KNOWN, "192.168.1.129", "tplink_router"), (PAGE, "192.168.1.170", "configuration_url"))
+        network_inventory._settle_declared(absent, held)
+        self.assertEqual((absent["ips"], absent["ip_rank"]), (["192.168.1.170"], {"192.168.1.170": PAGE}),
+                         "the address another device holds is set aside, the next statement stands")
+        same = declared([MAC], (LAST_KNOWN, "192.168.1.129", "tplink_router"))
+        network_inventory._settle_declared(same, {"192.168.1.129": [frozenset({MAC, OTHER})]})
+        self.assertEqual(same["ips"], ["192.168.1.129"], "a device of the same MAC address is the equipment itself")
+        unknown = declared([], (LAST_KNOWN, "192.168.1.129", "tplink_router"))
+        network_inventory._settle_declared(unknown, held)
+        self.assertEqual(unknown["ips"], ["192.168.1.129"], "without a MAC address nothing tells two devices apart")
+
+    def test_a_followed_address_another_device_holds_is_given_back(self):
+        record = row("a", [], macs=[MAC])
+        squatter = row("b", ["192.168.1.129"], node=False, macs=[OTHER])
+        records = {"a": {"ip": "192.168.1.129", "mac_addresses": [MAC]}}
+        self.assertEqual(released_addresses([record, squatter], records), {"a": "192.168.1.129"})
+        self.assertEqual(released_addresses([row("a", ["192.168.1.129"], macs=[MAC]), squatter], records), {},
+                         "an equipment the network still sees at its address keeps it")
+        self.assertEqual(released_addresses([record, row("b", ["192.168.1.129"], LAST_KNOWN, node=False, macs=[OTHER])], records), {},
+                         "only a network reading tells that another device holds the address")
+        self.assertEqual(released_addresses([record, row("b", ["192.168.1.129"], node=False, macs=[MAC])], records), {},
+                         "a report of the same MAC address is the equipment itself")
+        self.assertEqual(released_addresses([{**record, "policy": "ignore"}, squatter], records), {})
+
+    def test_another_interface_of_the_same_network_equipment_does_not_take_its_address(self):
+        router_mac, interface = "a4:00:00:00:00:10", "a4:00:00:00:00:11"
+        router = row("a", [], macs=[router_mac], identity=[{"field": "type", "value": "access_point", "source": "topology"}])
+        records = {"a": {"ip": "192.168.1.129", "mac_addresses": [router_mac]}}
+        neighbour = row("b", ["192.168.1.129"], node=False, macs=[interface])
+        self.assertEqual(released_addresses([router, neighbour], records), {},
+                         "an address one step from the equipment's MAC is another interface of it")
+        radio = row("c", ["192.168.1.129"], node=False, macs=["a4:00:00:00:00:40"])
+        self.assertEqual(released_addresses([{**router, "bssids": ["a6:00:00:00:00:40"]}, radio], records), {},
+                         "an address that shares its last five octets with a declared BSSID is a radio of it")
+        plug = row("a", [], macs=[router_mac])
+        self.assertEqual(released_addresses([plug, neighbour], records), {"a": "192.168.1.129"},
+                         "two end devices of neighbouring MAC addresses are two devices")
+        private = row("b", ["192.168.1.129"], node=False, macs=["a6:00:00:00:00:11"])
+        self.assertEqual(released_addresses([router, private], records), {"a": "192.168.1.129"},
+                         "a locally administered address names no interface")
+        held = {"192.168.1.129": [frozenset({interface})]}
+        item = {"node": "a", "macs": [router_mac], "ips": [], "ip_rank": {}, "ip_sources": {},
+                "identity": [{"field": "type", "value": "router", "source": "topology"}],
+                "declared": [(LAST_KNOWN, "192.168.1.129", "tplink_router")]}
+        network_inventory._settle_declared(item, held)
+        self.assertEqual(item["ips"], ["192.168.1.129"], "the inventory keeps the statement too")
+
+
 class MonitorTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.node, self.other = str(UUID(int=1)), str(UUID(int=2))
@@ -253,6 +311,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                                                 AsyncMock(return_value=[])))
         self.store = AsyncMock()
         self.store.async_load.return_value = None
+        self.store.async_delay_save = MagicMock()
         self.rows = []
         self.enterContext(patch.object(addresses, "address_store", return_value=self.store))
         self.enterContext(patch.object(addresses, "preview"))
@@ -289,6 +348,151 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await monitor.run()
         self.runtime.update_topology.assert_not_called()
         self.record.assert_not_called()
+
+    async def test_an_address_handed_to_another_device_is_given_back_without_a_line(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        printer = row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])
+        self.rows[:] = [printer]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            self.record.reset_mock()
+            # The printer leaves, and the DHCP server hands its address to another device.
+            self.rows[:] = [row(self.node, [], macs=[MAC]), row("squatter", ["192.168.1.60"], node=False, macs=[OTHER])]
+            await monitor.run()
+        self.assertNotIn("ip", self.stored(self.node), "the record lets the address go to the device that holds it")
+        self.assertNotIn("ip", monitor.nodes[self.node])
+        self.record.assert_not_called()
+        self.entry.data["nodes"][0]["ip"] = "192.168.1.170"
+        self.rows[:] = [row(self.node, [], macs=[MAC]), row("squatter", ["192.168.1.170"], node=False, macs=[OTHER])]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+        self.assertEqual(self.stored(self.node)["ip"], "192.168.1.170", "a typed address is the administrator's and stays")
+
+    async def test_only_a_reading_of_the_present_observes_an_address(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        now = [1000.0]
+        clock = self.enterContext(patch.object(addresses.dt_util, "utcnow"))
+        clock.side_effect = lambda: Obj(timestamp=lambda: now[0], isoformat=lambda: "2026-01-01T00:00:00+00:00")
+
+        async def reading():
+            now[0] += 1000.0
+            await monitor.run()
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
+            await reading()
+            observed = monitor.nodes[self.node]["ip_at"]
+            self.rows[:] = [row(self.node, ["192.168.1.60"], LAST_KNOWN, ["tplink_router"], macs=[MAC])]
+            await reading()
+            self.assertEqual(monitor.nodes[self.node]["ip_at"], observed,
+                             "a remembered address keeps the time it was last observed")
+            self.rows[:] = [row(self.node, ["192.168.1.80"], PAGE, ["configuration_url"], macs=[MAC])]
+            await reading()
+            self.assertEqual(monitor.nodes[self.node]["ip"], "192.168.1.80")
+            self.assertNotIn("ip_at", monitor.nodes[self.node], "an address nothing observed has no time")
+            self.rows[:] = [row(self.node, ["192.168.1.80"], DEVICE, ["device"], macs=[MAC])]
+            await reading()
+            self.assertGreater(monitor.nodes[self.node]["ip_at"], observed, "the device stating its address observes it")
+
+    async def test_a_name_a_device_announces_differently_is_told_once(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
+
+        async def probed(rows, networks, now):
+            monitor.probes.changes = [("mac:" + MAC, "mdns", "printer-old", "printer-new"),
+                                      ("mac:" + OTHER, "netbios", "OTHER", "ELSE")]
+        monitor.probes.run = probed
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+        lines = [call.kwargs for call in self.record.call_args_list if call.kwargs["kind"] == "announced_name_changed"]
+        self.assertEqual([(line["node"], line["before"], line["after"], line["sources"]) for line in lines],
+                         [(self.node, "printer-old", "printer-new", ["mdns"])],
+                         "a configured equipment's new name is told with its probe; another device's is not")
+
+    async def test_a_name_found_by_a_postponed_reading_is_told_by_the_next_one(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
+        found = [("mac:" + MAC, "netbios", "PRINTER-OLD", "PRINTER-NEW")]
+
+        async def probed(rows, networks, now):
+            monitor.probes.changes.extend(found)
+            found.clear()
+        monitor.probes.run = probed
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            async with self.runtime.import_lock:
+                await monitor.run()
+            self.assertFalse([call for call in self.record.call_args_list if call.kwargs["kind"] == "announced_name_changed"],
+                             "a form is open: the reading is postponed")
+            await monitor.run()
+            await monitor.run()
+        lines = [call.kwargs for call in self.record.call_args_list if call.kwargs["kind"] == "announced_name_changed"]
+        self.assertEqual([(line["before"], line["after"]) for line in lines], [("PRINTER-OLD", "PRINTER-NEW")],
+                         "the next reading tells the change, once")
+
+    async def test_an_interrogation_asked_by_hand_is_published_and_ends_once_nothing_is_left(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        monitor.interrogate_now()
+        self.assertIsNotNone(monitor.probes.forced_at)
+        self.assertEqual(self.started, ["ha_network_center address reading"], "a reading starts at once")
+        self.assertTrue(self.runtime.publish_probe_cycle.call_args.args[0]["requested"])
+        self.assertEqual({key: value for key, value in self.runtime.publish_probe_cycle.call_args.args[0].items() if key != "requested"},
+                         {"interval_hours": 24, "start_hour": None, "next": None})
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+        self.assertIsNone(monitor.probes.forced_at, "no probe and no reverse DNS question left: the request is over")
+        self.assertFalse(self.runtime.publish_probe_cycle.call_args.args[0]["requested"])
+        self.assertEqual(self.store.async_save.call_args.args[0]["probe_status"]["forced_at"], None)
+
+    async def test_a_request_made_during_a_reading_is_answered_by_the_next_one(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+
+        async def asked(now):
+            # The administrator asks while this reading is putting its questions.
+            if monitor.probes.forced_at is None:
+                monitor.interrogate_now()
+            return False
+        with patch.object(monitor, "_ask_names", side_effect=asked), \
+                patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            self.assertIsNotNone(monitor.probes.forced_at, "a reading that started before the request does not end it")
+            await monitor.run()
+        self.assertIsNone(monitor.probes.forced_at, "the next reading, started after it, ends it")
+
+    async def test_a_reading_that_only_moves_reading_times_is_written_within_the_hour(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            self.assertEqual(self.store.async_save.await_count, 2, "a replaced address is written at once with its Journal line, then once the Recorder holds the line")
+            self.store.async_save.reset_mock()
+            self.store.async_delay_save.reset_mock()
+            await monitor.run()
+            await monitor.run()
+        self.store.async_save.assert_not_awaited()
+        self.store.async_delay_save.assert_called_once()
+        self.assertEqual(self.store.async_delay_save.call_args.args[1], 3600, "one grouped write, never pushed back")
+        written = self.store.async_delay_save.call_args.args[0]()
+        self.assertEqual(written["nodes"][self.node]["ip"], "192.168.1.60", "the grouped write carries the state it is made with")
+        self.rows[:] = [row(self.node, ["192.168.1.61"], sources=["tplink_router"], macs=[MAC])]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+        self.assertGreaterEqual(self.store.async_save.await_count, 1, "a replaced address and its Journal line are written at once")
+
+    async def test_a_grouped_write_waiting_is_made_at_unload(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            await monitor.run()
+        self.store.async_save.reset_mock()
+        await monitor.close()
+        self.store.async_save.assert_awaited_once()
+
+    async def test_a_request_by_hand_has_its_journal_line(self):
+        self.entry.options = {"probe_mdns": True, "reverse_dns": True}
+        monitor = AddressMonitor(self.hass, self.entry)
+        monitor.interrogate_now()
+        self.assertEqual([(line["kind"], line["key"], line["facts"]) for line in monitor.pending],
+                         [("interrogation_requested", "test", {"probes": ["mdns", "reverse_dns"]})])
 
     async def test_a_more_precise_identity_is_told_and_a_host_name_is_kept(self):
         monitor = AddressMonitor(self.hass, self.entry)

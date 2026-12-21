@@ -236,6 +236,7 @@
               "source_discovered": "New source",
               "ip_changed": "IP address changed",
               "identity_updated": "Manufacturer or model updated",
+              "announced_name_changed": "Announced name changed",
               "bssid_learned": "BSSID learned for a declared network",
               "infra_gateway": "Default gateway changed",
               "infra_gateway_mac": "Gateway MAC changed",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Answering again after a switch-off",
               "settings_changed": "Settings changed",
               "discovery_run": "Discovery run from the panel",
+              "interrogation_requested": "Interrogation asked from the panel",
               "discovery_failed": "Discovery pass failed"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Days before a persistent fault is listed to do",
           "address_sweep_minutes": "Minutes between two address readings",
           "backbone_ip_alert": "Alert when the IP address of a backbone device changes",
-          "backbone_ip_alert_target": "Recipient of the address alert"
+          "backbone_ip_alert_target": "Recipient of the address alert",
+          "probe_interval_hours": "Hours between two interrogations of a device",
+          "probe_start_hour": "Hour the interrogation cycle opens at"
         },
         "data_description": {
           "failure_grace_seconds": "Time an equipment may stop responding before it is absent and an incident opens.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Resolved incidents older than this leave the history.",
           "incident_history_limit": "Maximum number of resolved incidents kept.",
           "stale_fault_days": "An equipment that has not answered for this many days is listed under Administration › To do.",
-          "address_sweep_minutes": "How often the addresses are read again and, when the address sweep is on, how often the network is swept."
+          "address_sweep_minutes": "How often the addresses are read again and, when the address sweep is on, how often the network is swept.",
+          "probe_interval_hours": "How often the identification probes and reverse DNS ask each known device again (1 hour to 30 days, 24 by default).",
+          "probe_start_hour": "Local hour (0–23) a cycle opens at; a device absent then is asked as soon as it is seen again. Leave empty to ask each device again once the interval has passed."
         }
       },
       "inventory_settings": {

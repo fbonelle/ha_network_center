@@ -14,10 +14,16 @@ from pysnmp.proto import api
 from custom_components.ha_network_center import addresses, identity_probes, probe_runner
 from custom_components.ha_network_center.address_readings import identity_precision
 from custom_components.ha_network_center.addresses import AddressMonitor
-from custom_components.ha_network_center.probe_runner import probe_key
-from custom_components.ha_network_center.const import NETWORK_CONTROLS, PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP
+from datetime import datetime
+
+from homeassistant.util import dt as dt_util
+
+from custom_components.ha_network_center.probe_runner import announced_names, probe_key
+from custom_components.ha_network_center.const import (
+    NETWORK_CONTROLS, PROBE_INTERVAL_HOURS, PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP, PROBE_START_HOUR,
+)
 from custom_components.ha_network_center.identity_probes import (
-    MAX_PER_READING, RETRY_SECONDS, SnmpReader, ask_all, mdns_name, nbstat_name, nbstat_question, netbios_name, proposed_name,
+    MAX_PER_READING, SnmpReader, ask_all, mdns_name, nbstat_name, nbstat_question, netbios_name, proposed_name,
     snmp_values,
 )
 from custom_components.ha_network_center.reverse_dns import question
@@ -203,7 +209,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             return_value=({"manufacturer": "Exemplar", "model": "EP-1"}, True)))
 
     async def probe(self, now, rows=None):
-        await self.monitor.probes.run(self.rows if rows is None else rows, self.monitor.nodes, self.monitor.networks, now)
+        await self.monitor.probes.run(self.rows if rows is None else rows, self.monitor.networks, now)
 
     def published(self):
         return self.runtime.publish_identity_probes.call_args.args[0]
@@ -211,22 +217,81 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
     def asked(self, mock):
         return sorted(call.args[0] for call in mock.await_args_list)
 
-    async def test_only_private_observed_addresses_of_devices_not_ignored_are_asked_once_a_day(self):
+    async def test_every_known_device_at_a_private_observed_address_is_asked_once_per_cycle(self):
         await self.probe(1000.0)
-        self.assertEqual(self.asked(self.mdns), [ADDRESS, "192.168.1.45"],
-                         "a named record, an ignored one, a device a source names and a routed or public address are left alone")
-        self.assertEqual(self.asked(self.monitor.probes.snmp.identity), [ADDRESS, "192.168.1.43", "192.168.1.45"],
-                         "SNMP also asks a named record whose model no source gives")
-        self.assertEqual(self.published(), {"mdns": {"state": "ok", "asked": 2, "answered": 2},
-                                            "netbios": {"state": "ok", "asked": 2, "answered": 2},
-                                            "snmp": {"state": "ok", "asked": 3, "answered": 3}})
-        self.assertEqual(self.monitor.probes.results[probe_key([MAC])]["mdns"], {"at": 1000.0, "ip": ADDRESS, "name": "nas-salon"})
+        everyone = [ADDRESS, "192.168.1.43", "192.168.1.45", "192.168.1.48"]
+        self.assertEqual(self.asked(self.mdns), everyone,
+                         "named or not, configured or not: only an ignored device and a routed or public address are left alone")
+        self.assertEqual(self.asked(self.monitor.probes.snmp.identity), everyone)
+        counts = {"state": "ok", "asked": 4, "answered": 4, "at": 1000.0}
+        self.assertEqual(self.published(), {"mdns": counts, "netbios": counts, "snmp": counts})
+        self.assertEqual(self.monitor.probes.results[probe_key([MAC])]["mdns"],
+                         {"at": 1000.0, "ip": ADDRESS, "name": "nas-salon", "named_at": 1000.0})
         self.mdns.reset_mock()
-        await self.probe(1000.0 + RETRY_SECONDS - 1)
+        await self.probe(1000.0 + 86400 - 1)
         self.mdns.assert_not_awaited()
-        self.assertEqual(self.published()["mdns"], {"state": "ok", "asked": 2, "answered": 2}, "the last questions are counted")
-        await self.probe(1000.0 + RETRY_SECONDS)
-        self.assertEqual(self.mdns.await_count, 2, "a day later the devices are asked again")
+        self.assertEqual(self.published()["mdns"], counts, "the last questions are counted, with their time")
+        await self.probe(1000.0 + 86400)
+        self.assertEqual(self.mdns.await_count, 4, "a day later, the default cycle, the devices are asked again")
+
+    async def test_the_cycle_follows_its_interval_and_its_hour(self):
+        self.entry.options = {**self.entry.options, PROBE_INTERVAL_HOURS: 6}
+        await self.probe(1000.0)
+        self.mdns.reset_mock()
+        await self.probe(1000.0 + 6 * 3600)
+        self.assertEqual(self.mdns.await_count, 4, "every six hours")
+        # With an hour, the cycle opens at that hour: asked at 02:59, asked again at 03:00.
+        self.entry.options = {**self.entry.options, PROBE_INTERVAL_HOURS: 24, PROBE_START_HOUR: 3}
+        early = datetime(2026, 12, 20, 2, 59, tzinfo=dt_util.get_default_time_zone()).timestamp()
+        self.monitor.probes.results.clear()
+        await self.probe(early)
+        self.mdns.reset_mock()
+        await self.probe(early + 30)
+        self.assertEqual(self.mdns.await_count, 0)
+        await self.probe(early + 60)
+        self.assertEqual(self.mdns.await_count, 4, "the cycle opened at 03:00")
+
+    async def test_an_interrogation_asked_by_hand_asks_every_device_once_more(self):
+        await self.probe(1000.0)
+        self.mdns.reset_mock()
+        self.monitor.probes.force(1500.0)
+        await self.probe(1600.0)
+        self.assertEqual(self.mdns.await_count, 4, "even the devices already asked in this cycle")
+        self.assertTrue(self.monitor.probes.waiting)
+        self.mdns.reset_mock()
+        await self.probe(1700.0)
+        self.mdns.assert_not_awaited()
+        self.assertFalse(self.monitor.probes.waiting, "once each is asked, nothing is left: the monitor ends the request")
+
+    async def test_a_name_kept_when_silent_and_a_new_name_noted_until_announced_again(self):
+        await self.probe(1000.0)
+        key = probe_key([MAC])
+        self.mdns.return_value = (None, False)
+        await self.probe(1000.0 + 86400)
+        self.assertEqual(self.monitor.probes.results[key]["mdns"]["name"], "nas-salon", "a device that does not answer says nothing")
+        self.mdns.return_value = ("android-7f3a", True)
+        await self.probe(1000.0 + 2 * 86400)
+        result = self.monitor.probes.results[key]["mdns"]
+        self.assertEqual((result["name"], result["previous"], result["changed_at"]), ("android-7f3a", "nas-salon", 1000.0 + 2 * 86400))
+        self.assertIn((key, "mdns", "nas-salon", "android-7f3a"), self.monitor.probes.changes)
+        self.assertEqual(announced_names(self.monitor.probes.results[key])[0],
+                         {"source": "mdns", "name": "android-7f3a", "at": 1000.0 + 2 * 86400,
+                          "previous": "nas-salon", "changed_at": 1000.0 + 2 * 86400})
+        # The address monitor tells the changes in the Journal once the records are written.
+        self.monitor.probes.changes.clear()
+        await self.probe(1000.0 + 3 * 86400)
+        self.assertNotIn("previous", self.monitor.probes.results[key]["mdns"], "the same name again ends the warning")
+        self.assertEqual(self.monitor.probes.changes, [], "a name announced again as before is no change")
+
+    async def test_the_counts_and_a_pending_request_survive_a_restart(self):
+        await self.probe(1000.0)
+        self.monitor.probes.force(1500.0)
+        stored = self.monitor.payload()
+        other = AddressMonitor(MagicMock(), self.entry)
+        other.probes.restore(stored["probes"], stored["probe_status"])
+        self.assertEqual((other.probes.counts["mdns"], other.probes.forced_at), ({"asked": 4, "answered": 4, "at": 1000.0}, 1500.0))
+        other.probes.restore(None, {"counts": {"mdns": {"asked": "x"}}, "forced_at": "soon"})
+        self.assertNotIn("mdns", other.probes.counts, "counts that cannot be read are set aside")
 
     async def test_a_device_known_by_its_address_alone_is_not_asked(self):
         # Another device could take that address from the DHCP server and inherit the answers.
@@ -251,14 +316,14 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await self.probe(1000.0)
         self.assertEqual(self.published()["mdns"]["state"], "ok")
 
-    async def test_a_device_that_changes_address_is_still_asked_once_a_day(self):
+    async def test_a_device_that_changes_address_is_still_asked_once_per_cycle(self):
         await self.probe(1000.0)
         self.mdns.reset_mock()
         self.rows[3]["ips"] = ["192.168.1.55"]
         await self.probe(1001.0)
         self.mdns.assert_not_awaited()
-        await self.probe(1000.0 + RETRY_SECONDS)
-        self.assertEqual(self.asked(self.mdns), [ADDRESS, "192.168.1.55"], "a day later it is asked at its new address")
+        await self.probe(1000.0 + 86400)
+        self.assertIn("192.168.1.55", self.asked(self.mdns), "a day later it is asked at its new address")
 
     async def test_a_configured_record_is_asked_only_at_the_address_a_network_reading_gives_now(self):
         # A typed address no network reading gives, and an address the device only states about itself.
@@ -311,7 +376,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("custom_components.ha_network_center.probe_runner", "INFO") as logs:
             await self.probe(1000.0)
         text = "".join(logs.output)
-        self.assertIn("probe=mdns, devices=2, answered=2", text)
+        self.assertIn("probe=mdns, devices=4, answered=4", text)
         self.assertFalse(any(private in text for private in ("192.168", "nas-salon", MAC, "Exemplar")))
 
 
@@ -328,7 +393,7 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(3600)
 
         with patch.object(probe_runner, "mdns_name", silent):
-            reading = asyncio.create_task(monitor.probes.run([row("new")], {}, monitor.networks, 1000.0))
+            reading = asyncio.create_task(monitor.probes.run([row("new")], monitor.networks, 1000.0))
             await started.wait()
             monitor.probes.snmp = MagicMock(engine=object())
             async with asyncio.timeout(1):
@@ -351,7 +416,7 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         monitor.probes.snmp = MagicMock(ready=ready, engine=None, identity=AsyncMock())
         mdns = AsyncMock(return_value=("nas", True))
         with patch.object(probe_runner, "mdns_name", mdns):
-            reading = asyncio.create_task(monitor.probes.run([row("new")], {}, monitor.networks, 1000.0))
+            reading = asyncio.create_task(monitor.probes.run([row("new")], monitor.networks, 1000.0))
             await building.wait()
             monitor.probes.close()
             built.set()
@@ -365,7 +430,7 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(addresses, "address_store", return_value=AsyncMock()):
             monitor = AddressMonitor(MagicMock(), entry)
         monitor.probes.snmp = MagicMock(engine=object())
-        await monitor.probes.run([], {}, (), 1000.0)
+        await monitor.probes.run([], (), 1000.0)
         monitor.probes.snmp.close.assert_called_once()
 
 

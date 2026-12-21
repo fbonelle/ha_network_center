@@ -236,6 +236,7 @@
               "source_discovered": "Nouvelle source",
               "ip_changed": "Adresse IP modifiée",
               "identity_updated": "Fabricant ou modèle mis à jour",
+              "announced_name_changed": "Nom annoncé changé",
               "bssid_learned": "BSSID appris pour un réseau déclaré",
               "infra_gateway": "Changement de passerelle par défaut",
               "infra_gateway_mac": "Changement de MAC de la passerelle",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Répond de nouveau après une extinction",
               "settings_changed": "Réglages modifiés",
               "discovery_run": "Découverte lancée à la main",
+              "interrogation_requested": "Interrogation lancée à la main",
               "discovery_failed": "Passage de découverte en échec"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Jours avant qu’une panne durable soit listée à faire",
           "address_sweep_minutes": "Minutes entre deux lectures des adresses",
           "backbone_ip_alert": "Alerter quand l’adresse IP d’un équipement d’ossature change",
-          "backbone_ip_alert_target": "Destinataire de l’alerte d’adresse"
+          "backbone_ip_alert_target": "Destinataire de l’alerte d’adresse",
+          "probe_interval_hours": "Heures entre deux interrogations d’un appareil",
+          "probe_start_hour": "Heure d’ouverture du cycle d’interrogation"
         },
         "data_description": {
           "failure_grace_seconds": "Temps pendant lequel un équipement peut ne plus répondre avant d’être absent et d’ouvrir un incident.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Les incidents résolus plus anciens quittent l’historique.",
           "incident_history_limit": "Nombre d’incidents résolus conservés au plus.",
           "stale_fault_days": "Un équipement qui ne répond plus depuis ce nombre de jours apparaît dans Administration › À faire.",
-          "address_sweep_minutes": "Fréquence à laquelle les adresses sont relues et, quand le balayage des adresses est activé, à laquelle le réseau est balayé."
+          "address_sweep_minutes": "Fréquence à laquelle les adresses sont relues et, quand le balayage des adresses est activé, à laquelle le réseau est balayé.",
+          "probe_interval_hours": "Fréquence à laquelle les sondes d’identification et le DNS inverse interrogent de nouveau chaque appareil connu (de 1 heure à 30 jours, 24 par défaut).",
+          "probe_start_hour": "Heure locale (0–23) à laquelle un cycle s’ouvre ; un appareil absent à cette heure est interrogé dès qu’il réapparaît. Laisser vide pour interroger chaque appareil de nouveau une fois l’intervalle écoulé."
         }
       },
       "inventory_settings": {

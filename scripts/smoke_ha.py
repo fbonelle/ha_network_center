@@ -250,10 +250,21 @@ async def verify_placements(ws, entry, device_id):
     assert (await request("set_supervision", **settings))["result"] == settings
     await entry.runtime_data.hass.async_block_till_done()
     # A client that predates the to-do delay leaves it at its default.
-    assert entry.runtime_data.get_snapshot()["supervision"] == {**settings, "stale_fault_days": 3, "address_sweep_minutes": 5}
+    assert entry.runtime_data.get_snapshot()["supervision"] == {**settings, "stale_fault_days": 3, "address_sweep_minutes": 5,
+                                                                "probe_interval_hours": 24}
     assert (await request("set_supervision", **settings, stale_fault_days=5))["result"] == {**settings, "stale_fault_days": 5}
     await entry.runtime_data.hass.async_block_till_done()
     assert entry.runtime_data.get_snapshot()["supervision"]["stale_fault_days"] == 5
+    # The interrogation cycle: an interval and an hour, published at once, and a request by hand that starts a reading.
+    assert (await request("set_supervision", **settings, probe_interval_hours=6, probe_start_hour=3))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    cycle = entry.runtime_data.get_snapshot()["probe_cycle"]
+    assert (cycle["interval_hours"], cycle["start_hour"], cycle["next"] is not None) == (6, 3, True), cycle
+    assert (await request("set_supervision", **settings, probe_interval_hours=24, probe_start_hour=None))["success"]
+    await entry.runtime_data.hass.async_block_till_done()
+    assert "probe_start_hour" not in entry.options and entry.runtime_data.get_snapshot()["probe_cycle"]["start_hour"] is None
+    assert (await request("interrogate_now"))["result"] == {"requested": True}
+    await entry.runtime_data.hass.async_block_till_done()
     assert entry.runtime_data.journal.max_resolved == 1000
     # Lowering the retention says first what it would remove from the incident history.
     preview = (await request("retention_preview", incident_retention_days=1, incident_history_limit=50))["result"]

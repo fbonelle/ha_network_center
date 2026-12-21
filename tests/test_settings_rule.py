@@ -278,6 +278,20 @@ class JournalTests(unittest.TestCase):
         own = [item for item in self.day(events=events, node=str(DEVICE))["entries"] if item["family"] == "wifi"]
         self.assertEqual([(item["kind"], item["node_id"]) for item in own], [("identity_updated", str(DEVICE))])
 
+    def test_the_names_one_reading_found_announced_differently_make_one_line(self):
+        def renamed(node, name, after):
+            return (700.0, f"n-{name}", {"event_type": "announced_name_changed", "equipment_key": str(node), "equipment_name": name,
+                                         "node_id": str(node), "occurred_at": 700.0, "change_id": f"n-{name}",
+                                         "before": "old-" + after, "after": after, "sources": ["netbios"]})
+        events = [renamed(DEVICE, "Synthetic screen", "SCREEN"), renamed(ROOT, "Synthetic router", "ROUTER")]
+        lines = [item for item in self.day(events=events)["entries"] if item["family"] == "wifi"]
+        self.assertEqual([item["kind"] for item in lines], ["announced_names_changed"])
+        self.assertEqual([(item["name"], item["before"], item["after"]) for item in lines[0]["detail"]["items"]],
+                         [("Synthetic router", "old-ROUTER", "ROUTER"), ("Synthetic screen", "old-SCREEN", "SCREEN")])
+        alone = [item for item in self.day(events=events[:1])["entries"] if item["family"] == "wifi"]
+        self.assertEqual([(item["kind"], item["detail"]["before"], item["detail"]["after"]) for item in alone],
+                         [("announced_name_changed", "old-SCREEN", "SCREEN")])
+
     def test_a_burst_says_whether_it_is_still_in_progress_and_opens_the_days_it_lasts(self):
         burst = {"id": "b1", "source": str(ROOT), "field": "access_point", "after": "Synthetic router", "started": 40_000.0,
                  "ended": None, "total": 20, "remaining": 14, "returned": 5, "moved": 1, "left": [50_000.0] * 2 + [100_000.0] * 4}

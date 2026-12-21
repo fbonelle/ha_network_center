@@ -236,6 +236,7 @@
               "source_discovered": "Nuova fonte",
               "ip_changed": "Indirizzo IP cambiato",
               "identity_updated": "Produttore o modello aggiornato",
+              "announced_name_changed": "Nome annunciato cambiato",
               "bssid_learned": "BSSID appreso per una rete dichiarata",
               "infra_gateway": "Gateway predefinito cambiato",
               "infra_gateway_mac": "MAC del gateway cambiato",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Risponde di nuovo dopo uno spegnimento",
               "settings_changed": "Impostazioni modificate",
               "discovery_run": "Rilevamento avviato a mano",
+              "interrogation_requested": "Interrogazione avviata a mano",
               "discovery_failed": "Passaggio di rilevamento non riuscito"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Giorni prima che un guasto persistente compaia tra le cose da fare",
           "address_sweep_minutes": "Minuti tra due letture degli indirizzi",
           "backbone_ip_alert": "Avvisa quando cambia l’indirizzo IP di un dispositivo della dorsale",
-          "backbone_ip_alert_target": "Destinatario dell’avviso di indirizzo"
+          "backbone_ip_alert_target": "Destinatario dell’avviso di indirizzo",
+          "probe_interval_hours": "Ore tra due interrogazioni di un dispositivo",
+          "probe_start_hour": "Ora di apertura del ciclo di interrogazione"
         },
         "data_description": {
           "failure_grace_seconds": "Tempo in cui un dispositivo può smettere di rispondere prima di risultare assente e aprire un incidente.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Gli incidenti risolti più vecchi escono dallo storico.",
           "incident_history_limit": "Numero di incidenti risolti conservati al massimo.",
           "stale_fault_days": "Un dispositivo che non risponde da questi giorni compare in Amministrazione › Da fare.",
-          "address_sweep_minutes": "Ogni quanto gli indirizzi vengono riletti e, con la scansione degli indirizzi attiva, ogni quanto la rete viene scansionata."
+          "address_sweep_minutes": "Ogni quanto gli indirizzi vengono riletti e, con la scansione degli indirizzi attiva, ogni quanto la rete viene scansionata.",
+          "probe_interval_hours": "Frequenza con cui le sonde di identificazione e il DNS inverso interrogano di nuovo ogni dispositivo conosciuto (da 1 ora a 30 giorni, 24 per impostazione predefinita).",
+          "probe_start_hour": "Ora locale (0–23) in cui si apre un ciclo; un dispositivo assente a quell’ora viene interrogato appena torna visibile. Lasciare vuoto per interrogare di nuovo ogni dispositivo trascorso l’intervallo."
         }
       },
       "inventory_settings": {

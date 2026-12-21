@@ -53,6 +53,7 @@ test("an equipment without news says why, as the overview does", () => {
     "Sonde passera de En ligne à Sans nouvelles : source indisponible dans Home Assistant."]);
   assert.equal(silent("stale", {silent_age: 5400})[2], "Sonde passera de En ligne à Sans nouvelles : aucune mesure depuis 1 h 30 min.");
   assert.equal(silent("none")[2], "Sonde passera de En ligne à Sans nouvelles : aucune source de présence.");
+  assert.equal(silent("away")[2], "Sonde passera de En ligne à Sans nouvelles : absent selon son tracker de présence.");
   // A stale source without its time, or a cause the overview has no words for, keeps the engine's reason.
   assert.equal(silent("stale")[2], "Sonde passera de En ligne à Sans nouvelles : la nouvelle source n’a encore rien publié.");
   assert.equal(silent("other")[2], "Sonde passera de En ligne à Sans nouvelles : la nouvelle source n’a encore rien publié.");

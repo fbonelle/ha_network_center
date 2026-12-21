@@ -256,6 +256,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What the address sweep covered last, shown in Configuration.
         self.address_sweep: dict[str, Any] = {"state": "off", "addresses": 0}
         self.reverse_dns: dict[str, Any] = {"state": "off"}
+        # The interrogation cycle of the probes and reverse DNS (see ``probe_schedule``), as the address monitor publishes it.
+        self.probe_cycle: dict[str, Any] | None = None
         # What each identification probe (mDNS, NetBIOS, SNMP) does and the counts of its last questions.
         self.identity_probes: dict[str, dict[str, Any]] = {probe: {"state": "off"} for probe in PROBES}
         self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
@@ -555,6 +557,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             "address_sweep": self.address_sweep,
             "reverse_dns": self.reverse_dns,
             "identity_probes": self.identity_probes,
+            "probe_cycle": self.probe_cycle,
             "address_plans": self._address_plans(),
             "address_findings": self.address_findings,
             "access_point_detail_missing": self.topology.network_sources.missing_ap_detail(
@@ -670,6 +673,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),
                           sum(plan["counts"]["occupied"] for plan in plans))
         return self._plan_cache[1]
+
+    @callback
+    def publish_probe_cycle(self, cycle: dict[str, Any]) -> None:
+        """Publish the interrogation cycle when it changes: a setting saved, a cycle opened, a request made or completed."""
+        self.probe_cycle = cycle
+        if self.snapshot and self.snapshot.get("probe_cycle") != cycle:
+            self._publish({**self.snapshot, "probe_cycle": cycle}, False)
 
     @callback
     def publish_reverse_dns(self, status: dict[str, Any]) -> None:

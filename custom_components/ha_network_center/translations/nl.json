@@ -236,6 +236,7 @@
               "source_discovered": "Nieuwe bron",
               "ip_changed": "IP-adres gewijzigd",
               "identity_updated": "Fabrikant of model bijgewerkt",
+              "announced_name_changed": "Aangekondigde naam gewijzigd",
               "bssid_learned": "BSSID geleerd voor een opgegeven netwerk",
               "infra_gateway": "Standaardgateway gewijzigd",
               "infra_gateway_mac": "MAC-adres van gateway gewijzigd",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Antwoordt weer na uitschakeling",
               "settings_changed": "Instellingen gewijzigd",
               "discovery_run": "Detectie handmatig gestart",
+              "interrogation_requested": "Ondervraging handmatig gestart",
               "discovery_failed": "Detectieronde mislukt"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Dagen voordat een aanhoudende storing als taak verschijnt",
           "address_sweep_minutes": "Minuten tussen twee adreslezingen",
           "backbone_ip_alert": "Waarschuwen wanneer het IP-adres van een backbone-apparaat verandert",
-          "backbone_ip_alert_target": "Ontvanger van de adreswaarschuwing"
+          "backbone_ip_alert_target": "Ontvanger van de adreswaarschuwing",
+          "probe_interval_hours": "Uren tussen twee ondervragingen van een apparaat",
+          "probe_start_hour": "Uur waarop de ondervragingscyclus begint"
         },
         "data_description": {
           "failure_grace_seconds": "Tijd dat een apparaat niet mag reageren voordat het afwezig is en een incident opent.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Oudere opgeloste incidenten verdwijnen uit de geschiedenis.",
           "incident_history_limit": "Maximaal aantal bewaarde opgeloste incidenten.",
           "stale_fault_days": "Een apparaat dat al zoveel dagen niet antwoordt, verschijnt onder Beheer › Te doen.",
-          "address_sweep_minutes": "Hoe vaak de adressen opnieuw worden gelezen en, met de adressweep aan, hoe vaak het netwerk wordt doorlopen."
+          "address_sweep_minutes": "Hoe vaak de adressen opnieuw worden gelezen en, met de adressweep aan, hoe vaak het netwerk wordt doorlopen.",
+          "probe_interval_hours": "Hoe vaak de identificatieprobes en reverse DNS elk bekend apparaat opnieuw ondervragen (1 uur tot 30 dagen, standaard 24).",
+          "probe_start_hour": "Lokaal uur (0–23) waarop een cyclus begint; een apparaat dat dan afwezig is, wordt ondervraagd zodra het weer gezien wordt. Leeg laten om elk apparaat opnieuw te ondervragen zodra het interval verstreken is."
         }
       },
       "inventory_settings": {

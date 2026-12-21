@@ -5,7 +5,7 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 from custom_components.ha_network_center import inventory_monitor as monitor
-from custom_components.ha_network_center.const import DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS
+from custom_components.ha_network_center.const import AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS
 from custom_components.ha_network_center.inventory_monitor import InventoryMonitor
 
 
@@ -59,6 +59,31 @@ class MonitorTests(IsolatedAsyncioTestCase):
             await target.scan()
             self.assertEqual(hass.bus.async_fire.call_count, 3)
             self.assertEqual(notify.call_count, 2)
+
+    async def test_scans_that_change_nothing_are_written_within_the_hour_and_at_unload(self):
+        hass = MagicMock()
+        hass.async_add_executor_job = AsyncMock(return_value=[])
+        entry = SimpleNamespace(entry_id="test", options={AUTO_DISCOVERY: True})
+        store = AsyncMock()
+        store.async_load.return_value = None
+        store.async_delay_save = MagicMock()
+        rows = [row("owner", "first", node="owner", policy="supervise")]
+        with patch.object(monitor, "history_store", return_value=store), patch.object(monitor, "preview"), \
+                patch.object(monitor, "presentation", return_value={"rows": rows}):
+            target = InventoryMonitor(hass, entry)
+            await target.restore()
+            await target.scan(automatic=True)
+            store.async_save.assert_awaited_once()
+            await target.scan(automatic=True)
+            await target.scan(automatic=True)
+            store.async_save.assert_awaited_once()
+            store.async_delay_save.assert_called_once()
+            self.assertEqual(store.async_delay_save.call_args.args[0]()["last"], target.last,
+                             "the grouped write carries the time of the latest scan")
+            await target.scan(automatic=True)
+            store.async_save.reset_mock()
+            await target.close()
+            store.async_save.assert_awaited_once()
 
     async def test_journal_skips_baseline_and_ambiguous_ip_and_survives_reload(self):
         hass = MagicMock()

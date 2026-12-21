@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.3"
+VERSION = "2026.12.3.4"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -39,13 +39,19 @@ INCIDENT_LIMIT = "incident_history_limit"
 STALE_FAULT_DAYS = "stale_fault_days"
 # Minutes between two address readings, and between two sweeps when the sweep is on.
 ADDRESS_SWEEP_MINUTES = "address_sweep_minutes"
+# Hours between two interrogations of a device by the identification probes and reverse DNS:
+# each device is asked once per cycle (1 hour to 30 days, one day by default).
+PROBE_INTERVAL_HOURS = "probe_interval_hours"
+# The local hour a cycle opens at (0–23), or absent: each device is then asked again once
+# the interval has passed since its last question, as the readings find it.
+PROBE_START_HOUR = "probe_start_hour"
 SUPERVISION_DEFAULTS = {FAILURE_GRACE: 120, CONNECTIVITY_DEFAULT_AGE: 300, INCIDENT_RETENTION: 30, INCIDENT_LIMIT: 500,
-                        STALE_FAULT_DAYS: 3, ADDRESS_SWEEP_MINUTES: 5}
+                        STALE_FAULT_DAYS: 3, ADDRESS_SWEEP_MINUTES: 5, PROBE_INTERVAL_HOURS: 24}
 SUPERVISION_RANGES = {FAILURE_GRACE: (0, 3600), CONNECTIVITY_DEFAULT_AGE: (10, 604800),
                       INCIDENT_RETENTION: (1, 365), INCIDENT_LIMIT: (50, 5000), STALE_FAULT_DAYS: (1, 30),
-                      ADDRESS_SWEEP_MINUTES: (1, 1440)}
+                      ADDRESS_SWEEP_MINUTES: (1, 1440), PROBE_INTERVAL_HOURS: (1, 720)}
 # Settings added after the first release of the panel: a client that does not send them keeps the stored value.
-OPTIONAL_SUPERVISION = frozenset({STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES})
+OPTIONAL_SUPERVISION = frozenset({STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES, PROBE_INTERVAL_HOURS})
 ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
 # The quality charts and their drawing library, loaded only when the Quality tab opens.
 CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"

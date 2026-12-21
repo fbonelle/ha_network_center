@@ -38,7 +38,8 @@ from homeassistant.util import dt as dt_util
 
 from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_plan import handed_out, sweep_scope
-from .address_readings import address_readings, IDENTITY_FIELDS, followed_addresses, kept_identity, reported_hostname, reported_identity
+from .address_readings import (address_readings, IDENTITY_FIELDS, followed_addresses, kept_identity, released_addresses,
+                               reported_hostname, reported_identity)
 from .address_sweep import host_interfaces, resolve_addresses, sweep_plan, sweep_status, unknown_devices
 from .const import (
     ADDRESS_SWEEP,
@@ -57,10 +58,13 @@ from .identity_probes import proposed_name
 from .models import meaningful_hostname, named_by_mac
 from .network_info import vendors
 from .run_log import failure_line
-from .network_inventory import NETWORK, arp_neighbors, presentation, preview, readable
+from .network_inventory import DEVICE, NETWORK, arp_neighbors, presentation, preview, readable
 from .probe_runner import Interruptible, ProbeRunner
 from .provider_settings import DISABLED_SOURCES
-from .reverse_dns import RETRY_SECONDS, is_private, private_resolver, reverse_names
+from .probe_runner import probe_key
+from .probe_schedule import due, interval_hours, next_cycle, start_hour
+from .reverse_dns import is_private, private_resolver, reverse_names
+from .store_writes import GroupedWrites
 from .transfer import NODE
 from .wifi_networks import completed_radios
 
@@ -72,9 +76,25 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # The fields of the observed state that move at every reading without changing what the panel shows.
 _READING_TIMES = frozenset({"ip_at", "seen_at"})
-JOURNAL_KINDS = ("ip_changed", "identity_updated", "bssid_learned", "entities_withdrawn", "discovery_failed")
+JOURNAL_KINDS = ("ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "entities_withdrawn",
+                 "discovery_failed", "interrogation_requested")
 # The optional entities that only a Wi-Fi client can fill.
 WIFI_ENTITIES = ("band", "access_point")
+
+
+def _lasting(data: Mapping[str, Any]) -> dict[str, Any]:
+    """What matters in the store: all of it but the reading times, which a reading moves without changing anything.
+
+    The time an address was last observed and the time a source last saw the equipment move
+    at every reading, and so does the time a device was last seen by the probes.
+    """
+    nodes = data.get("nodes") or {}
+    probes = data.get("probes") or {}
+    return {**{key: value for key, value in data.items() if key not in ("nodes", "probes")},
+            "nodes": {key: {field: value for field, value in state.items() if field not in _READING_TIMES}
+                      for key, state in nodes.items()},
+            "probes": {key: {field: value for field, value in entry.items() if field != "seen"}
+                       for key, entry in probes.items()}}
 
 
 def address_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -100,6 +120,8 @@ class AddressMonitor(Interruptible):
         self.hass = hass
         self.entry = entry
         self.store = address_store(hass, entry.entry_id)
+        # What matters is written at once; a reading that only moves reading times is grouped.
+        self.writes = GroupedWrites(self.store, self.payload, _lasting, "addresses")
         self.lock = Lock()
         # Per equipment UUID: the last address observed with its source and time, the
         # reported manufacturer and model with their source, the reported host name, when
@@ -124,7 +146,14 @@ class AddressMonitor(Interruptible):
         self.readings = 0
         self.sweep_limited = False
         self.resolver: str | None = None
-        self.reverse_counts: tuple[int, int] | None = None
+        # The counts of reverse DNS's last questions and when they were asked, kept across restarts.
+        self.reverse_counts: dict[str, float] | None = None
+        # The interrogation cycle last published: its interval, its hour, when the next one opens and a pending request.
+        self.cycle: dict[str, Any] | None = None
+        # The records reverse DNS could name (still named by their MAC address, named by no source),
+        # and whether its last reading found one of them to ask.
+        self.unnamed = 0
+        self.reverse_waiting = False
         self.reverse_on: bool | None = None
         # The identification probes (mDNS, NetBIOS, SNMP), which of them were on at the last configuration.
         self.probes = ProbeRunner(hass, entry, self._publish_probes)
@@ -143,7 +172,11 @@ class AddressMonitor(Interruptible):
         data = await self.store.async_load()
         if not isinstance(data, dict):
             return
-        self.probes.restore(data.get("probes"))
+        self.probes.restore(data.get("probes"), data.get("probe_status"))
+        counts = data.get("reverse_counts")
+        if isinstance(counts, dict) and all(isinstance(counts.get(field), (int, float)) and not isinstance(counts.get(field), bool)
+                                            for field in ("asked", "named", "at")):
+            self.reverse_counts = {"asked": int(counts["asked"]), "named": int(counts["named"]), "at": float(counts["at"])}
         nodes = data.get("nodes")
         if isinstance(nodes, dict):
             self.nodes = {key: value for key, value in nodes.items() if isinstance(key, str) and isinstance(value, dict)}
@@ -151,6 +184,7 @@ class AddressMonitor(Interruptible):
         self.pending = [dict(item) for item in pending]
         if rejected:
             _LOGGER.warning("Set aside unreadable address Journal lines: count=%d", rejected)
+        self.writes.loaded(self.payload())
 
     @property
     def limits(self) -> dict[str, float]:
@@ -179,6 +213,7 @@ class AddressMonitor(Interruptible):
         turned_on = ((enabled and self.sweep_on is False) or (asks_names and self.reverse_on is False)
                      or (self.probes_on is not None and bool(probes - self.probes_on)))
         self.sweep_on, self.reverse_on, self.probes_on = enabled, asks_names, probes
+        self._publish_cycle(dt_util.utcnow().timestamp())
         if not enabled and self.sweep["state"] != "off":
             self._publish_sweep({"state": "off", "addresses": 0})
         first = self.unsubscribe is None
@@ -209,7 +244,8 @@ class AddressMonitor(Interruptible):
         self.interrupt()
         self.probes.close()
         async with self.lock:
-            pass
+            # A grouped write waiting is made now: it must not land after a reload has read the store.
+            await self.writes.flush()
 
     async def tick(self, _: Any = None) -> None:
         if self.closed:
@@ -275,6 +311,9 @@ class AddressMonitor(Interruptible):
         async with self.lock:
             if self.closed:
                 return
+            # A request made while this reading was already under way is not answered by it:
+            # only a reading that started after the request can end it.
+            started = dt_util.utcnow().timestamp()
             self.stage = "sweep"
             targets, state = await self._sweep()
             disabled = self.entry.options.get(DISABLED_SOURCES, ())
@@ -298,7 +337,7 @@ class AddressMonitor(Interruptible):
                     if row.get("node") and len(found := await vendors(row["macs"])) == 1:
                         makers[row["node"]] = readable(found[0])[:160]
             self.stage = "probes"
-            await self.probes.run(rows, self.nodes, self.networks, dt_util.utcnow().timestamp())
+            await self.probes.run(rows, self.networks, dt_util.utcnow().timestamp())
             if self.closed or self.entry.runtime_data is not runtime:
                 return
             if runtime.import_lock.locked():
@@ -311,13 +350,21 @@ class AddressMonitor(Interruptible):
             refresh = self._apply(rows, makers, now.timestamp(), now.isoformat())
             replaced = sum(item["kind"] == "ip_changed" for item in self.pending[waiting:])
             self.stage = "store"
-            await self.store.async_save(self.payload())
+            await self.writes.save()
             self.stage = "names"
             self.reverse_now = None
-            if await self._ask_names(now.timestamp()):
-                self.stage = "store"
-                await self.store.async_save(self.payload())
-                refresh = True
+            asked_names = await self._ask_names(now.timestamp())
+            forced = self.probes.forced_at
+            if forced is not None and forced < started and not self.probes.waiting and not self.reverse_waiting:
+                # Every device an administrator asked to be asked again has been: the cycles take over.
+                self.probes.forced_at = None
+                _LOGGER.info("Requested interrogation completed")
+            # What reverse DNS obtained, its counts and the end of a request are written at once;
+            # a reading that changed nothing else leaves the grouped write scheduled above.
+            self.stage = "store"
+            await self.writes.save()
+            refresh = refresh or asked_names
+            self._publish_cycle(now.timestamp())
             self._count(runtime, now.timestamp(), swept, replaced)
             if refresh:
                 runtime.request_refresh(None)
@@ -351,11 +398,12 @@ class AddressMonitor(Interruptible):
         """Ask the network's name server for the name of equipment known only by its MAC address.
 
         Only while the probe is on, for records still named by their MAC address that no
-        source names, at a private address already observed, once a day each. Returns
-        whether a proposed name appeared or went away.
+        source names, at a private address already observed, once per interrogation cycle
+        each (see ``probe_schedule``). Returns whether a proposed name appeared or went away.
         """
         records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
         changed = False
+        self.reverse_waiting = False
         if not self.entry.options.get(REVERSE_DNS):
             for state in self.nodes.values():
                 # Turned off, the probe keeps nothing: its names are no longer proposed.
@@ -364,7 +412,10 @@ class AddressMonitor(Interruptible):
             self.resolver, self.reverse_counts = None, None
             self._publish_reverse("off")
             return changed
+        hours, hour = interval_hours(self.entry.options), start_hour(self.entry.options)
         waiting = []
+        # The records still named by their MAC address that no source names: none means nothing to ask.
+        self.unnamed = 0
         for key, state in self.nodes.items():
             record = records.get(key)
             if (record is None or tracking(record) == "ignore" or not named_by_mac(record["name"])
@@ -372,10 +423,11 @@ class AddressMonitor(Interruptible):
                 # Named by the administrator or by a source: the probe has nothing to add.
                 changed |= state.pop("reverse_name", None) is not None
                 continue
+            self.unnamed += 1
             address = record.get("ip")
-            asked_at = state.get("reverse_at")
-            if address and is_private(address) and (asked_at is None or now - asked_at >= RETRY_SECONDS):
+            if address and is_private(address) and due(state.get("reverse_at"), now, hours, hour, self.probes.forced_at):
                 waiting.append((key, address))
+        self.reverse_waiting = bool(waiting)
         if waiting or self.reverse["state"] == "off":
             # The name server is looked up when there is a question to ask, and once when the probe is turned on.
             self.resolver = await self._name_server()
@@ -392,11 +444,40 @@ class AddressMonitor(Interruptible):
             else:
                 state.pop("reverse_name", None)
         if asked:
-            self.reverse_counts = self.reverse_now = (asked, sum(1 for name in found.values() if name))
-            _LOGGER.info("Reverse DNS asked: questions=%d, names=%d, waiting=%d", asked, self.reverse_counts[1],
-                         len(waiting) - asked)
+            named = sum(1 for name in found.values() if name)
+            self.reverse_now = (asked, named)
+            self.reverse_counts = {"asked": asked, "named": named, "at": now}
+            _LOGGER.info("Reverse DNS asked: questions=%d, names=%d, waiting=%d", asked, named, len(waiting) - asked)
         self._publish_reverse("ok")
         return changed
+
+    def interrogate_now(self) -> None:
+        """Ask every known device once more, with the probes and reverse DNS turned on, starting with a reading at once."""
+        if self.closed:
+            return
+        moment = dt_util.utcnow()
+        now = moment.timestamp()
+        self.probes.force(now)
+        self._publish_cycle(now)
+        # The Journal tells the request, with what will ask: the probes turned on, then reverse DNS.
+        asking = [*self.probes.enabled(), *(["reverse_dns"] if self.entry.options.get(REVERSE_DNS) else [])]
+        self.pending = [*self.pending, {"kind": "interrogation_requested", "change_id": uuid4().hex,
+                                        "occurred_at": moment.isoformat(), "key": self.entry.entry_id, "name": "",
+                                        "sources": [], "facts": {"probes": asking}}]
+        _LOGGER.info("Interrogation of every device requested: asking=%d", len(asking))
+        self.entry.async_create_background_task(self.hass, self.tick(), "ha_network_center address reading")
+
+    def _publish_cycle(self, now: float) -> None:
+        """Publish the interrogation cycle: its interval, the hour it opens at, the next opening and a pending request."""
+        hours, hour = interval_hours(self.entry.options), start_hour(self.entry.options)
+        cycle = {"interval_hours": hours, "start_hour": hour, "next": next_cycle(now, hours, hour),
+                 "requested": self.probes.forced_at is not None}
+        if cycle == self.cycle:
+            return
+        self.cycle = cycle
+        runtime = getattr(self.entry, "runtime_data", None)
+        if runtime is not None and hasattr(runtime, "publish_probe_cycle"):
+            runtime.publish_probe_cycle(cycle)
 
     def _publish_probes(self, status: dict[str, dict[str, Any]]) -> None:
         runtime = getattr(self.entry, "runtime_data", None)
@@ -412,8 +493,10 @@ class AddressMonitor(Interruptible):
         status: dict[str, Any] = {"state": state}
         if state == "ok":
             status["proposed"] = sum(1 for node in self.nodes.values() if node.get("reverse_name"))
+            status["unnamed"] = self.unnamed
             if self.reverse_counts:
-                status["asked"], status["named"] = self.reverse_counts
+                status["asked"], status["named"] = int(self.reverse_counts["asked"]), int(self.reverse_counts["named"])
+                status["at"] = self.reverse_counts["at"]
         if status == self.reverse:
             return
         self.reverse = status
@@ -431,6 +514,7 @@ class AddressMonitor(Interruptible):
         runtime = self.entry.runtime_data
         records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
         wanted = followed_addresses(rows, records)
+        released = released_addresses(rows, records)
         nodes = {key: dict(value) for key, value in self.nodes.items() if key in records}
         batch: list[dict[str, Any]] = []
         changed: dict[str, dict[str, Any]] = defaultdict(dict)
@@ -460,16 +544,18 @@ class AddressMonitor(Interruptible):
             if macs and not row.get("conflict") and set(macs) > set(record.get("mac_addresses", ())):
                 changed[key]["mac_addresses"] = macs
             if key in wanted:
-                ip, _, sources = wanted[key]
-                before = record.get("ip")
-                if before != ip:
-                    changed[key]["ip"] = ip
-                    if before:
-                        batch.append(self._address_change(record, state, before, ip, sources, carried, now, stamp))
-                state.update(ip=ip, ip_source=sources[0] if sources else None, ip_at=now)
-                state["gave"] = sorted({*state.get("gave", ()), *sources})
+                if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp):
+                    changed[key]["ip"] = follow
+            elif key in released and state.get("ip_source") and state.get("ip") == released[key]:
+                # A source gave this address, and another device holds it now: the record lets it
+                # go, without a Journal line, and takes its next address as a starting point. A
+                # typed address is the administrator's and stays.
+                changed[key]["ip"] = None
+                for field in ("ip", "ip_source", "ip_at"):
+                    state.pop(field, None)
             if line := self._identity(state, row, record, makers.get(key), stamp):
                 batch.append(line)
+            batch.extend(self._announced(record, row, stamp))
         batch.extend(self._withdrawn(records, changed, runtime, stamp))
         learned = self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ()))
         if changed:
@@ -498,6 +584,8 @@ class AddressMonitor(Interruptible):
         differs = shown(self.nodes) != shown(nodes)
         self.nodes = nodes
         self.pending = [*self.pending, *batch]
+        # The names announced differently are told now; a reading postponed before this point keeps them for the next one.
+        self.probes.changes.clear()
         if batch:
             _LOGGER.info("Recorded address and identity changes: count=%d", len(batch))
         self._publish_findings(self._findings(records, now))
@@ -545,6 +633,15 @@ class AddressMonitor(Interruptible):
             state.pop("probe_name", None)
         return line
 
+    def _announced(self, record: Mapping[str, Any], row: Mapping[str, Any], stamp: str) -> list[dict[str, Any]]:
+        """The Journal lines of the names a configured equipment announced differently at this reading's questions."""
+        found = probe_key(row["macs"])
+        key = record["node_id"]
+        return [{"kind": "announced_name_changed", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
+                 "name": record["name"], "node": key, "device": record.get("device_id"),
+                 "before": before, "after": after, "sources": [probe]}
+                for device, probe, before, after in self.probes.changes if found is not None and device == found]
+
     def _withdrawn(self, records: Mapping[str, Mapping[str, Any]], changed: dict[str, dict[str, Any]],
                    runtime: Any, stamp: str) -> list[dict[str, Any]]:
         """Withdraw the band and access point entities of equipment that cannot be on Wi-Fi.
@@ -568,6 +665,27 @@ class AddressMonitor(Interruptible):
         if lines:
             _LOGGER.info("Withdrew Wi-Fi entities that had nothing to measure: records=%d", len(lines))
         return lines
+
+    def _follow(self, record: Mapping[str, Any], state: dict[str, Any], wanted: tuple[str, int, list[str]],
+                batch: list[dict[str, Any]], carried: Mapping[str, int], now: float, stamp: str) -> str | None:
+        """Take the address the readings agree on, tell a replaced one, and keep when it was last observed.
+
+        Returns the address to write on the record, or None when it already carries it.
+        """
+        ip, rank, sources = wanted
+        before = record.get("ip")
+        if before != ip and before:
+            batch.append(self._address_change(record, state, before, ip, sources, carried, now, stamp))
+        if rank <= DEVICE:
+            # A network reading, or the device stating its own address now, observes it.
+            state["ip_at"] = now
+        elif state.get("ip") != ip:
+            # A remembered or configured address is not an observation: the time of the last
+            # one is kept while it names the same address, and no time is given otherwise.
+            state.pop("ip_at", None)
+        state.update(ip=ip, ip_source=sources[0] if sources else None)
+        state["gave"] = sorted({*state.get("gave", ()), *sources})
+        return ip if before != ip else None
 
     def _address_change(self, record: Mapping[str, Any], state: dict[str, Any], before: str, after: str,
                         sources: Sequence[str], carried: Mapping[str, int], now: float, stamp: str) -> dict[str, Any]:
@@ -649,7 +767,9 @@ class AddressMonitor(Interruptible):
                 # Radios described with their networks replace the two older lists.
                 kept = {field: value for field, value in record.items()
                         if "wifi_radios" not in change or field not in ("radio_bssids", "broadcast_ssids")}
-                stored.append(NODE({**kept, **change}))
+                # A field changed to None is withdrawn from the record (an address given back).
+                stored.append(NODE({field: value for field, value in {**kept, **change}.items()
+                                    if value is not None or field not in change}))
             return parse_nodes(stored), stored
         except (ValueError, vol.Invalid):
             _LOGGER.debug("Address reading: the changed records were refused by the graph")
@@ -711,7 +831,7 @@ class AddressMonitor(Interruptible):
                     done.append(key)
             if done:
                 self.readings += 1
-                await self.store.async_save(self.payload())
+                await self.writes.save()
                 records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
                 self._publish_findings({**self.findings, "backbone_changes": pending_reviews(
                     self.nodes, records, dt_util.utcnow().timestamp(), self.limits[BACKBONE_REVIEW_DAYS] * 86400)})
@@ -721,7 +841,9 @@ class AddressMonitor(Interruptible):
             return len(done)
 
     def payload(self) -> dict[str, Any]:
-        return {"nodes": self.nodes, "pending": self.pending, "probes": self.probes.results}
+        """What the store keeps: the state per equipment, the Journal lines waiting, the probes and their counts."""
+        return {"nodes": self.nodes, "pending": self.pending, "probes": self.probes.results,
+                "probe_status": self.probes.stored_status(), "reverse_counts": self.reverse_counts}
 
     async def flush_pending(self) -> None:
         """Write the saved Journal lines; a line leaves the store once the Recorder holds it."""
@@ -733,4 +855,4 @@ class AddressMonitor(Interruptible):
         async with self.lock:
             recorded = {item["change_id"] for item in batch}
             self.pending = [item for item in self.pending if item["change_id"] not in recorded]
-            await self.store.async_save(self.payload())
+            await self.writes.save()

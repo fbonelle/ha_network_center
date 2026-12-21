@@ -105,6 +105,30 @@ function formatTopologyMessage(message: string, language: string, values: Record
   });
 }
 
+// Whether times read in 12 or 24 hours, as the reader's Home Assistant profile says
+// (`locale.time_format`): "12" or "24", "system" for the device's own clock, and "language"
+// (undefined here) for the default of the reader's language.
+let topologyHour12: boolean | undefined;
+
+/** Follow the time format of the reader's Home Assistant profile: every time written after reads with it. */
+function followTopologyTimeFormat(format: unknown) {
+  const next = format === "12" ? true : format === "24" ? false : format === "system" ? deviceHour12() : undefined;
+  if (next === topologyHour12) return;
+  console.debug("[ha_network_center] Followed the time format of the profile: %s", String(format));
+  topologyHour12 = next;
+}
+
+/** Whether the device's own clock reads in 12 hours, as Home Assistant reads it for "system". */
+function deviceHour12() {
+  const cycle = new Intl.DateTimeFormat(undefined, {hour: "numeric"}).resolvedOptions().hourCycle;
+  return cycle === "h11" || cycle === "h12";
+}
+
+/** Date and time options with the profile's 12 or 24 hours; a format without a time is unchanged by it. */
+function timeOptions<T extends Intl.DateTimeFormatOptions>(options: T): T {
+  return topologyHour12 === undefined ? options : {...options, hour12: topologyHour12};
+}
+
 // One way to write a moment across the panel: the time alone today, the day and month this
 // year, the full date otherwise, always with the time. A time zone, when given, is the one
 // the days are told in (the Home Assistant time zone for what the backend dates).
@@ -115,7 +139,23 @@ function formatTopologyMoment(language: string, milliseconds: number, timeZone?:
   const options: Intl.DateTimeFormatOptions = day(at) === day(now) ? {timeStyle: "short"}
     : year(at) === year(now) ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}
     : {dateStyle: "medium", timeStyle: "short"};
-  return at.toLocaleString(language, {...options, timeZone});
+  return at.toLocaleString(language, timeOptions({...options, timeZone}));
+}
+
+// A moment near today told the way people say it: "today at 03:12", "tomorrow at 03:00",
+// "yesterday at 21:40" (the words of the reader's language, joined by ``joiner``), else the
+// panel's usual moment. The days are told in ``timeZone`` when it is given.
+function formatTopologyNearMoment(language: string, milliseconds: number, joiner: string, timeZone?: string): string {
+  const dayNumber = (date: Date) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en", {timeZone, year: "numeric", month: "numeric", day: "numeric"})
+      .formatToParts(date).map(part => [part.type, Number(part.value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000;
+  };
+  const days = dayNumber(new Date(milliseconds)) - dayNumber(new Date());
+  if (Math.abs(days) > 1) return formatTopologyMoment(language, milliseconds, timeZone);
+  const day = new Intl.RelativeTimeFormat(language, {numeric: "auto"}).format(days, "day");
+  const time = new Date(milliseconds).toLocaleTimeString(language, timeOptions({timeStyle: "short", timeZone}));
+  return joiner.replace("{day}", day).replace("{time}", time);
 }
 
 function topologyRole(count:number, locale: ReturnType<typeof topologyLocale>) {

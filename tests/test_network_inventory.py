@@ -13,7 +13,7 @@ from custom_components.ha_network_center.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, presentation, preview, readable,
 )
 from custom_components.ha_network_center.models import Node
-from custom_components.ha_network_center.sources import inventory_observation, read_trackers, tracker_silence
+from custom_components.ha_network_center.sources import inventory_observation, read_trackers, silence, tracker_silence
 
 
 class InventoryTests(TestCase):
@@ -311,6 +311,9 @@ class InventoryTests(TestCase):
         observation, _ = read()
         self.assertEqual((observation.entity_id, observation.reachable), ("device_tracker.router", False),
                          "a fresh absence from the router wins over an older presence from the scan")
+        self.assertEqual(tracker_silence(listed := read()[1]), {"provider": "tracker", "quality": "away"},
+                         "the tracker that decides says absent: without news because it says so, not for want of a source")
+        self.assertEqual(silence(tracker_silence(listed)), {"cause": "away", "provider": "tracker"})
         tracker("device_tracker.router", "home", 10)
         tracker("device_tracker.nmap", "home", 10)
         tracker("device_tracker.phone", "Work", 390, "gps")

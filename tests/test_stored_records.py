@@ -69,7 +69,7 @@ class RestoreTests(TestCase):
     def test_the_discovery_lines_waiting_at_a_restart_keep_their_count_and_facts(self):
         import asyncio
         from types import SimpleNamespace
-        from unittest.mock import AsyncMock
+        from unittest.mock import AsyncMock, MagicMock
 
         from custom_components.ha_network_center.inventory_monitor import InventoryMonitor
 
@@ -78,6 +78,7 @@ class RestoreTests(TestCase):
             "seen": [], "last": "2026-12-20T10:00:00+00:00", "count": 0,
             "pending": [LINE, {**LINE, "change_id": "c2", "sources": None}, {**LINE, "change_id": "c3", "future": 1}]}))
         monitor.pending, monitor.outputs, monitor.addresses = [], [], {}
+        monitor.writes = MagicMock()
         with self.assertLogs("custom_components.ha_network_center.inventory_monitor", "WARNING") as logs:
             asyncio.run(InventoryMonitor.restore(monitor))
         self.assertEqual([item["change_id"] for item in monitor.pending], ["c1", "c3"])
@@ -95,7 +96,8 @@ class RestoreTests(TestCase):
         failed = failure_line("entry", "addresses", "arp", "OSError", True)
         monitor = AddressMonitor.__new__(AddressMonitor)
         monitor.store = SimpleNamespace(async_load=AsyncMock(return_value={"pending": [failed]}))
-        monitor.probes, monitor.nodes, monitor.pending = MagicMock(), {}, []
+        monitor.probes, monitor.nodes, monitor.pending, monitor.reverse_counts = MagicMock(), {}, [], None
+        monitor.writes = MagicMock()
         asyncio.run(AddressMonitor.restore(monitor))
         self.assertEqual([item["kind"] for item in monitor.pending], ["discovery_failed"],
                          "a failure waiting to be written at a restart is written after it")

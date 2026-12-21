@@ -202,7 +202,7 @@ def read_services(node: Node, states: SourceStates, entities: Any, now: float,
 # Why nothing is known of an equipment, from the quality of its presence source.
 SILENT_CAUSES = {"stale": "stale", "unavailable": "unavailable", "missing": "unavailable", "restored": "unavailable",
                  "disabled": "disabled", "awaiting_announcement": "starting", "broker_disconnected": "broker",
-                 "not_configured": "none"}
+                 "not_configured": "none", "away": "away"}
 
 
 def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
@@ -282,7 +282,13 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
 
 
 def tracker_silence(listed: Collection[Mapping[str, Any]]) -> dict[str, Any] | None:
-    """Why the trackers of a record without a presence entity say nothing, in the form of a connectivity diagnostic."""
+    """Why the trackers of a record without a presence entity leave it without news, as a connectivity diagnostic.
+
+    A tracker that decides and says away is weak evidence: the record stays without news,
+    and the reason is that its tracker reports it absent, not that nothing is configured.
+    """
+    if any(item.get("decides") and item.get("home") is False for item in listed):
+        return {"provider": "tracker", "quality": "away"}
     if not listed or any("home" in item for item in listed):
         return None
     qualities = {item["quality"] for item in listed}

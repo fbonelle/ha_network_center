@@ -236,6 +236,7 @@
               "source_discovered": "Nueva fuente",
               "ip_changed": "Cambio de IP",
               "identity_updated": "Fabricante o modelo actualizado",
+              "announced_name_changed": "Nombre anunciado cambiado",
               "bssid_learned": "BSSID aprendido para una red declarada",
               "infra_gateway": "Cambio de puerta de enlace",
               "infra_gateway_mac": "Cambio de MAC de la puerta de enlace",
@@ -274,6 +275,7 @@
               "switched_off_ended": "Responde de nuevo tras un apagado",
               "settings_changed": "Ajustes modificados",
               "discovery_run": "Descubrimiento lanzado a mano",
+              "interrogation_requested": "Interrogación lanzada a mano",
               "discovery_failed": "Pasada de descubrimiento fallida"
             }
           }
@@ -538,7 +540,9 @@
           "stale_fault_days": "Días antes de que una avería persistente aparezca como pendiente",
           "address_sweep_minutes": "Minutos entre dos lecturas de las direcciones",
           "backbone_ip_alert": "Alertar cuando cambie la dirección IP de un equipo troncal",
-          "backbone_ip_alert_target": "Destinatario de la alerta de dirección"
+          "backbone_ip_alert_target": "Destinatario de la alerta de dirección",
+          "probe_interval_hours": "Horas entre dos interrogaciones de un dispositivo",
+          "probe_start_hour": "Hora de apertura del ciclo de interrogación"
         },
         "data_description": {
           "failure_grace_seconds": "Tiempo que un equipo puede dejar de responder antes de quedar ausente y abrir una incidencia.",
@@ -546,7 +550,9 @@
           "incident_retention_days": "Las incidencias resueltas más antiguas salen del historial.",
           "incident_history_limit": "Número de incidencias resueltas conservadas como máximo.",
           "stale_fault_days": "Un equipo que no responde desde hace estos días aparece en Administración › Pendiente.",
-          "address_sweep_minutes": "Frecuencia con la que se vuelven a leer las direcciones y, con el barrido de direcciones activado, con la que se barre la red."
+          "address_sweep_minutes": "Frecuencia con la que se vuelven a leer las direcciones y, con el barrido de direcciones activado, con la que se barre la red.",
+          "probe_interval_hours": "Frecuencia con la que las sondas de identificación y el DNS inverso vuelven a interrogar a cada dispositivo conocido (de 1 hora a 30 días, 24 por defecto).",
+          "probe_start_hour": "Hora local (0–23) a la que se abre un ciclo; un dispositivo ausente a esa hora se interroga en cuanto vuelve a verse. Déjela vacía para volver a interrogar cada dispositivo una vez pasado el intervalo."
         }
       },
       "inventory_settings": {

@@ -107,11 +107,53 @@ def _note_address(item: dict[str, Any], ip: str, source: str, rank: int = NETWOR
     item["ip_rank"][ip] = min(rank, item["ip_rank"].get(ip, rank))
 
 
-def _settle_declared(item: dict[str, Any]) -> None:
-    """Without a reading from the network, keep the most direct statement of the address."""
+def handed_out(holder: Collection[str], own: Collection[str], owner: Mapping[str, Any]) -> bool:
+    """Whether the device of MAC addresses ``holder`` holding an address means the equipment no longer does.
+
+    A device of other MAC addresses took it from the DHCP server, unless that device is
+    probably another interface of the same network equipment, by the rule that proposes an
+    owner for a new device (see ``_suggest_interfaces``): its address then still belongs to
+    the equipment, which waits for the administrator to attach that interface.
+    """
+    return bool(holder) and not set(holder) & set(own) and not _interface_of(holder, owner)
+
+
+def _interface_of(macs: Collection[str], owner: Mapping[str, Any]) -> bool:
+    """Whether a device of these MAC addresses is probably another interface of configured network equipment.
+
+    One globally administered address, one or two steps from a MAC address of a configured
+    gateway, router, switch or access point, or sharing its last five octets with a BSSID
+    that equipment declares.
+    """
+    if len(macs) != 1 or not owner.get("node"):
+        return False
+    mac = next(iter(macs))
+    if int(mac[:2], 16) & 2:
+        return False
+    if any(bssid[3:] == mac[3:] for bssid in owner.get("bssids", ())):
+        return True
+    if not any(fact["field"] == "type" and fact["value"] in INFRASTRUCTURE_TYPES for fact in owner.get("identity", ())):
+        return False
+    return any(own[:14] == mac[:14] and (int(mac[15:], 16) - int(own[15:], 16)) % 256 in (1, 2, 254, 255)
+               for own in owner.get("macs", ()))
+
+
+def _settle_declared(item: dict[str, Any], held: Mapping[str, list[frozenset[str]]]) -> None:
+    """Without a reading from the network, keep the most direct statement of the address.
+
+    A statement names an address the equipment had, not one it holds: once a network reading
+    gives that address to a device of other MAC addresses (``held``), the statement is set
+    aside, so that a remembered address never hides the device that holds it now.
+    """
     declared = item.pop("declared")
     if item["ips"] or not declared:
         return
+    own = set(item["macs"])
+    if own:
+        declared = [entry for entry in declared
+                    if not any(handed_out(macs, own, item) for macs in held.get(entry[1], ()))]
+        if not declared:
+            return
     best = min(rank for rank, _, _ in declared)
     for rank, ip, source in sorted(declared):
         if rank == best:
@@ -325,8 +367,13 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
 def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]]) -> None:
     """Settle each row's addresses, then flag GPS-only trackers, shared IP addresses and MACs claimed by several rows."""
+    # The addresses a network reading gives, with the MAC addresses of the device that holds each.
+    held: dict[str, list[frozenset[str]]] = defaultdict(list)
     for item in rows.values():
-        _settle_declared(item)
+        for ip in network_addresses(item):
+            held[ip].append(frozenset(item["macs"]))
+    for item in rows.values():
+        _settle_declared(item, held)
     ip_counts = Counter(ip for item in rows.values() for ip in network_addresses(item))
     for item in rows.values():
         if (not item["node"] and not item["macs"] and not item["ips"] and item["trackers"]

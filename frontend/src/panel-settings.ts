@@ -9,6 +9,9 @@ interface LanTopologyView {
   loadSourceControls: typeof lanTopologyLoadSourceControls;
   renderNetworkControls: typeof lanTopologyRenderNetworkControls;
   setNetworkControl: typeof lanTopologySetNetworkControl;
+  interrogateNow: typeof lanTopologyInterrogateNow;
+  nearMoment: typeof lanTopologyNearMoment;
+  renderInterrogation: typeof lanTopologyRenderInterrogation;
   renderSupervisionSettings: typeof lanTopologyRenderSupervisionSettings;
   renderDisplaySettings: typeof lanTopologyRenderDisplaySettings;
   setSwitchedOff: typeof lanTopologySetSwitchedOff;
@@ -25,6 +28,9 @@ LanTopologyView.prototype.filterSourceControls = lanTopologyFilterSourceControls
 LanTopologyView.prototype.loadSourceControls = lanTopologyLoadSourceControls;
 LanTopologyView.prototype.renderNetworkControls = lanTopologyRenderNetworkControls;
 LanTopologyView.prototype.setNetworkControl = lanTopologySetNetworkControl;
+LanTopologyView.prototype.interrogateNow = lanTopologyInterrogateNow;
+LanTopologyView.prototype.nearMoment = lanTopologyNearMoment;
+LanTopologyView.prototype.renderInterrogation = lanTopologyRenderInterrogation;
 LanTopologyView.prototype.renderSupervisionSettings = lanTopologyRenderSupervisionSettings;
 LanTopologyView.prototype.renderDisplaySettings = lanTopologyRenderDisplaySettings;
 LanTopologyView.prototype.setSwitchedOff = lanTopologySetSwitchedOff;
@@ -172,6 +178,24 @@ function networkControlRow(key: NetworkControlKey, changed: (input: HTMLInputEle
   return {label, input, caption, hint};
 }
 
+// The line under the probes that asks every known device once more: its name, what it does
+// and when the next cycle opens on the left, its button on the right.
+function interrogateRow(asked: () => void) {
+  const row = document.createElement("div");
+  row.className = "display-switch network-interrogate";
+  const text = document.createElement("span");
+  text.className = "network-switch-text";
+  const caption = document.createElement("span");
+  const hint = document.createElement("small");
+  text.append(caption, hint);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "nc-button";
+  button.onclick = asked;
+  row.append(text, button);
+  return {row, caption, hint, button};
+}
+
 function lanTopologyRenderNetworkControls(this: LanTopologyView) {
   // The block's title says that its switches take effect at once; thresholds keep their own Save button.
   summarize(this.operationTitle, this.messages.workflow.operation, this.messages.panel_tasks.immediate);
@@ -200,27 +224,84 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
       const bounded = sweep?.state === "ok" && sweep.limited ? [this.messages.plan.sweep_limited] : [];
       if (covered) hint.textContent += " · " + [covered, ...bounded, ...heard].join(" · ");
     }
-    // The reverse DNS probe says what it asked, or why it asks nothing.
+    const moment = (at: number) => this.nearMoment(at);
+    // The reverse DNS probe says when it last asked and what it obtained, that every equipment
+    // already has a name, or why it asks nothing.
     if (key === "reverse_dns" && state) {
       const probe = this.snapshot?.reverse_dns, a = this.messages.addresses;
-      const said = probe?.state === "unavailable" ? [a.reverse_unavailable]
-        : probe?.state !== "ok" ? [] : probe.asked == null ? [a.reverse_idle]
-        : [this.plural(a.reverse_asked_one, a.reverse_asked_other, probe.asked),
-          probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none];
-      if (said.length) hint.textContent += " · " + said.join(" · ");
+      const said = probe?.state === "unavailable" ? a.reverse_unavailable
+        : probe?.state !== "ok" ? "" : probe.unnamed === 0 ? a.reverse_all_named
+        : probe.asked == null || probe.at == null ? a.reverse_idle
+        : this.format(a.reverse_last, {when: moment(probe.at),
+          asked: this.plural(a.reverse_names_one, a.reverse_names_other, probe.asked),
+          named: probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none});
+      if (said) hint.textContent += " · " + said;
     }
-    // Each identification probe says how many devices it asked and how many answered, or why it asks nothing.
+    // Each identification probe says when it last asked, how many devices and how many answered,
+    // or why it asks nothing; the counts and their time are kept across restarts.
     if (key.startsWith("probe_") && state) {
       const probe = this.snapshot?.identity_probes?.[key.slice(6) as ProbeName], a = this.messages.addresses;
-      const said = probe?.state === "unavailable" ? [probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable]
-        : probe?.state !== "ok" ? [] : probe.asked == null ? [a.probe_idle]
-        : [this.plural(a.probe_asked_one, a.probe_asked_other, probe.asked),
-          probe.answered ? this.plural(a.probe_answered_one, a.probe_answered_other, probe.answered) : a.probe_answered_none];
-      if (said.length) hint.textContent += " · " + said.join(" · ");
+      const said = probe?.state === "unavailable" ? (probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable)
+        : probe?.state !== "ok" ? "" : probe.asked == null || probe.at == null ? a.probe_idle
+        : this.format(a.probe_last, {when: moment(probe.at),
+          asked: this.plural(a.probe_devices_one, a.probe_devices_other, probe.asked),
+          answered: probe.answered ? this.plural(a.probe_answered_one, a.probe_answered_other, probe.answered) : a.probe_answered_none});
+      if (said) hint.textContent += " · " + said;
     }
     input.disabled = input.dataset.pending === "true" || state === undefined;
     input.indeterminate = state === undefined;
     input.checked = state === true;
+  }
+  this.renderInterrogation();
+}
+
+/**
+ * A moment the backend gives in seconds, told near today ("today at 03:12") in the time zone
+ * Home Assistant shows: the cycle opens at an hour of Home Assistant's own clock.
+ */
+function lanTopologyNearMoment(this: LanTopologyView, seconds: number) {
+  const zone = this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined;
+  return formatTopologyNearMoment(this.locale.language, seconds * 1000, this.messages.addresses.moment_at, zone);
+}
+
+/** The line that asks every device once more: what it does, then the next cycle, a request in progress or why it waits. */
+function lanTopologyRenderInterrogation(this: LanTopologyView) {
+  const row = this.interrogation, a = this.messages.addresses;
+  if (!row) return;
+  const controls = this.snapshot?.network_controls;
+  const cycle = this.snapshot?.probe_cycle;
+  const on = !!controls && (["probe_mdns", "probe_netbios", "probe_snmp", "reverse_dns"] as const).some(key => controls[key]);
+  row.caption.textContent = a.interrogate_title;
+  row.button.textContent = a.interrogate_action;
+  // The interval in whole days when it is one, else in hours, written out: "1 day", "6 hours".
+  const [amount, unit] = !cycle ? [0, "hour"] : cycle.interval_hours % 24 === 0 ? [cycle.interval_hours / 24, "day"] : [cycle.interval_hours, "hour"];
+  const interval = cycle ? amount.toLocaleString(this.locale.language, {style: "unit", unit, unitDisplay: "long"}) : "";
+  const when = !on ? a.interrogate_off : cycle?.requested ? a.interrogate_requested
+    : cycle?.next != null ? this.format(a.interrogate_next, {when: this.nearMoment(cycle.next)})
+    : cycle ? this.format(a.interrogate_rolling, {interval}) : "";
+  row.hint.textContent = [a.interrogate_hint, when].filter(Boolean).join(" · ");
+  row.button.disabled = !on || !!cycle?.requested || row.button.dataset.pending === "true";
+}
+
+/** Asks every known device once more, with the probes and reverse DNS turned on, starting a reading at once. */
+async function lanTopologyInterrogateNow(this: LanTopologyView) {
+  const hass = this.current, row = this.interrogation;
+  if (!hass || !row) return;
+  row.button.dataset.pending = "true";
+  row.button.disabled = true;
+  const status = this.controlStatus;
+  status.hidden = true;
+  status.textContent = "";
+  try {
+    await hass.callWS({type: "ha_network_center/interrogate_now"});
+    console.debug("[ha_network_center] Interrogation requested");
+  } catch (error) {
+    console.warn("[ha_network_center] Interrogation request failed: code=%s", requestErrorCode(error));
+    status.hidden = false;
+    status.textContent = this.messages.addresses.interrogate_failed;
+  } finally {
+    delete row.button.dataset.pending;
+    this.renderInterrogation();
   }
 }
 
@@ -248,7 +329,7 @@ async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkC
 
 function lanTopologyRenderSupervisionSettings(this: LanTopologyView) {
   this.renderNetworkControls();
-  this.supervisionSettings.update(this.messages, this.snapshot?.supervision, this.locale.language);
+  this.supervisionSettings.update(this.messages, this.snapshot?.supervision, this.locale.language, this.snapshot?.probe_cycle);
   this.thresholdSettings.update(this.messages, this.snapshot?.thresholds, this.locale.language);
 }
 

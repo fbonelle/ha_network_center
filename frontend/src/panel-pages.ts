@@ -51,6 +51,9 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
       this.networkControls.set(key, row);
       switches.append(row.label);
     }
+    // Under the probes, the line that asks every known device once more.
+    this.interrogation = interrogateRow(() => void this.interrogateNow());
+    switches.append(this.interrogation.row);
     this.wanSettingsButton.onclick = () => this.openNativeOptions("wan",this.messages.discovery.wan);
     this.observerButton.onclick = () => this.openNativeOptions("observer",this.messages.observer);
     this.sourcesSection.append(this.sourcesTitle,this.wanSettingsButton,this.observerButton,this.wifiInventory.element);
