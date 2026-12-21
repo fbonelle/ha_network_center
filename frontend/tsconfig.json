@@ -47,6 +47,7 @@
     "src/topology-model.ts",
     "src/topology-feed.ts",
     "src/view-feed.ts",
+    "src/view-selection.ts",
     "src/topology-styles.ts",
     "src/panel-styles.ts",
     "src/ha_network_center.ts",

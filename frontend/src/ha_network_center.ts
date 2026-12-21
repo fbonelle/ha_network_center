@@ -26,9 +26,12 @@ class LanTopologyView extends HTMLElement {
   get snapshot(): Snapshot | undefined { return this.feed.snapshot; }
   collapsedNetworkGroups = new Set<string>();
   collapsedBranches = new Set<string>();
-  selection?: string;
+  // The equipment whose record is open, changed only through its ViewSelection.
+  readonly selectionState = new ViewSelection();
+  /** The equipment whose record is open (`wan` for the Internet access), if any. */
+  get selection(): string | undefined { return this.selectionState.id; }
   // The open record: its details and the readings that produced them.
-  record: RecordState = {error: false, request: 0, reading: 0, renderKey: "", tab: "overview"};
+  record: RecordState = {error: false, reading: 0, renderKey: "", tab: "overview"};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details
@@ -275,7 +278,6 @@ class LanTopologyView extends HTMLElement {
   viewSettingsLabel = document.createElement("summary");
   fullView = document.createElement("button");
   diagramUpstream?: TopologyNode;
-  pendingSelection?: string;
   diagramTools = document.createElement("div");
   diagramZoom = document.createElement("div");
   diagramStage = document.createElement("div");

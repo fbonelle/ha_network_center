@@ -55,8 +55,7 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
       this.embeddedCards.get("topology")?.adoptSelection(key);
     }
   }
-  const adopted = this.pendingSelection;
-  this.pendingSelection = undefined;
+  const adopted = this.selectionState.takePending();
   const selected = this.selection ?? adopted;
   if (selected && (configurationChanged || adopted) && (selected === "wan" || snapshot.nodes.some((node) => node.node_id === selected))) {
     void this.selectNode(selected, false, !!adopted);

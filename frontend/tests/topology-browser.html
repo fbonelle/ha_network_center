@@ -2503,7 +2503,7 @@
           "The header must count the equipment without news apart: "+panelRoot.querySelector(".summary-full")?.textContent);
         publishAll({...findingSnapshot, revision: 934, nodes: qualityNodes});
         await settle();
-        panel.selection = undefined;
+        panel.clearDetails();
         admin.click();
         await settle();
         // What the address plans contradict is one To do card, whose findings open over Administration.

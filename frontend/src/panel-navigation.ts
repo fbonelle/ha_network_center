@@ -338,7 +338,7 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
   card.setAttribute("data-embedded","");
   // A record of the Network tab can be shown in another of its views: the selection goes with it.
   card.navigateTo = (view, nodeId) => {
-    if (nodeId) card.selection = nodeId;
+    if (nodeId) card.selectionState.carry(nodeId);
     this.openPanelView?.(view);
   };
 }
