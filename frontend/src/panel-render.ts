@@ -110,7 +110,7 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.recordWindow) return;
 
   if (!this.snapshot) {
-    this.list.textContent = this.failed
+    this.list.textContent = this.feed.failed
       ? this.messages.topology_unavailable
       : this.messages.loading;
     return;

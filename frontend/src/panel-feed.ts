@@ -1,25 +1,30 @@
-// Topology feed: subscription to snapshots and deltas, incremental updates and resolved incident pages.
+// Topology feed of the view: what it forgets on a new connection, what it draws from a revision
+// (the subscription itself is the view's ViewFeed), and resolved incident pages.
 
 interface LanTopologyView {
   connect: typeof lanTopologyConnect;
+  forgetConnection: typeof lanTopologyForgetConnection;
+  receiveRevision: typeof lanTopologyReceiveRevision;
   renderUpdate: typeof lanTopologyRenderUpdate;
   flashChange: typeof lanTopologyFlashChange;
   loadIncidentHistory: typeof lanTopologyLoadIncidentHistory;
 }
 
 LanTopologyView.prototype.connect = lanTopologyConnect;
+LanTopologyView.prototype.forgetConnection = lanTopologyForgetConnection;
+LanTopologyView.prototype.receiveRevision = lanTopologyReceiveRevision;
 LanTopologyView.prototype.renderUpdate = lanTopologyRenderUpdate;
 LanTopologyView.prototype.flashChange = lanTopologyFlashChange;
 LanTopologyView.prototype.loadIncidentHistory = lanTopologyLoadIncidentHistory;
 
+// Follows the connection Home Assistant gives the view; the feed decides whether it is a new
+// one and calls the handlers below.
 function lanTopologyConnect(this: LanTopologyView) {
-  const connection = this.current?.connection;
-  if (!this.isConnected || !connection || connection === this.connection) return;
-  window.clearTimeout(this.retryTimer);
-  this.unsubscribe?.();
-  this.unsubscribe = undefined;
-  this.connection = connection;
-  this.snapshot = undefined;
+  if (this.isConnected) this.feed.follow(this.current);
+}
+
+// A new connection: what the view read through the previous one is forgotten.
+function lanTopologyForgetConnection(this: LanTopologyView) {
   this.networkChanges.reset();
   this.networkInventory.reset();
   this.wifiInventory.reset();
@@ -28,65 +33,38 @@ function lanTopologyConnect(this: LanTopologyView) {
   this.incidentPaging.history = undefined;
   this.incidentPaging.loading = this.incidentPaging.error = false;
   this.yamlTransfer.reset();
-  this.failed = false;
-  const generation = ++this.generation;
-  console.debug("[ha_network_center] Connecting to topology updates", this.fixedView ?? (this.manage ? "panel" : "overview"));
   if (this.view === "incidents" && this.incidentPaging.state === "resolved") void this.loadIncidentHistory();
   this.render();
-  void subscribeTopology(this.current!, (snapshot, delta) => {
-    if (generation !== this.generation) return;
-    if (this.snapshot?.revision !== snapshot.revision) {
-      console.debug("[ha_network_center] Received topology revision", snapshot.revision,
-        "nodes", snapshot.nodes.length, "incidents", snapshot.incidents.length);
+}
+
+// A revision from the feed: what the view draws again, and, for the panel's first revision,
+// the record an address names.
+function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, previous: Snapshot | undefined, delta?: SnapshotDelta) {
+  const configurationChanged = snapshot.configuration_revision !== previous?.configuration_revision;
+  if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
+  this.applyMotion();
+  if (!previous && this.manage) {
+    const key = new URLSearchParams(location.search).get("equipment");
+    // An address that names a record of the inventory opens it over the view the address names.
+    if (key && (this.view === "administration" || !snapshot.nodes.some(n => n.node_id === key))) {
+      this.networkInventory.localize(this.messages);
+      void this.networkInventory.openEquipment(key);
     }
-    const previous = this.snapshot;
-    const configurationChanged = snapshot.configuration_revision !== this.snapshot?.configuration_revision;
-    this.retryDelay = 1000;
-    this.snapshot = snapshot;
-    if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
-    this.failed = false;
-    this.applyMotion();
-    if (!previous && this.manage) {
-      const key = new URLSearchParams(location.search).get("equipment");
-      // An address that names a record of the inventory opens it over the view the address names.
-      if (key && (this.view === "administration" || !snapshot.nodes.some(n => n.node_id === key))) {
-        this.networkInventory.localize(this.messages);
-        void this.networkInventory.openEquipment(key);
-      }
-      if (key && this.view === "topology" && snapshot.nodes.some(n => n.node_id === key)) {
-        this.render();
-        this.embeddedCards.get("topology")?.adoptSelection(key);
-      }
-    }
-    const adopted = this.pendingSelection;
-    this.pendingSelection = undefined;
-    const selected = this.selection ?? adopted;
-    if (selected && (configurationChanged || adopted) && (selected === "wan" || snapshot.nodes.some((node) => node.node_id === selected))) {
-      void this.selectNode(selected, false, !!adopted);
-    } else if (delta && previous) {
-      this.renderUpdate(previous, delta);
-    } else {
+    if (key && this.view === "topology" && snapshot.nodes.some(n => n.node_id === key)) {
       this.render();
+      this.embeddedCards.get("topology")?.adoptSelection(key);
     }
-  }).then((unsubscribe) => {
-    if (generation !== this.generation) unsubscribe();
-    else this.unsubscribe = unsubscribe;
-  }).catch((error) => {
-    if (generation !== this.generation) return;
-    if (error?.code !== "unauthorized") {
-      const delay = this.retryDelay;
-      this.retryDelay = Math.min(30000, delay * 2);
-      this.retryTimer = window.setTimeout(() => {
-        if (generation !== this.generation || !this.isConnected) return;
-        this.connection = undefined;
-        this.connect();
-      }, delay);
-      console.debug("[ha_network_center] Subscription retry scheduled", delay);
-    }
-    console.warn("[ha_network_center] Could not subscribe to topology updates");
-    this.failed = true;
+  }
+  const adopted = this.pendingSelection;
+  this.pendingSelection = undefined;
+  const selected = this.selection ?? adopted;
+  if (selected && (configurationChanged || adopted) && (selected === "wan" || snapshot.nodes.some((node) => node.node_id === selected))) {
+    void this.selectNode(selected, false, !!adopted);
+  } else if (delta && previous) {
+    this.renderUpdate(previous, delta);
+  } else {
     this.render();
-  });
+  }
 }
 
 function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delta: SnapshotDelta) {
@@ -198,8 +176,8 @@ function lanTopologyFlashChange(this: LanTopologyView, element: HTMLElement) {
 
 async function lanTopologyLoadIncidentHistory(this: LanTopologyView) {
   const hass = this.current;
-  if (!hass || !this.connection) return;
-  const generation = this.generation;
+  if (!hass || !this.feed.connection) return;
+  const generation = this.feed.epoch;
   const request = ++this.incidentPaging.request;
   this.incidentPaging.loading = true;
   this.incidentPaging.error = false;
@@ -212,15 +190,15 @@ async function lanTopologyLoadIncidentHistory(this: LanTopologyView) {
       ...(severity ? { severity } : {}),
       ...(this.config.root ? {node_ids:branchNodes((this.snapshot?.nodes ?? []).map(displayNode),this.config.root).map(n=>n.node_id)} : {}),
     });
-    if (request !== this.incidentPaging.request || generation !== this.generation) return;
+    if (request !== this.incidentPaging.request || generation !== this.feed.epoch) return;
     this.incidentPaging.history = result;
     console.debug("[ha_network_center] Loaded resolved incident page", severity || "all", result.incidents.length, result.total);
   } catch (error) {
-    if (request !== this.incidentPaging.request || generation !== this.generation) return;
+    if (request !== this.incidentPaging.request || generation !== this.feed.epoch) return;
     this.incidentPaging.error = true;
     console.warn("[ha_network_center] Could not load resolved incident page: code=%s", requestErrorCode(error));
   } finally {
-    if (request === this.incidentPaging.request && generation === this.generation) {
+    if (request === this.incidentPaging.request && generation === this.feed.epoch) {
       this.incidentPaging.loading = false;
       this.render();
     }

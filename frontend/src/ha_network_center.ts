@@ -15,11 +15,15 @@ class LanTopologyView extends HTMLElement {
   static readonly integrationVersion = "2026.12.3.7";
   current?: TopologyHass;
   locale = topologyLocale();
-  connection?: TopologyHass["connection"];
-  unsubscribe?: () => void;
-  generation = 0;
-  snapshot?: Snapshot;
-  failed = false;
+  // The subscription to the topology: the connection followed, the last revision and the
+  // retries after a failure. The view draws what it receives (panel-feed.ts).
+  readonly feed = new ViewFeed({
+    reset: () => this.forgetConnection(),
+    revision: (snapshot, previous, delta) => this.receiveRevision(snapshot, previous, delta),
+    failure: () => this.render(),
+  }, undefined, undefined, () => this.fixedView ?? (this.manage ? "panel" : "overview"));
+  /** The last revision of the topology, read by every part of the view. */
+  get snapshot(): Snapshot | undefined { return this.feed.snapshot; }
   collapsedNetworkGroups = new Set<string>();
   collapsedBranches = new Set<string>();
   selection?: string;
@@ -298,10 +302,10 @@ class LanTopologyView extends HTMLElement {
   diagramKey = "";
   busy = false;
   supervisionSettings = new SupervisionSettings({
-    hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
+    hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
   thresholdSettings = new ThresholdSettings({
-    hass: () => this.current, connection: () => this.connection, format: (message, values) => this.format(message, values),
+    hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
   // Configuration: operation, supervision and alerts, thresholds, discovery, network sources, display.
   settingsLayout = new SettingsLayout({
@@ -347,7 +351,7 @@ class LanTopologyView extends HTMLElement {
     importFile: text => this.yamlTransfer.loadText(text),
   });
   yamlTransfer = new YamlTransfer({
-    hass: () => this.current, connection: () => this.connection, busy: () => this.busy,
+    hass: () => this.current, connection: () => this.feed.connection, busy: () => this.busy,
     setBusy: busy => { this.busy = busy; }, render: () => this.render(),
     format: (message, values) => this.format(message, values),
   });
@@ -502,7 +506,7 @@ class LanTopologyView extends HTMLElement {
     // Line measurements are read from Home Assistant directly; refresh open Internet details.
     if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
       this.renderInternetDetails();
-    if ((previousLocale !== this.locale.language || timeFormatChanged) && value.connection === this.connection) {
+    if ((previousLocale !== this.locale.language || timeFormatChanged) && value.connection === this.feed.connection) {
       console.debug("[ha_network_center] Updated the interface locale", this.locale.language);
       this.render();
     }
@@ -580,21 +584,12 @@ class LanTopologyView extends HTMLElement {
     this.panelAddressView = undefined;
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
-    window.clearTimeout(this.retryTimer);
-    this.retryDelay = 1000;
     this.sizing?.disconnect();
     this.diagramResize.disconnect();
     this.networkMap.disconnect();
     this.sizing = undefined;
-    this.generation++;
-    if (this.connection) console.debug("[ha_network_center] Disconnected panel updates");
-    this.unsubscribe?.();
-    this.unsubscribe = undefined;
-    this.connection = undefined;
+    this.feed.stop();
   }
-
-  retryTimer?: number;
-  retryDelay = 1000;
 
   // A closed Administration section still says whether something needs doing there.
   plural(one: string, other: string, count: number) {

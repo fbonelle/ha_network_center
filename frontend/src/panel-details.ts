@@ -80,7 +80,7 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
   this.selection = nodeId;
   if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;
   const request = this.record.request;
-  const generation = this.generation;
+  const generation = this.feed.epoch;
   this.render();
   if (focus) {
     this.detailContent.scrollTop = 0;
@@ -93,12 +93,12 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
     const response = await hass.callWS<{ node: NodeDetails }>({
       type: "ha_network_center/get_node", include_network_info: true, node_id: nodeId, schema_version: 1,
     });
-    if (request !== this.record.request || generation !== this.generation) return;
+    if (request !== this.record.request || generation !== this.feed.epoch) return;
     this.record.details = response.node;
     this.record.row = this.rowSignature(nodeId);
     console.debug("[ha_network_center] Loaded node details");
   } catch (error) {
-    if (request !== this.record.request || generation !== this.generation) return;
+    if (request !== this.record.request || generation !== this.feed.epoch) return;
     this.record.error = true;
     console.warn("[ha_network_center] Node details request failed: code=%s", requestErrorCode(error));
   }
@@ -125,12 +125,12 @@ async function lanTopologyRefreshDetails(this: LanTopologyView, nodeId: string) 
   // a failed reading is tried again at the next update of the row.
   this.record.row = this.rowSignature(nodeId);
   const reading = ++this.record.reading;
-  const request = this.record.request, generation = this.generation;
+  const request = this.record.request, generation = this.feed.epoch;
   try {
     const response = await hass.callWS<{ node: NodeDetails }>({
       type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1,
     });
-    if (request !== this.record.request || generation !== this.generation || this.selection !== nodeId
+    if (request !== this.record.request || generation !== this.feed.epoch || this.selection !== nodeId
       || reading !== this.record.reading) return;
     // Advertised services and the MAC vendor change rarely: the first read keeps them.
     this.record.details = {...response.node, network_info: this.record.details?.network_info};
