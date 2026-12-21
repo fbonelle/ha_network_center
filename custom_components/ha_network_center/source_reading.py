@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -97,8 +96,10 @@ class SourceReading:
             readings.heard_radios = heard_radios(index, self.source_states, radios)
         for node in self.topology.nodes.values():
             self._place_node(node, readings, entities, now)
-            if heard and node.mac_addresses:
-                self._place_heard(node, readings, heard)
+            if heard and (frames := [found for mac in node.mac_addresses if (found := heard.get(mac))]):
+                latest = max(frames, key=lambda item: item.at)
+                readings.heard_bssids[node.node_id] = latest.bssid
+                self._place_heard(node, readings, latest)
             self._read_node(node, readings, entities, now, observer_root)
         # Before anything reads the medium a router reports: a Wi-Fi interface on a cable is
         # seen through a bridge.
@@ -141,7 +142,7 @@ class SourceReading:
                 if (ap := associations.get(node.node_id)) and serving_router(self.topology, UUID(ap)) != node.assigned_router_id:
                     associations.pop(node.node_id)
 
-    def _place_heard(self, node: Node, readings: RefreshReadings, heard: Mapping[str, Heard]) -> None:
+    def _place_heard(self, node: Node, readings: RefreshReadings, latest: Heard) -> None:
         """Place a client a Wi-Fi listener hears with a declared BSSID under that access point.
 
         An estimate (``estimated_wifi_source: listener``): it gives way to a declared parent,
@@ -153,10 +154,6 @@ class SourceReading:
         if (node.parent_id or node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
                 or self.topology.children[node.node_id] or node.node_id in readings.observed_wifi):
             return
-        frames = [found for mac in node.mac_addresses if (found := heard.get(mac))]
-        if not frames:
-            return
-        latest = max(frames, key=lambda item: item.at)
         access_point = self.topology.network_sources.radios.get(latest.bssid)
         if access_point is None:
             return

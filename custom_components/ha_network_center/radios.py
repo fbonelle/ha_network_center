@@ -218,14 +218,22 @@ def bands_of(radios: Sequence[Radio], ssid: str) -> set[float | None]:
     return {radio.band_ghz for radio in radios for network in radio.networks if network.ssid == ssid}
 
 
-def radio_of(radios: Sequence[Radio], bssid: str | None = None, band: float | None = None) -> Radio | None:
-    """The radio a BSSID belongs to, or the single radio of a band when no BSSID is known."""
+def link_declaration(radios: Sequence[Radio], bssid: str | None = None,
+                     band: float | None = None) -> tuple[str | None, int | None]:
+    """The Wi-Fi standard and the declared capacity of a client's link, each None when unknown.
+
+    Those of the radio the client's BSSID belongs to. Without a BSSID, what the radios of
+    its band declare: an equipment may carry two radios of one band (a router with a low
+    and a high 5 GHz radio), and a value they all declare alike is the client's whichever
+    serves it; a value they declare differently is not known.
+    """
     if bssid:
         for radio in radios:
             if any(network.bssid == bssid for network in radio.networks):
-                return radio
-    if band is not None:
-        matches = [radio for radio in radios if radio.band_ghz == band]
-        if len(matches) == 1:
-            return matches[0]
-    return None
+                return radio.standard, radio.max_rate_mbps
+    if band is None:
+        return None, None
+    matches = [radio for radio in radios if radio.band_ghz == band]
+    standards = {radio.standard for radio in matches}
+    rates = {radio.max_rate_mbps for radio in matches}
+    return (standards.pop() if len(standards) == 1 else None), (rates.pop() if len(rates) == 1 else None)

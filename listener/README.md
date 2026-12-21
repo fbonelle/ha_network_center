@@ -81,9 +81,12 @@ client, not the quality of the client's link.
 
 ## In Network Center
 
-Network Center finds the listener by itself: nothing is set. It writes the BSSIDs declared
-under **Radios and Wi-Fi networks** into the four **BSSIDs to listen to** entities, places each
+Network Center finds the listener by itself: nothing is set. A listener is optional, and several
+can run side by side. It writes the BSSIDs declared under **Radios and Wi-Fi networks**, on the
+bands this listener can hear, into the four **BSSIDs to listen to** entities, places each
 client heard under the access point of its BSSID, adds the clients the router does not list to
-the inventory, and offers what the listener hears of each radio in the radio window. Turning
+the inventory, and offers what the listener hears of each radio in the radio window. The
+listener publishes a client when it joins, moves, leaves or comes back, never on a schedule:
+Network Center holds a client present for as long as the listener is online and listening. Turning
 **Wi-Fi listeners** off in **Configuration → Network sources** empties those entities: the
 listener then keeps nothing. See [Wi-Fi listeners](../docs/user-guide.md#wi-fi-listeners).

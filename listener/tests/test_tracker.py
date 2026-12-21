@@ -36,13 +36,14 @@ class Clients(unittest.TestCase):
         self.assertEqual(t.client_frame(frame(OTHER_AP), 1000), [])
         self.assertEqual(t.clients, {})
 
-    def test_attributes_at_most_once_every_five_minutes(self) -> None:
+    def test_a_client_that_stays_publishes_nothing(self) -> None:
         t = tracker()
         t.client_frame(frame(), 1000)
-        self.assertEqual(t.client_frame(frame(rssi=-60), 1299), [])
-        self.assertEqual(t.client_frame(frame(rssi=-61), 1300), [Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)])
+        for moment in (1299, 1300, 1900, 90_000):
+            self.assertEqual(t.client_frame(frame(rssi=-61), moment), [], "no publication on a schedule")
+            self.assertEqual(t.tick(moment), [])
         self.assertEqual(t.clients[CLIENT].rssi, -61)
-        self.assertEqual(t.clients[CLIENT].frames, 3)
+        self.assertEqual(t.clients[CLIENT].last_seen, 90_000)
 
     def test_another_radio_is_told_at_once(self) -> None:
         t = tracker()
@@ -53,21 +54,21 @@ class Clients(unittest.TestCase):
         t = tracker()
         t.client_frame(frame(), 1000)
         self.assertEqual(t.tick(1299), [])
-        self.assertEqual(t.tick(1300), [Change(Kind.CLIENT, CLIENT, Action.STATE)])
+        moved = [Change(Kind.CLIENT, CLIENT, Action.STATE), Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)]
+        self.assertEqual(t.tick(1300), moved, "the state, then the attributes with the time it was last heard")
         self.assertFalse(t.clients[CLIENT].home)
         self.assertEqual(t.tick(1400), [])
-        changes = t.client_frame(frame(), 1500)
-        self.assertIn(Change(Kind.CLIENT, CLIENT, Action.STATE), changes)
+        self.assertEqual(t.client_frame(frame(), 1500), moved, "back: the state, then the time of this frame")
         self.assertTrue(t.clients[CLIENT].home)
+        self.assertEqual(t.client_frame(frame(), 1501), [])
 
-    def test_last_frames_are_published_once_by_the_tick(self) -> None:
+    def test_leaving_publishes_the_time_it_was_last_heard(self) -> None:
         t = tracker()
         t.client_frame(frame(), 1000)
-        t.client_frame(frame(), 1010)
-        self.assertEqual(t.tick(1200), [])
         t.client_frame(frame(), 1250)
-        self.assertEqual(t.tick(1300), [Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)])
-        self.assertEqual(t.tick(1400), [])
+        self.assertEqual(t.tick(1549), [])
+        self.assertEqual(len(t.tick(1550)), 2)
+        self.assertEqual(t.clients[CLIENT].last_seen, 1250)
 
     def test_forgotten_after_its_delay(self) -> None:
         t = tracker()
@@ -112,12 +113,28 @@ class Radios(unittest.TestCase):
 class Restore(unittest.TestCase):
     def test_client_comes_back_with_its_state(self) -> None:
         t = tracker()
-        t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900, "frames": 12, "listener_rssi": -70}, 1000)
-        t.restore_client(CLIENT_2, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 100, "frames": 3}, 1000)
+        t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900, "listener_rssi": -70}, 1000)
+        t.restore_client(CLIENT_2, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 100}, 1000)
         self.assertTrue(t.clients[CLIENT].home)
-        self.assertEqual(t.clients[CLIENT].frames, 12)
+        self.assertEqual(t.clients[CLIENT].rssi, -70)
         self.assertFalse(t.clients[CLIENT_2].home)
-        self.assertEqual(t.tick(1200), [Change(Kind.CLIENT, CLIENT, Action.STATE)])
+        self.assertEqual(t.tick(1200)[0], Change(Kind.CLIENT, CLIENT, Action.STATE))
+
+    def test_client_left_present_stays_present_as_from_the_restart(self) -> None:
+        t = tracker()
+        # It never moved: its attributes date from the day it joined.
+        t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 100}, 900_000, home=True)
+        self.assertTrue(t.clients[CLIENT].home)
+        self.assertEqual(t.tick(900_299), [], "it has the away delay to be heard again, and is not forgotten")
+        self.assertEqual(t.tick(900_300)[0], Change(Kind.CLIENT, CLIENT, Action.STATE))
+        self.assertFalse(t.clients[CLIENT].home)
+
+    def test_client_left_away_keeps_the_time_it_was_last_heard(self) -> None:
+        t = tracker()
+        t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 950}, 1000, home=False)
+        self.assertFalse(t.clients[CLIENT].home, "a recent time does not bring back a client the listener left away")
+        self.assertEqual(t.clients[CLIENT].last_seen, 950)
+        self.assertEqual(t.tick(950 + 7 * 86_400), [Change(Kind.CLIENT, CLIENT, Action.REMOVE)])
 
     def test_unreadable_attributes_are_set_aside(self) -> None:
         t = tracker()

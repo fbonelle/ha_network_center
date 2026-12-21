@@ -12,6 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
+from .listeners import LISTENER_SOURCE, ListenerIndex, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
 
@@ -124,7 +125,6 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
                      "provides": [key], "state": "available" if not dependency or dependency in loaded else "unavailable"})
     # The Wi-Fi listeners are one source whatever integration carries them (MQTT today), with
     # each listener's state: Network Center reads their trackers and radios, and fills their slots.
-    from .listeners import LISTENER_SOURCE, ListenerIndex, listener_rows
     listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices)
     enabled = LISTENER_SOURCE not in disabled
     rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
@@ -224,6 +224,9 @@ class SourceStates:
     def get(self, entity_id: str | None) -> State | None:
         if entity_id is None:
             return None
-        if self.disabled and (entry := er.async_get(self.hass).async_get(entity_id)) and entry.platform in self.disabled:
+        if self.disabled and (entry := er.async_get(self.hass).async_get(entity_id)) and (
+                entry.platform in self.disabled or (LISTENER_SOURCE in self.disabled and listener_object(entry) is not None)):
+            # A source turned off is read nowhere, at once: its platform's entities, and those
+            # of the Wi-Fi listeners, which are one source whatever integration carries them.
             return None
         return self.hass.states.get(entity_id)

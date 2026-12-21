@@ -177,11 +177,19 @@ class Service:
         Returns the removals of the radios kept for BSSIDs no longer declared.
         """
         contract = self._require_contract()
-        topics = [f"{contract.base}/bssids/+", f"{contract.base}/client/+/attributes", f"{contract.base}/radio/+/attributes"]
+        topics = [
+            f"{contract.base}/bssids/+",
+            f"{contract.base}/client/+/attributes",
+            f"{contract.base}/client/+/state",
+            f"{contract.base}/radio/+/attributes",
+        ]
         for topic in topics:
             await client.subscribe(topic, qos=1)
         now, deadline = self._clock(), asyncio.get_running_loop().time() + _RESTORE_LONGEST
         counts = {"slots": 0, "clients": 0, "radios": 0}
+        # A client's state and attributes arrive in any order: they are read together at the end.
+        kept: dict[str, dict[str, object]] = {}
+        present: dict[str, bool] = {}
         messages = client.messages
         while asyncio.get_running_loop().time() < deadline:
             try:
@@ -199,18 +207,25 @@ class Service:
             if len(parts) != 3 or not payload:
                 continue
             address = normalize(colon(parts[1])) if len(parts[1]) == 12 else None
+            if address is None:
+                continue
+            if parts[0] == "client" and parts[2] == "state":
+                present[address] = payload == HOME
+                continue
             try:
                 attributes = json.loads(payload)
             except ValueError:
                 continue
-            if address is None or not isinstance(attributes, dict):
+            if not isinstance(attributes, dict):
                 continue
             if parts[0] == "client":
-                self._tracker.restore_client(address, attributes, now)
-                counts["clients"] += 1
+                kept[address] = attributes
             elif parts[0] == "radio":
                 self._tracker.restore_radio(address, attributes)
                 counts["radios"] += 1
+        for address, attributes in kept.items():
+            self._tracker.restore_client(address, attributes, now, present.get(address))
+            counts["clients"] += 1
         for topic in topics:
             await client.unsubscribe(topic)
         removals = self._apply_declared()
@@ -292,6 +307,7 @@ class Service:
             interface=self._config.interface,
             declared=len(self.declared),
             frequencies=list(self._listening),
+            usable=self._frequencies,
             clients=sum(1 for c in self._tracker.clients.values() if c.home),
             dropped=self._dropped[0],
         )

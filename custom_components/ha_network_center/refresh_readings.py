@@ -39,6 +39,8 @@ class RefreshReadings:
     deduced_wifi: set[UUID] = field(default_factory=set)
     # Clients a Wi-Fi listener hears with a declared BSSID, placed under its access point.
     listener_wifi: set[UUID] = field(default_factory=set)
+    # The declared BSSID a Wi-Fi listener hears each client with, whatever places the client.
+    heard_bssids: dict[UUID, str] = field(default_factory=dict)
     # What the listeners hear of each declared radio, by BSSID (band, channel, width, standard).
     heard_radios: dict[str, dict[str, Any]] = field(default_factory=dict)
     # The Wi-Fi standard and declared capacity of the radio each client is on.

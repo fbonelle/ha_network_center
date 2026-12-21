@@ -6,8 +6,9 @@ changes to publish, so that every rule is tested with plain values.
 - A client is home from its first frame with a declared BSSID, and away once it has not been
   heard for ``away_after`` seconds. Its entity is removed once it has not been heard for
   ``forget_after`` seconds.
-- Its attributes are published at once when what places it changes (BSSID, network name,
-  frequency), and otherwise at most once per ``attribute_interval`` (five minutes).
+- Its attributes are published when what places it changes (BSSID, network name, frequency)
+  and when it leaves or comes back, never on a schedule: a client that stays where it is
+  publishes nothing, and its tracker's state alone says that it is still heard.
 - A radio is announced at its first beacon and published again when what it announces
   changes; a radio that is no longer declared is removed.
 """
@@ -20,11 +21,6 @@ from dataclasses import dataclass, field
 
 from .channels import band_of, channel_of
 from .frames import ClientFrame, RadioBeacon
-
-# Attributes of a client still being heard are refreshed at most this often, in seconds: each
-# publication is a state write in Home Assistant's Recorder, and the listener decides presence
-# itself, so a fresher last_seen would add writes without telling more.
-ATTRIBUTE_INTERVAL = 300.0
 
 
 class Kind(enum.Enum):
@@ -53,9 +49,7 @@ class Client:
     frequency: int
     rssi: int | None
     last_seen: float
-    frames: int
     home: bool = True
-    published_at: float | None = None
     placement: tuple[str, int, str | None] | None = None
 
 
@@ -75,7 +69,6 @@ class Radio:
 class Tracker:
     away_after: float
     forget_after: float
-    attribute_interval: float = ATTRIBUTE_INTERVAL
     clients: dict[str, Client] = field(default_factory=dict)
     radios: dict[str, Radio] = field(default_factory=dict)
     declared: frozenset[str] = frozenset()
@@ -88,21 +81,19 @@ class Tracker:
             return []
         client = self.clients.get(frame.client)
         if client is None:
-            client = Client(frame.client, frame.bssid, frame.frequency, frame.rssi, now, 1)
+            client = Client(frame.client, frame.bssid, frame.frequency, frame.rssi, now)
             self.clients[frame.client] = client
             client.placement = self._placement(client)
-            client.published_at = now
             return [Change(Kind.CLIENT, client.mac, Action.ANNOUNCE)]
         client.bssid, client.frequency, client.last_seen = frame.bssid, frame.frequency, now
-        client.frames += 1
         if frame.rssi is not None:
             client.rssi = frame.rssi
-        changes: list[Change] = []
         if not client.home:
+            # Back: the state, then the attributes with the time of this frame.
             client.home = True
-            changes.append(Change(Kind.CLIENT, client.mac, Action.STATE))
-        changes.extend(self._attributes_if_due(client, now))
-        return changes
+            client.placement = self._placement(client)
+            return [Change(Kind.CLIENT, client.mac, Action.STATE), Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)]
+        return self._attributes_if_moved(client)
 
     def beacon(self, beacon: RadioBeacon, now: float) -> list[Change]:
         """Record what a declared radio announces."""
@@ -131,13 +122,17 @@ class Tracker:
             # The clients of this radio now read another name or band.
             for client in self.clients.values():
                 if client.bssid == radio.bssid:
-                    changes.extend(self._attributes_if_due(client, now))
+                    changes.extend(self._attributes_if_moved(client))
         return changes
 
     # Time and declarations ---------------------------------------------------------------
 
     def tick(self, now: float) -> list[Change]:
-        """Clients that went away or are forgotten, and attributes that fell due."""
+        """Clients that went away or are forgotten.
+
+        A client that leaves publishes its state, then its attributes: they carry the time
+        it was last heard, which nothing published while it stayed.
+        """
         changes: list[Change] = []
         for mac in list(self.clients):
             client = self.clients[mac]
@@ -147,9 +142,7 @@ class Tracker:
                 changes.append(Change(Kind.CLIENT, mac, Action.REMOVE))
             elif client.home and silent >= self.away_after:
                 client.home = False
-                changes.append(Change(Kind.CLIENT, mac, Action.STATE))
-            elif client.home:
-                changes.extend(self._attributes_if_due(client, now))
+                changes.extend((Change(Kind.CLIENT, mac, Action.STATE), Change(Kind.CLIENT, mac, Action.ATTRIBUTES)))
         return changes
 
     def set_declared(self, declared: frozenset[str]) -> list[Change]:
@@ -168,24 +161,32 @@ class Tracker:
 
     # Restoring what the broker kept --------------------------------------------------------
 
-    def restore_client(self, mac: str, attributes: Mapping[str, object], now: float) -> None:
-        """Take back a client from the attributes it last published (retained by the broker)."""
+    def restore_client(self, mac: str, attributes: Mapping[str, object], now: float, home: bool | None = None) -> None:
+        """Take back a client from the attributes and the state it last published (retained by the broker).
+
+        A client the listener left present (``home``) stays present, as from this restart:
+        nothing was published while it stayed where it was, so the time in its attributes
+        only says when it last moved. It has the away delay to be heard again. A client left
+        away keeps the time it was last heard, which counts towards forgetting it. Without a
+        retained state (``home`` is None) the time in the attributes decides.
+        """
         bssid, frequency = attributes.get("bssid"), attributes.get("frequency")
-        last_seen, frames = attributes.get("last_seen_ts"), attributes.get("frames")
+        last_seen = attributes.get("last_seen_ts")
         if not isinstance(bssid, str) or not isinstance(frequency, int) or not isinstance(last_seen, (int, float)):
             return
         if mac in self.clients or last_seen > now:
             return
+        left_present = home is True
+        if home is None:
+            home = now - last_seen < self.away_after
         rssi = attributes.get("listener_rssi")
         client = Client(
             mac,
             bssid,
             frequency,
             rssi if isinstance(rssi, int) else None,
-            float(last_seen),
-            frames if isinstance(frames, int) and frames >= 0 else 0,
-            home=now - last_seen < self.away_after,
-            published_at=float(last_seen),
+            now if left_present else float(last_seen),
+            home=home,
         )
         client.placement = self._placement(client)
         self.clients[mac] = client
@@ -214,14 +215,14 @@ class Tracker:
         radio = self.radios.get(client.bssid)
         return (client.bssid, client.frequency, radio.ssid if radio else None)
 
-    def _attributes_if_due(self, client: Client, now: float) -> list[Change]:
+    def _attributes_if_moved(self, client: Client) -> list[Change]:
+        """The attributes, when what places the client changed since they were published.
+
+        Each publication is a state write in Home Assistant's Recorder, and the tracker's
+        state already says that the client is heard: nothing is published while it stays.
+        """
         placement = self._placement(client)
-        moved = placement != client.placement
-        # Only what was heard since the last publication is worth publishing again.
-        due = client.published_at is None or (
-            client.last_seen > client.published_at and now - client.published_at >= self.attribute_interval
-        )
-        if not moved and not due:
+        if placement == client.placement:
             return []
-        client.placement, client.published_at = placement, now
+        client.placement = placement
         return [Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)]

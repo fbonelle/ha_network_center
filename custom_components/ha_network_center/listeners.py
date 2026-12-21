@@ -49,6 +49,11 @@ WRITE_TIMEOUT_SECONDS = 10.0
 # How long the list of listener entities is kept before the entity registry is read again.
 INDEX_SECONDS = 30.0
 
+# The bands a listener that does not say which it supports is read as hearing: neither the
+# Docker service nor an ESP32 hears 6 GHz.
+DEFAULT_BANDS = frozenset({2.4, 5.0})
+_BANDS = {"2.4": 2.4, "5": 5.0}
+
 _UNIQUE_ID = re.compile(r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}|bssids_[1-4]|status)")
 _UNAVAILABLE = frozenset({"unavailable"})
 
@@ -77,6 +82,45 @@ def is_listener_tracker(entry: Any) -> bool:
     """Whether an entity is the tracker of a client a listener hears."""
     found = listener_object(entry)
     return found is not None and found[1].startswith("client_")
+
+
+def listener_state(status: State | None) -> str:
+    """What a listener's status entity says: ``listening``, ``idle``, ``error`` or ``offline``.
+
+    A listener whose entity is missing or unavailable (its last will) is offline, and so is
+    one that says anything the contract does not name.
+    """
+    if status is None or status.state not in ("listening", "idle", "error"):
+        return "offline"
+    return status.state
+
+
+def supported_bands(status: State | None) -> frozenset[float]:
+    """The bands a listener can listen on, from its status; ``DEFAULT_BANDS`` when it does not say.
+
+    Only the bands the contract names are kept, so a listener is never sent a 6 GHz BSSID.
+    """
+    listed = status.attributes.get("supported_bands") if status is not None else None
+    if not isinstance(listed, (list, tuple)):
+        return DEFAULT_BANDS
+    # A listener that names no band it knows says nothing: it is read as the default.
+    return frozenset(_BANDS[band] for band in listed if isinstance(band, str) and band in _BANDS) or DEFAULT_BANDS
+
+
+def tracker_is_current(entry: Any, state: State | None, states: Any, entities: Any) -> bool:
+    """Whether a listener's client tracker says, now, that the client is heard.
+
+    A listener publishes a client when it joins, moves, leaves or comes back, never on a
+    schedule: a tracker that says ``home`` holds for as long as its listener is online and
+    listening, whatever its age, since the listener itself turns it ``not_home`` once the
+    client has not been heard for its away delay. A listener that is offline, idle or in
+    error says nothing through the trackers it left.
+    """
+    found = listener_object(entry)
+    if found is None or state is None or state.state != "home":
+        return False
+    status = entities.async_get_entity_id("sensor", "mqtt", f"hnc_listener_{found[0]}_status")
+    return status is not None and listener_state(states.get(status)) == "listening"
 
 
 @dataclass
@@ -156,25 +200,30 @@ def _number(value: Any) -> float | None:
 
 
 def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None, str]) -> dict[str, Heard]:
-    """The clients heard now, by MAC address: the latest frame of each among every listener.
+    """The clients heard now, by MAC address: the latest report of each among every listener.
 
-    A tracker counts while it is ``home`` (heard within the listener's away delay) with a
-    BSSID the topology declares; the most recent frame wins when two listeners hear it.
+    A tracker counts while it is ``home`` (heard within its listener's away delay) with a
+    BSSID the topology declares, and while its listener is listening: one that is offline,
+    idle or in error says nothing through the trackers it left. A listener publishes a
+    client when it joins, moves or comes back, so between two listeners that hear one
+    client the most recent of those changes decides.
     """
     heard: dict[str, Heard] = {}
-    for entity_id in index.client_trackers():
-        state = states.get(entity_id)
-        if state is None or state.state != "home":
+    for listener in index.listeners.values():
+        if listener_state(states.get(listener.status) if listener.status else None) != "listening":
             continue
-        attributes = state.attributes
-        mac = parse_bssid(attributes["mac"]) if isinstance(attributes.get("mac"), str) else None
-        address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
-        if mac is None or address is None or address not in radios:
-            continue
-        band = {"2.4": 2.4, "5": 5.0}.get(str(attributes.get("band")))
-        at = _number(attributes.get("last_seen_ts")) or state.last_reported.timestamp()
-        if (previous := heard.get(mac)) is None or at > previous.at:
-            heard[mac] = Heard(entity_id, address, band, at)
+        for entity_id in listener.clients:
+            state = states.get(entity_id)
+            if state is None or state.state != "home":
+                continue
+            attributes = state.attributes
+            mac = parse_bssid(attributes["mac"]) if isinstance(attributes.get("mac"), str) else None
+            address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
+            if mac is None or address is None or address not in radios:
+                continue
+            at = _number(attributes.get("last_seen_ts")) or state.last_reported.timestamp()
+            if (previous := heard.get(mac)) is None or at > previous.at:
+                heard[mac] = Heard(entity_id, address, _BANDS.get(str(attributes.get("band"))), at)
     return heard
 
 
@@ -182,19 +231,26 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
     """What the listeners hear of each declared radio: its band, channel, channel width and standard.
 
     Only values the radio declarations accept are kept (a standard that exists on the band, a
-    width the band allows), so that the panel can offer them as they are. Times are left out:
-    a radio's facts change rarely, and the published rows change with them only.
+    width the band allows), so that the panel can offer them as they are. A listener publishes
+    a radio when what it announces changes: between two listeners that hear one radio, the one
+    that reported last tells it. Times are left out: a radio's facts change rarely, and the
+    published rows change with them only.
     """
     found: dict[str, dict[str, Any]] = {}
+    reported: dict[str, float] = {}
     for entity_id in index.radio_sensors():
         state = states.get(entity_id)
         if state is None or state.state in _UNAVAILABLE:
             continue
         attributes = state.attributes
         address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
-        band = {"2.4": 2.4, "5": 5.0}.get(str(attributes.get("band")))
+        band = _BANDS.get(str(attributes.get("band")))
         if address is None or address not in radios or band is None:
             continue
+        at = state.last_reported.timestamp()
+        if address in reported and at <= reported[address]:
+            continue
+        reported[address] = at
         facts: dict[str, Any] = {"bssid": address, "band_ghz": band}
         if isinstance(channel := attributes.get("channel"), int) and not isinstance(channel, bool) and channel > 0:
             facts["channel"] = channel
@@ -208,9 +264,15 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
     return found
 
 
-def declared_bssids(topology: Topology) -> list[str]:
-    """Every BSSID the topology declares, sorted, as the slots carry them (12 hexadecimal digits)."""
-    return sorted(address.replace(":", "") for address in topology.network_sources.radios if address)
+def declared_bssids(topology: Topology, bands: Collection[float] | None = None) -> list[str]:
+    """The BSSIDs the topology declares, sorted, as the slots carry them (12 hexadecimal digits).
+
+    With ``bands``, those a listener of these bands can hear: the BSSIDs of the radios
+    declared on them, and those whose band is not declared, which any listener may hear.
+    """
+    sources = topology.network_sources
+    return sorted(address.replace(":", "") for address in sources.radios
+                  if address and (bands is None or (band := sources.radio_bands.get(address)) is None or band in bands))
 
 
 def slot_values(bssids: Collection[str], enabled: bool) -> tuple[list[str], int]:
@@ -228,7 +290,8 @@ def slot_values(bssids: Collection[str], enabled: bool) -> tuple[list[str], int]
 class ListenerSlots:
     """Keeps the BSSID slots of every listener equal to what Network Center declares.
 
-    At each refresh the four slots of each listener are compared with the declared BSSIDs;
+    At each refresh the four slots of each listener are compared with the declared BSSIDs of
+    the bands that listener supports (several listeners need not hear the same bands);
     only a slot whose published value differs is written, with ``text.set_value``, and the
     same value is not written again to the same slot within ``WRITE_RETRY_SECONDS``. A slot
     whose listener is offline is left alone: the value would be lost, and it is written when
@@ -246,13 +309,11 @@ class ListenerSlots:
 
     def reconcile(self, index: ListenerIndex, topology: Topology, enabled: bool, now: float) -> int:
         """Write the slots that differ; returns how many writes were started."""
-        values, overflow = slot_values(declared_bssids(topology), enabled)
-        if overflow != self.overflow:
-            self.overflow = overflow
-            if overflow:
-                _LOGGER.warning("Declared BSSIDs exceed the listener slots: left_out=%d", overflow)
-        started = 0
+        started = overflow = 0
         for listener in index.listeners.values():
+            status = self.hass.states.get(listener.status) if listener.status else None
+            values, left_out = slot_values(declared_bssids(topology, supported_bands(status)), enabled)
+            overflow = max(overflow, left_out)
             for number, entity_id in listener.slots.items():
                 state = self.hass.states.get(entity_id)
                 if state is None or state.state in _UNAVAILABLE or entity_id in self._pending:
@@ -267,6 +328,11 @@ class ListenerSlots:
                 self._written[entity_id] = (wanted, now)
                 self._pending[entity_id] = self.hass.async_create_task(self._write(entity_id, wanted), eager_start=False)
                 started += 1
+        if overflow != self.overflow:
+            # The largest number of BSSIDs one listener could not be given.
+            self.overflow = overflow
+            if overflow:
+                _LOGGER.warning("Declared BSSIDs exceed the listener slots: left_out=%d", overflow)
         if started:
             _LOGGER.debug("Listener slots written: count=%d, enabled=%s", started, enabled)
         return started
@@ -306,9 +372,7 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any) -> li
     for listener in sorted(index.listeners.values(), key=lambda item: item.listener_id):
         device = devices.async_get(listener.device_id) if listener.device_id else None
         status = hass.states.get(listener.status) if listener.status else None
-        state = "offline" if status is None or status.state in _UNAVAILABLE else status.state
-        if state not in ("listening", "idle", "error", "offline"):
-            state = "offline"
+        state = listener_state(status)
         attributes = status.attributes if status is not None else {}
         row: dict[str, Any] = {"name": (device.name_by_user or device.name) if device else None, "state": state}
         for key in ("declared", "clients"):

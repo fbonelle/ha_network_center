@@ -16,6 +16,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -184,7 +185,6 @@ def client_attributes(client: Client, radio: Radio | None) -> str:
             "listener_rssi": client.rssi,
             "last_seen": _iso(client.last_seen),
             "last_seen_ts": round(client.last_seen),
-            "frames": client.frames,
         }
     )
 
@@ -213,8 +213,14 @@ def radio_attributes(radio: Radio) -> str:
     )
 
 
-def info_payload(state: str, *, interface: str, declared: int, frequencies: list[int], clients: int, dropped: int) -> str:
-    """The listener's state (``listening``, ``idle`` with no declared BSSID, ``error``) and description."""
+def info_payload(
+    state: str, *, interface: str, declared: int, frequencies: list[int], usable: Iterable[int], clients: int, dropped: int
+) -> str:
+    """The listener's state (``listening``, ``idle`` with no declared BSSID, ``error``) and description.
+
+    ``supported_bands`` are the bands of the frequencies the card can listen on (``usable``):
+    Network Center sends a listener only the BSSIDs of the radios it declares on those bands.
+    """
     return _dump(
         {
             "contract": CONTRACT_VERSION,
@@ -222,6 +228,7 @@ def info_payload(state: str, *, interface: str, declared: int, frequencies: list
             "version": __version__,
             "interface": interface,
             "bands": sorted({b for b in (band_of(f) for f in frequencies) if b}),
+            "supported_bands": sorted({b for b in (band_of(f) for f in usable) if b}),
             "declared": declared,
             "frequencies": frequencies,
             "clients": clients,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from ipaddress import IPv4Address
@@ -17,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN, REPORT_REVIEWS
 from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, registered_trackers, suggested_sources, tracker_router
 from .equipment_edits import edited_record, still_referenced, tracking
-from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device
+from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_state
 from .network_sources import bssid as parse_bssid
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
@@ -285,14 +286,21 @@ def _address_observations(hass: HomeAssistant, disabled: Collection[str],
     return found
 
 
-def _heard_clients(hass: HomeAssistant, entities: Any) -> list[tuple[str, str]]:
-    """Each Wi-Fi listener's client tracker with the client's MAC address, as the tracker publishes it."""
+def _heard_clients(hass: HomeAssistant, entities: Any) -> list[tuple[str, str, bool]]:
+    """Each Wi-Fi listener's client tracker with the client's MAC address, and whether it is heard now.
+
+    The address is the one the tracker publishes. A client is heard now while its tracker
+    says home and its listener listens: a listener publishes on change, so the age of the
+    tracker says nothing of it.
+    """
     found = []
-    for tracker in ListenerIndex.read(entities).client_trackers():
-        state = hass.states.get(tracker)
-        value = state.attributes.get("mac") if state is not None else None
-        if isinstance(value, str) and (mac := parse_bssid(value)):
-            found.append((tracker, mac))
+    for listener in ListenerIndex.read(entities).listeners.values():
+        listening = listener_state(hass.states.get(listener.status) if listener.status else None) == "listening"
+        for tracker in listener.clients:
+            state = hass.states.get(tracker)
+            value = state.attributes.get("mac") if state is not None else None
+            if state is not None and isinstance(value, str) and (mac := parse_bssid(value)):
+                found.append((tracker, mac, listening and state.state == "home"))
     return found
 
 
@@ -302,11 +310,12 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
 
     A device the router does not list, heard talking to a declared access point, is new to
     review; a known one gains the listener as a source and its tracker, read as a scan.
-    Nothing is read while the listeners' source is turned off.
+    A client heard now has been seen now, whenever its tracker last reported. Nothing is
+    read while the listeners' source is turned off.
     """
     if LISTENER_SOURCE in disabled:
         return
-    for tracker, mac in _heard_clients(hass, entities):
+    for tracker, mac, heard_now in _heard_clients(hass, entities):
         if not owners[mac]:
             new_row(mac)
         for key in owners[mac]:
@@ -315,6 +324,8 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
                 item["sources"].append(LISTENER_SOURCE)
             if tracker not in item["trackers"]:
                 item["trackers"] = sorted({*item["trackers"], tracker})
+            if heard_now:
+                item["located_at"] = max(float(item.get("located_at") or 0.0), time.time())
 
 
 def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
@@ -610,8 +621,12 @@ def _fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[s
         if not record.get("state_entity"):
             for k, v in suggested_sources(hass, item["device"], entry.options.get(DISABLED_SOURCES, ())).items():
                 record.setdefault(k, v)
-        if len(item["trackers"]) == 1 and not record.get("inventory_tracker"):
-            tracker = item["trackers"][0]
+        # A Wi-Fi listener's tracker belongs to the listener, never to the client's device:
+        # it is read with the attached reports and is not adopted.
+        registry = er.async_get(hass)
+        trackers = [tracker for tracker in item["trackers"] if not is_listener_tracker(registry.async_get(tracker))]
+        if len(trackers) == 1 and not record.get("inventory_tracker"):
+            tracker = trackers[0]
             state = hass.states.get(tracker)
             if state and state.attributes.get("source_type") == "router":
                 record["inventory_tracker"] = tracker

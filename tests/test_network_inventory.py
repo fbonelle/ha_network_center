@@ -1,4 +1,6 @@
 """Network inventory discovery, reconciliation and native presence regressions."""
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Obj
@@ -10,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center.coordinator import parse_nodes
 from custom_components.ha_network_center.network_inventory import (
-    adopt_router_tracker, arp_neighbors, decision, presentation, preview, readable,
+    adopt_router_tracker, arp_neighbors, decision, inventory_rows, presentation, preview, readable,
 )
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.sources import inventory_observation, read_trackers, silence, tracker_silence
@@ -38,17 +40,30 @@ class InventoryTests(TestCase):
                     platform="mqtt", disabled_by=None, device_id="listener", domain="device_tracker")
         new = Obj(entity_id="device_tracker.new", unique_id="hnc_listener_020000000001_client_020000000003",
                   platform="mqtt", disabled_by=None, device_id="listener", domain="device_tracker")
+        listening = Obj(entity_id="sensor.listener_status", unique_id="hnc_listener_020000000001_status",
+                        platform="mqtt", disabled_by=None, device_id="listener", domain="sensor")
         self.entry.data["nodes"][0]["mac_addresses"] = [self.mac]
         self.devices.append(Obj(id="listener", name="Synthetic listener", name_by_user=None, disabled_by=None,
                                 identifiers={("mqtt", "hnc_listener_020000000001")}, connections=set(),
                                 manufacturer="Network Center", model="Wi-Fi listener (Docker)"))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get",
-                                return_value=Obj(entities={known.entity_id: known, new.entity_id: new})))
+                                return_value=Obj(entities={item.entity_id: item for item in (known, new, listening)})))
         self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
                                 return_value=[known, new]))
-        states = {"device_tracker.known": State("device_tracker.known", "home", {"mac": self.mac}),
-                  "device_tracker.new": State("device_tracker.new", "not_home", {"mac": "02:00:00:00:00:03"})}
+        long_ago = datetime.fromtimestamp(1000, UTC)
+        states = {"device_tracker.known": State("device_tracker.known", "home", {"mac": self.mac},
+                                                last_changed=long_ago, last_reported=long_ago, last_updated=long_ago),
+                  "device_tracker.new": State("device_tracker.new", "not_home", {"mac": "02:00:00:00:00:03"}),
+                  "sensor.listener_status": State("sensor.listener_status", "listening")}
         self.hass.states = Obj(get=states.get)
+        heard = inventory_rows(self.hass, self.entry)
+        self.assertGreater(heard[self.node]["located_at"], time.time() - 60,
+                           "a client heard now has been seen now, whenever its tracker last reported")
+        self.assertNotIn("located_at", heard["mac:02:00:00:00:00:03"], "a client no longer heard has not")
+        states["sensor.listener_status"] = State("sensor.listener_status", "error")
+        self.assertNotIn("located_at", inventory_rows(self.hass, self.entry)[self.node],
+                         "a listener that stopped listening has seen nothing")
+        states["sensor.listener_status"] = State("sensor.listener_status", "listening")
         rows = {row["key"]: row for row in preview(self.hass, self.entry)["rows"]}
         self.assertNotIn("listener", rows, "the listener itself is not a device to review")
         self.assertEqual((rows[self.node]["sources"], rows[self.node]["trackers"]),

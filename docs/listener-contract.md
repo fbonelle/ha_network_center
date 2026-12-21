@@ -88,12 +88,20 @@ Attributes (`client/<mac>/attributes`):
 | `band` | `2.4` or `5`. |
 | `frequency`, `channel` | Where the last frame was heard (MHz, channel number). |
 | `listener_rssi` | The signal of the client's last frame **at the listener**, in dBm, or null. It says how well the listener hears the client, never the quality of the client's link. |
-| `last_seen`, `last_seen_ts` | When the client was last heard (ISO 8601 UTC, Unix seconds). |
-| `frames` | Frames heard since the client was first heard. |
+| `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). |
 
-Attributes are published at once when the BSSID, network name or frequency changes, and
-otherwise at most once every five minutes while the client is heard. A client never takes a band from a
-6 GHz radio: neither listener hears 6 GHz.
+Attributes are published when the BSSID, network name or frequency changes, and when the client
+leaves or comes back; never on a schedule. A client that stays where it is publishes nothing:
+each publication would be a state write in Home Assistant's Recorder, and the tracker's state
+already says that the client is heard. So `last_seen` and `listener_rssi` date from the last
+publication: when the client joined, moved or came back while it is `home`, and when it was
+last heard once it is `not_home`. A reader that needs to know whether a `home` client is
+current reads the listener's state (`listening`, and available), not the age of the tracker.
+A client never takes a band from a 6 GHz radio: neither listener hears 6 GHz.
+
+After a restart the listener takes back, from the messages the broker retained, the clients it
+left: one it left `home` stays `home` as from the restart and has the away delay to be heard
+again; one it left `not_home` keeps the time it was last heard.
 
 ## Radios
 
@@ -116,6 +124,7 @@ longer declared has its entity removed.
 | `state` | `listening`, `idle` or `error`. |
 | `interface` | The listening interface. |
 | `bands` | Bands of the frequencies listened to now. |
+| `supported_bands` | Bands the listener can listen on (`2.4`, `5`), whatever it listens to now: those of the frequencies its card and regulatory domain allow. A listener that leaves the field out is read as `2.4` and `5`. |
 | `declared` | Number of declared BSSIDs. |
 | `frequencies` | Frequencies (MHz) listened to now, in turn. |
 | `clients` | Clients currently `home`. |
@@ -125,13 +134,20 @@ longer declared has its entity removed.
 
 Network Center reads the listener through Home Assistant only and needs no setting: it knows a
 listener by its device (manufacturer and model above) and each entity by its unique identifier.
-It fills the slots with the BSSIDs it declares while its supervision runs, writing a slot only
-when its published value differs, and empties every slot while its **Wi-Fi listeners** source is
-turned off. A client tracker that is `home` with a declared BSSID places that client under the
-access point of the BSSID, as an estimate below what a router or the client's own BSSID names,
-and counts as presence evidence of the rank of a network scan; the client joins the inventory by
-its `mac`. A radio's `channel_width` and `standard` are offered in the radio window, never
-written without the administrator. `listener_rssi` is never read as link quality. See the
+A listener is optional, and there may be several: each is read on its own, and none is expected.
+It fills each listener's slots with the BSSIDs it declares on the bands that listener supports
+(`supported_bands`), and those whose band it does not declare, while its supervision runs,
+writing a slot only when its published value differs, and empties every slot while its
+**Wi-Fi listeners** source is turned off. A client tracker that is `home` with a declared BSSID
+places that client under the access point of the BSSID, as an estimate below what a router or
+the client's own BSSID names, and counts as presence evidence of the rank of a network scan; the
+client joins the inventory by its `mac`. Since a listener publishes a client on change only,
+such a tracker counts whatever its age while the listener's status is available and
+`listening`; a listener that is offline, idle or in error says nothing through the trackers it
+left. Between two listeners that hear one client, or one radio, the most recent report decides.
+A radio's `channel_width` and `standard` are offered in the radio window, never written without
+the administrator, and the BSSID a client is heard with tells which radio of its access point
+serves it. `listener_rssi` is never read as link quality. See the
 [specification](../SPECIFICATION.md#sources-freshness-and-attachment).
 
 ## Listening plan

@@ -10,7 +10,7 @@
     "instant": {"type": "string", "format": "date-time"},
     "client": {
       "type": "object",
-      "required": ["contract", "mac", "bssid", "ssid", "band", "frequency", "channel", "listener_rssi", "last_seen", "last_seen_ts", "frames"],
+      "required": ["contract", "mac", "bssid", "ssid", "band", "frequency", "channel", "listener_rssi", "last_seen", "last_seen_ts"],
       "properties": {
         "contract": {"const": 1},
         "mac": {"$ref": "#/$defs/mac"},
@@ -21,8 +21,7 @@
         "channel": {"$ref": "#/$defs/channel"},
         "listener_rssi": {"type": ["integer", "null"], "minimum": -128, "maximum": 0},
         "last_seen": {"$ref": "#/$defs/instant"},
-        "last_seen_ts": {"type": "integer", "minimum": 0},
-        "frames": {"type": "integer", "minimum": 0}
+        "last_seen_ts": {"type": "integer", "minimum": 0}
       }
     },
     "radio": {
@@ -43,13 +42,14 @@
     },
     "info": {
       "type": "object",
-      "required": ["contract", "state", "version", "interface", "bands", "declared", "frequencies", "clients", "dropped"],
+      "required": ["contract", "state", "version", "interface", "bands", "supported_bands", "declared", "frequencies", "clients", "dropped"],
       "properties": {
         "contract": {"const": 1},
         "state": {"enum": ["listening", "idle", "error"]},
         "version": {"type": "string"},
         "interface": {"type": "string"},
         "bands": {"type": "array", "items": {"$ref": "#/$defs/band"}, "uniqueItems": true},
+        "supported_bands": {"type": "array", "items": {"$ref": "#/$defs/band"}, "uniqueItems": true},
         "declared": {"type": "integer", "minimum": 0, "maximum": 76},
         "frequencies": {"type": "array", "items": {"$ref": "#/$defs/frequency"}},
         "clients": {"type": "integer", "minimum": 0},

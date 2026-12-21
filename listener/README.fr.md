@@ -81,9 +81,13 @@ l'écouteur entend le client, pas la qualité de la liaison du client.
 
 ## Dans Centre réseau
 
-Centre réseau trouve l'écouteur tout seul : rien n'est à régler. Il écrit les BSSID déclarés
-dans **Radios et réseaux Wi-Fi** dans les quatre entités **BSSID à écouter**, place chaque client
+Centre réseau trouve l'écouteur tout seul : rien n'est à régler. Un écouteur est optionnel, et
+plusieurs peuvent tourner côte à côte. Il écrit les BSSID déclarés dans **Radios et réseaux
+Wi-Fi**, sur les bandes que cet écouteur peut entendre, dans les quatre entités **BSSID à
+écouter**, place chaque client
 entendu sous la borne de son BSSID, ajoute à l'inventaire les clients que le routeur ne liste
-pas, et propose dans la fenêtre des radios ce que l'écouteur entend de chaque radio. Couper
+pas, et propose dans la fenêtre des radios ce que l'écouteur entend de chaque radio. L'écouteur
+publie un client quand il arrive, change de borne, part ou revient, jamais à intervalle fixe :
+Centre réseau tient un client pour présent tant que l'écouteur est en ligne et à l'écoute. Couper
 **Écouteurs Wi-Fi** dans **Configuration → Sources réseau** vide ces entités : l'écouteur ne
 garde alors plus rien. Voir [Écouteurs Wi-Fi](../docs/fr/user-guide.md#écouteurs-wi-fi).

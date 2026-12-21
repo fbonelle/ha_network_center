@@ -22,7 +22,7 @@ from uuid import UUID
 from .attachment import access_point_candidates
 from .models import Node
 from .network_sources import RADIO_NODES
-from .radios import MAX_NETWORKS, MAX_RADIOS, Radio, band_value, bands_of, names_of, radio_of, radios_of
+from .radios import MAX_NETWORKS, MAX_RADIOS, Radio, band_value, bands_of, link_declaration, names_of, radios_of
 from .topology import Topology
 
 # How far the last octet of a BSSID may be from an address of its equipment: vendors derive
@@ -89,10 +89,15 @@ def deduced_band(topology: Topology, ssid: str | None, access_point: str | None,
     return next(iter(bands))
 
 
-def link_radio(topology: Topology, access_point: str | None, bssid: str | None, band: float | None) -> Radio | None:
-    """The radio a client is on: the one its BSSID belongs to, else the access point's only radio of its band."""
+def link_facts(topology: Topology, access_point: str | None, bssid: str | None,
+               band: float | None) -> tuple[str | None, int | None]:
+    """The Wi-Fi standard and the declared capacity of a client's link under its access point.
+
+    Those of the radio its BSSID belongs to, else what the access point's radios of its band
+    all declare alike (see ``link_declaration``).
+    """
     owner = topology.nodes.get(UUID(access_point)) if access_point else None
-    return radio_of(owner.wifi_radios, bssid, band) if owner else None
+    return link_declaration(owner.wifi_radios, bssid, band) if owner else (None, None)
 
 
 def network_issues(topology: Topology, access_point: str | None, ssid: str | None, measured_band: float | None) -> list[str]:

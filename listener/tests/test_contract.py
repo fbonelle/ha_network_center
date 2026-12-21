@@ -68,7 +68,7 @@ class Topics(unittest.TestCase):
 
 class Payloads(unittest.TestCase):
     def test_client_attributes(self) -> None:
-        client = Client(CLIENT, AP_5, 5240, -61, 1_767_000_000.4, 12)
+        client = Client(CLIENT, AP_5, 5240, -61, 1_767_000_000.4)
         radio = Radio(AP_5, 5240, SSID)
         attributes = json.loads(client_attributes(client, radio))
         self.assertEqual(attributes["contract"], CONTRACT_VERSION)
@@ -85,8 +85,12 @@ class Payloads(unittest.TestCase):
         self.assertIsNone(json.loads(radio_attributes(Radio(AP_5, 5240)))["last_beacon"])
 
     def test_info(self) -> None:
-        info = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[2412, 5240], clients=2, dropped=0))
-        self.assertEqual(info["bands"], ["2.4", "5"])
+        info = json.loads(info_payload(
+            "listening", interface="wl0", declared=3, frequencies=[2412], usable=[2412, 2437, 5240, 5500], clients=2, dropped=0))
+        self.assertEqual(info["bands"], ["2.4"], "the bands listened to now")
+        self.assertEqual(info["supported_bands"], ["2.4", "5"], "the bands the card can listen on")
+        only = json.loads(info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412], clients=0, dropped=0))
+        self.assertEqual(only["supported_bands"], ["2.4"])
         self.assertEqual(info["state"], "listening")
 
 
@@ -104,11 +108,11 @@ class Schema(unittest.TestCase):
         validator = jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")), format_checker=jsonschema.FormatChecker())
         radio = Radio(AP_5, 5240, SSID, 48, 80, "wifi6", 1_767_000_000)
         payloads = [
-            client_attributes(Client(CLIENT, AP_5, 5240, -61, 1_767_000_000, 12), radio),
-            client_attributes(Client(CLIENT, AP_24, 2412, None, 1_767_000_000, 0), None),
+            client_attributes(Client(CLIENT, AP_5, 5240, -61, 1_767_000_000), radio),
+            client_attributes(Client(CLIENT, AP_24, 2412, None, 1_767_000_000), None),
             radio_attributes(radio),
             radio_attributes(Radio(AP_24, 2462)),
-            info_payload("idle", interface="wl0", declared=0, frequencies=[], clients=0, dropped=0),
+            info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412, 5240], clients=0, dropped=0),
         ]
         for payload in payloads:
             with self.subTest(payload=payload[:40]):
@@ -198,6 +202,7 @@ def service(broker: _Broker, now: list[float]) -> tuple[Service, _Capture]:
     found = Service(config, card=_Card(), clock=lambda: now[0])  # type: ignore[arg-type]
     capture = _Capture()
     found._contract = contract("en")
+    found._frequencies = (2412, 5240)
     found._capture = capture  # type: ignore[assignment]
     found._client = broker  # type: ignore[assignment]
     return found, capture
@@ -212,6 +217,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(broker.last(f"{BASE}/bssids/1"), "02005e000001 02005e000002")
         info = json.loads(broker.last(f"{BASE}/info") or "{}")
         self.assertEqual((info["state"], info["declared"]), ("listening", 2))
+        self.assertEqual(info["supported_bands"], ["2.4", "5"])
         await s._set_slot(1, "not a list")
         self.assertEqual(capture.declared, frozenset({AP_5, AP_24}))
 
@@ -227,10 +233,16 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(broker.last(f"{client_base}/state"), "home")
         self.assertEqual(json.loads(broker.last(f"{client_base}/attributes") or "{}")["ssid"], SSID)
         self.assertEqual(broker.last(f"{BASE}/radio/02005e000001/state"), "48")
-        for change in s._tracker.tick(now[0] + 300):
+        sent = len(broker.published)
+        for moment in (now[0] + 60, now[0] + 240):
+            for change in [*s._tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -57), moment), *s._tracker.tick(moment)]:
+                await s._publish_change(change)
+        self.assertEqual(len(broker.published), sent, "a client that stays where it is publishes nothing")
+        for change in s._tracker.tick(now[0] + 540):
             await s._publish_change(change)
         self.assertEqual(broker.last(f"{client_base}/state"), "not_home")
-        for change in s._tracker.tick(now[0] + 7 * 86_400):
+        self.assertEqual(json.loads(broker.last(f"{client_base}/attributes") or "{}")["last_seen_ts"], now[0] + 240)
+        for change in s._tracker.tick(now[0] + 240 + 7 * 86_400):
             await s._publish_change(change)
         self.assertEqual(broker.last(f"{client_base}/attributes"), "")
         self.assertEqual(broker.last(f"homeassistant/device_tracker/hnc_listener_{LISTENER}/client_02005e100001/config"), "")
@@ -240,7 +252,10 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         retained = [
             (f"{BASE}/bssids/1", "02005e000001"),
             (f"{BASE}/bssids/3", "garbage"),
-            (f"{BASE}/client/02005e100001/attributes", json.dumps({"bssid": AP_5, "frequency": 5240, "last_seen_ts": 9_900, "frames": 4})),
+            (f"{BASE}/client/02005e100001/state", "home"),
+            (f"{BASE}/client/02005e100001/attributes", json.dumps({"bssid": AP_5, "frequency": 5240, "last_seen_ts": 100})),
+            (f"{BASE}/client/02005e100002/attributes", json.dumps({"bssid": AP_5, "frequency": 5240, "last_seen_ts": 9_990})),
+            (f"{BASE}/client/02005e100002/state", "not_home"),
             (f"{BASE}/client/zzzz/attributes", "{}"),
             (f"{BASE}/radio/02005e000002/attributes", json.dumps({"frequency": 2462})),
             (f"{BASE}/radio/02005e000001/attributes", "not json"),
@@ -249,7 +264,8 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         s, capture = service(broker, now)
         removals = await s._restore(broker)  # type: ignore[arg-type]
         self.assertEqual(capture.declared, frozenset({AP_5}))
-        self.assertTrue(s._tracker.clients[CLIENT].home)
+        self.assertTrue(s._tracker.clients[CLIENT].home, "left present, it stays present whatever the age of its attributes")
+        self.assertFalse(s._tracker.clients["02:00:5e:10:00:02"].home, "left away, it stays away")
         # The radio kept for a BSSID no longer declared is removed from the broker.
         self.assertEqual([(c.key, c.action.value) for c in removals], [(AP_24, "remove")])
         self.assertEqual(broker.subscribed, [])
