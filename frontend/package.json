@@ -9,7 +9,7 @@
   "devDependencies": {
     "@mdi/js": "7.4.47",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "echarts": "6.1.0"
