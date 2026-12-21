@@ -18,7 +18,7 @@ from .attachment_changes import AttachmentTracker
 from .event import record_change
 from .link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
 from .models import Node
-from .network_sources import RADIO_NODES
+from .network_sources import RADIO_NODES, client_band
 from .ports import path_rates, port_facts
 from .provider_settings import SourceStates
 from .refresh_readings import RefreshReadings, compact
@@ -157,9 +157,11 @@ class WifiRefresh:
     def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float) -> None:
         """Read a router's cable report for a Wi-Fi interface as a client seen through a bridge.
 
-        A MAC address belongs to one interface: the address a radio reading described (a band,
-        an access point, a BSSID, a network name, or the router's own list of Wi-Fi clients)
-        is a Wi-Fi interface and never comes on a cable. When the router reports it wired, it
+        A MAC address belongs to one interface: the address its router tracker described on a
+        radio (the tracker's own band, BSSID or network name, or the router listing it among its
+        Wi-Fi clients) is a Wi-Fi interface and never comes on a cable. Only what that tracker
+        says counts: another tracker or a sensor of the same record may describe another
+        interface of the equipment (a laptop's Wi-Fi beside its dock). When the router reports it wired, it
         sees it through a bridge: an access point on a cable whose clients it has not learnt
         yet (a mesh access point the client just roamed to), or one outside its mesh. Within
         ``last_radio_days`` of the last radio reading of the same router tracker, such a report
@@ -179,9 +181,10 @@ class WifiRefresh:
                     or self.topology.children[node_id]):
                 continue
             info = readings.wifi[node_id]
-            medium = info.get("reported_medium")
-            on_radio = bool(readings.wifi_bands.get(node_id, (None, None))[0] is not None or node_id in readings.observed_wifi
-                            or info.get("observed_bssid") or info.get("observed_ssid") or medium == "wifi")
+            medium, evidence = info.get("reported_medium"), info.get("wifi_evidence", {})
+            on_radio = (medium == "wifi"
+                        or any((item := evidence.get(key)) and item.get("entity") == tracker for key in ("ssid", "bssid"))
+                        or client_band(self.source_states.get(tracker), now, node.network_max_age) is not None)
             if on_radio:
                 previous = self.radio_seen.get(node_id)
                 changed |= previous is None or previous[0] != tracker
@@ -261,7 +264,12 @@ class WifiRefresh:
                 band = band if link == "wifi" and band is not None else previous[2] if previous and link == "wifi" == previous[0] else None
                 self.last_link[node_id] = (link, now, band)
                 changed |= previous is None or previous[0] != link or previous[2] != band
-                readings.detected_links[node_id] = (link, source, None, None)
+                if readings.wifi[node_id].get("bridged_wired") and (seen := self.radio_seen.get(node_id)):
+                    # Seen through a bridge: the router names no radio now, so the link reads as the
+                    # last one a radio described, with its band and the time of that reading.
+                    readings.detected_links[node_id] = ("wifi", "last_known", seen[1], band)
+                else:
+                    readings.detected_links[node_id] = (link, source, None, None)
             elif (kept := self.last_link.get(node_id)) and now - kept[1] < keep:
                 readings.detected_links[node_id] = (kept[0], "last_known", kept[1], kept[2])
             if node_id in readings.detected_links:
