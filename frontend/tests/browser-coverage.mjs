@@ -326,7 +326,10 @@ try {
     // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings",
-      "effect","bulkeffect","linkquestion"];
+      "effect","bulkeffect","linkquestion",
+      // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
+      // constellation for its contrast, its stage and targets having their own check below).
+      "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation"];
     // One width in the light theme and the other in the dark one, so the contrast of text is
     // checked in both themes; then the narrowest width again with times in 12 hours, as a
     // profile may ask, where they are the longest.

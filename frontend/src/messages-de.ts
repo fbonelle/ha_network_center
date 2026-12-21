@@ -728,6 +728,8 @@ const topologyMessagesDe = {
     "remember_navigation": "Öffnet wieder den Zweig und die Position, die du verlassen hast.",
     "share_selection": "Ein hier ausgewähltes Gerät ist auch in den anderen Network-Center-Karten der Seite ausgewählt.",
     "tap_action": "Standardmäßig öffnet ein Tippen die eigenen Details der Karte.",
+    "navigation_path": "Der Pfad eines Dashboards, oder #name, um ein Pop-up auf diesem Dashboard zu öffnen.",
+    "navigation_replace": "Die Zurück-Taste überspringt dann die Seite, auf der diese Karte steht.",
     "editable": "Erlaubt einem Administrator, Zuordnungen in der Karte zu ändern.",
     "status_labels": "Nennt den Status jedes Geräts oder nur derer, die Aufmerksamkeit brauchen.",
     "show_network_status": "Zeigt den Netzwerkzustand und den Internetstatus in der Kopfzeile.",
@@ -747,7 +749,12 @@ const topologyMessagesDe = {
   },
   "card_interactions": {
     "tap_action": "Beim Antippen eines Geräts",
-    "share_selection": "Auswahl mit den anderen Network-Center-Karten teilen"
+    "share_selection": "Auswahl mit den anderen Network-Center-Karten teilen",
+    "tap_details": "Seine Details in der Karte öffnen",
+    "tap_more_info": "„Weitere Informationen“ von Home Assistant öffnen",
+    "tap_navigate": "Zu einer Seite wechseln",
+    "navigation_path": "Zu öffnende Seite",
+    "navigation_replace": "Seite im Verlauf ersetzen"
   },
   "card_controls": {
     "view_settings": "Ansicht und Filter",
@@ -868,7 +875,6 @@ const topologyMessagesDe = {
     "save_one": "{count} Antwort speichern",
     "save_other": "{count} Antworten speichern",
     "saved": "Antworten gespeichert",
-    "failed": "Eine Auswahl konnte nicht gespeichert werden; die anderen schon.",
     "not_reported": "Zugangspunkt nicht gemeldet",
     "access_point_label": "Access Point",
     "not_reported_by_router": "vom Router nicht gemeldet",
@@ -902,10 +908,21 @@ const topologyMessagesDe = {
     "todo_link_one": "{count}, dessen Verbindung seit mehr als {days} unbekannt ist",
     "todo_link_other": "{count}, deren Verbindung seit mehr als {days} unbekannt ist",
     "todo_absent": "Abwesende Geräte werden nicht gefragt: {count}.",
-    "todo_place": "Zuordnen…",
+    "todo_place": "Zuordnen…"
+  },
+  "attachment_outcome": {
     "row_saved": "Gespeichert.",
+    "row_already": "Bereits hier zugeordnet.",
+    "row_skipped": "Nicht mehr angeboten: Die Zuordnung hat sich geändert. Fenster erneut öffnen, um sie zu sehen.",
     "row_changed": "Inzwischen in einem anderen Fenster geändert: schließen und erneut öffnen, um die aktuelle Zuordnung zu sehen.",
-    "row_failed": "Nicht gespeichert: erneut versuchen."
+    "row_failed": "Nicht gespeichert: erneut versuchen.",
+    "partial_title": "Teilweise gespeichert",
+    "saved_one": "{count} gespeichert",
+    "saved_other": "{count} gespeichert",
+    "pending_one": "{count} nicht gespeichert",
+    "pending_other": "{count} nicht gespeichert",
+    "partial_text": "{saved}, {pending}. Die nicht gespeicherten Geräte bleiben ausgewählt.",
+    "none_text": "Jedes Gerät nennt den Grund; die nicht gespeicherten Geräte bleiben ausgewählt."
   },
   "placement": {"choose": "Gerät wählen…", 
     "row_target": "Ziel von {name}",

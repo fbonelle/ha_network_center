@@ -378,14 +378,19 @@ function lanTopologyShowDiscoveryWindow(this: LanTopologyView) {
   shell.setSaveMode("now", this.messages.settings.save_now);
   const switches = document.createElement("div");
   switches.className = "network-switches";
+  // The window tells its own refusals: Operation, behind it, cannot be seen.
+  const status = document.createElement("p");
+  status.className = "display-hint";
+  status.setAttribute("role", "status");
+  status.hidden = true;
   this.windowControls = new Map();
-  for (const key of ["automatic_discovery", "discovery_notifications", "discovery_events"] as const) {
-    const row = networkControlRow(key, input => void this.setNetworkControl(key, input));
+  for (const key of discoveryControlKeys) {
+    const row = networkControlRow(key, input => void this.setNetworkControl(key, input, status));
     this.windowControls.set(key, row);
     switches.append(row.label);
   }
   this.discoveryWindowSettings = new DiscoverySettings(() => this.current);
-  shell.body.replaceChildren(switches, this.discoveryWindowSettings.element);
+  shell.body.replaceChildren(switches, status, this.discoveryWindowSettings.element);
   this.renderNetworkControls();
   this.discoveryWindowSettings.element.open = true;
   this.discoveryWindowSettings.expand();

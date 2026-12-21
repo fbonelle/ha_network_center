@@ -276,6 +276,7 @@
         }
         if (type === "ha_network_center/set_network_control") {
           window.controlWrites = (window.controlWrites ?? 0) + 1;
+          if (window.refuseControls) throw {code: "not_loaded", message: "refused"};
           snapshot.network_controls = {...snapshot.network_controls, [message.key]:message.enabled};
           publishAll({...snapshot, revision:++snapshot.revision});
           return message.enabled;
@@ -333,21 +334,32 @@
             confirmation:"wp-" + message.node};
         }
         if (type === "ha_network_center/place_clients" && message.text !== undefined) {
-          // A pasted list: two clients; each destination previews with a token of its own.
+          // A pasted list: two clients; each destination previews with a token of its own. A test
+          // names the clients a destination no longer offers, and the clients whose write is refused.
+          if (window.placementDelay) await new Promise(resolve => setTimeout(resolve, window.placementDelay));
           if (confirmation) {
             assert(confirmation === "preview-" + message.target,"Placement applied with another destination's token");
             window.placementCommits = [...(window.placementCommits ?? []), message.target + ":" + selected.join()];
+            const refused = selected.find(id => window.placementRefuse?.[id]);
+            if (refused) throw {code: window.placementRefuse[refused], message:"refused"};
             return {applied:selected.length};
           }
-          return {rows:["2","3"].map((node,i)=>({line:i+1,node,evidence:"IP",status:"matched",before:"0",before_mode:"network"})),
+          return {rows:["2","3"].map((node,i)=>({line:i+1,node,evidence:"IP",before:"0",before_mode:"network",
+            seen:{parent_id:null, link:null},
+            status: window.placementIneligible?.[message.target]?.includes(node) ? "invalid" : "matched"})),
             confirmation:"preview-" + message.target};
         }
         if (type === "ha_network_center/place_clients") {
+          // One client: dropped on a hub, or a row of a pasted list tried alone after a refused group.
+          const node = message.node ?? "2";
           if (confirmation) {
-            assert(confirmation === "preview" && selected.join() === "2","Unexpected placement selection");
+            assert(confirmation === "preview-one-" + node && selected.join() === node,"Unexpected placement selection");
+            window.placementCommits = [...(window.placementCommits ?? []), message.target + ":" + node + "!"];
+            if (window.placementRefuse?.[node]) throw {code: window.placementRefuse[node], message:"refused"};
             return {applied:1};
           }
-          return {rows:[{line:1,node:"2",evidence:"IP",status:"matched",before:"1",before_mode:"wifi"}],confirmation:"preview"};
+          return {rows:[{line:1,node,evidence:"—",status:"matched",before:"1",before_mode:"wifi",seen:{parent_id:"1",link:"wifi"}}],
+            confirmation:"preview-one-" + node};
         }
         if (type === "ha_network_center/network_inventory") {
           if (window.inventoryUnreadable) throw {code:"failed"};
@@ -1953,6 +1965,39 @@
           "Saving again sends the refused answer alone");
         linkDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // #88: the same answer for two devices, refused for one: the banner says the save was partial.
+        showWaitingPlacement(panelRoot, hass, [...nodes,
+          {node_id:"unlinked-1", name:"Garage sensor", parent_id:null, link:"unknown", network_router_id:"0",
+           own_status:"online", effective_status:"online", link_to_specify:true},
+          {node_id:"unlinked-2", name:"Irrigation gateway", parent_id:null, link:"unknown",
+           own_status:"online", effective_status:"online", link_to_specify:true}], topologyLocale("fr"), ["unlinked-1","unlinked-2"]);
+        const partialDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        for (const client of partialDialog.querySelectorAll(".nc-waiting-client")) client.querySelector('input[value="wifi"]').click();
+        window.bulkUpdates = [];
+        window.refuseUpdates = ["unlinked-2"];
+        partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        const [partialFirst, partialSecond] = partialDialog.querySelectorAll(".nc-waiting-client");
+        assert(window.bulkUpdates.map(update => update.node_ids.join()).join("|") === "unlinked-1,unlinked-2|unlinked-1|unlinked-2" &&
+          partialDialog.querySelector(".nc-dialog-banner strong").textContent === "Enregistrement partiel" &&
+          partialFirst.querySelector(".nc-waiting-outcome").textContent === "Enregistré." &&
+          /entre-temps/.test(partialSecond.querySelector(".nc-waiting-outcome").textContent) &&
+          partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 1 réponse",
+          "A partial save must say so, with each device's outcome: " + partialDialog.querySelector(".nc-dialog-banner")?.textContent);
+        window.refuseUpdates = [];
+        window.bulkUpdates = [];
+        partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').focus();
+        partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        assert(window.bulkUpdates.length === 1 && window.bulkUpdates[0].node_ids.join() === "unlinked-2" &&
+          partialDialog.querySelector(".nc-dialog-banner").hidden &&
+          partialDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées") &&
+          partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]') === partialDialog.getRootNode().activeElement,
+          "Saving again must leave the saved device alone, clear the partial banner and hand the focus to Close");
+        partialDialog.querySelector(".nc-dialog-close").click();
+        await settle();
         // To do: the faults that last name the threshold as a minimum and the oldest date, in one sentence.
         const longAgo = Date.now()/1000 - 10*86400;
         publishAll({...snapshot, revision: 925, nodes: nodes.map((node, index) => index===1 || index===2
@@ -2624,6 +2669,41 @@
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
         assert(controlKeys.length === 9 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
           controlKeys.slice(5).join() === "reverse_dns,probe_mdns,probe_netbios,probe_snmp","Wrong control grouping: "+controlKeys);
+        // #55: the discovery window holds the same discovery switches as Operation, in the same
+        // order and with one state; a refusal is told in the window, and the switch keeps the focus.
+        const writesBeforeWindow = window.controlWrites ?? 0;
+        panel.showDiscoveryWindow();
+        await settle();
+        const switchesWindow = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".network-switches"));
+        const windowKeys = [...switchesWindow.querySelectorAll(".network-switches [data-control]")].map(input => input.dataset.control);
+        assert(windowKeys.join() === controlKeys.slice(1, 4).join(), "The discovery window must hold Operation's discovery switches: " + windowKeys);
+        const inWindow = switchesWindow.querySelector('[data-control="automatic_discovery"]');
+        const inOperation = configPage.querySelector('[data-control="automatic_discovery"]');
+        const wasOn = inOperation.checked;
+        inWindow.focus();
+        inWindow.click();
+        await settle();
+        await settle();
+        assert(inWindow.checked === !wasOn && inOperation.checked === !wasOn && switchesWindow.getRootNode().activeElement === inWindow,
+          "A switch turned in the window must be turned in Operation too, and keep the focus");
+        inOperation.click();
+        await settle();
+        await settle();
+        assert(inWindow.checked === wasOn && inOperation.checked === wasOn, "A switch turned in Operation must be turned in the window too");
+        window.refuseControls = true;
+        inWindow.focus();
+        inWindow.click();
+        await settle();
+        await settle();
+        const windowStatus = switchesWindow.querySelector('.network-switches + [role="status"]');
+        assert(!windowStatus.hidden && windowStatus.textContent && inWindow.checked === wasOn && inOperation.checked === wasOn
+          && switchesWindow.getRootNode().activeElement === inWindow,
+          "A refused switch must be told in the window, keep its state and its focus");
+        window.refuseControls = false;
+        // The writes of this check are its own: the count of the switches below starts again from before it.
+        window.controlWrites = writesBeforeWindow;
+        switchesWindow.querySelector(".nc-dialog-close").click();
+        await settle();
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -3099,11 +3179,67 @@
         own[1].value = "0";
         own[1].dispatchEvent(new Event("change"));
         assert(pasted.querySelectorAll(".placement-rows small")[3].textContent.includes(typed[0].name),"The row does not show its own destination");
+        window.placementCommits = [];
         pasted.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
         await settle();
         await settle();
         assert(window.placementCommits?.join("|") === "1:2|0:3","Per-row destinations applied as " + window.placementCommits);
-        pasted.querySelector(".nc-dialog-close").click();
+        // #86: the window is released after a success, its rows told and locked, and Close answers.
+        const pastedRows = () => [...pasted.querySelectorAll(".placement-rows label")];
+        const pastedApply = () => pasted.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        assert(!pasted.hasAttribute("aria-busy") && !pasted.querySelector(".nc-dialog-body")?.inert &&
+          pastedRows().length === 2 && pastedRows().every(row => row.querySelector("input").disabled &&
+            row.querySelector(".nc-waiting-outcome")?.textContent === "Enregistré.") &&
+          pasted.querySelector(".nc-dialog-result").textContent.includes("Rattachement enregistré") && pastedApply().disabled,
+          "A saved pasted list must release the window and lock each row with its outcome");
+        pasted.querySelector('.nc-dialog-actions [data-kind="secondary"]').click();
+        assert(!pasted.open, "Close must answer after a save");
+        // #86, #87: a refusal releases the window too; a row the second destination no longer offers
+        // is told skipped, stays checked, and is the only row sent again.
+        showPlacement(mapRoot, hass, typed, topologyLocale("fr"), undefined, "1");
+        const again = [...mapRoot.querySelectorAll("dialog.placement")].at(-1);
+        again.querySelector("select").value = "wifi";
+        again.querySelector("select").dispatchEvent(new Event("change"));
+        again.querySelectorAll("select")[1].value = "1";
+        again.querySelector("textarea").value = "192.0.2.2\n192.0.2.3";
+        again.querySelector("textarea").dispatchEvent(new Event("input"));
+        await new Promise(resolve => setTimeout(resolve, 600));
+        await settle();
+        const againOwn = again.querySelectorAll(".nc-placement-row-target");
+        againOwn[1].value = "0";
+        againOwn[1].dispatchEvent(new Event("change"));
+        window.placementCommits = [];
+        window.placementIneligible = {"0": ["3"]};
+        window.placementDelay = 100;
+        const againApply = () => again.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        againApply().click();
+        againApply().click();
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await settle();
+        const [savedRow, skippedRow] = again.querySelectorAll(".placement-rows label");
+        assert(window.placementCommits.join("|") === "1:2", "A second press must send nothing, and a skipped row no write: " + window.placementCommits);
+        assert(!again.hasAttribute("aria-busy") && savedRow.querySelector("input").disabled &&
+          skippedRow.querySelector("input").checked && !skippedRow.querySelector("input").disabled &&
+          /Plus proposé/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) &&
+          again.querySelector(".nc-dialog-banner strong").textContent === "Enregistrement partiel" &&
+          again.querySelector(".nc-dialog-banner span").textContent ===
+            "1 enregistré, 1 non enregistré. Les appareils non enregistrés restent sélectionnés." &&
+          againApply().textContent === "Rattacher 1 client" && !againApply().disabled,
+          "A skipped row must be told, stay checked, and leave one row to send: " + again.querySelector(".nc-dialog-banner")?.textContent);
+        window.placementIneligible = {};
+        window.placementDelay = 0;
+        window.placementCommits = [];
+        window.placementRefuse = {"3": "revision_conflict"};
+        againApply().click();
+        await settle();
+        await settle();
+        assert(window.placementCommits.join("|") === "0:3" && !again.hasAttribute("aria-busy") &&
+          again.querySelector(".nc-dialog-banner strong").textContent === "Rien n’a été enregistré" &&
+          /entre-temps/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) && skippedRow.querySelector("input").checked,
+          "Saving again must send the pending row alone, and a refusal release the window: " + window.placementCommits);
+        window.placementRefuse = {};
+        again.querySelector('.nc-dialog-actions [data-kind="secondary"]').click();
+        assert(!again.open, "Close must answer after a refusal");
         mapRoot.querySelector('[data-map-key="edit"]').click();
         publish(snapshot);
         const diagramView = dedicatedCards[1].shadowRoot;
@@ -3315,6 +3451,32 @@
         for (let i = 0; i < 80 && summaryAttempts < 2; i++) await settle(50);
         assert(summaryAttempts === 2, "A refused summary subscription must be tried again on the same connection: " + summaryAttempts);
         scoped.remove();
+        // #46: while every subscription is refused, updates of Home Assistant on the same connection
+        // never ask again before the delay; a detached card asks nothing more, nor a reader refused.
+        const refusing = document.createElement("network-center-summary-card");
+        let summaryRefusals = 0, summaryRefusalCode = "not_loaded";
+        const refusingBackend = {subscribeMessage: async () => { summaryRefusals++; throw {code: summaryRefusalCode}; }};
+        const refusingHass = () => ({language:"fr", states:{"sensor.synthetic":{state:"ok"}}, formatEntityState:() => "Opérationnel",
+          connection:refusingBackend});
+        document.body.append(refusing);
+        refusing.setConfig({lan_entity:"sensor.synthetic", root:"0"});
+        for (let i = 0; i < 8; i++) {
+          refusing.hass = refusingHass();
+          await new Promise(resolve => setTimeout(resolve, 40));
+        }
+        assert(summaryRefusals === 1, "Updates of Home Assistant must not bypass the delay before a retry: " + summaryRefusals);
+        await new Promise(resolve => setTimeout(resolve, 400));
+        assert(summaryRefusals === 2, "The single retry must come after its delay: " + summaryRefusals);
+        refusing.remove();
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        assert(summaryRefusals === 2, "A detached card must ask nothing more: " + summaryRefusals);
+        summaryRefusalCode = "unauthorized";
+        document.body.append(refusing);
+        refusing.hass = refusingHass();
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        refusing.hass = refusingHass();
+        assert(summaryRefusals === 3, "A reader refused the network must not be asked again: " + summaryRefusals);
+        refusing.remove();
         // The overview without tabs is offered in the card picker, named apart from the tabbed one.
         document.documentElement.lang = "fr-FR";
         const alone = window.customCards.filter(c => c.type === "network-center-home-card");

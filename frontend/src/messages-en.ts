@@ -728,6 +728,8 @@ const topologyMessagesEn = {
     "remember_navigation": "Reopens the branch and the position you left.",
     "share_selection": "A device selected here is selected in the other Network Center cards of the page.",
     "tap_action": "By default a tap opens the card’s own details.",
+    "navigation_path": "A dashboard path, or #name to open a pop-up on this dashboard.",
+    "navigation_replace": "The Back button then skips the page this card stands on.",
     "editable": "Lets an administrator change attachments from the card.",
     "status_labels": "Names the status of every device, or only of those that need attention.",
     "show_network_status": "Shows the network health and the Internet state in the header.",
@@ -747,7 +749,12 @@ const topologyMessagesEn = {
   },
   "card_interactions": {
     "tap_action": "On tap of a device",
-    "share_selection": "Share the selection with the other Network Center cards"
+    "share_selection": "Share the selection with the other Network Center cards",
+    "tap_details": "Open its details in the card",
+    "tap_more_info": "Open Home Assistant's more-info",
+    "tap_navigate": "Go to a page",
+    "navigation_path": "Page to open",
+    "navigation_replace": "Replace the page in the history"
   },
   "card_controls": {
     "view_settings": "View settings and filters",
@@ -868,7 +875,6 @@ const topologyMessagesEn = {
     "save_one": "Save {count} answer",
     "save_other": "Save {count} answers",
     "saved": "Answers saved",
-    "failed": "A choice could not be saved; the others were.",
     "not_reported": "access point not reported",
     "access_point_label": "Access point",
     "not_reported_by_router": "not reported by the router",
@@ -902,10 +908,21 @@ const topologyMessagesEn = {
     "todo_link_one": "{count} whose link has been unknown for more than {days}",
     "todo_link_other": "{count} whose link has been unknown for more than {days}",
     "todo_absent": "Absent devices are not asked: {count}.",
-    "todo_place": "Place…",
+    "todo_place": "Place…"
+  },
+  "attachment_outcome": {
     "row_saved": "Saved.",
+    "row_already": "Already attached here.",
+    "row_skipped": "No longer offered: its attachment changed. Reopen the window to see it.",
     "row_changed": "Changed meanwhile in another window: close and reopen to see where it is attached now.",
-    "row_failed": "Not saved: try again."
+    "row_failed": "Not saved: try again.",
+    "partial_title": "Partly saved",
+    "saved_one": "{count} saved",
+    "saved_other": "{count} saved",
+    "pending_one": "{count} not saved",
+    "pending_other": "{count} not saved",
+    "partial_text": "{saved}, {pending}. The devices not saved stay selected.",
+    "none_text": "Each device says why; the devices not saved stay selected."
   },
   "placement": {"choose": "Choose the equipment…", 
     "row_target": "Destination of {name}",

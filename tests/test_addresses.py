@@ -789,6 +789,32 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         failed = [item.args[2] for item in self.runtime.run_log.add.call_args_list if item.args[0] == "addresses"]
         self.assertEqual(failed, [{"failed": 1}] * 2, "every failed reading is counted for the day")
 
+    async def test_damaged_address_facts_are_set_aside_at_a_restart_and_the_store_rewritten(self):
+        # A text date in a backbone review and an unreadable gap made every reading fail again (#89).
+        saved = {"nodes": {
+            self.node: {"ip": "192.168.1.5", "ip_source": "arp", "known_since": 10.0,
+                        "backbone_change": {"at": "yesterday", "before": "192.168.1.4", "after": "192.168.1.5"}},
+            self.other: {"known_since": 10.0, "gap": {"source": "tplink_router", "since": "long ago"}},
+        }}
+        self.store.async_load.return_value = saved
+        monitor = AddressMonitor(self.hass, self.entry)
+        with self.assertLogs(addresses._LOGGER, "WARNING") as logs:
+            await monitor.restore()
+        self.assertEqual(logs.output, ["WARNING:custom_components.ha_network_center.addresses:Set aside unreadable address facts: count=2"],
+                         "the count alone is logged, never an identifier")
+        self.assertEqual(monitor.nodes, {self.node: {"ip": "192.168.1.5", "ip_source": "arp", "known_since": 10.0},
+                                         self.other: {"known_since": 10.0}},
+                         "each equipment keeps its readable facts")
+        self.rows[:] = [row(self.node, ["192.168.1.5"], sources=["arp"], macs=[MAC])]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+            await monitor.run()
+        self.assertEqual(monitor.findings["backbone_changes"], [])
+        self.store.async_save.assert_awaited()
+        written = self.store.async_save.call_args.args[0]["nodes"]
+        self.assertNotIn("backbone_change", written[self.node])
+        self.assertNotIn("gap", written[self.other], "the store is written again without what was set aside")
+
     async def test_a_reading_counts_itself_the_sweep_the_probes_and_reverse_dns_for_the_day(self):
         monitor = AddressMonitor(self.hass, self.entry)
         self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]

@@ -419,11 +419,22 @@ def set_switched_off(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     vol.Exclusive("text", "input"): vol.All(str, vol.Length(min=1, max=32768)),
     vol.Optional("selected"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
     vol.Optional("confirmation"): vol.Match(r"^[0-9a-f]{64}$"),
+    # The attachment each selected client had when the window that sends the change saw it.
+    vol.Optional("previous"): vol.All({vol.All(str, _uuid): {
+        vol.Required("parent_id"): vol.Any(None, vol.All(str, _uuid)),
+        vol.Required("link"): vol.Any(None, vol.In(("wired", "wifi", "mesh", "unknown"))),
+    }}, vol.Length(max=1000)),
 })
 @websocket_api.require_admin
 @callback
 def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Attach discovered Wi-Fi clients under the selected access point or router."""
+    """Attach discovered Wi-Fi clients under the selected access point or router.
+
+    The confirmation token refuses a write when the clients changed after the preview. A write
+    sent with `previous`, the parent and link each selected client had when the window saw it,
+    is also refused as `settings_changed` when another window changed one of them before that
+    preview. Nothing is written on refusal.
+    """
     if not (entry := _entry(hass, connection, msg)):
         return
     current = configuration(entry.data)
@@ -449,6 +460,11 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     selected = msg.get("selected", [])
     if not selected or not set(selected) <= candidates.keys():
         connection.send_error(msg["id"], "invalid_placement", "Select eligible rows")
+        return
+    if (seen := msg.get("previous")) is not None and any(
+            uid not in seen or _attachment(records[uid]) != _attachment(seen[uid]) for uid in selected):
+        _LOGGER.debug("Client placement rejected: an attachment changed since the window saw it")
+        connection.send_error(msg["id"], "settings_changed", "The attachment changed in the meantime")
         return
     records.update({key: candidates[key] for key in selected})
     try:

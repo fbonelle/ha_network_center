@@ -728,6 +728,8 @@ const topologyMessagesCa = {
     "remember_navigation": "Torna a obrir la branca i la posició que vau deixar.",
     "share_selection": "Un dispositiu seleccionat aquí queda seleccionat a les altres targetes de Network Center de la pàgina.",
     "tap_action": "Per defecte, un toc obre el detall propi de la targeta.",
+    "navigation_path": "El camí d’un tauler, o #nom per obrir una finestra emergent en aquest tauler.",
+    "navigation_replace": "El botó Enrere salta llavors la pàgina on és aquesta targeta.",
     "editable": "Permet a un administrador canviar les connexions des de la targeta.",
     "status_labels": "Anomena l’estat de cada dispositiu, o només dels que demanen atenció.",
     "show_network_status": "Mostra la salut de la xarxa i l’estat d’Internet a la capçalera.",
@@ -747,7 +749,12 @@ const topologyMessagesCa = {
   },
   "card_interactions": {
     "tap_action": "En tocar un equip",
-    "share_selection": "Compartir la selecció amb les altres targetes de Network Center"
+    "share_selection": "Compartir la selecció amb les altres targetes de Network Center",
+    "tap_details": "Obrir el seu detall a la targeta",
+    "tap_more_info": "Obrir «Més informació» de Home Assistant",
+    "tap_navigate": "Anar a una pàgina",
+    "navigation_path": "Pàgina que cal obrir",
+    "navigation_replace": "Substituir la pàgina a l’historial"
   },
   "card_controls": {
     "view_settings": "Visualització i filtres",
@@ -868,7 +875,6 @@ const topologyMessagesCa = {
     "save_one": "Desa {count} resposta",
     "save_other": "Desa {count} respostes",
     "saved": "Respostes desades",
-    "failed": "No s’ha pogut desar una elecció; les altres sí.",
     "not_reported": "punt d’accés no comunicat",
     "access_point_label": "Punt d’accés",
     "not_reported_by_router": "no comunicat pel router",
@@ -902,10 +908,21 @@ const topologyMessagesCa = {
     "todo_link_one": "{count} amb l’enllaç desconegut des de fa més de {days}",
     "todo_link_other": "{count} amb l’enllaç desconegut des de fa més de {days}",
     "todo_absent": "No es pregunta pels dispositius absents: {count}.",
-    "todo_place": "Situa…",
+    "todo_place": "Situa…"
+  },
+  "attachment_outcome": {
     "row_saved": "Desat.",
+    "row_already": "Ja està vinculat aquí.",
+    "row_skipped": "Ja no es proposa: la vinculació ha canviat. Torneu a obrir la finestra per veure-la.",
     "row_changed": "Modificat mentrestant en una altra finestra: tanqueu i torneu a obrir per veure on està connectat ara.",
-    "row_failed": "No desat: torneu-ho a provar."
+    "row_failed": "No desat: torneu-ho a provar.",
+    "partial_title": "Desat en part",
+    "saved_one": "{count} desat",
+    "saved_other": "{count} desats",
+    "pending_one": "{count} sense desar",
+    "pending_other": "{count} sense desar",
+    "partial_text": "{saved}, {pending}. Els dispositius sense desar continuen seleccionats.",
+    "none_text": "Cada dispositiu indica el motiu; els dispositius sense desar continuen seleccionats."
   },
   "placement": {"choose": "Tria l’equip…", 
     "row_target": "Destinació de {name}",

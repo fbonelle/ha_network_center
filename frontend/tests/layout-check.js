@@ -65,18 +65,41 @@ function behind(element) {
   return base;
 }
 
-/** The contrast of an element's own text, when its colours can be read. */
+/** How much an element shows through the opacity of its own and of its ancestors (1 when none fades it). */
+function shownOpacity(element) {
+  let opacity = 1;
+  for (let at = element; at; at = parentOf(at)) opacity *= Number(getComputedStyle(at).opacity);
+  return opacity;
+}
+
+/** The contrast of an element's own text, when its colours can be read; an opacity fades the text too. */
 function textContrast(element, style) {
   const ink = rgba(style.color), paper = behind(element);
   if (!ink || !paper || ink[3] === 0) return null;
-  const [r, g, b, a] = ink;
+  const [r, g, b] = ink, a = ink[3] * shownOpacity(element);
   const seen = [r * a + paper[0] * (1 - a), g * a + paper[1] * (1 - a), b * a + paper[2] * (1 - a)];
   const [high, low] = [luminance(seen), luminance(paper)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
 }
 
-/** The problems of the screen in view, each as a short sentence; empty when the layout holds. */
-export function layoutProblems() {
+/** Text that the reader has to read (its own words, in a control that is not disabled) under its contrast. */
+function textProblem(element, style, problems) {
+  if (![...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.data.trim()) || element.closest?.("svg")
+      || element.closest?.(":disabled, [aria-disabled=\"true\"]")) return;
+  const contrast = textContrast(element, style);
+  const size = parseFloat(style.fontSize), bold = Number(style.fontWeight) >= 700;
+  const needed = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+  if (contrast !== null && contrast < needed - 0.05) {
+    problems.add("low text contrast: " + named(element) + " (" + contrast.toFixed(2) + ":1, “" + element.textContent.trim().slice(0, 24) + "”)");
+  }
+}
+
+/**
+ * The problems of the screen in view, each as a short sentence; empty when the layout holds.
+ * `contrastOnly` keeps the contrast of text alone, for a drawing made to scroll in its stage
+ * and whose targets are checked by its own rules (the constellation).
+ */
+export function layoutProblems({contrastOnly = false} = {}) {
   const all = deepAll(document);
   const dialog = all.filter(element => element.tagName === "DIALOG" && element.open).at(-1);
   const scope = (dialog ? deepAll(dialog) : all).filter(shown);
@@ -84,6 +107,10 @@ export function layoutProblems() {
   for (const element of scope) {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
+    if (contrastOnly) {
+      textProblem(element, style, problems);
+      continue;
+    }
     if (box.right > innerWidth + 1 && !inSideScroller(element)) problems.add("beyond the right edge: " + named(element) + " (" + Math.round(box.right) + " px)");
     if (["auto", "scroll"].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1 && !inSideScroller(element)) {
       problems.add("scrolls sideways: " + named(element) + " (" + element.scrollWidth + " in " + element.clientWidth + " px)");
@@ -92,16 +119,7 @@ export function layoutProblems() {
         && (box.width < 24 || box.height < 24)) {
       problems.add("target under 24 px: " + named(element) + " (" + Math.round(box.width) + " × " + Math.round(box.height) + ")");
     }
-    // Text that the reader has to read: its own words, in a control that is not disabled.
-    if ([...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.data.trim()) && !element.closest?.("svg")
-        && !element.closest?.(":disabled, [aria-disabled=\"true\"]") && Number(style.opacity) === 1) {
-      const contrast = textContrast(element, style);
-      const size = parseFloat(style.fontSize), bold = Number(style.fontWeight) >= 700;
-      const needed = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
-      if (contrast !== null && contrast < needed - 0.05) {
-        problems.add("low text contrast: " + named(element) + " (" + contrast.toFixed(2) + ":1, “" + element.textContent.trim().slice(0, 24) + "”)");
-      }
-    }
+    textProblem(element, style, problems);
     // A word of letters and digits that stands on two lines was cut to fit.
     for (const node of element.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;

@@ -572,9 +572,10 @@ interface CardOptions {
   show_header?: boolean;
   show_network_status?: boolean;
   wan_gateway?: string;
-  /** What a tap on a device does in a card: its details (default, also for `none`, which the
-   * editor offers and which existing dashboards rely on), its state entity's more-info
-   * dialog, or a navigation such as "#reseau" that opens a pop-up engine. */
+  /** What a tap on a device does in a card: its details (default, and also for `none`, which
+   * earlier editors stored and which existing dashboards rely on; the editor writes `details`),
+   * its state entity's more-info dialog, or a navigation such as "#reseau" that opens a pop-up
+   * engine. */
   tap_action?: {action: "details"} | {action: "none"} | {action: "more-info"}
     | {action: "navigate"; navigation_path: string; navigation_replace?: boolean};
   /** Shares the device selected here with the other Network Center cards of the page. */
@@ -603,8 +604,11 @@ interface SharedFeed {
 
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
 // The switches of Configuration › Operation, in the order they are listed.
-const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automatic_discovery", "discovery_events",
-  "discovery_notifications", "address_sweep", "reverse_dns", "probe_mdns", "probe_netbios", "probe_snmp"];
+/** The discovery switches: shown in Configuration → Operation and in the discovery window over the inventory. */
+const discoveryControlKeys: NetworkControlKey[] = ["automatic_discovery", "discovery_events", "discovery_notifications"];
+/** Every switch of Configuration → Operation, in its order, the discovery ones defined once above. */
+const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", ...discoveryControlKeys,
+  "address_sweep", "reverse_dns", "probe_mdns", "probe_netbios", "probe_snmp"];
 /** The identification probes, in the order a proposed name is taken from them. */
 type ProbeName = "mdns" | "netbios" | "snmp";
 

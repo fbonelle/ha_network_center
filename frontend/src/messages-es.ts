@@ -728,6 +728,8 @@ const topologyMessagesEs = {
     "remember_navigation": "Vuelve a abrir la rama y la posición que dejó.",
     "share_selection": "Un dispositivo seleccionado aquí queda seleccionado en las demás tarjetas de Network Center de la página.",
     "tap_action": "De forma predeterminada, un toque abre el detalle propio de la tarjeta.",
+    "navigation_path": "La ruta de un panel, o #nombre para abrir una ventana emergente en este panel.",
+    "navigation_replace": "El botón Atrás se salta entonces la página donde está esta tarjeta.",
     "editable": "Permite a un administrador cambiar las conexiones desde la tarjeta.",
     "status_labels": "Nombra el estado de cada dispositivo, o solo de los que requieren atención.",
     "show_network_status": "Muestra la salud de la red y el estado de Internet en el encabezado.",
@@ -747,7 +749,12 @@ const topologyMessagesEs = {
   },
   "card_interactions": {
     "tap_action": "Al tocar un equipo",
-    "share_selection": "Compartir la selección con las demás tarjetas de Network Center"
+    "share_selection": "Compartir la selección con las demás tarjetas de Network Center",
+    "tap_details": "Abrir su detalle en la tarjeta",
+    "tap_more_info": "Abrir «Más información» de Home Assistant",
+    "tap_navigate": "Ir a una página",
+    "navigation_path": "Página que abrir",
+    "navigation_replace": "Sustituir la página en el historial"
   },
   "card_controls": {
     "view_settings": "Visualización y filtros",
@@ -868,7 +875,6 @@ const topologyMessagesEs = {
     "save_one": "Guardar {count} respuesta",
     "save_other": "Guardar {count} respuestas",
     "saved": "Respuestas guardadas",
-    "failed": "No se pudo guardar una elección; las demás sí.",
     "not_reported": "punto de acceso no comunicado",
     "access_point_label": "Punto de acceso",
     "not_reported_by_router": "no comunicado por el router",
@@ -902,10 +908,21 @@ const topologyMessagesEs = {
     "todo_link_one": "{count} cuyo enlace es desconocido desde hace más de {days}",
     "todo_link_other": "{count} cuyo enlace es desconocido desde hace más de {days}",
     "todo_absent": "No se pregunta por los dispositivos ausentes: {count}.",
-    "todo_place": "Situar…",
+    "todo_place": "Situar…"
+  },
+  "attachment_outcome": {
     "row_saved": "Guardado.",
+    "row_already": "Ya está vinculado aquí.",
+    "row_skipped": "Ya no se propone: su vinculación ha cambiado. Vuelva a abrir la ventana para verla.",
     "row_changed": "Modificado mientras tanto en otra ventana: cierre y vuelva a abrir para ver dónde está conectado ahora.",
-    "row_failed": "No guardado: inténtelo de nuevo."
+    "row_failed": "No guardado: inténtelo de nuevo.",
+    "partial_title": "Guardado en parte",
+    "saved_one": "{count} guardado",
+    "saved_other": "{count} guardados",
+    "pending_one": "{count} sin guardar",
+    "pending_other": "{count} sin guardar",
+    "partial_text": "{saved}, {pending}. Los dispositivos sin guardar siguen seleccionados.",
+    "none_text": "Cada dispositivo indica el motivo; los dispositivos sin guardar siguen seleccionados."
   },
   "placement": {"choose": "Elegir el equipo…", 
     "row_target": "Destino de {name}",

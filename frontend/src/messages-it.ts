@@ -728,6 +728,8 @@ const topologyMessagesIt = {
     "remember_navigation": "Riapre il ramo e la posizione che hai lasciato.",
     "share_selection": "Un dispositivo selezionato qui è selezionato anche nelle altre schede Network Center della pagina.",
     "tap_action": "Per impostazione predefinita, un tocco apre il dettaglio proprio della scheda.",
+    "navigation_path": "Il percorso di una dashboard, o #nome per aprire un popup su questa dashboard.",
+    "navigation_replace": "Il pulsante Indietro salta allora la pagina in cui si trova questa scheda.",
     "editable": "Consente a un amministratore di cambiare i collegamenti dalla scheda.",
     "status_labels": "Indica lo stato di ogni dispositivo, o solo di quelli che richiedono attenzione.",
     "show_network_status": "Mostra la salute della rete e lo stato di Internet nell’intestazione.",
@@ -747,7 +749,12 @@ const topologyMessagesIt = {
   },
   "card_interactions": {
     "tap_action": "Al tocco di un dispositivo",
-    "share_selection": "Condividi la selezione con le altre schede Network Center"
+    "share_selection": "Condividi la selezione con le altre schede Network Center",
+    "tap_details": "Aprire il suo dettaglio nella scheda",
+    "tap_more_info": "Aprire «Altre informazioni» di Home Assistant",
+    "tap_navigate": "Andare a una pagina",
+    "navigation_path": "Pagina da aprire",
+    "navigation_replace": "Sostituire la pagina nella cronologia"
   },
   "card_controls": {
     "view_settings": "Visualizzazione e filtri",
@@ -868,7 +875,6 @@ const topologyMessagesIt = {
     "save_one": "Salva {count} risposta",
     "save_other": "Salva {count} risposte",
     "saved": "Risposte salvate",
-    "failed": "Una scelta non è stata salvata; le altre sì.",
     "not_reported": "access point non comunicato",
     "access_point_label": "Access point",
     "not_reported_by_router": "non comunicato dal router",
@@ -902,10 +908,21 @@ const topologyMessagesIt = {
     "todo_link_one": "{count} il cui collegamento è sconosciuto da più di {days}",
     "todo_link_other": "{count} il cui collegamento è sconosciuto da più di {days}",
     "todo_absent": "I dispositivi assenti non vengono chiesti: {count}.",
-    "todo_place": "Colloca…",
+    "todo_place": "Colloca…"
+  },
+  "attachment_outcome": {
     "row_saved": "Salvato.",
+    "row_already": "Già collegato qui.",
+    "row_skipped": "Non più proposto: il suo collegamento è cambiato. Riapri la finestra per vederlo.",
     "row_changed": "Modificato nel frattempo in un'altra finestra: chiudi e riapri per vedere dove è collegato ora.",
-    "row_failed": "Non salvato: riprova."
+    "row_failed": "Non salvato: riprova.",
+    "partial_title": "Salvataggio parziale",
+    "saved_one": "{count} salvato",
+    "saved_other": "{count} salvati",
+    "pending_one": "{count} non salvato",
+    "pending_other": "{count} non salvati",
+    "partial_text": "{saved}, {pending}. I dispositivi non salvati restano selezionati.",
+    "none_text": "Ogni dispositivo indica il motivo; i dispositivi non salvati restano selezionati."
   },
   "placement": {"choose": "Scegli il dispositivo…", 
     "row_target": "Destinazione di {name}",

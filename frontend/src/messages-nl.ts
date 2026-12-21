@@ -728,6 +728,8 @@ const topologyMessagesNl = {
     "remember_navigation": "Opent opnieuw de tak en de positie die je verliet.",
     "share_selection": "Een hier geselecteerd apparaat is ook geselecteerd in de andere Network Center-kaarten van de pagina.",
     "tap_action": "Standaard opent een tik de eigen details van de kaart.",
+    "navigation_path": "Het pad van een dashboard, of #naam om een pop-up op dit dashboard te openen.",
+    "navigation_replace": "De knop Terug slaat dan de pagina over waarop deze kaart staat.",
     "editable": "Laat een beheerder koppelingen wijzigen vanuit de kaart.",
     "status_labels": "Benoemt de status van elk apparaat, of alleen van wie aandacht vraagt.",
     "show_network_status": "Toont de netwerkgezondheid en de internetstatus in de koptekst.",
@@ -747,7 +749,12 @@ const topologyMessagesNl = {
   },
   "card_interactions": {
     "tap_action": "Bij tikken op een apparaat",
-    "share_selection": "Selectie delen met de andere Network Center-kaarten"
+    "share_selection": "Selectie delen met de andere Network Center-kaarten",
+    "tap_details": "De details in de kaart openen",
+    "tap_more_info": "‘Meer informatie’ van Home Assistant openen",
+    "tap_navigate": "Naar een pagina gaan",
+    "navigation_path": "Te openen pagina",
+    "navigation_replace": "De pagina in de geschiedenis vervangen"
   },
   "card_controls": {
     "view_settings": "Weergave en filters",
@@ -868,7 +875,6 @@ const topologyMessagesNl = {
     "save_one": "{count} antwoord opslaan",
     "save_other": "{count} antwoorden opslaan",
     "saved": "Antwoorden opgeslagen",
-    "failed": "Een keuze kon niet worden opgeslagen; de andere wel.",
     "not_reported": "toegangspunt niet gemeld",
     "access_point_label": "Toegangspunt",
     "not_reported_by_router": "niet gemeld door de router",
@@ -902,10 +908,21 @@ const topologyMessagesNl = {
     "todo_link_one": "{count} waarvan de verbinding al meer dan {days} onbekend is",
     "todo_link_other": "{count} waarvan de verbinding al meer dan {days} onbekend is",
     "todo_absent": "Afwezige apparaten worden niet gevraagd: {count}.",
-    "todo_place": "Plaatsen…",
+    "todo_place": "Plaatsen…"
+  },
+  "attachment_outcome": {
     "row_saved": "Opgeslagen.",
+    "row_already": "Al hier gekoppeld.",
+    "row_skipped": "Niet meer voorgesteld: de koppeling is gewijzigd. Open het venster opnieuw om die te zien.",
     "row_changed": "Intussen in een ander venster gewijzigd: sluit en open opnieuw om te zien waar het nu aangesloten is.",
-    "row_failed": "Niet opgeslagen: probeer het opnieuw."
+    "row_failed": "Niet opgeslagen: probeer het opnieuw.",
+    "partial_title": "Gedeeltelijk opgeslagen",
+    "saved_one": "{count} opgeslagen",
+    "saved_other": "{count} opgeslagen",
+    "pending_one": "{count} niet opgeslagen",
+    "pending_other": "{count} niet opgeslagen",
+    "partial_text": "{saved}, {pending}. De niet-opgeslagen apparaten blijven geselecteerd.",
+    "none_text": "Elk apparaat geeft de reden; de niet-opgeslagen apparaten blijven geselecteerd."
   },
   "placement": {"choose": "Kies het apparaat…", 
     "row_target": "Bestemming van {name}",

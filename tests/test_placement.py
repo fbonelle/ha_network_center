@@ -85,6 +85,8 @@ class CandidateTests(TestCase):
         self.assertEqual(set(changed), {self.PHONE})
         self.assertEqual(changed[self.PHONE]["parent_id"], self.AP)
         self.assertEqual((rows[0]["before"], rows[0]["before_mode"]), (self.ROUTER, "network"))
+        # What the window shows and sends back with the write: a member of the router's network declared on Wi-Fi.
+        self.assertEqual(rows[0]["seen"], {"parent_id": None, "link": "wifi"})
 
     def test_an_ancestor_of_the_destination_is_refused(self):
         records = self.records()

@@ -1,6 +1,14 @@
 // Card editor and the household summary card.
 
-/** The first option a card cannot read, or nothing when the configuration is usable. */
+/**
+ * The first option a card cannot read, or nothing when the configuration is usable.
+ *
+ * Every card checks every option it knows, whether it uses it or not: an option a card does
+ * not use is left aside, never refused for that, so a configuration moved from one card to
+ * another stays valid as long as each value is one the cards can read. A choice is one of its
+ * values (an empty text being no choice), and a navigation needs a path. Keys the cards do not
+ * know (`card_mod`, `grid_options`, `view_layout`…) are not checked and are kept as they are.
+ */
 function cardConfigError(config: unknown): string | undefined {
   if (!config || typeof config !== "object" || Array.isArray(config)) return "type";
   const options = config as Record<string, unknown>;
@@ -8,8 +16,12 @@ function cardConfigError(config: unknown): string | undefined {
   const flag = (value: unknown) => typeof value === "boolean";
   const texts = (value: unknown) => Array.isArray(value) && value.every(text);
   const among = (...choices: string[]) => (value: unknown) => typeof value === "string" && choices.includes(value);
+  // A filter left empty filters nothing: an empty text is accepted beside the values.
+  const filter = (...choices: string[]) => among("", ...choices);
   const kinds: Record<string, (value: unknown) => boolean> = {
-    root: text, wan_gateway: text, title: text, accent_color: text, family: text, status: text, severity: text, labels: text,
+    root: text, wan_gateway: text, title: text, accent_color: text, family: text,
+    status: filter("online", "offline", "unreachable", "powered_off", "sleeping", "maintenance", "unknown"),
+    severity: filter("normal", "critical"), labels: among("name", "ip", "hidden"),
     max_neighbors: value => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 100,
     include_nodes: texts, exclude_nodes: texts, areas: texts, ha_labels: texts,
     density: among("auto", "compact"), orientation: among("auto", "horizontal", "vertical"),
@@ -27,7 +39,9 @@ function tapActionReadable(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const action = value as Record<string, unknown>;
   if (action.action === "navigate") {
-    return typeof action.navigation_path === "string" && (action.navigation_replace === undefined || typeof action.navigation_replace === "boolean");
+    // A path made of spaces leads nowhere: the navigation needs a real destination.
+    return typeof action.navigation_path === "string" && action.navigation_path.trim() !== ""
+      && (action.navigation_replace === undefined || typeof action.navigation_replace === "boolean");
   }
   return typeof action.action === "string" && ["details", "none", "more-info"].includes(action.action);
 }
@@ -38,6 +52,34 @@ type EditorField = {name: string; selector?: object; type?: string; title?: stri
 /** The option names of a form, those inside its folded sections included. */
 function editorLeaves(schema: EditorField[]): string[] {
   return schema.flatMap(field => field.schema ? editorLeaves(field.schema) : [field.name]);
+}
+
+/**
+ * What a tap does, as the editor shows it: the card's own details, Home Assistant's more-info,
+ * or a page, with its path and whether it replaces the page in the history. Home Assistant's
+ * own action picker is not used: its "No action" would read as nothing, while a stored `none`
+ * opens the card's details, as dashboards made before this editor expect.
+ */
+function tapFields(action: CardOptions["tap_action"]): {tap_action: string; navigation_path?: string; navigation_replace?: boolean} {
+  if (action?.action === "more-info") return {tap_action: "more-info"};
+  if (action?.action === "navigate") {
+    return {tap_action: "navigate", navigation_path: action.navigation_path ?? "", navigation_replace: action.navigation_replace === true};
+  }
+  return {tap_action: "details"};
+}
+
+/**
+ * The tap action the editor's fields make. A choice of the card's details keeps the action the
+ * configuration already held when it meant the same (absent, `none` or `details`), so editing
+ * another setting never rewrites it.
+ */
+function tapActionOf(fields: Record<string, unknown>, previous: CardOptions["tap_action"]): CardOptions["tap_action"] {
+  if (fields.tap_action === "more-info") return {action: "more-info"};
+  if (fields.tap_action === "navigate") {
+    return {action: "navigate", navigation_path: typeof fields.navigation_path === "string" ? fields.navigation_path : "",
+      ...(fields.navigation_replace === true ? {navigation_replace: true} : {})};
+  }
+  return !previous || previous.action === "none" || previous.action === "details" ? previous : {action: "details"};
 }
 
 class TopologyCardEditor extends HTMLElement {
@@ -69,8 +111,18 @@ class TopologyCardEditor extends HTMLElement {
       root.append(group);
       form.addEventListener("value-changed", event => {
         const config = {...this.config};
-        for (const name of editorLeaves((form as HTMLElement & {schema:EditorField[]}).schema)) delete config[name as keyof CardOptions];
-        this.config = {...config, ...(event as CustomEvent).detail.value, type:this.config.type};
+        const leaves = editorLeaves((form as HTMLElement & {schema:EditorField[]}).schema);
+        for (const name of leaves) delete config[name as keyof CardOptions];
+        const value = {...(event as CustomEvent).detail.value} as Record<string, unknown>;
+        // The tap fields of the form make one tap action in the configuration.
+        if (leaves.includes("tap_action")) {
+          const action = tapActionOf(value, this.config.tap_action);
+          delete value.tap_action;
+          delete value.navigation_path;
+          delete value.navigation_replace;
+          if (action) value.tap_action = action;
+        }
+        this.config = {...config, ...value, type:this.config.type} as CardOptions;
         this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:this.config}, bubbles:true, composed:true}));
       });
     }
@@ -186,9 +238,16 @@ class TopologyCardEditor extends HTMLElement {
     const overview = type === "custom:network-center-overview-card";
     // Interactions: what a tap on a device does, and whether the selection is shared with the
     // other cards of the dashboard (a pop-up engine such as Bubble Card then shows the details).
-    const interactions = [{name:"tap_action",selector:{ui_action:{actions:["more-info","navigate","none"]}}},
-      {name:"share_selection",selector:{boolean:{}}}];
-    const interactionLabels = {tap_action:m.card_interactions.tap_action, share_selection:m.card_interactions.share_selection};
+    const taps = m.card_interactions;
+    const tap = tapFields(this.config.tap_action);
+    const tapSelectors: Record<string, object> = {
+      tap_action: {select: {mode: "dropdown", options: [{value: "details", label: taps.tap_details},
+        {value: "more-info", label: taps.tap_more_info}, {value: "navigate", label: taps.tap_navigate}]}},
+      navigation_path: {text: {}}, navigation_replace: {boolean: {}}};
+    // The path and the history follow a tap that goes to a page.
+    const tapNames = tap.tap_action === "navigate" ? ["tap_action", "navigation_path", "navigation_replace"] : ["tap_action"];
+    const interactionLabels = {tap_action:taps.tap_action, navigation_path:taps.navigation_path,
+      navigation_replace:taps.navigation_replace, share_selection:taps.share_selection};
     const diagram = overview || type.includes("-diagram-");
     const incidentOnly = type.includes("-incidents-");
     const explorer = type.includes("-explorer-");
@@ -224,7 +283,7 @@ class TopologyCardEditor extends HTMLElement {
       if (diagram) shown.push("compact");
       const header = ["show_header","show_network_status","illustration"];
       const motion = ["animations","animate_status","animate_navigation","animate_traffic"];
-      const behaviour = ["tap_action","share_selection","fullscreen","remember_navigation"];
+      const behaviour = [...tapNames,"share_selection","fullscreen","remember_navigation"];
       if (map) behaviour.push("editable");
       // The title and the order come first: they are what a card is most often given.
       const appearance:EditorField[] = [{name:"title",selector:{text:{}}},named("sort_by",["name","status"]),{name:"accent_color",selector:{ui_color:{}}},
@@ -235,9 +294,9 @@ class TopologyCardEditor extends HTMLElement {
       appearance.push(...shown.map(name=>({name,selector:{boolean:{}}})),
         this.section("header_section", m.card_sections.header, header),
         this.section("motion_section", m.animations, motion),
-        this.section("interaction_section", m.card_sections.interactions, behaviour, {tap_action:interactions[0].selector}));
+        this.section("interaction_section", m.card_sections.interactions, behaviour, tapSelectors));
       const on = [...shown, ...motion, "show_header", "remember_navigation"];
-      const shownValues: Record<string,unknown> = {...Object.fromEntries(on.map(k=>[k,true])),show_network_status:false,illustration:false,share_selection:false,editable:false,show_leaf_names:false,fullscreen:false,compact:false,show_link_speed:!diagram,density:"auto",sort_by:"name",orientation:"auto",status_labels:"attention_only",...this.config};
+      const shownValues: Record<string,unknown> = {...Object.fromEntries(on.map(k=>[k,true])),show_network_status:false,illustration:false,share_selection:false,editable:false,show_leaf_names:false,fullscreen:false,compact:false,show_link_speed:!diagram,density:"auto",sort_by:"name",orientation:"auto",status_labels:"attention_only",...this.config,...tap};
       this.group(this.appearanceForm,m.appearance,this.dependent(appearance, shownValues),shownValues,labels);
       return;
     }
@@ -257,7 +316,7 @@ class TopologyCardEditor extends HTMLElement {
     fields.push({name:"accent_color",selector:{ui_color:{}}},{name:"animations",selector:{boolean:{}}},
       this.section("header_section", m.card_sections.header, ["show_header","show_network_status","illustration"]));
     if (!incidentOnly) fields.push(this.section("interaction_section", m.card_sections.interactions,
-      ["tap_action","share_selection"], {tap_action:interactions[0].selector}));
+      [...tapNames,"share_selection"], tapSelectors));
     if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("status_labels",
       (["attention_only","all_devices"] as const).map(value=>({value,label:m.card_controls[value]}))));
     const labels: Record<string,string> = {root:m.branch_root, family:m.family_filter, status:m.effective_status,
@@ -267,7 +326,7 @@ class TopologyCardEditor extends HTMLElement {
     // The tabbed overview carries the illustrated header and the network status; the other
     // cards open with their title alone.
     const full = overview || type === "custom:network-center-home-card";
-    const values = {show_header:true,show_network_status:full,animations:true,illustration:full,share_selection:false,status_labels:"attention_only",...this.config};
+    const values = {show_header:true,show_network_status:full,animations:true,illustration:full,share_selection:false,status_labels:"attention_only",...this.config,...tap};
     this.group(this.scopeForm, m.scope, scope, values, labels);
     this.group(this.appearanceForm, m.appearance, this.dependent(schema, values), values, labels);
   }
@@ -286,6 +345,8 @@ class HouseholdSummary extends HTMLElement {
   private feedConnection?: TopologyHass["connection"];
   // How long to wait before subscribing again after a refusal; back to its start once a snapshot arrives.
   private feedDelay = 500;
+  // The one retry waiting after a refusal, cleared when the feed stops.
+  private retryTimer = 0;
   private releaseFeed?: () => void;
   private feedGeneration = 0;
   private config = {lan_entity:"sensor.ha_network_center", wan_entity:"sensor.ha_network_center_wan"};
@@ -331,6 +392,8 @@ class HouseholdSummary extends HTMLElement {
   disconnectedCallback() { this.stopFeed(); }
   private stopFeed() {
     this.feedGeneration++;
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
     this.releaseFeed?.();
     this.releaseFeed = undefined;
     this.feedConnection = undefined;
@@ -358,10 +421,16 @@ class HouseholdSummary extends HTMLElement {
       const code = requestErrorCode(error);
       console.debug("[ha_network_center] Scoped summary unavailable: code=%s", code);
       if (code === "unauthorized") return;
-      this.feedConnection = undefined;
+      // One retry waits at a time. The connection stays recorded until it fires, so an ordinary
+      // update of Home Assistant on the same connection never asks again before the delay.
       const delay = this.feedDelay;
       this.feedDelay = Math.min(delay * 2, 30000);
-      window.setTimeout(() => { if (generation === this.feedGeneration) this.syncFeed(); }, delay);
+      this.retryTimer = window.setTimeout(() => {
+        this.retryTimer = 0;
+        if (generation !== this.feedGeneration) return;
+        this.feedConnection = undefined;
+        this.syncFeed();
+      }, delay);
     });
   }
   setConfig(config: {lan_entity?:string; wan_entity?:string; root?:string}) {

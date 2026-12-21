@@ -280,34 +280,33 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
     shell.setBusy(true);
     shell.clearBanner();
     const answers = new Map([...choices].map(([node, choice]) => [node, answerOf(node, choice)]));
-    const outcomes = await commitAttachments(hass, answers, seen);
-    shell.setBusy(false);
-    let refused = 0;
+    let outcomes: AttachmentOutcome[] = [];
+    try {
+      outcomes = await commitAttachments(hass, answers, seen);
+    } finally {
+      shell.setBusy(false);
+    }
     for (const outcome of outcomes) {
       const section = sectionOf.get(outcome.node);
       section?.querySelector(".nc-waiting-outcome")?.remove();
       const line = document.createElement("p");
       line.className = "nc-waiting-outcome";
-      if (outcome.ok) {
+      const told = attachmentOutcomeLine(outcome, m.attachment_outcome);
+      line.textContent = told.text;
+      if (told.warning) line.dataset.tone = "warning";
+      if (outcome.result === "saved" || outcome.result === "already") {
         // A saved answer is locked: it is no longer pending, and the next save leaves it alone.
         choices.delete(outcome.node);
         saved.add(outcome.node);
-        line.textContent = words.row_saved;
         if (section) for (const input of section.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) input.disabled = true;
-      } else {
-        // A refused answer stays chosen and editable, with what kept it from being saved.
-        refused++;
-        line.dataset.tone = "warning";
-        line.textContent = outcome.code === "settings_changed" ? words.row_changed : words.row_failed;
       }
+      // A refused or skipped answer stays chosen and editable, with what kept it from being saved.
       section?.append(line);
     }
-    if (refused) {
-      shell.showBanner("warning", m.record.conflict_title, words.failed);
+    if (!showAttachmentOutcome(shell, outcomes, locale, words.saved)) {
       footer();
       return;
     }
-    shell.showResult(words.saved);
     shell.setActions([{label: m.record.close, kind: "primary", onClick: () => shell.requestClose()}]);
     for (const input of shell.body.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) input.disabled = true;
   }

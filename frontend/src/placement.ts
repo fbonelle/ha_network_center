@@ -1,15 +1,12 @@
-interface PlacementRow {
-  line:number; evidence:string; node:string|null; before?:string; before_mode?:string;
-  status:"matched"|"duplicate"|"ambiguous"|"invalid"|"unknown"|"unchanged";
-}
-
 /**
  * Declares where clients are attached: one device from its record, or a pasted list.
  * Choosing the destination previews the change at once; the rows that match are checked
- * and only the checked rows are applied, with the confirmation token of that preview.
- * In a pasted list each row can take its own destination: the rows are applied one
- * destination at a time, the shared one first with its preview, each other one after a
- * preview of its own, so every write carries the token of what it changes.
+ * and only the checked rows are applied. In a pasted list each row can take its own
+ * destination. The rows are saved through the common circuit of attachments, one destination
+ * at a time, each with a preview of its own and the attachment the window showed, so every
+ * write carries the token of what it changes and is refused if a row changed meanwhile.
+ * Each row is then told on its own: saved or already in place, it is locked; skipped or
+ * refused, it stays checked with why, and saving again sends only the rows still pending.
  */
 function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode[],
                        locale: ReturnType<typeof topologyLocale>, id?:string, suggested?:string) {
@@ -51,21 +48,27 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
     title: id ? labels.edit + " · " + (names.get(id) ?? m.unknown) : labels.paste,
     subtitle: id ? "" : labels.subtitle});
   shell.body.replaceChildren(destination, ...(id ? [] : [shellField(labels.hint, text)]), results);
-  let sequence = 0, token = "", timer = 0;
+  // `sequence` numbers the previews: a newer one, or a change of destination or list, makes the
+  // answer of an older one stale. `latest` is the preview whose answer releases the window.
+  let sequence = 0, latest = 0, token = "", timer = 0, saving = false;
   const picked = new Set<string>();
   // Rows sent somewhere other than the shared destination, by client.
   const rowTargets = new Map<string, string>();
+  // The attachment each previewed client had, as the window shows it, sent back with the write.
+  const seen = new Map<string, AttachmentSeen>();
+  // The controls and the outcome line of each previewed client, to tell and lock it after a save.
+  const rowParts = new Map<string, {label: HTMLLabelElement; controls: (HTMLInputElement | HTMLSelectElement)[]; detail: HTMLElement}>();
   const footer = () => {
     const count = picked.size;
     const word = (new Intl.PluralRules(locale.language).select(count) === "one" ? labels.apply_one : labels.apply_other)
       .replace("{count}", count.toLocaleString(locale.language));
     shell.setActions([
       {label: labels.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: count ? word : labels.apply, kind: "primary", disabled: !count || !token, onClick: () => void send(true)},
+      {label: count ? word : labels.apply, kind: "primary", disabled: !count || !token, onClick: () => void apply()},
     ], labels.declared);
   };
   const invalidate = () => {
-    sequence++; token = ""; picked.clear(); rowTargets.clear(); results.replaceChildren();
+    sequence++; token = ""; picked.clear(); rowTargets.clear(); seen.clear(); rowParts.clear(); results.replaceChildren();
     shell.clearBanner();
     footer();
   };
@@ -74,7 +77,7 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
     invalidate();
     window.clearTimeout(timer);
     if (!target.value || (!id && !text.value.trim())) return;
-    timer = window.setTimeout(() => void send(false), id ? 0 : 400);
+    timer = window.setTimeout(() => void preview(), id ? 0 : 400);
   };
   mode.onchange = () => {
     targets();
@@ -83,49 +86,61 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
     schedule();
   };
   target.onchange = text.oninput = schedule;
-  const send = async (commit:boolean) => {
-    const generation = ++sequence;
+  // Save the checked rows, each destination with a preview of its own, then tell each row.
+  // The window is released however the save ends; a second press while it runs sends nothing.
+  const apply = async () => {
+    if (saving || !picked.size) return;
+    saving = true;
+    shell.setBusy(true);
+    try {
+      const groups = new Map<string, string[]>();
+      for (const node of picked) {
+        const destination = rowTargets.get(node) ?? target.value;
+        groups.set(destination, [...(groups.get(destination) ?? []), node]);
+      }
+      const source = id ? {mode: mode.value, node: id} : {mode: mode.value, text: text.value};
+      const outcomes: AttachmentOutcome[] = [];
+      for (const [destination, members] of groups) outcomes.push(...await commitPlacement(hass, source, destination, members, seen));
+      logAttachmentOutcomes(outcomes);
+      for (const outcome of outcomes) {
+        const parts = rowParts.get(outcome.node);
+        if (!parts) continue;
+        parts.detail.querySelector(".nc-waiting-outcome")?.remove();
+        const line = document.createElement("small");
+        line.className = "nc-waiting-outcome";
+        const told = attachmentOutcomeLine(outcome, m.attachment_outcome);
+        line.textContent = told.text;
+        if (told.warning) line.dataset.tone = "warning";
+        parts.detail.append(line);
+        if (outcome.result === "saved" || outcome.result === "already") {
+          // Done: the row is locked and the next save leaves it alone.
+          picked.delete(outcome.node);
+          for (const control of parts.controls) control.disabled = true;
+          parts.label.toggleAttribute("data-unavailable", true);
+        }
+      }
+      showAttachmentOutcome(shell, outcomes, locale, labels.saved);
+    } finally {
+      saving = false;
+      shell.setBusy(false);
+      footer();
+    }
+  };
+  const preview = async () => {
+    const generation = latest = ++sequence;
     const body = {type:"ha_network_center/place_clients",mode:mode.value,target:target.value,...(id ? {node:id} : {text:text.value})};
     shell.setBusy(true);
     try {
-      if (commit) {
-        const groups = new Map<string, string[]>();
-        for (const node of picked) {
-          const destination = rowTargets.get(node) ?? target.value;
-          groups.set(destination, [...(groups.get(destination) ?? []), node]);
-        }
-        let applied = 0;
-        // The shared destination first, with the token of the preview on screen.
-        const shared = groups.get(target.value);
-        if (shared?.length) {
-          await hass.callWS({...body,confirmation:token,selected:shared});
-          applied += shared.length;
-        }
-        for (const [destination, members] of groups) {
-          if (destination === target.value) continue;
-          const own = {...body, target:destination};
-          const preview = await hass.callWS<{rows:PlacementRow[];confirmation:string}>(own);
-          const ready = members.filter(node => preview.rows.some(row => row.node === node && row.status === "matched"));
-          if (!ready.length) continue;
-          await hass.callWS({...own,confirmation:preview.confirmation,selected:ready});
-          applied += ready.length;
-        }
-        if (generation !== sequence) return;
-        console.info("[ha_network_center] Applied a declared placement: clients=%d, destinations=%d, mode=%s",
-          applied, groups.size, mode.value);
-        invalidate();
-        shell.showResult(labels.saved);
-        return;
-      }
       const data = await hass.callWS<{rows:PlacementRow[];confirmation:string}>(body);
       if (generation !== sequence) return;
-      picked.clear(); results.replaceChildren(); token = data.confirmation;
+      picked.clear(); seen.clear(); rowParts.clear(); results.replaceChildren(); token = data.confirmation;
       console.debug("[ha_network_center] Previewed a declared placement: rows=%d", data.rows.length);
       const lines = text.value.split(/\r\n|[\r\n]/);
       for (const row of data.rows) {
         const label = document.createElement("label"), check = document.createElement("input");
         check.type = "checkbox"; check.disabled = row.status !== "matched";
         check.checked = !check.disabled;
+        if (row.node && row.seen) seen.set(row.node, row.seen);
         const toggle = () => {
           if (row.node && check.checked) picked.add(row.node);
           else if (row.node) picked.delete(row.node);
@@ -152,6 +167,7 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
         detail.append(change);
         label.toggleAttribute("data-unavailable", check.disabled);
         label.append(check, detail);
+        const controls: (HTMLInputElement | HTMLSelectElement)[] = [check];
         // A pasted list lets each matched row choose its own destination; the shared one is the default.
         if (!id && row.node && row.status === "matched") {
           const own = document.createElement("select");
@@ -167,7 +183,9 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
           // The choice is a control of its own, not a click on the row's checkbox.
           own.onclick = event => event.stopPropagation();
           label.append(own);
+          controls.push(own);
         }
+        if (row.node && row.status === "matched") rowParts.set(row.node, {label, controls, detail});
         results.append(label);
       }
       if (!data.rows.length) shell.showBanner("info", labels.unknown, "");
@@ -175,13 +193,15 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
     } catch (error) {
       if (generation !== sequence) return;
       invalidate();
-      const conflict = (error as {code?:string})?.code === "revision_conflict";
-      console.warn("[ha_network_center] Declared placement request failed: conflict=%s, code=%s", conflict, requestErrorCode(error));
-      shell.showBanner("warning", m.record.conflict_title, conflict ? m.import_revision_conflict : labels.failed);
-    } finally { if (generation === sequence) shell.setBusy(false); }
+      console.warn("[ha_network_center] Declared placement preview failed: code=%s", requestErrorCode(error));
+      shell.showBanner("warning", m.record.conflict_title, labels.failed);
+    } finally {
+      // Only the latest preview releases the window: an older answer leaves it to the newer one.
+      if (generation === latest) shell.setBusy(false);
+    }
   };
   shell.onClosed = () => { sequence++; window.clearTimeout(timer); shell.dialog.remove(); };
   footer();
   shell.show(root);
-  if (target.value && (id || text.value.trim())) void send(false);
+  if (target.value && (id || text.value.trim())) void preview();
 }

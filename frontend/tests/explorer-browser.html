@@ -104,6 +104,30 @@ try {
   editor.addEventListener("config-changed", e=>saved=e.detail.config);
   forms[1].dispatchEvent(new CustomEvent("value-changed",{detail:{value:{show_link_speed:false,show_wifi_band:false}}}));
   check(saved.root===branch[0] && saved.show_wifi_band===false && saved.show_link_speed===false,"editor round trip");
+  // The settings of that round trip are drawn by the card further down; the tap checks write their own.
+  const roundTrip=saved;
+  // #47: a tap offers three choices of the editor's own; a stored "none" reads as the details and
+  // stays as it is when another setting changes; a page carries its path and its history.
+  const tapForm = () => [...editor.shadowRoot.querySelectorAll("ha-form")][1];
+  editor.setConfig({...config, tap_action:{action:"none"}});
+  await settle();
+  const tapField = fieldsOf(tapForm().schema).find(item=>item.name==="tap_action");
+  check(tapForm().data.tap_action==="details" && tapField.selector.select.options.map(option=>option.value).join()==="details,more-info,navigate"
+    && !fieldsOf(tapForm().schema).some(item=>item.name==="navigation_path"),"a stored none reads as the details, among three choices");
+  tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, show_wifi_band:false}}}));
+  check(saved.tap_action?.action==="none" && !("navigation_path" in saved),"another setting keeps a stored none as it is");
+  tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, tap_action:"navigate",
+    navigation_path:"#reseau", navigation_replace:true}}}));
+  check(JSON.stringify(saved.tap_action)===JSON.stringify({action:"navigate",navigation_path:"#reseau",navigation_replace:true})
+    && !("navigation_path" in saved) && !("navigation_replace" in saved),"a page carries its path and its history in the tap action");
+  editor.setConfig(saved);
+  await settle();
+  check(["navigation_path","navigation_replace"].every(name=>fieldsOf(tapForm().schema).some(item=>item.name===name))
+    && tapForm().data.navigation_path==="#reseau","a tap that goes to a page shows its path and its history");
+  tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, tap_action:"details"}}}));
+  check(JSON.stringify(saved.tap_action)===JSON.stringify({action:"details"}),"back to the details from a page writes them");
+  editor.setConfig(config);
+  await settle();
   const root=card.shadowRoot, list=root.querySelector(".explorer");
   const tile=id=>list.querySelector('[data-explorer-node="'+CSS.escape(id)+'"]');
   const lastColumn=()=>[...list.querySelectorAll(".explorer-column")].at(-1);
@@ -143,7 +167,7 @@ try {
   root.querySelector(".inspector-close").click();await settle();
   check(list.scrollTop===scroll && Math.abs(last().getBoundingClientRect().y-y)<1 && root.activeElement===last(),"return position and focus");
   check(list.scrollWidth<=list.clientWidth+1 && document.body.scrollWidth<=innerWidth,"horizontal overflow");
-  card.setConfig(saved);
+  card.setConfig(roundTrip);
   check((!tile("ap") || !ownerBand().includes("Gbit/s")) && !meta(lastId).includes("GHz"),"editor settings rendered");
   card.setConfig(config);list.scrollTop=0;window.scrollTo(0,0);
   const home=document.createElement("network-center-summary-card");

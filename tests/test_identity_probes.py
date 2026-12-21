@@ -1,6 +1,8 @@
 """The identification probes: the questions they send, the answers they keep, whom they ask and how often."""
 import asyncio
 import struct
+import sys
+import threading
 import unittest
 from ipaddress import IPv4Network
 from types import SimpleNamespace as Obj
@@ -498,3 +500,40 @@ class ResultTests(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+# Files read on the event loop's thread while _AUDIT["on"] holds; an audit hook cannot be
+# removed, so one is installed for the whole test process and switched by that flag.
+_AUDIT: dict = {"on": False, "events": []}
+
+
+def _audit(event, args):
+    if _AUDIT["on"] and event in ("open", "os.listdir", "os.scandir") and threading.current_thread() is threading.main_thread():
+        _AUDIT["events"].append(event)
+
+
+sys.addaudithook(_audit)
+
+
+class SnmpEngineLoadTests(unittest.IsolatedAsyncioTestCase):
+    """The SNMP engine reads every file it needs before it is used in the event loop."""
+
+    async def test_the_first_question_reads_no_file_in_the_event_loop(self):
+        # pysnmp lists and loads its MIB modules lazily at the first request; Home Assistant
+        # reports such reads as blocking calls. The modules are loaded when the engine is built,
+        # outside the loop, so the first question to a device neither lists nor opens a file.
+        reader = identity_probes.SnmpReader()
+        loop = asyncio.get_running_loop()
+        await reader.ready(lambda job: loop.run_in_executor(None, job))
+        _AUDIT["events"].clear()
+        try:
+            with patch.object(identity_probes, "TIMEOUT_SECONDS", 0.2):
+                _AUDIT["on"] = True
+                # The loopback answers nothing on the SNMP port: the request times out unanswered.
+                answer = await reader.identity("127.0.0.1")
+        finally:
+            _AUDIT["on"] = False
+            reader.close()
+        self.assertEqual(answer, ({}, False))
+        self.assertEqual(_AUDIT["events"], [], "no MIB module is listed or read at the first request")

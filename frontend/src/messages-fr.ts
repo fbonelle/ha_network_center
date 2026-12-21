@@ -728,6 +728,8 @@ const topologyMessagesFr = {
     "remember_navigation": "Rouvre la branche et la position que vous avez quittées.",
     "share_selection": "Un appareil sélectionné ici l’est aussi dans les autres cartes Centre réseau de la page.",
     "tap_action": "Par défaut, un appui ouvre la fiche propre à la carte.",
+    "navigation_path": "Le chemin d’un tableau de bord, ou #nom pour ouvrir une fenêtre surgissante sur ce tableau de bord.",
+    "navigation_replace": "Le bouton Retour saute alors la page où se trouve cette carte.",
     "editable": "Permet à un administrateur de changer les rattachements depuis la carte.",
     "status_labels": "Nomme l’état de chaque appareil, ou seulement de ceux qui demandent l’attention.",
     "show_network_status": "Affiche la santé du réseau et l’état d’Internet dans l’en-tête.",
@@ -747,7 +749,12 @@ const topologyMessagesFr = {
   },
   "card_interactions": {
     "tap_action": "Au toucher d’un équipement",
-    "share_selection": "Partager la sélection avec les autres cartes Centre réseau"
+    "share_selection": "Partager la sélection avec les autres cartes Centre réseau",
+    "tap_details": "Ouvrir sa fiche dans la carte",
+    "tap_more_info": "Ouvrir le « Plus d’infos » de Home Assistant",
+    "tap_navigate": "Aller à une page",
+    "navigation_path": "Page à ouvrir",
+    "navigation_replace": "Remplacer la page dans l’historique"
   },
   "card_controls": {
     "view_settings": "Affichage et filtres",
@@ -868,7 +875,6 @@ const topologyMessagesFr = {
     "save_one": "Enregistrer {count} réponse",
     "save_other": "Enregistrer {count} réponses",
     "saved": "Réponses enregistrées",
-    "failed": "Un choix n’a pas pu être enregistré ; les autres le sont.",
     "not_reported": "borne non communiquée",
     "access_point_label": "Borne",
     "not_reported_by_router": "non communiquée par le routeur",
@@ -902,10 +908,21 @@ const topologyMessagesFr = {
     "todo_link_one": "{count} dont la liaison est inconnue depuis plus de {days}",
     "todo_link_other": "{count} dont la liaison est inconnue depuis plus de {days}",
     "todo_absent": "Les appareils absents ne sont pas demandés : {count}.",
-    "todo_place": "Placer…",
+    "todo_place": "Placer…"
+  },
+  "attachment_outcome": {
     "row_saved": "Enregistré.",
+    "row_already": "Déjà rattaché ici.",
+    "row_skipped": "Plus proposé : son rattachement a changé. Rouvrez la fenêtre pour le voir.",
     "row_changed": "Modifié entre-temps dans une autre fenêtre : fermez et rouvrez pour voir son rattachement actuel.",
-    "row_failed": "Non enregistré : réessayez."
+    "row_failed": "Non enregistré : réessayez.",
+    "partial_title": "Enregistrement partiel",
+    "saved_one": "{count} enregistré",
+    "saved_other": "{count} enregistrés",
+    "pending_one": "{count} non enregistré",
+    "pending_other": "{count} non enregistrés",
+    "partial_text": "{saved}, {pending}. Les appareils non enregistrés restent sélectionnés.",
+    "none_text": "Chaque appareil dit pourquoi ; les appareils non enregistrés restent sélectionnés."
   },
   "placement": {"choose": "Choisir l’équipement…", 
     "row_target": "Destination de {name}",

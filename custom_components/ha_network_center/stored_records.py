@@ -137,6 +137,58 @@ def decode_queued_alert(raw: Any, node_ids: Collection[str]) -> QueuedAlert | No
     return cast(QueuedAlert, intent)
 
 
+def _labelled(value: Any) -> bool:
+    """A value with the source that gave it: an identity field or the name a probe proposes."""
+    return isinstance(value, Mapping) and _text(value.get("value")) and _text(value.get("source"))
+
+
+def _address_change(value: Any) -> bool:
+    """A replaced address kept to review: when, and both addresses."""
+    return isinstance(value, Mapping) and _number(value.get("at")) and _text(value.get("before")) and _text(value.get("after"))
+
+
+def _address_gap(value: Any) -> bool:
+    """A source that lists the equipment without its address, and since when."""
+    return isinstance(value, Mapping) and _text(value.get("source")) and _number(value.get("since"))
+
+
+# The facts the address readings keep per equipment, each with the type its writer gives it.
+_ADDRESS_FIELDS: dict[str, Callable[[Any], bool]] = {
+    "ip": _text, "ip_source": _optional_text, "ip_at": _number, "gave": _texts,
+    "known_since": _number, "seen_at": _number, "gap": _address_gap, "trackers": _texts,
+    "hostname": _text, "reverse_name": _text, "reverse_at": _number, "snmp_description": _text,
+    "probe_name": _labelled, "manufacturer": _labelled, "model": _labelled,
+    "backbone_change": _address_change, "fixed_change": _address_change,
+}
+
+
+def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
+    """What the address readings kept for one equipment, and how many of its facts were set aside.
+
+    Each fact stands on its own: one of the wrong type, or a date that is not a finite number,
+    is set aside alone and the equipment keeps the others, so a damaged review or gap never
+    takes its address or its identity with it. A fact this version does not know is left out
+    without being counted. A state that is not a mapping is set aside whole, as one.
+    """
+    if not isinstance(raw, Mapping):
+        return None, 1
+    state: dict[str, Any] = {}
+    rejected = 0
+    for key, valid in _ADDRESS_FIELDS.items():
+        if key not in raw:
+            continue
+        value = raw[key]
+        if not valid(value):
+            rejected += 1
+        elif isinstance(value, Mapping):
+            # Only the fields this version reads, copied so that nothing is shared with the stored document.
+            fields = ("at", "before", "after") if key.endswith("_change") else ("source", "since") if key == "gap" else ("value", "source")
+            state[key] = {field: value[field] for field in fields}
+        else:
+            state[key] = list(value) if isinstance(value, list) else value
+    return state, rejected
+
+
 def decode_list[T](raw: Any, decode: Callable[[Any], T | None]) -> tuple[list[T], int]:
     """The records of a stored list that can be read, and how many were set aside."""
     if not isinstance(raw, list):

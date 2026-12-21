@@ -97,7 +97,7 @@ Topology YAML and backups include private addresses and registry references. Use
 | Need | HA integration | How it fits |
 | --- | --- | --- |
 | Inventory another subnet | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Configure the ranges in HA. Registered network trackers can then appear in the inventory. |
-| Observe clients of an ASUS AP | [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) | Reuse the available trackers. Check what the model reports before identifying the AP or band. |
+| Observe clients of an ASUS AP | [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) or [ASUSRouter](https://github.com/Vaskivskyi/ha-asusrouter) | Reuse their trackers for presence, address and host name. They name neither the access point nor the band: a client BSSID sensor or the placement question gives them. |
 | Observe Internet connectivity | [UPnP/IGD](https://www.home-assistant.io/integrations/upnp/) | Select the WAN connectivity binary sensor if provided. Convert cumulative byte counters to rates before using them as speed measurements. |
 | Read managed switch ports and speeds | [SNMP](https://www.home-assistant.io/integrations/snmp/) | HA sensors can query OIDs documented by the switch vendor. Automatic LLDP neighbour import and port mapping are possible future extensions. |
 | Reuse a network controller | [UniFi Network](https://www.home-assistant.io/integrations/unifi/) or [TP-Link Omada](https://www.home-assistant.io/integrations/tplink_omada/) | Dedicated adapters could consume the entities actually exposed by the controller. Omada requires a compatible controller and equipment. |

@@ -318,7 +318,8 @@ const cardViews = {
 };
 if (cardViews[view]) {
   try {
-    if (view === "card-dark") document.documentElement.dataset.theme = "dark";
+    // A dark system scheme shows the cards in Home Assistant's dark theme, as the panel does.
+    if (view === "card-dark" || matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
     // The inconsistencies card shows a client declared on Wi-Fi that its router reports as wired.
     if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference", "reported_wired"];
     // The header of a card shows the Internet access and its latest measurements.
@@ -391,6 +392,16 @@ if (cardViews[view]) {
         const after = parseFloat(card.querySelector(".constellation-plane").style.getPropertyValue("--constellation-scale"));
         if ([...expanded].some(node => (node.offsetWidth + 8) * after < 24)) throw new Error("An expanded device lost its target");
       }
+    }
+    // A card shown alone holds at phone width as the panel does: nothing beyond the window,
+    // no word cut in two, no control under 24 px, no text under 4.5:1 against its background.
+    if (params.get("check") === "layout") {
+      const {layoutProblems} = await import("./layout-check.js");
+      // The constellation scrolls in its stage by design and checks its targets with its own
+      // rules (see check=phone): its text is checked for contrast alone.
+      const problems = layoutProblems({contrastOnly: view === "constellation"});
+      document.body.dataset.problems = String(problems.length);
+      if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
     }
     const box = gallery.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});

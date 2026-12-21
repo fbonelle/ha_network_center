@@ -305,13 +305,18 @@ async function lanTopologyInterrogateNow(this: LanTopologyView) {
   }
 }
 
-async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkControlKey, input: HTMLInputElement) {
+/**
+ * Turn one switch of Operation or of the discovery window, which show one state. A refusal is
+ * told where the switch was turned (`status`), and the switch keeps the focus it had.
+ */
+async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkControlKey, input: HTMLInputElement,
+                                             status: HTMLElement = this.controlStatus) {
   const hass = this.current;
   if (!hass) return;
   const enabled = input.checked;
+  const focused = (input.getRootNode() as Document | ShadowRoot).activeElement === input;
   input.dataset.pending = "true";
   input.disabled = true;
-  const status = this.controlStatus;
   status.hidden = true;
   status.textContent = "";
   try {
@@ -324,6 +329,8 @@ async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkC
   } finally {
     delete input.dataset.pending;
     this.renderNetworkControls();
+    // Disabled while it was saved, the switch lost the focus: it gets it back once it answers again.
+    if (focused && input.isConnected && !input.disabled) input.focus({preventScroll: true});
   }
 }
 

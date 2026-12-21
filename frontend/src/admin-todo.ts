@@ -525,8 +525,8 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
       this.host.showToast(this.host.plural(a.stale_done_one, a.stale_done_other, chosen.size));
       this.update();
     } catch (error) {
-      const code = (error as {code?: string} | null)?.code;
-      console.warn("[ha_network_center] Removal of ignored records refused: code=%s", code ?? "failed");
+      const code = requestErrorCode(error);
+      console.warn("[ha_network_center] Removal of ignored records refused: code=%s", code);
       shell.showBanner("warning", m.record.conflict_title, code === "in_use" ? m.workshop.in_use : m.workshop.failed);
     } finally { shell.setBusy(false); }
   };

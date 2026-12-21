@@ -5,7 +5,12 @@ from __future__ import annotations
 from unittest import TestCase
 
 from custom_components.ha_network_center.event import KINDS
-from custom_components.ha_network_center.stored_records import decode_list, decode_pending_change, decode_queued_alert
+from custom_components.ha_network_center.stored_records import (
+    decode_address_state,
+    decode_list,
+    decode_pending_change,
+    decode_queued_alert,
+)
 
 LINE = {"kind": "discovery_run", "change_id": "c1", "occurred_at": "2026-12-20T10:00:00+00:00", "key": "entry", "name": "",
         "sources": ["dhcp"], "count": 41, "facts": {"found": 2}}
@@ -63,6 +68,42 @@ class QueuedAlertTests(TestCase):
     def test_a_field_a_later_version_added_is_left_out_and_the_alert_kept(self):
         self.assertEqual(decode_queued_alert({**ABSENCE, "channel": "push"}, {"n1"}), ABSENCE)
         self.assertEqual(decode_queued_alert({**GROUP, "channel": "push"}, ()), GROUP)
+
+
+class AddressStateTests(TestCase):
+    """The facts the address readings keep per equipment, read back one by one."""
+
+    VALID = {"ip": "192.0.2.5", "ip_source": None, "ip_at": 100.0, "gave": ["arp"], "known_since": 50, "seen_at": 90.5,
+             "gap": {"source": "tplink_router", "since": 60.0}, "trackers": ["device_tracker.synthetic"],
+             "hostname": "synthetic-printer", "reverse_name": "printer", "reverse_at": 70, "snmp_description": "Synthetic",
+             "probe_name": {"value": "printer", "source": "mdns"}, "manufacturer": {"value": "Example", "source": "oui"},
+             "model": {"value": "X1", "source": "registry"},
+             "backbone_change": {"at": 80.0, "before": "192.0.2.4", "after": "192.0.2.5"},
+             "fixed_change": {"at": 81, "before": "192.0.2.3", "after": "192.0.2.5"}}
+
+    def test_a_valid_state_is_read_as_written_and_shares_nothing(self):
+        state, rejected = decode_address_state(self.VALID)
+        self.assertEqual((state, rejected), (self.VALID, 0))
+        self.assertIsNot(state["gave"], self.VALID["gave"])
+        self.assertIsNot(state["gap"], self.VALID["gap"])
+
+    def test_each_damaged_fact_is_set_aside_alone(self):
+        damaged = {**self.VALID, "backbone_change": {"at": "yesterday", "before": "192.0.2.4", "after": "192.0.2.5"},
+                   "gap": {"source": "tplink_router", "since": float("nan")}, "seen_at": True, "gave": "arp",
+                   "manufacturer": {"value": "Example"}, "fixed_change": {"at": 81, "before": "192.0.2.3"}}
+        state, rejected = decode_address_state(damaged)
+        self.assertEqual(rejected, 6)
+        self.assertEqual(set(self.VALID) - set(state),
+                         {"backbone_change", "gap", "seen_at", "gave", "manufacturer", "fixed_change"})
+        self.assertEqual(state["ip"], "192.0.2.5", "the address stays with its equipment")
+
+    def test_unknown_facts_and_extra_fields_are_left_out_without_being_counted(self):
+        state, rejected = decode_address_state({"ip": "192.0.2.5", "later": 1,
+                                                "gap": {"source": "arp", "since": 1, "extra": 2}})
+        self.assertEqual((state, rejected), ({"ip": "192.0.2.5", "gap": {"source": "arp", "since": 1}}, 0))
+
+    def test_a_state_that_is_not_a_mapping_is_set_aside_whole(self):
+        self.assertEqual(decode_address_state(["192.0.2.5"]), (None, 1))
 
 
 class RestoreTests(TestCase):

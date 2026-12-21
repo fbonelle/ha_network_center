@@ -185,6 +185,10 @@ class DialogShell {
   setActions(actions: ShellAction[], note = "") {
     this.note.textContent = note;
     this.note.hidden = !note;
+    // The actions are drawn again: one that had the focus hands it to its successor of the same
+    // kind, or to the first that still answers, so a save never leaves the focus on nothing.
+    const focused = (this.dialog.getRootNode() as Document | ShadowRoot).activeElement;
+    const kind = focused instanceof HTMLElement && this.actions.contains(focused) ? focused.dataset.kind ?? "" : null;
     this.actions.replaceChildren(...actions.map(action => {
       const button = document.createElement("button");
       button.type = "button";
@@ -201,6 +205,10 @@ class DialogShell {
       };
       return button;
     }));
+    if (kind !== null) {
+      const buttons = [...this.actions.querySelectorAll<HTMLButtonElement>("button")].filter(button => !button.disabled);
+      (buttons.find(button => (button.dataset.kind ?? "") === kind) ?? buttons[0])?.focus({preventScroll: true});
+    }
   }
 
   /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */

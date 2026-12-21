@@ -175,10 +175,18 @@ class SnmpReader:
 
     @staticmethod
     def _create() -> tuple[Any, Any]:
-        # Importing the library and building its engine read files from disk: never in the event loop.
+        # Importing the library, building its engine and loading its MIB modules read files from
+        # disk: never in the event loop. pysnmp loads the modules lazily at its first request
+        # otherwise, so they are loaded here, into the view the engine keeps in its cache, as
+        # Home Assistant's own SNMP integration does.
         from pysnmp.hlapi.v3arch import asyncio as api
+        from pysnmp.smi import view
 
-        return api.SnmpEngine(), api
+        engine = api.SnmpEngine()
+        controller = view.MibViewController(engine.message_dispatcher.mib_instrum_controller.get_mib_builder())
+        engine.cache["mibViewController"] = controller
+        controller.mibBuilder.load_modules()
+        return engine, api
 
     async def ready(self, run_in_executor: Callable[[Callable[[], tuple[Any, Any]]], Any]) -> None:
         if self.engine is None:

@@ -149,7 +149,7 @@ function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
     window.dispatchEvent(new CustomEvent(sharedSelectionEvent, {detail: {node_id: nodeId, source: this}}));
   }
   const action = this.config.tap_action;
-  // No action, "none" (the editor's default) or "details" keep the card's own details.
+  // No action, "details", or "none" (stored by earlier editors) keep the card's own details.
   if (!action || action.action === "details" || action.action === "none" || nodeId === "wan") return;
   if (action.action === "more-info") {
     // The device's effective-status entity, read from its details.
