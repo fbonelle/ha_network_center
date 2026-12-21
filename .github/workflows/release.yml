@@ -92,7 +92,9 @@ jobs:
   # version for a new Core takes the inventory itself, on the exact image it is qualified on,
   # and is refused when something is reported or when the inventory could not finish.
   deprecations:
-    needs: version
+    # After the stable Core comparison, itself after the tests: the self-hosted runner takes one
+    # heavy job at a time, so that none of them waits beyond its time limit.
+    needs: [version, compatibility]
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 25
     permissions:
@@ -138,7 +140,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/security.yml
   compatibility:
-    needs: version
+    needs: [version, tests]
     uses: ./.github/workflows/compatibility.yml
   validation:
     needs: version

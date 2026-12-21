@@ -1,0 +1,37 @@
+name: Nightly
+# The checks that watch main drift without a commit (new advisories, a new stable Core, new
+# deprecations), once a night on the self-hosted runner, one after the other: the runner takes
+# one heavy job at a time, so that none of them waits beyond its time limit. Each runs even
+# when the one before it failed, so that one failure never hides another.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ha_network_center-nightly
+  cancel-in-progress: false
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  security:
+    needs: ci
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/security.yml
+  validation:
+    needs: security
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/validate.yml
+  compatibility:
+    needs: validation
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/compatibility.yml
+  deprecations:
+    needs: compatibility
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/deprecations.yml
+    # The inventory keeps one issue up to date.
+    permissions:
+      contents: read
+      issues: write

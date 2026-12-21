@@ -2,16 +2,20 @@ name: Validate
 
 # The two checks the Home Assistant Marketplace runs on custom integrations:
 # hassfest for the integration itself, the HACS action for the repository.
+# One run per commit (a pull request, or a push to main), and each night through the Nightly
+# workflow; a new commit of a pull request cancels the run of the previous one.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_call:
   workflow_dispatch:
-  schedule:
-    - cron: '41 5 * * *'
 
 permissions:
   contents: read
+concurrency:
+  group: validate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   hassfest:

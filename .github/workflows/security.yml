@@ -1,13 +1,17 @@
 name: Security
+# One run per commit (a pull request, or a push to main), and each night through the Nightly
+# workflow; a new commit of a pull request cancels the run of the previous one.
 on:
   push:
+    branches: [main]
   pull_request:
-  schedule:
-    - cron: '31 4 * * *'
   workflow_dispatch:
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: security-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   secrets:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
