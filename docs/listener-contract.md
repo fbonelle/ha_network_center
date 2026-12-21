@@ -85,7 +85,7 @@ Attributes (`client/<mac>/attributes`):
 | `mac` | The client's address. |
 | `bssid` | The declared BSSID it last exchanged frames with. |
 | `ssid` | The network name that BSSID announces, null until a beacon was heard. |
-| `band` | `2.4` or `5`. |
+| `band` | `2.4`, `5` or `6`. |
 | `frequency`, `channel` | Where the last frame was heard (MHz, channel number). |
 | `listener_rssi` | The signal of the client's last frame **at the listener**, in dBm, or null. It says how well the listener hears the client, never the quality of the client's link. |
 | `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). |
@@ -97,7 +97,7 @@ already says that the client is heard. So `last_seen` and `listener_rssi` date f
 publication: when the client joined, moved or came back while it is `home`, and when it was
 last heard once it is `not_home`. A reader that needs to know whether a `home` client is
 current reads the listener's state (`listening`, and available), not the age of the tracker.
-A client never takes a band from a 6 GHz radio: neither listener hears 6 GHz.
+The Docker service hears 2.4 and 5 GHz. A listener that hears 6 GHz names `6` in its `supported_bands` and reports `band` `6` for what it hears there.
 
 After a restart the listener takes back, from the messages the broker retained, the clients it
 left: one it left `home` stays `home` as from the restart and has the away delay to be heard
@@ -124,7 +124,7 @@ longer declared has its entity removed.
 | `state` | `listening`, `idle` or `error`. |
 | `interface` | The listening interface. |
 | `bands` | Bands of the frequencies listened to now. |
-| `supported_bands` | Bands the listener can listen on (`2.4`, `5`), whatever it listens to now: those of the frequencies its card and regulatory domain allow. A listener that leaves the field out is read as `2.4` and `5`. |
+| `supported_bands` | Bands the listener can listen on (`2.4`, `5`, `6`), whatever it listens to now: those of the frequencies its card and regulatory domain allow. A listener that leaves the field out, or names no band, is read as `2.4` and `5`. Network Center sends a listener the 6 GHz radios only when it names `6`. |
 | `declared` | Number of declared BSSIDs. |
 | `frequencies` | Frequencies (MHz) listened to now, in turn. |
 | `clients` | Clients currently `home`. |

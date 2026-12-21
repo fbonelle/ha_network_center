@@ -166,6 +166,19 @@ class HeardTests(TestCase):
         self.assertEqual([listener_state(found) for found in (None, status(state="unavailable"), status(state="error"), status())],
                          ["offline", "offline", "error", "listening"])
 
+    def test_a_listener_that_hears_6_ghz_tells_the_band(self):
+        index = ListenerIndex.read(registry(
+            entry("sensor.listener_status", "status"), entry("device_tracker.phone", "client_020000000021"),
+            entry("sensor.radio_6", "radio_5ee9317a4007")))
+        states = Index({"sensor.listener_status": status(supported_bands=["5", "6"]),
+                        "device_tracker.phone": client_state("device_tracker.phone", PHONE, UP_6, band="6"),
+                        "sensor.radio_6": State("sensor.radio_6", "37", {"bssid": UP_6, "band": "6", "channel": 37,
+                                                                           "channel_width": 320, "standard": "wifi7"})})
+        radios = {UP_6: UPSTAIRS}
+        self.assertEqual(heard_clients(index, states, radios)[PHONE].band_ghz, 6.0)
+        self.assertEqual(heard_radios(index, states, radios),
+                         {UP_6: {"bssid": UP_6, "band_ghz": 6.0, "channel": 37, "channel_width_mhz": 320, "standard": "wifi7"}})
+
     def test_one_listener_offline_silences_its_own_clients_only(self):
         states = Index({
             "sensor.listener_status": status(state="unavailable"), "sensor.second_status": status("sensor.second_status"),
@@ -365,8 +378,11 @@ class BandTests(TestCase):
     def test_a_listener_says_its_bands_and_is_read_as_two_bands_when_it_does_not(self):
         self.assertEqual(supported_bands(status(supported_bands=["2.4"])), {2.4})
         self.assertEqual(supported_bands(status(supported_bands=["5", "2.4"])), {2.4, 5.0})
+        self.assertEqual(supported_bands(status(supported_bands=["2.4", "5", "6"])), {2.4, 5.0, 6.0},
+                         "a listener that hears 6 GHz says so")
+        self.assertEqual(supported_bands(status(supported_bands=["6", 5, "wide"])), {6.0}, "what is no band is left out")
         for unsaid in (None, status(), status(supported_bands=[]), status(supported_bands="2.4"),
-                       status(supported_bands=["6", 5, "wide"])):
+                       status(supported_bands=[5, "wide"])):
             with self.subTest(status=unsaid):
                 self.assertEqual(supported_bands(unsaid), listeners.DEFAULT_BANDS)
 
@@ -376,7 +392,11 @@ class BandTests(TestCase):
         self.assertEqual(declared_bssids(topology, {2.4}), ["5ee9317a4005", "5ee9317a4008", "5ee9317a5016"],
                          "a BSSID whose band is not declared goes to every listener")
         self.assertEqual(declared_bssids(topology, listeners.DEFAULT_BANDS),
-                         ["5ee9317a4005", "5ee9317a4006", "5ee9317a4008", "5ee9317a5016"], "no listener is sent a 6 GHz BSSID")
+                         ["5ee9317a4005", "5ee9317a4006", "5ee9317a4008", "5ee9317a5016"],
+                         "a listener that does not name 6 GHz is not sent a 6 GHz BSSID")
+        self.assertEqual(declared_bssids(topology, {2.4, 5.0, 6.0}), declared_bssids(topology),
+                         "a listener that supports 6 GHz receives the 6 GHz radios too")
+        self.assertEqual(declared_bssids(topology, {6.0}), ["5ee9317a4007", "5ee9317a4008"])
 
     def reconcile(self, topology, **statuses):
         index = ListenerIndex.read(registry(
@@ -401,6 +421,12 @@ class BandTests(TestCase):
         self.assertEqual(started, 2)
         self.assertEqual(written, {"text.first_1": "5ee9317a4005 5ee9317a4008 5ee9317a5016",
                                    "text.second_1": "5ee9317a4005 5ee9317a4006 5ee9317a4008 5ee9317a5016"})
+        _, _, wide = self.reconcile(
+            self.topology(), **{"sensor.first_status": status("sensor.first_status", supported_bands=["2.4", "5", "6"]),
+                                "sensor.second_status": status("sensor.second_status", supported_bands=["6"])})
+        self.assertEqual(wide, {"text.first_1": "5ee9317a4005 5ee9317a4006 5ee9317a4007 5ee9317a4008 5ee9317a5016",
+                                "text.second_1": "5ee9317a4007 5ee9317a4008"},
+                         "the 6 GHz radios go to the listeners that support 6 GHz")
 
     def test_what_does_not_fit_is_counted_for_the_listener_that_lacks_room(self):
         def networks(prefix):

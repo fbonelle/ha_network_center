@@ -49,10 +49,10 @@ WRITE_TIMEOUT_SECONDS = 10.0
 # How long the list of listener entities is kept before the entity registry is read again.
 INDEX_SECONDS = 30.0
 
-# The bands a listener that does not say which it supports is read as hearing: neither the
-# Docker service nor an ESP32 hears 6 GHz.
+# The bands a listener that does not say which it supports is read as hearing. One that
+# hears 6 GHz says so, and is then given the 6 GHz radios too.
 DEFAULT_BANDS = frozenset({2.4, 5.0})
-_BANDS = {"2.4": 2.4, "5": 5.0}
+_BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
 
 _UNIQUE_ID = re.compile(r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}|bssids_[1-4]|status)")
 _UNAVAILABLE = frozenset({"unavailable"})
@@ -98,7 +98,8 @@ def listener_state(status: State | None) -> str:
 def supported_bands(status: State | None) -> frozenset[float]:
     """The bands a listener can listen on, from its status; ``DEFAULT_BANDS`` when it does not say.
 
-    Only the bands the contract names are kept, so a listener is never sent a 6 GHz BSSID.
+    Only the bands the contract names are kept. A listener that does not say is not sent a
+    6 GHz BSSID; one that names 6 GHz is.
     """
     listed = status.attributes.get("supported_bands") if status is not None else None
     if not isinstance(listed, (list, tuple)):

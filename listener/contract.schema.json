@@ -4,9 +4,9 @@
   "title": "Network Center Wi-Fi listener payloads, contract 1",
   "$defs": {
     "mac": {"type": "string", "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"},
-    "band": {"enum": ["2.4", "5"]},
-    "frequency": {"type": "integer", "minimum": 2400, "maximum": 5899},
-    "channel": {"type": "integer", "minimum": 1, "maximum": 196},
+    "band": {"enum": ["2.4", "5", "6"]},
+    "frequency": {"type": "integer", "minimum": 2400, "maximum": 7125},
+    "channel": {"type": "integer", "minimum": 1, "maximum": 233},
     "instant": {"type": "string", "format": "date-time"},
     "client": {
       "type": "object",
