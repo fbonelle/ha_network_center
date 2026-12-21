@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../tree.schema.json
+schema_version: 1
+observer: controller
+nodes:
+  router:
+    name: Router
+    role: router
+  controller:
+    name: Controller
+    role: observer
+    uplink: {parent: router, type: ethernet}
+  media-server:
+    name: Media server
+    role: server
+    network: {ip: 192.0.2.10}
+    uplink: {parent: router, type: ethernet, speed_mbps: 2500}
+    sources:
+      connectivity:
+        provider: ping_entity
+        entity_id: binary_sensor.example_ping
+      services: [sensor.example_https_status, sensor.example_dns_status]
+      traffic: sensor.example_network_traffic
+    supervision: {importance: critical, grace_period: 60, absence_alert_minutes: 5}
+  mower:
+    name: Garden mower
+    network: {ip: 192.0.2.20}
+    uplink: {parent: router, type: wifi}
+    sources:
+      connectivity:
+        provider: ping_entity
+        entity_id: binary_sensor.example_mower_ping
+    supervision: {sleepy: true, absence_alert_minutes: 1440}
+  heat-pump:
+    name: Heat pump controller
+    network: {ip: 192.0.2.30, router: router}
+    uplink: {type: wifi}
+    wifi: {usual_ssid: Example-IoT, access_point_unknown: true}
+    sources:
+      connectivity:
+        provider: mqtt
+        entity_id: sensor.example_heat_pump_wifi_signal
+      ssid: sensor.example_heat_pump_wifi_ssid

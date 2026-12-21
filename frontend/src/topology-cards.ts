@@ -1,0 +1,434 @@
+// Card editor and the household summary card.
+
+/** The first option a card cannot read, or nothing when the configuration is usable. */
+function cardConfigError(config: unknown): string | undefined {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return "type";
+  const options = config as Record<string, unknown>;
+  const text = (value: unknown) => typeof value === "string";
+  const flag = (value: unknown) => typeof value === "boolean";
+  const texts = (value: unknown) => Array.isArray(value) && value.every(text);
+  const among = (...choices: string[]) => (value: unknown) => typeof value === "string" && choices.includes(value);
+  const kinds: Record<string, (value: unknown) => boolean> = {
+    root: text, wan_gateway: text, title: text, accent_color: text, family: text, status: text, severity: text, labels: text,
+    max_neighbors: value => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 100,
+    include_nodes: texts, exclude_nodes: texts, areas: texts, ha_labels: texts,
+    density: among("auto", "compact"), orientation: among("auto", "horizontal", "vertical"),
+    sort_by: among("name", "status", "signal"), status_labels: among("attention_only", "all_devices"),
+    editable: flag, show_legend: flag, show_leaf_names: flag, fullscreen: flag, remember_navigation: flag, show_badges: flag,
+    animate_navigation: flag, animate_traffic: flag, animate_status: flag, illustration: flag, animations: flag, compact: flag,
+    show_wifi_band: flag, show_link_speed: flag, show_header: flag, show_network_status: flag, share_selection: flag,
+    tap_action: tapActionReadable,
+  };
+  return Object.keys(kinds).find(name => options[name] !== undefined && options[name] !== null && !kinds[name](options[name]));
+}
+
+/** A tap action the cards can run: its kind, and for a navigation a path and an optional replace flag. */
+function tapActionReadable(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const action = value as Record<string, unknown>;
+  if (action.action === "navigate") {
+    return typeof action.navigation_path === "string" && (action.navigation_replace === undefined || typeof action.navigation_replace === "boolean");
+  }
+  return typeof action.action === "string" && ["details", "none", "more-info"].includes(action.action);
+}
+
+type EditorField = {name: string; selector?: object; type?: string; title?: string; flatten?: boolean; expanded?: boolean;
+  disabled?: boolean; schema?: EditorField[]};
+
+/** The option names of a form, those inside its folded sections included. */
+function editorLeaves(schema: EditorField[]): string[] {
+  return schema.flatMap(field => field.schema ? editorLeaves(field.schema) : [field.name]);
+}
+
+class TopologyCardEditor extends HTMLElement {
+  private config: CardOptions = {};
+  private current?: TopologyHass;
+  private nodes: TopologyNode[] = [];
+  private scopeForm = document.createElement("ha-form");
+  private appearanceForm = document.createElement("ha-form");
+  private generation = 0;
+  // Shown instead of the form when Home Assistant's native form cannot be loaded.
+  private fallback = document.createElement("div");
+  constructor() {
+    super();
+    const root = this.attachShadow({mode:"open"});
+    const style = document.createElement("style");
+    style.textContent = "fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}legend{font-weight:600;padding:8px 0}"
+      + ".fallback{display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-inline-start:4px solid var(--warning-color);"
+      + "background:color-mix(in srgb,var(--warning-color) 10%,transparent);border-radius:8px;margin-bottom:16px}"
+      + ".fallback p{margin:0}.fallback .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}"
+      + ".fallback button{min-height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--divider-color);"
+      + "background:var(--card-background-color);color:var(--primary-text-color);font:inherit;cursor:pointer}"
+      + ".fallback a{color:var(--primary-color)}";
+    this.fallback.className = "fallback";
+    this.fallback.hidden = true;
+    root.append(style, this.fallback);
+    for (const form of [this.scopeForm, this.appearanceForm]) {
+      const group = document.createElement("fieldset");
+      group.append(document.createElement("legend"), form);
+      root.append(group);
+      form.addEventListener("value-changed", event => {
+        const config = {...this.config};
+        for (const name of editorLeaves((form as HTMLElement & {schema:EditorField[]}).schema)) delete config[name as keyof CardOptions];
+        this.config = {...config, ...(event as CustomEvent).detail.value, type:this.config.type};
+        this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:this.config}, bubbles:true, composed:true}));
+      });
+    }
+  }
+
+  private group(form: HTMLElement, title: string, schema: EditorField[], values: Record<string,unknown>,
+                labels: Record<string,string>) {
+    const group = form.parentElement!;
+    // While the native form cannot be loaded, its place says so instead.
+    group.hidden = !schema.length || !this.fallback.hidden;
+    group.querySelector("legend")!.textContent = title;
+    const data = Object.fromEntries(editorLeaves(schema).filter(name => name in values).map(name => [name, values[name]]));
+    const help: Record<string,string> = this.current ? topologyLocale(this.current.language).messages.card_help : {};
+    // A setting that depends on another one turned off is greyed, and its help says which to turn on.
+    const words = this.current ? topologyLocale(this.current.language).messages.card_editor : undefined;
+    const needs: Record<string,string> = {show_network_status: words?.needs_header ?? "", illustration: words?.needs_header ?? "",
+      animate_status: words?.needs_animations ?? "", animate_navigation: words?.needs_animations ?? "", animate_traffic: words?.needs_animations ?? ""};
+    Object.assign(form, {hass:this.current, data, schema,
+      computeLabel:(field:EditorField)=>field.title ?? labels[field.name],
+      computeHelper:(field:EditorField)=>field.disabled ? needs[field.name] || help[field.name] : help[field.name]});
+  }
+
+  /**
+   * The settings that only act while another one is on: greyed while it is off, their value kept.
+   * The header carries the network status and the illustration; the animations carry their details.
+   */
+  private dependent(schema: EditorField[], values: Record<string,unknown>): EditorField[] {
+    const off = (name: string) => values[name] === false;
+    const parent: Record<string,string> = {show_network_status:"show_header", illustration:"show_header",
+      animate_status:"animations", animate_navigation:"animations", animate_traffic:"animations"};
+    return schema.map(field => field.schema ? {...field, schema:this.dependent(field.schema, values)}
+      : parent[field.name] && off(parent[field.name]) ? {...field, disabled:true} : field);
+  }
+
+  /** Shows the native form, or says that it could not be loaded with the way to the code editor. */
+  private async showForm() {
+    let loaded = false;
+    try {
+      await loadTopologyForm();
+      loaded = !!customElements.get("ha-form");
+    } catch {
+      loaded = false;
+    }
+    this.fallback.hidden = loaded;
+    if (loaded) { this.render(); return; }
+    for (const form of [this.scopeForm, this.appearanceForm]) form.parentElement!.hidden = true;
+    console.warn("[ha_network_center] Native form controls unavailable: the editor offers the code editor");
+    const words = topologyLocale(this.current?.language ?? "en").messages.card_editor;
+    const title = document.createElement("strong");
+    title.textContent = words.fallback_title;
+    const text = document.createElement("p");
+    text.textContent = words.fallback_text;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = words.retry;
+    retry.onclick = () => void this.showForm();
+    const guide = document.createElement("a");
+    guide.href = cardGuideUrl;
+    guide.target = "_blank";
+    guide.rel = "noopener noreferrer";
+    guide.textContent = words.guide + " ↗";
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.append(retry, guide);
+    this.fallback.replaceChildren(title, text, actions);
+  }
+
+  /** A folded section of the form; its options stay at the top level of the configuration. */
+  private section(name: string, title: string, names: string[], selectors: Record<string, object> = {}): EditorField {
+    return {type:"expandable", name, title, flatten:true,
+      schema:names.map(option => ({name:option, selector:selectors[option] ?? {boolean:{}}}))};
+  }
+  connectedCallback() {
+    void this.showForm();
+  }
+
+  private choicesConnection?: TopologyHass["connection"];
+  setConfig(config: CardOptions) { this.config = config; this.loadChoices(); this.render(); }
+  set hass(hass: TopologyHass) {
+    followTopologyTimeFormat(hass.locale?.time_format);
+    const languageChanged = this.current?.language !== hass.language;
+    const first = !this.current;
+    this.current = hass;
+    for (const form of [this.scopeForm, this.appearanceForm]) Object.assign(form, { hass });
+    this.loadChoices();
+    if (first || languageChanged) this.render();
+  }
+  private loadChoices() {
+    const hass = this.current;
+    if (hass && hass.connection !== this.choicesConnection && this.config.type) {
+      this.choicesConnection = hass.connection;
+      const generation = ++this.generation;
+      this.nodes = [];
+      void hass.callWS<Snapshot>({type:"ha_network_center/get_topology"}).then(snapshot => {
+        if (generation === this.generation) { this.nodes = snapshot.nodes; this.render(); }
+      }).catch(() => console.debug("[ha_network_center] Editor topology choices unavailable"));
+    }
+  }
+  private render() {
+    if (!this.current || topologyCatalogWait(this.current.language, () => this.render())) return;
+    const m = topologyLocale(this.current.language).messages;
+    const type = this.config.type ?? "";
+    const choices = this.nodes.map(n => ({value:n.node_id, label:n.name}));
+    const select = (name: string, options: {value:string;label:string}[]) =>
+      ({name, selector:{select:{options, mode:"dropdown"}}});
+    if (type === "custom:network-center-summary-card") {
+      this.group(this.scopeForm, m.sources, ["lan_entity","wan_entity"].map(name=>({name,selector:{entity:{filter:{domain:"sensor"}}}})),
+        {lan_entity:"sensor.ha_network_center",wan_entity:"sensor.ha_network_center_wan",...this.config},
+        {lan_entity:m.local_network,wan_entity:"Internet"});
+      this.group(this.appearanceForm,m.scope,[select("root",choices)],{...this.config},{root:m.branch_root});
+      return;
+    }
+    const overview = type === "custom:network-center-overview-card";
+    // Interactions: what a tap on a device does, and whether the selection is shared with the
+    // other cards of the dashboard (a pop-up engine such as Bubble Card then shows the details).
+    const interactions = [{name:"tap_action",selector:{ui_action:{actions:["more-info","navigate","none"]}}},
+      {name:"share_selection",selector:{boolean:{}}}];
+    const interactionLabels = {tap_action:m.card_interactions.tap_action, share_selection:m.card_interactions.share_selection};
+    const diagram = overview || type.includes("-diagram-");
+    const incidentOnly = type.includes("-incidents-");
+    const explorer = type.includes("-explorer-");
+    const map = type.includes("-constellation-");
+    if (explorer || map || type.includes("-diagram-")) {
+      const labels:Record<string,string> = {...m.card_controls,root:m.explorer_start,
+        areas:m.room,ha_labels:m.ha_labels,show_header:m.show_header,show_network_status:m.network_status_badges,
+        show_link_speed:m.show_link_speed,show_wifi_band:m.wifi_band,illustration:m.illustrated_header,animations:m.animations,
+        accent_color:m.accent_color,compact:m.compact_layout,wan_gateway:m.wan_gateway,labels:m.diagram_labels,family:m.family_filter,status:m.effective_status,...interactionLabels};
+      const multiple = (name:string,options:{value:string;label:string}[])=>({name,selector:{select:{options,multiple:true,mode:"dropdown"}}});
+      const strings = (items:(string|undefined)[])=>[...new Set(items.filter((v):v is string=>!!v))].sort().map(value=>({value,label:value}));
+      const scope = [select("root",choices),multiple("areas",strings(this.nodes.map(n=>n.organization?.area))),
+        multiple("ha_labels",strings(this.nodes.flatMap(n=>n.organization?.labels ?? []))),multiple("include_nodes",choices),multiple("exclude_nodes",choices)];
+      if (!explorer) scope.push(select("family",strings(this.nodes.map(n=>n.family ?? undefined))),
+        select("status",Object.entries(m.statuses).map(([value,label])=>({value,label}))));
+      // The starting point stays in view; the filters that narrow the card fold into one
+      // section, which counts those in use and opens by itself when one is.
+      const [rootField, ...filters] = scope;
+      const active = filters.filter(field => {
+        const value = this.config[field.name as keyof CardOptions];
+        return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== "";
+      }).length;
+      const words = m.card_editor;
+      const advanced: EditorField = {type:"expandable", name:"advanced_section", flatten:true, expanded:active > 0, schema:filters,
+        title:active ? formatTopologyMessage(active === 1 ? words.advanced_active_one : words.advanced_active_other, this.current!.language, {count:active})
+          : words.advanced};
+      this.group(this.scopeForm,m.scope,[rootField, advanced],{...this.config},labels);
+      const named = (name:string,keys:(keyof typeof m.card_controls)[]) => select(name,keys.map(value=>({value,label:m.card_controls[value]})));
+      // Everyday options stay in view; the header, the animations and the interactions
+      // each fold into a section, so the form reads in one screen.
+      const shown = ["show_badges","show_wifi_band","show_link_speed"];
+      if (map) shown.push("show_legend","show_leaf_names");
+      if (diagram) shown.push("compact");
+      const header = ["show_header","show_network_status","illustration"];
+      const motion = ["animations","animate_status","animate_navigation","animate_traffic"];
+      const behaviour = ["tap_action","share_selection","fullscreen","remember_navigation"];
+      if (map) behaviour.push("editable");
+      // The title and the order come first: they are what a card is most often given.
+      const appearance:EditorField[] = [{name:"title",selector:{text:{}}},named("sort_by",["name","status"]),{name:"accent_color",selector:{ui_color:{}}},
+        named("status_labels",["attention_only","all_devices"]),named("density",["auto","compact"])];
+      if (diagram) appearance.push(named("orientation",["auto","horizontal","vertical"]),select("labels",[{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
+      else appearance.push({name:"max_neighbors",selector:{number:{min:1,max:100,step:1,mode:"box"}}});
+      if (map) appearance.push(select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
+      appearance.push(...shown.map(name=>({name,selector:{boolean:{}}})),
+        this.section("header_section", m.card_sections.header, header),
+        this.section("motion_section", m.animations, motion),
+        this.section("interaction_section", m.card_sections.interactions, behaviour, {tap_action:interactions[0].selector}));
+      const on = [...shown, ...motion, "show_header", "remember_navigation"];
+      const shownValues: Record<string,unknown> = {...Object.fromEntries(on.map(k=>[k,true])),show_network_status:false,illustration:false,share_selection:false,editable:false,show_leaf_names:false,fullscreen:false,compact:false,show_link_speed:!diagram,density:"auto",sort_by:"name",orientation:"auto",status_labels:"attention_only",...this.config};
+      this.group(this.appearanceForm,m.appearance,this.dependent(appearance, shownValues),shownValues,labels);
+      return;
+    }
+    const schema: {name:string;selector:object}[] = [select("root",choices)];
+    if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("family", [...new Set(this.nodes.map(n=>n.family).filter((v): v is string=>!!v))].sort().map(v=>({value:v,label:v}))),
+      select("status", Object.entries(m.statuses).map(([value,label])=>({value,label}))));
+    if (incidentOnly || overview) schema.push(select("severity", [{value:"critical",label:m.critical},{value:"normal",label:m.normal_severity}]));
+    const scope = schema.splice(0);
+    if (diagram) schema.push(select("labels", [{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),
+      select("wan_gateway", this.nodes.filter(node => !node.parent_id).map(node => ({value: node.node_id, label: node.name}))),
+      {name:"compact",selector:{boolean:{}}});
+    // The declared speed belongs to wired links: the Wi-Fi card, which lists wireless clients, has none to show.
+    if (!incidentOnly && !type.includes("-conflicts-") && !type.includes("-wifi-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
+    // The Wi-Fi card can open with the weakest signals first in each group.
+    if (type.includes("-wifi-")) schema.push(select("sort_by", [{value:"name",label:m.link.sort_name},{value:"signal",label:m.link.sort_signal}]));
+    const fields: EditorField[] = schema;
+    fields.push({name:"accent_color",selector:{ui_color:{}}},{name:"animations",selector:{boolean:{}}},
+      this.section("header_section", m.card_sections.header, ["show_header","show_network_status","illustration"]));
+    if (!incidentOnly) fields.push(this.section("interaction_section", m.card_sections.interactions,
+      ["tap_action","share_selection"], {tap_action:interactions[0].selector}));
+    if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("status_labels",
+      (["attention_only","all_devices"] as const).map(value=>({value,label:m.card_controls[value]}))));
+    const labels: Record<string,string> = {root:m.branch_root, family:m.family_filter, status:m.effective_status,
+      severity:m.filter_incident_severity, labels:m.diagram_labels, compact:m.compact_layout,
+      show_link_speed:m.show_link_speed, show_header:m.show_header, show_network_status:m.network_status_badges, wan_gateway:m.wan_gateway, animations:m.animations, illustration:m.illustrated_header,
+      accent_color:m.accent_color, status_labels:m.card_controls.status_labels, sort_by:m.card_controls.sort_by, ...interactionLabels};
+    // The tabbed overview carries the illustrated header and the network status; the other
+    // cards open with their title alone.
+    const full = overview || type === "custom:network-center-home-card";
+    const values = {show_header:true,show_network_status:full,animations:true,illustration:full,share_selection:false,status_labels:"attention_only",...this.config};
+    this.group(this.scopeForm, m.scope, scope, values, labels);
+    this.group(this.appearanceForm, m.appearance, this.dependent(schema, values), values, labels);
+  }
+}
+if (!customElements.get("ha-network-center-editor")) customElements.define("ha-network-center-editor", TopologyCardEditor);
+
+interface SummaryHass extends TopologyHass {
+  states: Record<string, {state:string}>;
+  formatEntityState?(entity: {state:string}): string;
+}
+
+class HouseholdSummary extends HTMLElement {
+  private current?: SummaryHass;
+  private rootId?: string;
+  private rootNode?: TopologyNode;
+  private feedConnection?: TopologyHass["connection"];
+  // How long to wait before subscribing again after a refusal; back to its start once a snapshot arrives.
+  private feedDelay = 500;
+  private releaseFeed?: () => void;
+  private feedGeneration = 0;
+  private config = {lan_entity:"sensor.ha_network_center", wan_entity:"sensor.ha_network_center_wan"};
+  private card = document.createElement("ha-card");
+  // The frame scrolls in place of the card, as in the other cards: a layer a theme paints on
+  // the card stays where it is while the rows move.
+  private frame = document.createElement("div");
+  private heading = document.createElement("h1");
+  private readings = document.createElement("div");
+  constructor() {
+    super();
+    const style = document.createElement("style");
+    style.textContent = statusStyles + `
+      .card-content {padding:4px 16px 12px}
+      .card-content > div {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
+      .card-content > div + div {border-top:1px solid var(--divider-color)}
+      .card-content > div[role=button] {cursor:pointer}
+      .card-content > div[role=button]:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
+      :host([hidden]) {display:none!important}
+      :host {display:block;height:100%;min-width:0;
+        scrollbar-color:var(--scrollbar-thumb-color,color-mix(in srgb,var(--primary-text-color,CanvasText) 32%,transparent)) transparent}
+      ha-card {height:100%;box-sizing:border-box;display:flex;flex-direction:column}
+      .card-frame {flex:1 1 auto;min-height:0;overflow:auto;border-radius:inherit}
+      /* The title keeps the measures of a native card header. */
+      .card-header {display:block;margin-block:0;padding:var(--ha-space-5,20px) var(--ha-space-4,16px) var(--ha-space-6,24px);
+        color:var(--ha-card-header-color,var(--primary-text-color));font-family:var(--ha-card-header-font-family,inherit);
+        font-size:var(--ha-card-header-font-size,var(--ha-font-size-2xl,24px));font-weight:var(--ha-font-weight-normal,400);
+        line-height:var(--ha-line-height-condensed,1.2);letter-spacing:-0.012em}
+      .card-header + .card-content {margin-top:-8px}
+    `;
+    this.attachShadow({mode:"open"}).append(style, this.card);
+    this.frame.className = "card-frame";
+    this.heading.className = "card-header";
+    this.readings.className = "card-content";
+    this.frame.append(this.heading, this.readings);
+    this.card.append(this.frame);
+  }
+  static getStubConfig() { return {}; }
+  static getConfigElement() { return document.createElement("ha-network-center-editor"); }
+  getGridOptions() { return {columns:6, rows:3, min_columns:3, min_rows:3}; }
+  getCardSize() { return Math.ceil((this.offsetHeight || 150) / 50); }
+  connectedCallback() { this.syncFeed(); }
+  disconnectedCallback() { this.stopFeed(); }
+  private stopFeed() {
+    this.feedGeneration++;
+    this.releaseFeed?.();
+    this.releaseFeed = undefined;
+    this.feedConnection = undefined;
+    this.rootNode = undefined;
+  }
+  private syncFeed() {
+    const hass = this.current;
+    if (!this.rootId || !this.isConnected || !hass?.connection || hass.connection === this.feedConnection) return;
+    this.stopFeed();
+    const generation = this.feedGeneration;
+    this.feedConnection = hass.connection;
+    void subscribeTopology(hass,snapshot => {
+      if (generation !== this.feedGeneration) return;
+      this.feedDelay = 500;
+      this.rootNode = snapshot.nodes.find(n=>n.node_id === this.rootId);
+      this.render();
+    }).then(release => {
+      if (generation === this.feedGeneration) this.releaseFeed = release;
+      else release();
+    }).catch(error => {
+      // A refused subscription is tried again on the same connection while the card is shown,
+      // a little later each time (the integration may still be starting); a reader without
+      // the right to read the network is not asked again.
+      if (generation !== this.feedGeneration) return;
+      const code = requestErrorCode(error);
+      console.debug("[ha_network_center] Scoped summary unavailable: code=%s", code);
+      if (code === "unauthorized") return;
+      this.feedConnection = undefined;
+      const delay = this.feedDelay;
+      this.feedDelay = Math.min(delay * 2, 30000);
+      window.setTimeout(() => { if (generation === this.feedGeneration) this.syncFeed(); }, delay);
+    });
+  }
+  setConfig(config: {lan_entity?:string; wan_entity?:string; root?:string}) {
+    if (config.root !== this.rootId) {
+      this.stopFeed();
+      this.rootId = config.root;
+      this.syncFeed();
+    }
+    // The whole configuration is kept: card-mod reads its own key from the card.
+    this.config = {...config,lan_entity:config.lan_entity ?? "sensor.ha_network_center",wan_entity:config.wan_entity ?? "sensor.ha_network_center_wan"};
+    this.render();
+  }
+  set hass(hass: SummaryHass) {
+    followTopologyTimeFormat(hass.locale?.time_format);
+    const previous = this.current;
+    this.current = hass;
+    this.syncFeed();
+    if (previous?.language === hass.language && previous &&
+        previous.states[this.config.lan_entity] === hass.states[this.config.lan_entity] &&
+        previous.states[this.config.wan_entity] === hass.states[this.config.wan_entity] &&
+        previous.formatEntityState === hass.formatEntityState) return;
+    this.render();
+  }
+  private render() {
+    if (!this.current || topologyCatalogWait(this.current.language, () => this.render())) return;
+    const m = topologyLocale(this.current.language).messages;
+    this.heading.textContent = m.household_summary;
+    const value = (key: string, labels: Record<string,string>) => {
+      const entity = this.current?.states[key];
+      return entity ? this.current?.formatEntityState?.(entity) ?? labels[entity.state] ?? m.unknown : m.unknown;
+    };
+    const rows = [
+      [m.local_network, this.config.lan_entity, m.lan_status],
+      ["Internet", this.config.wan_entity, m.wan_status],
+    ] as const;
+    const elements = rows.map(([label, key, labels]) => {
+      const row = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = label;
+      if (key === this.config.lan_entity && this.rootId && label === m.local_network) {
+        const state = this.rootNode?.branch?.status ?? this.rootNode?.effective_status ?? "unknown";
+        name.textContent = this.rootNode?.name ?? m.branch_root;
+        const statuses:Record<string,string> = {...m.statuses,...m.lan_status};
+        row.append(name,statusPill(state,statuses[state] ?? m.unknown));
+      } else {
+        row.append(name, statusPill(this.current?.states[key]?.state ?? "unknown", value(key, labels)));
+        // The row opens the entity it reads, as a native entity row does.
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        const open = () => row.dispatchEvent(new CustomEvent("hass-more-info", {detail: {entityId: key}, bubbles: true, composed: true}));
+        row.onclick = open;
+        row.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } };
+      }
+      return row;
+    });
+    this.readings.replaceChildren(...elements);
+  }
+}
+if (!customElements.get("network-center-summary-card")) {
+  customElements.define("network-center-summary-card", HouseholdSummary);
+  if (typeof window !== "undefined") {
+    const registry = window as Window & {customCards?: Array<{type:string;name:string;description?:string;preview?:boolean;documentationURL?:string}>};
+    (registry.customCards ??= []).push({type:"network-center-summary-card", get name() {
+      const m = topologyLocale(document.documentElement.lang || navigator.language).messages;
+      return `${m.ha_network_center} · ${m.household_summary}`;
+    }, get description() {
+      return topologyLocale(document.documentElement.lang || navigator.language).messages.card_descriptions.summary;
+    }, preview: true, documentationURL: "https://github.com/fbonelle/ha_network_center/blob/main/docs/cards.md"});
+  }
+}

@@ -1,0 +1,408 @@
+// Panel settings: display, network controls, sources, supervision, maintenance and intentional power off.
+
+interface LanTopologyView {
+  applyMotion: typeof lanTopologyApplyMotion;
+  contrastOnAccent: typeof lanTopologyContrastOnAccent;
+  setAppearance: typeof lanTopologySetAppearance;
+  setAnimations: typeof lanTopologySetAnimations;
+  filterSourceControls: typeof lanTopologyFilterSourceControls;
+  loadSourceControls: typeof lanTopologyLoadSourceControls;
+  renderNetworkControls: typeof lanTopologyRenderNetworkControls;
+  setNetworkControl: typeof lanTopologySetNetworkControl;
+  interrogateNow: typeof lanTopologyInterrogateNow;
+  nearMoment: typeof lanTopologyNearMoment;
+  renderInterrogation: typeof lanTopologyRenderInterrogation;
+  renderSupervisionSettings: typeof lanTopologyRenderSupervisionSettings;
+  renderDisplaySettings: typeof lanTopologyRenderDisplaySettings;
+  setSwitchedOff: typeof lanTopologySetSwitchedOff;
+  askAccessPointAgain: typeof lanTopologyAskAccessPointAgain;
+  takeReportedName: typeof lanTopologyTakeReportedName;
+  renderMaintenance: typeof lanTopologyRenderMaintenance;
+}
+
+LanTopologyView.prototype.applyMotion = lanTopologyApplyMotion;
+LanTopologyView.prototype.contrastOnAccent = lanTopologyContrastOnAccent;
+LanTopologyView.prototype.setAppearance = lanTopologySetAppearance;
+LanTopologyView.prototype.setAnimations = lanTopologySetAnimations;
+LanTopologyView.prototype.filterSourceControls = lanTopologyFilterSourceControls;
+LanTopologyView.prototype.loadSourceControls = lanTopologyLoadSourceControls;
+LanTopologyView.prototype.renderNetworkControls = lanTopologyRenderNetworkControls;
+LanTopologyView.prototype.setNetworkControl = lanTopologySetNetworkControl;
+LanTopologyView.prototype.interrogateNow = lanTopologyInterrogateNow;
+LanTopologyView.prototype.nearMoment = lanTopologyNearMoment;
+LanTopologyView.prototype.renderInterrogation = lanTopologyRenderInterrogation;
+LanTopologyView.prototype.renderSupervisionSettings = lanTopologyRenderSupervisionSettings;
+LanTopologyView.prototype.renderDisplaySettings = lanTopologyRenderDisplaySettings;
+LanTopologyView.prototype.setSwitchedOff = lanTopologySetSwitchedOff;
+LanTopologyView.prototype.askAccessPointAgain = lanTopologyAskAccessPointAgain;
+LanTopologyView.prototype.takeReportedName = lanTopologyTakeReportedName;
+LanTopologyView.prototype.renderMaintenance = lanTopologyRenderMaintenance;
+
+// Status bubbles move unless this card turns animations off or Administration
+// turned them off for the whole integration.
+function lanTopologyApplyMotion(this: LanTopologyView) {
+  this.toggleAttribute("data-no-animation",
+    this.config?.animations === false || this.snapshot?.display?.animations === false);
+  // Colours: the integration's own, or the Home Assistant theme's; a card colour wins over both.
+  const appearance = this.snapshot?.display?.appearance === "home_assistant" ? "home_assistant" : "integration";
+  if (this.getAttribute("data-appearance") !== appearance || !this.style.getPropertyValue("--nc-on-accent")) {
+    this.setAttribute("data-appearance", appearance);
+    requestAnimationFrame(() => this.contrastOnAccent());
+  }
+}
+
+/**
+ * Text on the accent colour: dark on a light accent, white on a dark one, so a filled button
+ * stays readable whatever colour the theme or the card chose (WCAG relative luminance).
+ */
+function lanTopologyContrastOnAccent(this: LanTopologyView) {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;color:var(--topology-accent)";
+  this.shadowRoot?.append(probe);
+  const [r, g, b] = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? ["0", "0", "0"]).slice(0, 3).map(Number);
+  probe.remove();
+  const channel = (value: number) => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  // Black wins when it reaches a higher contrast than white against the accent.
+  this.style.setProperty("--nc-on-accent", (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? "rgb(0 0 0 / 87%)" : "#fff");
+}
+
+async function lanTopologySetAppearance(this: LanTopologyView, appearance: "integration" | "home_assistant") {
+  const hass = this.current;
+  if (!hass) return;
+  try {
+    await hass.callWS({type: "ha_network_center/set_display", appearance});
+    console.debug("[ha_network_center] Colours confirmed: appearance=%s", appearance);
+  } catch (error) {
+    if (hass.connection === this.connection) {
+      console.warn("[ha_network_center] Colours change failed: code=%s", requestErrorCode(error));
+      this.showToast(this.messages.display_change_failed);
+    }
+  }
+}
+
+async function lanTopologySetAnimations(this: LanTopologyView, enabled: boolean) {
+  const hass = this.current;
+  if (!hass) return;
+  this.displayError.textContent = "";
+  try {
+    await hass.callWS({type: "ha_network_center/set_display", animations: enabled});
+    console.debug("[ha_network_center] Display preference confirmed", enabled);
+  } catch (error) {
+    if (hass.connection === this.connection) {
+      console.warn("[ha_network_center] Display preference change failed: code=%s", requestErrorCode(error));
+      this.displayToggle.checked = !enabled;
+      this.displayError.textContent = this.messages.display_change_failed;
+    }
+  }
+}
+
+function lanTopologyFilterSourceControls(this: LanTopologyView) {
+  const term = this.sourceSearch.value.trim().toLocaleLowerCase();
+  for (const group of this.sourceControlsBody.querySelectorAll("fieldset")) {
+    for (const label of group.querySelectorAll("label")) label.hidden = !label.textContent?.toLocaleLowerCase().includes(term);
+    group.hidden = !group.querySelector("label:not([hidden])");
+  }
+  this.sourceEmpty.replaceChildren();
+  if (term && !this.sourceControlsBody.querySelector("label:not([hidden])")) {
+    this.sourceEmpty.append(this.messages.panel_tasks.no_results+" · "+this.sourceSearch.value+" ",
+      inventoryButton(this.messages.panel_tasks.clear,()=>{this.sourceSearch.value="";this.filterSourceControls();this.sourceSearch.focus();}));
+  }
+}
+
+async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key:string; enabled:boolean}) {
+  if (!this.current) return;
+  this.sourceFeedback.replaceChildren();
+  this.sourceControlsBody.inert = true;
+  try {
+    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable"}[]>({
+      type:"ha_network_center/network_sources",...(change ? {change} : {})});
+    // Integrations are named as Home Assistant names them, from their manifests.
+    const unnamed = rows.filter(row => !row.native && !this.integrationNames.has(row.key)).map(row => row.key);
+    if (unnamed.length) {
+      try {
+        const manifests = await this.current.callWS<{domain:string; name:string}[]>({type:"manifest/list", integrations:unnamed});
+        for (const manifest of manifests) this.integrationNames.set(manifest.domain, manifest.name);
+      } catch { console.debug("[ha_network_center] Integration names unavailable"); }
+    }
+    this.sourceControlsBody.replaceChildren();
+    for (const category of ["used","native","available","unavailable"] as const) {
+      const group = document.createElement("fieldset"), legend = document.createElement("legend");
+      legend.textContent = this.messages.workflow[category];
+      group.append(legend);
+      for (const row of rows.filter(r=>r.native ? category==="native" : category===r.state)) {
+        const label = document.createElement("label"), input = document.createElement("input");
+        label.className = "display-switch";
+        input.type = "checkbox"; input.checked = row.enabled;
+        input.onchange = () => {
+          const enabled=input.checked;
+          input.checked=row.enabled;
+          void this.loadSourceControls({key:row.key,enabled});
+        };
+        const name = (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
+        input.setAttribute("aria-label",this.messages.panel_tasks.use_source+" · "+name);
+        // The group legend already states whether the source is used.
+        label.append(input,name);
+        const description = document.createElement("small");
+        description.textContent = row.provides.map(key=>this.messages.source_capabilities[key]).join(" · ");
+        label.append(description);
+        group.append(label);
+      }
+      this.sourceControlsBody.append(group);
+    }
+    this.filterSourceControls();
+    if (!rows.length) this.sourceFeedback.textContent = this.messages.panel_tasks.no_sources;
+  } catch (error) {
+    console.warn("[ha_network_center] Network source request failed: code=%s", requestErrorCode(error));
+    this.sourceFeedback.append(change ? this.messages.setting_save_failed : this.messages.panel_tasks.unavailable_sources," ",
+      inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
+  }
+  finally { this.sourceControlsBody.inert = false; }
+}
+
+// One switch per line: its name and what it does on the left, the switch on the right.
+function networkControlRow(key: NetworkControlKey, changed: (input: HTMLInputElement) => void) {
+  const label = document.createElement("label");
+  label.className = "display-switch";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("role", "switch");
+  input.dataset.control = key;
+  input.onchange = () => changed(input);
+  const text = document.createElement("span");
+  text.className = "network-switch-text";
+  const caption = document.createElement("span");
+  const hint = document.createElement("small");
+  text.append(caption, hint);
+  label.append(text, input);
+  return {label, input, caption, hint};
+}
+
+// The line under the probes that asks every known device once more: its name, what it does
+// and when the next cycle opens on the left, its button on the right.
+function interrogateRow(asked: () => void) {
+  const row = document.createElement("div");
+  row.className = "display-switch network-interrogate";
+  const text = document.createElement("span");
+  text.className = "network-switch-text";
+  const caption = document.createElement("span");
+  const hint = document.createElement("small");
+  text.append(caption, hint);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "nc-button";
+  button.onclick = asked;
+  row.append(text, button);
+  return {row, caption, hint, button};
+}
+
+function lanTopologyRenderNetworkControls(this: LanTopologyView) {
+  // The block's title says that its switches take effect at once; thresholds keep their own Save button.
+  summarize(this.operationTitle, this.messages.workflow.operation, this.messages.panel_tasks.immediate);
+  this.sourceControlsTitle.textContent = this.messages.workflow.source_selection;
+  this.sourceHint.textContent = this.messages.panel_tasks.source_hint;
+  this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings);
+  this.discoveryWindowSettings?.update(this.messages, this.snapshot?.discovery_settings);
+  // The switches of Operation and those of the discovery window show one state.
+  for (const [key, {input, caption, hint}] of [...this.networkControls, ...(this.windowControls ?? [])]) {
+    const state = this.snapshot?.network_controls?.[key];
+    // The switch shows the state; the caption names the control and the hint says what it does.
+    caption.textContent = this.messages.network_controls[key];
+    hint.textContent = this.messages.network_control_hints[key];
+    // The sweep says what it covers, or why it covers nothing, once it has run.
+    if (key === "address_sweep" && state) {
+      const sweep = this.snapshot?.address_sweep, a = this.messages.addresses;
+      const covered = sweep?.state === "ok" ? this.plural(a.sweep_ok_one, a.sweep_ok_other, sweep.addresses)
+        : sweep?.state === "too_large" ? a.sweep_too_large : sweep?.state === "no_network" ? a.sweep_no_network
+        : sweep?.state === "unavailable" ? a.sweep_unavailable : "";
+      // Once a sweep has run it also says how many addresses answered, and whether a device
+      // among them is unknown to the inventory.
+      const heard = sweep?.state === "ok" && sweep.answered != null ? [
+        this.plural(a.sweep_answered_one, a.sweep_answered_other, sweep.answered),
+        sweep.unknown ? this.plural(a.sweep_unknown_one, a.sweep_unknown_other, sweep.unknown) : a.sweep_unknown_none] : [];
+      // Declared address ranges bound what the sweep asks.
+      const bounded = sweep?.state === "ok" && sweep.limited ? [this.messages.plan.sweep_limited] : [];
+      if (covered) hint.textContent += " · " + [covered, ...bounded, ...heard].join(" · ");
+    }
+    const moment = (at: number) => this.nearMoment(at);
+    // The reverse DNS probe says when it last asked and what it obtained, that every equipment
+    // already has a name, or why it asks nothing.
+    if (key === "reverse_dns" && state) {
+      const probe = this.snapshot?.reverse_dns, a = this.messages.addresses;
+      const said = probe?.state === "unavailable" ? a.reverse_unavailable
+        : probe?.state !== "ok" ? "" : probe.unnamed === 0 ? a.reverse_all_named
+        : probe.asked == null || probe.at == null ? a.reverse_idle
+        : this.format(a.reverse_last, {when: moment(probe.at),
+          asked: this.plural(a.reverse_names_one, a.reverse_names_other, probe.asked),
+          named: probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none});
+      if (said) hint.textContent += " · " + said;
+    }
+    // Each identification probe says when it last asked, how many devices and how many answered,
+    // or why it asks nothing; the counts and their time are kept across restarts.
+    if (key.startsWith("probe_") && state) {
+      const probe = this.snapshot?.identity_probes?.[key.slice(6) as ProbeName], a = this.messages.addresses;
+      const said = probe?.state === "unavailable" ? (probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable)
+        : probe?.state !== "ok" ? "" : probe.asked == null || probe.at == null ? a.probe_idle
+        : this.format(a.probe_last, {when: moment(probe.at),
+          asked: this.plural(a.probe_devices_one, a.probe_devices_other, probe.asked),
+          answered: probe.answered ? this.plural(a.probe_answered_one, a.probe_answered_other, probe.answered) : a.probe_answered_none});
+      if (said) hint.textContent += " · " + said;
+    }
+    input.disabled = input.dataset.pending === "true" || state === undefined;
+    input.indeterminate = state === undefined;
+    input.checked = state === true;
+  }
+  this.renderInterrogation();
+}
+
+/**
+ * A moment the backend gives in seconds, told near today ("today at 03:12") in the time zone
+ * Home Assistant shows: the cycle opens at an hour of Home Assistant's own clock.
+ */
+function lanTopologyNearMoment(this: LanTopologyView, seconds: number) {
+  const zone = this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined;
+  return formatTopologyNearMoment(this.locale.language, seconds * 1000, this.messages.addresses.moment_at, zone);
+}
+
+/** The line that asks every device once more: what it does, then the next cycle, a request in progress or why it waits. */
+function lanTopologyRenderInterrogation(this: LanTopologyView) {
+  const row = this.interrogation, a = this.messages.addresses;
+  if (!row) return;
+  const controls = this.snapshot?.network_controls;
+  const cycle = this.snapshot?.probe_cycle;
+  const on = !!controls && (["probe_mdns", "probe_netbios", "probe_snmp", "reverse_dns"] as const).some(key => controls[key]);
+  row.caption.textContent = a.interrogate_title;
+  row.button.textContent = a.interrogate_action;
+  // The interval in whole days when it is one, else in hours, written out: "1 day", "6 hours".
+  const [amount, unit] = !cycle ? [0, "hour"] : cycle.interval_hours % 24 === 0 ? [cycle.interval_hours / 24, "day"] : [cycle.interval_hours, "hour"];
+  const interval = cycle ? amount.toLocaleString(this.locale.language, {style: "unit", unit, unitDisplay: "long"}) : "";
+  const when = !on ? a.interrogate_off : cycle?.requested ? a.interrogate_requested
+    : cycle?.next != null ? this.format(a.interrogate_next, {when: this.nearMoment(cycle.next)})
+    : cycle ? this.format(a.interrogate_rolling, {interval}) : "";
+  row.hint.textContent = [a.interrogate_hint, when].filter(Boolean).join(" · ");
+  row.button.disabled = !on || !!cycle?.requested || row.button.dataset.pending === "true";
+}
+
+/** Asks every known device once more, with the probes and reverse DNS turned on, starting a reading at once. */
+async function lanTopologyInterrogateNow(this: LanTopologyView) {
+  const hass = this.current, row = this.interrogation;
+  if (!hass || !row) return;
+  row.button.dataset.pending = "true";
+  row.button.disabled = true;
+  const status = this.controlStatus;
+  status.hidden = true;
+  status.textContent = "";
+  try {
+    await hass.callWS({type: "ha_network_center/interrogate_now"});
+    console.debug("[ha_network_center] Interrogation requested");
+  } catch (error) {
+    console.warn("[ha_network_center] Interrogation request failed: code=%s", requestErrorCode(error));
+    status.hidden = false;
+    status.textContent = this.messages.addresses.interrogate_failed;
+  } finally {
+    delete row.button.dataset.pending;
+    this.renderInterrogation();
+  }
+}
+
+async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkControlKey, input: HTMLInputElement) {
+  const hass = this.current;
+  if (!hass) return;
+  const enabled = input.checked;
+  input.dataset.pending = "true";
+  input.disabled = true;
+  const status = this.controlStatus;
+  status.hidden = true;
+  status.textContent = "";
+  try {
+    await hass.callWS({type:"ha_network_center/set_network_control", key, enabled});
+    console.debug("[ha_network_center] Network control updated", key, enabled);
+  } catch (error) {
+    console.warn("[ha_network_center] Network control update failed: control=%s, code=%s", key, requestErrorCode(error));
+    status.hidden = false;
+    status.textContent = this.messages.setting_save_failed;
+  } finally {
+    delete input.dataset.pending;
+    this.renderNetworkControls();
+  }
+}
+
+function lanTopologyRenderSupervisionSettings(this: LanTopologyView) {
+  this.renderNetworkControls();
+  this.supervisionSettings.update(this.messages, this.snapshot?.supervision, this.locale.language, this.snapshot?.probe_cycle);
+  this.thresholdSettings.update(this.messages, this.snapshot?.thresholds, this.locale.language);
+}
+
+function lanTopologyRenderDisplaySettings(this: LanTopologyView) {
+  this.renderSupervisionSettings();
+  this.displaySection.hidden = !this.snapshot;
+  summarize(this.displayTitle, this.messages.display_settings, this.snapshot?.display?.animations !== false
+    ? this.messages.config_summary.animations_on : this.messages.config_summary.animations_off);
+  this.displayLabel.textContent = this.messages.status_animations;
+  if (this.shadowRoot?.activeElement !== this.displayToggle) {
+    this.displayToggle.checked = this.snapshot?.display?.animations !== false;
+  }
+}
+
+// Declares a device switched off on purpose, or withdraws that declaration. The
+// integration keeps it as powered off until fresh evidence shows it answering again.
+async function lanTopologySetSwitchedOff(this: LanTopologyView, nodeId: string, enabled: boolean) {
+  const hass = this.current;
+  if (!hass || this.busy) return;
+  this.busy = true;
+  this.switchedOffError = "";
+  this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/set_switched_off", node_id: nodeId, enabled});
+    console.debug("[ha_network_center] Intentional power off confirmed", enabled);
+  } catch (error) {
+    if (hass.connection === this.connection) {
+      console.warn("[ha_network_center] Intentional power off request failed: enabled=%s, code=%s", enabled, requestErrorCode(error));
+      this.switchedOffError = this.messages.switched_off_failed;
+    }
+  } finally {
+    this.busy = false;
+    this.render();
+  }
+}
+
+// Asks again for the access point of a client whose unknown access point was accepted.
+async function lanTopologyAskAccessPointAgain(this: LanTopologyView, nodeId: string) {
+  const hass = this.current;
+  if (!hass || this.busy) return;
+  this.busy = true;
+  this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [nodeId], access_point_unknown: false});
+    console.info("[ha_network_center] Asked again for an access point: clients=1");
+  } catch (error) {
+    console.warn("[ha_network_center] Asking again for an access point failed: code=%s", requestErrorCode(error));
+  } finally {
+    this.busy = false;
+    this.render();
+  }
+}
+
+// An equipment still named by its MAC address takes the host name its sources report.
+async function lanTopologyTakeReportedName(this: LanTopologyView, nodeId: string, name: string) {
+  const hass = this.current;
+  if (!hass || this.busy) return;
+  this.busy = true;
+  this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [nodeId], name});
+    console.info("[ha_network_center] Equipment took its reported host name");
+  } catch (error) {
+    console.warn("[ha_network_center] Renaming an equipment failed: code=%s", requestErrorCode(error));
+    this.showToast(this.messages.addresses.rename_failed);
+  } finally {
+    this.busy = false;
+    this.render();
+  }
+}
+
+// Administration follows the published snapshot: its sections redraw with each change.
+function lanTopologyRenderMaintenance(this: LanTopologyView) {
+  this.renderDisplaySettings();
+  if (this.view === "administration") this.adminWorkshop.update();
+}

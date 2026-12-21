@@ -1,0 +1,96 @@
+const workshopStyles = `
+  /* Administration: a row of section tabs, then one section at a time. */
+  .nc-workshop {display:grid;gap:16px;container-type:inline-size}
+  .nc-workshop-nav {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-block:2px}
+  .nc-workshop-nav button {flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:0;border-radius:12px;
+    font:inherit;font-size:var(--nc-font-m);color:var(--secondary-text-color);background:transparent;cursor:pointer}
+  .nc-workshop-nav button[aria-selected=true] {font-weight:500;color:var(--primary-text-color);
+    background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
+  .nc-workshop-nav button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .nc-workshop-count {min-width:20px;padding:0 6px;border-radius:10px;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;
+    text-align:center;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+  .nc-workshop-count[data-alert] {color:var(--primary-text-color);background:color-mix(in srgb,var(--topology-warning,#f0a020) 18%,transparent)}
+  .nc-workshop-panel {margin:0;padding:0;border:0;border-radius:0;min-width:0}
+  .nc-workshop-panel[hidden] {display:none}
+  .nc-workshop-empty {margin:0;padding:16px;color:var(--secondary-text-color)}
+  .nc-workshop-box {display:grid;gap:12px;align-content:start;margin:0;padding:20px;border-radius:20px;min-width:0;
+    background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
+  .nc-workshop-box h3,.nc-todo-card h3,.nc-table-header h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
+  .nc-workshop-box p {margin:0}
+  .nc-workshop-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:16px;align-items:start}
+  .nc-workshop-footer {display:flex;justify-content:flex-end}
+  .nc-link {padding:0;border:0;background:transparent;font:inherit;font-weight:500;text-align:start;color:var(--lt-accent-ink,var(--topology-accent));
+    cursor:pointer;overflow-wrap:anywhere;min-block-size:24px}
+  .nc-link:hover {text-decoration:underline}
+  .nc-link:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px;border-radius:4px}
+  /* To do: one card per finding, its tone in the title colour only. */
+  .nc-todo-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr));gap:12px}
+  .nc-todo-card {display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;min-width:0;
+    background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
+  .nc-todo-card h3 {font-size:var(--nc-font-s);font-weight:500}
+  .nc-todo-card[data-tone=critical] h3 {color:var(--topology-critical)}
+  .nc-todo-card[data-tone=warning] h3 {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  .nc-todo-card[data-tone=info] h3 {color:var(--lt-accent-ink,var(--topology-accent))}
+  .nc-todo-card p {margin:0;flex:1;font-size:var(--nc-font-m);line-height:20px}
+  .nc-todo-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .nc-todo-list {margin:0;padding:0;list-style:none;display:grid;gap:4px;max-height:16rem;overflow:auto}
+  .nc-todo-list[hidden] {display:none}
+  .nc-todo-list li {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+  .nc-todo-list li small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .nc-todo-list li .nc-button {margin-inline-start:auto}
+  /* Equipment: a table on a wide screen, two lines per record on a phone. */
+  .nc-table-box {display:grid;border-radius:20px;overflow:clip;background:var(--card-background-color,Canvas);
+    border:1px solid var(--divider-color)}
+  .nc-table-header {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 20px}
+  .nc-table-header h3 {flex:1 1 12rem}
+  .nc-table-header input[type=search] {flex:1 1 16rem;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
+    border-radius:12px;font:inherit;color:inherit;background:transparent}
+  /* The selection bar stands under the rows and stays at the bottom of the view while the
+     table scrolls: it takes no row away above the table and stays in reach deep in the list. */
+  .nc-selection-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px;position:sticky;bottom:0;z-index:1;
+    background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas));
+    border-block:1px solid var(--divider-color);box-shadow:0 -4px 12px -8px rgb(0 0 0 / .45)}
+  .nc-selection-bar[hidden] {display:none}
+  .nc-selection-bar > span {flex:1 1 8rem;font-weight:500}
+  .nc-table {display:grid}
+  .nc-row {display:grid;grid-template-columns:44px minmax(10rem,1.3fr) minmax(9rem,1.2fr) minmax(6rem,.6fr) minmax(8rem,1fr) minmax(7rem,1fr);
+    align-items:center;gap:8px;min-height:56px;padding:6px 20px 6px 8px;border-top:1px solid var(--divider-color);font-size:var(--nc-font-m)}
+  .nc-row[data-selected] {background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
+  .nc-row-head {min-height:40px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-row > div:first-child {display:flex;justify-content:center}
+  .nc-row input[type=checkbox] {width:20px;height:20px;margin:0;accent-color:var(--topology-accent)}
+  /* Touch: check boxes and radio buttons keep a target of at least 24 px. */
+  @media (pointer:coarse),(max-width:600px) {
+    input:is([type=checkbox]:not([role=switch]),[type=radio]) {min-width:24px;min-height:24px}
+  }
+  .nc-cell-name {display:grid;gap:2px;min-width:0;padding-inline-start:calc(var(--depth,0) * 12px)}
+  .nc-cell-name small,.nc-row-head {overflow-wrap:anywhere}
+  .nc-cell-name small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-cell-parent[data-warning] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  .nc-row > div {min-width:0;overflow-wrap:anywhere}
+  .nc-row-chips {display:flex;flex-wrap:wrap;gap:4px}
+  .nc-row-chips .nc-chip {font-size:var(--nc-font-s)}
+  .nc-table-footer {margin:0;padding:12px 20px;border-top:1px solid var(--divider-color);font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  @container (max-width:760px) {
+    .nc-row-head {display:none}
+    .nc-row {grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"check name tracking" ". parent parent" ". presence settings";
+      gap:2px 8px;padding:10px 14px 10px 4px}
+    .nc-row > div:nth-child(1) {grid-area:check;align-self:start;padding-top:2px}
+    .nc-row > .nc-cell-name {grid-area:name;padding-inline-start:0}
+    .nc-row > .nc-cell-parent {grid-area:parent;font-size:var(--nc-font-s)}
+    .nc-row > .nc-cell-tracking {grid-area:tracking;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+    .nc-row > .nc-cell-presence {grid-area:presence;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+    .nc-row > .nc-cell-settings {grid-area:settings;justify-self:end}
+    .nc-table-header {padding:14px}
+  }
+  /* Maintenance and switch-offs. */
+  .nc-maintenance-item {display:grid;gap:6px;padding-block:12px;border-top:1px solid var(--divider-color)}
+  .nc-maintenance-item > div:first-child {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .nc-maintenance-item small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .nc-duration-chips {display:flex;flex-wrap:wrap;gap:6px}
+  .nc-duration-chips .filter-chip {min-height:36px;font-size:var(--nc-font-m)}
+  .filter-chip[aria-checked="true"] {border-color:transparent;font-weight:500;color:var(--nc-on-accent,#fff);background:var(--topology-accent)}
+  .nc-menu-rich {display:grid;gap:2px;padding-block:10px}
+  .nc-menu-rich small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-menu-more {display:flex;flex-wrap:wrap;gap:4px 8px}
+`;

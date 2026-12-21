@@ -1,0 +1,27 @@
+views:
+  - type: sections
+    title: LAN
+    path: lan
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: tile
+            entity: sensor.ha_network_center
+          - type: tile
+            entity: sensor.ha_network_center_wan
+          - type: tile
+            entity: sensor.ha_network_center_active_incidents
+          - type: custom:network-center-incidents-card
+            visibility:
+              - condition: numeric_state
+                entity: sensor.ha_network_center_active_incidents
+                above: 0
+      - type: grid
+        cards:
+          - type: heading
+            heading: LAN
+            icon: mdi:lan
+          - type: custom:network-center-diagram-card
+            compact: true
+            show_header: false

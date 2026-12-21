@@ -1,0 +1,34 @@
+name: Track stable Home Assistant Core
+on:
+  schedule:
+    - cron: '43 4 * * *'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare stable Home Assistant Core with the pinned target
+        run: |
+          set -euo pipefail
+          target=$(jq -er .homeassistant hacs.json)
+          if ! channel=$(curl -fsS --retry 3 --connect-timeout 10 --max-time 30 --retry-max-time 60 https://version.home-assistant.io/stable.json); then
+            echo "::error::Could not fetch the official Home Assistant stable channel."
+            exit 1
+          fi
+          if ! latest=$(jq -er '.homeassistant.default | select(type == "string")' <<< "$channel") ||
+             [[ ! "$latest" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The Home Assistant stable channel did not provide a valid Core version."
+            exit 1
+          fi
+          printf 'Pinned Core %s, latest stable Core %s\n' "$target" "$latest" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$target" != "$latest" ]]; then
+            echo "::error::Pinned Core $target differs from stable Core $latest."
+            exit 1
+          fi

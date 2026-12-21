@@ -1,0 +1,88 @@
+# Development and release qualification
+
+[Repository home](../README.md) · [User guide](user-guide.md)
+
+See the [network source contract](network-sources.md) for router and access point adapters, and [Adding a connector](connectors.md) to support a new box, router, supervision tool or performance test.
+
+The [architecture page](architecture.md) maps the source files, and the [specification](../SPECIFICATION.md) decides what ships.
+
+## Development checks
+
+```sh
+npm --prefix frontend ci --ignore-scripts
+# Builds the panel bundle and the quality chart module (ECharts, bundled with esbuild).
+npm --prefix frontend run build
+npm --prefix frontend test
+# Use the Chrome for Testing build pinned in the CI workflow (CHROME_BIN).
+node frontend/tests/browser-coverage.mjs reports/browser
+HA_IMAGE=$(jq -er .core .github/qualification-images.json)
+scripts/in_image.sh --entrypoint python "$HA_IMAGE" -m unittest discover -s tests -v
+scripts/in_image.sh --entrypoint python "$HA_IMAGE" scripts/smoke_ha.py
+```
+
+Static checks use the tools pinned with hashes in `.github/python-lint-requirements.txt`:
+
+```sh
+python3 -m venv /tmp/lint
+/tmp/lint/bin/pip install --require-hashes --no-deps -r .github/python-lint-requirements.txt
+/tmp/lint/bin/ruff check custom_components scripts tests
+/tmp/lint/bin/mypy custom_components/ha_network_center
+```
+
+Rules are in `ruff.toml` and `mypy.ini`. `ruff.toml` caps cyclomatic complexity at 20 (C901): split a function rather than raise the cap. `mypy.ini` sets `disallow_untyped_defs` for the whole integration: every new or changed function needs parameter and return types. Regenerate the lock file from `.github/python-lint-requirements.in` with `pip-compile --generate-hashes --allow-unsafe`.
+
+The lint job checks annotations without Home Assistant, whose types then read as `Any`. CI also runs the same mypy configuration inside the exact Core image, against Core's real types, with the type checker pinned in `.github/core-typing-requirements.txt` (the same versions and hashes as the lint lock, without ruff):
+
+```sh
+scripts/in_image.sh --network bridge --entrypoint sh "$HA_IMAGE" -ec '
+  python -m pip install --quiet --no-deps --require-hashes --target /tmp/typing -r .github/core-typing-requirements.txt
+  PYTHONPATH=/tmp/typing python -m mypy --config-file mypy.ini custom_components/ha_network_center
+'
+```
+
+Schemas use `probatio`, the validation library of Core 2026.12, under the usual `vol` name.
+
+The build compiles the scripts with the locked TypeScript compiler and assembles them in the order listed in `frontend/tsconfig.json`. Home Assistant serves one local JavaScript file. Node.js and TypeScript are development dependencies.
+
+The **Validate** workflow runs hassfest and the HACS action, the two checks the Home Assistant Marketplace requires, and the static checks above. Native strings live only in `custom_components/ha_network_center/translations/`, entity icons in `icons.json`, and the integration's icon and logo in `brand/`.
+
+See the [user guide](user-guide.md#troubleshooting) for diagnostic logging.
+
+## Where the workflows run
+
+The workflows in `.github/workflows` run CI, Security and Validate on every push and pull request and once a day, and Compatibility on a schedule. Pull requests always run on GitHub-hosted Ubuntu runners, so code proposed from a fork never reaches the maintainer's machine; every other trigger (push, schedule, manual run, release qualification) runs on the maintainer's self-hosted runner, labelled `self-hosted` and `trigkey`, whose jobs use a Docker daemon of their own. Each job chooses with `runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}`; a reusable workflow called by another sees the caller's event. Steps that need a pinned image call `scripts/in_image.sh`, which copies the repository into the container and copies the requested outputs back. Chrome for Testing 153.0.8010.12 is installed for the browser checks. Python advisories come from the OSV database.
+
+## Release qualification
+
+Run **Qualify release** on `main` from the Actions tab with the four-component version from the integration manifest. `frontend/package.json` carries the three-part Core series only, because npm accepts no fourth component; the four-part version lives in the manifest, `const.py` and the bundle. The workflow runs the package on the digest-pinned Core image, compares it with the latest stable Core, checks the Chrome scenarios, requires at least 90% combined backend statement and branch coverage, and applies the [security and licence gates](../SECURITY.md). From revision 2 onwards, the previous revision of the same Core series must appear in the manifest history of the branch; no tag is required.
+
+The packaged cold-boot test starts two independent Core processes against one synthetic configuration and restores an incident before its sensor becomes available. The same test advances a synthetic NAS and mower through five-minute and 24-hour absence rules, checks native notifications and verifies both transitions in Recorder across processes. Browser verification requires at least 65% frontend function coverage.
+
+The browser fixtures answer the panel with the backend's own threshold catalogue: `frontend/tests/threshold-catalogue.js` is written from `thresholds.py` by `tests/test_thresholds.py`, which fails when the file is out of date; run that test with `UPDATE_FIXTURES=1` after changing a threshold, and commit the file. The panel itself keeps no copy of the defaults.
+
+The Chrome runner checks visual baselines in wide light and narrow dark layouts and records screenshots and V8 function coverage for the card and panel scenarios. Set `CHROME_BIN` if Chrome is installed outside the executable search path. The same run compares the address plan, the declaration windows (radios, switch ports, address ranges, address assignment), the link quality and the thresholds with their references, at both layouts. Use `--update-visual-baselines` only when a change intentionally modifies the rendered fixtures, after looking at the pictures the run writes beside its report; the baselines are kept per platform, so a platform without them records its own with the same option. At phone width the fonts of two Linux hosts can break one line of a full screen at a different word, which moves a whole band of the sample: the references of the address plan and of its range window at 390 px are the mean of the CI host's measurement (printed in its log when a comparison fails) and the development host's, so both stay within the tolerance. `node tests/doc-screenshots.mjs` renders the synthetic panel of `tests/doc-screenshots.html` and the card fixtures of `tests/topology-browser.html` in English and French, over a loopback HTTP server, and rewrites the panel, configuration, journal, quality, inventory, filter, incident, source and equipment record screenshots of the user guides, together with the Lovelace card gallery (overview card, diagram card, compact diagram, phone-width dark diagram, constellation, explorer, device tree, Wi-Fi, network inconsistencies, household summary and the dashboard pairing a diagram with the summary), each cropped to its cards. The fixture draws the equipment icons from the `@mdi/js` development package. `SHOTS=quality,diagram` limits a run to those views.
+
+`PYTHONPATH=. python scripts/editor_screenshots.py` writes the `editor-*` screenshots of the card guides. The visual editors are drawn by Home Assistant's own form component, so the script starts a Home Assistant Core on a synthetic topology, with the frontend of the exact Core version, and renders each editor inside it in English and French. Run both scripts when the documented interface changes.
+
+The build writes two archives with the same entries: `ha_network_center-<version>.zip` keeps the `custom_components/ha_network_center/` path for a manual installation, and `ha_network_center.zip` holds them at its root for the Marketplace, which `hacs.json` points to with `zip_release` and `filename`. Write `docs/releases/<version>.md` before qualifying: a summary of the fixes and improvements of the version for its users, in English then in French, under the headings of the earlier files. Qualification refuses a version without it, and publication opens the GitHub release with it, followed by GitHub's generated list of merged changes. By default the workflow only qualifies and stores the bundle. **Publish the verified bundle as a GitHub release** creates the version tag and uploads the verified ZIPs, checksums, frontend dependency inventory, and coverage reports. A failed check gates bundle qualification and release publication.
+
+## Deprecations
+
+The **Track deprecations** workflow runs each day on the stable Home Assistant Core, whether or not it is the pinned one. `scripts/deprecations.py` runs the unit tests and the Home Assistant test on that Core and keeps two kinds of report, and nothing else:
+
+- what Home Assistant attributes to this integration: its log lines that name `ha_network_center` and say that a use is deprecated or will stop working;
+- what a library the integration imports itself reports: a Python `DeprecationWarning`, `PendingDeprecationWarning` or `FutureWarning` raised at a line of `custom_components/ha_network_center`, and a package named in `frontend/package.json` that the npm registry marks as deprecated.
+
+A warning raised inside Home Assistant or inside a library on its own account, a package that is only out of date and a dependency of a dependency are not listed: Dependabot follows the versions, and the security gate follows the advisories.
+
+The workflow keeps one issue labelled `deprecation`. It opens or rewrites it while something is reported, closes it once a complete inventory reports nothing, and reopens it if something comes back, so closing it by hand does not last: handle what it lists. An inventory that could not finish (a check that stops on the new Core, a registry that does not answer) proves nothing: the issue is opened or kept, and says which checks did not finish.
+
+The summary of each run names the image it read with its digest: when a version moves to a new Core, that digest is the one `.github/qualification-images.json` pins, beside the Core version in `hacs.json`, `MIN_CORE` and the two README files.
+
+**Qualify release** refuses the first version of a new Core series while that issue is open. It also takes the inventory itself, on the exact Core image the version is qualified on, and refuses the version when something is reported or when that inventory could not finish: the daily issue describes the stable Core of the day it ran, which may not be the new one yet. A series counts as released once one of its versions is published as a GitHub release; a later revision of a released series is not held back, so a fix can still ship on the Core in use.
+
+Run the inventory on a workstation with `PYTHONPATH=. python scripts/deprecations.py collect-python --out reports/deprecations-python.json`, then `collect-npm` and `render`; `--help` describes each command.
+
+## Add a language
+
+Add the native Home Assistant locale to `custom_components/ha_network_center/translations/`. Add the matching frontend catalog under `frontend/src/` (`messages-<language>.ts`), list it in `frontend/tsconfig.json`, name the language in `topologyCatalogLanguages` (`localization.ts`) and in `CATALOG_LANGUAGES` (`const.py`), which serves its script. Use the English catalogs as templates and preserve named placeholders. Provide the locale's plural forms and include `other` as the fallback. The build writes one `catalog-<language>.js` per language beside the bundle and fails when a native translation has no frontend catalog. Run the build and localization tests before committing the generated bundle and language scripts.

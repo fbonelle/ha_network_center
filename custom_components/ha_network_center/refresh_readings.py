@@ -1,0 +1,76 @@
+"""What one supervision refresh reads, and the small helpers its steps share.
+
+The readings travel from the source reading to the publication of the snapshot; the
+helpers decide what is worth publishing again and which fields a row leaves out.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import UUID
+
+
+@dataclass
+class RefreshReadings:
+    """What one refresh read from the sources, before health is evaluated."""
+
+    network_routers: dict[Any, str]
+    estimated_wifi: dict[Any, str]
+    wifi: dict[UUID, dict[str, Any]]
+    sources: Counter[str] | None
+    # The device registry, which says whether a linked device is on the network.
+    devices: Any = None
+    observations: list[Any] = field(default_factory=list)
+    powered_off: set[UUID] = field(default_factory=set)
+    node_power: dict[UUID, float] = field(default_factory=dict)
+    node_traffic: dict[UUID, float] = field(default_factory=dict)
+    # What is read now about each equipment's link: signal, negotiated rates, response time.
+    link_quality: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    node_sources: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    inventory_values: dict[UUID, dict[str, str | bool | None]] = field(default_factory=dict)
+    observed_wifi: dict[UUID, str] = field(default_factory=dict)
+    # Last access point observed for clients that no current reading places, with its time.
+    last_wifi: dict[UUID, tuple[str, float]] = field(default_factory=dict)
+    wifi_bands: dict[UUID, tuple[Any, Any]] = field(default_factory=dict)
+    # Clients whose access point is deduced from the network name they are seen on.
+    deduced_wifi: set[UUID] = field(default_factory=set)
+    # The Wi-Fi standard and declared capacity of the radio each client is on.
+    wifi_links: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    # What the clients' readings complete or propose on the declared radios.
+    radio_fills: list[dict[str, Any]] = field(default_factory=list)
+    radio_proposals: list[dict[str, Any]] = field(default_factory=list)
+    # The declared ports of each switch, and the smallest declared capacity on the path to each equipment.
+    ports: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    path_rates: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    # The link detected for each equipment without a declared one: the link, its origin
+    # (radio, router or last_known) and, for a remembered link, the time it was last seen and its band.
+    detected_links: dict[UUID, tuple[str, str, float | None, float | None]] = field(default_factory=dict)
+    # Clients their tracker no longer reports, kept on the network of the router declared for it.
+    kept_on_router: int = 0
+
+
+def published_power(previous: Mapping[UUID, float], current: Mapping[UUID, float]) -> dict[UUID, float]:
+    """Keep the published power of each equipment until it moves by 1 W or 5 %, whichever is larger.
+
+    A smart plug reports tenths of a watt: publishing each of them would send a new revision of
+    the whole network every few seconds for a figure nobody reads at that precision.
+    """
+    published: dict[UUID, float] = {}
+    for node_id, watts in current.items():
+        before = previous.get(node_id)
+        keep = before is not None and abs(watts - before) < max(1.0, 0.05 * abs(before))
+        published[node_id] = before if keep and before is not None else watts
+    return published
+
+
+def compact(values: Mapping[str, Any]) -> dict[str, Any]:
+    """Drop the fields left at their default: None, False, empty lists and no services.
+
+    A zero that is a setting, such as a grace period of 0 s, differs from its default
+    (None) and is kept.
+    """
+    return {key: value for key, value in values.items()
+            if value is not None and value is not False and value != [] and not (value == 0 and key == "services")}

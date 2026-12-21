@@ -1,0 +1,75 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "default": "mdi:lan-connect",
+        "state": {
+          "off": "mdi:lan-disconnect"
+        }
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "default": "mdi:help-network-outline",
+        "state": {
+          "online": "mdi:check-network-outline",
+          "offline": "mdi:close-network-outline",
+          "unreachable": "mdi:network-off-outline",
+          "powered_off": "mdi:power-plug-off-outline",
+          "sleeping": "mdi:sleep",
+          "maintenance": "mdi:wrench-clock",
+          "unknown": "mdi:help-network-outline"
+        }
+      },
+      "node_branch": {
+        "default": "mdi:source-branch",
+        "state": {
+          "ok": "mdi:lan-check",
+          "unknown": "mdi:lan",
+          "degraded": "mdi:lan-pending",
+          "down": "mdi:lan-disconnect",
+          "maintenance": "mdi:wrench-clock"
+        }
+      },
+      "lan_status": {
+        "default": "mdi:lan",
+        "state": {
+          "ok": "mdi:lan-check",
+          "unknown": "mdi:lan",
+          "degraded": "mdi:lan-pending",
+          "down": "mdi:lan-disconnect",
+          "maintenance": "mdi:wrench-clock"
+        }
+      },
+      "active_incidents": {
+        "default": "mdi:alert-circle-outline",
+        "state": {
+          "0": "mdi:check-circle-outline"
+        }
+      },
+      "wan_status": {
+        "default": "mdi:web",
+        "state": {
+          "online": "mdi:web-check",
+          "offline": "mdi:web-off",
+          "unknown": "mdi:web",
+          "not_configured": "mdi:web-remove"
+        }
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "default": "mdi:wrench",
+        "state": {
+          "on": "mdi:wrench-clock"
+        }
+      },
+      "lan_maintenance": {
+        "default": "mdi:wrench",
+        "state": {
+          "on": "mdi:wrench-clock"
+        }
+      }
+    }
+  }
+}
