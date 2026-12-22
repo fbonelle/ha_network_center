@@ -76,11 +76,27 @@ station.
 
 Une carte entend un canal à la fois : avec des bornes sur plusieurs canaux, l'écouteur passe
 de l'un à l'autre, et un client qui émet peu peut être entendu avec quelques secondes de
-retard. Il n'entend pas le 6 GHz. Pour entendre en permanence les clients d'une radio,
+retard. Il entend le 6 GHz quand sa carte l'entend (voir plus bas). Pour entendre en permanence les clients d'une radio,
 choisissez-la comme **Radio à suivre** de l'écouteur dans Centre réseau : l'écouteur reste sur
 cette radio, la suit si elle change de canal, et laisse de côté les radios des autres canaux.
 Le signal qu'il publie (`listener_rssi`) dit comment
 l'écouteur entend le client, pas la qualité de la liaison du client.
+
+**6 GHz.** L'écouteur entend le 6 GHz avec une carte Wi-Fi 6E ou Wi-Fi 7 qui accepte le mode
+moniteur sur cette bande. Il utilise les fréquences que la carte donne comme utilisables au
+démarrage du conteneur : `iw phy <phy> info` doit montrer des fréquences 6 GHz (5955 MHz et
+au-delà) qui ne sont pas marquées `(disabled)` ; `no IR` convient, puisque l'écouteur n'émet
+jamais. Une carte ou un domaine réglementaire qui les garde désactivées laisse l'écouteur sur
+le 2,4 et le 5 GHz, et il faut redémarrer le conteneur une fois qu'elles sont activées.
+Certaines cartes (celles d'Intel, d'après le forum d'assistance d'Intel) n'activent le 6 GHz
+qu'après un balayage fait en mode station, qui leur apprend dans quel pays elles sont ;
+l'écouteur ne balaie jamais, car un balayage peut émettre : ce balayage est à lancer vous-même
+sur l'hôte avant de démarrer le conteneur. Centre
+réseau affiche les bandes que chaque écouteur entend et ne lui donne les radios 6 GHz que s'il
+entend cette bande. Avec plus de canaux à parcourir, le passage qui cherche une radio dure
+plus longtemps (un quart de seconde par canal, 24 canaux de plus en Europe) ; **Radio à
+suivre** l'évite. Cette partie est couverte par des tests sur des trames synthétiques et n'a
+pas encore tourné sur une carte 6 GHz.
 
 ## Dans Centre réseau
 

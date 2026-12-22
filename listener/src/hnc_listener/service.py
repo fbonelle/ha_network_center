@@ -101,7 +101,10 @@ class Service:
         self._capture = Capture(self._config.interface, threadsafe(asyncio.get_running_loop(), self._queue, self._dropped))
         try:
             self._capture.open(self.declared)
-            _LOGGER.info("Listening on %d frequencies", len(self._frequencies))
+            # The bands say at a glance whether the card hears 6 GHz: a band its regulatory
+            # domain keeps disabled is simply absent.
+            bands = sorted({band for band in map(band_of, self._frequencies) if band})
+            _LOGGER.info("Listening on %d frequencies, bands: %s GHz", len(self._frequencies), ", ".join(bands))
             async with asyncio.TaskGroup() as group:
                 tasks = [
                     group.create_task(self._mqtt_loop()),
@@ -422,8 +425,9 @@ class Service:
     def _home_frequency(self, radio: Radio) -> int:
         """The frequency of the channel a radio announces, when the card can listen on it.
 
-        A 2.4 GHz beacon is also received one or two channels away from its own: the channel
-        the beacon names is where the radio is, and where the card hears it best.
+        A 2.4 GHz beacon is also received one or two channels away from its own, and a wide
+        6 GHz radio may repeat its beacon on each 20 MHz part of its channel: the channel the
+        beacon names is where the radio is, and where the card hears it best.
         """
         band = band_of(radio.frequency)
         announced = frequency_of(radio.channel, band) if radio.channel is not None and band is not None else None

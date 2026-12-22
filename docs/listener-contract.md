@@ -118,7 +118,7 @@ already says that the client is heard. So `last_seen` and `listener_rssi` date f
 publication: when the client joined, moved or came back while it is `home`, and when it was
 last heard once it is `not_home`. A reader that needs to know whether a `home` client is
 current reads the listener's state (`listening`, and available), not the age of the tracker.
-The Docker service hears 2.4 and 5 GHz. A listener that hears 6 GHz names `6` in its `supported_bands` and reports `band` `6` for what it hears there.
+A listener that hears 6 GHz names `6` in its `supported_bands` and reports `band` `6` for what it hears there. The Docker service hears the bands of the frequencies its card lists as usable when it starts (`iw phy <phy> info`, a frequency the regulatory domain disables being left out): 2.4 and 5 GHz on most cards, 6 GHz too on a card that may listen there. A 6 GHz radio carries neither the DSSS nor the HT element: its `channel` is the primary channel and its `channel_width` the width that the 6 GHz Operation Information of its HE Operation element announces (the EHT Operation element for 320 MHz), and channels are numbered from 5950 MHz (channel 1 at 5955 MHz). The 6 GHz part of the Docker service is covered by tests on synthetic frames and has not been run on a 6 GHz card yet.
 
 After a restart the listener takes back, from the messages the broker retained, the clients it
 left: one it left `home` stays `home` as from the restart and has the away delay to be heard
@@ -134,7 +134,7 @@ longer declared has its entity removed.
 | `contract`, `bssid`, `ssid` | Contract version, BSSID, announced network name (null for a hidden network never named). |
 | `band`, `frequency`, `channel` | Where the beacon was heard; the channel announced by the access point. |
 | `channel_width` | 20, 40, 80, 160 or 320 MHz, from the operation elements. |
-| `standard` | `wifi4`, `wifi5`, `wifi6` or `wifi7`: the newest operation element announced. |
+| `standard` | `wifi4`, `wifi5`, `wifi6`, `wifi6e` or `wifi7`: the newest operation element announced. The HE generation is `wifi6` on 2.4 and 5 GHz and `wifi6e` on 6 GHz. |
 | `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds). |
 
 ## Listener state (`info`)

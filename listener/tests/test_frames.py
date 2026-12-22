@@ -9,6 +9,7 @@ import unittest
 from hnc_listener.frames import ClientFrame, RadioBeacon, decode
 from synthetic import (
     AP_5,
+    AP_6,
     AP_24,
     BROADCAST,
     CLIENT,
@@ -23,6 +24,7 @@ from synthetic import (
     VHT_160,
     beacon,
     data,
+    he_6ghz,
     management,
 )
 
@@ -87,6 +89,44 @@ class Beacons(unittest.TestCase):
                 event = decode(beacon(AP_5, 5240, *elements), DECLARED)
                 assert isinstance(event, RadioBeacon)
                 self.assertEqual((event.channel_width, event.standard), (width, standard))
+
+    def test_6ghz_beacon_names_its_primary_channel_and_width(self) -> None:
+        declared = DECLARED | {AP_6}
+        # No DSSS and no HT element on 6 GHz: HE Operation carries the channel and the width.
+        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3)), declared), RadioBeacon(AP_6, 6135, SSID, 37, 160, "wifi6e"))
+        for code, width in ((0, 20), (1, 40), (2, 80), (3, 160)):
+            with self.subTest(width=width):
+                event = decode(beacon(AP_6, 5955, he_6ghz(1, code)), declared)
+                assert isinstance(event, RadioBeacon)
+                self.assertEqual((event.channel, event.channel_width, event.standard), (1, width, "wifi6e"))
+        # The optional fields that come first move the information: it is still found.
+        event = decode(beacon(AP_6, 6135, he_6ghz(37, 2, vht=True, co_hosted=True)), declared)
+        assert isinstance(event, RadioBeacon)
+        self.assertEqual((event.channel, event.channel_width), (37, 80))
+        # Wi-Fi 7 on 320 MHz: the EHT element gives the width, HE the primary channel.
+        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3), EHT_320), declared), RadioBeacon(AP_6, 6135, SSID, 37, 320, "wifi7"))
+
+    def test_6ghz_beacon_repeated_beside_its_primary_channel(self) -> None:
+        event = decode(beacon(AP_6, 6155, he_6ghz(37, 2)), DECLARED | {AP_6})
+        assert isinstance(event, RadioBeacon)
+        self.assertEqual((event.frequency, event.channel), (6155, 37), "heard on channel 41, announced on channel 37")
+
+    def test_6ghz_beacon_that_says_too_little(self) -> None:
+        declared = DECLARED | {AP_6}
+        for element in (HE, he_6ghz(37, 3, cut=5), he_6ghz(0, 3), he_6ghz(37, 3, vht=True, cut=6)):
+            with self.subTest(element=bytes(element)):
+                event = decode(beacon(AP_6, 6135, element), declared)
+                assert isinstance(event, RadioBeacon)
+                self.assertEqual((event.channel, event.channel_width, event.standard), (37, None, "wifi6e"),
+                                 "the channel is then the one the frame was heard on")
+        # The information of a 6 GHz radio means nothing in a frame heard on another band.
+        event = decode(beacon(AP_5, 5240, HT_40, VHT_80, he_6ghz(37, 3)), declared)
+        assert isinstance(event, RadioBeacon)
+        self.assertEqual((event.channel, event.channel_width, event.standard), (48, 80, "wifi6"))
+
+    def test_client_frame_on_6ghz(self) -> None:
+        frame = data(AP_6, CLIENT, AP_6, to_ds=True, from_ds=False, frequency=6135)
+        self.assertEqual(decode(frame, DECLARED | {AP_6}), ClientFrame(CLIENT, AP_6, 6135, -52))
 
     def test_legacy_2_4_ghz_beacon(self) -> None:
         event = decode(beacon(AP_24, 2462, DSSS_11), DECLARED)

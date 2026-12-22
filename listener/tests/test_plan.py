@@ -22,6 +22,11 @@ IW_INFO = """Wiphy phy0
 			* 5180.0 MHz [36] (22.0 dBm)
 			* 5500.0 MHz [100] (22.0 dBm) (no IR, radar detection)
 			* 5925.0 MHz [165] (disabled)
+	Band 4:
+		Frequencies:
+			* 5955.0 MHz [1] (12.0 dBm) (no IR)
+			* 6135.0 MHz [37] (12.0 dBm)
+			* 6435.0 MHz [97] (disabled)
 """
 
 
@@ -56,15 +61,27 @@ class Addresses(unittest.TestCase):
 
 class Channels(unittest.TestCase):
     def test_channel_numbers(self) -> None:
-        for frequency, channel, band in ((2412, 1, "2.4"), (2484, 14, "2.4"), (5240, 48, "5"), (5500, 100, "5")):
+        for frequency, channel, band in (
+            (2412, 1, "2.4"), (2484, 14, "2.4"), (5240, 48, "5"), (5500, 100, "5"),
+            (5955, 1, "6"), (5935, 2, "6"), (6135, 37, "6"), (7115, 233, "6"),
+        ):
             with self.subTest(frequency=frequency):
                 self.assertEqual(channel_of(frequency), channel)
                 self.assertEqual(frequency_of(channel, band), frequency)
                 self.assertEqual(band_of(frequency), band)
-        self.assertIsNone(band_of(5975))
+        for outside in (2399, 5910, 7125):
+            with self.subTest(frequency=outside):
+                self.assertIsNone(band_of(outside))
+                self.assertIsNone(channel_of(outside))
+        self.assertIsNone(frequency_of(234, "6"))
+        self.assertIsNone(frequency_of(0, "6"))
 
     def test_enabled_frequencies(self) -> None:
-        self.assertEqual(enabled_frequencies(IW_INFO), (2412, 2467, 5180, 5500))
+        self.assertEqual(enabled_frequencies(IW_INFO), (2412, 2467, 5180, 5500, 5955, 6135), "6 GHz when the card may listen there")
+        without = IW_INFO[: IW_INFO.index("\tBand 4:")]
+        self.assertEqual(enabled_frequencies(without), (2412, 2467, 5180, 5500), "a card without 6 GHz hears two bands")
+        disabled = IW_INFO.replace("(12.0 dBm) (no IR)", "(disabled)").replace("6135.0 MHz [37] (12.0 dBm)", "6135.0 MHz [37] (disabled)")
+        self.assertEqual(enabled_frequencies(disabled), (2412, 2467, 5180, 5500), "a band the regulatory domain disables is not heard")
 
 
 @unittest.skipUnless(ctypes.util.find_library("pcap"), "libpcap is not installed")

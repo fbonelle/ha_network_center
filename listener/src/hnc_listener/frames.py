@@ -5,8 +5,9 @@ signal, frame check flags), the 802.11 header (type, direction bits, addresses) 
 information elements of beacons and probe responses. The body of data frames is encrypted
 and never looked at. A truncated or malformed frame says nothing.
 
-References: radiotap (https://www.radiotap.org), IEEE 802.11-2020 §9.2 to §9.4 and
-802.11be §9.4.2.321 for the EHT Operation element.
+References: radiotap (https://www.radiotap.org), IEEE 802.11-2020 §9.2 to §9.4, 802.11ax
+§9.4.2.249 for the HE Operation element and its 6 GHz Operation Information, and 802.11be
+§9.4.2.321 for the EHT Operation element.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import struct
 from dataclasses import dataclass
 
 from .addresses import is_unicast
-from .channels import channel_of
+from .channels import band_of, channel_of
 
 # Radiotap fields read, by bit of the first presence word: (alignment, size).
 _RT_TSFT, _RT_FLAGS, _RT_RATE, _RT_CHANNEL, _RT_FHSS, _RT_SIGNAL = range(6)
@@ -39,6 +40,12 @@ _EID_SSID, _EID_DSSS, _EID_HT_OPERATION, _EID_VHT_OPERATION, _EID_EXTENSION = 0,
 _EXT_HE_OPERATION, _EXT_EHT_OPERATION = 36, 106
 # EHT Operation channel width codes, in MHz.
 _EHT_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160, 4: 320}
+# HE Operation: the parameters (3 bytes), the BSS colour (1) and the basic MCS set (2) come
+# first; bits of the parameters then say which optional fields follow, in this order.
+_HE_FIXED = 6
+_HE_VHT_INFORMATION, _HE_CO_HOSTED, _HE_6GHZ_INFORMATION = 1 << 14, 1 << 15, 1 << 17
+# 6 GHz Operation Information channel width codes (bits 0-1 of its control byte), in MHz.
+_6GHZ_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160}
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,20 +184,46 @@ def _radio(body: bytes, bssid: str, frequency: int) -> RadioBeacon:
     elements = _elements(body)
     raw = elements.get(_EID_SSID, b"")
     ssid = raw.decode("utf-8", errors="replace") if raw.strip(b"\x00") else None
+    # A 6 GHz radio carries neither the DSSS nor the HT element: it names its primary channel
+    # and its width in the HE Operation element.
+    six = _six_ghz_operation(elements) if band_of(frequency) == "6" else None
     channel = channel_of(frequency)
     if dsss := elements.get(_EID_DSSS):
         channel = dsss[0]
     elif (ht := elements.get(_EID_HT_OPERATION)) and ht[0]:
         channel = ht[0]
-    return RadioBeacon(bssid, frequency, ssid, channel, _width(elements), _standard(elements))
+    elif six is not None:
+        channel = six[0]
+    return RadioBeacon(bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band_of(frequency)))
 
 
-def _standard(elements: dict[int, bytes]) -> str | None:
-    """The newest Wi-Fi generation whose operation element the beacon carries."""
+def _six_ghz_operation(elements: dict[int, bytes]) -> tuple[int, int | None] | None:
+    """The primary channel and the width in MHz a 6 GHz radio announces, None when it says neither.
+
+    The 6 GHz Operation Information (primary channel, control, two centre channels, minimum
+    rate) follows the optional VHT information and co-hosted BSSID fields of HE Operation.
+    """
+    he = elements.get(256 + _EXT_HE_OPERATION)
+    if he is None or len(he) < _HE_FIXED:
+        return None
+    parameters = int.from_bytes(he[:3], "little")
+    if not parameters & _HE_6GHZ_INFORMATION:
+        return None
+    offset = _HE_FIXED + (3 if parameters & _HE_VHT_INFORMATION else 0) + (1 if parameters & _HE_CO_HOSTED else 0)
+    if len(he) < offset + 2 or not he[offset]:
+        return None
+    return he[offset], _6GHZ_WIDTHS.get(he[offset + 1] & 0x03)
+
+
+def _standard(elements: dict[int, bytes], band: str | None) -> str | None:
+    """The newest Wi-Fi generation whose operation element the beacon carries.
+
+    On 6 GHz the HE generation is Wi-Fi 6E: Wi-Fi 6 names the same generation on 2.4 and 5 GHz.
+    """
     if 256 + _EXT_EHT_OPERATION in elements:
         return "wifi7"
     if 256 + _EXT_HE_OPERATION in elements:
-        return "wifi6"
+        return "wifi6e" if band == "6" else "wifi6"
     if _EID_VHT_OPERATION in elements:
         return "wifi5"
     if _EID_HT_OPERATION in elements:
@@ -198,7 +231,7 @@ def _standard(elements: dict[int, bytes]) -> str | None:
     return None
 
 
-def _width(elements: dict[int, bytes]) -> int | None:
+def _width(elements: dict[int, bytes], six: tuple[int, int | None] | None = None) -> int | None:
     """The channel width in MHz the operation elements announce, the widest one first."""
     eht = elements.get(256 + _EXT_EHT_OPERATION)
     # Parameters (1 byte, bit 0: operation information present), basic MCS set (4 bytes), then
@@ -207,6 +240,8 @@ def _width(elements: dict[int, bytes]) -> int | None:
         width = _EHT_WIDTHS.get(eht[5] & 0x07)
         if width:
             return width
+    if six is not None and six[1]:
+        return six[1]
     vht = elements.get(_EID_VHT_OPERATION)
     if vht and len(vht) >= 3:
         code, centre0, centre1 = vht[0], vht[1], vht[2]

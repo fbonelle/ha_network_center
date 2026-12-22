@@ -35,7 +35,7 @@
         "frequency": {"$ref": "#/$defs/frequency"},
         "channel": {"$ref": "#/$defs/channel"},
         "channel_width": {"enum": [20, 40, 80, 160, 320, null]},
-        "standard": {"enum": ["wifi4", "wifi5", "wifi6", "wifi7", null]},
+        "standard": {"enum": ["wifi4", "wifi5", "wifi6", "wifi6e", "wifi7", null]},
         "last_beacon": {"oneOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
         "last_beacon_ts": {"type": ["integer", "null"], "minimum": 0}
       }

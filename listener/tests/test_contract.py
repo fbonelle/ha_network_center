@@ -88,6 +88,8 @@ class Payloads(unittest.TestCase):
         self.assertEqual(attributes["last_seen_ts"], 1_767_000_000)
         self.assertTrue(attributes["last_seen"].endswith("+00:00"))
         self.assertIsNone(json.loads(client_attributes(client, None))["ssid"])
+        heard = json.loads(client_attributes(Client(CLIENT, AP_5, 6135, -61, 1_767_000_000.4), None))
+        self.assertEqual((heard["band"], heard["channel"], heard["frequency"]), ("6", 37, 6135), "a client heard on 6 GHz")
 
     def test_radio(self) -> None:
         radio = Radio(AP_24, 2462, SSID, 11, 20, "wifi4", 1_767_000_000)
@@ -95,6 +97,8 @@ class Payloads(unittest.TestCase):
         attributes = json.loads(radio_attributes(radio))
         self.assertEqual((attributes["band"], attributes["channel_width"]), ("2.4", 20))
         self.assertIsNone(json.loads(radio_attributes(Radio(AP_5, 5240)))["last_beacon"])
+        six = json.loads(radio_attributes(Radio(AP_5, 6155, SSID, 37, 320, "wifi7", 1_767_000_000)))
+        self.assertEqual((six["band"], six["channel"], six["channel_width"], six["standard"]), ("6", 37, 320, "wifi7"))
 
     def test_info(self) -> None:
         info = json.loads(info_payload(
@@ -103,6 +107,10 @@ class Payloads(unittest.TestCase):
         self.assertEqual(info["supported_bands"], ["2.4", "5"], "the bands the card can listen on")
         only = json.loads(info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412], clients=0, dropped=0))
         self.assertEqual(only["supported_bands"], ["2.4"])
+        three = json.loads(info_payload(
+            "listening", interface="wl0", declared=3, frequencies=[6135], usable=[2412, 5240, 5955, 6135], clients=0, dropped=0))
+        self.assertEqual((three["bands"], three["supported_bands"]), (["6"], ["2.4", "5", "6"]),
+                         "a card that may listen on 6 GHz names that band")
         self.assertEqual(info["state"], "listening")
         self.assertEqual((info["follow"], info["follow_since"], info["follow_since_ts"]), ("off", None, None))
         tuned = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240], clients=0,
@@ -132,6 +140,9 @@ class Schema(unittest.TestCase):
             client_attributes(Client(CLIENT, AP_24, 2412, None, 1_767_000_000), None),
             radio_attributes(radio),
             radio_attributes(Radio(AP_24, 2462)),
+            client_attributes(Client(CLIENT, AP_5, 6135, -70, 1_767_000_000), Radio(AP_5, 6135, SSID, 37, 160, "wifi6e")),
+            radio_attributes(Radio(AP_5, 7115, SSID, 233, 20, "wifi6e", 1_767_000_000)),
+            info_payload("listening", interface="wl0", declared=1, frequencies=[6135], usable=[2412, 5240, 6135], clients=1, dropped=0),
             info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412, 5240], clients=0, dropped=0),
             info_payload("listening", interface="wl0", declared=2, frequencies=[2412, 5240], usable=[2412, 5240], clients=1,
                          dropped=0, follow="searching", follow_since=1_767_000_000),
@@ -365,6 +376,8 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s._home_frequency(Radio(AP_24, 2417, SSID, 1)), 2412, "received on channel 2, announced on channel 1")
         self.assertEqual(s._home_frequency(Radio(AP_24, 2417, SSID, 3)), 2417, "a channel the card cannot listen on changes nothing")
         self.assertEqual(s._home_frequency(Radio(AP_5, 5240, SSID, None)), 5240)
+        s._frequencies = (2412, 5240, 6135, 6155)
+        self.assertEqual(s._home_frequency(Radio(AP_5, 6155, SSID, 37)), 6135, "a 6 GHz beacon repeated beside its primary channel")
 
     async def test_nothing_is_published_without_a_broker(self) -> None:
         broker, now = _Broker(), [1000.0]

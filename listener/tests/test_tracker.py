@@ -145,10 +145,12 @@ class Restore(unittest.TestCase):
     def test_radio_comes_back_announced(self) -> None:
         t = tracker()
         t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900})
-        t.restore_radio(AP_24, {"frequency": 6115})
+        t.restore_radio(AP_24, {"frequency": 5910})
+        t.restore_radio(OTHER_AP, {"frequency": 6135, "channel_width": 320, "standard": "wifi7"})
         self.assertTrue(t.radios[AP_5].announced)
         self.assertEqual(t.radios[AP_5].channel, 48)
-        self.assertNotIn(AP_24, t.radios)
+        self.assertNotIn(AP_24, t.radios, "a frequency outside the three bands is no radio")
+        self.assertEqual((t.radios[OTHER_AP].channel, t.radios[OTHER_AP].channel_width), (37, 320), "a 6 GHz radio comes back too")
         self.assertEqual(t.beacon(beacon(), 1000), [])
 
 

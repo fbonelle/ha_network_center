@@ -48,7 +48,7 @@ class Card:
             raise RadioError("the interface is not a Wi-Fi interface") from None
 
     async def frequencies(self) -> tuple[int, ...]:
-        """The 2.4 and 5 GHz frequencies the card may listen on, as the regulatory domain allows."""
+        """The 2.4, 5 and 6 GHz frequencies the card may listen on, as the regulatory domain allows."""
         try:
             found = enabled_frequencies(await _run("phy info", _IW, "phy", self.phy(), "info"))
         except RadioError:

@@ -76,10 +76,24 @@ mode.
 
 One card hears one channel at a time: with access points on several channels, the listener
 goes from one to the other, so a client that sends little may be heard a few seconds late. It
-does not hear 6 GHz. To hear the clients of one radio all the time, choose that radio as the
+hears 6 GHz when its card does (see below). To hear the clients of one radio all the time, choose that radio as the
 listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
 changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the
 client, not the quality of the client's link.
+
+**6 GHz.** The listener hears 6 GHz with a Wi-Fi 6E or Wi-Fi 7 card that supports monitor mode
+on that band. It uses the frequencies the card lists as usable when the container starts:
+`iw phy <phy> info` must show 6 GHz frequencies (5955 MHz and above) that are not marked
+`(disabled)`; `no IR` is fine, since the listener never transmits. A card or a regulatory domain
+that keeps them disabled leaves the listener on 2.4 and 5 GHz, and the container has to be
+restarted once they are enabled. Some cards (Intel's, according to Intel's support forum) only
+enable 6 GHz after a scan made in station mode has told them which country they are in; the
+listener never scans, because a scan may transmit, so that scan is yours to run on the host
+before starting the container. Network Center shows the bands each listener hears and gives
+it the 6 GHz radios only when it hears that band. With more channels to go through, the pass
+that looks for a radio takes longer (a quarter of a second per channel, 24 more channels in
+Europe); **Radio to follow** avoids it. This part is covered by tests on synthetic frames and
+has not been run on a 6 GHz card yet.
 
 ## In Network Center
 

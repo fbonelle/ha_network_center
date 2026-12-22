@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import re
 
-# 2.4 and 5 GHz only: the listener does not hear 6 GHz (no 6E card, no ESP32 that does).
-_BANDS_MHZ = ((2400, 2500), (5150, 5900))
+# 2.4, 5 and 6 GHz. Whether the listener hears 6 GHz is for its card and its regulatory domain
+# to say: the band is used when the card lists 6 GHz frequencies it may listen on.
+_BANDS_MHZ = ((2400, 2500), (5150, 5900), (5925, 7125))
 # iw prints each frequency as "* 2412.0 MHz [1] (22.0 dBm)" or "* 2484 MHz [14] (disabled)".
 _IW_FREQUENCY = re.compile(r"^\s*\*\s+(\d+)(?:\.\d+)?\s+MHz\s+\[(\d+)\](.*)$")
 
-# Used when the card cannot be asked: the channels allowed in the European Union.
+# Used when the card cannot be asked: the 2.4 and 5 GHz channels allowed in the European
+# Union. Nothing then says that the card hears 6 GHz, so that band is left out.
 FALLBACK_FREQUENCIES = tuple(
     [2412 + 5 * i for i in range(13)]
     + [5000 + 5 * c for c in (36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140)]
@@ -17,22 +19,32 @@ FALLBACK_FREQUENCIES = tuple(
 
 
 def band_of(frequency: int) -> str | None:
-    """``2.4`` or ``5`` for a frequency in MHz, None outside both bands."""
+    """``2.4``, ``5`` or ``6`` for a frequency in MHz, None outside the three bands."""
     if 2400 <= frequency < 2500:
         return "2.4"
     if 5150 <= frequency < 5900:
         return "5"
+    if 5925 <= frequency < 7125:
+        return "6"
     return None
 
 
 def channel_of(frequency: int) -> int | None:
-    """The channel number of a 2.4 or 5 GHz frequency in MHz."""
+    """The channel number of a 2.4, 5 or 6 GHz frequency in MHz.
+
+    6 GHz channels are numbered from 5950 MHz (channel 1 at 5955, channel 233 at 7115), with
+    one channel apart, numbered 2, at 5935 MHz (IEEE 802.11ax, 27.3.23.2).
+    """
     if frequency == 2484:
         return 14
     if 2412 <= frequency <= 2472:
         return (frequency - 2407) // 5
     if 5150 <= frequency < 5900:
         return (frequency - 5000) // 5
+    if frequency == 5935:
+        return 2
+    if 5955 <= frequency <= 7115:
+        return (frequency - 5950) // 5
     return None
 
 
@@ -45,14 +57,20 @@ def frequency_of(channel: int, band: str) -> int | None:
     if band == "5":
         frequency = 5000 + 5 * channel
         return frequency if 5150 <= frequency < 5900 else None
+    if band == "6":
+        if channel == 2:
+            return 5935
+        return 5950 + 5 * channel if 1 <= channel <= 233 else None
     return None
 
 
 def enabled_frequencies(iw_info: str) -> tuple[int, ...]:
-    """The 2.4 and 5 GHz frequencies ``iw phy <phy> info`` lists as usable, in order.
+    """The 2.4, 5 and 6 GHz frequencies ``iw phy <phy> info`` lists as usable, in order.
 
     A frequency marked disabled by the regulatory domain is left out. Listening is
-    allowed on radar (DFS) and no-IR channels, which only restrict transmitting.
+    allowed on radar (DFS) and no-IR channels, which only restrict transmitting: most
+    6 GHz channels are no-IR. A card that lists no usable 6 GHz frequency (it has no 6 GHz
+    radio, or its regulatory domain keeps the band disabled) simply does not hear that band.
     """
     found: list[int] = []
     for line in iw_info.splitlines():

@@ -11,6 +11,7 @@ from scapy.packet import Packet, raw
 
 AP_5 = "02:00:5e:00:00:01"
 AP_24 = "02:00:5e:00:00:02"
+AP_6 = "02:00:5e:00:00:03"
 OTHER_AP = "02:00:5e:00:00:09"
 CLIENT = "02:00:5e:10:00:01"
 CLIENT_2 = "02:00:5e:10:00:02"
@@ -62,3 +63,15 @@ VHT_80 = Dot11Elt(ID=192, info=bytes([1, 42, 0, 0, 0]))
 VHT_160 = Dot11Elt(ID=192, info=bytes([1, 42, 50, 0, 0]))
 HE = Dot11Elt(ID=255, info=bytes([36, 0, 0, 0, 0, 0, 0]))
 EHT_320 = Dot11Elt(ID=255, info=bytes([106, 0x01, 0, 0, 0, 0, 4, 15, 0]))
+
+
+def he_6ghz(primary: int, width_code: int, *, vht: bool = False, co_hosted: bool = False, cut: int = 0) -> Packet:
+    """The HE Operation element of a 6 GHz radio, with its 6 GHz Operation Information.
+
+    The parameters set bit 17 (that information is present) and, on request, bits 14 and 15,
+    whose optional fields come before it. ``cut`` removes bytes from the end.
+    """
+    parameters = (1 << 17) | (1 << 14 if vht else 0) | (1 << 15 if co_hosted else 0)
+    body = parameters.to_bytes(3, "little") + bytes(3) + (bytes(3) if vht else b"") + (bytes(1) if co_hosted else b"")
+    body += bytes([primary, width_code, primary + 2, 0, 0])
+    return Dot11Elt(ID=255, info=bytes([36]) + (body[:-cut] if cut else body))

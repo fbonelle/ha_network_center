@@ -187,6 +187,14 @@ class HeardTests(TestCase):
         self.assertEqual(heard_clients(index, states, radios)[PHONE].band_ghz, 6.0)
         self.assertEqual(heard_radios(index, states, radios),
                          {UP_6: {"bssid": UP_6, "band_ghz": 6.0, "channel": 37, "channel_width_mhz": 320, "standard": "wifi7"}})
+        # A Wi-Fi 6 radio on 6 GHz is announced as Wi-Fi 6E, the name the declarations give it on
+        # that band; "wifi6" there is no value a declaration accepts and is left out.
+        for announced, kept in (("wifi6e", "wifi6e"), ("wifi6", None)):
+            with self.subTest(standard=announced):
+                states = Index({"sensor.listener_status": status(supported_bands=["5", "6"]),
+                                "sensor.radio_6": State("sensor.radio_6", "37", {"bssid": UP_6, "band": "6", "channel": 37,
+                                                                                   "channel_width": 160, "standard": announced})})
+                self.assertEqual(heard_radios(index, states, radios)[UP_6].get("standard"), kept)
 
     def test_one_listener_offline_silences_its_own_clients_only(self):
         states = Index({
