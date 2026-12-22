@@ -11,7 +11,6 @@ Recorder for a pass. A manual discovery and a failed pass have their own Journal
 from __future__ import annotations
 
 import logging
-import math
 from collections.abc import Mapping
 from datetime import date, timedelta
 from typing import Any
@@ -22,6 +21,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 # The mechanisms counted, in the order the Journal lists them.
+from .finite import is_finite
 from .journal_day import RUN_MECHANISMS as MECHANISMS
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ def failure_line(entry_id: str, mechanism: str, stage: str, error: str, automati
 
 
 def _number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return is_finite(value)
 
 
 class RunLog:

@@ -91,11 +91,37 @@ function topologyLocale(preferredLanguage?: string): { language: string; message
   return { language: "en", messages: topologyMessagesEn };
 }
 
-// The code of a refused Home Assistant request, for console warnings: a short word chosen by
-// the backend (unavailable, not_found, revision_conflict…), never a message that could quote data.
+/**
+ * The codes a refused request may carry, as the integration's commands and Home Assistant's
+ * WebSocket API send them. They are operational facts a console line or a decision may name;
+ * any other code, or none, reads as `failed`, so that nothing a server chose to say reaches a log.
+ */
+const KNOWN_ERROR_CODES = new Set([
+  // The integration's commands.
+  "backup_failed", "busy", "existing_tracker", "in_use", "invalid_association", "invalid_format", "invalid_placement",
+  "invalid_ports", "invalid_radio", "invalid_radios", "invalid_ranges", "invalid_setting", "invalid_thresholds", "invalid_topology",
+  "inventory_changed", "inventory_in_use", "not_found", "not_loaded", "revision_conflict", "settings_changed",
+  "settings_unavailable", "stale", "too_many", "unavailable", "unknown_node", "unknown_recipient", "unknown_source",
+  // Home Assistant's WebSocket API.
+  "home_assistant_error", "id_reuse", "not_allowed", "not_supported", "service_validation_error", "timeout",
+  "unauthorized", "unknown_command", "unknown_error",
+]);
+
+/** The code of a refused request, for decisions and console lines: a known code, else `failed`. */
 function requestErrorCode(error: unknown): string {
   const code = typeof error === "object" && error !== null && "code" in error ? (error as {code?: unknown}).code : undefined;
-  return typeof code === "string" && /^[a-z_]{1,40}$/.test(code) ? code : "failed";
+  return typeof code === "string" && KNOWN_ERROR_CODES.has(code) ? code : "failed";
+}
+
+/** The classes of errors the language and the browser raise, which a console line may name. */
+const KNOWN_ERROR_CLASSES = new Set(["Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError",
+  "TypeError", "URIError", "AbortError", "DataCloneError", "HierarchyRequestError", "InvalidStateError", "NetworkError",
+  "NotFoundError", "NotSupportedError", "QuotaExceededError", "SecurityError", "TimeoutError"]);
+
+/** The class of an error a view raised, for console lines: a known class, else `Error`, never its message. */
+function errorClass(error: unknown): string {
+  const name = typeof error === "object" && error !== null && "name" in error ? (error as {name?: unknown}).name : undefined;
+  return typeof name === "string" && KNOWN_ERROR_CLASSES.has(name) ? name : "Error";
 }
 
 function formatTopologyMessage(message: string, language: string, values: Record<string, string | number>) {
@@ -166,11 +192,22 @@ function topologyRole(count:number, locale: ReturnType<typeof topologyLocale>) {
 }
 
 /**
+ * Name of one of the inventory's own sources, which are no integration: a protocol keeps
+ * its name in every language, and the Wi-Fi listeners carry the name the catalogs give them.
+ * Nothing for any other key. The inventory list and its day comparison both read it, so a
+ * source carries one name wherever it is named.
+ */
+function inventorySourceLabel(m: TopologyMessages, key: string): string | undefined {
+  return key === "arp" ? "ARP" : key === "dhcp" ? "DHCP" : key === "registry" ? "Home Assistant"
+    : key === "wifi_listener" ? m.listeners.name : undefined;
+}
+
+/**
  * Name of an evidence source as people know it: a protocol or origin the catalogs
  * name, else the title Home Assistant gives the integration, else the raw key.
  */
 function originLabel(m: TopologyMessages, hass: TopologyHass | undefined, key: string) {
-  const known = (m.changes.origins as Record<string, string>)[key];
+  const known = (m.changes.origins as Record<string, string>)[key] ?? inventorySourceLabel(m, key);
   if (known) return known;
   const title = hass?.localize?.(`component.${key}.title`);
   return title || key;

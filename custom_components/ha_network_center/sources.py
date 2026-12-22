@@ -8,6 +8,7 @@ from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS
 
+from .listeners import LISTENER_SOURCE, is_listener_tracker, listener_listens, tracker_is_current
 from .const import DOMAIN
 from .freshness import observation_issue
 from .measurements import connectivity
@@ -235,8 +236,12 @@ TRACKER_RANK = {"router": 0, "scan": 1, "gps": 2}
 
 
 def _tracker_kind(entry: Any, state: State | None) -> str | None:
-    """``router``, ``scan`` or ``gps``; None for a tracker that says nothing of the network (Bluetooth)."""
-    if entry.platform in SCAN_TRACKER_PLATFORMS:
+    """``router``, ``scan`` or ``gps``; None for a tracker that says nothing of the network (Bluetooth).
+
+    A Wi-Fi listener's tracker ranks as a scan: it hears a client only while the client
+    transmits, so a device asleep reads away from it while its router still lists it.
+    """
+    if entry.platform in SCAN_TRACKER_PLATFORMS or is_listener_tracker(entry):
         return "scan"
     source_type = state.attributes.get("source_type") if state is not None else None
     if source_type == "gps" or entry.platform == "mobile_app":
@@ -252,7 +257,9 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
     device. For a record without a presence entity of its own, the declared router tracker
     and the trackers of its attached reports (``attached``, as the last address reading
     found them) count too. A tracker read within the record's reading age counts; a stale,
-    unavailable or disabled one counts neither way. Among those that count the most direct
+    unavailable or disabled one counts neither way. A Wi-Fi listener's tracker that says
+    home counts whatever its age while its listener listens (``current``): the listener
+    publishes on change only. Among those that count the most direct
     decides (``TRACKER_RANK``), the most recent between two of one kind, even when it says
     absent. Returns the decision and each tracker read, the one that decides marked.
     """
@@ -273,8 +280,17 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
         if (kind := _tracker_kind(entry, state)) is None:
             continue
         item: dict[str, Any] = {"entity_id": tracker, "kind": kind}
-        if entry.disabled_by or entry.platform in getattr(states, "disabled", ()):
+        disabled = getattr(states, "disabled", ())
+        if entry.disabled_by or entry.platform in disabled or (LISTENER_SOURCE in disabled and is_listener_tracker(entry)):
             item["quality"] = "disabled"
+        elif (is_listener_tracker(entry) and state is not None and state.state not in ("unknown", "unavailable")
+              and not listener_listens(entry, states, entities)):
+            # Its listener is idle or its capture stopped: what the tracker still says, present or
+            # away, was not heard now, and counts neither way.
+            item["quality"] = "listener_idle"
+        elif tracker_is_current(entry, state, states, entities):
+            # A listener says so once, when the client joins: it holds while the listener listens.
+            item["quality"], item["current"] = "observed", True
         else:
             item["quality"] = observation_issue(state, now, node.network_max_age) or "observed"
         if state is not None and item["quality"] not in ("missing", "disabled"):
@@ -285,9 +301,14 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
     counted = [item for item in listed if "home" in item]
     if not counted:
         return None, listed
-    chosen = min(counted, key=lambda item: (TRACKER_RANK[item["kind"]], -item["at"]))
+
+    def moment(item: Mapping[str, Any]) -> float:
+        """When the tracker's statement holds: now for one that is current, else its last report."""
+        return now if item.get("current") else item["at"]
+
+    chosen = min(counted, key=lambda item: (TRACKER_RANK[item["kind"]], -moment(item)))
     chosen["decides"] = True
-    seen = chosen["at"]
+    seen = moment(chosen)
     return Observation(chosen["entity_id"], "registry_tracker", node.node_id, Source.DEVICE,
                        seen, seen + node.network_max_age, chosen["home"], entity_id=chosen["entity_id"]), listed
 

@@ -23,6 +23,7 @@ SIGNAL_FAIR_DBM = "signal_fair_dbm"
 LINK_STALE_MINUTES = "link_stale_minutes"
 RESPONSE_FAST_MS = "response_fast_ms"
 RESPONSE_SLOW_MS = "response_slow_ms"
+RADIO_LOADED_PERCENT = "radio_loaded_percent"
 # Wi-Fi changes told in the Journal.
 ATTACHMENT_STABLE_MINUTES = "attachment_stable_minutes"
 ATTACHMENT_DAILY_LINES = "attachment_daily_lines"
@@ -61,6 +62,7 @@ SPEC: dict[str, Threshold] = {
     LINK_STALE_MINUTES: Threshold(15, 1, 1440),
     RESPONSE_FAST_MS: Threshold(20, 1, 1000),
     RESPONSE_SLOW_MS: Threshold(100, 2, 4000),
+    RADIO_LOADED_PERCENT: Threshold(70, 10, 100),
     ATTACHMENT_STABLE_MINUTES: Threshold(10, 1, 1440),
     ATTACHMENT_DAILY_LINES: Threshold(12, 1, 100),
     BURST_MIN_CLIENTS: Threshold(3, 2, 50),
@@ -89,6 +91,11 @@ ORDERED: tuple[tuple[str, str], ...] = (
 )
 
 DEFAULTS: Mapping[str, float] = {key: spec.default for key, spec in SPEC.items()}
+
+
+def signal_level(dbm: float, limits: Mapping[str, float] = DEFAULTS) -> str:
+    """How a signal reads: `good` from the good level, `fair` down to the fair one, `weak` below."""
+    return "good" if dbm >= limits[SIGNAL_GOOD_DBM] else "fair" if dbm >= limits[SIGNAL_FAIR_DBM] else "weak"
 
 
 def _number(key: str, value: Any) -> float | None:

@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.8";
+  static readonly integrationVersion = "2026.12.3.9";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -176,7 +176,7 @@ class LanTopologyView extends HTMLElement {
   // The settings window in view, if any: its controls follow the published settings.
   settingsWindow?: DialogShell;
   networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), () => ({
-    count: (this.snapshot?.nodes ?? []).reduce((n, node) => n + (node.wifi_issues?.length ?? 0), 0),
+    count: inconsistencyCount(this.snapshot),
     // The inconsistencies category shows their review in place of the inventory list.
     element: this.conflictSection,
     show: visible => {
@@ -302,6 +302,8 @@ class LanTopologyView extends HTMLElement {
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;
+  // The finding about the protection of a network just reviewed: its button keeps the focus through the redraw.
+  findingFocus?: string;
   supervisionSettings = new SupervisionSettings({
     hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
@@ -386,7 +388,7 @@ class LanTopologyView extends HTMLElement {
       const invalid = cardConfigError(config);
       if (invalid) {
         const locale = topologyLocale(document.documentElement.lang || navigator.language);
-        throw new Error(locale.messages.card_config_invalid.replace("{option}", invalid));
+        throw new Error(cardConfigMessage(locale.messages, invalid));
       }
       const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }

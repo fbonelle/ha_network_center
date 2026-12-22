@@ -212,6 +212,18 @@ function recordFacts(): RecordFacts {
 }
 
 /** What is read of the equipment now, for Diagnostics: its own state, its reason and its Wi-Fi readings. */
+/**
+ * The radio of its access point that serves a client: the one its place names, else the only
+ * radio of its band, with the channel a Wi-Fi listener hears it on. Nothing is told when the
+ * access point declares several radios of the band and no reading names the client's.
+ */
+function lanTopologyClientRadio(nodes: TopologyNode[], node: TopologyNode): {channel?: number} {
+  const point = nodes.find(item => item.node_id === (node.observed_wifi_parent_id ?? node.estimated_wifi_parent_id ?? node.parent_id));
+  const same = (point?.wifi_radios ?? []).filter(radio => radio.band_ghz != null && radio.band_ghz === node.wifi_band_ghz);
+  const radio = node.wifi_radio_index ? same[node.wifi_radio_index - 1] : same.length === 1 ? same[0] : undefined;
+  return {channel: radio ? radioHeardChannel(radio, point?.heard_radios) : undefined};
+}
+
 function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, statuses: Record<string, string>) {
   const reasons: Record<string, string> = this.messages.reasons;
   if (node.own_status !== node.effective_status) facts.add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
@@ -220,18 +232,27 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
     ? ({ confirmed: this.messages.confirmed, inferred: this.messages.inferred,
          unknown: this.messages.unknown }[node.confidence] ?? node.confidence) : null);
   if (node.wifi_band_ghz != null || node.link === "wifi" || node.observed_wifi_parent_id) {
-    const band = this.bandLabel(node) || this.messages.unknown;
+    // The radio that serves the client is named as its access point names it ("5 GHz – 2"),
+    // with the channel a Wi-Fi listener hears that radio on.
+    const radio = lanTopologyClientRadio(this.snapshot?.nodes ?? [], node);
+    const band = node.wifi_band_ghz == null ? this.messages.unknown
+      : [radioBandName(this.locale.language, node.wifi_band_ghz, node.wifi_radio_index),
+        radio.channel == null ? "" : this.format(this.messages.radios.heard_channel, {channel: radio.channel.toLocaleString(this.locale.language)})]
+        .filter(Boolean).join(", ");
     // A band read from the client's BSSID, or deduced from a network name on a single band, says so.
     facts.add(this.messages.wifi_band, node.wifi_band_source === "bssid" ? band + " · BSSID"
-      : node.wifi_band_source === "ssid" ? band + " · " + this.messages.radios.band_deduced : band);
+      : node.wifi_band_source === "ssid" ? band + " · " + this.messages.radios.band_deduced
+      : node.wifi_band_source === "listener" ? band + " · " + this.messages.radios.band_listener : band);
   }
   // The radio of its access point gives the Wi-Fi standard and the declared capacity of the link.
   if (node.wifi_standard || node.wifi_rate_mbps) {
     facts.add(this.messages.radios.link, [node.wifi_standard ? this.messages.radios.standards[node.wifi_standard] : "",
-      node.wifi_rate_mbps ? rateText(this.locale.language, node.wifi_rate_mbps) : "", this.messages.radios.link_declared]
+      node.wifi_rate_mbps ? rateText(this.locale.language, node.wifi_rate_mbps) : "",
+      node.wifi_radio_index && node.wifi_band_ghz != null ? this.format(this.messages.radios.link_declared_radio,
+        {radio: radioBandName(this.locale.language, node.wifi_band_ghz, node.wifi_radio_index)}) : this.messages.radios.link_declared]
       .filter(Boolean).join(" · "));
   }
-  if (node.reported_medium) facts.add(this.messages.filter_device_link, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
+  if (node.reported_medium) facts.add(this.messages.links.seen_by_router, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
   facts.add("SSID", node.observed_ssid);
   facts.add(this.messages.usual_ssid, node.usual_ssid || null);
   facts.add("BSSID", node.observed_bssid);
@@ -244,10 +265,13 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
       .filter(Boolean).join(" · "));
   }
   if (node.wifi_issues?.length) {
-    facts.add(this.messages.filter_device_link, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
+    facts.add(this.messages.links.declared_label, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
     for (const [kind, observation] of Object.entries(this.record.details?.wifi_evidence ?? {})) {
-      facts.add(kind === "link" ? this.messages.filter_device_link : kind.toUpperCase(),
-        [observation.value, observation.entity,formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
+      // The link the router reports is named in the reader's words; SSID and BSSID are their own names.
+      const links: Record<string, string> = this.messages.link_options;
+      facts.add(kind === "link" ? this.messages.links.seen_by_router : kind.toUpperCase(),
+        [kind === "link" ? links[observation.value] ?? observation.value : observation.value, observation.entity,
+          formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
     }
   }
 }
@@ -443,15 +467,17 @@ function lanTopologyRecordTrackerFacts(this: LanTopologyView, facts: RecordFacts
     return typeof friendly === "string" ? friendly : id;
   };
   const decides = trackers.find(item => item.decides);
+  // A listener says once that a client joined: its report holds while it listens, and its age is how long.
+  const when = (item: {at?: number; current?: boolean; quality: string}) => item.at == null ? ""
+    : item.current ? this.format(t.held, {age: agoText(language, item.at, true)})
+    : item.quality === "stale" ? this.format(t.since, {age: agoText(language, item.at, true)}) : agoText(language, item.at);
   if (decides?.at != null) facts.add(t.presence, decides.home ? t.home : t.away,
-    this.format(t.decided_by, {source: t.kinds[decides.kind], age: agoText(language, decides.at)}));
+    this.format(t.decided_by, {source: t.kinds[decides.kind], age: when(decides)}));
   const qualities: Record<string, string> = t.qualities;
   for (const item of trackers) {
     if (item.decides) continue;
     const said = item.home === undefined ? qualities[item.quality] ?? this.messages.unknown : item.home ? t.home : t.away;
-    const when = item.at == null ? "" : item.quality === "stale" ? this.format(t.since, {age: agoText(language, item.at, true)})
-      : agoText(language, item.at);
-    facts.add(t.kind_labels[item.kind], said, [name(item.entity_id), when].filter(Boolean).join(" · "));
+    facts.add(t.kind_labels[item.kind], said, [name(item.entity_id), when(item)].filter(Boolean).join(" · "));
   }
 }
 
@@ -469,6 +495,10 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
   facts.add(this.messages.hardware_model, hardware || null, filled);
   // What the device declares of itself over SNMP: shown as read, never parsed into a model.
   if (node.snmp_description) facts.add(a.snmp_description, node.snmp_description, a.snmp_description_note);
+  // What the device said it can do on Wi-Fi when it asked to join, as a listener heard it.
+  const wifi = deviceWifiText(this.messages, this.locale.language, node.wifi_capabilities);
+  if (wifi) facts.add(this.messages.radios.device_wifi, wifi,
+    this.format(this.messages.radios.device_wifi_note, {ago: agoText(this.locale.language, node.wifi_capabilities?.at ?? 0)}));
   facts.add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
   this.linkQualityFacts(node, facts.group, facts.add, facts.rows);
 }

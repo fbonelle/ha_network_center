@@ -9,6 +9,7 @@ import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .branding import async_display_name
@@ -243,10 +244,14 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             _LOGGER.info("Updated inventory settings: include virtual ARP neighbors=%s", user_input[VIRTUAL_NEIGHBORS])
             values = {DISCOVERY_NOTIFY_TARGETS: [], DISABLED_SOURCES: [], **user_input}
             return self.async_create_entry(title="", data=network_options(options, values, dt_util.utcnow().timestamp()))
+        # The sources of this integration are named in the language of Home Assistant; the
+        # integrations keep the name their catalogue row carries.
+        words = await async_get_translations(self.hass, self.hass.config.language, "selector", [DOMAIN])
         return self.async_show_form(step_id="inventory_settings", data_schema=vol.Schema({
             vol.Optional(DISABLED_SOURCES, default=options.get(DISABLED_SOURCES, [])): selector.SelectSelector(
                 selector.SelectSelectorConfig(multiple=True, options=[
-                    selector.SelectOptionDict(value=row["key"], label=row["name"])
+                    selector.SelectOptionDict(value=row["key"], label=words.get(
+                        f"component.{DOMAIN}.selector.source.options.{row['key']}", row["name"]))
                     for row in source_catalog(self.hass, self.config_entry)])),
             vol.Optional(DISCOVERY_NOTIFY_TARGETS, default=options.get(DISCOVERY_NOTIFY_TARGETS, [])):
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="notify", multiple=True)),

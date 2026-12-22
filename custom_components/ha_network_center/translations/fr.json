@@ -660,6 +660,11 @@
         "detected_radio": "détectée par la radio",
         "detected_last_known": "la dernière connue"
       }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Écouteurs Wi-Fi"
+      }
     }
   },
   "issues": {

@@ -2,7 +2,8 @@
 
 Every saved change of a setting of Configuration (the Operation switches, the supervision
 delays, the thresholds, the alert rules and the backbone address alert, the recipients, the
-network sources, the display, the Internet access and the observer) becomes one Journal line,
+network sources and the radio a Wi-Fi listener follows, the display, the Internet access and
+the observer) becomes one Journal line,
 whatever the way it was saved: the panel, the integration options, or a Configuration switch
 entity of Home Assistant (an automation included). A save that changes several settings at once
 (a bar of thresholds or delays) is one line that lists them, each with its value before and
@@ -27,6 +28,7 @@ from .const import (
     REVERSE_DNS, SHOW_SIDEBAR_PANEL,
     STALE_FAULT_DAYS, STATUS_ANIMATIONS, SUPERVISION_DEFAULTS, SUPERVISION_ENABLED, VIRTUAL_NEIGHBORS,
 )
+from .listeners import LISTENER_RADIOS, chosen_radios
 from .provider_settings import DISABLED_SOURCES
 from .thresholds import THRESHOLDS
 from .wan import WAN_AGES, WAN_FIELDS, WAN_LINE
@@ -47,6 +49,8 @@ DEFAULTS: dict[str, Any] = {SUPERVISION_ENABLED: True, SHOW_SIDEBAR_PANEL: True,
                                              PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP, BACKBONE_IP_ALERT, VIRTUAL_NEIGHBORS), False)}
 # The setting stored with the topology: the equipment Home Assistant is seen from.
 OBSERVER = "observer_node_id"
+# The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener.
+LISTENER_RADIO = "listener_radio."
 # What a line keeps of a value: enough to read it, never a whole document.
 MAX_TEXT = 80
 MAX_ITEMS = 8
@@ -98,11 +102,16 @@ def _effective(key: str, value: Any) -> Any:
 
 
 def watched(options: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, Any]:
-    """The settings an entry holds now, as they act, the thresholds one by one, for the next comparison."""
+    """The settings an entry holds now, as they act, for the next comparison.
+
+    The thresholds are told one by one, and so is the radio each Wi-Fi listener follows.
+    """
     found = {key: _effective(key, options.get(key)) for key in OPTION_SETTINGS}
     thresholds = options.get(THRESHOLDS)
     for key, value in (thresholds.items() if isinstance(thresholds, Mapping) else ()):
         found[f"{THRESHOLDS}.{key}"] = value
+    for listener, address in chosen_radios(options.get(LISTENER_RADIOS)).items():
+        found[f"{LISTENER_RADIO}{listener}"] = address
     found[OBSERVER] = data.get(OBSERVER)
     return found
 

@@ -17,6 +17,7 @@ from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_ST
 from homeassistant.core import Event, callback
 from homeassistant.const import __version__ as CORE_VERSION
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
 from . import websocket_api
@@ -29,10 +30,11 @@ from .coordinator import Runtime, parse_nodes
 from .event import record_change
 from .inventory_monitor import InventoryMonitor, history_store
 from .lifecycle import RegistryLifecycle, reconcile, tell
+from .listeners import listener_name, told_radio
 from .notifications import delivery_store
 from .quality_monitor import pattern_store, schedule_quality
 from .run_log import run_store
-from .setting_changes import OBSERVER, current_origin, setting_changes, watched
+from .setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .source_repairs import SourceRepairs
 from .tree_yaml import keyed
 from .wan import wan_settings
@@ -179,6 +181,12 @@ def _tell_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
         for change in changes:
             if change["key"] == OBSERVER:
                 change["before"], change["after"] = names.get(change["before"]), names.get(change["after"])
+            elif change["key"].startswith(LISTENER_RADIO):
+                # The radio a listener follows is told as the panel names it: its equipment, its band
+                # and its place among the radios of that band, with the name of the listener.
+                change["before"], change["after"] = (told_radio(runtime.topology, change[moment]) for moment in ("before", "after"))
+                if name := listener_name(dr.async_get(hass), change["key"].removeprefix(LISTENER_RADIO)):
+                    change["subject"] = name
         origin = current_origin()
         record_change(hass, entry.entry_id, "settings_changed", key=entry.entry_id, name="", sources=[origin],
                       count=len(changes), facts={"settings": changes})

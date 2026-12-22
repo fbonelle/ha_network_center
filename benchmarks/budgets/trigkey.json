@@ -1,0 +1,32 @@
+{
+ "machine": "trigkey",
+ "home_assistant": "2026.12.3",
+ "python": "3.14.10",
+ "runs": 5,
+ "budgets": {
+  "300.steady.p95_ms": 59.37,
+  "300.steady.p99_ms": 64.43,
+  "300.burst_0.p95_ms": 284.4,
+  "300.burst_1.p95_ms": 92.27,
+  "300.burst_10.p95_ms": 289.12,
+  "300.burst_0.lag_p99_ms": 323.92,
+  "300.burst_1.lag_p99_ms": 90.55,
+  "300.burst_10.lag_p99_ms": 287.34,
+  "300.burst_10.bytes_per_revision": 1339031,
+  "300.reconnect.ms": 20.49,
+  "300.reconnect.lag_max_ms": 20.8,
+  "300.reconnect.bytes": 3816925,
+  "1000.steady.p95_ms": 424.28,
+  "1000.steady.p99_ms": 526.58,
+  "1000.burst_0.p95_ms": 467.1,
+  "1000.burst_1.p95_ms": 476.26,
+  "1000.burst_10.p95_ms": 474.6,
+  "1000.burst_0.lag_p99_ms": 585.15,
+  "1000.burst_1.lag_p99_ms": 584.89,
+  "1000.burst_10.lag_p99_ms": 746.61,
+  "1000.burst_10.bytes_per_revision": 1212351,
+  "1000.reconnect.ms": 61.64,
+  "1000.reconnect.lag_max_ms": 61.98,
+  "1000.reconnect.bytes": 12665578
+ }
+}

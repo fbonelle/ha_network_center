@@ -11,8 +11,9 @@ LanTopologyView.prototype.portsBlock = lanTopologyPortsBlock;
 LanTopologyView.prototype.pathRateBlock = lanTopologyPathRateBlock;
 
 /**
- * What a radio equipment broadcasts: one column per radio with its band, standard and
- * declared capacity, one row per network name. A cell names the end of the BSSID that
+ * What a radio equipment broadcasts: one column per radio with its name (its band, and its
+ * place when two radios share a band), its standard, its declared capacity and the channel a
+ * Wi-Fi listener hears it on, one row per network name. A cell names the end of the BSSID that
  * pair answers with, or says that the name is not broadcast on that radio.
  */
 function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editable: boolean): HTMLElement {
@@ -42,6 +43,8 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
     block.append(none);
   } else {
     const table = document.createElement("table");
+    // Whether something the radios announce is shown, and whether a load is: the notes say where it comes from.
+    let announced = false, loads = false;
     const header = table.createTHead().insertRow();
     const corner = document.createElement("th");
     corner.scope = "col";
@@ -51,13 +54,29 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
       const cell = document.createElement("th");
       cell.scope = "col";
       const band = document.createElement("strong");
-      band.textContent = radio.band_ghz == null ? words.band_unknown : bandText(language, radio.band_ghz);
+      band.textContent = radio.band_ghz == null ? words.band_unknown
+        : radioBandName(language, radio.band_ghz, radioPlace(radios, radio, item => item.band_ghz));
       cell.append(band);
+      const channel = radioHeardChannel(radio, node.heard_radios);
       for (const text of radio.band_ghz == null ? [] : [radio.standard ? words.standards[radio.standard] : "",
-        radio.max_rate_mbps ? rateText(language, radio.max_rate_mbps) : words.rate_unknown].filter(Boolean)) {
+        radio.max_rate_mbps ? rateText(language, radio.max_rate_mbps) : words.rate_unknown,
+        channel == null ? "" : this.format(words.heard_channel, {channel: channel.toLocaleString(language)})].filter(Boolean)) {
         const line = document.createElement("small");
         line.textContent = text;
         cell.append(line);
+      }
+      // The load the radio announces about itself: its clients, then how busy its channel is.
+      const load = radio.band_ghz == null ? undefined : radioHeardLoad(radio, node.heard_radios);
+      if (load) {
+        const line = document.createElement("small");
+        const parts = [load.stations == null ? "" : this.plural(words.load_clients_one, words.load_clients_other, load.stations),
+          load.utilization == null ? "" : this.format(words.load_busy, {percent: percentText(language, load.utilization)})].filter(Boolean);
+        line.textContent = load.loaded ? this.format(words.loaded, {load: parts.join(" · ")}) : parts.join(" · ");
+        line.className = "record-radios-load";
+        if (load.loaded) line.dataset.tone = "warning";
+        cell.append(line);
+        announced = true;
+        loads = true;
       }
       header.append(cell);
     }
@@ -72,6 +91,16 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
         const kind = document.createElement("small");
         kind.textContent = words.purposes[purpose];
         label.append(kind);
+      }
+      // How the network is protected, as a listener reads it; a network without a password stands out.
+      const protections = networkHeardSecurity(radios, name, node.heard_radios);
+      if (protections.length) {
+        const kind = document.createElement("small");
+        kind.className = "record-radios-security";
+        kind.textContent = protections.map(security => words.securities[security]).join(" / ");
+        if (protections.includes("open")) kind.dataset.tone = "warning";
+        label.append(kind);
+        announced = true;
       }
       row.append(label);
       for (const radio of radios) {
@@ -88,6 +117,28 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
       }
     }
     block.append(table);
+    const aids = heardRoaming(node.heard_radios);
+    if (aids) {
+      const roaming = document.createElement("p");
+      roaming.className = "record-radios-roaming";
+      const name = document.createElement("strong");
+      name.textContent = words.roaming;
+      const value = document.createElement("span");
+      value.textContent = aids.length
+        ? this.format(words.roaming_announced, {aids: listText(language, aids.map(aid => "802.11" + aid))}) : words.roaming_none;
+      roaming.append(name, value);
+      if (aids.length) roaming.append(Object.assign(document.createElement("small"), {textContent: words.roaming_hint}));
+      block.append(roaming);
+      announced = true;
+    }
+    if (announced) {
+      const note = document.createElement("p");
+      note.className = "record-radios-note";
+      const limit = this.snapshot?.thresholds?.radio_loaded_percent;
+      note.textContent = [words.heard_note, loads && limit != null
+        ? this.format(words.loaded_note, {percent: percentText(language, limit)}) : ""].filter(Boolean).join(" ");
+      block.append(note);
+    }
   }
   const waiting = (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length;
   if (waiting) {

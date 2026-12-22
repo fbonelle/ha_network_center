@@ -25,6 +25,7 @@ from .const import (
     LOST_SOURCES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
+    WIFI_SECURITY_SEEN,
     SOURCE_FIELDS,
     STALE_FAULT_DAYS,
     STATUS_ANIMATIONS,
@@ -34,8 +35,10 @@ from .const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
+from .listeners import LISTENER_RADIOS, chosen_radios
 from .network_sources import NetworkSources
 from .provider_settings import DISABLED_SOURCES
+from .radio_changes import seen_tokens
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import THRESHOLDS
 from .thresholds import resolve as resolve_thresholds
@@ -63,9 +66,11 @@ class OptionUpdates:
     animations: bool
     appearance: str
     attachments: AttachmentTracker
+    security_seen: frozenset[str]
     journal: IncidentJournal
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
+    listener_radios: dict[str, str]
     offline_since: dict[str, float]
     paused_since: float | None
     quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
@@ -84,6 +89,7 @@ class OptionUpdates:
         # Defined by the runtime class this is mixed into, and by its other parts.
         def publish_fields(self, **fields: Any) -> None: ...
         def absence_payload(self) -> dict[str, Any]: ...
+        def sync_listener_clearing(self) -> None: ...
         def refresh(self, _event: Any = None) -> None: ...
         def request_refresh(self, _event: Any) -> None: ...
         def start(self) -> None: ...
@@ -116,6 +122,18 @@ class OptionUpdates:
         # request that started it, but no later request joins it and its result is not kept.
         self.assembled_generation += 1
 
+    def _apply_disabled_sources(self, options: Mapping[str, Any], refresh: bool) -> None:
+        """Follow the network source switches."""
+        disabled = set(options.get(DISABLED_SOURCES, ()))
+        if self.source_states.disabled != disabled:
+            self.source_states.disabled = disabled
+            self.source_repairs.disabled_sources = disabled
+            self.source_repairs.associations_checked_at = None
+            self.ssid_history.clear()
+            self.topology.network_sources = NetworkSources(self.topology)
+            if refresh:
+                self.request_refresh(None)
+
     @callback
     def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:
         """Apply the supervision settings shared by every equipment.
@@ -143,20 +161,19 @@ class OptionUpdates:
                 if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
         # What the snapshot publishes from the options: a changed value is published at the next refresh.
         for name, value in (("refused_proposals", refused), ("lost_sources", lost),
+                            ("security_seen", seen_tokens(options.get(WIFI_SECURITY_SEEN))),
                             ("identity_profiles", options.get("identity_profiles", {}))):
             if value != getattr(self, name):
                 setattr(self, name, value)
                 if refresh:
                     self.request_refresh(None)
-        disabled = set(options.get(DISABLED_SOURCES, ()))
-        if self.source_states.disabled != disabled:
-            self.source_states.disabled = disabled
-            self.source_repairs.disabled_sources = disabled
-            self.source_repairs.associations_checked_at = None
-            self.ssid_history.clear()
-            self.topology.network_sources = NetworkSources(self.topology)
+        # The radio each listener follows is written to the listener at the next refresh.
+        radios = chosen_radios(options.get(LISTENER_RADIOS))
+        if radios != self.listener_radios:
+            self.listener_radios = radios
             if refresh:
                 self.request_refresh(None)
+        self._apply_disabled_sources(options, refresh)
         self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
         self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
                                    "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
@@ -187,6 +204,11 @@ class OptionUpdates:
                     self.publish_fields(paused_since=now, **panel_settings)
                 self.start()
             _LOGGER.info("Network supervision changed: enabled=%s", enabled)
+        if refresh:
+            # A refresh empties the listeners while supervision runs. None runs during a pause,
+            # and a listener must keep nothing to listen to once its source is off: the watch
+            # empties it then, and ends as soon as the pause or the source being off does.
+            self.sync_listener_clearing()
         if refresh:
             self.publish_fields(**panel_settings)
         settings = {}

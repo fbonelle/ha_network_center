@@ -412,6 +412,31 @@ def set_switched_off(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 
 
 @websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/match_clients",
+    vol.Required("text"): vol.All(str, vol.Length(min=1, max=32768)),
+})
+@websocket_api.require_admin
+@callback
+def match_pasted_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell which configured record each line of a pasted list names, and place nothing.
+
+    The placement window reads a pasted list once, before any destination is chosen: each
+    line names one record (``matched``), a record another line named already (``duplicate``),
+    several records (``ambiguous``) or none (``unknown``). Each device is then placed like
+    any other, with a preview of its own.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    if len(msg["text"].splitlines()) > 1000:
+        connection.send_error(msg["id"], "invalid_placement", "Client list exceeds 1000 lines")
+        return
+    records = {n["node_id"]: n for n in configuration(entry.data)["nodes"]}
+    rows = placement_rows(hass, msg, records)
+    _LOGGER.debug("Matched a pasted client list: rows=%d, matched=%d", len(rows), sum(row["status"] == "matched" for row in rows))
+    connection.send_result(msg["id"], {"rows": rows})
+
+
+@websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/place_clients",
     vol.Required("target"): vol.All(str, _uuid),
     vol.Required("mode"): vol.In(("network", "wifi", "wired")),
@@ -419,11 +444,24 @@ def set_switched_off(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     vol.Exclusive("text", "input"): vol.All(str, vol.Length(min=1, max=32768)),
     vol.Optional("selected"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
     vol.Optional("confirmation"): vol.Match(r"^[0-9a-f]{64}$"),
+    # The attachment each selected client had when the window that sends the change saw it.
+    vol.Optional("previous"): vol.All({vol.All(str, _uuid): {
+        vol.Required("parent_id"): vol.Any(None, vol.All(str, _uuid)),
+        vol.Required("link"): vol.Any(None, vol.In(("wired", "wifi", "mesh", "unknown"))),
+        # The router whose network alone the record was declared on; a browser that predates it sends none.
+        vol.Optional("router_id"): vol.Any(None, vol.All(str, _uuid)),
+    }}, vol.Length(max=1000)),
 })
 @websocket_api.require_admin
 @callback
 def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Attach discovered Wi-Fi clients under the selected access point or router."""
+    """Attach discovered Wi-Fi clients under the selected access point or router.
+
+    The confirmation token refuses a write when the clients changed after the preview. A write
+    sent with `previous`, the parent, the link and the router network each selected client had
+    when the window saw it, is also refused as `settings_changed` when another window changed
+    one of them before that preview. Nothing is written on refusal.
+    """
     if not (entry := _entry(hass, connection, msg)):
         return
     current = configuration(entry.data)
@@ -449,6 +487,11 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     selected = msg.get("selected", [])
     if not selected or not set(selected) <= candidates.keys():
         connection.send_error(msg["id"], "invalid_placement", "Select eligible rows")
+        return
+    if (seen := msg.get("previous")) is not None and any(
+            uid not in seen or _attachment_changed(records[uid], seen[uid]) for uid in selected):
+        _LOGGER.debug("Client placement rejected: an attachment changed since the window saw it")
+        connection.send_error(msg["id"], "settings_changed", "The attachment changed in the meantime")
         return
     records.update({key: candidates[key] for key in selected})
     try:
@@ -482,6 +525,8 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     vol.Optional("previous"): vol.All({vol.All(str, _uuid): {
         vol.Required("parent_id"): vol.Any(None, vol.All(str, _uuid)),
         vol.Required("link"): vol.Any(None, vol.In(("wired", "wifi", "mesh", "unknown"))),
+        # The router whose network alone the record was declared on; a browser that predates it sends none.
+        vol.Optional("router_id"): vol.Any(None, vol.All(str, _uuid)),
     }}, vol.Length(max=1000)),
 })
 @websocket_api.require_admin
@@ -520,7 +565,7 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
         connection.send_error(request["id"], "invalid_topology", "A record cannot be its own parent")
         return
     if (previous := request.get("previous")) is not None and any(
-            uid not in previous or _attachment(records[uid]) != _attachment(previous[uid]) for uid in selected):
+            uid not in previous or _attachment_changed(records[uid], previous[uid]) for uid in selected):
         _LOGGER.debug("Equipment update rejected: an attachment changed since the window was opened")
         connection.send_error(request["id"], "settings_changed", "The attachment changed in the meantime")
         return
@@ -563,6 +608,19 @@ def _attachment(record: Mapping[str, Any]) -> tuple[str | None, str | None]:
     return record.get("parent_id") or None, None if link in (None, "", "unknown") else link
 
 
+def _attachment_changed(record: Mapping[str, Any], seen: Mapping[str, Any]) -> bool:
+    """Whether a record is no longer attached as a window saw it.
+
+    The parent and the declared link are compared, and the router whose network alone the
+    record is declared on when the window says which it saw (``router_id``): a record moved
+    from one router's network to another's keeps its parent and its link, so only that field
+    tells the change. A browser that predates the field is checked on the first two.
+    """
+    if _attachment(record) != _attachment(seen):
+        return True
+    return "router_id" in seen and (record.get("assigned_router_id") or None) != (seen["router_id"] or None)
+
+
 @callback
 def _serves(entry: ConfigEntry, runtime: Runtime) -> bool:
     """Whether the entry is still served by this runtime (a reload replaces it)."""
@@ -584,13 +642,16 @@ def _from_panel(handler: Any) -> Any:
 
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
-    from .declaration_commands import refuse_wifi_proposal, set_address_ranges, set_switch_ports, set_wifi_radios
+    from .declaration_commands import (
+        acknowledge_wifi_security, refuse_wifi_proposal, set_address_ranges, set_switch_ports, set_wifi_radios,
+    )
     from .equipment_commands import (
         acknowledge_address_changes, acknowledge_lost_sources, link_history, remove_ignored, set_address_alert,
         setting_preview, tracking_preview,
     )
     from .inventory_commands import (
-        diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, wifi_sources,
+        diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, set_listener_radio,
+        wifi_sources,
     )
     from .report_commands import inventory_report, journal_day, network_quality
     from .transfer_commands import export_topology, import_topology
@@ -600,9 +661,9 @@ def register(hass: HomeAssistant) -> None:
     )
 
     for command in (
-        set_wifi_radios, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
+        set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
-        export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
+        export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):
         websocket_api.async_register_command(hass, _from_panel(command))

@@ -16,15 +16,24 @@ from homeassistant.core import HomeAssistant
 from .attachment import serving_router
 from .attachment_changes import AttachmentTracker
 from .event import record_change
+from .listeners import LISTENER_SOURCE
 from .link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
 from .models import Node
 from .network_sources import RADIO_NODES, client_band
 from .ports import path_rates, port_facts
 from .provider_settings import SourceStates
+from .radio_changes import CHANNEL, RadioChangeTracker, declared_subjects, radio_readings
 from .refresh_readings import RefreshReadings, compact
-from .thresholds import LAST_RADIO_DAYS
+from .thresholds import ATTACHMENT_DAILY_LINES, ATTACHMENT_STABLE_MINUTES, BURST_WINDOW_MINUTES, LAST_RADIO_DAYS
 from .topology import Topology
-from .wifi_networks import deduced_access_point, deduced_band, link_radio, network_issues, radio_findings
+from .wifi_networks import (
+    deduced_access_point,
+    deduced_band,
+    link_facts,
+    link_radio_place,
+    network_issues,
+    radio_findings,
+)
 
 # How many answers of the declared radios are kept for one topology before starting over:
 # several per client of the largest tree, so that readings that keep changing cannot grow it without end.
@@ -45,6 +54,8 @@ class WifiRefresh:
     _port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]]
     _radio_trees: tuple[Any, dict[str | None, list[Node]]]
     attachments: AttachmentTracker
+    radio_changes: RadioChangeTracker
+    _radio_changes_topology: Any
     entry_id: str
     hass: HomeAssistant
     last_link: dict[UUID, tuple[str, float, float | None]]
@@ -113,9 +124,14 @@ class WifiRefresh:
                     band = found
                     readings.wifi_bands[node.node_id] = (found, "ssid")
             bssid = info.get("observed_bssid")
-            if (key := ("radio", access_point, bssid, band)) not in known:
-                radio = link_radio(topology, access_point, bssid, band)
-                known[key] = compact({"wifi_standard": radio.standard, "wifi_rate_mbps": radio.max_rate_mbps}) if radio else {}
+            # Without a BSSID of its own, the one a Wi-Fi listener hears the client with tells
+            # the radio, when it belongs to the access point the client is under.
+            heard = readings.heard_bssids.get(node.node_id)
+            radio_bssid = bssid or (heard if heard and topology.network_sources.radios.get(heard) == access_point else None)
+            if (key := ("radio", access_point, radio_bssid, band)) not in known:
+                standard, rate = link_facts(topology, access_point, radio_bssid, band)
+                known[key] = compact({"wifi_standard": standard, "wifi_rate_mbps": rate,
+                                      "wifi_radio_index": link_radio_place(topology, access_point, radio_bssid)})
             if link := known[key]:
                 # Each client gets its own copy: the published rows are compared and changed apart.
                 readings.wifi_links[node.node_id] = dict(link)
@@ -344,4 +360,50 @@ class WifiRefresh:
             self.attachments.forget(self.topology.nodes)
         if self.attachments.dirty:
             self.attachments.dirty = False
+            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+
+    def _radio_nodes(self) -> list[Node]:
+        """The equipment that declare radios, in the order of the topology."""
+        return [node for node in self.topology.nodes.values() if node.node_type in RADIO_NODES and node.wifi_radios]
+
+    def _track_radios(self, readings: RefreshReadings, now: float) -> None:
+        """Tell the Journal when a declared radio changes channel, or a declared network its protection, and holds.
+
+        The Wi-Fi listeners hear both in the beacons. The first value heard is a starting
+        point, a new one counts once it has held the stable time of the Wi-Fi changes, and the
+        equipment that make the same change together (the radios of a mesh that move to
+        another channel) are told on one line, which names the first and counts the others.
+        Like the other Wi-Fi changes, a line is dated from the moment it is told.
+        Nothing is told while supervision is paused or the listeners' source is off.
+        """
+        if self.paused_since is not None:
+            return
+        tracker = self.radio_changes
+        if self._radio_changes_topology is not self.topology:
+            # Radios and networks only leave with the topology: the values held are sorted once for each.
+            self._radio_changes_topology = self.topology
+            tracker.forget(declared_subjects(self._radio_nodes()))
+        tracker.observe(radio_readings(self._radio_nodes(), readings.heard_radios), now)
+        limits = self.thresholds
+        for change in tracker.settle(now, limits[ATTACHMENT_STABLE_MINUTES] * 60, limits[BURST_WINDOW_MINUTES] * 60):
+            members = [(node, place) for node_id, place in change.members
+                       if (node := self.topology.nodes.get(UUID(node_id))) is not None]
+            # The equipment that carries the others is named first: a router before its access points.
+            members.sort(key=lambda item: (item[0].node_type not in {"gateway", "router"}, item[0].name.casefold()))
+            if not members or not tracker.tell(str(members[0][0].node_id), now, limits[ATTACHMENT_DAILY_LINES]):
+                continue
+            first, place = members[0]
+            facts: dict[str, Any] = {"others": [node.name for node, _ in members[1:]]} if len(members) > 1 else {}
+            if change.field == CHANNEL:
+                facts["band_ghz"] = change.label
+                if place and len(members) == 1:
+                    facts["index"] = place
+            else:
+                facts["ssid"] = change.label
+            _LOGGER.info("Radio announcement change held: field=%s, equipment=%d", change.field, len(members))
+            record_change(self.hass, self.entry_id, "radio_channel_changed" if change.field == CHANNEL else "network_security_changed",
+                          key=str(first.node_id), name=first.name, sources=[LISTENER_SOURCE], node=str(first.node_id),
+                          before=change.before, after=change.after, field=change.field, count=len(members), facts=facts)
+        if tracker.dirty:
+            tracker.dirty = False
             self.maintenance_store.async_delay_save(self.maintenance_payload, 300)

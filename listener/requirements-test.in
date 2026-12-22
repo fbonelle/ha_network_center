@@ -1,0 +1,6 @@
+# Test image only, never in the runtime image: Scapy builds the synthetic frames the
+# listener's own decoder reads, jsonschema checks the payloads against the contract schema,
+# coverage measures what the tests run and refuses a run under the threshold of pyproject.toml.
+scapy==2.8.0
+jsonschema==4.26.0
+coverage==7.18.0

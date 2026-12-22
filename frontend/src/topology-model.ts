@@ -28,6 +28,8 @@ interface TopologyNode {
   name: string;
   parent_id: string | null;
   network_router_id?: string | null;
+  // The router whose network alone the record is declared on, when it is.
+  assigned_router_id?: string;
   wifi_band_ghz?: number | null;
   mapAssociation?: "estimated" | "last_known" | "network";
   // Set by the views when the link they draw is the detected one, not a declaration.
@@ -38,15 +40,20 @@ interface TopologyNode {
   usual_ssid?: string;
   observed_bssid?: string | null;
   radio_ap?: string | null;
-  // Where the band comes from: the router's report, the radio of the client's BSSID, or a
-  // network name its access point broadcasts on a single band.
-  wifi_band_source?: "tracker" | "bssid" | "ssid" | null;
-  // How an estimated access point was found: the client's subnet, or a network name that a
-  // single access point broadcasts.
-  estimated_wifi_source?: "subnet" | "ssid";
+  // Where the band comes from: the router's report, the radio of the client's BSSID, a
+  // network name its access point broadcasts on a single band, or a Wi-Fi listener's frame.
+  wifi_band_source?: "tracker" | "bssid" | "ssid" | "listener" | null;
+  // How an estimated access point was found: the client's subnet, a network name that a
+  // single access point broadcasts, or a Wi-Fi listener that hears it with one of its BSSIDs.
+  estimated_wifi_source?: "subnet" | "ssid" | "listener";
   // The Wi-Fi standard and the declared capacity of the radio the client is on.
   wifi_standard?: WifiStandard;
   wifi_rate_mbps?: number;
+  // The place of that radio among its access point's radios of the band, when it declares several.
+  wifi_radio_index?: number;
+  // What the device said it can do when it asked to join, as a Wi-Fi listener heard it: the
+  // newest Wi-Fi generation it announced, the bands it listed, and when that was learnt.
+  wifi_capabilities?: {standard?: WifiStandard; bands: number[]; at: number};
   /** A switch: its declared ports, how many are in use, and the port numbers given on it. */
   ports?: {count: number; used: number; plugged: number; speed_mbps?: number; fast?: {count: number; speed_mbps: number};
     uplink_port?: number; assigned?: Record<string, number>};
@@ -57,6 +64,8 @@ interface TopologyNode {
   // An access point, router or gateway: its radios with the networks each broadcasts, its
   // place in a mesh and how it reaches the wired network.
   wifi_radios?: WifiRadio[];
+  /** What the Wi-Fi listeners hear of its declared BSSIDs: band, channel, channel width and standard. */
+  heard_radios?: HeardRadio[];
   mesh_role?: "controller" | "agent" | "standalone";
   backhaul?: "wired" | "wireless";
   observed_wifi_parent_id?: string | null;
@@ -156,6 +165,22 @@ interface WifiRadio {
   channel_width_mhz?: number;
   networks: WifiNetwork[];
 }
+/** What a Wi-Fi listener hears of one declared BSSID, in the values the radio declarations accept. */
+// How a network is protected, from none to the newest, as a Wi-Fi listener reads it in the beacons.
+type WifiSecurity = "open" | "owe" | "wep" | "wpa" | "wpa_wpa2" | "wpa2" | "wpa2_wpa3" | "wpa3" | "enterprise";
+const wifiSecurities: WifiSecurity[] = ["open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa3", "enterprise"];
+// What a Wi-Fi listener hears of one declared BSSID: what its radio is, how its network is
+// protected, the aids to roaming (802.11k, v, r) and the load the radio announces about itself.
+interface HeardRadio {
+  bssid: string; band_ghz: number; channel?: number; channel_width_mhz?: number; standard?: WifiStandard;
+  security?: WifiSecurity; roaming?: string[]; stations?: number; utilization?: number; loaded?: boolean;
+}
+// What the protection of the declared networks leaves to review: a network without a
+// password, or one its access points do not protect the same way.
+interface SecurityFinding {
+  kind: "open" | "mismatch"; ssid: string; token: string; seen: boolean;
+  node_ids?: string[]; protections?: {security: WifiSecurity; node_ids: string[]}[];
+}
 interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
@@ -167,7 +192,9 @@ interface NodeDetails {
   source_diagnostics?: {
     connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
     // Every tracker read for the equipment's presence; the one that decides is marked.
-    trackers?: {entity_id: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean; decides?: boolean}[];
+    trackers?: {entity_id: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
+      /** A Wi-Fi listener's tracker that holds now, whatever the age of its report. */
+      current?: boolean; decides?: boolean}[];
     power?: string;
     traffic?: string;
     power_switch?: string;
@@ -259,12 +286,15 @@ interface Snapshot {
   wifi_proposals?: WifiProposal[];
   // The proposals an administrator refused, which can be offered again.
   wifi_refusals?: {node_id: string; ssid: string; bssid?: string}[];
+  wifi_security?: SecurityFinding[];
   // The thresholds in force (Configuration › Thresholds).
   /** The thresholds in force, all of them: the backend alone knows their defaults. */
   thresholds: ThresholdValues;
   // Routers whose TP-Link wireless clients report no serving access point: their
   // EasyMesh client collection is off, so the panel names that option.
   access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
+  /** The Wi-Fi listeners that need attention: offline, capture stopped, or no longer hearing the radio they follow. */
+  listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   change_entity_id?: string | null;
   paused_since?: number | null;
   supervision?: Record<SupervisionSetting, number>;
@@ -340,6 +370,86 @@ function bandText(language: string, band: number): string {
   return band.toLocaleString(language) + " GHz";
 }
 
+/**
+ * A radio as every view names it: its band and, when its equipment declares several radios of
+ * that band, its place among them ("5 GHz – 2"). The only radio of its band is named by its band.
+ */
+function radioBandName(language: string, band: number, place?: number): string {
+  return bandText(language, band) + (place ? " – " + place.toLocaleString(language) : "");
+}
+
+/** The place of a radio among the radios of its band, counted from 1; none for the only one of its band or without a band. */
+function radioPlace<R>(radios: R[], radio: R, band: (item: R) => number | undefined): number | undefined {
+  const same = radios.filter(item => band(item) === band(radio));
+  return band(radio) != null && same.length > 1 ? same.indexOf(radio) + 1 : undefined;
+}
+
+/** The channel a Wi-Fi listener hears one of a radio's BSSIDs on, when one does. */
+function radioHeardChannel(radio: WifiRadio, heard: HeardRadio[] | undefined): number | undefined {
+  return heard?.find(item => item.channel != null && radio.networks.some(network => network.bssid === item.bssid))?.channel;
+}
+
+/**
+ * The load a radio announces about itself, as a listener hears it: the clients of its networks
+ * together, how busy its channel is (the same for all of them) and whether that counts as loaded.
+ */
+function radioHeardLoad(radio: WifiRadio, heard: HeardRadio[] | undefined): {stations?: number; utilization?: number; loaded: boolean} | undefined {
+  const found = (heard ?? []).filter(item => radio.networks.some(network => network.bssid === item.bssid)
+    && (item.stations != null || item.utilization != null));
+  if (!found.length) return undefined;
+  const counted = found.filter(item => item.stations != null), busy = found.filter(item => item.utilization != null);
+  return {
+    ...(counted.length ? {stations: counted.reduce((sum, item) => sum + (item.stations ?? 0), 0)} : {}),
+    ...(busy.length ? {utilization: Math.max(...busy.map(item => item.utilization ?? 0))} : {}),
+    loaded: found.some(item => item.loaded === true),
+  };
+}
+
+/** The protections a listener hears for one network name of an equipment, from none to the newest. */
+function networkHeardSecurity(radios: WifiRadio[], name: string, heard: HeardRadio[] | undefined): WifiSecurity[] {
+  const addresses = new Set(radios.flatMap(radio => radio.networks).filter(network => (network.ssid ?? "") === name && network.bssid)
+    .map(network => network.bssid));
+  const found = new Set((heard ?? []).filter(item => item.security && addresses.has(item.bssid)).map(item => item.security as WifiSecurity));
+  return wifiSecurities.filter(security => found.has(security));
+}
+
+/** The aids to roaming the radios of an equipment announce, in order (k, v, r); none when no listener heard them say. */
+function heardRoaming(heard: HeardRadio[] | undefined): string[] | undefined {
+  const told = (heard ?? []).filter(item => Array.isArray(item.roaming));
+  return told.length ? ["k", "v", "r"].filter(aid => told.some(item => (item.roaming ?? []).includes(aid))) : undefined;
+}
+
+/**
+ * What the Inconsistencies of the inventory count: what the declarations contradict, on each
+ * equipment, and the findings about the protection of the networks that nobody marked as seen.
+ */
+function inconsistencyCount(snapshot: {nodes?: {wifi_issues?: string[]}[]; wifi_security?: SecurityFinding[]} | undefined): number {
+  return (snapshot?.nodes ?? []).reduce((count, node) => count + (node.wifi_issues?.length ?? 0), 0)
+    + (snapshot?.wifi_security ?? []).filter(finding => !finding.seen).length;
+}
+
+/** Several things read as a list in the reader's language: "Hall, Cellar and Attic". */
+function listText(language: string, items: string[]): string {
+  return new Intl.ListFormat(language, {style: "long", type: "conjunction"}).format(items);
+}
+
+/** A share out of a hundred as the reader's language writes it: "41 %", "41%". */
+function percentText(language: string, percent: number): string {
+  return (percent / 100).toLocaleString(language, {style: "percent", maximumFractionDigits: 0});
+}
+
+/**
+ * What a device said it can do, in words: its Wi-Fi generation, then its bands, "2,4 GHz only"
+ * for a device that listed one band; nothing for a device that said neither.
+ */
+function deviceWifiText(messages: TopologyMessages, language: string, said: {standard?: WifiStandard; bands: number[]} | undefined): string {
+  if (!said) return "";
+  const bands = [...said.bands].sort((a, b) => a - b);
+  const listed = bands.length === 1 ? messages.radios.only_band.replace("{band}", bandText(language, bands[0]))
+    : bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : "";
+  return [said.standard ? messages.radios.standards[said.standard] : "", listed].filter(Boolean).join(" · ");
+}
+
 /** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */
 function rateText(language: string, mbps: number): string {
   return mbps >= 1000 ? (mbps / 1000).toLocaleString(language, {maximumFractionDigits: 2}) + " Gbit/s"
@@ -358,9 +468,10 @@ function radioSummary(messages: TopologyMessages, language: string, node: {wifi_
     bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : ""].filter(Boolean).join(" · ");
 }
 
-/** The label of an estimated access point: found from the client's subnet, or from its network name. */
+/** The label of an estimated access point: found from the client's subnet, its network name or a Wi-Fi listener. */
 function estimatedLabel(messages: TopologyMessages, node: {estimated_wifi_source?: string}): string {
-  return node.estimated_wifi_source === "ssid" ? messages.radios.deduced_ap : messages.wifi_estimated_by_ip;
+  return node.estimated_wifi_source === "ssid" ? messages.radios.deduced_ap
+    : node.estimated_wifi_source === "listener" ? messages.radios.listener_ap : messages.wifi_estimated_by_ip;
 }
 
 /** Whether an equipment belongs to the backbone: network equipment, or anything others hang from. */
@@ -572,10 +683,11 @@ interface CardOptions {
   show_header?: boolean;
   show_network_status?: boolean;
   wan_gateway?: string;
-  /** What a tap on a device does in a card: its details (default, also for `none`, which the
-   * editor offers and which existing dashboards rely on), its state entity's more-info
-   * dialog, or a navigation such as "#reseau" that opens a pop-up engine. */
-  tap_action?: {action: "details"} | {action: "none"} | {action: "more-info"}
+  /** What a tap on a device does in a card: its details (default, and also for `none`, which
+   * earlier editors stored and which existing dashboards rely on; the editor writes `details`),
+   * its state entity's more-info dialog, or a navigation such as "#reseau" that opens a pop-up
+   * engine. */
+  tap_action?: {action: "details"} | {action: "none"} | {action: "nothing"} | {action: "more-info"}
     | {action: "navigate"; navigation_path: string; navigation_replace?: boolean};
   /** Shares the device selected here with the other Network Center cards of the page. */
   share_selection?: boolean;
@@ -603,8 +715,11 @@ interface SharedFeed {
 
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
 // The switches of Configuration › Operation, in the order they are listed.
-const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", "automatic_discovery", "discovery_events",
-  "discovery_notifications", "address_sweep", "reverse_dns", "probe_mdns", "probe_netbios", "probe_snmp"];
+/** The discovery switches: shown in Configuration → Operation and in the discovery window over the inventory. */
+const discoveryControlKeys: NetworkControlKey[] = ["automatic_discovery", "discovery_events", "discovery_notifications"];
+/** Every switch of Configuration → Operation, in its order, the discovery ones defined once above. */
+const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", ...discoveryControlKeys,
+  "address_sweep", "reverse_dns", "probe_mdns", "probe_netbios", "probe_snmp"];
 /** The identification probes, in the order a proposed name is taken from them. */
 type ProbeName = "mdns" | "netbios" | "snmp";
 

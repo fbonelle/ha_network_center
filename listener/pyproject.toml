@@ -1,0 +1,37 @@
+[project]
+name = "hnc-listener"
+version = "2026.12.3.9"
+description = "Passive Wi-Fi listener for Network Center: hears the clients of declared access points and publishes them to Home Assistant through MQTT discovery."
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.13"
+dependencies = [
+  # Brings the interface up and down through netlink.
+  "pyroute2==0.9.8",
+  # MQTT session with last will, on asyncio.
+  "aiomqtt==2.5.1",
+]
+
+[project.scripts]
+hnc-listener = "hnc_listener.__main__:main"
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.coverage.run]
+source = ["src/hnc_listener"]
+# Statements and branches together, as for the integration: a frame decoder fails in the
+# branch nobody took, not in the line nobody ran.
+branch = true
+# The raw socket and the commands that drive the card need a real Wi-Fi card: the tests give
+# the service a capture and a card that are not real, and these two modules stay outside the
+# measure.
+omit = ["src/hnc_listener/capture.py", "src/hnc_listener/radio.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true

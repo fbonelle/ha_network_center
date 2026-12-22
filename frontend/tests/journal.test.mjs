@@ -69,9 +69,11 @@ test("a router's burst reads as one line: the count of clients, then what they a
   });
   const wording=new JournalWording(topologyMessagesEn,{language:"en",states:{}},"Europe/Paris");
   const line=detail=>({id:"x",at:0,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",detail,routine:false});
-  assert.equal(wording.action(line({count:21,field:"access_point",after:"Synthetic router"})),"21 clients reported at once on Synthetic router");
+  assert.equal(wording.action(line({count:21,field:"access_point",after:"Synthetic router"})),"21 clients reported at once under Synthetic router");
   assert.equal(wording.action(line({count:7,field:"band",after:2.4})),"7 clients reported at once on 2.4 GHz");
-  assert.equal(wording.action(line({count:3,field:"medium",after:"wifi"})),"3 clients reported at once on "+topologyMessagesEn.link_options.wifi);
+  assert.equal(wording.action(line({count:3,field:"medium",after:"wifi"})),"3 clients reported at once as Wi-Fi");
+  assert.equal(wording.action(line({count:9,field:"medium",after:"wired"})),"9 clients reported at once as wired", "a link reads as a link, never as a place");
+  assert.equal(wording.action(line({count:4,field:"medium",after:"mesh"})),"4 clients reported at once on "+topologyMessagesEn.link_options.mesh);
   // The router is the subject of the line: no list of its clients' trackers follows.
   assert.equal(wording.details(line({count:21,field:"access_point",after:"Synthetic router"}),0),"");
   assert.equal(wording.subject(line({})).label,"Synthetic router");
@@ -94,7 +96,7 @@ test("a burst reads as in progress, then as ended with its duration and what its
   const end={id:"e",at:190000,family:"wifi",kind:"clients_reassigned_ended",node_id:"router",name:"Synthetic router",routine:false,
     detail:{count:20,field:"access_point",after:"Synthetic router",started:2800,returned:18,moved:1}};
   assert.equal(wording.inProgress(end,future),"");
-  assert.equal(wording.action(end),"End of the group report: no client reported any more on Synthetic router");
+  assert.equal(wording.action(end),"End of the group report: no client reported any more under Synthetic router");
   assert.equal(wording.details(end,0),"lasted 2 days 4 hr · 20 clients · 18 back on their access point, 1 on another · 1 no longer reported");
   assert.equal(wording.details({...end,detail:{...end.detail,field:"band",after:5,returned:19}},0),
     "lasted 2 days 4 hr · 20 clients · 19 back as before, 1 otherwise");
@@ -186,6 +188,14 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai de grâce d’une panne : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
   assert.equal(wording.action(line("settings_changed",{count:1,settings:[{key:"alert_rules",before:{count:1},after:{count:2}}]})),
     "Règles d’alerte : 1 règle → 2 règles");
+  // The radio a listener follows: named with its listener, the radio as the list names it, automatic without one.
+  const followed=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"listener_radio.020000000001",subject:"Écouteur salon",
+    before:null,after:{name:"Routeur",band_ghz:5,index:2}}]});
+  assert.equal(wording.action(followed).replace(/\s/g," "),"Radio à suivre · Écouteur salon : automatique → Routeur · 5 GHz – 2");
+  const freed=line("settings_changed",{count:2,sources:["panel"],settings:[
+    {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
+  assert.equal(wording.action(freed),"Sources réseau","the radio to follow belongs to the network sources");
+  assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : aucun → Écouteurs Wi-Fi · depuis le panneau$/);
   // A discovery asked by hand counts what it read and found; a failed pass names its step, never an error text.
   const run=line("discovery_run",{count:41,found:2,sources:["arp","dhcp"]});
   assert.equal(wording.subject(run).label,"Découverte lancée à la main");

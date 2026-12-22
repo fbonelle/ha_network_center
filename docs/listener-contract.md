@@ -1,0 +1,277 @@
+# Wi-Fi listener MQTT contract
+
+A Wi-Fi listener hears, without transmitting, the frames exchanged with the access points
+Network Center declares, and publishes what it hears to Home Assistant through standard
+MQTT discovery. Two listeners follow this contract: the Docker service of this repository
+([listener/](../listener/README.md)) and an ESPHome device. Network Center reads both the same
+way. The payloads of the attributes are described by
+[contract.schema.json](../listener/contract.schema.json).
+
+Contract version: **1** (the `contract` field of every attributes payload). A later version
+adds fields; a field never changes meaning within a version.
+
+## Identity
+
+A listener is named by the MAC address of its listening interface, written as 12 lowercase
+hexadecimal digits (`<id>`). Its Home Assistant device has the identifier
+`hnc_listener_<id>`, the manufacturer `Network Center` and the model
+`Wi-Fi listener (Docker)` or `Wi-Fi listener (ESPHome)`. Addresses inside payloads are
+lowercase and colon-separated (`02:00:5e:00:00:01`); inside topics and identifiers they are
+written as 12 hexadecimal digits.
+
+## Topics
+
+Every topic lies under `ha_network_center/listener/<id>/`. Every message is published with
+QoS 1 and retained, except the commands.
+
+| Topic | Payload |
+| --- | --- |
+| `status` | `online`, or `offline`: the last will of a session that broke, and the listener's own last message when it stops, since a broker publishes no last will for a session closed cleanly. Every entity of the listener uses it as availability. |
+| `info` | The listener's state and description (JSON, see below). |
+| `health` | What the listener measures of itself (JSON): its measure sensors read it. |
+| `bssids/<n>` | Slot `n` (1–4): the BSSIDs it holds, as the listener applies them. |
+| `bssids/<n>/set` | Command: a new value for slot `n`. Not retained. |
+| `follow` | The BSSIDs of the radio to follow, as the listener applies them; empty for none. |
+| `follow/set` | Command: a new radio to follow. Not retained. |
+| `client/<mac>/state` | `home` or `not_home`. |
+| `client/<mac>/attributes` | Where and when the client was heard (JSON). |
+| `radio/<bssid>/state` | The radio's primary channel number. |
+| `radio/<bssid>/attributes` | What the radio announces in its beacons (JSON). |
+| `radio/<bssid>/measures` | What moves on that radio (JSON): its measure sensors read it. |
+
+A listener also subscribes to `homeassistant/status`: when Home Assistant publishes `online`
+it sends its discovery again.
+
+## Entities
+
+Discovery topics follow `homeassistant/<component>/hnc_listener_<id>/<object_id>/config`;
+unique identifiers are `hnc_listener_<id>_<object_id>`. Every entity also names its default
+entity identifier, `<component>.hnc_listener_<id>_<object_id>` (`default_entity_id`), so that
+identifiers are in English and the same whatever the language and the name of the listener;
+Home Assistant keeps an identifier a user changed.
+
+| Entity | Object id | Notes |
+| --- | --- | --- |
+| `text` ×4, configuration | `bssids_1` … `bssids_4` | Pattern `^$\|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$`, at most 255 characters. |
+| `text`, configuration, optional | `follow` | The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none. |
+| `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (capture stopped), declared as the options of an `enum` sensor; attributes from `info`. |
+| `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
+| `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
+| `sensor` ×2 per radio that announces its load, diagnostic | `radio_<bssid>_stations`, `radio_<bssid>_utilization` | The clients the radio announces, and how busy its channel is in percent: measurements (`state_class: measurement`), read from `radio/<bssid>/measures`. |
+| `sensor` per radio heard with a signal, diagnostic | `radio_<bssid>_signal` | The signal the listener receives that radio with, in dBm (`device_class: signal_strength`, a measurement), read from `radio/<bssid>/measures`. |
+| `sensor` ×3, diagnostic | `frames`, `dropped`, `clients` | The frames the listener hears and drops a minute (`frames/min`), and the clients it hears now: measurements, read from `health`. |
+
+What a listener measures is published as sensors of its own, with a unit and a state class, so
+that Home Assistant can graph it and keep its statistics; what describes a radio (its network
+name, width, standard, protection, aids to roaming) stays in the attributes of its sensor.
+
+Entity names follow the listener's language (English, French, Spanish, Italian, German,
+Catalan or Dutch).
+
+## BSSID slots
+
+Network Center tells the listener which BSSIDs to keep through the four slots: each holds at
+most 19 BSSIDs of 12 lowercase hexadecimal digits separated by one space, 76 in all. Network
+Center writes them sorted, filling slot 1 first. It publishes each value itself on the
+command topic of the slot (`bssids/<n>/set`, QoS 1, not retained), which it derives from the
+listener's identifier: it never writes through the `text` entity, whose discovery message
+names its own command topic, so that nothing a discovery message says can send a write
+elsewhere. The entity shows what the listener applied. The listener checks a
+value against the pattern, ignores one that does not follow it, applies the union of the four
+slots and publishes each slot back on its state topic. After a restart it takes the slots back
+from their retained state. A value sent while the listener is disconnected is lost: Network
+Center compares the published slots with what it declares and writes them again.
+
+The listener keeps only the frames whose first, second or third address is a declared BSSID;
+the kernel drops every other frame before the listener reads it.
+
+## Radio to follow
+
+A listener may offer the `follow` entity. It holds the BSSIDs one radio broadcasts, in the form
+of a slot; empty, the listener shares its time between the declared radios as the listening
+plan says. With a value, the listener follows the BSSIDs of it that are declared (the frames
+of the others are not kept): it stays on the frequency where it last heard one of them, so it
+hears every client of that radio all the time, and leaves the other radios aside, except those
+that share the channel, whose frames it keeps as before. When none of those BSSIDs has been
+heard for 30 seconds (the radio changed channel, or stopped), it goes through every usable
+frequency, pass after pass, until it hears one again, and stays there. `info` says what it
+does (`follow`: `off`, `tuned` or `searching`, with the time that began). The listener checks
+a value against the pattern, ignores one that does not follow it, publishes the value back on
+`follow`, and takes it back from its retained state after a restart.
+
+Network Center writes the radio to follow like a slot, on `follow/set`, with the BSSIDs of the declared radio an
+administrator chose for that listener, and empties it while its **Wi-Fi listeners** source is
+off. A listener without the entity is never told a radio to follow.
+
+## Clients
+
+A client is a unicast address exchanging data frames with a declared BSSID, or the
+management frames of a joined client with it (association, authentication, action). Probe
+requests (a device that knows the network, possibly passing by), deauthentication and
+disassociation make no client present; frames between two declared radios and four-address
+frames (mesh backhaul) are not clients.
+It is `home` from its first frame, `not_home` once it has not been heard for five minutes
+(`AWAY_AFTER_SECONDS`), and its entity is removed, with every retained message of the client
+cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A removal the broker
+did not receive (no session at that moment, or a publication it lost) is kept and sent by the
+next session, unless the client was heard again meanwhile; the same holds for a radio. The
+messages of one change are published whole before those of the next: a client heard again
+while its removal is on its way is announced after it, never cleared by it, and a removal
+that waited behind the return of its client withdraws nothing.
+
+Attributes (`client/<mac>/attributes`):
+
+| Field | Meaning |
+| --- | --- |
+| `contract` | Contract version. |
+| `mac` | The client's address. |
+| `bssid` | The declared BSSID it last exchanged frames with. |
+| `ssid` | The network name that BSSID announces, null until a beacon was heard. |
+| `band` | `2.4`, `5` or `6`. |
+| `frequency`, `channel` | Where the last frame was heard (MHz, channel number). |
+| `listener_rssi` | The signal of the client's last frame **at the listener**, in dBm, or null. It says how well the listener hears the client, never the quality of the client's link. |
+| `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). |
+| `capabilities` | What the client said it can do when it asked to join (its association or reassociation request), or null until one was heard: `standard`, the newest Wi-Fi generation whose capabilities it announced (`wifi4` to `wifi7`, `wifi6e` once it says it works on 6 GHz; null when it announced none), `bands`, those of the operating classes it listed (`2.4`, `5`, `6`; empty when it listed none), and `heard`, `heard_ts`, when that was learnt. A client announces on a band only what exists there, so the listener keeps the best of what it said and publishes it again only when it grows, never because the client joined again saying the same. |
+
+Attributes are published when the BSSID, network name or frequency changes, and when the client
+leaves or comes back; never on a schedule. A client that stays where it is publishes nothing:
+each publication would be a state write in Home Assistant's Recorder, and the tracker's state
+already says that the client is heard. So `last_seen` and `listener_rssi` date from the last
+publication: when the client joined, moved or came back while it is `home`, and when it was
+last heard once it is `not_home`. A reader that needs to know whether a `home` client is
+current reads the listener's state (`listening`, and available), not the age of the tracker.
+A listener that hears 6 GHz names `6` in its `supported_bands` and reports `band` `6` for what it hears there. The Docker service hears the bands of the frequencies its card lists as usable when it starts (`iw phy <phy> info`, a frequency the regulatory domain disables being left out): 2.4 and 5 GHz on most cards, 6 GHz too on a card that may listen there. A 6 GHz radio carries neither the DSSS nor the HT element: its `channel` is the primary channel and its `channel_width` the width that the 6 GHz Operation Information of its HE Operation element announces (the EHT Operation element for 320 MHz), and channels are numbered from 5950 MHz (channel 1 at 5955 MHz). The 6 GHz part of the Docker service is covered by tests on synthetic frames and has not been run on a 6 GHz card yet.
+
+After a restart the listener takes back, from the messages the broker retained, the clients it
+left: one it left `home` stays `home` as from the restart and has the away delay to be heard
+again; one it left `not_home` keeps the time it was last heard. A time it reads back
+(`last_seen_ts`, `heard_ts`, `last_beacon_ts`) is taken only when it can be one: a finite
+number after the epoch and not after the restart. A client without such a `last_seen_ts`
+is not taken back, what a client said it can do is left undated (and not told) without a
+readable `heard_ts`, and a radio without a readable `last_beacon_ts` has not been heard yet,
+so that no retained value can keep the listener from starting. Every other value it reads
+back is taken only within what this contract allows (a signal from −128 to 0 dBm, a load of
+0 to 65,535 clients and 0 to 100 %, a channel width and a standard it names, a network name
+of at most 32 characters, an access point that is an address, a frequency of one of the
+three bands): one outside is set aside alone, and a client whose access point or frequency
+cannot be read is not taken back. Once the slots and the radio
+to follow are taken back, the channel plan starts at once.
+
+## Radios
+
+A declared BSSID whose beacon or probe response was heard becomes a radio entity; a BSSID no
+longer declared has its entity removed.
+
+| Field | Meaning |
+| --- | --- |
+| `contract`, `bssid`, `ssid` | Contract version, BSSID, announced network name (null for a hidden network never named, and for a name longer than the 32 bytes the standard allows). |
+| `band`, `frequency`, `channel` | Where the beacon was heard; the channel announced by the access point when that number exists on the band the beacon was heard on, and otherwise the channel of the frequency it was heard on. |
+| `channel_width` | 20, 40, 80, 160 or 320 MHz, from the operation elements. |
+| `standard` | `wifi4`, `wifi5`, `wifi6`, `wifi6e` or `wifi7`: the newest operation element announced. The HE generation is `wifi6` on 2.4 and 5 GHz and `wifi6e` on 6 GHz. |
+| `security` | How the network is protected, from the capability field, the RSN element and the vendor element of the first WPA: `open`, `owe` (encrypted without a password), `wep`, `wpa`, `wpa_wpa2`, `wpa2`, `wpa2_wpa3`, `wpa3` or `enterprise` (a sign-in per user, 802.1X). Null until it is read, and when the elements cannot be read. |
+| `roaming` | The aids to roaming the radio announces, among `k` (neighbour reports, 802.11k: the radio measurement capability with its element), `v` (BSS transition management, 802.11v: bit 19 of the extended capabilities) and `r` (fast transition, 802.11r: a mobility domain element), in that order; empty when it announces none, null until a beacon was heard. |
+
+### Measures of a radio
+
+What moves on a radio is published in `radio/<bssid>/measures`, which its measure sensors
+read. The message names the measures the radio has a sensor for: the load for a radio that
+announces it (the BSS Load element of its beacons), the signal for a listener whose card
+reports one.
+
+| Field | Meaning |
+| --- | --- |
+| `contract` | Contract version. |
+| `stations` | The clients the radio says are associated with that BSSID. |
+| `utilization` | The share of time the radio finds its channel busy, in percent (0–100). |
+| `signal` | The signal the listener receives the radio with, in dBm, smoothed over its beacons. It says how well the listener hears that radio, never how well a client does. |
+
+The measures are published when the clients change, the occupancy moves by 5 points or the
+signal by 3 dB, at most once a minute for each measure, never on a schedule. Once a measure
+has not been heard for five minutes (the radio is no longer heard, or no longer announces its
+load), it is published as null and its sensor reads unknown: a measure that is not current
+is never shown. A radio that announces no load has no load sensor, and a card that reports
+no signal no signal sensor.
+| `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds). Between two listeners that hear one radio, Network Center takes the facts of the one that heard it last by this time (by the time of its report for a listener that does not write it): a listener that comes back publishes again what it last knew, which is no new observation. |
+
+## Health of the listener (`health`)
+
+Published once a minute, and read by the three measure sensors of the listener.
+
+| Field | Meaning |
+| --- | --- |
+| `contract` | Contract version. |
+| `frames_per_minute` | Frames of the declared BSSIDs the listener heard over the last minute. |
+| `dropped_per_minute` | Frames it dropped over the last minute because it could not keep up. |
+| `clients` | Clients currently `home`. |
+
+## Listener state (`info`)
+
+| Field | Meaning |
+| --- | --- |
+| `contract`, `version` | Contract version, listener version. |
+| `state` | `listening`, `idle` or `error`. |
+| `interface` | The listening interface. |
+| `bands` | Bands of the frequencies listened to now. |
+| `supported_bands` | Bands the listener can listen on (`2.4`, `5`, `6`), whatever it listens to now: those of the frequencies its card and regulatory domain allow. A listener that leaves the field out, or names no band, is read as `2.4` and `5`. Network Center sends a listener the 6 GHz radios only when it names `6`. |
+| `declared` | Number of declared BSSIDs. |
+| `frequencies` | Frequencies (MHz) listened to now, in turn. |
+| `dropped` | Frames dropped because the listener could not keep up. |
+| `follow` | What the listener does with the radio to follow: `off` without one (or with none of its BSSIDs declared), `tuned` while it stays on that radio, `searching` while the radio is silent and looked for on every frequency. |
+| `follow_since`, `follow_since_ts` | Since when `follow` holds that value (ISO 8601 UTC, Unix seconds); null while `off`. |
+
+## What Network Center does with it
+
+Network Center reads the listener through Home Assistant only and needs no setting: it knows a
+listener by its device (manufacturer and model above) and each entity by its unique identifier.
+A listener is optional, and there may be several: each is read on its own, and none is expected.
+It fills each listener's slots with the BSSIDs it declares on the bands that listener supports
+(`supported_bands`), and those whose band it does not declare, while its supervision runs,
+writing a slot only when its published value differs, and empties every slot while its
+**Wi-Fi listeners** source is turned off, supervision paused or not, writing again until the
+listener publishes the empty value (during a pause: at once, when a slot takes a value again,
+and after 10 s then twice as long each time, up to 5 minutes). It fills the `follow` entity of a listener the same
+way, with the BSSIDs of the radio chosen for it in **Configuration → Network sources**, and
+lists a listener among those to check once it has searched that radio for two minutes. A client tracker that is `home` with a declared BSSID
+places that client under the access point of the BSSID, as an estimate below what a router or
+the client's own BSSID names, and counts as presence evidence of the rank of a network scan; the
+client joins the inventory by its `mac`. Since a listener publishes a client on change only,
+such a tracker counts whatever its age while the listener's status is available and
+`listening`; a listener that is offline, idle or in error says nothing through the trackers it
+left, present or away. Between two listeners that hear one client, the most recent report decides;
+between two that hear one radio, the one that heard it last (`last_beacon_ts`).
+Network Center reads these attributes as it would any text: a time (`last_seen_ts`,
+`heard_ts`, `last_beacon_ts`, `follow_since_ts`) only when it is a finite number after the epoch and no later
+than a day after Home Assistant's own clock, a channel only when it exists on the band of the
+frame, and nothing from a value of another type.
+A radio's `channel_width` and `standard` are offered in the radio window, never written without
+the administrator, and the BSSID a client is heard with tells which radio of its access point
+serves it. A radio's `security`, `roaming` and load are shown on the record of its equipment;
+a network broadcast without a password, or protected differently by its access points, is
+listed among the inconsistencies of the inventory, and a channel or a protection that changes
+and holds is told in the Journal. Under **Configuration → Network sources**, each listener
+says how well it hears the declared radios it is given (the levels of a Wi-Fi signal, from
+the signal of each radio), which ones weakly, and the frames it hears and drops a minute.
+What a client said it can do (`capabilities`) is shown on its record, as a fact of the device, read whether the client is heard now or not. Neither `listener_rssi` nor the signal of a radio is ever read as link quality. See the
+[specification](../SPECIFICATION.md#sources-freshness-and-attachment).
+
+## Listening plan
+
+One card hears one channel at a time. While a declared BSSID has not been found, or its
+beacons stopped where it was, the listener goes through every usable 2.4 and 5 GHz frequency;
+otherwise it stays on the frequencies of the declared radios, 250 ms each (`DWELL_MS`). A
+BSSID a sweep did not find is looked for again after 30 minutes, and every frequency is swept
+every six hours. With a radio to follow (see above) the listener stays on that radio instead,
+and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
+away from its own: the listener goes by the channel the beacon announces. The listener
+transmits nothing: monitor mode only receives.
+
+## What is never published
+
+A beacon can announce anything and a card can write anything, so a listener publishes only
+what this contract can name: a frame heard on a frequency outside the three bands says
+nothing, a signal above 0 dBm is published as null, a network name longer than 32 bytes is
+left out, and a channel that does not exist on the band heard is replaced by the channel of
+the frequency. These bounds keep a malformed frame from breaking a reader; they prove nothing
+about who sent it. Anyone within radio range can send a beacon that carries a declared BSSID,
+and what such a beacon announces (a channel of the band, a protection, a load) is read like
+any other: a listener reports what is on the air, and identifies no sender.

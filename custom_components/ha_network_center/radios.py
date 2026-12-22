@@ -27,6 +27,9 @@ STANDARD_BANDS: Mapping[str, tuple[float, ...]] = {
 STANDARDS = tuple(STANDARD_BANDS)
 # The widest channel a band allows; 320 MHz also needs Wi-Fi 7.
 BAND_WIDTHS: Mapping[float, tuple[int, ...]] = {2.4: (20, 40), 5: (20, 40, 80, 160), 6: (20, 40, 80, 160, 320)}
+# The channel numbers that exist on each band: 1 to 14 on 2.4 GHz, 32 to 177 on 5 GHz and
+# 1 to 233 on 6 GHz. A channel heard outside them is no channel of that band.
+BAND_CHANNELS: Mapping[float, range] = {2.4: range(1, 15), 5: range(32, 178), 6: range(1, 234)}
 PURPOSES = ("main", "iot", "guest")
 MESH_ROLES = ("controller", "agent", "standalone")
 BACKHAULS = ("wired", "wireless")
@@ -218,14 +221,37 @@ def bands_of(radios: Sequence[Radio], ssid: str) -> set[float | None]:
     return {radio.band_ghz for radio in radios for network in radio.networks if network.ssid == ssid}
 
 
-def radio_of(radios: Sequence[Radio], bssid: str | None = None, band: float | None = None) -> Radio | None:
-    """The radio a BSSID belongs to, or the single radio of a band when no BSSID is known."""
+def radio_place(radios: Sequence[Radio], bssid: str | None) -> int | None:
+    """The place of the radio a BSSID belongs to among the radios of its band, counted from 1.
+
+    None when the BSSID names no radio of a declared band, or when its radio is the only one
+    of its band: a single radio is named by its band alone.
+    """
+    if not bssid:
+        return None
+    for radio in radios:
+        if radio.band_ghz is not None and any(network.bssid == bssid for network in radio.networks):
+            same = [item for item in radios if item.band_ghz == radio.band_ghz]
+            return next(place for place, item in enumerate(same, 1) if item is radio) if len(same) > 1 else None
+    return None
+
+
+def link_declaration(radios: Sequence[Radio], bssid: str | None = None,
+                     band: float | None = None) -> tuple[str | None, int | None]:
+    """The Wi-Fi standard and the declared capacity of a client's link, each None when unknown.
+
+    Those of the radio the client's BSSID belongs to. Without a BSSID, what the radios of
+    its band declare: an equipment may carry two radios of one band (a router with a low
+    and a high 5 GHz radio), and a value they all declare alike is the client's whichever
+    serves it; a value they declare differently is not known.
+    """
     if bssid:
         for radio in radios:
             if any(network.bssid == bssid for network in radio.networks):
-                return radio
-    if band is not None:
-        matches = [radio for radio in radios if radio.band_ghz == band]
-        if len(matches) == 1:
-            return matches[0]
-    return None
+                return radio.standard, radio.max_rate_mbps
+    if band is None:
+        return None, None
+    matches = [radio for radio in radios if radio.band_ghz == band]
+    standards = {radio.standard for radio in matches}
+    rates = {radio.max_rate_mbps for radio in matches}
+    return (standards.pop() if len(standards) == 1 else None), (rates.pop() if len(rates) == 1 else None)

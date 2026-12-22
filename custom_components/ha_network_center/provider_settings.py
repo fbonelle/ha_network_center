@@ -12,6 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
+from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
 
@@ -122,7 +123,17 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
         dependency = {"dhcp":"dhcp", "mdns":"zeroconf", "ssdp":"ssdp"}.get(key)
         rows.append({"key": key, "name": name, "native": True, "enabled": key not in disabled,
                      "provides": [key], "state": "available" if not dependency or dependency in loaded else "unavailable"})
-    for key in sorted((set(evidence) | disabled) - NATIVE.keys()):
+    # The Wi-Fi listeners are one source whatever integration carries them (MQTT today), with
+    # each listener's state: Network Center reads their trackers and radios, and fills their slots.
+    runtime = getattr(entry, "runtime_data", None)
+    listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices, getattr(runtime, "topology", None),
+                              chosen_radios(entry.options.get(LISTENER_RADIOS)),
+                              **({"limits": limits} if (limits := getattr(runtime, "thresholds", None)) else {}))
+    enabled = LISTENER_SOURCE not in disabled
+    rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
+                 "state": ("used" if enabled else "available") if listeners else "unavailable",
+                 "provides": ["listener"] if listeners else ["absent"], "listeners": listeners})
+    for key in sorted((set(evidence) | disabled) - NATIVE.keys() - {LISTENER_SOURCE}):
         capabilities = sorted(evidence.get(key, ()))
         usage = "used" if key in used and key not in disabled else "available" if capabilities else "unavailable"
         rows.append({"key": key, "name": PROVIDERS.get(key, key), "native": False, "enabled": key not in disabled,
@@ -216,6 +227,9 @@ class SourceStates:
     def get(self, entity_id: str | None) -> State | None:
         if entity_id is None:
             return None
-        if self.disabled and (entry := er.async_get(self.hass).async_get(entity_id)) and entry.platform in self.disabled:
+        if self.disabled and (entry := er.async_get(self.hass).async_get(entity_id)) and (
+                entry.platform in self.disabled or (LISTENER_SOURCE in self.disabled and listener_object(entry) is not None)):
+            # A source turned off is read nowhere, at once: its platform's entities, and those
+            # of the Wi-Fi listeners, which are one source whatever integration carries them.
             return None
         return self.hass.states.get(entity_id)

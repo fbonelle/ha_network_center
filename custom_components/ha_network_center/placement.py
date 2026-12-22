@@ -212,6 +212,11 @@ def placement_candidates(rows: list[dict[str, Any]], records: Mapping[str, dict[
             row["status"] = "invalid"
             continue
         row["before"] = record.get("parent_id") or record.get("assigned_router_id")
+        # The parent, the declared link and the router network the window shows, which it sends back
+        # as `previous` with the write.
+        link = record.get("link")
+        row["seen"] = {"parent_id": record.get("parent_id") or None, "link": None if link in (None, "", "unknown") else link,
+                       "router_id": record.get("assigned_router_id") or None}
         row["before_mode"] = record.get("link", "unknown") if record.get("parent_id") else "network" if record.get("assigned_router_id") else "unknown"
         if updated == record:
             row["status"] = "unchanged"

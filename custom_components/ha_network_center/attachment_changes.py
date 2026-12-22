@@ -31,10 +31,10 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field as data_field
-from math import isfinite
 from typing import Any, NamedTuple
 from uuid import uuid4
 
+from .finite import is_finite
 from .thresholds import (
     ATTACHMENT_DAILY_LINES, ATTACHMENT_STABLE_MINUTES, BURST_MIN_CLIENTS, BURST_WINDOW_MINUTES, DEFAULTS,
 )
@@ -108,11 +108,11 @@ def _plain(value: Any) -> bool:
     """Whether a stored value is one a field can hold: text or a finite number."""
     if isinstance(value, bool):
         return False
-    return isinstance(value, str) or (isinstance(value, (int, float)) and isfinite(value))
+    return isinstance(value, str) or is_finite(value)
 
 
 def _moment(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
+    return is_finite(value)
 
 
 class AttachmentTracker:

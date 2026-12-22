@@ -488,7 +488,8 @@ class InventoryRecordDialog {
     const ips = report.ips.filter(ip => row.ips.includes(ip));
     if (macs.length) evidence.append(fact(true, r.same_mac, macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", ")));
     if (ips.length) evidence.append(fact(true, r.same_ip, ips.join(", ")));
-    evidence.append(fact(!report.mac_group, r.other_claim, report.mac_group ? r.yes : r.no));
+    // One sentence that is true as written: a tick never stands before a question answered "no".
+    evidence.append(report.mac_group ? fact(false, r.other_claim, "") : fact(true, r.no_other_claim, ""));
     const consequences = document.createElement("div");
     consequences.className = "nc-consequences";
     const consequence = (word: string, text: string) => {

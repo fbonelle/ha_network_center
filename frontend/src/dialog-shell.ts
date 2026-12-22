@@ -185,6 +185,10 @@ class DialogShell {
   setActions(actions: ShellAction[], note = "") {
     this.note.textContent = note;
     this.note.hidden = !note;
+    // The actions are drawn again: one that had the focus hands it to its successor of the same
+    // kind, or to the first that still answers, so a save never leaves the focus on nothing.
+    const focused = (this.dialog.getRootNode() as Document | ShadowRoot).activeElement;
+    const kind = focused instanceof HTMLElement && this.actions.contains(focused) ? focused.dataset.kind ?? "" : null;
     this.actions.replaceChildren(...actions.map(action => {
       const button = document.createElement("button");
       button.type = "button";
@@ -201,6 +205,10 @@ class DialogShell {
       };
       return button;
     }));
+    if (kind !== null) {
+      const buttons = [...this.actions.querySelectorAll<HTMLButtonElement>("button")].filter(button => !button.disabled);
+      (buttons.find(button => (button.dataset.kind ?? "") === kind) ?? buttons[0])?.focus({preventScroll: true});
+    }
   }
 
   /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */
@@ -482,29 +490,23 @@ const dialogShellStyles = `
   .inventory-compare input[type=search] {box-sizing:border-box;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
     border-radius:12px;font:inherit;color:inherit;background:transparent}
   @container (max-width:520px) {.nc-merge-sides {grid-template-columns:minmax(0,1fr)}}
-  /* Placement: the destination in a raised block, then one checkable row per client. */
-  .nc-placement-target {display:grid;gap:8px;padding:16px;border-radius:16px;
-    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
-  .nc-placement-selects {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px}
   .nc-dialog :is(select,textarea) {box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--divider-color);
     border-radius:12px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
   .nc-dialog textarea {resize:vertical}
-  .placement-rows {display:grid;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
-  .placement-rows:empty {display:none}
-  .placement-rows label {display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px;overflow-wrap:anywhere;cursor:pointer}
-  .placement-rows label + label {border-top:1px solid var(--divider-color)}
-  .placement-rows label[data-unavailable] {cursor:default;color:var(--secondary-text-color)}
-  .placement-rows input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--primary-color)}
-  .placement-rows label .nc-choice-text {flex:1;min-width:0}
-  .nc-placement-row-target {flex:0 1 40%;min-width:0;min-height:40px;font:inherit;color:var(--primary-text-color);
-    background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);border-radius:8px;padding:0 8px}
-  @container (max-width:520px) {.nc-placement-selects {grid-template-columns:minmax(0,1fr)}
-    .placement-rows label {flex-wrap:wrap} .nc-placement-row-target {flex-basis:100%;margin-inline-start:34px}}
-  /* Clients without a known access point: one block per client, what is known, then its choices. */
+  /* The placement window: a pasted list read first, one answer for all, then one block per device. */
+  .nc-waiting-paste {display:grid;gap:8px;padding:12px 16px;border-radius:16px;
+    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+  .nc-waiting-read {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .nc-waiting-read .nc-waiting-count {flex:1 1 12rem;min-width:0}
+  .nc-waiting-unmatched summary {cursor:pointer;min-height:24px;font-size:var(--nc-font-s)}
+  .nc-waiting-unmatched ul {margin:6px 0 0;padding-inline-start:18px;color:var(--secondary-text-color);font-size:var(--nc-font-s);
+    overflow-wrap:anywhere}
+  /* A device's block: what is known of it, then its choices. */
   .nc-waiting-client {display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
   .nc-waiting-client + .nc-waiting-client {margin-top:16px}
   .nc-waiting-client legend {padding:0;font-size:var(--nc-font-l);font-weight:500;overflow-wrap:anywhere}
-  .nc-waiting-known {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  :is(.nc-waiting-known,.nc-waiting-all-note,.nc-waiting-count) {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  .nc-waiting-pending {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   /* What became of a device's answer once saved: the warning tone when it was refused. */
   .nc-waiting-outcome {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
   /* The text keeps the body colour for its contrast; the warning colour marks its edge. */
@@ -518,10 +520,12 @@ const dialogShellStyles = `
   .nc-waiting-choice .nc-choice-text {flex:1;min-width:0;display:grid;gap:2px}
   .nc-waiting-choice small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .nc-dialog .nc-waiting-other {flex:1 1 100%;margin-inline-start:34px;width:calc(100% - 34px)}
-  /* One access point for every client, above their questions. */
-  .nc-waiting-all {margin:0 0 16px;padding:12px 16px;border-radius:16px;background:var(--secondary-background-color)}
-  .nc-waiting-all label {display:grid;gap:6px;font-weight:500}
-  .nc-dialog .nc-waiting-all-select {width:100%}
+  /* One answer for every device still without one, above their questions. */
+  .nc-waiting-all {display:grid;gap:8px;justify-items:start;padding:12px 16px;border-radius:16px;
+    background:var(--secondary-background-color)}
+  .nc-waiting-all > strong {font-weight:500}
+  .nc-waiting-all-selects {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px;width:100%}
+  @container (max-width:520px) {.nc-waiting-all-selects {grid-template-columns:minmax(0,1fr)}}
   /* A previewed import: one line per record, its kind first. */
   .yaml-changes {display:grid;gap:4px;margin:8px 0;padding:0;list-style:none;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
   .yaml-changes li {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:var(--nc-font-m)}
@@ -614,7 +618,7 @@ const dialogShellStyles = `
   .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   /* Radios and networks of an access point: one card per radio, then a grid of names by radio. */
-  .nc-dialog.nc-radio-window {width:min(60rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
+  .nc-dialog.nc-radio-window {width:min(72rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
   .nc-radio-window .nc-dialog-body {container-type:inline-size}
   .nc-dialog:is(.nc-port-window,.nc-range-window) {width:min(40rem,calc(100vw - 2rem))}
   .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
@@ -627,9 +631,10 @@ const dialogShellStyles = `
   .nc-range-row .nc-port-field {flex:1 1 0;min-width:0}
   .nc-range-list {display:flex;flex-direction:column;align-items:flex-start}
   .nc-range-list .nc-range-row {align-self:stretch}
-  .nc-port-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px}
+  /* A column is never wider than the window, however large the text. */
+  .nc-port-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:12px}
   .nc-port-field,.nc-port-assignment {display:flex;flex-direction:column;gap:4px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-port-assignments {display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px}
+  .nc-port-assignments {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:12px}
   .nc-port-assignment > span {overflow-wrap:anywhere}
   .nc-port-heading {margin:8px 0 0;font-size:var(--nc-font-m);font-weight:500}
   :is(.nc-port-window,.nc-range-window) :is(select,input[type=text]) {box-sizing:border-box;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
@@ -637,32 +642,37 @@ const dialogShellStyles = `
   :is(.nc-port-window,.nc-range-window) :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-radio-section {display:flex;flex-direction:column;gap:8px;min-width:0}
   .nc-radio-section > .nc-button {align-self:flex-start}
-  .nc-radio-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px}
+  .nc-radio-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:12px}
   .nc-radio-card {display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--divider-color);border-radius:16px;min-width:0}
-  .nc-radio-card-head {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--nc-font-l)}
-  .nc-radio-card-head select {font-weight:500}
-  .nc-radio-field {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--nc-font-m);
+  .nc-radio-heard {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px}
+  .nc-radio-heard p {margin:0;flex:1 1 12rem}
+  .nc-radio-card-head {display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--nc-font-l)}
+  .nc-radio-card-head strong {flex:1;min-width:0;font-weight:500}
+  .nc-radio-card-head small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* A choice goes under its name when one line cannot hold both. */
+  .nc-radio-field {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-width:0;font-size:var(--nc-font-m);
     color:var(--secondary-text-color)}
   .nc-radio-window :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
     border-radius:10px;font:inherit;font-size:var(--nc-font-m);color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
   .nc-radio-window :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
-  .nc-radio-field select {width:9.5rem}
-  .nc-radio-rate {display:flex;align-items:center;gap:6px}
-  .nc-radio-rate input {width:7.5rem;text-align:end}
+  .nc-radio-field select {width:9.5rem;max-width:100%}
+  .nc-radio-rate {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+  .nc-radio-rate input {width:min(7.5rem,100%);text-align:end}
+  .nc-radio-grid-box {overflow-x:auto}
   .nc-radio-grid {width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
   .nc-radio-grid th {padding:8px 10px;text-align:start;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color);
     background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
   .nc-radio-grid td {padding:8px 10px;border-top:1px solid var(--divider-color);vertical-align:top}
-  .nc-radio-grid td:first-child input {width:100%;min-width:8rem}
+  .nc-radio-grid td:first-child input {width:100%;min-width:min(8rem,100%)}
   .nc-radio-grid td:last-child {width:44px;padding-inline:0}
-  .nc-radio-grid td select {min-width:11rem}
+  .nc-radio-grid td select {min-width:min(11rem,100%);max-width:100%}
   .nc-radio-cell {display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--nc-font-m)}
   .nc-radio-cell input {width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-radio-cell-band {display:none}
-  .nc-radio-bssid {width:100%;min-width:9.5rem;font-family:var(--ha-font-family-code,ui-monospace,monospace);font-size:var(--nc-font-s)!important}
+  .nc-radio-bssid {width:100%;min-width:min(9rem,100%);font-family:var(--ha-font-family-code,ui-monospace,monospace);font-size:var(--nc-font-s)!important}
   .nc-radio-grid [data-proposed] :is(input[type=text],select) {border-style:dashed;border-color:var(--topology-accent)}
   .nc-radio-place {display:flex;flex-wrap:wrap;gap:12px 24px}
-  .nc-radio-place select {width:13rem}
+  .nc-radio-place select {width:13rem;max-width:100%}
   .nc-radio-proposals {display:flex;flex-direction:column;gap:8px;padding:12px 16px;border:1px dashed var(--topology-accent);border-radius:16px;
     background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
   .nc-radio-proposals p {margin:0;font-size:var(--nc-font-m);line-height:20px}

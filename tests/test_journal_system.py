@@ -3,6 +3,7 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
+from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import custom_components.ha_network_center as integration
@@ -81,6 +82,35 @@ class SettingLineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((record.call_args.args[2], record.call_args.kwargs["sources"], record.call_args.kwargs["count"]),
                          ("settings_changed", ["panel"], 2))
         self.assertEqual([item["key"] for item in record.call_args.kwargs["facts"]["settings"]], [ADDRESS_SWEEP, FAILURE_GRACE])
+
+
+    async def test_the_radio_a_listener_follows_is_told_listener_by_listener_as_the_panel_names_it(self):
+        from custom_components.ha_network_center.coordinator import parse_nodes
+        from custom_components.ha_network_center.transfer import NODE
+
+        router = str(UUID(int=1))
+        topology = parse_nodes([NODE({"node_id": router, "name": "Router", "node_type": "router", "is_root": True, "wifi_radios": [
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": "02:00:00:00:00:0a"}]},
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": "02:00:00:00:00:0b"}]}]})])
+        before = watched({"listener_radios": {"020000000001": "02:00:00:00:00:0a", "not a listener": "02:00:00:00:00:0a",
+                                              "020000000002": "no address"}}, {})
+        self.assertEqual({key: value for key, value in before.items() if key.startswith("listener_radio.")},
+                         {"listener_radio.020000000001": "02:00:00:00:00:0a"}, "what is no listener or no BSSID is set aside")
+        entry = SimpleNamespace(entry_id="test", options={"listener_radios": {"020000000001": "02:00:00:00:00:0b"}}, data={},
+                                runtime_data=SimpleNamespace(settings_seen=before, topology=topology))
+        devices = MagicMock()
+        devices.async_get_device = lambda identifiers: (
+            SimpleNamespace(name_by_user=None, name="Attic listener") if identifiers == {("mqtt", "hnc_listener_020000000001")} else None)
+        with patch.object(integration, "record_change") as record, patch.object(integration.dr, "async_get", return_value=devices):
+            integration._tell_settings(MagicMock(), entry)
+            entry.options = {}
+            integration._tell_settings(MagicMock(), entry)
+        first, second = (call.kwargs["facts"]["settings"] for call in record.call_args_list)
+        self.assertEqual(first, [{"key": "listener_radio.020000000001", "subject": "Attic listener",
+                                  "before": {"name": "Router", "band_ghz": 5, "index": 1},
+                                  "after": {"name": "Router", "band_ghz": 5, "index": 2}}])
+        self.assertEqual((second[0]["before"], second[0]["after"]), ({"name": "Router", "band_ghz": 5, "index": 2}, None),
+                         "a listener that follows no radio any more shares its time again")
 
 
 class RunLogTests(unittest.IsolatedAsyncioTestCase):

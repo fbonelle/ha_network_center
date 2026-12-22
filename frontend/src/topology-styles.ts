@@ -128,6 +128,9 @@ const designStyles = `
     --lt-tone-server:var(--purple-color,#926bc7);
     --lt-tone-device:var(--secondary-text-color,GrayText);
     --lt-tone-unconfirmed:#d76bc3;
+    /* The same tone for words: mixed with the body text, as the warning tone is, so that it
+       reads at 4.5:1 or more on the light and the dark themes. */
+    --lt-tone-unconfirmed-ink:color-mix(in srgb,var(--lt-tone-unconfirmed) 55%,var(--primary-text-color,#212121));
     --lt-radius:var(--ha-card-border-radius,16px);
     border-radius:var(--lt-radius);
   }
@@ -562,10 +565,10 @@ const designStyles = `
   .constellation-node[aria-current] {box-shadow:0 0 0 3px var(--lt-raised),0 0 0 5px var(--topology-accent)}
   .constellation-fold {color:var(--primary-text-color);background:var(--lt-raised-hover)}
   .constellation-refold {width:20px;height:20px;font-size:.8rem;line-height:1}
-  .constellation-ghost {cursor:default;color:var(--lt-tone-unconfirmed);background:color-mix(in srgb,var(--lt-tone-unconfirmed) 14%,var(--lt-raised));
+  .constellation-ghost {cursor:default;color:var(--lt-tone-unconfirmed-ink);background:color-mix(in srgb,var(--lt-tone-unconfirmed) 14%,var(--lt-raised));
     box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--lt-tone-unconfirmed) 70%,transparent)}
   .constellation-ghost > .constellation-icon {font-size:1.1rem}
-  .constellation-ghost > .constellation-label {color:var(--lt-tone-unconfirmed)}
+  .constellation-ghost > .constellation-label {color:var(--lt-tone-unconfirmed-ink)}
   .constellation[data-editing] .constellation-leaf:not(.constellation-fold) {cursor:grab;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--topology-accent) 70%,transparent)}
   .constellation[data-editing] .constellation-hub:not(.constellation-ghost) {box-shadow:0 0 0 4px color-mix(in srgb,var(--topology-accent) 25%,transparent)}
   .constellation-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;padding:8px 6px 2px;border:0;list-style:none;font-size:var(--nc-font-s);
@@ -642,6 +645,11 @@ const designStyles = `
     color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
   .alert-rules li strong {font-weight:500;overflow-wrap:anywhere}
   .alert-rules li small {color:var(--secondary-text-color);overflow-wrap:anywhere}
+  /* With larger text the kind of a rule takes its own line, so the name and the effect keep whole words. */
+  @container (max-width:18rem) {
+    .alert-rules li button {grid-template-columns:minmax(0,1fr)}
+    .alert-rule-kind {grid-row:auto}
+  }
   .alert-rules-empty {padding:8px 4px;color:var(--secondary-text-color)}
   /* Notification recipients: chosen ones as removable chips, the others in one list. */
   .recipient-chips {display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
@@ -835,8 +843,8 @@ const designStyles = `
   .quality-heading {flex:1 1 200px;min-width:0;display:grid;gap:2px}
   .quality-title {display:none;margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:1.4}
   .quality-read {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .quality-tools select {max-width:16rem;min-height:36px}
+  .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+  .quality-tools select {min-width:0;max-width:min(16rem,100%);min-height:36px}
   .quality-period.nc-segmented {display:inline-grid;border-radius:20px;padding:3px;gap:2px}
   .quality-period.nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
   .quality-output {display:grid;gap:16px;transition:opacity .15s}
@@ -938,7 +946,7 @@ const designStyles = `
     .quality-strip {gap:1px}
     .quality-strip button {border-radius:2px}
     .quality-period.nc-segmented {display:grid;flex:1 1 100%}
-    .quality-tools select {flex:1 1 auto;max-width:none}
+    .quality-tools select {flex:1 1 auto;min-width:0;max-width:100%}
   }
   .overview-block h3 {margin:0 0 12px;font-size:var(--nc-font-m);font-weight:500}
   .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
@@ -1000,7 +1008,9 @@ const designStyles = `
   .inspector-facts dd[data-contradicted] > .fact-note {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .inspector-facts dd[data-response="slow"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .inspector-facts dd[data-response="slow"] > .fact-note {color:var(--secondary-text-color)}
-  .wifi-signal[data-stale] {opacity:.65;text-decoration:underline dotted;text-underline-offset:3px}
+  /* An old measurement is marked by its dotted underline and its slant, never by a lighter
+     text, which would fall under 4.5:1. */
+  .wifi-signal[data-stale] {font-style:italic;text-decoration:underline dotted;text-underline-offset:3px}
   /* Text in the warning tone mixes the warning colour with the body text: it stays an orange
      that reads at 4.5:1 on light and dark themes, where the bare warning colour falls near 3:1. */
   .summary-silent {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121));font-weight:600}
@@ -1044,6 +1054,8 @@ const designStyles = `
   .plan-figures {display:grid;grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));gap:10px 20px;margin:0}
   /* The first figure carries the free addresses and those that do not answer: it has two columns to say it. */
   .plan-figures div:first-child {grid-column:span 2}
+  /* Where one column only fits, with larger text, the first figure takes that column like the others. */
+  @container (max-width:14rem) { .plan-figures div:first-child {grid-column:auto} }
   .plan-figures div {display:flex;flex-direction:column}
   .plan-figures dt {font-size:var(--nc-font-xl,20px);font-weight:500;font-variant-numeric:tabular-nums}
   .plan-figures dd {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
@@ -1147,7 +1159,8 @@ const designStyles = `
   .diagram-zoom button:hover:not(:disabled) {background:var(--lt-raised-hover)}
   /* « − Ajuster + »: the middle button names the fitted view and shows when it is on. */
   .diagram-zoom button:nth-child(2) {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
-  .diagram-zoom button[aria-pressed="true"] {color:var(--topology-accent)}
+  /* Pressed, Fit carries the accent mixed with the body text, which reads at 4.5:1 or more. */
+  .diagram-zoom button[aria-pressed="true"] {color:var(--lt-accent-ink)}
   /* A group of end devices: a one-line handle with its count, in the place of a device. */
   .diagram-node.diagram-group {transform:none;width:max-content;min-height:0;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:8px;
     padding:0 8px 0 12px;border:1px solid color-mix(in srgb,var(--topology-wire) 55%,transparent);border-radius:20px;

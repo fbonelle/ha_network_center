@@ -190,7 +190,9 @@ class EquipmentDiagnostic {
       } else name.append(label);
       name.append(Object.assign(document.createElement("small"),{textContent:t.kind_labels[item.kind]}));
       says.textContent=item.home===undefined ? qualities[item.quality] ?? m.unknown : item.home ? t.home : t.away;
-      if (item.at!=null) says.append(Object.assign(document.createElement("small"),{textContent:this.formatTime(item.at*1000)}));
+      // A listener's report holds while it listens: its age is how long the client has been there.
+      if (item.at!=null) says.append(Object.assign(document.createElement("small"),{textContent:item.current
+        ? formatTopologyMessage(t.held,hass?.language ?? "en",{age:agoText(hass?.language ?? "en",item.at,true)}) : this.formatTime(item.at*1000)}));
       role.textContent=item.decides ? t.roles.decides : item.home!==undefined ? t.roles.reserve : t.roles.ignored;
       row.append(name,says,role);
       body.append(row);

@@ -43,7 +43,9 @@ const journalSettingGroups: Record<string, "operation" | "supervision" | "discov
 const journalSecondSettings = ["failure_grace_seconds", "connectivity_max_age_default", "wan_connectivity_max_age", "wan_metrics_max_age"];
 const journalDaySettings = ["incident_retention_days", "stale_fault_days"];
 /** One setting a save changed, as the backend tells it (`settings_changed`). */
-interface JournalSettingChange {key: string; before: unknown; after: unknown}
+interface JournalSettingChange {key: string; before: unknown; after: unknown; subject?: string}
+/** The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener. */
+const journalListenerRadio = "listener_radio.";
 
 /** Journal families, in the order of their summary tiles. */
 const journalFamilies = ["faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system"] as const;
@@ -156,7 +158,8 @@ class JournalWording {
       const changes = this.settingChanges(entry);
       if (changes.length === 1) return this.settingChange(changes[0]);
       // A save of one Configuration section is named after it; a save across sections counts its settings.
-      const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds" : journalSettingGroups[change.key] ?? "other"));
+      const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds"
+        : change.key.startsWith(journalListenerRadio) ? "sources" : journalSettingGroups[change.key] ?? "other"));
       const group = groups.size === 1 ? (system.groups as Record<string, string>)[[...groups][0]] : undefined;
       return group ?? this.plural(system.settings_one, system.settings_other, changes.length);
     }
@@ -178,6 +181,22 @@ class JournalWording {
       const parts = runs ? [asked ? this.plural(system.asked_one, system.asked_other, runs) : this.plural(system.runs_one, system.runs_other, runs)] : [];
       if (failed) parts.push(this.plural(system.failures_one, system.failures_other, failed));
       return parts.join(", ");
+    }
+    // What a declared radio announces, as the Wi-Fi listeners hear it: another channel, or another
+    // protection of a network. The equipment that changed with the subject are named after it.
+    if (entry.kind === "radio_channel_changed" || entry.kind === "network_security_changed") {
+      const language = this.hass.language, detail = entry.detail;
+      const others = Array.isArray(detail.others) ? detail.others.map(String) : [];
+      const band = typeof detail.band_ghz === "number" ? detail.band_ghz : undefined;
+      const channel = (raw: unknown) => typeof raw === "number" ? raw.toLocaleString(language) : "—";
+      const securities = this.m.radios.securities as Record<string, string>;
+      const protection = (raw: unknown) => typeof raw === "string" && raw ? raw.split("+").map(way => securities[way] ?? way).join(" / ") : "—";
+      const text = entry.kind === "radio_channel_changed"
+        ? this.format(others.length ? lines.radio_channel_other : lines.radio_channel_one, {
+          radio: band == null ? "" : radioBandName(language, band, typeof detail.index === "number" ? detail.index : undefined),
+          band: band == null ? "" : bandText(language, band), before: channel(before), after: channel(after)})
+        : this.format(lines.network_security, {ssid: String(detail.ssid ?? ""), before: protection(before), after: protection(after)});
+      return others.length ? text + " (" + this.format(lines.also_on, {names: listText(language, others)}) + ")" : text;
     }
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
@@ -213,13 +232,22 @@ class JournalWording {
   /** One changed setting: its name as Configuration shows it, then its value before and after. */
   private settingChange(change: JournalSettingChange) {
     const system = this.m.journal.system, threshold = change.key.startsWith("thresholds.") ? change.key.slice(11) : "";
+    // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
+      : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
       : (system.names as Record<string, string>)[change.key] ?? change.key;
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
   }
   /** A setting's value in the reader's words: on or off, a duration, a threshold with its unit, entity names. */
   private settingValue(key: string, raw: unknown): string {
     const system = this.m.journal.system, language = this.hass.language;
+    if (key.startsWith(journalListenerRadio)) {
+      // A radio as the list names it; without one the listener shares its time between them all.
+      const radio = raw && typeof raw === "object" ? raw as {name?: unknown; band_ghz?: unknown; index?: unknown} : undefined;
+      return radio && typeof radio.band_ghz === "number"
+        ? radioName(language, String(radio.name ?? ""), radio.band_ghz, typeof radio.index === "number" ? radio.index : undefined)
+        : this.m.listeners.follow_auto_value;
+    }
     // A threshold back to its default is no longer stored; any other absent value is none.
     if (raw === null || raw === undefined || raw === "") return key.startsWith("thresholds.") ? system.default : system.none;
     if (typeof raw === "boolean") return raw ? system.on : system.off;
@@ -269,9 +297,13 @@ class JournalWording {
   }
   /** The value a router reports for many clients at once: a band, a medium or an access point. */
   private reported(field: string, value: unknown) {
-    return field === "band" && typeof value === "number" ? value.toLocaleString(this.hass.language) + " GHz"
+    // Where a router reports a group of clients: on a band, as a kind of link, or under an access point.
+    const j = this.m.journal;
+    if (field === "medium" && (value === "wired" || value === "wifi")) return value === "wired" ? j.burst_wired : j.burst_wifi;
+    const named = field === "band" && typeof value === "number" ? value.toLocaleString(this.hass.language) + " GHz"
       : field === "medium" ? (this.m.link_options as Record<string, string>)[String(value)] ?? String(value ?? "—")
       : String(value ?? "—");
+    return this.format(field === "access_point" ? j.burst_under : j.burst_on, {value: named});
   }
   /** The settings behind a state, by what they are to the reader, each once. */
   private settingNames(fields: unknown[]) {

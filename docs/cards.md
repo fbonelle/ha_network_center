@@ -10,7 +10,7 @@ The ten topology cards require administrator access. With its default settings, 
 
 The card picker offers two overviews: **Overview** (`custom:network-center-overview-card`), with the views in tabs, and **Overview without tabs** (`custom:network-center-home-card`), the summary alone, which the sidebar also uses.
 
-Under **Edit dashboard → Add card**, search for Network Center. Each card comes with a one-line description, a live preview and a link to this guide. Pick a card, adjust its settings and select **Save**. The editor keeps scope and display in view and folds the header, animation and interaction settings into sections; each setting carries a help line. A setting of the wrong type shows Home Assistant's own configuration error card.
+Under **Edit dashboard → Add card**, search for Network Center. Each card comes with a one-line description, a live preview and a link to this guide. Pick a card, adjust its settings and select **Save**. The editor keeps scope and display in view and folds the header, animation and interaction settings into sections; each setting carries a help line. A setting of the wrong type, a choice outside its values (a `status`, `severity` or `labels` the cards do not know) or a navigation without a path, or to a page outside Home Assistant, shows Home Assistant's own configuration error card, on Household summary as on the other cards. A setting a card does not use is left aside, never refused for that, so a configuration copied from another card stays valid; keys the cards do not know, such as `card_mod` or `grid_options`, are kept as they are.
 
 Each Wi-Fi client shows its reported radio band in a small badge on the diagram, in the device list and on Wi-Fi tiles. The badge updates when the source reports a band change. A Wi-Fi client without a measured band reads **Unknown band**. The status dot shows device health independently.
 
@@ -70,7 +70,7 @@ See the whole network at a glance. Each piece of equipment with attached devices
 
 In Constellation and Diagram, hold **Ctrl** (or **⌘** on Mac) and turn the mouse wheel to zoom around the pointer. Drag the background with the left mouse button, or use the middle button to pan an enlarged graph. The ordinary wheel scrolls.
 
-Set `editable: true` in the card editor to enable **Edit layout** in the constellation, then drag a device onto its destination hub or select it by touch or keyboard. Review the medium, previous attachment and destination before applying. [Placement and client lists](user-guide.md#client-placement)
+Set `editable: true` in the card editor to enable **Edit layout** in the constellation, then drag a device onto its destination hub or select it by touch or keyboard. The placement window opens on that device with the hub proposed: check where the device stands today and the answer, then save. [Placement and client lists](user-guide.md#client-placement)
 
 ![Network constellation](screenshots/network-map-en.png)
 
@@ -145,7 +145,7 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 | `show_header` | All ten topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
 | `root` | Overview, Infrastructure, Device tree, Diagram, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
 | `root` | Network explorer, Network constellation | — | Start at this device. The explorer opens its column with the path to its ancestors; the constellation shows its branch with its upstream device as a bubble that widens the view. |
-| `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. |
+| `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. When that status cannot be read, the row says why under the name: **This account may not read the network**, **Network Center does not answer; trying again**, or **Equipment not found in the network**. |
 | `show_wifi_band` | Network explorer | `true` | Display the observed Wi-Fi band. |
 | `show_link_speed` | Network explorer | `true` | Display the declared Ethernet speed. |
 | `family` | Overview, Device tree, Diagram, Network constellation, Wi-Fi | `—` | Exact family name. Ancestors remain visible in Device tree and Diagram. |
@@ -171,12 +171,12 @@ On Constellation and Diagram, open **View settings and filters** to find search,
 | `title`, `density` | Name of the view, `auto` | Override the title or use `compact` spacing. A single-view card is named after its view (**Diagram**, **Wi-Fi**…); the Overview card after the network. |
 | `areas`, `ha_labels` | All | Lists of Home Assistant area or label names. Matches require one choice from each configured list. |
 | `include_nodes`, `exclude_nodes` | All, none | Lists of topology UUIDs. Ancestors provide context. Explicit exclusions take precedence. |
-| `sort_by` | `name` | Choose `status` to show offline clients first within their equipment group. |
+| `sort_by` | `name` | Choose `status` to show offline clients first within their equipment group. On the Wi-Fi card, `signal` opens each access point on its weakest signals; its editor offers **Name** and **Weakest signal** under **Sort within groups**. |
 | `max_neighbors` | Ring capacity for Constellation, all for Explorer | 1–100. In the constellation, the most devices a ring shows before healthy ones fold into **+N**. In the explorer, the children shown per column before **Show all**. |
 | `show_legend`, `show_leaf_names` | `true`, `false` | Constellation only. Show the legend of links and states. Show every device name instead of only hubs and devices that need attention. |
 | `orientation` | `auto` | Diagram only. Choose `vertical` or `horizontal` to override adaptive placement. |
 | `fullscreen`, `remember_navigation` | `false`, `true` | Offer browser fullscreen where available. Keep the branch and position when returning from details. |
-| `tap_action` | unset | What a tap on a device does: unset or `none` opens the card's own details; `more-info` opens the Home Assistant dialog of the device's effective-status entity; `navigate` with `navigation_path` follows that path, and a path made of a hash only (`"#network"`) keeps the dashboard so a pop-up engine such as Bubble Card opens its pop-up. Not offered on the incidents card. |
+| `tap_action` | unset | What a tap on a device does: unset, `details` or `none` opens the card's own details; `more-info` opens the Home Assistant dialog of the device's effective-status entity; `navigate` with `navigation_path` follows that path (`navigation_replace: true` replaces the page in the history), and a path made of a hash only (`"#network"`) keeps the dashboard so a pop-up engine such as Bubble Card opens its pop-up. `nothing` does nothing: the tap opens neither the card's details nor a more-info nor a page, and the card takes no selection, while `share_selection` still tells the other cards of the page. A `navigation_path` stays inside Home Assistant: a dashboard path (`/lovelace/0`, with a query if you need one) or a hash; another site (`https://…`, `//host`) or another scheme is refused, with `navigation_path` named in the error. The editor offers four choices: **Open its details in the card**, **Open Home Assistant's more-info**, **Go to a page**, with the page and the history, and **Do nothing**; a page outside Home Assistant typed there is not saved, and a notice under the form says why. A `none` written by an earlier editor still opens the details, as dashboards made with it expect: write `nothing` to switch the tap off. Not offered on the incidents card. |
 | `share_selection` | `false` | Shares the device selected by hand with the other Network Center cards of the page that also share their selection. A card placed in a pop-up then shows the device chosen elsewhere. |
 | `show_badges`, `show_wifi_band`, `show_link_speed` | Badges and band on. Speed on everywhere except the Diagram | Show connectivity badges, observed Wi-Fi band and configured Ethernet speed. |
 | `editable` | `false` | Constellation only. Offer attachment changes to an authorized administrator. |
@@ -382,7 +382,7 @@ Select the NAS to see its physical path and details. Open Incidents to inspect t
 
 [Français](fr/cartes.md#incohérences-et-sources-wi-fi)
 
-The `custom:network-center-conflicts-card` lists discrepancies for review. Open a row to inspect its current and usual SSID, BSSID, configured link and physical parent. The Administration link opens integration settings.
+The `custom:network-center-conflicts-card` lists discrepancies for review. Open a row to inspect its current and usual SSID, BSSID, configured link and physical parent. When a [Wi-Fi listener](user-guide.md#wi-fi-listeners) hears your radios, the card starts with the findings about the protection of your networks (a network without a password, a network its access points protect differently), each with **Seen**. The Administration link opens integration settings.
 
 In the sidebar, open **Configuration → Network sources → Wi-Fi sources**. Filter by SSID or BSSID, select disabled entries and enable the selection. The inventory includes tracker attributes, the latest value and timestamp, and configured assignments. Refresh after the first observation arrives. If a sensor is absent, enable reporting on its source device.
 

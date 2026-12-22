@@ -1,0 +1,126 @@
+"""The Wi-Fi card: monitor mode, the frequency it listens on, the frequencies it can use.
+
+``iw`` drives the card through nl80211 and pyroute2 brings the interface up and down. The
+card only listens: monitor mode transmits nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+
+from pyroute2 import IPRoute
+
+from .channels import FALLBACK_FREQUENCIES, enabled_frequencies
+
+_LOGGER = logging.getLogger(__name__)
+_IW = "iw"
+_TIMEOUT = 5.0
+_MONITOR_ATTEMPTS = 3
+_MONITOR_RETRY = 2.0
+_IFF_UP = 0x1
+
+
+class RadioError(RuntimeError):
+    """The card refused a command."""
+
+
+class Card:
+    """One Wi-Fi interface of the host, used in monitor mode."""
+
+    def __init__(self, interface: str, sys_root: Path = Path("/sys/class/net")) -> None:
+        self.interface = interface
+        self._sys = sys_root / interface
+
+    def mac(self) -> str:
+        """The interface's own MAC address, which names the listener."""
+        try:
+            return (self._sys / "address").read_text(encoding="ascii").strip().lower()
+        except OSError:
+            raise RadioError("the interface does not exist") from None
+
+    def phy(self) -> str:
+        """The wireless device (phy) behind the interface."""
+        try:
+            return (self._sys / "phy80211" / "name").read_text(encoding="ascii").strip()
+        except OSError:
+            raise RadioError("the interface is not a Wi-Fi interface") from None
+
+    async def frequencies(self) -> tuple[int, ...]:
+        """The 2.4, 5 and 6 GHz frequencies the card may listen on, as the regulatory domain allows."""
+        try:
+            found = enabled_frequencies(await _run("phy info", _IW, "phy", self.phy(), "info"))
+        except RadioError:
+            found = ()
+        if not found:
+            _LOGGER.warning("The card did not list its frequencies; the channels allowed in the European Union are used")
+            return FALLBACK_FREQUENCIES
+        return found
+
+    async def enter_monitor(self) -> None:
+        """Put the interface in monitor mode and bring it up, and check that it holds.
+
+        Another program can still be handling the interface (NetworkManager just told to leave
+        it, for instance) and undo a step: the mode actually reached is read back, and the
+        steps are tried again a few times before giving up.
+        """
+        for attempt in range(1, _MONITOR_ATTEMPTS + 1):
+            try:
+                await asyncio.to_thread(self._set_state, "down")
+                await _run("monitor mode", _IW, "dev", self.interface, "set", "type", "monitor")
+                await asyncio.to_thread(self._set_state, "up")
+                if await self._in_monitor_mode():
+                    return
+            except RadioError:
+                if attempt == _MONITOR_ATTEMPTS:
+                    raise
+            if attempt < _MONITOR_ATTEMPTS:
+                _LOGGER.warning("Monitor mode did not hold (attempt %d of %d); trying again", attempt, _MONITOR_ATTEMPTS)
+                await asyncio.sleep(_MONITOR_RETRY)
+        raise RadioError("monitor mode: the interface did not stay in monitor mode")
+
+    async def _in_monitor_mode(self) -> bool:
+        """Whether the interface is up and in monitor mode now."""
+        info = await _run("interface info", _IW, "dev", self.interface, "info")
+        try:
+            up = int((self._sys / "flags").read_text(encoding="ascii").strip(), 16) & _IFF_UP
+        except (OSError, ValueError):
+            return False
+        return bool(up) and any(line.split() == ["type", "monitor"] for line in info.splitlines())
+
+    async def leave_monitor(self) -> None:
+        """Give the interface back in station mode, down, as the host had it."""
+        await asyncio.to_thread(self._set_state, "down")
+        await _run("station mode", _IW, "dev", self.interface, "set", "type", "managed")
+
+    async def tune(self, frequency: int) -> None:
+        """Listen on ``frequency`` (MHz), on a 20 MHz channel."""
+        await _run("tuning", _IW, "dev", self.interface, "set", "freq", str(frequency))
+
+    def _set_state(self, state: str) -> None:
+        with IPRoute() as ipr:
+            indexes = ipr.link_lookup(ifname=self.interface)
+            if not indexes:
+                raise RadioError("the interface does not exist")
+            ipr.link("set", index=indexes[0], state=state)
+
+
+async def _run(operation: str, *command: str) -> str:
+    """Run ``command`` and return its output; RadioError naming ``operation`` when it fails or hangs."""
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+    except OSError:
+        raise RadioError(f"{operation}: {command[0]} cannot be run") from None
+    try:
+        out, _ = await asyncio.wait_for(process.communicate(), _TIMEOUT)
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        raise RadioError(f"{operation}: {command[0]} did not answer") from None
+    if process.returncode:
+        # The error text of iw names the interface: only the exit status is kept.
+        raise RadioError(f"{operation}: {command[0]} failed with status {process.returncode}")
+    return out.decode("utf-8", errors="replace")

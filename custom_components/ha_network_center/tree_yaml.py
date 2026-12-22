@@ -106,17 +106,22 @@ def keyed(records: Collection[Mapping[str, Any]]) -> list[Any]:
     return result
 
 
-def flatten(mapping: Mapping[str, Any], prefix: str = "") -> Iterator[tuple[str, Any]]:
+def flatten(mapping: Mapping[str, Any], prefix: str = "", where: str = "") -> Iterator[tuple[str, Any]]:
+    """The fields of one record, by their name in the configuration.
+
+    ``where`` is the place of the record in the document (``nodes.nas.``): a refusal names it,
+    so the panel can say which record and which field.
+    """
     if not isinstance(mapping, dict):
-        raise ValueError(f"Expected a mapping at {prefix or 'node'}")
+        raise ValueError(f"{(where + prefix).rstrip('.') or 'node'}: expected a mapping")
     for key, value in mapping.items():
         path = prefix + key
         if path in FIELDS:
             yield FIELDS[path], value
         elif any(p.startswith(path + ".") for p in FIELDS):
-            yield from flatten(value, path + ".")
+            yield from flatten(value, path + ".", where)
         else:
-            raise ValueError(f"Unknown field {path}")
+            raise ValueError(f"Unknown field {where}{path}")
 
 
 def decode_value(field: str, value: Any, refs: Mapping[str, str]) -> Any:
@@ -172,7 +177,7 @@ def unpack(raw: Any, existing: Any, validate: Callable[[dict[str, Any]], dict[st
     records = []
     for key, node in nodes.items():
         record = {"yaml_key": key, "node_id": refs[key]}
-        for field, value in flatten(node):
+        for field, value in flatten(node, where=f"nodes.{key}."):
             if field == "tracking":
                 if value not in ("supervise", "observe", "ignore"):
                     raise ValueError(f"nodes.{key}.{TRACKING_PATH}: invalid value")

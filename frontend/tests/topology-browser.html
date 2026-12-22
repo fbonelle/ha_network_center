@@ -201,7 +201,18 @@
           if (window.sourceFault) throw Error("synthetic sources failure");
           if (message.change) window.arpEnabled=message.change.enabled;
           return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
-                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"}];
+                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"},
+                  // Two listeners, one of them offline; ``window.listenerRows`` empty stands for none installed.
+                  ...(window.listenerRows?.length===0
+                    ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
+                    : [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
+                        listeners:window.listenerRows ?? [
+                          {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
+                           reception:{good:3, fair:1, weak:1, silent:1, weak_radios:[{name:"Cellar", band_ghz:2.4}]},
+                           frames_per_minute:1240, dropped_per_minute:0,
+                           ...(window.listenerFollow ? {follow:window.listenerFollow,follow_state:window.listenerFollowState ?? "tuned",
+                                                        follow_since:"2026-03-29T14:02:00Z"} : {})},
+                          {id:"020000000002",name:"Attic listener",state:"offline",since:"2026-03-29T14:02:00Z",can_follow:true}]}])];
         }
         if (type === "ha_network_center/merge_equipment") {
           if (message.confirmation) window.mergedDevice = message.remove;
@@ -227,9 +238,17 @@
           (window.bulkUpdates ??= []).push(message);
           // A slow answer, and a refusal for the records a test names, as another window's change would give.
           if (window.updateDelay) await new Promise(resolve => setTimeout(resolve, window.updateDelay));
+          // A reader who may not write is refused whatever the write holds.
+          if (window.denyUpdates) throw {code:window.denyUpdates, message:"denied"};
           if (message.node_ids.some(id => window.refuseUpdates?.includes(id))) throw {code:"settings_changed", message:"changed"};
           window.bulkUpdate=message;
           return {updated:message.node_ids.length};
+        }
+        if (type === "ha_network_center/set_listener_radio") {
+          window.listenerWrite=message;
+          if (window.listenerRefusal) throw {code:window.listenerRefusal};
+          window.listenerFollow=message.bssid;
+          return null;
         }
         if (type === "ha_network_center/set_wifi_radios") {
           window.radioWrite=message;
@@ -244,6 +263,11 @@
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/acknowledge_lost_sources") {window.lostAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_wifi_security") {
+          (window.__securityReviews ??= []).push(message);
+          if (window.__securityRefused) throw {code:"not_found"};
+          return {seen:message.seen};
+        }
         if (type === "ha_network_center/link_history") {
           window.linkHistoryReads = (window.linkHistoryReads ?? 0) + 1;
           if (message.node_id !== "2") throw {code:"not_found"};
@@ -276,6 +300,7 @@
         }
         if (type === "ha_network_center/set_network_control") {
           window.controlWrites = (window.controlWrites ?? 0) + 1;
+          if (window.refuseControls) throw {code: "not_loaded", message: "refused"};
           snapshot.network_controls = {...snapshot.network_controls, [message.key]:message.enabled};
           publishAll({...snapshot, revision:++snapshot.revision});
           return message.enabled;
@@ -332,22 +357,28 @@
           return {rows:[{line:1,node:message.node,evidence:"—",status:"matched",before:"0",before_mode:"network"}],
             confirmation:"wp-" + message.node};
         }
-        if (type === "ha_network_center/place_clients" && message.text !== undefined) {
-          // A pasted list: two clients; each destination previews with a token of its own.
-          if (confirmation) {
-            assert(confirmation === "preview-" + message.target,"Placement applied with another destination's token");
-            window.placementCommits = [...(window.placementCommits ?? []), message.target + ":" + selected.join()];
-            return {applied:selected.length};
-          }
-          return {rows:["2","3"].map((node,i)=>({line:i+1,node,evidence:"IP",status:"matched",before:"0",before_mode:"network"})),
-            confirmation:"preview-" + message.target};
+        if (type === "ha_network_center/match_clients") {
+          // A pasted list: its two addresses name two clients, any other line names nobody. Reading it places nothing.
+          window.matchCalls = (window.matchCalls ?? 0) + 1;
+          const named = {"192.0.2.2": "2", "192.0.2.3": "3", "192.0.2.9": "waiting"};
+          return {rows: message.text.split("\n").map((line, i) => ({line: i + 1, evidence: named[line.trim()] ? "IP" : "",
+            node: named[line.trim()] ?? null, status: named[line.trim()] ? "matched" : "unknown"}))};
         }
         if (type === "ha_network_center/place_clients") {
+          // One client, with a preview of its own: dropped on a hub, opened from its record or named by a pasted
+          // list. A test names the clients a destination no longer offers, and those whose write is refused.
+          const node = message.node;
+          assert(node && message.text === undefined, "A placement must name its one client");
+          if (window.placementDelay) await new Promise(resolve => setTimeout(resolve, window.placementDelay));
           if (confirmation) {
-            assert(confirmation === "preview" && selected.join() === "2","Unexpected placement selection");
+            assert(confirmation === "preview-" + message.target + "-" + node && selected.join() === node, "Placement applied with another preview's token");
+            window.placementCommits = [...(window.placementCommits ?? []), message.mode + ">" + message.target + ":" + node];
+            if (window.placementRefuse?.[node]) throw {code: window.placementRefuse[node], message:"refused"};
             return {applied:1};
           }
-          return {rows:[{line:1,node:"2",evidence:"IP",status:"matched",before:"1",before_mode:"wifi"}],confirmation:"preview"};
+          return {rows:[{line:1,node,evidence:"—",before:"1",before_mode:"wifi",seen:{parent_id:"1",link:"wifi"},
+            status: window.placementIneligible?.[message.target]?.includes(node) ? "invalid" : "matched"}],
+            confirmation:"preview-" + message.target + "-" + node};
         }
         if (type === "ha_network_center/network_inventory") {
           if (window.inventoryUnreadable) throw {code:"failed"};
@@ -745,10 +776,10 @@
       const told=kind=>journal.querySelector('li[data-kind="'+kind+'"]');
       const burst=told("clients_reassigned"), pill=burst.querySelector(".status-pill");
       assert(pill && pill.textContent==="En cours" && pill.dataset.health==="degraded" &&
-        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup sur Wi-Fi"),
+        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup en Wi-Fi"),
         "A burst in progress must say so with a label, then count its clients: "+burst.textContent);
       const ended=told("clients_reassigned_ended");
-      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué sur Wi-Fi") &&
+      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué en Wi-Fi") &&
         /a duré 20\s*min · 12 clients · 11 revenus comme avant, 1 autrement/.test(ended.querySelector("small").textContent),
         "The end of a burst must start with a capital and tell what its clients did: "+ended.textContent);
       const scan=told("devices_discovered");
@@ -899,6 +930,31 @@
           /(decides|décide)$/.test(trackerRows[1].textContent) && /(set aside|ignored|ignoré)$/.test(trackerRows[0].textContent) &&
           !/Not configured|Non configuré/.test(fold.textContent),
           "The trackers must be listed in Diagnostics, without a connectivity measurement that is not configured: " + trackerRows.map(row => row.textContent).join(" | "));
+        // A client's radio is named as its access point names it, with the channel a listener hears it on, and a
+        // listener's tracker that holds now says for how long, not when it last reported.
+        window.sourceDiagnostics.trackers[1].current = true;
+        const radioNodes = [...diagnosticNodes];
+        radioNodes[0] = {...radioNodes[0], node_type: "router", wifi_radios: [
+          {band_ghz: 5, standard: "wifi6", networks: [{ssid: "Demo", bssid: "02:00:00:00:00:05"}]},
+          {band_ghz: 5, standard: "wifi6", networks: [{ssid: "Demo", bssid: "02:00:00:00:00:06"}]}],
+          heard_radios: [{bssid: "02:00:00:00:00:06", band_ghz: 5, channel: 100}]};
+        radioNodes[2] = {...radioNodes[2], observed_wifi_parent_id: radioNodes[0].node_id, wifi_band_ghz: 5, wifi_band_source: "listener",
+          wifi_standard: "wifi6", wifi_radio_index: 2,
+          wifi_capabilities: {standard: "wifi4", bands: [2.4], at: Date.now() / 1000 - 3 * 86400 - 60}};
+        publish({ ...snapshot, revision: 6, nodes: radioNodes });
+        await settle();
+        await settle();
+        const heldRow = details.querySelector(".diagnostic-trackers tbody tr[data-decides]");
+        assert(/5 GHz – 2, (channel|canal) 100 · (heard by the Wi-Fi listener|entendue par l’écouteur Wi-Fi)/.test(details.textContent) &&
+          /Wi-Fi 6 · (declared on the access point, 5 GHz – 2 radio|déclarés sur la borne, radio 5 GHz – 2)/.test(details.textContent) &&
+          /(while its listener listens|tant que son écouteur écoute)/.test(heldRow?.textContent ?? ""),
+          "The client's radio must be named with its place and channel, and a listener's tracker must say that it holds: " +
+          heldRow?.textContent + " / " + details.textContent.match(/5 GHz[^·]*·[^·]*/)?.[0]);
+        // What the device said it can do when it asked to join stands with its hardware, with where it comes from.
+        assert(/(Device Wi-Fi|Wi-Fi de l’appareil)\s*Wi-Fi 4 · (2\.4 GHz only|2,4 GHz seulement)/.test(details.textContent) &&
+          /(announced by the device when it joined, heard by the Wi-Fi listener 3 days ago|annoncé par l’appareil à sa connexion, entendu par l’écouteur Wi-Fi il y a 3 jours)/.test(details.textContent),
+          "What a device said it can do must be shown with its origin: " + details.textContent.match(/(Device Wi-Fi|Wi-Fi de l’appareil).{0,160}/)?.[0]);
+        delete window.sourceDiagnostics.trackers[1].current;
         // The names the device announces stand in the Addresses group, each with its probe; a changed one
         // keeps the former name beside it, in the warning tone.
         window.announcedNames = [{source: "mdns", name: "printer-new.local", at: 1700000600, previous: "printer.local", changed_at: 1700000600},
@@ -1229,6 +1285,19 @@
         const recordWindow = panelRoot.querySelector("network-center-tree-card[data-record-window]").shadowRoot;
         assert(journalTab.getAttribute("aria-pressed") === "true" && journal.getClientRects().length && recordWindow.querySelector("dialog.detail-dialog").open
           && recordWindow.querySelector("#lan-node-details").textContent === devices[2],"A journal entry must open its record over the Journal");
+        // The router contradicts the declared link of this client: its record names both links in
+        // the reader's words, never by the accessible name of a filter nor by a raw key.
+        const recordTabs = [...recordWindow.querySelectorAll('[role="tab"]')];
+        let linkFacts = "";
+        for (const tab of recordTabs) {
+          tab.click();
+          await settle();
+          linkFacts += " " + recordWindow.querySelector("dialog.detail-dialog").textContent;
+        }
+        recordTabs[0]?.click();
+        await settle();
+        assert(linkFacts.includes("Liaison déclarée") && !linkFacts.includes("Filtrer les équipements par liaison") && !/\bwired\b/.test(linkFacts),
+          "A record must name the declared link and the link the router sees in the reader's words");
         recordWindow.querySelector(".inspector-close").click();
         await settle();
         assert(!recordWindow.querySelector("dialog.detail-dialog").open,"The record window did not close");
@@ -1304,6 +1373,9 @@
           "A record opened from the review list must open in a modal dialog above the list");
         assert(recordDialog.textContent.includes("Est-ce le même appareil ?") && !recordDialog.querySelector("details.nc-fold").open,
           "A pending report must open on its question, technical details folded");
+        const claims = [...recordDialog.querySelectorAll(".nc-evidence-row")].map(row => row.dataset.match + ":" + row.textContent);
+        assert(claims.some(row => row === "true:Aucune autre fiche ne réclame cette adresse" || row === "false:Une autre fiche réclame cette adresse"),
+          "The claim of another record must read as one sentence that is true as written: " + claims.join(" | "));
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
         assert(!recordDialog.open && networkInventory.getRootNode().activeElement?.dataset.item,
@@ -1726,6 +1798,16 @@
           "The tracking of a selection must announce the incidents it ends: "+bulkEffect.textContent);
         bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
         assert(bulkEffect.hidden && !bulkEffect.children.length, "The tracking chosen back must withdraw the announcement");
+        // #95: a reader who may not write is told so, after one write, and the window keeps its choice.
+        window.denyUpdates = "unauthorized";
+        window.bulkUpdates = [];
+        [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
+        await settle();
+        assert(window.bulkUpdates.length===1 && bulkDialog.open &&
+          bulkDialog.querySelector(".nc-dialog-banner").textContent.includes("Vous n’avez pas le droit de modifier le réseau") &&
+          bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').getAttribute("aria-checked")!=="false",
+          "A denied change of a selection must be one write, say why and keep the choice: "+bulkDialog.querySelector(".nc-dialog-banner")?.textContent);
+        window.denyUpdates = "";
         [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
@@ -1832,14 +1914,20 @@
         const save = () => waitingDialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
         assert(save().disabled && !waitingDialog.querySelector(".nc-waiting-client input:checked"), "Nothing may be chosen in advance");
         const [first, second] = waitingDialog.querySelectorAll(".nc-waiting-choices");
-        // One access point for all fills every question, each still editable.
-        const sameForAll = waitingDialog.querySelector(".nc-waiting-all-select");
-        assert(sameForAll && waitingDialog.querySelector(".nc-waiting-all").textContent.includes("Même borne pour tous"),
-          "Several waiting clients must offer one access point for all");
-        sameForAll.value = "0";
-        sameForAll.dispatchEvent(new Event("change"));
+        // One answer for all (a kind of link, then where) fills every device without an answer, each still editable.
+        const sameForAll = waitingDialog.querySelector(".nc-waiting-all");
+        const [allMode, allTarget] = sameForAll?.querySelectorAll("select") ?? [];
+        const applyAll = sameForAll?.querySelector(".nc-button");
+        assert(sameForAll?.querySelector("strong").textContent === "Même réponse pour tous" && allMode.value === "wifi" &&
+          [...allMode.options].map(option => option.value).join() === "wifi,wired" && applyAll.disabled &&
+          sameForAll.querySelector("[role=status]").textContent === "S’applique aux 2 appareils sans réponse ; chacun reste modifiable.",
+          "Several waiting clients must offer one answer for all, which waits for its destination: " + sameForAll?.textContent);
+        allTarget.value = "0";
+        allTarget.dispatchEvent(new Event("change"));
+        applyAll.click();
         assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="0"]').checked &&
-          save().textContent === "Enregistrer 2 réponses", "One access point for all must answer every client");
+          sameForAll.querySelector("[role=status]").textContent === "2 appareils remplis." &&
+          save().textContent === "Enregistrer 2 réponses", "One answer for all must answer every client");
         second.querySelector('input[value="unknown"]').click();
         assert(save().textContent === "Enregistrer 2 réponses" && !save().disabled, "The save action must count the answers");
         save().click();
@@ -1848,14 +1936,68 @@
         assert(window.waitingCommits?.join() === "waiting:0" && window.bulkUpdate?.access_point_unknown === true &&
           window.bulkUpdate.node_ids.join() === "waiting-2", "Waiting placement choices were not applied");
         assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "The choices were not confirmed");
-        // Once saved, a client stays out of one access point for all: nothing is sent for it again.
-        const another = [...sameForAll.options].map(option => option.value).find(value => value && value!=="0") ?? "0";
-        sameForAll.value = another;
-        sameForAll.dispatchEvent(new Event("change"));
+        // Once saved, a client stays out of the answer for all: nothing is sent for it again.
+        const another = [...allTarget.options].map(option => option.value).find(value => value && value!=="0") ?? "0";
+        allTarget.disabled = false;
+        allTarget.value = another;
+        allTarget.dispatchEvent(new Event("change"));
+        applyAll.disabled = false;
+        applyAll.click();
         assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="unknown"]').checked && save().disabled,
-          "A saved client must stay out of the access point chosen for all");
+          "A saved client must stay out of the answer given to all");
         waitingDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // #36: a pasted list opens the same window, over Administration, with its list step first. A device
+        // that waits for an access point keeps its own question there (the radios proposed, those set aside,
+        // “I don't know”); a device that waits for nothing is asked where it goes, and never “I don't know”.
+        publishAll({...waitingSnapshot, revision: 911, nodes: waitingSnapshot.nodes.map(node =>
+          ({...node, node_type: {"0": "router", "1": "access_point"}[node.node_id] ?? node.node_type}))});
+        await settle();
+        const pasteButton = [...workshopPanel("attachments").querySelectorAll("button")].find(b => b.textContent === "Coller une liste de clients");
+        const attachmentsScroll = panelRoot.querySelector(".view-content")?.scrollTop ?? 0;
+        pasteButton.focus();
+        pasteButton.click();
+        await settle();
+        const listDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        assert(listDialog?.querySelector("textarea") && !panelRoot.querySelector("dialog.placement") &&
+          listDialog.querySelector(".nc-dialog-title").textContent === "Placer les appareils" &&
+          workshopTab("attachments").getAttribute("aria-selected") === "true",
+          "A pasted list must open the one placement window over Administration");
+        const listText = listDialog.querySelector("textarea");
+        listText.value = "192.0.2.9\n192.0.2.2";
+        listText.dispatchEvent(new Event("input"));
+        listDialog.querySelector(".nc-waiting-read .nc-button").click();
+        await settle();
+        await settle();
+        const [listWaiting, listPlaced] = listDialog.querySelectorAll(".nc-waiting-client");
+        const valuesOf = card => [...card.querySelectorAll('input[type="radio"]')].map(input => input.value).join();
+        assert(listDialog.querySelector(".nc-dialog-subtitle").textContent === "2 appareils · 1 sans borne connue" &&
+          valuesOf(listWaiting) === "0,,wired,unknown" && valuesOf(listPlaced) === "wifi,wired,network" &&
+          /^ligne 1 · /.test(listWaiting.querySelector(".nc-waiting-known").textContent) &&
+          /Demo-IoT/.test(listWaiting.querySelector(".nc-waiting-known").textContent) &&
+          listWaiting.querySelector(".nc-waiting-known").textContent.includes(nodes[1].name),
+          "A pasted list must ask each device the question that fits it, from what is known: " + valuesOf(listWaiting) + " · " + valuesOf(listPlaced));
+        // The button reads at once and the keystroke's own reading is withdrawn: the list is read once.
+        const listReads = window.matchCalls;
+        await new Promise(resolve => setTimeout(resolve, 600));
+        assert(window.matchCalls === listReads, "A list read with its button must not be read again by the pending keystroke");
+        // “I don't know” answers the question; leaving the other device alone sends nothing for it.
+        listWaiting.querySelector('input[value="unknown"]').click();
+        window.bulkUpdate = undefined;
+        window.placementCommits = [];
+        listDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        assert(window.bulkUpdate?.access_point_unknown === true && window.bulkUpdate.node_ids.join() === "waiting" && !window.placementCommits.length &&
+          listWaiting.querySelector(".nc-waiting-outcome")?.textContent === "Enregistré." && !listPlaced.querySelector(".nc-waiting-outcome") &&
+          !listPlaced.querySelector(".nc-waiting-pending").hidden && !listPlaced.querySelector("input").disabled,
+          "“I don't know” must be saved for its device and a device left without an answer left as it is");
+        listDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!listDialog.open && workshopTab("attachments").getAttribute("aria-selected") === "true" &&
+          (panelRoot.querySelector(".view-content")?.scrollTop ?? 0) === attachmentsScroll &&
+          (window.innerWidth < 600 || panelRoot.activeElement === pasteButton || workshop.getRootNode().activeElement === pasteButton),
+          "Closing the pasted list must leave the tab and the scroll as they were and give the focus back to its command");
         // A client without a declared link that the router sees on a cable is asked for its
         // switch or router, never for an access point, and is attached with a wired link.
         publishAll({...snapshot, revision: 92, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
@@ -1953,6 +2095,89 @@
           "Saving again sends the refused answer alone");
         linkDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // #88: the same answer for two devices, refused for one: the banner says the save was partial.
+        showWaitingPlacement(panelRoot, hass, [...nodes,
+          {node_id:"unlinked-1", name:"Garage sensor", parent_id:null, link:"unknown", network_router_id:"0",
+           own_status:"online", effective_status:"online", link_to_specify:true},
+          {node_id:"unlinked-2", name:"Irrigation gateway", parent_id:null, link:"unknown",
+           own_status:"online", effective_status:"online", link_to_specify:true}], topologyLocale("fr"), ["unlinked-1","unlinked-2"]);
+        const partialDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        for (const client of partialDialog.querySelectorAll(".nc-waiting-client")) client.querySelector('input[value="wifi"]').click();
+        window.bulkUpdates = [];
+        window.refuseUpdates = ["unlinked-2"];
+        partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        const [partialFirst, partialSecond] = partialDialog.querySelectorAll(".nc-waiting-client");
+        assert(window.bulkUpdates.map(update => update.node_ids.join()).join("|") === "unlinked-1,unlinked-2|unlinked-1|unlinked-2" &&
+          partialDialog.querySelector(".nc-dialog-banner strong").textContent === "Enregistrement partiel" &&
+          partialFirst.querySelector(".nc-waiting-outcome").textContent === "Enregistré." &&
+          /entre-temps/.test(partialSecond.querySelector(".nc-waiting-outcome").textContent) &&
+          partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 1 réponse",
+          "A partial save must say so, with each device's outcome: " + partialDialog.querySelector(".nc-dialog-banner")?.textContent);
+        window.refuseUpdates = [];
+        window.bulkUpdates = [];
+        partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').focus();
+        partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        assert(window.bulkUpdates.length === 1 && window.bulkUpdates[0].node_ids.join() === "unlinked-2" &&
+          partialDialog.querySelector(".nc-dialog-banner").hidden &&
+          partialDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées") &&
+          partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]') === partialDialog.getRootNode().activeElement,
+          "Saving again must leave the saved device alone, clear the partial banner and hand the focus to Close");
+        partialDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // #96: a retry that fails says that this attempt failed and counts what the window already saved.
+        const askLinks = count => {
+          showWaitingPlacement(panelRoot, hass, [...nodes, ...["Garage sensor", "Irrigation gateway", "Yard plug"].slice(0, count).map((name, index) => (
+            {node_id:"unlinked-"+(index+1), name, parent_id:null, link:"unknown", own_status:"online", effective_status:"online",
+             link_to_specify:true}))], topologyLocale("fr"), ["unlinked-1","unlinked-2","unlinked-3"].slice(0, count));
+          const dialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(each => each.open);
+          for (const client of dialog.querySelectorAll(".nc-waiting-client")) client.querySelector('input[value="wifi"]').click();
+          return dialog;
+        };
+        const press = async dialog => {
+          window.bulkUpdates = [];
+          dialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+          await settle();
+          await settle();
+          return window.bulkUpdates.map(update => update.node_ids.join()).join("|");
+        };
+        const banner = dialog => [dialog.querySelector(".nc-dialog-banner strong")?.textContent, dialog.querySelector(".nc-dialog-banner span")?.textContent];
+        const outcomesOf = dialog => [...dialog.querySelectorAll(".nc-waiting-client")].map(client => client.querySelector(".nc-waiting-outcome")?.textContent ?? "");
+        const retryDialog = askLinks(3);
+        window.refuseUpdates = ["unlinked-2"];
+        assert(await press(retryDialog) === "unlinked-1,unlinked-2,unlinked-3|unlinked-1|unlinked-2|unlinked-3" &&
+          banner(retryDialog).join(" · ") === "Enregistrement partiel · 2 enregistrés, 1 non enregistré. Les appareils non enregistrés restent sélectionnés.",
+          "The first save of three, refused for one, is partial: " + banner(retryDialog).join(" · "));
+        const retried = await press(retryDialog);
+        const [retryTitle, retryText] = banner(retryDialog);
+        assert(retried === "unlinked-2" && retryTitle === "Cette tentative a échoué" && retryText.startsWith("2 sur 3 déjà enregistrés. ") &&
+          outcomesOf(retryDialog).filter(text => text === "Enregistré.").length === 2 &&
+          [...retryDialog.querySelectorAll(".nc-waiting-client")].filter(client => client.querySelector("input").disabled).length === 2 &&
+          retryDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 1 réponse",
+          "A failed retry must not say that nothing was saved above two saved devices: " + retryTitle + " · " + retryText);
+        window.refuseUpdates = [];
+        assert(await press(retryDialog) === "unlinked-2" && retryDialog.querySelector(".nc-dialog-banner").hidden &&
+          retryDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "A retry that succeeds is a plain success");
+        retryDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // #95: a reader who may not write costs one request for the whole window, and keeps every answer.
+        const deniedDialog = askLinks(2);
+        window.denyUpdates = "unauthorized";
+        const deniedWrites = await press(deniedDialog);
+        assert(deniedWrites === "unlinked-1,unlinked-2" &&
+          banner(deniedDialog).join(" · ") === "Rien n’a été enregistré · Vous n’avez pas le droit d’enregistrer ces rattachements. Rien n’a été renvoyé ; vos réponses sont gardées." &&
+          outcomesOf(deniedDialog).every(text => text === "Non enregistré : vous n’avez pas le droit de modifier le réseau.") &&
+          [...deniedDialog.querySelectorAll('input[value="wifi"]')].every(input => input.checked && !input.disabled) &&
+          deniedDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 2 réponses",
+          "A denial must be one write, say why and keep both answers: " + deniedWrites + " · " + banner(deniedDialog).join(" · "));
+        window.denyUpdates = "";
+        assert(await press(deniedDialog) === "unlinked-1,unlinked-2" &&
+          deniedDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "The same answers are saved once the reader may write");
+        deniedDialog.querySelector(".nc-dialog-close").click();
+        await settle();
         // To do: the faults that last name the threshold as a minimum and the oldest date, in one sentence.
         const longAgo = Date.now()/1000 - 10*86400;
         publishAll({...snapshot, revision: 925, nodes: nodes.map((node, index) => index===1 || index===2
@@ -1968,8 +2193,10 @@
         const findingNodes = [
           {...nodes[0], is_root:true, link:"unknown", node_type:"router", mesh_role:"controller", wifi_radios:[
             {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
-            {networks:[{ssid:"Demo-IoT"}]}]},
-          {...nodes[1], node_type:"access_point"}, nodes[2], nodes[3],
+            {networks:[{ssid:"Demo-IoT"}]}],
+            heard_radios:[{bssid:"02:00:00:00:00:05", band_ghz:5, channel:36, channel_width_mhz:80, standard:"wifi6"}]},
+          {...nodes[1], node_type:"access_point", wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:15"}]}],
+            heard_radios:[{bssid:"02:00:00:00:00:15", band_ghz:5, channel:44, channel_width_mhz:80, standard:"wifi6"}]}, nodes[2], nodes[3],
           {node_id:"sw1", name:"Switch A", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"sw2", name:"Switch B", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"box", name:"Box", parent_id:"0", link:"wired", node_type:"gateway", effective_status:"online", ip:"192.0.2.129",
@@ -2010,6 +2237,10 @@
         const radioCard = todoCard("Bornes à compléter");
         assert(radioCard?.querySelector("li small").textContent==="2 réseaux proposés" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
           "An equipment whose clients report an undeclared network must be listed: "+radioCard?.textContent);
+        // A radio whose standard or width a Wi-Fi listener hears, while its declaration says neither, is to complete too.
+        assert([...radioCard.querySelectorAll("li")].map(li => li.querySelector(".nc-link").textContent+": "+li.querySelector("small").textContent).join("|")===
+          findingNodes[0].name+": 2 réseaux proposés|"+findingNodes[1].name+": une radio à compléter avec ce que l’écouteur Wi-Fi entend",
+          "A radio a listener can complete must be listed with that reason: "+radioCard?.textContent);
         // A record whose Home Assistant device is gone, with no single device to take its place, is listed to review.
         const deadCard = todoCard("Appareil Home Assistant introuvable");
         assert(deadCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche est liée à un appareil que Home Assistant n’a plus") &&
@@ -2052,9 +2283,44 @@
         refusals().querySelector("button").click();
         await settle();
         assert(window.__proposalDecisions[1].refused===false && !refusals(), "A refused proposal must be offered again on request");
+        // What a Wi-Fi listener hears of a radio is offered on its card: only what is not specified yet is filled in.
+        const heardLine = radioDialog.querySelector(".nc-radio-heard");
+        assert(heardLine?.querySelector("p").textContent==="Entendue par l’écouteur Wi-Fi : canal 36 · 80 MHz · Wi-Fi 6." &&
+          heardLine.querySelector("button")?.textContent==="Compléter : 80 MHz" &&
+          heardLine.querySelector("button").getAttribute("aria-label")==="Compléter la radio 5 GHz avec ce que l’écouteur Wi-Fi entend",
+          "A radio a listener hears must say what it hears and what filling in will set: "+heardLine?.textContent);
+        // A card is titled by the name of its radio, with the channel a listener hears it on.
+        const cardHead = card => [...card.querySelectorAll(".nc-radio-card-head :is(strong,small)")].map(item => item.textContent).join("|");
+        assert(cardHead(radioDialog.querySelector(".nc-radio-card"))==="5 GHz|canal 36",
+          "A radio card must name its radio and its heard channel: "+cardHead(radioDialog.querySelector(".nc-radio-card")));
+        heardLine.querySelector("button").click();
+        const heardCard = radioDialog.querySelector(".nc-radio-card");
+        assert(heardCard.querySelectorAll("select")[1].value==="wifi6" && heardCard.querySelectorAll("select")[2].value==="80" &&
+          !radioDialog.querySelector(".nc-radio-heard button") && !radioSave().disabled,
+          "Filling in must set the width only, keep the declared standard and leave nothing more to fill");
         radioDialog.querySelector(".nc-radio-proposals li button").click();
         assert(gridRows().length===3 && gridRows()[2].hasAttribute("data-proposed") && !radioDialog.querySelector(".nc-radio-proposals") &&
           radioDialog.querySelectorAll(".nc-radio-card").length===3 && !radioSave().disabled, "An accepted proposal must add its radio and its network, dashed until saved");
+        // Two radios of one band are told apart by their place, in the cards, the columns and the accessible names.
+        [...radioDialog.querySelectorAll(".nc-radio-section > button")].find(b=>b.textContent==="Ajouter une radio").click();
+        const cards = () => [...radioDialog.querySelectorAll(".nc-radio-card")];
+        const added = cards().find(card => card.querySelector("select")?.value==="6");
+        added.querySelector("select").value = "5";
+        added.querySelector("select").dispatchEvent(new Event("change"));
+        const headers = () => [...radioDialog.querySelectorAll(".nc-radio-grid thead th")].map(th=>th.textContent).join("|");
+        assert(cards().map(cardHead).join("/")==="5 GHz – 1|canal 36/2,4 GHz/5 GHz – 2/Bande non précisée" &&
+          headers()==="Réseau (SSID)|5 GHz – 1|2,4 GHz|5 GHz – 2|Bande non précisée|Usage|" &&
+          gridRows()[0].querySelectorAll('input[type="checkbox"]')[2].getAttribute("aria-label")==="Demo diffusé sur 5 GHz – 2" &&
+          cards()[2].querySelector(".nc-icon-button").getAttribute("aria-label")==="Retirer la radio 5 GHz – 2",
+          "Two radios of one band must be numbered everywhere they are named: "+cards().map(cardHead).join("/")+" "+headers()+" "+
+          gridRows()[0].querySelectorAll('input[type="checkbox"]')[2].getAttribute("aria-label"));
+        // The grid lives in a box of its own, and at this width neither it nor the window scrolls sideways.
+        const gridBox = radioDialog.querySelector(".nc-radio-grid-box"), radioBody = radioDialog.querySelector(".nc-dialog-body");
+        assert(gridBox?.contains(radioDialog.querySelector(".nc-radio-grid")) && radioBody.scrollWidth<=radioBody.clientWidth,
+          "The radio window must not scroll sideways: "+radioBody.scrollWidth+" for "+radioBody.clientWidth);
+        cards()[2].querySelector(".nc-icon-button").click();
+        assert(cards().map(cardHead).join("/")==="5 GHz|canal 36/2,4 GHz/Bande non précisée" && headers()==="Réseau (SSID)|5 GHz|2,4 GHz|Bande non précisée|Usage|",
+          "A radio alone on its band must be named by its band again: "+cards().map(cardHead).join("/"));
         // A wrong BSSID keeps the grid from being saved, and says why.
         const proposedAddress = gridRows()[2].querySelector(".nc-radio-bssid:not([hidden])");
         proposedAddress.value = "03:00:00:00:00:26";
@@ -2089,7 +2355,7 @@
         assert(!radioDialog.open && window.radioWrite.node_id==="0" && !("mesh_role" in window.radioWrite) && window.radioWrite.backhaul==="wired" &&
           JSON.stringify(window.radioWrite.previous)===JSON.stringify(findingNodes[0].wifi_radios) &&
           JSON.stringify(window.radioWrite.radios)===JSON.stringify([
-            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
+            {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, channel_width_mhz:80, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
             {band_ghz:2.4, standard:"wifi6", networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:26"}]},
             {networks:[{ssid:"Demo-IoT "}]}]),
           "Saving must send the radios once, with what the window was opened on, the names as typed and only the place it changed: "+
@@ -2175,6 +2441,49 @@
           rateBlock.querySelector("p").textContent==="Limité par le lien filaire vers Switch A. 1 lien sans débit déclaré est ignoré. "+
             "C’est la plus petite des capacités déclarées sur le chemin, jamais une mesure.",
           "The end-to-end rate must name its hops, its limit and what it leaves out: "+rateLines.join(" ; ")+" / "+rateBlock.querySelector("p").textContent);
+        // The radio block of a record names two radios of one band by their place, with the channel a listener hears.
+        const radiosBlock = panel.radioBlock({...findingNodes[0], wifi_radios:[
+          {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]},
+          {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:06"}]},
+          {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}]}],
+          heard_radios:[{bssid:"02:00:00:00:00:06", band_ghz:5, channel:100}]}, false);
+        const radioHeads = [...radiosBlock.querySelectorAll("thead th")].slice(1).map(th => [...th.children].map(line => line.textContent).join(" · ")).join("|");
+        assert(radioHeads==="5 GHz – 1 · Wi-Fi 6 · 2,4 Gbit/s|5 GHz – 2 · débit non précisé · canal 100|2,4 GHz · débit non précisé",
+          "The radios of a record must be named by band and place, with their heard channel: "+radioHeads);
+        // What the radios announce, as a listener hears it: the protection under each network, the load
+        // under each radio, the aids to roaming, and where all of it comes from.
+        assert(!radiosBlock.querySelector(".record-radios-note, .record-radios-roaming, .record-radios-load, .record-radios-security"),
+          "Nothing announced must add nothing to the record");
+        const announcedBlock = panel.radioBlock({...findingNodes[0], wifi_radios:[
+          {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}, {ssid:"Demo-Guests", bssid:"02:00:00:00:00:24"}]},
+          {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}, {ssid:"Demo-Guests", bssid:"02:00:00:00:00:25"}]},
+          {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:06"}]}],
+          heard_radios:[
+            {bssid:"02:00:00:00:00:04", band_ghz:2.4, channel:1, security:"wpa2_wpa3", roaming:["k", "v"], stations:6, utilization:41},
+            {bssid:"02:00:00:00:00:24", band_ghz:2.4, channel:1, security:"open", roaming:["k", "v"], stations:0, utilization:41},
+            {bssid:"02:00:00:00:00:05", band_ghz:5, channel:48, security:"wpa2_wpa3", roaming:["k", "v"], stations:9, utilization:78, loaded:true},
+            {bssid:"02:00:00:00:00:25", band_ghz:5, channel:48, security:"open", stations:5, utilization:77, loaded:true},
+            {bssid:"02:00:00:00:00:06", band_ghz:5, channel:100, security:"wpa2"}]}, false);
+        const loads = [...announcedBlock.querySelectorAll("thead th")].slice(1).map(th => th.querySelector(".record-radios-load"));
+        assert(loads[0]?.textContent.replace(/\s/g, " ")==="6 clients · canal occupé à 41 %" && loads[0].dataset.tone===undefined &&
+          loads[1]?.textContent.replace(/\s/g, " ")==="Chargé : 14 clients · canal occupé à 78 %" && loads[1].dataset.tone==="warning" && !loads[2],
+          "A radio must say the load it announces, and stand out once loaded: "+loads.map(line => line?.textContent).join("|"));
+        const protections = [...announcedBlock.querySelectorAll("tbody th")].map(th => th.firstChild.textContent+"="+(th.querySelector(".record-radios-security")?.textContent ?? ""));
+        assert(protections.join("|")==="Demo=WPA2 / WPA2 et WPA3|Demo-Guests=Ouvert, sans mot de passe" &&
+          announcedBlock.querySelectorAll("tbody th")[1].querySelector(".record-radios-security").dataset.tone==="warning",
+          "A network must say how it is protected, an open one standing out: "+protections.join("|"));
+        const roamingLine = announcedBlock.querySelector(".record-radios-roaming");
+        assert(roamingLine?.querySelector("strong").textContent==="Aide à l’itinérance" &&
+          roamingLine.querySelector("span").textContent==="annoncée (802.11k et 802.11v)" && roamingLine.querySelector("small"),
+          "The aids to roaming must be named: "+roamingLine?.textContent);
+        assert(announcedBlock.querySelector(".record-radios-note")?.textContent.replace(/\s/g, " ")===
+          "Sécurité, charge et aide à l’itinérance sont annoncées par les radios elles-mêmes et entendues par un écouteur Wi-Fi. "+
+          "Une radio est dite chargée à partir de 70 % d’occupation de son canal (seuil réglable dans Configuration → Seuils).",
+          "The record must say where the announcements come from and from where a radio is loaded: "+announcedBlock.querySelector(".record-radios-note")?.textContent);
+        const quietBlock = panel.radioBlock({...findingNodes[0], wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]}],
+          heard_radios:[{bssid:"02:00:00:00:00:05", band_ghz:5, security:"wpa3", roaming:[]}]}, false);
+        assert(quietBlock.querySelector(".record-radios-roaming span").textContent==="non annoncée" && !quietBlock.querySelector(".record-radios-roaming small") &&
+          !quietBlock.querySelector(".record-radios-note").textContent.includes("chargée"), "A radio that announces no aid and no load must say only that");
         panel.openPorts("sw1");
         await settle();
         const portDialog = panelRoot.querySelector("dialog.nc-port-window");
@@ -2332,6 +2641,9 @@
           previous:{dhcp_range:["192.168.50.100","192.168.50.199"], static_ranges:[["192.168.50.2","192.168.50.49"]]},
           dhcp_range:["192.168.50.50","192.168.50.199"], static_ranges:[]}), "Saving must send the ranges once, with what the window was opened on: "+JSON.stringify(window.rangeWrite));
         window.rangeRefusal = "settings_changed";
+        // Opened as a reader does, from the command that has the focus.
+        planCard().querySelector(".plan-head .nc-button").focus();
+        window.rangeFocusTaken = planCard().querySelector(".plan-head .nc-button").getRootNode().activeElement === planCard().querySelector(".plan-head .nc-button");
         planCard().querySelector(".plan-head .nc-button").click();
         await settle();
         const rangeAgain = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
@@ -2340,10 +2652,34 @@
         await settle();
         assert(rangeAgain.open && rangeAgain.textContent.includes("Les plages ont changé entre-temps. Rouvrez la fenêtre."), "Ranges that changed meanwhile must be refused inside the window");
         window.rangeRefusal = "";
+        // #55: a declaration waits behind Save. Closing it with a change warns once and keeps the
+        // draft; closing again leaves it, and gives the focus back to the command that opened
+        // the window, the view where it was.
+        const rangeTrigger = planCard().querySelector(".plan-head .nc-button");
+        const scrollers = [...infraView.querySelectorAll("*")].filter(element => element.scrollTop > 0).map(element => [element, element.scrollTop]);
         rangeAgain.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(rangeAgain.open && rangeAgain.querySelector(".nc-range-row input").value === "192.168.50.60" &&
+          !rangeAgain.querySelector(".nc-dialog-banner").hidden,
+          "Closing a window with a change must warn and keep what was typed");
         rangeAgain.querySelector(".nc-dialog-close").click();
         await settle();
         assert(!rangeAgain.open, "Closing twice must leave unsaved ranges");
+        // Where the plan stands behind an open sheet (phone width, in this run) its command cannot
+        // take the focus, as for a reader: the focus is then checked at desktop width alone.
+        assert((!window.rangeFocusTaken || rangeTrigger.getRootNode().activeElement === rangeTrigger) && scrollers.every(([element, top]) => element.scrollTop === top),
+          "Leaving a window must give the focus back to its command and leave the view where it was: connected=" + rangeTrigger.isConnected +
+          " active=" + (rangeTrigger.getRootNode().activeElement?.className ?? rangeTrigger.getRootNode().activeElement?.tagName) +
+          " taken=" + window.rangeFocusTaken + " box=" + JSON.stringify(rangeTrigger.getBoundingClientRect()) +
+          " fresh=" + (planCard().querySelector(".plan-head .nc-button") === rangeTrigger) +
+          " scroll=" + scrollers.map(([element, top]) => element.className + ":" + top + "→" + element.scrollTop).join());
+        rangeTrigger.click();
+        await settle();
+        const rangeFresh = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
+        assert(rangeFresh.querySelector(".nc-range-row input").value !== "192.168.50.60", "An abandoned draft must not come back");
+        rangeFresh.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!rangeFresh.open, "A window without a change closes at once");
         // Reserved addresses are declared together, each equipment named; a fixed address that changed is acknowledged.
         window.bulkUpdate = undefined;
         planFindings[0].querySelector(".nc-button").click();
@@ -2609,21 +2945,184 @@
           "A search must open the section that holds the setting");
         settingsSearch.value = "";
         settingsSearch.dispatchEvent(new Event("input"));
+        // A router with two 5 GHz radios and a 6 GHz one, and an access point: the radios a listener may follow.
+        publishAll({...snapshot, revision: 911, nodes: [
+          {...nodes[0], node_type:"router", wifi_radios:[
+            {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}]},
+            {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]},
+            {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:06"}, {ssid:"Demo-IoT", bssid:"02:00:00:00:00:16"}]},
+            {band_ghz:6, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:07"}]},
+            {networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:08"}]}],
+            heard_radios:[{bssid:"02:00:00:00:00:16", band_ghz:5, channel:100}]},
+          {...nodes[1], node_type:"access_point", wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:25"}]}]},
+          ...nodes.slice(2)]});
+        await settle();
         settingsTab("sources").click();
         const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector("summary")?.textContent==="Intégrations et protocoles réseau");
         providerSection.open = true;
         await settle();
         const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
         assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
-        arp.click(); await settle();
+        // The Wi-Fi listeners are named in the reader's language; each has its block under the switch,
+        // and the one that is offline is drawn in the warning tone with what it means.
+        const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"));
+        const listenerBlocks = [...(listenerSource?.nextElementSibling.querySelectorAll(".source-listener") ?? [])];
+        assert(listenerSource?.firstChild.nextSibling?.textContent==="Écouteurs Wi-Fi" &&
+          listenerSource.querySelector("small").textContent==="Clients Wi-Fi entendus près des bornes déclarées" &&
+          listenerSource.querySelector("small[data-attention]")?.textContent==="1 écouteur à vérifier",
+          "The listeners must be named, with how many need attention: "+listenerSource?.textContent);
+        assert(listenerBlocks.length===2 && !("attention" in listenerBlocks[0].dataset) &&
+          listenerBlocks[0].querySelector("strong").textContent==="Garage listener" &&
+          listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
+          listenerBlocks[0].querySelector("small").textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
+          "A listener must say its state, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
+        // While it listens, a listener also says how well it hears the radios, which ones weakly, and its own load.
+        assert(listenerBlocks[0].querySelector(".source-listener-reception").textContent==="Réception des radios : 3 bien entendues, 1 moyennement, 1 faible, 1 non entendue" &&
+          listenerBlocks[0].querySelector(".source-listener-advice").textContent==="Faibles : Cellar · 2,4 GHz. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second." &&
+          listenerBlocks[0].querySelector(".source-listener-frames").textContent.replace(/\s/g, " ")==="1 240 trames entendues par minute, aucune perdue" &&
+          !listenerBlocks[1].querySelector(".source-listener-reception, .source-listener-frames"),
+          "A listener that listens must say its reception and its frames, an offline one nothing: "+listenerBlocks[0]?.textContent);
+        assert("attention" in listenerBlocks[1].dataset && listenerBlocks[1].querySelector(".source-listener-state").textContent==="hors ligne" &&
+          /^Depuis .+\. Ses clients ne sont plus lus ; les autres écouteurs continuent\.$/.test(listenerBlocks[1].querySelector("small").textContent),
+          "An offline listener must say since when and what it means: "+listenerBlocks[1]?.textContent);
+        assert(getComputedStyle(listenerBlocks[1]).borderTopColor!==getComputedStyle(listenerBlocks[0]).borderTopColor,
+          "A listener to check must be drawn in the warning tone");
+        // The radio to follow: a list of the declared radios the listener can hear, by equipment, band,
+        // place and channel; an offline listener offers none, and no BSSID is ever shown or typed.
+        const followList = () => providerSection.querySelector('select[data-listener="020000000001"]');
+        const followOptions = [...followList().options].map(option => option.textContent);
+        assert(listenerBlocks[0].querySelector(".source-listener-follow span").textContent==="Radio à suivre" &&
+          followList().getAttribute("aria-label")==="Radio à suivre · Garage listener" && followList().value==="" &&
+          followOptions.join(" | ")===["Automatique : toutes les radios, à tour de rôle", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
+            `${nodes[0].name} · 5 GHz – 2 (canal 100)`, `${nodes[1].name} · 5 GHz`].join(" | ") &&
+          [...followList().querySelectorAll("optgroup")].map(group => group.label).join()===[nodes[0].name, nodes[1].name].join() &&
+          !listenerBlocks[1].querySelector("select") && !providerSection.textContent.includes("02:00:00"),
+          "The radio to follow must offer the radios of the listener's bands by their names: "+followOptions.join(" | "));
+        assert(listenerBlocks[0].querySelector(".source-listener-hint").textContent==="Il partage son temps entre les canaux de vos radios.",
+          "Without a radio to follow the listener must say that it shares its time");
+        followList().value = "02:00:00:00:00:06";
+        followList().dispatchEvent(new Event("change"));
+        await settle();
+        assert(JSON.stringify(window.listenerWrite)===JSON.stringify({type:"ha_network_center/set_listener_radio", listener_id:"020000000001",
+            bssid:"02:00:00:00:00:06", previous:null}) && followList().value==="02:00:00:00:00:06" && followList().getRootNode().activeElement===followList() &&
+          followList().closest(".source-listener").querySelector(".source-listener-hint").textContent==="Il reste sur cette radio et la suit si elle change de canal.",
+          "A chosen radio must be saved at once, shown and keep the focus: "+JSON.stringify(window.listenerWrite));
+        // A refusal is told above the sources, and the list shows what holds.
+        window.listenerRefusal = "settings_changed";
+        followList().value = "";
+        followList().dispatchEvent(new Event("change"));
+        await settle();
+        assert(window.listenerWrite.bssid===null && window.listenerWrite.previous==="02:00:00:00:00:06" && followList().value==="02:00:00:00:00:06" &&
+          providerSection.textContent.includes("Le choix a changé entre-temps ; la liste a été relue."),
+          "A refused choice must be told and the list must show what holds");
+        delete window.listenerRefusal;
+        // A followed radio that stays silent makes the listener one to check, in the warning tone.
+        window.listenerFollowState = "silent";
+        const arpSwitch = () => providerSection.querySelector("fieldset:nth-of-type(2) input");
+        arpSwitch().click(); await settle();
+        const silentBlock = followList().closest(".source-listener");
+        assert("attention" in silentBlock.dataset && silentBlock.querySelector(".source-listener-state").textContent==="n’entend plus la radio suivie" &&
+          new RegExp(`^${nodes[0].name} · 5 GHz – 2 \\(canal 100\\) est silencieuse depuis .+\\. L’écouteur la cherche sur les autres canaux\\.$`)
+            .test(silentBlock.querySelectorAll("small")[1].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
+          [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"))
+            .querySelector("small[data-attention]").textContent==="2 écouteurs à vérifier",
+          "A listener that no longer hears its radio must say so: "+silentBlock.textContent);
+        delete window.listenerFollowState; delete window.listenerFollow;
+        arpSwitch().click(); await settle();
+        publishAll({...snapshot, revision: 91});
+        await settle();
+        // Without a listener the source is no switch and no unavailable integration: one block says it is optional.
+        window.listenerRows = [];
+        arpSwitch().click(); await settle();
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
+        const absentListener = providerSection.querySelector(".source-absent");
+        assert(absentListener?.querySelector("strong").textContent==="Écouteurs Wi-Fi" &&
+          absentListener.querySelector("span").textContent==="Aucun écouteur installé (optionnel)" &&
+          !absentListener.querySelector("input") && !absentListener.closest("fieldset") &&
+          ![...providerSection.querySelectorAll("fieldset label")].some(label => label.textContent.includes("Écouteurs Wi-Fi")) &&
+          ![...providerSection.querySelectorAll("legend")].some(legend => legend.textContent==="Indisponible"),
+          "Without a listener the source must say it is optional, outside the groups: "+providerSection.textContent);
+        const sourceFilter = providerSection.querySelector('input[type="search"]');
+        sourceFilter.value = "optionnel"; sourceFilter.dispatchEvent(new Event("input"));
+        assert(!absentListener.hidden && !providerSection.querySelector("label:not([hidden])") && !providerSection.textContent.includes("Aucun résultat"),
+          "The search must find the block of the absent listeners");
+        sourceFilter.value = "arp"; sourceFilter.dispatchEvent(new Event("input"));
+        assert(absentListener.hidden, "The search must hide the block it does not match");
+        sourceFilter.value = ""; sourceFilter.dispatchEvent(new Event("input"));
+        delete window.listenerRows;
         const switches = [...configPage.querySelectorAll('input[data-control]')];
         // Nine switches, the probes last: the sweep, reverse DNS, then the three identification probes,
         // all off until an administrator turns them on.
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
         assert(controlKeys.length === 9 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
           controlKeys.slice(5).join() === "reverse_dns,probe_mdns,probe_netbios,probe_snmp","Wrong control grouping: "+controlKeys);
+        // #55: the discovery window holds the same discovery switches as Operation, in the same
+        // order and with one state; a refusal is told in the window, and the switch keeps the focus.
+        const writesBeforeWindow = window.controlWrites ?? 0;
+        panel.showDiscoveryWindow();
+        await settle();
+        const switchesWindow = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".network-switches"));
+        const windowKeys = [...switchesWindow.querySelectorAll(".network-switches [data-control]")].map(input => input.dataset.control);
+        assert(windowKeys.join() === controlKeys.slice(1, 4).join(), "The discovery window must hold Operation's discovery switches: " + windowKeys);
+        const inWindow = switchesWindow.querySelector('[data-control="automatic_discovery"]');
+        const inOperation = configPage.querySelector('[data-control="automatic_discovery"]');
+        const wasOn = inOperation.checked;
+        inWindow.focus();
+        inWindow.click();
+        await settle();
+        await settle();
+        assert(inWindow.checked === !wasOn && inOperation.checked === !wasOn && switchesWindow.getRootNode().activeElement === inWindow,
+          "A switch turned in the window must be turned in Operation too, and keep the focus");
+        inOperation.click();
+        await settle();
+        await settle();
+        assert(inWindow.checked === wasOn && inOperation.checked === wasOn, "A switch turned in Operation must be turned in the window too");
+        window.refuseControls = true;
+        inWindow.focus();
+        inWindow.click();
+        await settle();
+        await settle();
+        const windowStatus = switchesWindow.querySelector('.network-switches + [role="status"]');
+        assert(!windowStatus.hidden && windowStatus.textContent && inWindow.checked === wasOn && inOperation.checked === wasOn
+          && switchesWindow.getRootNode().activeElement === inWindow,
+          "A refused switch must be told in the window, keep its state and its focus");
+        // The refusal is told where the switch was turned, and there only: Operation shows none of it.
+        const operationStatus = configPage.querySelector('.network-switches + [role="status"]');
+        assert(operationStatus && (operationStatus.hidden || !operationStatus.textContent),
+          "A switch refused in the window must not be told in Operation: " + operationStatus?.textContent);
+        window.refuseControls = false;
+        // The writes of this check are its own: the count of the switches below starts again from before it.
+        window.controlWrites = writesBeforeWindow;
+        switchesWindow.querySelector(".nc-dialog-close").click();
+        await settle();
+        // The other way round, once the window is closed (it stands over Operation while it is open):
+        // refused in Operation, the switch is told there, keeps its state and its focus, and the
+        // window opened again shows the same state and no refusal of its own.
+        const sectionBefore = [...configPage.querySelectorAll(".nc-settings-panel")].find(section => !section.hidden)?.dataset.section;
+        settingsTab("operation").click();
+        await settle();
+        window.refuseControls = true;
+        inOperation.focus();
+        inOperation.click();
+        await settle();
+        await settle();
+        assert(!operationStatus.hidden && operationStatus.textContent && inOperation.checked === wasOn
+          && configPage.getRootNode().activeElement === inOperation,
+          "A switch refused in Operation must be told in Operation, keep its state and its focus: hidden=" + operationStatus.hidden +
+          " checked=" + inOperation.checked + " focus=" + (configPage.getRootNode().activeElement === inOperation));
+        window.refuseControls = false;
+        panel.showDiscoveryWindow();
+        await settle();
+        const windowAgain = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".network-switches"));
+        const statusAgain = windowAgain.querySelector('.network-switches + [role="status"]');
+        assert(windowAgain.querySelector('[data-control="automatic_discovery"]').checked === wasOn && (statusAgain.hidden || !statusAgain.textContent),
+          "The window opened again must show the state Operation kept, and no refusal of its own: " + statusAgain.textContent);
+        windowAgain.querySelector(".nc-dialog-close").click();
+        await settle();
+        window.controlWrites = writesBeforeWindow;
+        if (sectionBefore) settingsTab(sectionBefore).click();
+        await settle();
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -2769,11 +3268,16 @@
         const limit = name => thresholds.querySelector('input[data-threshold="'+name+'"]');
         const limitBar = thresholds.querySelector(".nc-save-bar");
         const limitStatus = () => thresholds.querySelector('[role="status"]').textContent;
-        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===22 &&
+        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===23 &&
           limit("signal_good_dbm").value==="-60" && limit("signal_good_dbm").min==="-90" && limitBar.hidden &&
           configPage.querySelector(".nc-settings-heading small").textContent==="S’applique à tous les utilisateurs." &&
           settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
           "Thresholds must show the values in force in four groups: "+thresholds.querySelectorAll("input").length+" "+limit("signal_good_dbm").value);
+        // From where a radio counts as loaded is a threshold of the link quality, in percent.
+        assert(limit("radio_loaded_percent").value==="70" && limit("radio_loaded_percent").min==="10" && limit("radio_loaded_percent").max==="100" &&
+          limit("radio_loaded_percent").closest("fieldset")===limit("signal_good_dbm").closest("fieldset") &&
+          limit("radio_loaded_percent").closest("fieldset").textContent.includes("Radio chargée à partir d’un canal occupé à"),
+          "The threshold of a loaded radio must be offered with the link quality: "+limit("radio_loaded_percent").closest("fieldset")?.textContent.slice(0, 200));
         limit("signal_good_dbm").value = "-75";
         limit("signal_good_dbm").dispatchEvent(new Event("input"));
         assert(!limitBar.hidden && /Modifié · −60\sdBm par défaut/.test(limit("signal_good_dbm").closest(".nc-setting-control").querySelector(".nc-setting-state").textContent),
@@ -2908,6 +3412,51 @@
           && conflictRoot.querySelector(".issue-hint")?.textContent.includes("borne hors maillage"), "Wired report of a Wi-Fi device must be explained");
         conflictRoot.querySelector(".inspector-close").click();
         assert(conflictRoot.activeElement===finding || conflictRoot.activeElement?.dataset.liveNode==="2", "Closing inspection lost the conflict row");
+        // The protection of the networks, as the Wi-Fi listeners hear it: findings reviewed in the same list.
+        const securityFindings = seen => [
+          {kind:"mismatch", ssid:"Demo", token:"00000000000000aa", seen:false,
+           protections:[{security:"wpa2", node_ids:["1"]}, {security:"wpa2_wpa3", node_ids:["0"]}]},
+          {kind:"open", ssid:"Demo-Guests", token:"00000000000000bb", seen, node_ids:["0"]}];
+        const conflictCount = () => Number(/\((\d+)\)/.exec(conflicts.querySelector("summary").textContent)?.[1]);
+        const countBefore = conflictCount();
+        publishAll({...snapshot, revision: 43, wifi_security: securityFindings(false)});
+        await settle();
+        const findingRows = () => [...conflictRoot.querySelectorAll(".scroll-list .nc-finding")];
+        const names = snapshot.nodes.filter(node => ["0", "1"].includes(node.node_id)).map(node => node.name);
+        assert(findingRows().length===2 && conflictCount()===countBefore+2, "The findings about the protection must be listed and counted: "+conflictCount());
+        assert(findingRows()[0].querySelector("strong").textContent==="Même réseau, sécurité différente" &&
+          findingRows()[0].querySelector("p").textContent==="Demo n’est pas protégé de la même façon partout : WPA2 sur "+names[1]+" ; WPA2 et WPA3 sur "+names[0]+"." &&
+          findingRows()[0].querySelector("small").textContent.endsWith("Source : écouteur Wi-Fi."), "A network protected in two ways must name each way and its equipment: "+findingRows()[0].textContent);
+        assert(findingRows()[1].querySelector("strong").textContent==="Réseau ouvert" &&
+          findingRows()[1].querySelector("p").textContent==="Demo-Guests est diffusé sans mot de passe par "+names[0]+"." &&
+          findingRows()[1].querySelector("[data-review]").textContent==="Vu", "An open network must say who broadcasts it: "+findingRows()[1].textContent);
+        // An equipment a finding names opens its record in the same view.
+        findingRows()[0].querySelector(".nc-finding-actions .link-action").click();
+        await settle();
+        assert(conflictRoot.querySelector("#lan-node-details").textContent===names[1], "A finding must open the record of its equipment");
+        conflictRoot.querySelector(".inspector-close").click();
+        // Marked as seen, a finding stays listed, quieter, is no longer counted and keeps the focus.
+        findingRows()[1].querySelector("[data-review]").click();
+        await settle();
+        assert(JSON.stringify(window.__securityReviews)===JSON.stringify([{type:"ha_network_center/acknowledge_wifi_security", token:"00000000000000bb", seen:true}]),
+          "Marking a finding as seen must reach the integration: "+JSON.stringify(window.__securityReviews));
+        publishAll({...snapshot, revision: 44, wifi_security: securityFindings(true)});
+        await settle();
+        const seenRow = findingRows()[1];
+        assert(seenRow.dataset.seen==="" && seenRow.querySelector("[data-review]").textContent==="Remettre à examiner" &&
+          seenRow.querySelector("strong").dataset.state==="Constat vu" && conflictCount()===countBefore+1 &&
+          conflictRoot.activeElement===seenRow.querySelector("[data-review]"), "A finding seen must read so, leave the count and keep the focus");
+        // A refusal is told, and the finding stays as it was.
+        window.__securityRefused = true;
+        findingRows()[0].querySelector("[data-review]").click();
+        await settle();
+        assert(findingRows()[0].dataset.seen===undefined && findingRows()[0].querySelector("[data-review]").textContent==="Vu" &&
+          conflictRoot.querySelector(".nc-toast")?.textContent==="La décision n’a pas pu être enregistrée.",
+          "A refused review must be told and change nothing");
+        window.__securityRefused = false;
+        publishAll({...snapshot, revision: 45});
+        await settle();
+        assert(findingRows().length===0 && conflictCount()===countBefore, "Findings that no longer hold must leave the list");
         conflicts.querySelector("summary").click();
         await settle();
         assert(!conflicts.open && !inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden,
@@ -3071,39 +3620,157 @@
         const drop = new DataTransfer();
         drop.setData("application/x-ha-network-center-node","2");
         mapRoot.querySelector('[data-map-key="0"]').dispatchEvent(new DragEvent("drop",{dataTransfer:drop,bubbles:true}));
-        const move = mapRoot.querySelector("dialog.placement");
-        assert(move?.open && move.querySelectorAll("select")[1].value==="0","Dropping a client must open a preview for that router");
-        // The destination is known: the preview runs at once and checks the matching row.
+        // #36: a device dropped on a hub opens the one placement window on it, the hub proposed by the
+        // link it carries: a router by its network alone.
+        const openPlacements = () => [...mapRoot.querySelectorAll("dialog.waiting-placement")].filter(dialog => dialog.open);
+        const primary = dialog => dialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        const move = openPlacements().at(-1);
+        assert(move && !mapRoot.querySelector("dialog.placement") && move.querySelector(".nc-dialog-title").textContent === "Placer les appareils" &&
+          move.querySelectorAll(".nc-waiting-client").length === 1 && !move.querySelector("textarea") && !move.querySelector(".nc-waiting-all") &&
+          move.querySelector(".nc-waiting-client legend").textContent === largeMap[2].name,
+          "Dropping a client must open the placement window on that client alone, without a list step or an answer for all");
+        const proposal = move.querySelector('input[type="radio"]:checked');
+        assert(proposal?.value === "network" && proposal.closest("label").querySelector("select").value === "0" &&
+          !proposal.closest("label").querySelector("select").hidden && move.querySelector(".nc-waiting-pending").hidden &&
+          /^Enregistrer 1 réponse$/.test(primary(move).textContent) && !primary(move).disabled,
+          "The hub a client was dropped on must be proposed and ready to save");
+        assert(/^Aujourd’hui : sous /.test(move.querySelector(".nc-waiting-known").textContent) &&
+          [...move.querySelectorAll('input[type="radio"]')].map(input => input.value).join() === "wifi,wired,network",
+          "A device that waits for nothing is asked where it goes: a radio, a cable or a router's network");
+        window.placementCommits = [];
+        primary(move).click();
         await settle();
-        const apply = move.querySelector('.nc-dialog-actions [data-kind="primary"]');
-        assert(move.querySelector(".placement-rows input").checked && !apply.disabled && /^Rattacher 1 client$/.test(apply.textContent),
-          "Manual placement preview missing");
-        apply.click();
         await settle();
-        assert(move.querySelector(".nc-dialog-result").textContent.includes("Rattachement enregistré"),"Confirmation did not apply");
+        assert(window.placementCommits.join("|") === "network>0:2" &&
+          move.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées") &&
+          move.querySelector(".nc-waiting-outcome").textContent === "Enregistré.", "The proposed placement did not apply: " + window.placementCommits);
         move.querySelector(".nc-dialog-close").click();
-        // A pasted list: each row can take its own access point; the shared one is applied first.
+        assert(!move.open, "The placement window must close");
+        // A pasted list is an entry step of the same window: reading it places nothing, each device it
+        // names is a card with its choices, and a line that names nobody is listed apart with why.
         const typed = largeMap.map(n => ({...n}));
-        showPlacement(mapRoot, hass, typed, topologyLocale("fr"), undefined, "1");
-        const pasted = [...mapRoot.querySelectorAll("dialog.placement")].at(-1);
-        pasted.querySelector("select").value = "wifi";
-        pasted.querySelector("select").dispatchEvent(new Event("change"));
-        pasted.querySelectorAll("select")[1].value = "1";
-        pasted.querySelector("textarea").value = "192.0.2.2\n192.0.2.3";
-        pasted.querySelector("textarea").dispatchEvent(new Event("input"));
-        await new Promise(resolve => setTimeout(resolve, 600));
+        const paste = async (dialog, value) => {
+          const text = dialog.querySelector("textarea");
+          text.value = value;
+          text.dispatchEvent(new Event("input"));
+          await new Promise(resolve => setTimeout(resolve, 600));
+          await settle();
+        };
+        // One answer for every device still without one, by a kind of link and a destination.
+        const answerAll = (dialog, mode, target) => {
+          const [kind, where] = dialog.querySelectorAll(".nc-waiting-all select");
+          kind.value = mode;
+          kind.dispatchEvent(new Event("change"));
+          where.value = target;
+          where.dispatchEvent(new Event("change"));
+          dialog.querySelector(".nc-waiting-all .nc-button").click();
+        };
+        // The answer of one device: a kind of link, then its destination.
+        const answerDevice = (dialog, index, mode, target) => {
+          const input = dialog.querySelectorAll(".nc-waiting-client")[index].querySelector('input[value="' + mode + '"]');
+          input.checked = true;
+          input.dispatchEvent(new Event("change"));
+          const select = input.closest("label").querySelector("select");
+          select.value = target;
+          select.dispatchEvent(new Event("change"));
+        };
+        window.placementCommits = [];
+        window.matchCalls = 0;
+        showWaitingPlacement(mapRoot, hass, typed, topologyLocale("fr"), [], () => typed, {paste: true});
+        const pasted = openPlacements().at(-1);
+        assert(pasted.querySelector("textarea") && !pasted.querySelector(".nc-waiting-client") && primary(pasted).disabled &&
+          pasted.querySelector(".nc-waiting-paste .nc-button").disabled &&
+          pasted.querySelector(".nc-dialog-subtitle").textContent === "Coller une liste de clients",
+          "A pasted list starts with its list step and nothing to save");
+        await paste(pasted, "192.0.2.2\ninconnu\n192.0.2.3");
+        const pastedCards = () => [...pasted.querySelectorAll(".nc-waiting-client")];
+        assert(window.matchCalls === 1 && !window.placementCommits.length && pastedCards().length === 2 &&
+          pastedCards().map(card => card.querySelector("legend").textContent).join() === typed[2].name + "," + typed[3].name &&
+          /ligne 1/.test(pastedCards()[0].querySelector(".nc-waiting-known").textContent) &&
+          /ligne 3/.test(pastedCards()[1].querySelector(".nc-waiting-known").textContent),
+          "Reading a pasted list must place nothing and give one card per device it names, with its line");
+        const unmatched = pasted.querySelector(".nc-waiting-unmatched");
+        assert(pasted.querySelector(".nc-waiting-paste [role=status]").textContent === "Lignes : 3 · reconnues : 2 · non reconnues : 1" &&
+          !unmatched.hidden && unmatched.querySelector("summary").textContent === "1 ligne non reconnue" &&
+          unmatched.querySelector("li").textContent === "ligne 2 · inconnu · Aucun équipement correspondant" &&
+          pasted.querySelector(".nc-dialog-subtitle").textContent === "2 appareils",
+          "The lines that name no device must be counted and listed with why: " + unmatched.textContent);
+        // Not answering is not "I don't know": nothing is chosen in advance, nothing can be saved, and each card says so.
+        assert(!pasted.querySelector('input[type="radio"]:checked') && primary(pasted).disabled &&
+          pastedCards().every(card => !card.querySelector(".nc-waiting-pending").hidden &&
+            card.querySelector(".nc-waiting-pending").textContent === "Sans réponse : rien ne change pour cet appareil.") &&
+          !pasted.querySelector('input[value="unknown"]'),
+          "A pasted device starts without an answer, says that nothing changes for it, and is not offered “I don't know”");
+        // One answer for all, then one device's own: the shared one fills the devices without an answer only.
+        assert(pasted.querySelector(".nc-waiting-all strong").textContent === "Même réponse pour tous" &&
+          pasted.querySelector(".nc-waiting-all .nc-button").disabled, "The answer for all waits for a destination");
+        answerDevice(pasted, 1, "network", "0");
+        answerAll(pasted, "wifi", "1");
+        assert(pasted.querySelector(".nc-waiting-all [role=status]").textContent === "1 appareil rempli." &&
+          pastedCards()[0].querySelector('input[value="wifi"]').checked &&
+          pastedCards()[0].querySelector('input[value="wifi"]').closest("label").querySelector("select").value === "1" &&
+          pastedCards()[1].querySelector('input[value="network"]').checked &&
+          pastedCards().every(card => card.querySelector(".nc-waiting-pending").hidden) &&
+          primary(pasted).textContent === "Enregistrer 2 réponses",
+          "The answer for all must fill the device without an answer and leave the other as answered");
+        // A list read again keeps the answers of the devices it still names.
+        await paste(pasted, "192.0.2.3\n192.0.2.2");
+        assert(window.matchCalls === 2 && pastedCards().map(card => card.querySelector("legend").textContent).join() === typed[3].name + "," + typed[2].name &&
+          /ligne 1/.test(pastedCards()[0].querySelector(".nc-waiting-known").textContent) && unmatched.hidden &&
+          pastedCards()[0].querySelector('input[value="network"]').checked && primary(pasted).textContent === "Enregistrer 2 réponses",
+          "A list read again must keep each device's answer and tell its new line");
+        primary(pasted).click();
         await settle();
-        const own = pasted.querySelectorAll(".nc-placement-row-target");
-        assert(own.length === 2 && own[0].value === "1" && own[1].getAttribute("aria-label") === "Destination de " + typed[3].name,
-          "Pasted rows lack their own destination");
-        own[1].value = "0";
-        own[1].dispatchEvent(new Event("change"));
-        assert(pasted.querySelectorAll(".placement-rows small")[3].textContent.includes(typed[0].name),"The row does not show its own destination");
+        await settle();
+        assert(window.placementCommits.join("|") === "network>0:3|wifi>1:2", "Each device must be placed by its own answer: " + window.placementCommits);
+        // #86: the window is released after a success, its devices told and locked, and Close answers.
+        assert(!pasted.hasAttribute("aria-busy") && !pasted.querySelector(".nc-dialog-body")?.inert &&
+          pastedCards().every(card => [...card.querySelectorAll("input, select")].every(control => control.disabled) &&
+            card.querySelector(".nc-waiting-outcome")?.textContent === "Enregistré.") &&
+          pasted.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées") && pasted.querySelector("textarea").disabled,
+          "A saved pasted list must release the window and lock each device with its outcome");
         pasted.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        assert(!pasted.open, "Close must answer after a save");
+        // #86, #87: a refusal releases the window too; a device its destination no longer offers is told
+        // skipped, keeps its answer, and is the only one sent again.
+        showWaitingPlacement(mapRoot, hass, typed, topologyLocale("fr"), [], () => typed, {paste: true});
+        const again = openPlacements().at(-1);
+        await paste(again, "192.0.2.2\n192.0.2.3");
+        answerAll(again, "wifi", "1");
+        answerDevice(again, 1, "network", "0");
+        window.placementCommits = [];
+        window.placementIneligible = {"0": ["3"]};
+        window.placementDelay = 100;
+        primary(again).click();
+        primary(again).click();
+        await new Promise(resolve => setTimeout(resolve, 700));
+        await settle();
+        const [savedRow, skippedRow] = again.querySelectorAll(".nc-waiting-client");
+        assert(window.placementCommits.join("|") === "wifi>1:2", "A second press must send nothing, and a skipped device no write: " + window.placementCommits);
+        assert(!again.hasAttribute("aria-busy") && savedRow.querySelector("input").disabled &&
+          skippedRow.querySelector('input[value="network"]').checked && !skippedRow.querySelector("input").disabled &&
+          /Plus proposé/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) &&
+          again.querySelector(".nc-dialog-banner strong").textContent === "Enregistrement partiel" &&
+          again.querySelector(".nc-dialog-banner span").textContent ===
+            "1 enregistré, 1 non enregistré. Les appareils non enregistrés restent sélectionnés." &&
+          primary(again).textContent === "Enregistrer 1 réponse" && !primary(again).disabled,
+          "A skipped device must be told, keep its answer, and leave one answer to send: " + again.querySelector(".nc-dialog-banner")?.textContent);
+        window.placementIneligible = {};
+        window.placementDelay = 0;
+        window.placementCommits = [];
+        window.placementRefuse = {"3": "revision_conflict"};
+        primary(again).click();
         await settle();
         await settle();
-        assert(window.placementCommits?.join("|") === "1:2|0:3","Per-row destinations applied as " + window.placementCommits);
-        pasted.querySelector(".nc-dialog-close").click();
+        assert(window.placementCommits.join("|") === "network>0:3" && !again.hasAttribute("aria-busy") &&
+          again.querySelector(".nc-dialog-banner strong").textContent === "Cette tentative a échoué" &&
+          again.querySelector(".nc-dialog-banner span").textContent.startsWith("1 sur 2 déjà enregistré. ") &&
+          /entre-temps/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) && skippedRow.querySelector('input[value="network"]').checked,
+          "Saving again must send the pending device alone, say that this attempt failed beside the device already saved, and release the window: " +
+          window.placementCommits + " · " + again.querySelector(".nc-dialog-banner")?.textContent);
+        window.placementRefuse = {};
+        again.querySelector('.nc-dialog-actions [data-kind="secondary"]').click();
+        assert(!again.open, "Close must answer after a refusal");
         mapRoot.querySelector('[data-map-key="edit"]').click();
         publish(snapshot);
         const diagramView = dedicatedCards[1].shadowRoot;
@@ -3315,6 +3982,139 @@
         for (let i = 0; i < 80 && summaryAttempts < 2; i++) await settle(50);
         assert(summaryAttempts === 2, "A refused summary subscription must be tried again on the same connection: " + summaryAttempts);
         scoped.remove();
+        // #46: while every subscription is refused, updates of Home Assistant on the same connection
+        // never ask again before the delay; a detached card asks nothing more, nor a reader refused.
+        const refusing = document.createElement("network-center-summary-card");
+        let summaryRefusals = 0, summaryRefusalCode = "not_loaded";
+        const refusingBackend = {subscribeMessage: async () => { summaryRefusals++; throw {code: summaryRefusalCode}; }};
+        const refusingHass = () => ({language:"fr", states:{"sensor.synthetic":{state:"ok"}}, formatEntityState:() => "Opérationnel",
+          connection:refusingBackend});
+        document.body.append(refusing);
+        refusing.setConfig({lan_entity:"sensor.synthetic", root:"0"});
+        for (let i = 0; i < 8; i++) {
+          refusing.hass = refusingHass();
+          await new Promise(resolve => setTimeout(resolve, 40));
+        }
+        assert(summaryRefusals === 1, "Updates of Home Assistant must not bypass the delay before a retry: " + summaryRefusals);
+        await new Promise(resolve => setTimeout(resolve, 400));
+        assert(summaryRefusals === 2, "The single retry must come after its delay: " + summaryRefusals);
+        refusing.remove();
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        assert(summaryRefusals === 2, "A detached card must ask nothing more: " + summaryRefusals);
+        summaryRefusalCode = "unauthorized";
+        document.body.append(refusing);
+        refusing.hass = refusingHass();
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        refusing.hass = refusingHass();
+        assert(summaryRefusals === 3, "A reader refused the network must not be asked again: " + summaryRefusals);
+        // #46: the row says why it shows no state, for the subscription in place only.
+        const reasonOf = card => card.shadowRoot.querySelector(".card-content small[data-reason]");
+        assert(reasonOf(refusing)?.dataset.reason === "denied" && reasonOf(refusing).textContent === "Réseau non lisible avec ce compte" &&
+          refusing.shadowRoot.querySelector(".card-content > div").textContent.includes("Inconnu"),
+          "A reader refused the network must be told so on the row: " + refusing.shadowRoot.querySelector(".card-content").textContent);
+        refusing.remove();
+        summaryRefusalCode = "not_loaded";
+        document.body.append(refusing);
+        refusing.hass = refusingHass();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        assert(reasonOf(refusing)?.textContent === "Centre réseau ne répond pas, nouvel essai en cours",
+          "A subscription tried again must say so: " + reasonOf(refusing)?.textContent);
+        // Another root is another subscription: the former reason goes with the former one.
+        const answering = {subscribeMessage: async receive => { receive(snapshot); return () => {}; }};
+        refusing.hass = {...refusingHass(), connection: answering};
+        await settle();
+        assert(!reasonOf(refusing) && refusing.shadowRoot.querySelector(".card-content strong").textContent === snapshot.nodes[0].name,
+          "A snapshot that holds the branch must take the reason away");
+        refusing.setConfig({lan_entity:"sensor.synthetic", root:"no-such-equipment"});
+        await settle();
+        assert(reasonOf(refusing)?.dataset.reason === "missing" && reasonOf(refusing).textContent === "Équipement introuvable dans le réseau",
+          "A network that holds no such equipment must say so: " + reasonOf(refusing)?.textContent);
+        refusing.setConfig({lan_entity:"sensor.synthetic"});
+        await settle();
+        assert(!reasonOf(refusing) && refusing.shadowRoot.querySelector(".card-content strong").textContent === "Réseau local",
+          "A card that is no longer limited to a branch has nothing to explain");
+        refusing.setConfig({lan_entity:"sensor.synthetic", root:"no-such-equipment"});
+        await settle();
+        refusing.remove();
+        assert(refusing.feedReason === undefined, "A detached card forgets why its branch could not be read");
+        // #45: the registered summary card refuses what it cannot read, before anything changes.
+        const strict = document.createElement("network-center-summary-card");
+        document.body.append(strict);
+        strict.setConfig({lan_entity:"sensor.synthetic", root:"0", card_mod:{style:"ha-card {}"}, view_layout:{position:"main"}});
+        strict.hass = {...refusingHass(), connection: answering};
+        await settle();
+        const heldRelease = strict.releaseFeed;
+        document.documentElement.lang = "fr-FR";
+        for (const [bad, option] of [[{root:42}, "root"], [{lan_entity:false}, "lan_entity"], [{wan_entity:["test"]}, "wan_entity"], [["root"], "type"]]) {
+          let message = "";
+          try { strict.setConfig(bad); } catch (error) { message = error.message; }
+          assert(message === "Configuration de carte invalide : " + option,
+            "The summary card must refuse " + JSON.stringify(bad) + " and name the option: " + message);
+        }
+        document.documentElement.lang = language;
+        assert(strict.config.lan_entity === "sensor.synthetic" && strict.config.card_mod.style === "ha-card {}" && strict.rootId === "0" &&
+          strict.releaseFeed === heldRelease && strict.shadowRoot.querySelector(".card-content strong").textContent === snapshot.nodes[0].name,
+          "A refused configuration must leave the card, its branch and its subscription as they were");
+        strict.remove();
+        // #47, #97: a tap that does nothing, and a page a card cannot go to.
+        const tapCard = document.createElement("network-center-tree-card");
+        document.body.append(tapCard);
+        tapCard.setConfig({tap_action:{action:"nothing"}, share_selection:true});
+        tapCard.hass = statusHass;
+        await settle();
+        const tapRow = () => tapCard.shadowRoot.querySelector(".tree label, .tree [role=treeitem] label") ?? tapCard.shadowRoot.querySelector("label");
+        let shared = 0, moved = 0, opened = 0;
+        const replaced = [];
+        const onShared = () => { shared++; }, onMoved = event => { moved++; replaced.push(event.detail?.replace); }, onInfo = () => { opened++; };
+        window.addEventListener("ha-network-center-selection", onShared);
+        window.addEventListener("location-changed", onMoved);
+        tapCard.addEventListener("hass-more-info", onInfo);
+        const urlBefore = location.href;
+        // What the History API was asked, whatever the browser keeps of a long history.
+        const historyCalls = [];
+        const nativePush = history.pushState, nativeReplace = history.replaceState;
+        history.pushState = function (...args) { historyCalls.push("push"); return nativePush.apply(this, args); };
+        history.replaceState = function (...args) { historyCalls.push("replace"); return nativeReplace.apply(this, args); };
+        await tapCard.selectNode(snapshot.nodes[1].node_id);
+        await settle();
+        assert(!tapCard.selectionState.id && !tapCard.record.details && shared === 1 && moved === 0 && opened === 0 &&
+          location.href === urlBefore, "A tap that does nothing opens no details, no more-info and no page, and still shares the selection");
+        tapCard.setConfig({tap_action:{action:"none"}});
+        await tapCard.selectNode(snapshot.nodes[1].node_id);
+        await settle();
+        assert(tapCard.selectionState.id === snapshot.nodes[1].node_id, "A stored none still opens the card's details");
+        document.documentElement.lang = "fr-FR";
+        for (const outside of ["https://example.invalid/page", "//example.invalid/page", "javascript:void(0)", "http://"]) {
+          let message = "";
+          try { tapCard.setConfig({tap_action:{action:"navigate", navigation_path:outside}}); } catch (error) { message = error.message; }
+          assert(message.startsWith("Configuration de carte invalide : navigation_path doit mener à une page de Home Assistant"),
+            "A page outside Home Assistant must be refused with the option named: " + outside + " → " + message);
+        }
+        document.documentElement.lang = language;
+        // A dashboard stored before that check: the tap goes nowhere, raises nothing and announces no change of page.
+        for (const replace of [false, true]) {
+          for (const outside of ["https://example.invalid/page", "http://"]) {
+            tapCard.config = {...tapCard.config, tap_action:{action:"navigate", navigation_path:outside, navigation_replace:replace}};
+            tapCard.applyCardAction(snapshot.nodes[1].node_id);
+          }
+        }
+        assert(moved === 0 && location.href === urlBefore && !historyCalls.length,
+          "A page outside Home Assistant must never reach the History API: " + historyCalls);
+        // A hash alone keeps the page and is announced, in both history modes.
+        tapCard.setConfig({tap_action:{action:"navigate", navigation_path:"#tap-check"}});
+        tapCard.applyCardAction(snapshot.nodes[1].node_id);
+        assert(moved === 1 && location.hash === "#tap-check" && historyCalls.join() === "push" && replaced.join() === "false",
+          "A hash must be pushed and announced: " + historyCalls + " · " + replaced);
+        tapCard.setConfig({tap_action:{action:"navigate", navigation_path:"#tap-replaced", navigation_replace:true}});
+        tapCard.applyCardAction(snapshot.nodes[1].node_id);
+        assert(moved === 2 && location.hash === "#tap-replaced" && historyCalls.join() === "push,replace" && replaced.join() === "false,true",
+          "A replaced page adds nothing to the history, and is announced as replaced: " + historyCalls + " · " + replaced);
+        history.pushState = nativePush;
+        history.replaceState = nativeReplace;
+        history.replaceState(null, "", urlBefore);
+        window.removeEventListener("ha-network-center-selection", onShared);
+        window.removeEventListener("location-changed", onMoved);
+        tapCard.remove();
         // The overview without tabs is offered in the card picker, named apart from the tabbed one.
         document.documentElement.lang = "fr-FR";
         const alone = window.customCards.filter(c => c.type === "network-center-home-card");

@@ -2,7 +2,7 @@
 
 [English](../tree-yaml.md) · [Schéma pour éditeur](../tree.schema.json) · [YAML des cartes Lovelace](cartes.md)
 
-Dans **Administration → Import et export YAML**, configurez les équipements et leurs liaisons physiques. Trois exemples sont validés et importés par les tests : [arbre minimal](../examples/tree/minimal.yaml), [switch et borne Wi-Fi](../examples/tree/ethernet.yaml) et [serveur avec plusieurs sondes](../examples/tree/monitored.yaml). Remplacez les entités de démonstration par celles de votre instance.
+Dans **Administration → Import et sauvegarde → Import et export YAML**, configurez les équipements et leurs liaisons physiques. Trois exemples sont validés et importés par les tests : [arbre minimal](../examples/tree/minimal.yaml), [switch et borne Wi-Fi](../examples/tree/ethernet.yaml) et [serveur avec plusieurs sondes](../examples/tree/monitored.yaml). Remplacez les entités de démonstration par celles de votre instance.
 
 ## Identité et câblage
 
@@ -89,7 +89,7 @@ La fusion associe chaque nœud fourni à son identité et remplace sa définitio
 
 Le schéma valide la structure dans votre éditeur YAML. L’aperçu vérifie aussi les références, les conflits d’identité, les cycles et les règles réseau. Téléchargez l’export actuel avant édition. Les réglages WAN et exclusions de découverte font partie de la sauvegarde complète des paramètres.
 
-## Inventaire réseau (.71)
+## Champs de l’inventaire
 
 [Exemple YAML testé](../examples/tree/inventory.yaml) · [Guide de l’inventaire](inventaire-reseau.md)
 

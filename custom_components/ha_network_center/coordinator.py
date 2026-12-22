@@ -32,6 +32,7 @@ from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
+from .radio_changes import RadioChangeTracker, security_findings
 from .const import (
     DOMAIN,
     FAILURE_GRACE,
@@ -45,6 +46,7 @@ from .health import Health, evaluate
 from .identity_probes import PROBES
 from .incidents import reconcile
 from .link_quality import LinkSources, published_links
+from .listeners import LISTENER_SOURCE, ListenerCache, ListenerClearing, ListenerIndex, ListenerSlots, listeners_to_check
 from .maintenance_state import MaintenanceState
 from .models import Node, Source, Status
 from .node_entities import NodeEntities
@@ -166,8 +168,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # assembled (they no longer change), newest last.
         self.journal_reads: dict[tuple[int, str, str | None], Future[Any]] = {}
         self.attachments = AttachmentTracker()
+        # The channel of each declared radio and the protection of each declared network, as the
+        # Wi-Fi listeners last heard them, and the findings an administrator marked as seen.
+        self.radio_changes = RadioChangeTracker()
+        self.security_seen: frozenset[str] = frozenset()
         # The topology whose removed devices the tracker has already forgotten.
         self._attachments_topology: Any = None
+        self._radio_changes_topology: Any = None
         self.journal_days: dict[tuple[str, str | None], dict[str, Any]] = {}
         self.import_lock = Lock()
         self.incidents: dict[UUID, Any] = {}
@@ -251,6 +258,18 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.placement_summary: tuple[int, int] | None = None
         self._wired_without_candidate = 0
         self._deduced_wifi: set[UUID] = set()
+        # Clients a Wi-Fi listener places, and what the listeners hear of each declared radio.
+        self._listener_wifi: set[UUID] = set()
+        self._heard_radios: dict[str, dict[str, Any]] = {}
+        # What each client said it can do when it asked to join, as a listener heard it.
+        self._wifi_capabilities: dict[UUID, dict[str, Any]] = {}
+        # The listeners' entities, and the BSSID slots kept equal to the declared radios.
+        self.listener_cache = ListenerCache()
+        self.listener_slots = ListenerSlots(hass)
+        self.listener_clearing = ListenerClearing(
+            hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass)))
+        # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
+        self.listener_radios: dict[str, str] = {}
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -385,6 +404,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if self.paused_since is not None:
             if not self.snapshot or self.configuration_revision != self.snapshot.get("configuration_revision"):
                 self._refresh()
+            self.sync_listener_clearing()
             return
         entities = {
             entity_id
@@ -472,6 +492,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         for remove in self.unsubscribe:
             remove()
         self.unsubscribe.clear()
+        self.listener_clearing.disarm()
+        self.listener_slots.cancel()
         _LOGGER.debug("Stopped supervision subscriptions")
 
     @callback
@@ -499,6 +521,26 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             self.refresh_failure = None
             ir.async_delete_issue(self.hass, DOMAIN, self.refresh_issue_id)
             _LOGGER.info("Supervision refresh recovered")
+
+    @callback
+    def sync_listener_clearing(self) -> None:
+        """Keep the listeners empty through a pause while their source is off, and only then.
+
+        Turning the listeners' source off leaves them nothing to listen to. While supervision
+        runs, each refresh empties their slots and their radio to follow and tries a failed
+        write again; during a pause no refresh runs, so the watch does it in their place,
+        from the moment both hold (the source turned off during a pause, a pause begun with
+        the source off, a start in that state) until one of them ends.
+        """
+        if self.paused_since is not None and LISTENER_SOURCE in self.source_states.disabled:
+            self.listener_clearing.arm()
+        else:
+            self.listener_clearing.disarm()
+
+    def _clear_listeners(self, index: ListenerIndex, again_after: float) -> None:
+        """Empty the slots and the radio to follow of the listeners of ``index``."""
+        self.effects.run("listener_slots", self.listener_slots.reconcile, index, self.topology, False,
+                         dt_util.utcnow().timestamp(), self.listener_radios, again_after)
 
     @property
     def refresh_issue_id(self) -> str:
@@ -528,6 +570,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         entities = er.async_get(self.hass)
         readings, changes, old_ids = self._evaluate(now, entities, trace)
         self.effects.run("incident_events", self._announce_incidents, changes, old_ids)
+        # The listeners receive the declared BSSIDs, or nothing while their source is off.
+        self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(entities),
+                         self.topology, LISTENER_SOURCE not in self.source_states.disabled, now, self.listener_radios)
         payload, previous_evidence = self._build_snapshot(readings, entities, now)
         if payload == self.snapshot:
             return
@@ -553,6 +598,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         readings = self._read_sources(entities, now, trace)
         self._trace_sources(readings)
         self._track_attachments(readings, now)
+        self._track_radios(readings, now)
         self.node_power = published_power(self.node_power, readings.node_power)
         self.link_quality = published_links(self.link_quality, readings.link_quality, now, self.thresholds)
         checkins = {key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
@@ -589,6 +635,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What the equipment rows read besides the health: kept for them and for get_node.
         self._wired_without_candidate = 0
         self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
+        self._listener_wifi, self._heard_radios = readings.listener_wifi, readings.heard_radios
+        self._wifi_capabilities = readings.wifi_capabilities
         self._ports, self._path_rates = readings.ports, readings.path_rates
         self._detected_links = readings.detected_links
         self.radio_fills = readings.radio_fills
@@ -625,6 +673,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                       node=str(node.node_id), device=node.device_id, before=before, after=after,
                       facts={"setting": list(fields)})
 
+    def wifi_security(self) -> list[dict[str, Any]]:
+        """What the protection of the declared networks leaves to review, as the listeners last heard them."""
+        return security_findings(self._radio_nodes(), self._heard_radios, self.security_seen)
+
     def _build_snapshot(self, readings: RefreshReadings, entities: Any,
                         now: float) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         """Arrange what this refresh decided into the snapshot, and keep the evidence get_node serves.
@@ -648,7 +700,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             address_plans=self._address_plans(), address_findings=self.address_findings,
             access_point_detail_missing=self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
+            listener_attention=listeners_to_check(
+                self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
+                LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
+            wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
             supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,
             global_maintenance=self.global_maintenance, global_maintenance_until=self.global_maintenance_until,

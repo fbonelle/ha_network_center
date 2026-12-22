@@ -18,10 +18,10 @@ Les neuf interrupteurs de **Configuration → Fonctionnement** sont indépendant
 
 Les neuf interrupteurs se trouvent dans **Configuration → Fonctionnement**. Ouvrez **Configuration → Découverte** pour préparer les destinataires, même lorsque les notifications sont désactivées. Les destinataires choisis apparaissent en pastilles ; retirez-en un avec sa ×, et ajoutez-en un depuis **Ajouter un destinataire**, qui liste les autres entités `notify.*`. Ces destinataires reçoivent les notifications de nouveaux appareils ; les alertes d’absence utilisent le destinataire de leur règle d’alerte. Une liste vide utilise les notifications persistantes de Home Assistant lorsque les notifications sont activées. **Périmètre de découverte** permet d’inclure les voisins ARP des interfaces de conteneurs lors des prochaines recherches. Dans l’inventaire, **Régler la découverte…** ouvre ces réglages dans une fenêtre par-dessus l’inventaire, sans lancer de recherche et sans quitter l’onglet.
 
-![Surveillance et seuils](../screenshots/network-controls-fr.png)
+![Les interrupteurs de Configuration → Fonctionnement](../screenshots/network-controls-fr.png)
 ![Découverte, destinataires et filtre ARP](../screenshots/discovery-settings-fr.png)
 
-Dans **Paramètres → Appareils et services → Centre réseau → Configurer → Inventaire réseau**, cinq réglages indépendants disposent aussi chacun d’un interrupteur Home Assistant utilisable dans une automatisation.
+Dans **Paramètres → Appareils et services → Centre réseau → Configurer → Inventaire réseau**, le formulaire porte les quatre réglages ci-dessous. Chacun d’eux, comme chacune des neuf commandes de **Configuration → Fonctionnement**, a aussi un interrupteur Home Assistant utilisable dans un tableau de bord ou une automatisation.
 
 | Réglage | Valeur initiale | Effet |
 | --- | --- | --- |
@@ -45,6 +45,7 @@ Dans **Historique**, sélectionnez le tracker de présence ou le capteur de conn
 | Traceurs de clients du routeur | L’adresse IPv4 et le nom d’hôte qu’une intégration de routeur donne pour chaque client, lus dans les attributs du traceur | L’adresse d’un client présent est une lecture du réseau ; la dernière adresse d’un client absent est gardée comme sa dernière connue. |
 | L’appareil lui-même | L’adresse IPv4 qu’un appareil indique dans l’un de ses capteurs Home Assistant, l’hôte que surveille une sonde ping Uptime Kuma, l’adresse de la page de configuration de l’appareil | Utilisées seulement tant qu’aucune lecture du réseau ne donne d’adresse, dans cet ordre. Adresses privées uniquement. |
 | Table de voisinage IPv4 locale (ARP) | Correspondances Ethernet résolues visibles depuis le système Linux de Core, y compris les équipements sans nom | Lecture sans émission de paquets. Avec le balayage des adresses, facultatif, Home Assistant résout d’abord chaque adresse de ses propres réseaux privés, pour que la table contienne aussi les équipements avec lesquels il n’a jamais échangé. Un conteneur peut ne voir que son réseau virtuel. Une entrée peut persister après déconnexion. |
+| [Écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi), quand il y en a un | Un client qu’il entend échanger des trames avec un BSSID déclaré : il rejoint l’appareil de son adresse MAC, ou arrive dans **Nouveaux** | Optionnel. Un écouteur entend un canal à la fois, dans sa propre portée, et seulement les BSSID que vous avez déclarés. |
 | Topologie enregistrée | Équipements créés, associés ou ignorés | La décision reste consultable après disparition de la source. Les suggestions encore à examiner dépendent des sources disponibles lors de l’actualisation. |
 
 Pour couvrir un autre segment, vous pouvez exploiter les trackers enregistrés par une intégration telle que Nmap Tracker, configurée pour ce réseau ; un tracker rattaché à un équipement configuré compte aussi pour sa présence (voir le guide). mDNS, SSDP et OUI enrichissent séparément les fiches. Pour déterminer la borne et la bande d’un client, il faut une observation Wi-Fi.
@@ -97,18 +98,18 @@ Les exports YAML et les sauvegardes peuvent contenir des adresses et identifiant
 | Besoin | Intégration HA | Utilisation avec Centre réseau |
 | --- | --- | --- |
 | Inventorier un autre sous-réseau | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Configurer les plages dans HA. Les trackers enregistrés peuvent ensuite apparaître dans l’inventaire. |
-| Observer les clients d’une borne ASUS | [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) | Exploiter les trackers disponibles. Vérifier ce que le modèle expose avant de conclure sur la borne ou la bande. |
+| Observer les clients d’une borne ASUS | [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) ou [ASUSRouter](https://github.com/Vaskivskyi/ha-asusrouter) | Exploiter leurs traceurs pour la présence, l’adresse et le nom d’hôte. Ils ne nomment ni la borne ni la bande : un capteur BSSID du client ou la question de placement les donne. |
 | Observer le lien Internet | [UPnP/IGD](https://www.home-assistant.io/integrations/upnp/) | Si le routeur le fournit, sélectionner le capteur binaire de connectivité WAN. Les compteurs cumulés d’octets doivent être convertis en débits avant utilisation comme mesures de vitesse. |
 | Connaître l’état et la vitesse d’un port de switch | [SNMP](https://www.home-assistant.io/integrations/snmp/) | Les capteurs HA peuvent interroger des OID documentés du switch. L’import automatique des voisins LLDP et le rapprochement des ports restent des extensions possibles. |
 | Réutiliser un contrôleur réseau | [UniFi Network](https://www.home-assistant.io/integrations/unifi/) ou [TP-Link Omada](https://www.home-assistant.io/integrations/tplink_omada/) | Étudier des adaptateurs pour les entités réellement exposées par le contrôleur. Omada concerne les installations équipées d’un contrôleur et de matériel compatible. |
 
 ## Changements du réseau
 
-Ouvrez **Centre réseau → Journal → Changements du réseau**. Chaque ligne indique l’heure d’observation, l’équipement, le changement et sa source. Un changement d’adresse IP ou de borne affiche l’ancienne et la nouvelle valeur ; une nouvelle borne radio nomme son réseau et son BSSID. Cliquez sur le nom pour ouvrir la fiche de topologie ou celle de l’inventaire. Si la fiche a disparu, le journal conserve le nom et les informations du relevé.
+Ouvrez **Centre réseau → Journal**. Chaque ligne indique l’heure d’observation, l’équipement, le changement et sa source. Un changement d’adresse IP ou de borne affiche l’ancienne et la nouvelle valeur ; une nouvelle borne radio nomme son réseau et son BSSID. Cliquez sur le nom pour ouvrir la fiche de topologie ou celle de l’inventaire. Si la fiche a disparu, le journal conserve le nom et les informations du relevé.
 
 Les commandes de date et d’actualisation permettent de parcourir les journées dans le fuseau horaire choisi dans Home Assistant (serveur ou local). **Aujourd’hui** revient à la date courante. **Actualiser** conserve la journée affichée. Un bouton signale les nouveaux changements sans déplacer la lecture. Activez **History** et **Recorder** dans Home Assistant et incluez l’entité événement du journal dans Recorder. La durée de conservation dépend de vos réglages Recorder.
 
-Le premier inventaire établit une référence silencieuse. Les analyses suivantes, manuelles ou automatiques, consignent les nouveaux équipements, les sources supplémentaires et les changements d’IP sans ambiguïté. La supervision consigne les changements de borne confirmés et le retour après au moins 24 heures observées hors ligne. Une pause ou un redémarrage remet ce délai à zéro. Les décisions de rapprochement sont également consignées. Les notifications et les événements destinés aux automatisations peuvent rester désactivés.
+Le premier inventaire établit une référence silencieuse. Les analyses suivantes, manuelles ou automatiques, consignent les nouveaux équipements, les sources supplémentaires et les changements d’IP sans ambiguïté. La supervision consigne les changements de borne confirmés et le retour après au moins 24 heures observées hors ligne. Une pause ou un redémarrage remet ce délai à zéro. Les décisions de rapprochement sont également consignées. Les notifications et les événements destinés aux automatisations peuvent rester désactivés. La [section Journal du guide d’utilisation](user-guide.md#journal) décrit chaque famille de lignes, des pannes à ce qui a été fait aux réglages.
 
 ![Changements du réseau](../screenshots/changes-fr.png)
 

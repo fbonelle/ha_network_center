@@ -1,0 +1,160 @@
+# Network Center Wi-Fi listener
+
+[Français](README.fr.md)
+
+The listener tells Network Center which access point each Wi-Fi client is talking to, when
+the router does not say it. It uses a spare Wi-Fi card in monitor mode: it only listens,
+transmits nothing, keeps only the frames of the access points Network Center declares, and
+never reads their content, which is encrypted anyway.
+
+It publishes to Home Assistant through MQTT discovery: one device tracker per client heard
+(with what the client said it can do when it joined: its Wi-Fi generation and its bands),
+one diagnostic sensor per declared radio heard (its channel, with what the radio announces:
+width, standard, protection of the network, aids to roaming), measure sensors for each radio
+(the signal the listener receives it with and, for a radio that announces its load, its
+clients and how busy its channel is), three measure sensors of its own (frames heard and
+dropped a minute, clients heard), and five text entities through which Network Center hands
+it the BSSIDs to listen to (four) and the radio to follow (one). Entity identifiers are in
+English and the same in every language (`sensor.hnc_listener_<id>_status`…); only the names
+follow `LISTENER_LANGUAGE`. The topics and payloads are described in
+[the listener contract](../docs/listener-contract.md).
+
+## Requirements
+
+- A Linux host with a Wi-Fi card that supports monitor mode (`iw list` shows `monitor` among
+  the supported interface modes) and is not used for anything else.
+- The card left alone by NetworkManager. With NetworkManager, add
+  `/etc/NetworkManager/conf.d/hnc-listener.conf`:
+
+  ```ini
+  [keyfile]
+  unmanaged-devices=interface-name:wlan0
+  ```
+
+  then `sudo systemctl reload NetworkManager`.
+- An MQTT broker connected to Home Assistant, and a broker user for the listener (see
+  [The broker account](#the-broker-account)).
+
+## Installation
+
+```yaml
+services:
+  wifi-listener:
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.9
+    network_mode: host          # the card is an interface of the host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW] # monitor mode and capture, nothing else
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/run/hnc-listener]
+    environment:
+      LISTENER_INTERFACE: wlan0
+      LISTENER_LANGUAGE: en
+      MQTT_HOST: homeassistant.local
+      MQTT_USERNAME: wifi-listener
+      MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
+    secrets: [mqtt_password]
+secrets:
+  mqtt_password:
+    file: ./mqtt_password
+```
+
+`docker compose up -d`, then the **Wi-Fi listener** device appears in Home Assistant under
+Settings → Devices & services → MQTT. Stopping the container puts the card back in station
+mode. The image carries a health check: `docker ps` shows the container `unhealthy` when the
+capture has stopped, the broker is out of reach or the service no longer reports.
+
+## Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LISTENER_INTERFACE` | required | The Wi-Fi interface to listen with. |
+| `LISTENER_NAME` | the translated "Wi-Fi listener" | Name of the device in Home Assistant. |
+| `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. The entity identifiers stay in English. |
+| `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. |
+| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
+| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. |
+| `DISCOVERY_PREFIX` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
+| `AWAY_AFTER_SECONDS` | `300` | A client not heard for this long is away (30–86,400). |
+| `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). |
+| `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Logs carry counts only, never an address or a name. |
+
+## The broker account
+
+Give the listener an account of its own on the broker, limited to what it publishes and reads.
+`<id>` is the MAC address of its Wi-Fi card, in twelve lowercase hexadecimal digits without
+separators (`ip link show <interface>` gives it; the listener's device in Home Assistant shows
+it too).
+
+| Topic | Access | What it carries |
+| --- | --- | --- |
+| `ha_network_center/listener/<id>/#` | read and write | Its status (which the broker turns to offline when it disappears), its state, the BSSID slots and the radio to follow (which Network Center writes under `…/set`), the clients and the radios it hears. It reads them back when it starts, to take up where it stopped. |
+| `homeassistant/+/hnc_listener_<id>/+/config` | write | The discovery of its entities, and their removal. |
+| `homeassistant/status` | read | Home Assistant's start, after which the discovery is sent again. |
+
+With Mosquitto, an access control file (`acl_file`) that allows this and nothing else, for a
+listener whose card is `02:00:5e:00:ff:01` and whose account is `wifi-listener`:
+
+```text
+user wifi-listener
+topic readwrite ha_network_center/listener/02005e00ff01/#
+topic write homeassistant/+/hnc_listener_02005e00ff01/+/config
+topic read homeassistant/status
+```
+
+Replace `homeassistant` with your discovery prefix if you changed it. The account Home
+Assistant itself uses needs to read and write the same topics, as it already does for its
+other MQTT devices. A second listener gets its own account and its own three lines.
+
+Network Center does not widen what this account can reach. It publishes the BSSID slots and
+the radio to follow itself, on the `…/set` topics above, and never through the listener's
+entities: whatever a discovery message says of an entity's own commands, Home Assistant is
+not made to publish anywhere else on the listener's behalf.
+
+## What to expect
+
+One card hears one channel at a time: with access points on several channels, the listener
+goes from one to the other, so a client that sends little may be heard a few seconds late. It
+hears 6 GHz when its card does (see below). To hear the clients of one radio all the time, choose that radio as the
+listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
+changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the
+client, not the quality of the client's link.
+
+A listener reports what is on the air and identifies no sender: anyone within radio range can
+send a beacon that carries one of your BSSIDs, and the channel, the protection or the load such
+a beacon announces is read like any other. Network Center only shows it and tells it in the
+Journal; nothing is ever changed on your network because of it. A value no radio could
+announce (a channel that does not exist on the band heard, a network name longer than
+32 bytes) is left out.
+
+**6 GHz.** The listener hears 6 GHz with a Wi-Fi 6E or Wi-Fi 7 card that supports monitor mode
+on that band. It uses the frequencies the card lists as usable when the container starts:
+`iw phy <phy> info` must show 6 GHz frequencies (5955 MHz and above) that are not marked
+`(disabled)`; `no IR` is fine, since the listener never transmits. A card or a regulatory domain
+that keeps them disabled leaves the listener on 2.4 and 5 GHz, and the container has to be
+restarted once they are enabled. Some cards (Intel's, according to Intel's support forum) only
+enable 6 GHz after a scan made in station mode has told them which country they are in; the
+listener never scans, because a scan may transmit, so that scan is yours to run on the host
+before starting the container. Network Center shows the bands each listener hears and gives
+it the 6 GHz radios only when it hears that band. With more channels to go through, the pass
+that looks for a radio takes longer (a quarter of a second per channel, 24 more channels in
+Europe); **Radio to follow** avoids it. This part is covered by tests on synthetic frames and
+has not been run on a 6 GHz card yet.
+
+## In Network Center
+
+Network Center finds the listener by itself: nothing is set. A listener is optional, and several
+can run side by side. It writes the BSSIDs declared under **Radios and Wi-Fi networks**, on the
+bands this listener can hear, into the four **BSSIDs to listen to** entities, places each
+client heard under the access point of its BSSID, adds the clients the router does not list to
+the inventory, and offers what the listener hears of each radio in the radio window. The
+record of an access point shows what its radios announce (protection of each network, load,
+aids to roaming), and the record of a device what it said it can do when it joined. The
+listener publishes a client when it joins, moves, leaves or comes back, never on a schedule:
+Network Center holds a client present for as long as the listener is online and listening.
+**Radio to follow**, under **Configuration → Network sources → Wi-Fi listeners**, is written to
+the listener's entity of that name, with the BSSIDs of the radio chosen. Turning
+**Wi-Fi listeners** off in **Configuration → Network sources** empties those entities: the
+listener then keeps nothing. See [Wi-Fi listeners](../docs/user-guide.md#wi-fi-listeners).

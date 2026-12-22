@@ -145,8 +145,55 @@ jobs:
   validation:
     needs: version
     uses: ./.github/workflows/validate.yml
+  listener:
+    # The image of the passive Wi-Fi listener (listener/) ships with the integration of the same
+    # version. It is built and tested here, its packages inventoried and scanned, and saved as an
+    # archive: publication pushes that very archive, never a new build.
+    needs: version
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version of the listener
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          listener=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' listener/src/hnc_listener/__init__.py)
+          project=$(python3 -c 'import tomllib; print(tomllib.load(open("listener/pyproject.toml", "rb"))["project"]["version"])')
+          test "$listener" = "$VERSION"
+          test "$project" = "$VERSION"
+          printf 'TRIVY_IMAGE=%s\n' "$(jq -er .trivy .github/qualification-images.json)" >> "$GITHUB_ENV"
+      - name: Build, test and save the image
+        env:
+          VERSION: ${{ inputs.version }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/ha-network-center-listener
+        run: |
+          docker build --pull --target test --progress plain listener
+          docker build --pull --target runtime --tag "$IMAGE:$VERSION" listener
+          docker run --rm --entrypoint python "$IMAGE:$VERSION" -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema", "coverage")))'
+          docker save "$IMAGE:$VERSION" | gzip -n > listener-image.tar.gz
+      - name: Inventory and scan the image
+        # The packages of the image, as a CycloneDX inventory, and a refusal of any fixed HIGH or
+        # CRITICAL vulnerability. Trivy reads the saved archive and downloads its advisory database.
+        run: |
+          scripts/in_image.sh --network bridge --out listener-sbom.cdx.json --entrypoint trivy "$TRIVY_IMAGE" \
+            image --input listener-image.tar.gz --format cyclonedx --output listener-sbom.cdx.json
+          scripts/in_image.sh --network bridge --entrypoint trivy "$TRIVY_IMAGE" \
+            image --input listener-image.tar.gz --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: listener-image
+          path: |
+            listener-image.tar.gz
+            listener-sbom.cdx.json
+          if-no-files-found: error
+          overwrite: true
   qualify:
-    needs: [deprecations, tests, security, compatibility, validation]
+    needs: [deprecations, tests, security, compatibility, validation, listener]
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
     timeout-minutes: 10
     permissions:
@@ -173,6 +220,10 @@ jobs:
         with:
           name: browser-verification
           path: ${{ runner.temp }}/artifacts/browser-verification
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: listener-image
+          path: ${{ runner.temp }}/artifacts/listener-image
       - name: Assemble the release bundle and verify checksums
         env:
           VERSION: ${{ inputs.version }}
@@ -187,13 +238,14 @@ jobs:
             artifacts/integration-development-package/ha_network_center.zip.sha256 \
             artifacts/frontend-build-sbom/frontend-sbom.cdx.json artifacts/frontend-build-sbom/runtime-sbom.cdx.json \
             artifacts/browser-verification/frontend-coverage.json \
-            artifacts/backend-coverage/backend-coverage.xml release/
+            artifacts/backend-coverage/backend-coverage.xml \
+            artifacts/listener-image/listener-image.tar.gz artifacts/listener-image/listener-sbom.cdx.json release/
           cd release
           sha256sum --check --strict "$package.sha256" ha_network_center.zip.sha256
           jq -n --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
             '{version: $version, commit: $commit, qualification_run: $run}' > qualification.json
           sha256sum "$package" "$package.sha256" ha_network_center.zip ha_network_center.zip.sha256 frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml \
-            qualification.json > SHA256SUMS
+            listener-image.tar.gz listener-sbom.cdx.json qualification.json > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qualified-release
@@ -208,6 +260,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      packages: write
     steps:
       - name: Verify and publish the qualified bundle
         env:
@@ -240,4 +293,22 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes \
             "ha_network_center-$VERSION.zip" "ha_network_center-$VERSION.zip.sha256" \
             ha_network_center.zip ha_network_center.zip.sha256 \
-            frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml qualification.json SHA256SUMS
+            frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml qualification.json SHA256SUMS \
+            listener-sbom.cdx.json
+      - name: Publish the qualified listener image
+        # The archive checked above is loaded and pushed as it was qualified; the digest the
+        # registry gives it is attached to the release, so that a deployment can pin it.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/ha-network-center-listener
+        run: |
+          cd "$RUNNER_TEMP/release"
+          loaded=$(gunzip -c listener-image.tar.gz | docker load | sed -n 's/^Loaded image: //p')
+          test "$loaded" = "$IMAGE:$VERSION"
+          printenv GH_TOKEN | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+          digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$VERSION" | grep -m1 "^$IMAGE@sha256:")
+          docker logout ghcr.io
+          printf '%s:%s\n%s\n' "$IMAGE" "$VERSION" "$digest" > listener-image.txt
+          gh release upload "$VERSION" listener-image.txt --repo "$GITHUB_REPOSITORY"

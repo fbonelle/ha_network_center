@@ -20,8 +20,28 @@ const radioWidths: Record<number, number[]> = {2.4: [20, 40], 5: [20, 40, 80, 16
 const bssidPattern = /^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
 
 /** The widths a radio can use: 320 MHz needs Wi-Fi 7. */
-function radioWidthChoices(column: RadioColumn): number[] {
+function radioWidthChoices(column: {band?: number; standard?: WifiStandard}): number[] {
   return (radioWidths[column.band ?? 0] ?? []).filter(width => width < 320 || !column.standard || column.standard === "wifi7");
+}
+
+/**
+ * What a Wi-Fi listener hears of a radio that its declaration leaves unspecified: the standard
+ * its band has, and the channel width its band and its standard allow. A declared value is
+ * never replaced.
+ */
+function radioHeardFill(band: number, standard: WifiStandard | undefined, width: number | undefined,
+    heard: HeardRadio): {standard?: WifiStandard; width?: number} {
+  const filled = !standard && heard.standard && radioStandards[band]?.includes(heard.standard) ? heard.standard : undefined;
+  const wide = !width && heard.channel_width_mhz
+    && radioWidthChoices({band, standard: standard ?? filled}).includes(heard.channel_width_mhz) ? heard.channel_width_mhz : undefined;
+  return {...(filled ? {standard: filled} : {}), ...(wide ? {width: wide} : {})};
+}
+
+/** Whether a Wi-Fi listener hears something a declared radio of this equipment does not specify yet. */
+function radiosHeardToFill(node: {wifi_radios?: WifiRadio[]; heard_radios?: HeardRadio[]}): boolean {
+  return (node.wifi_radios ?? []).some(radio => radio.band_ghz != null && (node.heard_radios ?? []).some(heard =>
+    heard.band_ghz === radio.band_ghz && radio.networks.some(network => network.bssid === heard.bssid)
+    && Object.keys(radioHeardFill(heard.band_ghz, radio.standard, radio.channel_width_mhz, heard)).length > 0));
 }
 
 /** The grid of one equipment, read from its declared radios. */
@@ -93,6 +113,8 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   const {columns, rows} = radioGrid(previous);
   let nextId = columns.length;
   let meshRole = node.mesh_role ?? "", backhaul = node.backhaul ?? "";
+  // What the Wi-Fi listeners hear of the equipment's BSSIDs when the window opens.
+  const heardRadios = node.heard_radios ?? [];
   const openedMeshRole = meshRole, openedBackhaul = backhaul;
   const initial = JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]);
   let proposals = (snapshot.wifi_proposals ?? []).filter(item => item.node_id === nodeId);
@@ -131,7 +153,9 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     line.append(caption, control);
     return line;
   };
-  const bandOf = (column: RadioColumn) => column.band == null ? words.band_unknown : bandText(language, column.band);
+  // Two radios of one band are told apart by their place, as everywhere a radio is named.
+  const bandOf = (column: RadioColumn) => column.band == null ? words.band_unknown
+    : radioBandName(language, column.band, radioPlace(columns, column, item => item.band));
 
   function addProposal(proposal: WifiProposal) {
     let column = columns.find(item => item.band === proposal.band_ghz);
@@ -238,12 +262,22 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       card.append(head, help);
       return card;
     }
-    head.append(select(words.band, radioBands.map(band => [String(band), bandText(language, band)]), String(column.band), value => {
+    // The name of the radio, with the channel a Wi-Fi listener hears it on.
+    const title = document.createElement("strong");
+    title.textContent = bandOf(column);
+    head.append(title);
+    const channel = heardOf(column)?.channel;
+    if (channel != null) {
+      const heardOn = document.createElement("small");
+      heardOn.textContent = format(words.heard_channel, {channel: channel.toLocaleString(language)});
+      head.append(heardOn);
+    }
+    const bandChoice = select(words.band, radioBands.map(band => [String(band), bandText(language, band)]), String(column.band), value => {
       column.band = Number(value);
       if (column.standard && !radioStandards[column.band].includes(column.standard)) column.standard = undefined;
       if (column.width && !radioWidthChoices(column).includes(column.width)) column.width = undefined;
       render();
-    }));
+    });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "nc-icon-button";
@@ -272,7 +306,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     rateBox.append(rate, unit);
     const widths: [string, string][] = [["", words.unspecified],
       ...radioWidthChoices(column).map(value => [String(value), value.toLocaleString(language) + " MHz"] as [string, string])];
-    card.append(head,
+    card.append(head, labelled(words.band, bandChoice),
       labelled(words.standard, select(words.standard, standards, column.standard ?? "", value => {
         column.standard = (value || undefined) as WifiStandard | undefined;
         if (column.width && !radioWidthChoices(column).includes(column.width)) column.width = undefined;
@@ -281,7 +315,57 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       labelled(words.max_rate, rateBox),
       labelled(words.channel_width, select(words.channel_width, widths, column.width ? String(column.width) : "",
         value => { column.width = value ? Number(value) : undefined; })));
+    const heard = heardLine(column);
+    if (heard) card.append(heard);
     return card;
+  }
+
+  /** What a Wi-Fi listener hears of one of this radio's BSSIDs, on its band. */
+  function heardOf(column: RadioColumn): HeardRadio | undefined {
+    const addresses = new Set(rows.map(row => row.cells.get(column.id)?.bssid.trim().toLowerCase().replace(/-/g, ":"))
+      .filter((value): value is string => !!value));
+    return heardRadios.find(item => addresses.has(item.bssid) && item.band_ghz === column.band);
+  }
+
+  /**
+   * What a Wi-Fi listener hears of this radio's BSSIDs, read from the record: its channel, its
+   * width and its standard. **Fill in** puts the standard and the width into the card where
+   * they are not specified yet, when the band and the standard allow them; nothing is saved
+   * before Save, and a value already chosen is never replaced.
+   */
+  function heardLine(column: RadioColumn): HTMLElement | undefined {
+    const heard = heardOf(column);
+    if (!heard || column.band == null) return undefined;
+    const facts = [heard.channel != null ? format(words.heard_channel, {channel: heard.channel.toLocaleString(language)}) : "",
+      heard.channel_width_mhz != null ? heard.channel_width_mhz.toLocaleString(language) + " MHz" : "",
+      heard.standard ? words.standards[heard.standard] : ""].filter(Boolean).join(" · ");
+    if (!facts) return undefined;
+    const line = document.createElement("div");
+    line.className = "nc-radio-heard";
+    const text = document.createElement("p");
+    text.className = "nc-field-help";
+    text.textContent = format(words.heard, {facts});
+    line.append(text);
+    const {standard, width} = radioHeardFill(column.band, column.standard, column.width, heard);
+    if (standard || width) {
+      const fill = document.createElement("button");
+      fill.type = "button";
+      fill.className = "nc-button";
+      fill.dataset.kind = "quiet";
+      // The button says what it fills in: a standard already chosen is not named.
+      fill.textContent = format(words.heard_fill, {facts: [standard ? words.standards[standard] : "",
+        width ? width.toLocaleString(language) + " MHz" : ""].filter(Boolean).join(" · ")});
+      fill.title = words.heard_hint;
+      fill.setAttribute("aria-label", format(words.heard_fill_label, {band: bandOf(column)}));
+      fill.onclick = () => {
+        if (standard) column.standard = standard;
+        if (width) column.width = width;
+        console.debug("[ha_network_center] Radio filled in from a Wi-Fi listener: standard=%s, width=%s", !!standard, !!width);
+        render();
+      };
+      line.append(fill);
+    }
+    return line;
   }
 
   function grid() {
@@ -357,6 +441,14 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     return table;
   }
 
+  /** The grid in a box of its own: with many radios it scrolls there, never the window. */
+  function gridBox() {
+    const box = document.createElement("div");
+    box.className = "nc-radio-grid-box";
+    box.append(grid());
+    return box;
+  }
+
   function section(title: string, hint: string, ...content: HTMLElement[]) {
     const block = document.createElement("section");
     block.className = "nc-radio-section";
@@ -414,7 +506,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     shell.body.replaceChildren(
       ...(proposals.length ? [proposalStrip()] : []),
       section(words.radios, words.radios_hint, cards, empty, addRadio),
-      section(words.networks, words.networks_hint, ...(columns.length ? [grid()] : []), addNetwork),
+      section(words.networks, words.networks_hint, ...(columns.length ? [gridBox()] : []), addNetwork),
       section(words.place, "", place),
       ...(refusals.length ? [refusalStrip()] : []));
     footer();

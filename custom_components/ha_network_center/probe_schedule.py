@@ -21,6 +21,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .const import PROBE_INTERVAL_HOURS, PROBE_START_HOUR, SUPERVISION_DEFAULTS, SUPERVISION_RANGES
+from .finite import is_finite
 
 # The calendar day cycles of several days are counted from, so that they fall on the same days whatever the start.
 _REFERENCE = date(2026, 1, 1)
@@ -89,7 +90,7 @@ def next_cycle(now: float, hours: int, hour: int | None) -> float | None:
 
 def due(asked_at: Any, now: float, hours: int, hour: int | None, forced_at: float | None = None) -> bool:
     """Whether a device last asked at ``asked_at`` (None: never) is to be asked now."""
-    if not isinstance(asked_at, (int, float)) or isinstance(asked_at, bool) or not math.isfinite(asked_at):
+    if not is_finite(asked_at):
         return True
     if forced_at is not None and asked_at < forced_at:
         return True

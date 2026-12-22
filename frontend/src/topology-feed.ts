@@ -20,7 +20,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
         try {
           receive(snapshot, delta);
         } catch (error) {
-          console.warn("[ha_network_center] A view failed on a topology revision: error=%s", (error as Error | null)?.name ?? "Error");
+          console.warn("[ha_network_center] A view failed on a topology revision: error=%s", errorClass(error));
         }
       }
     };

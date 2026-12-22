@@ -15,6 +15,7 @@ from custom_components.ha_network_center.const import (
     BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, PROBE_START_HOUR,
     SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, SUPERVISION_DEFAULTS, VIRTUAL_NEIGHBORS,
 )
+from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES
 from custom_components.ha_network_center.source_repairs import REPAIR_TARGET
 
 ROUTER, CLIENT, PRINTER = (str(UUID(int=value)) for value in (1, 2, 3))
@@ -225,9 +226,16 @@ class SettingsTests(unittest.TestCase):
 
     def test_inventory_settings_keep_unlisted_values(self):
         flow, _ = options_flow(options={DISCOVERY_NOTIFY_TARGETS: ["notify.synthetic"]})
-        with patch.object(config_flow, "source_catalog", return_value=[{"key": "arp", "name": "ARP"}]):
+        words = {"component.ha_network_center.selector.source.options.wifi_listener": "Écouteurs Wi-Fi"}
+        catalog = [{"key": "arp", "name": "ARP"}, {"key": "wifi_listener", "name": "Wi-Fi listeners"}]
+        with patch.object(config_flow, "source_catalog", return_value=catalog), \
+                patch.object(config_flow, "async_get_translations", new=AsyncMock(return_value=words)):
             form = run(flow.async_step_inventory_settings())
         self.assertEqual(form["step_id"], "inventory_settings")
+        # A source of this integration is named in the language of Home Assistant; the others keep their name.
+        sources = next(field for key, field in form["data_schema"].schema.items() if key == DISABLED_SOURCES)
+        self.assertEqual(sources.config["options"], [{"value": "arp", "label": "ARP"},
+                                                     {"value": "wifi_listener", "label": "Écouteurs Wi-Fi"}])
         values = {**NETWORK_CONTROLS, VIRTUAL_NEIGHBORS: True}
         saved = run(flow.async_step_inventory_settings(values))
         self.assertEqual(saved["data"][DISCOVERY_NOTIFY_TARGETS], [], "an emptied recipient list is saved empty")

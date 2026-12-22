@@ -14,10 +14,11 @@ Link = Literal["wired", "wifi", "mesh", "unknown"]
 
 
 class Attachment(TypedDict):
-    """The parent and the declared link a record had when a window was opened."""
+    """The parent, the declared link and the router network a record had when a window was opened."""
 
     parent_id: str | None
     link: Link | None
+    router_id: NotRequired[str | None]
 
 
 class UpdateNodes(TypedDict):

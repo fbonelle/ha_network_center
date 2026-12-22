@@ -39,7 +39,7 @@ from .measurements import measurement
 from .models import Node
 from .sources import kuma_host_binding
 from .thresholds import (
-    DEFAULTS, LATENCY_FAILED_MS, LINK_STALE_MINUTES, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM,
+    DEFAULTS, LATENCY_FAILED_MS, LINK_STALE_MINUTES, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, signal_level,
 )
 from .wifi import tracker_medium
 
@@ -64,11 +64,6 @@ RESPONSE_STEP_MS = 5.0
 HISTORY_HOURS = 24
 HISTORY_BUCKET_SECONDS = 1800
 HISTORY_ROWS = 5000
-
-
-def signal_level(dbm: float, limits: Mapping[str, float] = DEFAULTS) -> str:
-    """How a signal reads: `good` from the good level, `fair` down to the fair one, `weak` below."""
-    return "good" if dbm >= limits[SIGNAL_GOOD_DBM] else "fair" if dbm >= limits[SIGNAL_FAIR_DBM] else "weak"
 
 
 def response_level(ms: float, limits: Mapping[str, float] = DEFAULTS) -> str:

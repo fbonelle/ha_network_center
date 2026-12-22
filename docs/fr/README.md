@@ -29,6 +29,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Construire mon tableau de bord | [Catalogue, options et YAML des onze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
 | Être prévenu quand un appareil reste absent | [Alertes d’absence](user-guide.md#alertes-dabsence-par-équipement) · [Règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
+| Savoir quelle borne sert un client que le routeur ne sait pas placer, et comment mes réseaux Wi-Fi sont protégés | [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) |
 | Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
 
@@ -50,6 +51,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 **Suivre le Wi-Fi**
 
 - **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les appareils qui répondent sans qu’on sache où ils sont rattachés (un client Wi-Fi sans sa borne, un client sur un câble sans savoir où, un appareil dont personne ne connaît la liaison) se placent dans une seule fenêtre qui pose à chacun sa question, ou en collant la liste des clients d’un routeur ou d’une borne. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
+- **Écouteurs Wi-Fi (optionnels).** Un hôte Linux avec une carte Wi-Fi libre, ou un appareil ESPHome, qui ne fait qu’écouter dit quelle borne sert les clients que votre routeur ne sait pas placer, en 2,4, 5 et 6 GHz. D’après les balises qu’il entend, la fiche d’une borne montre comment chaque réseau est protégé, la charge de chaque radio et les aides à l’itinérance qu’elle offre ; un réseau laissé ouvert, ou protégé différemment selon les bornes, figure parmi les incohérences, et une radio qui change de canal est racontée dans le Journal. La fiche d’un appareil dit quelle génération Wi-Fi et quelles bandes il sait utiliser. [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) · [Installer un écouteur](../../listener/README.fr.md)
 - **Qualité du lien.** Le signal Wi-Fi avec son niveau, le débit négocié par la radio, et le temps de réponse de la sonde de l’hôte avec ses 24 dernières heures. [Qualité du lien](user-guide.md#qualité-du-lien)
 
 **Superviser**
@@ -62,7 +64,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Revenir en arrière**
 
-- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes et tendances.
+- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes, tendances, et ce qui a été fait aux réglages et par les mécanismes de découverte.
 - **Qualité du réseau.** Disponibilité du réseau local et de l’accès Internet sur 1, 7 ou 30 jours, coupures, latence médiane, trafic moyen et dégradations qui reviennent aux mêmes heures, lus dans ce que Home Assistant enregistre. Un rapport ne lance jamais de test de débit.
 - **Diagnostic d’un équipement.** Le chemin amont, chaque service et les 24 dernières heures d’un équipement ; à la demande, un test de l’équipement, de la passerelle, du DNS et du TLS depuis Home Assistant Core. [Diagnostic d’un équipement](user-guide.md#diagnostic-et-historique-dun-équipement)
 
@@ -141,7 +143,7 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 | --- | --- |
 | Ajouter, modifier, rattacher ou retirer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
 | Choisir l’observateur et les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
-| Régler les délais, les règles d’alerte, les seuils, la découverte et les deux sondes facultatives | Le panneau, **Configuration** |
+| Régler les délais, les règles d’alerte, les seuils, la découverte et les sondes facultatives | Le panneau, **Configuration** |
 | Passer par les formulaires de Home Assistant | **Paramètres → Appareils et services → Centre réseau → Configurer** : Équipements, Configurer Internet (WAN), Supervision, Règles d’alerte, Inventaire réseau, Affichage, Sauvegarder et restaurer |
 
 L’**observateur** est la fiche qui représente Home Assistant : les états sont évalués depuis sa place. Pour chaque équipement supervisé, choisissez sa source de présence (un capteur Ping ou un autre capteur de connectivité, une sonde Uptime Kuma, une entité d’un appareil MQTT ou son traceur de routeur) et, si vous le souhaitez, un capteur de puissance et un capteur de trafic pour sa liaison. [Guide de configuration de l’intégration](user-guide.md#configurer-le-réseau)
@@ -187,7 +189,9 @@ Ouvrez un équipement dans la topologie et dépliez ses détails techniques. **m
 | --- | --- | --- | --- |
 | [Orange Livebox](https://github.com/cyr-ius/hass-livebox-component) | Présence des clients suivis, connectivité WAN et type d’accès lu dans l’attribut `link_type`. Mesures facultatives de la ligne, comme la puissance fibre reçue. Activez le suivi filaire si nécessaire. | Le client est-il présent ? Le WAN est-il joignable ? Fibre ou DSL, et dans quel état est la ligne ? | [![Installer Orange Livebox via HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cyr-ius&repository=hass-livebox-component&category=integration) · [![Ajouter Orange Livebox dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=livebox) |
 | [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) | Activez les traceurs après installation via HACS. Selon le modèle, ils fournissent la présence, l’adresse IPv4, le nom d’hôte, la bande et le nom de la borne ; sur un réseau EasyMesh, le nom de la borne demande l’option « Collecter ap_name/signal des clients EasyMesh » de l’intégration. Quand le routeur les donne, le signal d’un client Wi-Fi (dBm) et le débit négocié par sa radio sont lus sur les mêmes traceurs pour la qualité du lien de l’équipement. | Quels clients le routeur voit-il ? Quelle bande ou borne indique-t-il ? | [![Ajouter TP-Link Router dans Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tplink_router) |
-| [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/), [UniFi Network](https://www.home-assistant.io/integrations/unifi/), ASUSRouter et les autres intégrations de routeur | Leurs traceurs d’appareils de type routeur, lus de la même façon quelle que soit l’intégration : la présence et, quand le traceur les publie sous les noms d’attribut habituels, l’adresse IP (`ip`), le nom d’hôte, la connexion filaire ou Wi-Fi (`connection`), le nom de la borne (`ap_name`) et le signal (`signal`, `rssi`). | Quels clients le routeur voit-il, et que dit-il de chacun ? | Activez les traceurs d’appareils de l’intégration |
+| [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/) et [ASUSRouter](https://github.com/Vaskivskyi/ha-asusrouter) | Leurs traceurs d’appareils de type routeur : la présence, l’adresse IPv4 (`ip`) et le nom d’hôte (`host_name`). Ils ne disent rien de la connexion filaire ou Wi-Fi, de la bande, de la borne ni du signal ; ASUSRouter 1.0 les donne dans les capteurs des clients qu’il surveille, que Centre réseau ne lit pas comme indices du routeur. La borne d’un client vient alors d’un capteur BSSID de ce client ou de la question de placement. | Quels clients le routeur voit-il, et à quelle adresse ? | Activez les traceurs d’appareils de l’intégration : ASUSRouter 1.0 les crée désactivés |
+| [UniFi Network](https://www.home-assistant.io/integrations/unifi/) | Ses traceurs de clients : la présence, l’adresse IPv4 (`ip`) et le nom d’hôte. Ses attributs de nom de réseau (`essid`) et de borne (`ap_mac`) ne sont pas lus. | Quels clients le contrôleur voit-il, et à quelle adresse ? | Activez les traceurs d’appareils de l’intégration |
+| Les autres intégrations de routeur | Leurs traceurs d’appareils de type routeur, lus de la même façon quelle que soit l’intégration : la présence et, quand le traceur les publie sous ces noms d’attribut, l’adresse IP (`ip`), le nom d’hôte (`host_name` ou `hostname`), la connexion filaire ou Wi-Fi (`connection` ou `connection_type`), la bande (`band` ou `frequency_band`), le nom de la borne (`ap_name`) et le signal (`signal`, `rssi` ou `signal_strength`). | Quels clients le routeur voit-il, et que dit-il de chacun ? | Activez les traceurs d’appareils de l’intégration |
 
 Chaque source peut être désactivée pour le seul Centre réseau dans **Configuration → Sources réseau** : l’intégration qui la fournit continue de fonctionner.
 
@@ -197,6 +201,7 @@ Chaque source peut être désactivée pour le seul Centre réseau dans **Configu
 | --- | --- | --- | --- |
 | Application mobile Home Assistant | BSSID de la borne à laquelle le téléphone est connecté. | À quelle radio connue le téléphone est-il connecté ? | [Activer le capteur BSSID](https://companion.home-assistant.io/docs/core/sensors/) |
 | [ESPHome WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) | Sélectionnez le capteur texte du BSSID connecté dans la fiche équipement. | Quelle radio configurée dessert cet appareil ESPHome ? | [Configurer WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) |
+| [Écouteur Wi-Fi de Centre réseau](../../listener/README.fr.md) | Ce qu’un écouteur publie par MQTT, sans aucun réglage : pour chaque client entendu, le BSSID déclaré avec lequel il échange des trames, la bande, et ce que le client a dit savoir faire en se connectant (génération de Wi-Fi, bandes) ; pour chaque radio déclarée entendue, son canal, sa largeur de canal et sa norme, la sécurité de son réseau, les aides à l’itinérance et la charge qu’elle annonce (clients, occupation du canal). Centre réseau écrit les BSSID qu’il écoute et, quand vous en choisissez une, la radio qu’il suit. | Quelle borne sert un client que le routeur voit en filaire ou sans borne ? | [Installer l’écouteur](../../listener/README.fr.md) |
 
 Un traceur de routeur compatible, par exemple celui d’[ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/), peut fournir la présence sur le réseau. Pour une borne ASUS ou Tenda, un BSSID client associé à une radio déclarée identifie la borne et, si elle est renseignée, la bande. Un capteur BSSID ou SSID garde sa valeur tant que son entité est disponible, car ESPHome et MQTT ne la publient qu’à son changement ; un client en veille garde sa dernière borne connue, affichée avec son heure.
 
@@ -246,10 +251,11 @@ Pour les automatisations, l’intégration émet aussi `ha_network_center_incide
 
 Le Centre réseau est local et en lecture seule.
 
-- Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch, d’une borne ni d’une autre intégration.
+- Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch ni d’une borne, et n’écrit dans aucune entité d’une autre intégration, celles d’un écouteur Wi-Fi exceptées (ci-dessous).
 - Le **balayage des adresses** (désactivé par défaut) reste dans les réseaux IPv4 privés auxquels Home Assistant est directement relié, couvre au plus 510 adresses et envoie un datagramme vide par adresse pour que l’hôte la résolve.
 - Le **DNS inverse** (désactivé par défaut) n’interroge que le serveur DNS privé que votre réseau a donné à l’hôte Home Assistant, sur des adresses privées déjà observées. Un serveur DNS public n’est jamais interrogé.
 - Les **sondes d’identification** (chacune désactivée par défaut) sont les seules questions posées aux appareils eux-mêmes : une question de nom mDNS, une question de nom NetBIOS et une lecture SNMP (GET, version 2c, communauté `public`). Chacune n’interroge qu’une adresse privée qu’une lecture du réseau donne à cet instant (la liste des clients d’un routeur, un bail, un voisin) sur les réseaux auxquels Home Assistant est directement relié, jamais un appareil ignoré, au plus une fois par cycle d’interrogation par appareil quelle que soit son adresse (un jour par défaut, une heure au plus court, réglé dans la Configuration, plus une demande à la main), et 50 appareils par relevé. Rien n’est jamais écrit sur un appareil.
+- Un **écouteur Wi-Fi**, si vous en installez un, ne fait qu’écouter : il n’émet rien et ne garde que les trames des BSSID que vous avez déclarés. Centre réseau envoie ces BSSID, et la radio que vous demandez à un écouteur de suivre, sur les sujets MQTT de commande de l’écouteur : c’est le seul endroit, hors de lui-même, où il écrit.
 - Le **diagnostic à la demande** d’un équipement, lancé par un administrateur, envoie un ping à cet équipement et à la passerelle, puis résout `www.home-assistant.io` et vérifie une connexion TLS vers lui. C’est le seul contact hors de votre réseau, et rien de votre réseau n’y est envoyé.
 - Les cartes, les graphiques et les traductions sont servis par Home Assistant lui-même : aucune ressource n’est chargée depuis Internet.
 - Les journaux portent des compteurs et des classifications, jamais de nom d’appareil, d’adresse ni d’identifiant. [Politique de sécurité](../../SECURITY.md)
@@ -272,13 +278,17 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 | --- | --- |
 | <a href="../screenshots/network-quality-fr.png"><img src="../screenshots/network-quality-fr.png" alt="Rapport de qualité du réseau avec disponibilité, latence et trafic" width="410"></a> | <a href="../screenshots/link-quality-fr.png"><img src="../screenshots/link-quality-fr.png" alt="Signal Wi-Fi, débit négocié et temps de réponse d’un équipement" width="410"></a> |
 
+| Ce que les radios annoncent | Les écouteurs Wi-Fi parmi les sources réseau |
+| --- | --- |
+| <a href="../screenshots/wifi-announcements-fr.png"><img src="../screenshots/wifi-announcements-fr.png" alt="Sécurité, charge et aide à l’itinérance des radios d’un routeur" width="410"></a> | <a href="../screenshots/providers-fr.png"><img src="../screenshots/providers-fr.png" alt="Écouteurs Wi-Fi avec leur réception et la radio qu’ils suivent" width="410"></a> |
+
 | Le Journal d’une journée | L’effet d’un réglage, avant d’enregistrer |
 | --- | --- |
 | <a href="../screenshots/changes-fr.png"><img src="../screenshots/changes-fr.png" alt="Journal des changements du réseau d’une journée" width="410"></a> | <a href="../screenshots/setting-effect-fr.png"><img src="../screenshots/setting-effect-fr.png" alt="Annonce de l’effet d’un changement de suivi" width="410"></a> |
 
-| Vue d’ensemble et branches physiques | Format étroit en thème sombre |
+| La carte Vue d’ensemble | Format étroit en thème sombre |
 | --- | --- |
-| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Carte Vue d’ensemble avec l’infrastructure, les équipements à surveiller et les bornes" width="470"></a> | <a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Diagramme vertical sur une carte étroite en thème sombre" width="235"></a> |
+| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Carte Vue d’ensemble avec les bornes Wi-Fi et ce qui demande votre attention" width="470"></a> | <a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Diagramme vertical sur une carte étroite en thème sombre" width="235"></a> |
 
 | Groupes Wi-Fi | Liste filtrée |
 | --- | --- |

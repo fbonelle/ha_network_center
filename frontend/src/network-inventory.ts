@@ -214,7 +214,7 @@ class NetworkInventory {
   }
   private sourceNames(item:InventoryRow) {
     const topology = this.messages?.topology ?? "";
-    return [...item.sources.map(s=>s==="arp"?"ARP":s==="dhcp"?"DHCP":s==="registry"?"Home Assistant":topology),
+    return [...item.sources.map(s => (this.messages && inventorySourceLabel(this.messages, s)) ?? topology),
       ...(item.providers ?? []).map(key => this.providerName(key))];
   }
   private compare(row:InventoryRow) {
@@ -317,10 +317,9 @@ class NetworkInventory {
       return result;
     } catch (error) {
       if (generation !== this.generation) return this.superseding(generation);
-      const code = (error as {code?:string})?.code;
-      this.lastError = code ?? "failed";
+      this.lastError = requestErrorCode(error);
       // A refused decision is explained inside the open record; the list keeps its status line.
-      if (!this.record.isOpen) this.status.textContent = code === "inventory_in_use" ? this.messages!.inventory.in_use : this.messages!.inventory.failed;
+      if (!this.record.isOpen) this.status.textContent = this.lastError === "inventory_in_use" ? this.messages!.inventory.in_use : this.messages!.inventory.failed;
     } finally {
       if (generation === this.generation) { this.body.inert = false; this.draw(); }
     }

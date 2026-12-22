@@ -30,7 +30,8 @@ from .provider_settings import SourceStates
 from .radios import radio_payload
 from .refresh_readings import compact
 from .sources import read_services
-from .thresholds import LINK_UNKNOWN_DAYS
+from .radio_changes import radio_load
+from .thresholds import LINK_UNKNOWN_DAYS, RADIO_LOADED_PERCENT
 from .topology import Topology
 
 # Evidence fields served per equipment by get_node rather than published in every snapshot.
@@ -42,6 +43,9 @@ class NodeRows:
 
     _candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]]
     _deduced_wifi: set[UUID]
+    _listener_wifi: set[UUID]
+    _heard_radios: dict[str, dict[str, Any]]
+    _wifi_capabilities: dict[UUID, dict[str, Any]]
     _detected_links: dict[UUID, tuple[str, str, float | None, float | None]]
     _link_sources: dict[UUID, LinkSources]
     _organizations: dict[UUID, dict[str, Any]]
@@ -120,12 +124,32 @@ class NodeRows:
         """The declared radios of a radio equipment, or what its access point's radios say of a client."""
         if node.node_type in RADIO_NODES:
             return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
-                            "backhaul": node.backhaul})
+                            "backhaul": node.backhaul, "heard_radios": self._radios_heard(node) or None})
         link = (self._wifi_links and self._wifi_links.get(node.node_id)) or {}
+        # What the device said it can do when it asked to join, as a Wi-Fi listener heard it.
+        if self._wifi_capabilities and (said := self._wifi_capabilities.get(node.node_id)):
+            link = {**link, "wifi_capabilities": dict(said)}
         if not estimated_wifi or node.node_id not in estimated_wifi:
             return link
-        # How an estimated access point was found: the client's subnet, or its network name.
-        return {"estimated_wifi_source": "ssid" if node.node_id in self._deduced_wifi else "subnet", **link}
+        # How an estimated access point was found: a listener that hears the client with one of
+        # its BSSIDs, the client's network name, or its subnet.
+        source = ("listener" if node.node_id in self._listener_wifi
+                  else "ssid" if node.node_id in self._deduced_wifi else "subnet")
+        return {"estimated_wifi_source": source, **link}
+
+    def _radios_heard(self, node: Node) -> list[dict[str, Any]]:
+        """What the listeners hear of the declared BSSIDs of a radio equipment, in BSSID order.
+
+        The load a radio announces comes with whether its channel counts as loaded, from the
+        threshold in force.
+        """
+        if not self._heard_radios:
+            return []
+        declared = {network.bssid for radio in node.wifi_radios for network in radio.networks if network.bssid}
+        loaded = self.thresholds[RADIO_LOADED_PERCENT]
+        return [{**{key: value for key, value in facts.items() if key not in ("stations", "utilization")},
+                 **radio_load(facts, loaded)}
+                for bssid in sorted(declared) if (facts := self._heard_radios.get(bssid)) is not None]
 
     def _link_payload(self, node: Node, online: bool, now: float) -> dict[str, Any]:
         """The link detected for an equipment that declares none, and whether to ask how it is linked.
@@ -148,6 +172,10 @@ class NodeRows:
         """What the declarations and the link readings add to an equipment, each only when it has something to say."""
         # Asked for every equipment at every refresh: a reading nobody has is not looked up for each.
         found: dict[str, Any] = {}
+        # The router whose network alone the record is declared on: a window sends it back with a
+        # change of attachment, which is refused when another window changed it meanwhile.
+        if node.assigned_router_id is not None:
+            found["assigned_router_id"] = str(node.assigned_router_id)
         if self._ports and (ports := self._ports.get(node.node_id)):
             found["ports"] = ports
         if node.parent_port is not None:

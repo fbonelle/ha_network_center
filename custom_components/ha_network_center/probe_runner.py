@@ -12,7 +12,6 @@ or a stop of Home Assistant never waits for them.
 from __future__ import annotations
 
 import asyncio
-import math
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
@@ -21,6 +20,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from .address_readings import IDENTITY_FIELDS, followed_addresses, reported_hostname
 from .const import PROBE_OPTIONS
 from .equipment_edits import tracking
+from .finite import is_finite
 from .identity_probes import (
     FORGET_SECONDS,
     PROBES,
@@ -53,7 +53,7 @@ def probe_key(macs: Sequence[str]) -> str | None:
 
 def _timestamp(value: Any) -> bool:
     """A time as the probes store it: a finite number of seconds."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return is_finite(value)
 
 
 def _restored(key: Any, entry: Any) -> dict[str, Any] | None:

@@ -41,8 +41,10 @@ class SnapshotInputs:
     address_plans: list[dict[str, Any]] | None
     address_findings: dict[str, list[dict[str, Any]]]
     access_point_detail_missing: Any
+    listener_attention: Any
     radio_proposals: list[dict[str, Any]]
     refused_proposals: frozenset[tuple[str, str, str | None]]
+    wifi_security: list[dict[str, Any]]
     lost_sources: list[dict[str, Any]]
     supervision: Mapping[str, Any]
     thresholds: Mapping[str, float]
@@ -86,6 +88,7 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "address_plans": inputs.address_plans,
         "address_findings": inputs.address_findings,
         "access_point_detail_missing": inputs.access_point_detail_missing,
+        "listener_attention": inputs.listener_attention,
         # Networks the clients report that an access point does not declare yet.
         "wifi_proposals": [{key: value for key, value in item.items() if key != "entity"}
                            for item in inputs.radio_proposals
@@ -93,6 +96,8 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         # The proposals an administrator refused: they are no longer made, and can be offered again.
         "wifi_refusals": [{"node_id": node_id, "ssid": ssid, **({"bssid": bssid} if bssid else {})}
                           for node_id, ssid, bssid in sorted(refused, key=lambda item: (item[0], item[1], item[2] or ""))],
+        # What the protection of the declared networks, as the Wi-Fi listeners hear it, leaves to review.
+        "wifi_security": inputs.wifi_security,
         "lost_sources": inputs.lost_sources,
         "supervision": dict(inputs.supervision),
         "thresholds": dict(inputs.thresholds),

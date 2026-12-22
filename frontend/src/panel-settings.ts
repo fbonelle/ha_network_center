@@ -7,6 +7,7 @@ interface LanTopologyView {
   setAnimations: typeof lanTopologySetAnimations;
   filterSourceControls: typeof lanTopologyFilterSourceControls;
   loadSourceControls: typeof lanTopologyLoadSourceControls;
+  setListenerRadio: typeof lanTopologySetListenerRadio;
   renderNetworkControls: typeof lanTopologyRenderNetworkControls;
   setNetworkControl: typeof lanTopologySetNetworkControl;
   interrogateNow: typeof lanTopologyInterrogateNow;
@@ -26,6 +27,7 @@ LanTopologyView.prototype.setAppearance = lanTopologySetAppearance;
 LanTopologyView.prototype.setAnimations = lanTopologySetAnimations;
 LanTopologyView.prototype.filterSourceControls = lanTopologyFilterSourceControls;
 LanTopologyView.prototype.loadSourceControls = lanTopologyLoadSourceControls;
+LanTopologyView.prototype.setListenerRadio = lanTopologySetListenerRadio;
 LanTopologyView.prototype.renderNetworkControls = lanTopologyRenderNetworkControls;
 LanTopologyView.prototype.setNetworkControl = lanTopologySetNetworkControl;
 LanTopologyView.prototype.interrogateNow = lanTopologyInterrogateNow;
@@ -99,12 +101,19 @@ async function lanTopologySetAnimations(this: LanTopologyView, enabled: boolean)
 
 function lanTopologyFilterSourceControls(this: LanTopologyView) {
   const term = this.sourceSearch.value.trim().toLocaleLowerCase();
+  const matches = (element: Element | null) => !!element?.textContent?.toLocaleLowerCase().includes(term);
   for (const group of this.sourceControlsBody.querySelectorAll("fieldset")) {
-    for (const label of group.querySelectorAll("label")) label.hidden = !label.textContent?.toLocaleLowerCase().includes(term);
+    for (const label of group.querySelectorAll("label")) {
+      // The listeners of a source are searched with it, and shown or hidden with it.
+      const listeners = label.nextElementSibling?.matches(".source-listeners") ? label.nextElementSibling as HTMLElement : null;
+      label.hidden = !(matches(label) || matches(listeners));
+      if (listeners) listeners.hidden = label.hidden;
+    }
     group.hidden = !group.querySelector("label:not([hidden])");
   }
+  for (const block of this.sourceControlsBody.querySelectorAll<HTMLElement>(".source-absent")) block.hidden = !matches(block);
   this.sourceEmpty.replaceChildren();
-  if (term && !this.sourceControlsBody.querySelector("label:not([hidden])")) {
+  if (term && !this.sourceControlsBody.querySelector("label:not([hidden]), .source-absent:not([hidden])")) {
     this.sourceEmpty.append(this.messages.panel_tasks.no_results+" · "+this.sourceSearch.value+" ",
       inventoryButton(this.messages.panel_tasks.clear,()=>{this.sourceSearch.value="";this.filterSourceControls();this.sourceSearch.focus();}));
   }
@@ -115,10 +124,11 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
   this.sourceFeedback.replaceChildren();
   this.sourceControlsBody.inert = true;
   try {
-    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable"}[]>({
+    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable";listeners?:ListenerRow[]}[]>({
       type:"ha_network_center/network_sources",...(change ? {change} : {})});
-    // Integrations are named as Home Assistant names them, from their manifests.
-    const unnamed = rows.filter(row => !row.native && !this.integrationNames.has(row.key)).map(row => row.key);
+    // Integrations are named as Home Assistant names them, from their manifests; the Wi-Fi
+    // listeners are a source of this integration, named in the reader's language.
+    const unnamed = rows.filter(row => !row.native && row.key !== "wifi_listener" && !this.integrationNames.has(row.key)).map(row => row.key);
     if (unnamed.length) {
       try {
         const manifests = await this.current.callWS<{domain:string; name:string}[]>({type:"manifest/list", integrations:unnamed});
@@ -126,11 +136,13 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       } catch { console.debug("[ha_network_center] Integration names unavailable"); }
     }
     this.sourceControlsBody.replaceChildren();
+    // The listeners are a source of their own: without any listener there is nothing to turn on or off.
+    const absent = (row: {key: string; listeners?: ListenerRow[]}) => row.key === "wifi_listener" && !row.listeners?.length;
     for (const category of ["used","native","available","unavailable"] as const) {
       const group = document.createElement("fieldset"), legend = document.createElement("legend");
       legend.textContent = this.messages.workflow[category];
       group.append(legend);
-      for (const row of rows.filter(r=>r.native ? category==="native" : category===r.state)) {
+      for (const row of rows.filter(r=>!absent(r) && (r.native ? category==="native" : category===r.state))) {
         const label = document.createElement("label"), input = document.createElement("input");
         label.className = "display-switch";
         input.type = "checkbox"; input.checked = row.enabled;
@@ -139,7 +151,8 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
           input.checked=row.enabled;
           void this.loadSourceControls({key:row.key,enabled});
         };
-        const name = (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
+        const name = row.key === "wifi_listener" ? this.messages.listeners.name
+          : (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
         input.setAttribute("aria-label",this.messages.panel_tasks.use_source+" · "+name);
         // The group legend already states whether the source is used.
         label.append(input,name);
@@ -147,9 +160,31 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
         description.textContent = row.provides.map(key=>this.messages.source_capabilities[key]).join(" · ");
         label.append(description);
         group.append(label);
+        // Each listener has its block under the switch; the switch says how many need attention.
+        const listeners = row.listeners ?? [];
+        if (listeners.length) {
+          const check = listenersToCheck(this.messages, this.locale.language, listeners);
+          if (check && row.enabled) {
+            const attention = document.createElement("small");
+            attention.dataset.attention = "";
+            attention.textContent = check;
+            label.append(attention);
+          }
+          const blocks = document.createElement("div");
+          blocks.className = "source-listeners";
+          // A listener may be told the declared radio to follow, among those of the bands it hears.
+          const nodes = this.snapshot?.nodes ?? [];
+          blocks.append(...listeners.map(listener => listenerBlock(this.messages, this.locale.language, listener,
+            followableRadios(this.messages, this.locale.language, nodes, listener.bands ?? []),
+            row.enabled ? (bssid, list) => void this.setListenerRadio(listener, bssid, list) : undefined)));
+          group.append(blocks);
+        }
       }
-      this.sourceControlsBody.append(group);
+      // A group left without a source (the listeners alone, none being installed) is not drawn.
+      if (group.querySelector("label")) this.sourceControlsBody.append(group);
     }
+    // No listener is installed: the source is optional, and says so outside the groups.
+    if (rows.some(absent)) this.sourceControlsBody.append(absentListeners(this.messages));
     this.filterSourceControls();
     if (!rows.length) this.sourceFeedback.textContent = this.messages.panel_tasks.no_sources;
   } catch (error) {
@@ -158,6 +193,28 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
   }
   finally { this.sourceControlsBody.inert = false; }
+}
+
+/**
+ * Save the radio a listener follows (null: none), then read the sources again. The list
+ * keeps the focus; a refusal is told above the sources, and the list shows what holds.
+ */
+async function lanTopologySetListenerRadio(this: LanTopologyView, listener: ListenerRow, bssid: string | null, list: HTMLSelectElement) {
+  if (!this.current || !listener.id) return;
+  const words = this.messages.listeners;
+  let refusal = "";
+  list.disabled = true;
+  try {
+    await this.current.callWS({type: "ha_network_center/set_listener_radio", listener_id: listener.id, bssid, previous: listener.follow ?? null});
+    console.info("[ha_network_center] Radio to follow saved: followed=%s", bssid !== null);
+  } catch (error) {
+    const code = requestErrorCode(error);
+    console.warn("[ha_network_center] Radio to follow refused: code=%s", code);
+    refusal = code === "settings_changed" ? words.follow_changed : code === "invalid_radio" ? words.follow_invalid : words.follow_failed;
+  }
+  await this.loadSourceControls();
+  if (refusal) this.sourceFeedback.prepend(refusal + " ");
+  this.sourceControlsBody.querySelector<HTMLSelectElement>(`select[data-listener="${listener.id}"]`)?.focus();
 }
 
 // One switch per line: its name and what it does on the left, the switch on the right.
@@ -305,13 +362,18 @@ async function lanTopologyInterrogateNow(this: LanTopologyView) {
   }
 }
 
-async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkControlKey, input: HTMLInputElement) {
+/**
+ * Turn one switch of Operation or of the discovery window, which show one state. A refusal is
+ * told where the switch was turned (`status`), and the switch keeps the focus it had.
+ */
+async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkControlKey, input: HTMLInputElement,
+                                             status: HTMLElement = this.controlStatus) {
   const hass = this.current;
   if (!hass) return;
   const enabled = input.checked;
+  const focused = (input.getRootNode() as Document | ShadowRoot).activeElement === input;
   input.dataset.pending = "true";
   input.disabled = true;
-  const status = this.controlStatus;
   status.hidden = true;
   status.textContent = "";
   try {
@@ -324,6 +386,8 @@ async function lanTopologySetNetworkControl(this: LanTopologyView, key: NetworkC
   } finally {
     delete input.dataset.pending;
     this.renderNetworkControls();
+    // Disabled while it was saved, the switch lost the focus: it gets it back once it answers again.
+    if (focused && input.isConnected && !input.disabled) input.focus({preventScroll: true});
   }
 }
 

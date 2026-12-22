@@ -31,11 +31,11 @@ def inputs(**changes):
         schema_version=1, configuration_revision=3, lan={"status": "ok"}, wan=None, animations=True,
         appearance="integration", last_export=None, discovery_settings={}, address_alert={}, network_controls={},
         address_sweep={"state": "off"}, reverse_dns={"state": "off"}, identity_probes={}, probe_cycle=None,
-        address_plans=None, address_findings={}, access_point_detail_missing=[],
+        address_plans=None, address_findings={}, access_point_detail_missing=[], listener_attention=[],
         radio_proposals=[{"node_id": "ap", "ssid": "Home", "entity": "sensor.x"},
                          {"node_id": "ap", "ssid": "Guest", "bssid": "02:00:00:00:00:01"}],
         refused_proposals=frozenset({("ap", "Guest", "02:00:00:00:00:01"), ("ap", "Attic", None)}),
-        lost_sources=[], supervision={"failure_grace_seconds": 120}, thresholds={"signal_good_dbm": -60},
+        wifi_security=[], lost_sources=[], supervision={"failure_grace_seconds": 120}, thresholds={"signal_good_dbm": -60},
         paused_since=None, global_maintenance=False, global_maintenance_until=None, observer_id=NODE,
         incidents=[SimpleNamespace(incident_id=OTHER, cause=NODE, severity="minor", opened_at=5.0,
                                    affected={OTHER, NODE})])

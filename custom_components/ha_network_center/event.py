@@ -27,6 +27,8 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "absence_alert", "absence_recovered", "review_confirmed", "review_rejected", "review_cleared",
          # Wi-Fi attachment, held for ten minutes before it counts.
          "band_changed", "medium_changed", "ap_named_changed",
+         # What a declared radio announces, as the Wi-Fi listeners hear it, held the same way.
+         "radio_channel_changed", "network_security_changed",
          # The same change reported by one router for many of its clients at once, and its end.
          "clients_reassigned", "clients_reassigned_ended",
          # What the integration did by itself after a setting or a registry changed.

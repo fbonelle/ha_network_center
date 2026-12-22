@@ -93,6 +93,22 @@ class PlacementTests(unittest.TestCase):
                          [(1, "invalid_placement"), (2, "invalid_placement"), (3, "invalid_placement")])
         hass.config_entries.async_update_entry.assert_not_called()
 
+    def test_a_pasted_list_is_matched_without_a_destination_and_places_nothing(self):
+        hass, entry, _ = setup()
+        entry.data = {"nodes": [{"node_id": str(NODE), "name": "Synthetic router"},
+                                {"node_id": str(OTHER), "name": "Synthetic plug", "ip": "192.0.2.20"}]}
+        target = connection()
+        with patch("homeassistant.helpers.device_registry.async_get"):
+            websocket_api.match_pasted_clients(hass, target, {"id": 4, "text": "192.0.2.20\n192.0.2.20\nnobody"})
+        (identifier, result), _ = target.send_result.call_args
+        self.assertEqual(identifier, 4)
+        self.assertEqual([(row["line"], row["status"], row.get("node")) for row in result["rows"]],
+                         [(1, "matched", str(OTHER)), (2, "duplicate", str(OTHER)), (3, "unknown", None)])
+        long = connection()
+        websocket_api.match_pasted_clients(hass, long, {"id": 5, "text": "a\n" * 1001})
+        self.assertEqual(errors(long), [(5, "invalid_placement")])
+        hass.config_entries.async_update_entry.assert_not_called()
+
 
 class OptionsFormTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_panel_opens_only_known_equipment_and_reports_empty_steps(self):

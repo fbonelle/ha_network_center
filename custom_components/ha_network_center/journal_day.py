@@ -48,6 +48,7 @@ EVENT_FAMILIES = {
     "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
     "ip_changed": "wifi", "identity_updated": "wifi", "announced_name_changed": "wifi", "bssid_learned": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
     "ap_named_changed": "wifi", "clients_reassigned": "wifi", "clients_reassigned_ended": "wifi",
+    "radio_channel_changed": "wifi", "network_security_changed": "wifi",
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
     "equipment_added": "interventions", "equipment_removed": "interventions", "equipment_moved": "interventions",
@@ -339,7 +340,8 @@ FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_
          "alert_rule_removed": ("scope",), "entities_withdrawn": ("entities",), "device_relinked": ("address",),
          "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
          "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic"),
-         "interrogation_requested": ("probes",)}
+         "interrogation_requested": ("probes",),
+         "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others")}
 
 
 def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:

@@ -85,6 +85,18 @@ class CandidateTests(TestCase):
         self.assertEqual(set(changed), {self.PHONE})
         self.assertEqual(changed[self.PHONE]["parent_id"], self.AP)
         self.assertEqual((rows[0]["before"], rows[0]["before_mode"]), (self.ROUTER, "network"))
+        # What the window shows and sends back with the write: a member of the router's network declared on Wi-Fi.
+        self.assertEqual(rows[0]["seen"], {"parent_id": None, "link": "wifi", "router_id": self.ROUTER})
+
+    def test_a_row_tells_the_router_network_its_record_is_declared_on(self):
+        from types import SimpleNamespace
+
+        from custom_components.ha_network_center.node_rows import NodeRows
+        topology = parse_nodes(self.records().values())
+        rows = SimpleNamespace(_ports=None, _path_rates=None, link_quality=None)
+        self.assertEqual(NodeRows._declared_payload(rows, topology.nodes[UUID(self.PHONE)]), {"assigned_router_id": self.ROUTER})
+        self.assertEqual(NodeRows._declared_payload(rows, topology.nodes[UUID(self.PRINTER)]), {},
+                         "a record under a parent is on no router's network alone")
 
     def test_an_ancestor_of_the_destination_is_refused(self):
         records = self.records()

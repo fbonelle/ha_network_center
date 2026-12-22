@@ -24,6 +24,16 @@
 // below is invented, and every WebSocket answer is local to this page.
 const params = new URLSearchParams(location.search);
 const language = params.get("language") || "en";
+/**
+ * A reader who asks for larger text (`text=large`): the sizes that follow the page double, and
+ * the screen must still hold in the window, its words whole and its controls in reach.
+ */
+async function enlargeText() {
+  if (params.get("text") !== "large") return;
+  document.documentElement.style.fontSize = "200%";
+  document.body.style.fontSize = "32px";
+  await new Promise(resolve => setTimeout(resolve, 300));
+}
 const view = params.get("shot") || "overview";
 document.documentElement.lang = language;
 // The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
@@ -47,9 +57,9 @@ nodes.push({node_id: "camera", name: fr ? "Caméra du garage" : "Garage camera",
   ip: "192.0.2.22", silent: {cause: "stale", provider: "uptime_kuma", since: Math.floor(Date.now() / 1000) - 7200}});
 for (let i = 1; i <= 3; i++) nodes.push({node_id: "phone" + i, name: (fr ? "Téléphone " : "Phone ") + i, parent_id: null, network_router_id: "router",
   link: "wifi", ip: "192.0.2." + (60 + i), effective_status: "online", mapAssociation: "network"});
-// The placement picture: two phones answer on the router's network without a named access
+// The placement pictures: the phones answer on the router's network without a named access
 // point; the network name of the first sets the cellar access point aside.
-if (view === "placement") {
+if (view === "placement" || view === "pasted") {
   for (const node of nodes.filter(node => node.node_id.startsWith("phone"))) {
     Object.assign(node, {access_point_candidates: ["router", "ap"], access_point_excluded: []});
   }
@@ -89,6 +99,29 @@ const radio = (band_ghz, standard, max_rate_mbps, networks) => ({band_ghz, stand
 Object.assign(nodes.find(node => node.node_id === "router"), {mesh_role: "controller", wifi_radios: [
   radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:01", purpose: "main"}]),
   radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:02", purpose: "main"}])]});
+// What the listeners hear of the declared radios: the channel of each, and, for the hall access
+// point, a channel width its 2.4 GHz radio does not declare yet.
+Object.assign(nodes.find(node => node.node_id === "router"), {heard_radios: [
+  {bssid: "02:00:5e:20:00:01", band_ghz: 2.4, channel: 1, channel_width_mhz: 20, standard: "wifi6"},
+  {bssid: "02:00:5e:20:00:02", band_ghz: 5, channel: 100, channel_width_mhz: 80, standard: "wifi6"}]});
+Object.assign(nodes.find(node => node.node_id === "ap"), {heard_radios: [
+  {bssid: "02:00:5e:20:00:11", band_ghz: 2.4, channel: 6, channel_width_mhz: 20, standard: "wifi6"},
+  {bssid: "02:00:5e:20:00:13", band_ghz: 5, channel: 36, channel_width_mhz: 80, standard: "wifi6"}]});
+// What the radios announce about themselves, heard by the listeners: the protection of each
+// network, the load of each radio and the aids to roaming. Shown on the record of the router,
+// which then has two 5 GHz radios and a guest network without a password.
+const announcements = () => Object.assign(nodes.find(node => node.node_id === "router"), {
+  wifi_radios: [
+    radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:01", purpose: "main"}, {ssid: "Demo-Guests", bssid: "02:00:5e:20:00:31", purpose: "guest"}]),
+    radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:02", purpose: "main"}, {ssid: "Demo-Guests", bssid: "02:00:5e:20:00:32", purpose: "guest"}]),
+    radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:03", purpose: "main"}])],
+  heard_radios: [
+    {bssid: "02:00:5e:20:00:01", band_ghz: 2.4, channel: 1, security: "wpa2_wpa3", roaming: ["k", "v"], stations: 6, utilization: 41},
+    {bssid: "02:00:5e:20:00:31", band_ghz: 2.4, channel: 1, security: "open", roaming: ["k", "v"], stations: 0, utilization: 41},
+    {bssid: "02:00:5e:20:00:02", band_ghz: 5, channel: 48, security: "wpa2_wpa3", roaming: ["k", "v"], stations: 11, utilization: 78, loaded: true},
+    {bssid: "02:00:5e:20:00:32", band_ghz: 5, channel: 48, security: "open", roaming: ["k", "v"], stations: 3, utilization: 78, loaded: true},
+    {bssid: "02:00:5e:20:00:03", band_ghz: 5, channel: 100, security: "wpa2_wpa3", roaming: ["k", "v"], stations: 3, utilization: 9}]});
+if (view === "announcements") announcements();
 Object.assign(nodes.find(node => node.node_id === "ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
   radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:11", purpose: "main"}, {ssid: "Demo-IoT", bssid: "02:00:5e:20:00:12", purpose: "iot"}]),
   {...radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:13", purpose: "main"}]), channel_width_mhz: 80},
@@ -225,7 +258,27 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/link_history": return {entity_id: "sensor.demo_client_response_time", start: now - day, end: now,
         bucket_seconds: 1800, samples: 1440, points: Array.from({length: 48}, (_, index) =>
           [now - day + index * 1800, index === 17 ? null : 4 + ((index * 7) % 5) * 0.6 + (index > 30 && index < 35 ? 9 : 0)])};
-      case "ha_network_center/inventory_report": return {days: [], differences: [], findings: []};
+      case "ha_network_center/inventory_report": {
+        // The comparison of two days, read only by its own picture: one address that changed,
+        // the host's network, what each router covers and one finding to review.
+        if (view !== "comparison") return {days: [], differences: [], findings: []};
+        const at = Math.floor(Date.now() / 1000), nameOf = id => nodes.find(item => item.node_id === id).name;
+        const days = [isoDay(at - 86400), isoDay(at)];
+        return {days, start: message.start || days[0], end: message.end || days[1], current: true,
+          live_host: {gateway: "192.0.2.1", dhcp_server: "192.0.2.2"},
+          from_at: new Date((at - 86400) * 1000).toISOString(), to_at: new Date(at * 1000).toISOString(),
+          inventory: {camera: {name: nameOf("camera"), ips: ["192.0.2.23"], identity: [], sources: ["dhcp"]}},
+          changes: [{kind: "ip", key: "camera", name: nameOf("camera"), before: "192.0.2.22", after: "192.0.2.23", sources: ["dhcp"]}],
+          coverage: {router: {name: nameOf("router"), subnets: "192.0.2.0/24", sources: {dhcp: null}}},
+          findings: [{id: "synthetic-finding", kind: "unknown_radio", key: "camera", value: "02:00:5e:20:00:11",
+            sources: ["sensor.demo_phone_bssid"], recognized: false}]};
+      }
+      // A pasted list of three lines: two clients of the router network matched by their
+      // address, and a line that names nothing known. Reading it places nothing.
+      case "ha_network_center/match_clients": return {rows: [
+        {line: 1, node: "phone1", evidence: "IP", status: "matched"},
+        {line: 2, node: "phone2", evidence: "IP", status: "matched"},
+        {line: 3, node: null, evidence: "IP", status: "unknown"}]};
       case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
       case "frontend/get_translations": return {resources: {}};
       case "manifest/list": return [];
@@ -259,7 +312,16 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
         {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
         {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
-        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"}];
+        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"},
+        // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
+        {key: "wifi_listener", name: "Wi-Fi listeners", enabled: true, native: false, provides: ["listener"], state: "used", listeners: [
+          {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", bands: [2.4, 5, 6], radios: 7, declared: 7,
+           clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
+           reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
+             {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
+          {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", bands: [2.4, 5], radios: 6, declared: 6,
+           clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
+           frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]}];
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",
@@ -318,7 +380,8 @@ const cardViews = {
 };
 if (cardViews[view]) {
   try {
-    if (view === "card-dark") document.documentElement.dataset.theme = "dark";
+    // A dark system scheme shows the cards in Home Assistant's dark theme, as the panel does.
+    if (view === "card-dark" || matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
     // The inconsistencies card shows a client declared on Wi-Fi that its router reports as wired.
     if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference", "reported_wired"];
     // The header of a card shows the Internet access and its latest measurements.
@@ -392,6 +455,17 @@ if (cardViews[view]) {
         if ([...expanded].some(node => (node.offsetWidth + 8) * after < 24)) throw new Error("An expanded device lost its target");
       }
     }
+    // A card shown alone holds at phone width as the panel does: nothing beyond the window,
+    // no word cut in two, no control under 24 px, no text under 4.5:1 against its background.
+    if (params.get("check") === "layout") {
+      const {layoutProblems} = await import("./layout-check.js");
+      // The constellation scrolls in its stage by design and checks its targets with its own
+      // rules (see check=phone): its text is checked for contrast alone.
+      await enlargeText();
+      const problems = layoutProblems({contrastOnly: view === "constellation"});
+      document.body.dataset.problems = String(problems.length);
+      if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
+    }
     const box = gallery.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});
     document.body.dataset.result = "passed";
@@ -432,8 +506,9 @@ if (cardViews[view]) {
     await settle();
   }
   // Configuration shots open one section each; network shots pick a view of the Network tab.
-  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
-    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
+  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
+    pasted: "administration", comparison: "inventory",
+    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
@@ -467,6 +542,42 @@ if (cardViews[view]) {
     await settle(200);
     // The record shows its question and answers; the technical details stay folded.
   }
+  if (view === "wifientities") {
+    // The Wi-Fi entities Home Assistant holds, under the network sources: the block is read when it opens.
+    root.querySelector('.nc-settings-list [data-section="sources"]').click();
+    await settle(200);
+    const block = panel.wifiInventory.element;
+    block.open = true;
+    await settle(400);
+    block.scrollIntoView({block: "start"});
+  }
+  if (view === "comparison") {
+    // The comparison of two days, under the inventory list, with each of its parts unfolded.
+    const report = root.querySelector(".inventory-page details.inventory-report");
+    if (!report) throw new Error("The inventory comparison is missing");
+    report.open = true;
+    await settle(400);
+    for (const part of report.querySelectorAll("details")) part.open = true;
+    await settle(200);
+    report.scrollIntoView({block: "start"});
+  }
+  if (view === "pasted") {
+    // A pasted client list: three lines read, the two devices they name as cards, the first one answered.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="attachments"]').click();
+    await settle(200);
+    [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="attachments"] button')]
+      .find(button => button.textContent.trim() === panel.messages.placement.paste).click();
+    await settle(300);
+    const dialog = [...root.querySelectorAll("dialog.waiting-placement")].find(item => item.open && item.querySelector("textarea"));
+    if (!dialog) throw new Error("The pasted list window did not open");
+    const text = dialog.querySelector("textarea");
+    text.value = "192.0.2.61\n192.0.2.62\n192.0.2.90";
+    text.dispatchEvent(new Event("input"));
+    await settle(1200);
+    if (dialog.querySelectorAll(".nc-waiting-client").length !== 2) throw new Error("The pasted list was not read");
+    dialog.querySelector('.nc-waiting-choices input[value="ap"]').click();
+    await settle(100);
+  }
   if (view === "administration") {
     // The equipment table says most about Administration: open it, with one row selected.
     root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
@@ -499,6 +610,15 @@ if (cardViews[view]) {
     }
     return null;
   };
+  if (view === "announcements") {
+    // The record of the router says what its radios announce: protection, load, aids to roaming.
+    deep('tr[data-live-node="router"] .infrastructure-name').click();
+    await settle(400);
+    const block = deep(".record-radios");
+    if (!block?.querySelector(".record-radios-note")) throw new Error("The record of the router does not show what its radios announce");
+    block.scrollIntoView({block: "center"});
+    await settle(200);
+  }
   if (view === "ports") {
     // The record of a switch shows its ports: those in use are deduced from what is declared under it.
     deep('tr[data-live-node="hall"] .infrastructure-name').click();
@@ -792,6 +912,7 @@ if (cardViews[view]) {
     // The screen in view holds in the width of the window: nothing beyond its right edge,
     // no word cut in two, no control too small to press.
     const {layoutProblems} = await import("./layout-check.js");
+    await enlargeText();
     const problems = layoutProblems();
     document.body.dataset.problems = String(problems.length);
     if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));

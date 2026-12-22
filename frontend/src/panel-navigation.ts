@@ -11,6 +11,7 @@ interface LanTopologyView {
   showDiscoveryWindow: typeof lanTopologyShowDiscoveryWindow;
   showSourcesWindow: typeof lanTopologyShowSourcesWindow;
   showInconsistenciesWindow: typeof lanTopologyShowInconsistenciesWindow;
+  securityFindingRows: typeof lanTopologySecurityFindingRows;
   openConfiguration: typeof lanTopologyOpenConfiguration;
   openAdministration: typeof lanTopologyOpenAdministration;
   markTabOverflow: typeof lanTopologyMarkTabOverflow;
@@ -32,6 +33,7 @@ LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
 LanTopologyView.prototype.showDiscoveryWindow = lanTopologyShowDiscoveryWindow;
 LanTopologyView.prototype.showSourcesWindow = lanTopologyShowSourcesWindow;
 LanTopologyView.prototype.showInconsistenciesWindow = lanTopologyShowInconsistenciesWindow;
+LanTopologyView.prototype.securityFindingRows = lanTopologySecurityFindingRows;
 LanTopologyView.prototype.openConfiguration = lanTopologyOpenConfiguration;
 LanTopologyView.prototype.openAdministration = lanTopologyOpenAdministration;
 LanTopologyView.prototype.markTabOverflow = lanTopologyMarkTabOverflow;
@@ -181,7 +183,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.inventoryTab.setAttribute("aria-pressed", String(this.view === "inventory" || this.view === "conflicts"));
   this.changesArea.hidden = this.view !== "journal" || !this.snapshot;
   this.networkChanges.update(this.messages, !this.changesArea.hidden);
-  this.conflictSummary.textContent = this.messages.conflicts + " (" + (this.snapshot?.nodes ?? []).reduce((n,node)=>n+(node.wifi_issues?.length ?? 0),0) + ")";
+  this.conflictSummary.textContent = this.messages.conflicts + " (" + inconsistencyCount(this.snapshot) + ")";
   if (embedded && this.current) {
     this.adminButton.textContent = this.messages.administration;
     this.configButton.textContent = this.messages.configuration;
@@ -259,15 +261,18 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
 // clients is named with the cause, otherwise nothing needs doing.
 function lanTopologySourcesSummary(this: LanTopologyView): string {
   const names = new Map((this.snapshot?.nodes ?? []).map(node => [node.node_id, node.name]));
-  const missing = this.snapshot?.access_point_detail_missing ?? [];
-  if (!missing.length) return this.messages.admin_summary.sources_ok;
-  return missing.map(item => this.format(item.cause === "collection_stopped"
+  const missing = this.snapshot?.access_point_detail_missing ?? [], listeners = this.snapshot?.listener_attention ?? [];
+  if (!missing.length && !listeners.length) return this.messages.admin_summary.sources_ok;
+  // What a router no longer gives, then each listener that is offline or whose capture stopped.
+  return [...missing.map(item => this.format(item.cause === "collection_stopped"
     ? this.messages.admin_summary.sources_stopped : this.messages.admin_summary.sources_option_off,
-  {router: names.get(item.router_id) ?? this.messages.unknown})).join(" ; ");
+  {router: names.get(item.router_id) ?? this.messages.unknown})),
+  ...listeners.map(item => this.format(this.messages.listeners.summary,
+    {name: item.name || this.messages.listeners.unnamed, state: this.messages.listeners.states[item.state]}))].join(" ; ");
 }
 
 function lanTopologySourcesNeedAttention(this: LanTopologyView): boolean {
-  return !!this.snapshot?.access_point_detail_missing?.length;
+  return !!this.snapshot?.access_point_detail_missing?.length || !!this.snapshot?.listener_attention?.length;
 }
 
 /** The one-line summary of a Configuration section, as its list shows it. */
@@ -378,14 +383,19 @@ function lanTopologyShowDiscoveryWindow(this: LanTopologyView) {
   shell.setSaveMode("now", this.messages.settings.save_now);
   const switches = document.createElement("div");
   switches.className = "network-switches";
+  // The window tells its own refusals: Operation, behind it, cannot be seen.
+  const status = document.createElement("p");
+  status.className = "display-hint";
+  status.setAttribute("role", "status");
+  status.hidden = true;
   this.windowControls = new Map();
-  for (const key of ["automatic_discovery", "discovery_notifications", "discovery_events"] as const) {
-    const row = networkControlRow(key, input => void this.setNetworkControl(key, input));
+  for (const key of discoveryControlKeys) {
+    const row = networkControlRow(key, input => void this.setNetworkControl(key, input, status));
     this.windowControls.set(key, row);
     switches.append(row.label);
   }
   this.discoveryWindowSettings = new DiscoverySettings(() => this.current);
-  shell.body.replaceChildren(switches, this.discoveryWindowSettings.element);
+  shell.body.replaceChildren(switches, status, this.discoveryWindowSettings.element);
   this.renderNetworkControls();
   this.discoveryWindowSettings.element.open = true;
   this.discoveryWindowSettings.expand();
@@ -413,12 +423,84 @@ function lanTopologyShowSourcesWindow(this: LanTopologyView) {
   console.debug("[ha_network_center] Network sources shown as a window");
 }
 
+/**
+ * The findings about the protection of the Wi-Fi networks, as the listeners hear it: a network
+ * without a password, a network its access points protect differently. Each says what it is,
+ * names its equipment (each opens its record through ``open``) and can be marked as seen, or
+ * put back to review; a finding seen is drawn quieter and no longer counted.
+ */
+function lanTopologySecurityFindingRows(this: LanTopologyView, open: (nodeId: string) => void): HTMLElement[] {
+  const words = this.messages.security_findings, labels = this.messages.radios.securities, language = this.locale.language;
+  const names = new Map((this.snapshot?.nodes ?? []).map(node => [node.node_id, node.name]));
+  const named = (ids: string[]) => listText(language, ids.map(id => names.get(id) ?? "").filter(Boolean));
+  return (this.snapshot?.wifi_security ?? []).map(finding => {
+    const row = document.createElement("div");
+    row.className = "nc-finding";
+    row.dataset.finding = finding.token;
+    if (finding.seen) row.dataset.seen = "";
+    const title = document.createElement("strong");
+    title.textContent = finding.kind === "open" ? words.open_title : words.mismatch_title;
+    const text = document.createElement("p");
+    text.textContent = finding.kind === "open"
+      ? this.format(words.open_text, {ssid: finding.ssid, nodes: named(finding.node_ids ?? [])})
+      : this.format(words.mismatch_text, {ssid: finding.ssid, parts: (finding.protections ?? []).map(part =>
+        this.format(words.mismatch_part, {security: labels[part.security] ?? part.security, nodes: named(part.node_ids)})).join(words.mismatch_separator)});
+    const hint = document.createElement("small");
+    hint.textContent = (finding.kind === "open" ? words.open_hint : words.mismatch_hint) + " " + words.source;
+    const actions = document.createElement("div");
+    actions.className = "nc-finding-actions";
+    // Each equipment concerned opens its record.
+    const concerned = finding.kind === "open" ? finding.node_ids ?? [] : (finding.protections ?? []).flatMap(part => part.node_ids);
+    for (const id of [...new Set(concerned)].filter(id => names.has(id))) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "link-action";
+      button.dataset.node = id;
+      button.textContent = names.get(id) ?? "";
+      button.onclick = () => open(id);
+      actions.append(button);
+    }
+    const review = document.createElement("button");
+    review.type = "button";
+    review.className = "secondary-action";
+    review.dataset.review = finding.token;
+    const draw = (seen: boolean) => {
+      review.textContent = seen ? words.reopen : words.seen;
+      title.dataset.state = seen ? words.seen_state : "";
+      if (seen) row.dataset.seen = "";
+      else delete row.dataset.seen;
+    };
+    draw(finding.seen);
+    review.onclick = async () => {
+      const seen = row.dataset.seen === undefined;
+      review.disabled = true;
+      try {
+        await this.current?.callWS({type: "ha_network_center/acknowledge_wifi_security", token: finding.token, seen});
+        // The next snapshot draws the list again: the row follows its answer meanwhile and keeps the focus.
+        this.findingFocus = finding.token;
+        draw(seen);
+        console.info("[ha_network_center] Wi-Fi protection finding reviewed: seen=%s", seen);
+      } catch (error) {
+        console.warn("[ha_network_center] Wi-Fi protection finding review refused: code=%s", requestErrorCode(error));
+        this.showToast(words.failed);
+      } finally {
+        review.disabled = false;
+        review.focus();
+      }
+    };
+    actions.append(review);
+    row.append(title, text, hint, actions);
+    return row;
+  });
+}
+
 /** The declarations the router contradicts over Administration: each opens its record over this window. */
 function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
   const m = this.messages, labels: Record<string, string> = m.wifi_issue, hints: Record<string, string> = m.wifi_issue_hints;
   const shell = settingsWindowShell(this, m.workflow.inconsistencies, m.card_descriptions.conflicts, "mdi:alert-circle-outline");
   const list = document.createElement("div");
   list.className = "nc-issue-list";
+  list.append(...this.securityFindingRows(id => this.showRecord(id)));
   for (const node of this.snapshot?.nodes ?? []) {
     for (const issue of node.wifi_issues ?? []) {
       const row = document.createElement("button");

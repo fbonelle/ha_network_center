@@ -23,6 +23,7 @@ from .const import (
     MERGED_NODES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
+    WIFI_SECURITY_SEEN,
     REPORT_REVIEWS,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
@@ -34,10 +35,12 @@ from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES
 from .icons import ICON_PATTERN
 from .inventory_insights import PROFILE_FIELDS, PROFILE_MAX_LENGTH
+from .listeners import LISTENER_RADIOS
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
 from .address_plan import ASSIGNMENTS, validated_ranges
 from .ports import validated_ports
+from .radio_changes import MAX_SEEN
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .thresholds import THRESHOLDS
 from .thresholds import updated as updated_thresholds
@@ -317,7 +320,8 @@ def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, PROBE_START_HOUR, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
-            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS)
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, LISTENER_RADIOS,
+            WIFI_SECURITY_SEEN)
     # The alert rules, the typed identities and the changed thresholds are always written, empty
     # when there are none: a backup without them was made by a version that did not carry them
     # (see kept_options).
@@ -367,6 +371,10 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(REFUSED_PROPOSALS)] = [vol.ExactSequence([
             vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=64)),
             vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"))])]
+        # The findings about the protection of the Wi-Fi networks marked as seen.
+        options[vol.Optional(WIFI_SECURITY_SEEN)] = vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_SEEN))
+        # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.
+        options[vol.Optional(LISTENER_RADIOS)] = {vol.Match(r"^[0-9a-f]{12}$"): vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")}
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})
         options[vol.Optional(STATUS_ANIMATIONS)] = bool
         options[vol.Optional(APPEARANCE)] = vol.In(APPEARANCES)
@@ -392,19 +400,21 @@ IMPORT_REASONS = (
     ("Invalid topology YAML", "yaml"),
     ("Duplicate", "duplicate"),
     ("Unknown field", "unknown_field"),
-    ("Unknown node key", "unknown_field"),
+    # A key that names no record of the document: a parent, an observer or a router that does not exist.
+    ("Unknown node key", "reference"),
     ("Unsupported tree document", "unknown_field"),
     ("Unknown observer", "reference"),
     ("Missing parent", "reference"),
     ("Invalid network membership", "reference"),
     ("Invalid node type for", "reference"),
 )
-_LOCATION = re.compile(r"^(nodes\.[a-z0-9][a-z0-9-]*(?:\.[a-z_.]+)?)")
+# Where the refusal lies, wherever the sentence names it ("nodes.nas.uplink: …", "Unknown field nodes.nas.colour").
+_LOCATION = re.compile(r"(?:^|\s)(nodes\.[a-z0-9][a-z0-9-]*(?:\.[a-z_.]+)?)")
 
 
 def import_reason(err: Exception) -> str:
     """Return the panel's reason for a refused import, such as ``invalid_value:nodes.nas.uplink``."""
     text = str(err)
     reason = next((code for phrase, code in IMPORT_REASONS if phrase in text), "invalid_value")
-    location = _LOCATION.match(text)
+    location = _LOCATION.search(text)
     return f"{reason}:{location.group(1)}" if location else reason

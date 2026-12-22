@@ -136,8 +136,7 @@ class ViewFeed {
     try {
       run();
     } catch (error) {
-      console.warn("[ha_network_center] A view failed to handle its feed: handler=%s error=%s", handler,
-        (error as Error | null)?.name ?? "Error");
+      console.warn("[ha_network_center] A view failed to handle its feed: handler=%s error=%s", handler, errorClass(error));
     }
   }
 

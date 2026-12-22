@@ -50,7 +50,7 @@ from .const import (
     VIRTUAL_NEIGHBORS,
 )
 from .event import journal_committed, record_change
-from .stored_records import decode_list, decode_pending_change
+from .stored_records import decode_address_state, decode_list, decode_pending_change
 from .thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from .thresholds import resolve as resolve_thresholds
 from .equipment_edits import tracking
@@ -178,13 +178,23 @@ class AddressMonitor(Interruptible):
                                             for field in ("asked", "named", "at")):
             self.reverse_counts = {"asked": int(counts["asked"]), "named": int(counts["named"]), "at": float(counts["at"])}
         nodes = data.get("nodes")
+        set_aside = 0
         if isinstance(nodes, dict):
-            self.nodes = {key: value for key, value in nodes.items() if isinstance(key, str) and isinstance(value, dict)}
+            # Each equipment's facts are decoded one by one: a damaged one is set aside, never read again at each pass.
+            for key, raw in nodes.items():
+                state, rejected = decode_address_state(raw) if isinstance(key, str) else (None, 1)
+                set_aside += rejected
+                if state is not None:
+                    self.nodes[key] = state
+            if set_aside:
+                _LOGGER.warning("Set aside unreadable address facts: count=%d", set_aside)
         pending, rejected = decode_list(data.get("pending"), lambda raw: decode_pending_change(raw, JOURNAL_KINDS))
         self.pending = [dict(item) for item in pending]
         if rejected:
             _LOGGER.warning("Set aside unreadable address Journal lines: count=%d", rejected)
-        self.writes.loaded(self.payload())
+        if not (set_aside or rejected):
+            self.writes.loaded(self.payload())
+        # Otherwise the store is taken as not written yet: the next reading writes it at once without what was set aside.
 
     @property
     def limits(self) -> dict[str, float]:
