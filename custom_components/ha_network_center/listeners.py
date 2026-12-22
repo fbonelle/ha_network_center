@@ -601,6 +601,9 @@ class ListenerSlots:
         self._written: dict[str, tuple[str, float]] = {}
         # The writes in flight, by slot: an unload or a pause cancels them.
         self._pending: dict[str, Any] = {}
+        # Counts the cancellations: a write cancelled by one ends after it, and must leave alone
+        # the write that took its place for the same entity.
+        self._round = 0
         self.overflow = 0
         self._failing: str | None = None
 
@@ -638,7 +641,8 @@ class ListenerSlots:
                 if last is not None and last[0] == wanted and now - last[1] < again_after:
                     continue
                 self._written[entity_id] = (wanted, now)
-                self._pending[entity_id] = self.hass.async_create_task(self._write(entity_id, topic, wanted), eager_start=False)
+                self._pending[entity_id] = self.hass.async_create_task(
+                    self._write(entity_id, topic, wanted, self._round), eager_start=False)
                 started += 1
         if overflow != self.overflow:
             # The largest number of BSSIDs one listener could not be given.
@@ -649,8 +653,13 @@ class ListenerSlots:
             _LOGGER.debug("Listener slots written: count=%d, enabled=%s", started, enabled)
         return started
 
-    async def _write(self, entity_id: str, topic: str, value: str) -> None:
-        """Publish one value on its contract topic; ``entity_id`` names the write in flight, nothing more."""
+    async def _write(self, entity_id: str, topic: str, value: str, started_in: int) -> None:
+        """Publish one value on its contract topic; ``entity_id`` names the write in flight, nothing more.
+
+        ``started_in`` is the round the write was started in. A cancelled write ends after
+        ``cancel`` returned, when another write may already stand for the same entity: it then
+        leaves that entry alone, so the write that replaced it stays known and can be cancelled.
+        """
         try:
             async with asyncio.timeout(WRITE_TIMEOUT_SECONDS):
                 await self.hass.services.async_call(
@@ -664,10 +673,12 @@ class ListenerSlots:
                 self._failing = None
                 _LOGGER.info("Listener slot writes recovered")
         finally:
-            self._pending.pop(entity_id, None)
+            if started_in == self._round:
+                self._pending.pop(entity_id, None)
 
     def cancel(self) -> None:
         """Cancel the writes in flight: the runtime stops, and leaves no task behind."""
+        self._round += 1
         for task in self._pending.values():
             if task is not None:
                 task.cancel()

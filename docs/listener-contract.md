@@ -149,7 +149,12 @@ again; one it left `not_home` keeps the time it was last heard. A time it reads 
 number after the epoch and not after the restart. A client without such a `last_seen_ts`
 is not taken back, what a client said it can do is left undated (and not told) without a
 readable `heard_ts`, and a radio without a readable `last_beacon_ts` has not been heard yet,
-so that no retained value can keep the listener from starting. Once the slots and the radio
+so that no retained value can keep the listener from starting. Every other value it reads
+back is taken only within what this contract allows (a signal from −128 to 0 dBm, a load of
+0 to 65,535 clients and 0 to 100 %, a channel width and a standard it names, a network name
+of at most 32 characters, an access point that is an address, a frequency of one of the
+three bands): one outside is set aside alone, and a client whose access point or frequency
+cannot be read is not taken back. Once the slots and the radio
 to follow are taken back, the channel plan starts at once.
 
 ## Radios

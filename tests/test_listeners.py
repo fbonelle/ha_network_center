@@ -387,6 +387,34 @@ class SlotTests(TestCase):
         self.assertEqual(hass.services.async_call.await_args.args[2],
                          {"topic": f"ha_network_center/listener/{LISTENER}/bssids/1/set", "payload": "", "qos": 1, "retain": False})
 
+    def test_a_cancelled_write_that_ends_late_leaves_its_replacement_known(self):
+        # A pause with the source off cancels the write in flight and starts a clearing at once:
+        # the cancelled write only ends afterwards, when the clearing already stands for its entity.
+        index = ListenerIndex.read(registry(*slot_entries()))
+        topology = house()
+        hass, coroutines = self.hass({"text.listener_bssids_1": ""})
+        started = []
+
+        def create_task(coroutine, eager_start=False):
+            coroutines.append(coroutine)
+            started.append(MagicMock())
+            return started[-1]
+
+        hass.async_create_task = create_task
+        slots = ListenerSlots(hass)
+        self.assertEqual(slots.reconcile(index, topology, True, 0.0), 1)
+        slots.cancel()
+        started[0].cancel.assert_called_once()
+        hass.states.get = lambda entity: State(entity, "020000000041") if entity == "text.listener_bssids_1" else None
+        self.assertEqual(slots.reconcile(index, topology, False, 1.0), 1, "the clearing that replaces it")
+        hass.services.async_call = AsyncMock(side_effect=asyncio.CancelledError)
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(coroutines[0])
+        self.assertEqual(slots.reconcile(index, topology, False, 2.0), 0, "the clearing is still in flight, and known")
+        slots.cancel()
+        started[1].cancel.assert_called_once()
+        coroutines[1].close()
+
     def test_stopping_cancels_the_writes_in_flight(self):
         index = ListenerIndex.read(registry(*slot_entries()))
         hass, _ = self.hass({"text.listener_bssids_1": "x"})

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from hnc_listener.contract import client_attributes, radio_attributes
+from hnc_listener.contract import client_attributes, radio_attributes, radio_measures
 from hnc_listener.frames import ClientFrame, RadioBeacon
 from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
 from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID
@@ -298,6 +298,44 @@ class Restore(unittest.TestCase):
                                   "capabilities": {"standard": "wifi6", "bands": ["5"], "heard_ts": 400}}, 1000)
         t.restore_radio(AP_5, {"frequency": 5240, "last_beacon_ts": 950.4}, 1000)
         self.assertEqual((t.clients[CLIENT].capabilities_at, t.radios[AP_5].last_beacon), (400.0, 950.4), "a readable time is kept")
+
+    def test_a_value_outside_the_bounds_of_the_contract_restores_nothing(self) -> None:
+        # A whole number no conversion can take, a boolean, a text: each is set aside alone.
+        huge = 10**400
+        t = tracker()
+        t.restore_radio(AP_5, {"frequency": 5240, "ssid": "x" * 33, "channel_width": huge, "standard": "wifi9", "last_beacon_ts": 900}, 1000)
+        radio = t.radios[AP_5]
+        self.assertEqual((radio.ssid, radio.channel_width, radio.standard), (None, None, None))
+        for width in (17, True, 80.0, "80"):
+            t.radios.clear()
+            t.restore_radio(AP_5, {"frequency": 5240, "channel_width": width}, 1000)
+            self.assertIsNone(t.radios[AP_5].channel_width, width)
+        for frequency in (huge, True, 1234, 5240.0):
+            t.radios.clear()
+            t.restore_radio(AP_5, {"frequency": frequency}, 1000)
+            self.assertEqual(t.radios, {}, frequency)
+        t.restore_radio(AP_5, {"frequency": 5240, "last_beacon_ts": 900}, 1000)
+        for signal in (-huge, huge, 5, -200, True, "-60", -60.0):
+            t.restore_measures(AP_5, {"signal": signal})
+            self.assertIsNone(t.radios[AP_5].signal, signal)
+        self.assertTrue(t.radios[AP_5].signal_announced, "its sensor was announced, whatever its value")
+        for told in ({"stations": 70_000, "utilization": 40}, {"stations": -1, "utilization": 40}, {"stations": 6, "utilization": 101},
+                     {"stations": huge, "utilization": huge}, {"stations": 6, "utilization": True}):
+            t.restore_measures(AP_5, told)
+            self.assertIsNone(t.radios[AP_5].load, told)
+        t.restore_measures(AP_5, {"stations": 6, "utilization": 40, "signal": -58})
+        self.assertEqual((t.radios[AP_5].load, t.radios[AP_5].signal), ((6, 40), -58), "what the contract allows is taken back")
+        json.loads(radio_measures(t.radios[AP_5]))
+        for attributes in ({"bssid": "not an address", "frequency": 5240, "last_seen_ts": 900},
+                           {"bssid": AP_5, "frequency": huge, "last_seen_ts": 900}, {"bssid": AP_5, "frequency": True, "last_seen_ts": 900},
+                           {"bssid": AP_5, "frequency": 1234, "last_seen_ts": 900}):
+            t.restore_client(CLIENT, attributes, 1000)
+            self.assertEqual(t.clients, {}, attributes)
+        for rssi in (huge, 7, True, "-55"):
+            t.clients.clear()
+            t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900, "listener_rssi": rssi}, 1000)
+            self.assertIsNone(t.clients[CLIENT].rssi, rssi)
+            json.loads(client_attributes(t.clients[CLIENT], t.radios[AP_5]))
 
     def test_unreadable_attributes_are_set_aside(self) -> None:
         t = tracker()

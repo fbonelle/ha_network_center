@@ -31,6 +31,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from math import isfinite
 
+from .addresses import normalize
 from .channels import band_of, channel_of
 from .frames import BANDS, ROAMING, SECURITIES, STANDARDS, ClientFrame, RadioBeacon
 
@@ -123,6 +124,20 @@ def _moment(value: object, now: float) -> float | None:
     except OverflowError:
         return None
     return moment if isfinite(moment) and 0 < moment <= now else None
+
+
+def _whole(value: object, lowest: int, highest: int) -> int | None:
+    """A whole number the broker kept, when it lies within the bounds the contract gives it.
+
+    A boolean is no number, and a number out of its bounds is no measure: a later message
+    would carry it, or a conversion would fail on it.
+    """
+    return value if type(value) is int and lowest <= value <= highest else None
+
+
+# The channel widths and the longest network name the contract knows.
+_WIDTHS = (20, 40, 80, 160, 320)
+_SSID_LONGEST = 32
 
 
 @dataclass(slots=True)
@@ -251,11 +266,13 @@ class Tracker:
         away keeps the time it was last heard, which counts towards forgetting it. Without a
         retained state (``home`` is None) the time in the attributes decides.
         """
-        bssid, frequency = attributes.get("bssid"), attributes.get("frequency")
+        frequency = attributes.get("frequency")
+        bssid = normalize(found) if isinstance(found := attributes.get("bssid"), str) else None
         # A time that cannot be one (not finite, out of reach, after this start) restores nothing:
         # the client is heard again or not at all, and no later message is built from that value.
+        # The same holds for an access point that is no address and a frequency outside the bands.
         last_seen = _moment(attributes.get("last_seen_ts"), now)
-        if not isinstance(bssid, str) or not isinstance(frequency, int) or last_seen is None:
+        if bssid is None or type(frequency) is not int or band_of(frequency) is None or last_seen is None:
             return
         if mac in self.clients:
             return
@@ -267,7 +284,7 @@ class Tracker:
             mac,
             bssid,
             frequency,
-            rssi if isinstance(rssi, int) else None,
+            _whole(rssi, -128, 0),
             now if left_present else last_seen,
             home=home,
         )
@@ -289,7 +306,7 @@ class Tracker:
         without it has not been heard yet, as far as this session knows.
         """
         frequency = attributes.get("frequency")
-        if bssid in self.radios or not isinstance(frequency, int) or band_of(frequency) is None:
+        if bssid in self.radios or type(frequency) is not int or band_of(frequency) is None:
             return
         ssid, width, standard = attributes.get("ssid"), attributes.get("channel_width"), attributes.get("standard")
         last = _moment(attributes.get("last_beacon_ts"), now)
@@ -297,10 +314,10 @@ class Tracker:
         self.radios[bssid] = Radio(
             bssid,
             frequency,
-            ssid if isinstance(ssid, str) else None,
+            ssid if isinstance(ssid, str) and len(ssid) <= _SSID_LONGEST else None,
             channel_of(frequency),
-            width if isinstance(width, int) else None,
-            standard if isinstance(standard, str) else None,
+            width if type(width) is int and width in _WIDTHS else None,
+            standard if standard in STANDARDS else None,
             last or 0.0,
             announced=True,
             security=security if security in SECURITIES else None,
@@ -315,13 +332,15 @@ class Tracker:
         radio = self.radios.get(bssid)
         if radio is None:
             return
-        stations, utilization, signal = measures.get("stations"), measures.get("utilization"), measures.get("signal")
+        # Each measure within the bounds the contract gives it: what lies outside is no measure.
+        stations, utilization = _whole(measures.get("stations"), 0, 65535), _whole(measures.get("utilization"), 0, 100)
+        signal = _whole(measures.get("signal"), -128, 0)
         radio.load_announced = "stations" in measures
         radio.signal_announced = "signal" in measures
-        if isinstance(stations, int) and isinstance(utilization, int) and not isinstance(stations, bool):
+        if stations is not None and utilization is not None:
             # Heard at the radio's last beacon at the latest.
             radio.load, radio.load_heard = (stations, utilization), radio.last_beacon
-        if isinstance(signal, int) and not isinstance(signal, bool):
+        if signal is not None:
             radio.signal, radio.signal_smoothed, radio.signal_heard = signal, float(signal), radio.last_beacon
 
     # Inside ------------------------------------------------------------------------------
