@@ -132,6 +132,11 @@ class _Capture:
         self.running, self.closed = False, True
 
 
+def _in_session(broker: _Broker) -> bool:
+    """Whether the service has restored its last run and now listens to its commands."""
+    return f"{BASE}/bssids/1/set" in broker.subscribed
+
+
 async def _until(condition: Callable[[], Any], what: str) -> None:
     for _ in range(400):
         if condition():
@@ -164,7 +169,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
         broker, card = _Broker(), _Card()
         s, stop, run = self.start(broker, card)
         try:
-            await _until(lambda: f"{BASE}/birth" in " ".join(broker.subscribed) or len(broker.subscribed) >= 6, "the session")
+            await _until(lambda: _in_session(broker), "the session")
             self.assertEqual(broker.last(f"{BASE}/status"), "online")
             self.assertEqual(json.loads(broker.last(f"{BASE}/info") or "{}")["state"], "idle", "nothing is declared yet")
             self.assertIn(f"{PREFIX}/bssids_1/config", [topic for topic, _ in broker.published])
@@ -236,7 +241,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("hnc_listener.service", "WARNING"):
             s, stop, run = self.start(broker, card)
             try:
-                await _until(lambda: len(broker.subscribed) >= 6, "the session")
+                await _until(lambda: _in_session(broker), "the session")
                 broker.send(f"{BASE}/bssids/1/set", "02005e000001")
                 await _until(lambda: card.tuned.count(5240) >= 1 and s._listening == (5240,), "the plan without the refused frequency")
             finally:
@@ -248,7 +253,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
         broker, card = _Broker(), _Card()
         s, stop, run = self.start(broker, card)
         try:
-            await _until(lambda: len(broker.subscribed) >= 6, "the session")
+            await _until(lambda: _in_session(broker), "the session")
             capture = _Capture.last
             assert capture is not None
             capture.running = False

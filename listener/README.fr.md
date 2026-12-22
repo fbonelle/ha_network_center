@@ -8,8 +8,13 @@ seulement, n'émet rien, ne garde que les trames des bornes que le Centre résea
 n'en lit jamais le contenu, chiffré de toute façon.
 
 Il publie vers Home Assistant par la découverte MQTT : un traceur par client entendu, un
-capteur de diagnostic par radio déclarée entendue, et quatre entités texte par lesquelles le
-Centre réseau lui donne les BSSID à écouter. Les sujets et les messages sont décrits dans
+capteur de diagnostic par radio déclarée entendue (son canal, avec ce que la radio annonce :
+largeur, norme, sécurité du réseau, aides à l'itinérance), deux capteurs de mesure pour une
+radio qui annonce sa charge (ses clients, et l'occupation de son canal), et quatre entités
+texte par lesquelles le Centre réseau lui donne les BSSID à écouter. Les identifiants
+d'entité sont en anglais et les mêmes dans toutes les langues
+(`sensor.hnc_listener_<id>_status`…) ; seuls les noms suivent `LISTENER_LANGUAGE`. Les sujets
+et les messages sont décrits dans
 [le contrat de l'écouteur](../docs/listener-contract.md) (en anglais).
 
 ## Prérequis
@@ -63,7 +68,7 @@ station.
 | --- | --- | --- |
 | `LISTENER_INTERFACE` | obligatoire | L'interface Wi-Fi qui écoute. |
 | `LISTENER_NAME` | « Écouteur Wi-Fi » traduit | Nom de l'appareil dans Home Assistant. |
-| `LISTENER_LANGUAGE` | `en` | Langue des noms d'entités : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. |
+| `LISTENER_LANGUAGE` | `en` | Langue des noms d'entités : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. Les identifiants d'entité restent en anglais. |
 | `MQTT_HOST`, `MQTT_PORT` | obligatoire, `1883` | Le serveur MQTT. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. |

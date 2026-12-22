@@ -32,6 +32,7 @@ from .alert_delivery import AlertQueue
 from .alert_rules import DailyDigests
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
+from .radio_changes import RadioChangeTracker, security_findings
 from .const import (
     DOMAIN,
     FAILURE_GRACE,
@@ -167,8 +168,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # assembled (they no longer change), newest last.
         self.journal_reads: dict[tuple[int, str, str | None], Future[Any]] = {}
         self.attachments = AttachmentTracker()
+        # The channel of each declared radio and the protection of each declared network, as the
+        # Wi-Fi listeners last heard them, and the findings an administrator marked as seen.
+        self.radio_changes = RadioChangeTracker()
+        self.security_seen: frozenset[str] = frozenset()
         # The topology whose removed devices the tracker has already forgotten.
         self._attachments_topology: Any = None
+        self._radio_changes_topology: Any = None
         self.journal_days: dict[tuple[str, str | None], dict[str, Any]] = {}
         self.import_lock = Lock()
         self.incidents: dict[UUID, Any] = {}
@@ -566,6 +572,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         readings = self._read_sources(entities, now, trace)
         self._trace_sources(readings)
         self._track_attachments(readings, now)
+        self._track_radios(readings, now)
         self.node_power = published_power(self.node_power, readings.node_power)
         self.link_quality = published_links(self.link_quality, readings.link_quality, now, self.thresholds)
         checkins = {key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
@@ -639,6 +646,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                       node=str(node.node_id), device=node.device_id, before=before, after=after,
                       facts={"setting": list(fields)})
 
+    def wifi_security(self) -> list[dict[str, Any]]:
+        """What the protection of the declared networks leaves to review, as the listeners last heard them."""
+        return security_findings(self._radio_nodes(), self._heard_radios, self.security_seen)
+
     def _build_snapshot(self, readings: RefreshReadings, entities: Any,
                         now: float) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         """Arrange what this refresh decided into the snapshot, and keep the evidence get_node serves.
@@ -666,6 +677,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
+            wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
             supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,
             global_maintenance=self.global_maintenance, global_maintenance_until=self.global_maintenance_until,

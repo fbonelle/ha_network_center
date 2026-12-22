@@ -19,7 +19,7 @@ interface ThresholdCatalogue {
 /** The groups of the section, each with its thresholds and the unit each is written in. */
 const thresholdGroups: {group: "link" | "wifi" | "quality" | "addresses"; fields: [string, string][]}[] = [
   {group: "link", fields: [["signal_good_dbm", "dbm"], ["signal_fair_dbm", "dbm"], ["link_stale_minutes", "minutes"],
-    ["response_fast_ms", "ms"], ["response_slow_ms", "ms"]]},
+    ["response_fast_ms", "ms"], ["response_slow_ms", "ms"], ["radio_loaded_percent", "percent"]]},
   {group: "wifi", fields: [["attachment_stable_minutes", "minutes"], ["attachment_daily_lines", "lines"],
     ["burst_min_clients", "clients"], ["burst_window_minutes", "minutes"], ["flapping_transitions", "per_day"]]},
   {group: "quality", fields: [["availability_good_percent", "percent"], ["availability_fair_percent", "percent"],

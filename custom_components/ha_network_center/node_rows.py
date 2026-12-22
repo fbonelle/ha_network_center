@@ -30,7 +30,8 @@ from .provider_settings import SourceStates
 from .radios import radio_payload
 from .refresh_readings import compact
 from .sources import read_services
-from .thresholds import LINK_UNKNOWN_DAYS
+from .radio_changes import radio_load
+from .thresholds import LINK_UNKNOWN_DAYS, RADIO_LOADED_PERCENT
 from .topology import Topology
 
 # Evidence fields served per equipment by get_node rather than published in every snapshot.
@@ -133,11 +134,18 @@ class NodeRows:
         return {"estimated_wifi_source": source, **link}
 
     def _radios_heard(self, node: Node) -> list[dict[str, Any]]:
-        """What the listeners hear of the declared BSSIDs of a radio equipment, in BSSID order."""
+        """What the listeners hear of the declared BSSIDs of a radio equipment, in BSSID order.
+
+        The load a radio announces comes with whether its channel counts as loaded, from the
+        threshold in force.
+        """
         if not self._heard_radios:
             return []
         declared = {network.bssid for radio in node.wifi_radios for network in radio.networks if network.bssid}
-        return [dict(self._heard_radios[bssid]) for bssid in sorted(declared) if bssid in self._heard_radios]
+        loaded = self.thresholds[RADIO_LOADED_PERCENT]
+        return [{**{key: value for key, value in facts.items() if key not in ("stations", "utilization")},
+                 **radio_load(facts, loaded)}
+                for bssid in sorted(declared) if (facts := self._heard_radios.get(bssid)) is not None]
 
     def _link_payload(self, node: Node, online: bool, now: float) -> dict[str, Any]:
         """The link detected for an equipment that declares none, and whether to ask how it is linked.

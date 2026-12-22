@@ -176,7 +176,12 @@ function lanTopologyRender(this: LanTopologyView) {
   }
   if (isPanelPage(this.view)) return;
   if (this.view === "conflicts") {
-    this.list.replaceChildren();
+    this.list.replaceChildren(...this.securityFindingRows(id => void this.selectNode(id)));
+    // A finding just reviewed keeps the focus on its button through the redraw.
+    if (this.findingFocus) {
+      this.list.querySelector<HTMLButtonElement>('[data-review="' + this.findingFocus + '"]')?.focus();
+      this.findingFocus = undefined;
+    }
     for (const node of nodes) {
       for (const issue of node.wifi_issues ?? []) {
         const button = document.createElement("button");

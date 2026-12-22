@@ -43,6 +43,8 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
     block.append(none);
   } else {
     const table = document.createElement("table");
+    // Whether something the radios announce is shown, and whether a load is: the notes say where it comes from.
+    let announced = false, loads = false;
     const header = table.createTHead().insertRow();
     const corner = document.createElement("th");
     corner.scope = "col";
@@ -63,6 +65,19 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
         line.textContent = text;
         cell.append(line);
       }
+      // The load the radio announces about itself: its clients, then how busy its channel is.
+      const load = radio.band_ghz == null ? undefined : radioHeardLoad(radio, node.heard_radios);
+      if (load) {
+        const line = document.createElement("small");
+        const parts = [load.stations == null ? "" : this.plural(words.load_clients_one, words.load_clients_other, load.stations),
+          load.utilization == null ? "" : this.format(words.load_busy, {percent: percentText(language, load.utilization)})].filter(Boolean);
+        line.textContent = load.loaded ? this.format(words.loaded, {load: parts.join(" · ")}) : parts.join(" · ");
+        line.className = "record-radios-load";
+        if (load.loaded) line.dataset.tone = "warning";
+        cell.append(line);
+        announced = true;
+        loads = true;
+      }
       header.append(cell);
     }
     const body = table.createTBody();
@@ -76,6 +91,16 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
         const kind = document.createElement("small");
         kind.textContent = words.purposes[purpose];
         label.append(kind);
+      }
+      // How the network is protected, as a listener reads it; a network without a password stands out.
+      const protections = networkHeardSecurity(radios, name, node.heard_radios);
+      if (protections.length) {
+        const kind = document.createElement("small");
+        kind.className = "record-radios-security";
+        kind.textContent = protections.map(security => words.securities[security]).join(" / ");
+        if (protections.includes("open")) kind.dataset.tone = "warning";
+        label.append(kind);
+        announced = true;
       }
       row.append(label);
       for (const radio of radios) {
@@ -92,6 +117,28 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
       }
     }
     block.append(table);
+    const aids = heardRoaming(node.heard_radios);
+    if (aids) {
+      const roaming = document.createElement("p");
+      roaming.className = "record-radios-roaming";
+      const name = document.createElement("strong");
+      name.textContent = words.roaming;
+      const value = document.createElement("span");
+      value.textContent = aids.length
+        ? this.format(words.roaming_announced, {aids: listText(language, aids.map(aid => "802.11" + aid))}) : words.roaming_none;
+      roaming.append(name, value);
+      if (aids.length) roaming.append(Object.assign(document.createElement("small"), {textContent: words.roaming_hint}));
+      block.append(roaming);
+      announced = true;
+    }
+    if (announced) {
+      const note = document.createElement("p");
+      note.className = "record-radios-note";
+      const limit = this.snapshot?.thresholds?.radio_loaded_percent;
+      note.textContent = [words.heard_note, loads && limit != null
+        ? this.format(words.loaded_note, {percent: percentText(language, limit)}) : ""].filter(Boolean).join(" ");
+      block.append(note);
+    }
   }
   const waiting = (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length;
   if (waiting) {

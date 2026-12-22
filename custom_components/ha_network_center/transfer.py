@@ -23,6 +23,7 @@ from .const import (
     MERGED_NODES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
+    WIFI_SECURITY_SEEN,
     REPORT_REVIEWS,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
@@ -39,6 +40,7 @@ from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
 from .address_plan import ASSIGNMENTS, validated_ranges
 from .ports import validated_ports
+from .radio_changes import MAX_SEEN
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .thresholds import THRESHOLDS
 from .thresholds import updated as updated_thresholds
@@ -318,7 +320,8 @@ def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, PROBE_START_HOUR, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
-            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, LISTENER_RADIOS)
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, LISTENER_RADIOS,
+            WIFI_SECURITY_SEEN)
     # The alert rules, the typed identities and the changed thresholds are always written, empty
     # when there are none: a backup without them was made by a version that did not carry them
     # (see kept_options).
@@ -368,6 +371,8 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(REFUSED_PROPOSALS)] = [vol.ExactSequence([
             vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=64)),
             vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"))])]
+        # The findings about the protection of the Wi-Fi networks marked as seen.
+        options[vol.Optional(WIFI_SECURITY_SEEN)] = vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_SEEN))
         # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.
         options[vol.Optional(LISTENER_RADIOS)] = {vol.Match(r"^[0-9a-f]{12}$"): vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")}
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})

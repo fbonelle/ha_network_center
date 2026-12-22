@@ -33,6 +33,7 @@ from .contract import (
     client_attributes,
     info_payload,
     radio_attributes,
+    radio_measures,
     radio_state,
 )
 from .frames import ClientFrame
@@ -204,6 +205,7 @@ class Service:
             f"{contract.base}/client/+/attributes",
             f"{contract.base}/client/+/state",
             f"{contract.base}/radio/+/attributes",
+            f"{contract.base}/radio/+/measures",
         ]
         for topic in topics:
             await client.subscribe(topic, qos=1)
@@ -212,6 +214,8 @@ class Service:
         # A client's state and attributes arrive in any order: they are read together at the end.
         kept: dict[str, dict[str, object]] = {}
         present: dict[str, bool] = {}
+        # A radio's measures may arrive before its attributes: they are read once the radios are back.
+        measures: dict[str, dict[str, object]] = {}
         messages = client.messages
         while asyncio.get_running_loop().time() < deadline:
             try:
@@ -245,9 +249,13 @@ class Service:
                 continue
             if parts[0] == "client":
                 kept[address] = attributes
+            elif parts[0] == "radio" and parts[2] == "measures":
+                measures[address] = attributes
             elif parts[0] == "radio":
                 self._tracker.restore_radio(address, attributes)
                 counts["radios"] += 1
+        for address, told in measures.items():
+            self._tracker.restore_measures(address, told)
         for address, attributes in kept.items():
             self._tracker.restore_client(address, attributes, now, present.get(address))
             counts["clients"] += 1
@@ -299,6 +307,8 @@ class Service:
         for bssid, radio in list(self._tracker.radios.items()):
             if radio.announced:
                 await self._publish_change(Change(Kind.RADIO, bssid, Action.ANNOUNCE))
+            if radio.load_announced:
+                await self._publish_change(Change(Kind.RADIO, bssid, Action.LOAD_ANNOUNCE))
         for mac in list(self._tracker.clients):
             await self._publish_change(Change(Kind.CLIENT, mac, Action.ANNOUNCE))
         await self._publish_info()
@@ -327,6 +337,12 @@ class Service:
             return
         found = self._tracker.radios.get(change.key)
         if found is None:
+            return
+        if change.action in (Action.LOAD_ANNOUNCE, Action.MEASURES):
+            if change.action is Action.LOAD_ANNOUNCE:
+                for topic, payload in contract.radio_load_configs(change.key):
+                    await self._publish(topic, payload)
+            await self._publish(contract.radio_topic(change.key, "measures"), radio_measures(found))
             return
         if change.action is Action.ANNOUNCE:
             await self._publish(*contract.radio_config(change.key))

@@ -23,11 +23,13 @@ import time
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
 from .network_sources import bssid as parse_bssid
+from .radio_changes import ROAMING, SECURITIES
 from .radios import BAND_WIDTHS, STANDARD_BANDS
 
 if TYPE_CHECKING:
@@ -65,7 +67,10 @@ FOLLOW_SILENT_SECONDS = 120.0
 DEFAULT_BANDS = frozenset({2.4, 5.0})
 _BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
 
-_UNIQUE_ID = re.compile(r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}|bssids_[1-4]|status|follow)")
+_UNIQUE_ID = re.compile(
+    r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}(?:_stations|_utilization)?|bssids_[1-4]|status|follow)")
+# The measures of a radio a listener publishes as sensors of their own, by the end of their object.
+_RADIO_MEASURES = ("stations", "utilization")
 _LISTENER_ID = re.compile(r"[0-9a-f]{12}")
 _UNAVAILABLE = frozenset({"unavailable"})
 
@@ -147,6 +152,9 @@ class Listener:
     slots: dict[int, str] = field(default_factory=dict)
     clients: list[str] = field(default_factory=list)
     radios: list[str] = field(default_factory=list)
+    # The sensors of what a radio measures (its announced clients, how busy its channel is):
+    # the radio's BSSID without separators, then the measure.
+    measures: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -173,6 +181,8 @@ class ListenerIndex:
                 listener.slots[int(object_id[-1])] = entry.entity_id
             elif object_id.startswith("client_"):
                 listener.clients.append(entry.entity_id)
+            elif (measure := object_id.rpartition("_")[2]) in _RADIO_MEASURES:
+                listener.measures.setdefault(object_id.split("_")[1], {})[measure] = entry.entity_id
             else:
                 listener.radios.append(entry.entity_id)
         return index
@@ -241,13 +251,16 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
 
 
 def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, str]) -> dict[str, dict[str, Any]]:
-    """What the listeners hear of each declared radio: its band, channel, channel width and standard.
+    """What the listeners hear of each declared radio: its band, channel, channel width, standard,
+    the protection of its network, the aids to roaming and the load it announces.
 
     Only values the radio declarations accept are kept (a standard that exists on the band, a
     width the band allows), so that the panel can offer them as they are. A listener publishes
     a radio when what it announces changes: between two listeners that hear one radio, the one
     that reported last tells it. Times are left out: a radio's facts change rarely, and the
-    published rows change with them only.
+    published rows change with them only. The load (``stations``, ``utilization`` in percent)
+    comes from the radio's measure sensors, the most recent reading of each between two
+    listeners; a measure that reads unknown says nothing.
     """
     found: dict[str, dict[str, Any]] = {}
     reported: dict[str, float] = {}
@@ -273,7 +286,29 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
         width = attributes.get("channel_width")
         if isinstance(width, int) and not isinstance(width, bool) and width in BAND_WIDTHS[band]:
             facts["channel_width_mhz"] = width
+        if (security := attributes.get("security")) in SECURITIES:
+            facts["security"] = security
+        if isinstance(roaming := attributes.get("roaming"), list):
+            facts["roaming"] = [aid for aid in ROAMING if aid in roaming]
         found[address] = facts
+    measured: dict[tuple[str, str], float] = {}
+    for listener in index.listeners.values():
+        for compact, sensors in listener.measures.items():
+            address = parse_bssid(":".join(compact[n:n + 2] for n in range(0, 12, 2)))
+            if address not in found:
+                continue
+            for measure, entity_id in sensors.items():
+                state = states.get(entity_id)
+                try:
+                    value = float(state.state) if state is not None else None
+                except ValueError:
+                    continue
+                if state is None or value is None or not isfinite(value) or value < 0:
+                    continue
+                at = state.last_reported.timestamp()
+                if at > measured.get((address, measure), float("-inf")):
+                    measured[address, measure] = at
+                    found[address][measure] = round(value)
     return found
 
 

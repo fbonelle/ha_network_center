@@ -25,6 +25,7 @@ from .const import (
     LOST_SOURCES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
+    WIFI_SECURITY_SEEN,
     SOURCE_FIELDS,
     STALE_FAULT_DAYS,
     STATUS_ANIMATIONS,
@@ -37,6 +38,7 @@ from .const import (
 from .listeners import LISTENER_RADIOS, chosen_radios
 from .network_sources import NetworkSources
 from .provider_settings import DISABLED_SOURCES
+from .radio_changes import seen_tokens
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import THRESHOLDS
 from .thresholds import resolve as resolve_thresholds
@@ -64,6 +66,7 @@ class OptionUpdates:
     animations: bool
     appearance: str
     attachments: AttachmentTracker
+    security_seen: frozenset[str]
     journal: IncidentJournal
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
@@ -145,6 +148,7 @@ class OptionUpdates:
                 if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
         # What the snapshot publishes from the options: a changed value is published at the next refresh.
         for name, value in (("refused_proposals", refused), ("lost_sources", lost),
+                            ("security_seen", seen_tokens(options.get(WIFI_SECURITY_SEEN))),
                             ("identity_profiles", options.get("identity_profiles", {}))):
             if value != getattr(self, name):
                 setattr(self, name, value)

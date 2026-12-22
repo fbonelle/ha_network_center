@@ -19,10 +19,11 @@ from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS
 from .address_plan import declared as declared_ranges
 from .address_plan import in_another_network
 from .command_payloads import SetWifiRadios, SetSwitchPorts, SetAddressRanges
-from .const import REFUSED_PROPOSALS
+from .const import REFUSED_PROPOSALS, WIFI_SECURITY_SEEN
 from .coordinator import parse_nodes
 from .equipment_commands import _uuid
 from .ports import MAX_PORTS, port_errors
+from .radio_changes import MAX_SEEN, seen_tokens_in_order
 from .ports import applied as applied_ports
 from .ports import declared as declared_ports
 from .radios import BACKHAULS, MAX_NETWORKS, MAX_RADIOS, MESH_ROLES, network_name, radios_of, validated_radios
@@ -269,3 +270,34 @@ def refuse_wifi_proposal(hass: HomeAssistant, connection: ActiveConnection, msg:
         hass.config_entries.async_update_entry(entry, options={**entry.options, REFUSED_PROPOSALS: stored})
         _LOGGER.info("Wi-Fi proposal decision saved: refused=%s, stored=%d", msg["refused"], len(stored))
     connection.send_result(msg["id"], {"refused": msg["refused"]})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/acknowledge_wifi_security",
+    vol.Required("token"): vol.Match(r"^[0-9a-f]{16}$"),
+    vol.Required("seen"): bool,
+})
+@websocket_api.require_admin
+@callback
+def acknowledge_wifi_security(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Mark a finding about the protection of a Wi-Fi network as seen, or put it back to review.
+
+    A finding stays seen while it says the same thing: another protection makes another
+    finding. Only a finding the snapshot lists can be marked (``not_found`` otherwise);
+    putting one back to review is always accepted. At most ``MAX_SEEN`` are remembered, the
+    oldest leaving first.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    runtime = entry.runtime_data
+    stored = [token for token in seen_tokens_in_order(entry.options.get(WIFI_SECURITY_SEEN)) if token != msg["token"]]
+    if msg["seen"]:
+        if not any(finding["token"] == msg["token"] for finding in runtime.wifi_security()):
+            connection.send_error(msg["id"], "not_found", "Finding does not exist")
+            return
+        stored = [*stored, msg["token"]][-MAX_SEEN:]
+    if stored != entry.options.get(WIFI_SECURITY_SEEN, []):
+        # The options listener publishes the findings again with their new review.
+        hass.config_entries.async_update_entry(entry, options={**entry.options, WIFI_SECURITY_SEEN: stored})
+        _LOGGER.info("Wi-Fi protection finding reviewed: seen=%s, stored=%d", msg["seen"], len(stored))
+    connection.send_result(msg["id"], {"seen": msg["seen"]})

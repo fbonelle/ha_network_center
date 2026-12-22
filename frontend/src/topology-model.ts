@@ -161,7 +161,21 @@ interface WifiRadio {
   networks: WifiNetwork[];
 }
 /** What a Wi-Fi listener hears of one declared BSSID, in the values the radio declarations accept. */
-interface HeardRadio { bssid: string; band_ghz: number; channel?: number; channel_width_mhz?: number; standard?: WifiStandard }
+// How a network is protected, from none to the newest, as a Wi-Fi listener reads it in the beacons.
+type WifiSecurity = "open" | "owe" | "wep" | "wpa" | "wpa_wpa2" | "wpa2" | "wpa2_wpa3" | "wpa3" | "enterprise";
+const wifiSecurities: WifiSecurity[] = ["open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa3", "enterprise"];
+// What a Wi-Fi listener hears of one declared BSSID: what its radio is, how its network is
+// protected, the aids to roaming (802.11k, v, r) and the load the radio announces about itself.
+interface HeardRadio {
+  bssid: string; band_ghz: number; channel?: number; channel_width_mhz?: number; standard?: WifiStandard;
+  security?: WifiSecurity; roaming?: string[]; stations?: number; utilization?: number; loaded?: boolean;
+}
+// What the protection of the declared networks leaves to review: a network without a
+// password, or one its access points do not protect the same way.
+interface SecurityFinding {
+  kind: "open" | "mismatch"; ssid: string; token: string; seen: boolean;
+  node_ids?: string[]; protections?: {security: WifiSecurity; node_ids: string[]}[];
+}
 interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
@@ -267,6 +281,7 @@ interface Snapshot {
   wifi_proposals?: WifiProposal[];
   // The proposals an administrator refused, which can be offered again.
   wifi_refusals?: {node_id: string; ssid: string; bssid?: string}[];
+  wifi_security?: SecurityFinding[];
   // The thresholds in force (Configuration › Thresholds).
   /** The thresholds in force, all of them: the backend alone knows their defaults. */
   thresholds: ThresholdValues;
@@ -367,6 +382,55 @@ function radioPlace<R>(radios: R[], radio: R, band: (item: R) => number | undefi
 /** The channel a Wi-Fi listener hears one of a radio's BSSIDs on, when one does. */
 function radioHeardChannel(radio: WifiRadio, heard: HeardRadio[] | undefined): number | undefined {
   return heard?.find(item => item.channel != null && radio.networks.some(network => network.bssid === item.bssid))?.channel;
+}
+
+/**
+ * The load a radio announces about itself, as a listener hears it: the clients of its networks
+ * together, how busy its channel is (the same for all of them) and whether that counts as loaded.
+ */
+function radioHeardLoad(radio: WifiRadio, heard: HeardRadio[] | undefined): {stations?: number; utilization?: number; loaded: boolean} | undefined {
+  const found = (heard ?? []).filter(item => radio.networks.some(network => network.bssid === item.bssid)
+    && (item.stations != null || item.utilization != null));
+  if (!found.length) return undefined;
+  const counted = found.filter(item => item.stations != null), busy = found.filter(item => item.utilization != null);
+  return {
+    ...(counted.length ? {stations: counted.reduce((sum, item) => sum + (item.stations ?? 0), 0)} : {}),
+    ...(busy.length ? {utilization: Math.max(...busy.map(item => item.utilization ?? 0))} : {}),
+    loaded: found.some(item => item.loaded === true),
+  };
+}
+
+/** The protections a listener hears for one network name of an equipment, from none to the newest. */
+function networkHeardSecurity(radios: WifiRadio[], name: string, heard: HeardRadio[] | undefined): WifiSecurity[] {
+  const addresses = new Set(radios.flatMap(radio => radio.networks).filter(network => (network.ssid ?? "") === name && network.bssid)
+    .map(network => network.bssid));
+  const found = new Set((heard ?? []).filter(item => item.security && addresses.has(item.bssid)).map(item => item.security as WifiSecurity));
+  return wifiSecurities.filter(security => found.has(security));
+}
+
+/** The aids to roaming the radios of an equipment announce, in order (k, v, r); none when no listener heard them say. */
+function heardRoaming(heard: HeardRadio[] | undefined): string[] | undefined {
+  const told = (heard ?? []).filter(item => Array.isArray(item.roaming));
+  return told.length ? ["k", "v", "r"].filter(aid => told.some(item => (item.roaming ?? []).includes(aid))) : undefined;
+}
+
+/**
+ * What the Inconsistencies of the inventory count: what the declarations contradict, on each
+ * equipment, and the findings about the protection of the networks that nobody marked as seen.
+ */
+function inconsistencyCount(snapshot: {nodes?: {wifi_issues?: string[]}[]; wifi_security?: SecurityFinding[]} | undefined): number {
+  return (snapshot?.nodes ?? []).reduce((count, node) => count + (node.wifi_issues?.length ?? 0), 0)
+    + (snapshot?.wifi_security ?? []).filter(finding => !finding.seen).length;
+}
+
+/** Several things read as a list in the reader's language: "Hall, Cellar and Attic". */
+function listText(language: string, items: string[]): string {
+  return new Intl.ListFormat(language, {style: "long", type: "conjunction"}).format(items);
+}
+
+/** A share out of a hundred as the reader's language writes it: "41 %", "41%". */
+function percentText(language: string, percent: number): string {
+  return (percent / 100).toLocaleString(language, {style: "percent", maximumFractionDigits: 0});
 }
 
 /** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */

@@ -44,6 +44,7 @@ class SnapshotInputs:
     listener_attention: Any
     radio_proposals: list[dict[str, Any]]
     refused_proposals: frozenset[tuple[str, str, str | None]]
+    wifi_security: list[dict[str, Any]]
     lost_sources: list[dict[str, Any]]
     supervision: Mapping[str, Any]
     thresholds: Mapping[str, float]
@@ -95,6 +96,8 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         # The proposals an administrator refused: they are no longer made, and can be offered again.
         "wifi_refusals": [{"node_id": node_id, "ssid": ssid, **({"bssid": bssid} if bssid else {})}
                           for node_id, ssid, bssid in sorted(refused, key=lambda item: (item[0], item[1], item[2] or ""))],
+        # What the protection of the declared networks, as the Wi-Fi listeners hear it, leaves to review.
+        "wifi_security": inputs.wifi_security,
         "lost_sources": inputs.lost_sources,
         "supervision": dict(inputs.supervision),
         "thresholds": dict(inputs.thresholds),

@@ -14,6 +14,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Radio to follow",
         "status": "Listening",
         "radio": "Radio {bssid}",
+        "radio_stations": "Radio {bssid} announced clients",
+        "radio_utilization": "Radio {bssid} channel occupancy",
         "client": "Wi-Fi client {mac}",
     },
     "fr": {
@@ -22,6 +24,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Radio à suivre",
         "status": "Écoute",
         "radio": "Radio {bssid}",
+        "radio_stations": "Radio {bssid} clients annoncés",
+        "radio_utilization": "Radio {bssid} occupation du canal",
         "client": "Client Wi-Fi {mac}",
     },
     "es": {
@@ -30,6 +34,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Radio que seguir",
         "status": "Escucha",
         "radio": "Radio {bssid}",
+        "radio_stations": "Radio {bssid} clientes anunciados",
+        "radio_utilization": "Radio {bssid} ocupación del canal",
         "client": "Cliente Wi-Fi {mac}",
     },
     "it": {
@@ -38,6 +44,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Radio da seguire",
         "status": "Ascolto",
         "radio": "Radio {bssid}",
+        "radio_stations": "Radio {bssid} client annunciati",
+        "radio_utilization": "Radio {bssid} occupazione del canale",
         "client": "Client Wi-Fi {mac}",
     },
     "de": {
@@ -46,6 +54,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Zu verfolgendes Funkmodul",
         "status": "Mithören",
         "radio": "Funkmodul {bssid}",
+        "radio_stations": "Funkmodul {bssid} gemeldete Clients",
+        "radio_utilization": "Funkmodul {bssid} Kanalauslastung",
         "client": "WLAN-Client {mac}",
     },
     "ca": {
@@ -54,6 +64,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Ràdio per seguir",
         "status": "Escolta",
         "radio": "Ràdio {bssid}",
+        "radio_stations": "Ràdio {bssid} clients anunciats",
+        "radio_utilization": "Ràdio {bssid} ocupació del canal",
         "client": "Client Wi-Fi {mac}",
     },
     "nl": {
@@ -62,6 +74,8 @@ _CATALOG: dict[str, dict[str, str]] = {
         "follow": "Te volgen radio",
         "status": "Luisteren",
         "radio": "Radio {bssid}",
+        "radio_stations": "Radio {bssid} gemelde clients",
+        "radio_utilization": "Radio {bssid} kanaalbezetting",
         "client": "Wifi-client {mac}",
     },
 }

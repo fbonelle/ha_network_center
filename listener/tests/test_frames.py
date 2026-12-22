@@ -6,26 +6,40 @@ import random
 import struct
 import unittest
 
-from hnc_listener.frames import ClientFrame, RadioBeacon, decode
+from scapy.layers.dot11 import Dot11Elt
+from scapy.packet import Packet
+
+from hnc_listener.frames import ROAMING, SECURITIES, ClientFrame, RadioBeacon, decode
 from synthetic import (
+    AP_24,
     AP_5,
     AP_6,
-    AP_24,
     BROADCAST,
+    BSS_LOAD,
+    CAP_OPEN,
+    CAP_PRIVACY,
+    CAP_RADIO_MEASUREMENT,
     CLIENT,
     DSSS_11,
     EHT_320,
+    EXTENDED_BSS_TRANSITION,
     HE,
     HT_20,
     HT_40,
+    MOBILITY_DOMAIN,
     OTHER_AP,
+    RRM,
     SSID,
-    VHT_80,
     VHT_160,
+    VHT_80,
+    WMM,
+    WPA,
     beacon,
     data,
     he_6ghz,
+    load,
     management,
+    rsn,
 )
 
 DECLARED = frozenset({AP_5, AP_24})
@@ -74,7 +88,7 @@ class ClientFrames(unittest.TestCase):
 class Beacons(unittest.TestCase):
     def test_wifi7_beacon(self) -> None:
         event = decode(beacon(AP_5, 5240, HT_40, VHT_160, HE, EHT_320), DECLARED)
-        self.assertEqual(event, RadioBeacon(AP_5, 5240, SSID, 48, 320, "wifi7"))
+        self.assertEqual(event, RadioBeacon(AP_5, 5240, SSID, 48, 320, "wifi7", "open"))
 
     def test_generations_and_widths(self) -> None:
         cases = [
@@ -93,7 +107,7 @@ class Beacons(unittest.TestCase):
     def test_6ghz_beacon_names_its_primary_channel_and_width(self) -> None:
         declared = DECLARED | {AP_6}
         # No DSSS and no HT element on 6 GHz: HE Operation carries the channel and the width.
-        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3)), declared), RadioBeacon(AP_6, 6135, SSID, 37, 160, "wifi6e"))
+        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3)), declared), RadioBeacon(AP_6, 6135, SSID, 37, 160, "wifi6e", "open"))
         for code, width in ((0, 20), (1, 40), (2, 80), (3, 160)):
             with self.subTest(width=width):
                 event = decode(beacon(AP_6, 5955, he_6ghz(1, code)), declared)
@@ -104,7 +118,7 @@ class Beacons(unittest.TestCase):
         assert isinstance(event, RadioBeacon)
         self.assertEqual((event.channel, event.channel_width), (37, 80))
         # Wi-Fi 7 on 320 MHz: the EHT element gives the width, HE the primary channel.
-        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3), EHT_320), declared), RadioBeacon(AP_6, 6135, SSID, 37, 320, "wifi7"))
+        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3), EHT_320), declared), RadioBeacon(AP_6, 6135, SSID, 37, 320, "wifi7", "open"))
 
     def test_6ghz_beacon_repeated_beside_its_primary_channel(self) -> None:
         event = decode(beacon(AP_6, 6155, he_6ghz(37, 2)), DECLARED | {AP_6})
@@ -130,7 +144,7 @@ class Beacons(unittest.TestCase):
 
     def test_legacy_2_4_ghz_beacon(self) -> None:
         event = decode(beacon(AP_24, 2462, DSSS_11), DECLARED)
-        self.assertEqual(event, RadioBeacon(AP_24, 2462, SSID, 11, 20, None))
+        self.assertEqual(event, RadioBeacon(AP_24, 2462, SSID, 11, 20, None, "open"))
 
     def test_hidden_network_has_no_name(self) -> None:
         event = decode(beacon(AP_5, 5240, HT_20, ssid=b"\x00\x00\x00"), DECLARED)
@@ -184,6 +198,78 @@ class Radiotap(unittest.TestCase):
         for end in range(len(whole) - 30, len(whole)):
             event = decode(whole[:end], DECLARED)
             self.assertIsInstance(event, RadioBeacon)
+
+
+class Announcements(unittest.TestCase):
+    """What a beacon announces beside its channel: protection, aids to roaming, load."""
+
+    def read(self, *elements: Packet, cap: int = CAP_PRIVACY) -> RadioBeacon:
+        event = decode(beacon(AP_5, 5240, *elements, cap=cap), DECLARED)
+        assert isinstance(event, RadioBeacon)
+        return event
+
+    def test_protection_of_a_network(self) -> None:
+        cases = {
+            "open": ((), CAP_OPEN),
+            "wep": ((), CAP_PRIVACY),
+            "wpa": ((WPA,), CAP_PRIVACY),
+            "wpa_wpa2": ((WPA, rsn(2)), CAP_PRIVACY),
+            "wpa2": ((rsn(2),), CAP_PRIVACY),
+            "wpa2_wpa3": ((rsn(2, 8),), CAP_PRIVACY),
+            "wpa3": ((rsn(8),), CAP_PRIVACY),
+            "owe": ((rsn(18),), CAP_PRIVACY),
+            "enterprise": ((rsn(1),), CAP_PRIVACY),
+        }
+        self.assertEqual(set(cases), set(SECURITIES), "every protection the contract names is read")
+        for expected, (elements, cap) in cases.items():
+            with self.subTest(expected=expected):
+                self.assertEqual(self.read(*elements, cap=cap).security, expected)
+
+    def test_fast_transition_suites_read_as_the_protection_they_give(self) -> None:
+        self.assertEqual(self.read(rsn(4)).security, "wpa2", "FT-PSK")
+        self.assertEqual(self.read(rsn(6, 9)).security, "wpa2_wpa3", "PSK-SHA256 and FT-SAE")
+        self.assertEqual(self.read(rsn(24)).security, "wpa3", "SAE with an extended key")
+        self.assertEqual(self.read(rsn(2, 1)).security, "enterprise", "a sign-in per user wins")
+
+    def test_another_vendor_element_is_not_the_first_wpa(self) -> None:
+        self.assertEqual(self.read(WMM, rsn(2)).security, "wpa2")
+        self.assertEqual(self.read(WMM, cap=CAP_OPEN).security, "open")
+
+    def test_an_rsn_element_that_cannot_be_read_says_nothing(self) -> None:
+        whole = bytes(rsn(2))[2:]
+        for cut in (b"", whole[:7], whole[:13], whole[:16], whole[:-18] + bytes([9, 0])):
+            with self.subTest(length=len(cut)):
+                self.assertIsNone(self.read(Dot11Elt(ID=48, info=cut)).security)
+        self.assertIsNone(self.read(rsn(7)).security, "a suite that protects no network of a household")
+
+    def test_aids_to_roaming(self) -> None:
+        self.assertEqual(self.read().roaming, ())
+        self.assertEqual(self.read(RRM, cap=CAP_PRIVACY | CAP_RADIO_MEASUREMENT).roaming, ("k",))
+        self.assertEqual(self.read(RRM).roaming, (), "the capability field must say so too")
+        self.assertEqual(self.read(EXTENDED_BSS_TRANSITION).roaming, ("v",))
+        self.assertEqual(self.read(Dot11Elt(ID=127, info=bytes([0xFF, 0xFF]))).roaming, (), "too short to hold bit 19")
+        self.assertEqual(self.read(Dot11Elt(ID=127, info=bytes(8))).roaming, ())
+        self.assertEqual(self.read(MOBILITY_DOMAIN).roaming, ("r",))
+        every = self.read(MOBILITY_DOMAIN, EXTENDED_BSS_TRANSITION, RRM, cap=CAP_PRIVACY | CAP_RADIO_MEASUREMENT)
+        self.assertEqual(every.roaming, ROAMING, "in the order of the contract, whatever the order of the elements")
+
+    def test_load_a_radio_announces(self) -> None:
+        heard = self.read(BSS_LOAD)
+        self.assertEqual((heard.stations, heard.utilization), (14, 78))
+        self.assertEqual((self.read(load(300, 255)).stations, self.read(load(300, 255)).utilization), (300, 100))
+        self.assertEqual((self.read(load(0, 0)).stations, self.read(load(0, 0)).utilization), (0, 0))
+        silent = self.read()
+        self.assertEqual((silent.stations, silent.utilization), (None, None), "a radio that announces no load")
+        short = self.read(Dot11Elt(ID=11, info=bytes([14, 0])))
+        self.assertEqual((short.stations, short.utilization), (None, None))
+
+    def test_a_probe_response_announces_the_same(self) -> None:
+        raw = bytearray(beacon(AP_5, 5240, rsn(2, 8), BSS_LOAD, cap=CAP_PRIVACY))
+        start = int.from_bytes(raw[2:4], "little")
+        raw[start] = 0x50
+        event = decode(bytes(raw), DECLARED)
+        assert isinstance(event, RadioBeacon)
+        self.assertEqual((event.security, event.stations), ("wpa2_wpa3", 14))
 
 
 if __name__ == "__main__":

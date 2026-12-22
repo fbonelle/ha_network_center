@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .attachment_changes import AttachmentTracker
+from .radio_changes import RadioChangeTracker
 from .event import record_change
 from .thresholds import LAST_RADIO_DAYS
 from .topology import Topology
@@ -29,6 +30,7 @@ class MaintenanceState:
     _links_saved_at: float
     _last_radio_saved: dict[UUID, float]
     attachments: AttachmentTracker
+    radio_changes: RadioChangeTracker
     entry_id: str
     global_maintenance: bool
     global_maintenance_until: float | None
@@ -137,6 +139,8 @@ class MaintenanceState:
         # The Wi-Fi attachment each client held before the restart: a value that comes back
         # afterwards is compared with it rather than taken as a new starting point.
         rejected += self.attachments.restore(data.get("attachments"), {str(node_id): node_id for node_id in self.topology.nodes})
+        # The channel and the protection each radio announced before the restart, kept the same way.
+        rejected += self.radio_changes.restore(data.get("radio_changes"))
         if rejected:
             _LOGGER.warning("Ignored damaged maintenance data: rejected_entries=%d", rejected)
 
@@ -197,6 +201,7 @@ class MaintenanceState:
             "link_unknown_since": {str(node_id): at for node_id, at in self.link_unknown_since.items()},
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
+            "radio_changes": self.radio_changes.export(),
         }
 
     @callback

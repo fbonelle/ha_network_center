@@ -11,6 +11,10 @@ changes to publish, so that every rule is tested with plain values.
   publishes nothing, and its tracker's state alone says that it is still heard.
 - A radio is announced at its first beacon and published again when what it announces
   changes; a radio that is no longer declared is removed.
+- The load a radio announces about itself (clients, channel occupancy) is a measure: it is
+  told when its clients change or its occupancy moves by ``LOAD_STEP`` points, at most once
+  every ``LOAD_EVERY`` seconds, and reads unknown once the radio has not announced it for
+  ``RADIO_SILENT`` seconds.
 """
 
 from __future__ import annotations
@@ -20,7 +24,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from .channels import band_of, channel_of
-from .frames import ClientFrame, RadioBeacon
+from .frames import ROAMING, SECURITIES, ClientFrame, RadioBeacon
+
+# A radio's load is told again when its occupancy moved by this many points, and at most
+# once in this many seconds.
+LOAD_STEP, LOAD_EVERY = 5, 60.0
+# A measure not heard for this long is no longer current: it then reads unknown.
+RADIO_SILENT = 300.0
 
 
 class Kind(enum.Enum):
@@ -33,6 +43,8 @@ class Action(enum.Enum):
     STATE = "state"
     ATTRIBUTES = "attributes"
     REMOVE = "remove"
+    LOAD_ANNOUNCE = "load_announce"  # discovery of a radio's load sensors, then its measures
+    MEASURES = "measures"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +75,15 @@ class Radio:
     standard: str | None = None
     last_beacon: float = 0.0
     announced: bool = False
+    security: str | None = None
+    # The aids to roaming the radio announces; None until a beacon said so.
+    roaming: tuple[str, ...] | None = None
+    # The load last told (clients, channel occupancy in percent), None while nothing current
+    # is told; when it was told, and when the radio last announced a load.
+    load: tuple[int, int] | None = None
+    load_at: float = 0.0
+    load_heard: float = 0.0
+    load_announced: bool = False
 
 
 @dataclass(slots=True)
@@ -103,21 +124,25 @@ class Tracker:
         if radio is None:
             radio = Radio(beacon.bssid, beacon.frequency)
             self.radios[beacon.bssid] = radio
-        before = (radio.frequency, radio.ssid, radio.channel, radio.channel_width, radio.standard)
+        before = (radio.frequency, radio.ssid, radio.channel, radio.channel_width, radio.standard, radio.security, radio.roaming)
         radio.frequency = beacon.frequency
         # A hidden network leaves the name empty: the name heard before stays.
         radio.ssid = beacon.ssid or radio.ssid
         radio.channel = beacon.channel or radio.channel
         radio.channel_width = beacon.channel_width or radio.channel_width
         radio.standard = beacon.standard or radio.standard
+        # A protection that cannot be read says nothing: the one read before stays.
+        radio.security = beacon.security or radio.security
+        radio.roaming = beacon.roaming
         radio.last_beacon = now
-        after = (radio.frequency, radio.ssid, radio.channel, radio.channel_width, radio.standard)
+        after = (radio.frequency, radio.ssid, radio.channel, radio.channel_width, radio.standard, radio.security, radio.roaming)
         changes: list[Change] = []
         if not radio.announced:
             radio.announced = True
             changes.append(Change(Kind.RADIO, radio.bssid, Action.ANNOUNCE))
         elif after != before:
             changes.append(Change(Kind.RADIO, radio.bssid, Action.STATE))
+        changes.extend(self._load(radio, beacon, now))
         if after[1] != before[1] or after[0] != before[0]:
             # The clients of this radio now read another name or band.
             for client in self.clients.values():
@@ -143,6 +168,11 @@ class Tracker:
             elif client.home and silent >= self.away_after:
                 client.home = False
                 changes.extend((Change(Kind.CLIENT, mac, Action.STATE), Change(Kind.CLIENT, mac, Action.ATTRIBUTES)))
+        for bssid, radio in self.radios.items():
+            if radio.load is not None and now - radio.load_heard >= RADIO_SILENT:
+                # No longer announced, or no longer heard: the load told is not current.
+                radio.load = None
+                changes.append(Change(Kind.RADIO, bssid, Action.MEASURES))
         return changes
 
     def set_declared(self, declared: frozenset[str]) -> list[Change]:
@@ -198,6 +228,7 @@ class Tracker:
             return
         ssid, width, standard = attributes.get("ssid"), attributes.get("channel_width"), attributes.get("standard")
         last = attributes.get("last_beacon_ts")
+        security, roaming = attributes.get("security"), attributes.get("roaming")
         self.radios[bssid] = Radio(
             bssid,
             frequency,
@@ -207,9 +238,38 @@ class Tracker:
             standard if isinstance(standard, str) else None,
             float(last) if isinstance(last, (int, float)) else 0.0,
             announced=True,
+            security=security if security in SECURITIES else None,
+            roaming=tuple(aid for aid in ROAMING if aid in roaming) if isinstance(roaming, list) else None,
         )
 
+    def restore_measures(self, bssid: str, measures: Mapping[str, object]) -> None:
+        """Take back the load a restored radio last told, so that it is told unknown once stale."""
+        radio = self.radios.get(bssid)
+        if radio is None:
+            return
+        radio.load_announced = True
+        stations, utilization = measures.get("stations"), measures.get("utilization")
+        if isinstance(stations, int) and isinstance(utilization, int) and not isinstance(stations, bool):
+            # Heard at the radio's last beacon at the latest.
+            radio.load, radio.load_heard = (stations, utilization), radio.last_beacon
+
     # Inside ------------------------------------------------------------------------------
+
+    def _load(self, radio: Radio, beacon: RadioBeacon, now: float) -> list[Change]:
+        """The load a beacon announces, told when it moved enough and not too often."""
+        if beacon.stations is None or beacon.utilization is None:
+            return []
+        radio.load_heard = now
+        load = (beacon.stations, beacon.utilization)
+        if not radio.load_announced:
+            radio.load_announced, radio.load, radio.load_at = True, load, now
+            return [Change(Kind.RADIO, radio.bssid, Action.LOAD_ANNOUNCE)]
+        told = radio.load
+        moved = told is None or told[0] != load[0] or abs(told[1] - load[1]) >= LOAD_STEP
+        if not moved or (told is not None and now - radio.load_at < LOAD_EVERY):
+            return []
+        radio.load, radio.load_at = load, now
+        return [Change(Kind.RADIO, radio.bssid, Action.MEASURES)]
 
     def _placement(self, client: Client) -> tuple[str, int, str | None]:
         radio = self.radios.get(client.bssid)

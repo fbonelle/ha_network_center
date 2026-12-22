@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from hnc_listener.frames import ClientFrame, RadioBeacon
-from hnc_listener.tracker import Action, Change, Kind, Tracker
+from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, RADIO_SILENT, Action, Change, Kind, Tracker
 from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID
 
 DECLARED = frozenset({AP_5, AP_24})
@@ -21,8 +21,10 @@ def frame(bssid: str = AP_5, frequency: int = 5240, rssi: int | None = -50, clie
     return ClientFrame(client, bssid, frequency, rssi)
 
 
-def beacon(bssid: str = AP_5, ssid: str | None = SSID, frequency: int = 5240) -> RadioBeacon:
-    return RadioBeacon(bssid, frequency, ssid, 48, 80, "wifi6")
+def beacon(bssid: str = AP_5, ssid: str | None = SSID, frequency: int = 5240, *, security: str | None = "wpa2",
+           roaming: tuple[str, ...] = (), load: tuple[int, int] | None = None) -> RadioBeacon:
+    stations, utilization = load if load is not None else (None, None)
+    return RadioBeacon(bssid, frequency, ssid, 48, 80, "wifi6", security, roaming, stations, utilization)
 
 
 class Clients(unittest.TestCase):
@@ -110,6 +112,49 @@ class Radios(unittest.TestCase):
         self.assertEqual(t.beacon(beacon(), 1001), [])
 
 
+class Announcements(unittest.TestCase):
+    """The protection, the aids to roaming and the load a radio announces."""
+
+    def test_another_protection_or_aid_is_published(self) -> None:
+        t = tracker()
+        t.beacon(beacon(), 1000)
+        self.assertEqual(t.beacon(beacon(), 1001), [])
+        self.assertEqual(t.beacon(beacon(security="wpa2_wpa3"), 1002), [Change(Kind.RADIO, AP_5, Action.STATE)])
+        self.assertEqual(t.beacon(beacon(security=None), 1003), [], "a protection that cannot be read keeps the one read before")
+        self.assertEqual(t.radios[AP_5].security, "wpa2_wpa3")
+        self.assertEqual(t.beacon(beacon(security="wpa2_wpa3", roaming=("k", "v")), 1004), [Change(Kind.RADIO, AP_5, Action.STATE)])
+        self.assertEqual(t.radios[AP_5].roaming, ("k", "v"))
+
+    def test_a_load_is_announced_once_then_told_when_it_moves(self) -> None:
+        t = tracker()
+        first = t.beacon(beacon(load=(6, 40)), 1000)
+        self.assertEqual(first, [Change(Kind.RADIO, AP_5, Action.ANNOUNCE), Change(Kind.RADIO, AP_5, Action.LOAD_ANNOUNCE)])
+        self.assertEqual(t.radios[AP_5].load, (6, 40))
+        self.assertEqual(t.beacon(beacon(load=(6, 40 + LOAD_STEP - 1)), 1000 + LOAD_EVERY), [], "it has not moved enough")
+        self.assertEqual(t.beacon(beacon(load=(7, 40)), 1000 + LOAD_EVERY - 1), [], "not again within the minute")
+        self.assertEqual(t.beacon(beacon(load=(7, 40)), 1000 + LOAD_EVERY), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+        self.assertEqual(t.radios[AP_5].load, (7, 40))
+        self.assertEqual(t.beacon(beacon(load=(7, 40 + LOAD_STEP)), 1000 + 2 * LOAD_EVERY), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+
+    def test_a_radio_that_announces_no_load_has_no_measure(self) -> None:
+        t = tracker()
+        self.assertEqual(t.beacon(beacon(), 1000), [Change(Kind.RADIO, AP_5, Action.ANNOUNCE)])
+        self.assertFalse(t.radios[AP_5].load_announced)
+        self.assertEqual(t.tick(1000 + 2 * RADIO_SILENT), [])
+
+    def test_a_load_no_longer_heard_reads_unknown_then_comes_back_at_once(self) -> None:
+        t = tracker()
+        t.beacon(beacon(load=(6, 40)), 1000)
+        self.assertEqual(t.tick(1000 + RADIO_SILENT - 1), [])
+        # The radio still sends beacons, without its load.
+        self.assertEqual(t.beacon(beacon(), 1000 + RADIO_SILENT - 1), [])
+        self.assertEqual(t.tick(1000 + RADIO_SILENT), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+        self.assertIsNone(t.radios[AP_5].load)
+        self.assertEqual(t.tick(1000 + RADIO_SILENT + 5), [], "told once")
+        self.assertEqual(t.beacon(beacon(load=(6, 40)), 1000 + RADIO_SILENT + 6), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+        self.assertEqual(t.radios[AP_5].load, (6, 40))
+
+
 class Restore(unittest.TestCase):
     def test_client_comes_back_with_its_state(self) -> None:
         t = tracker()
@@ -144,7 +189,8 @@ class Restore(unittest.TestCase):
 
     def test_radio_comes_back_announced(self) -> None:
         t = tracker()
-        t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900})
+        t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900,
+                               "security": "wpa2", "roaming": []})
         t.restore_radio(AP_24, {"frequency": 5910})
         t.restore_radio(OTHER_AP, {"frequency": 6135, "channel_width": 320, "standard": "wifi7"})
         self.assertTrue(t.radios[AP_5].announced)
@@ -152,6 +198,36 @@ class Restore(unittest.TestCase):
         self.assertNotIn(AP_24, t.radios, "a frequency outside the three bands is no radio")
         self.assertEqual((t.radios[OTHER_AP].channel, t.radios[OTHER_AP].channel_width), (37, 320), "a 6 GHz radio comes back too")
         self.assertEqual(t.beacon(beacon(), 1000), [])
+
+    def test_a_radio_restored_without_its_aids_tells_them_at_its_first_beacon(self) -> None:
+        t = tracker()
+        t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "security": "wpa9",
+                               "roaming": ["v", "x", "k"]})
+        self.assertIsNone(t.radios[AP_5].security, "a protection the contract does not name")
+        self.assertEqual(t.radios[AP_5].roaming, ("k", "v"), "the aids the contract names, in its order")
+        t.restore_radio(AP_24, {"frequency": 2462})
+        self.assertIsNone(t.radios[AP_24].roaming)
+        self.assertEqual(t.beacon(beacon(AP_24, frequency=2462), 1000)[0], Change(Kind.RADIO, AP_24, Action.STATE))
+
+    def test_the_load_told_before_a_restart_reads_unknown_once_stale(self) -> None:
+        t = tracker()
+        t.restore_radio(AP_5, {"frequency": 5240, "last_beacon_ts": 900, "security": "wpa2", "roaming": []})
+        t.restore_measures(AP_5, {"stations": 6, "utilization": 40})
+        t.restore_measures(OTHER_AP, {"stations": 6, "utilization": 40})
+        self.assertEqual(t.radios[AP_5].load, (6, 40))
+        self.assertTrue(t.radios[AP_5].load_announced)
+        self.assertEqual(t.tick(900 + RADIO_SILENT - 1), [])
+        self.assertEqual(t.tick(900 + RADIO_SILENT), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+
+    def test_measures_restored_as_unknown_keep_the_sensors_announced(self) -> None:
+        t = tracker()
+        t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900,
+                               "security": "wpa2", "roaming": []})
+        for told in ({"stations": None, "utilization": None}, {"stations": True, "utilization": 40}, {"stations": "6"}):
+            t.restore_measures(AP_5, told)
+            self.assertIsNone(t.radios[AP_5].load)
+        self.assertTrue(t.radios[AP_5].load_announced)
+        self.assertEqual(t.beacon(beacon(load=(6, 40)), 1000), [Change(Kind.RADIO, AP_5, Action.MEASURES)], "no second discovery")
 
 
 if __name__ == "__main__":

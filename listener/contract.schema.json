@@ -26,7 +26,7 @@
     },
     "radio": {
       "type": "object",
-      "required": ["contract", "bssid", "ssid", "band", "frequency", "channel", "channel_width", "standard", "last_beacon", "last_beacon_ts"],
+      "required": ["contract", "bssid", "ssid", "band", "frequency", "channel", "channel_width", "standard", "security", "roaming", "last_beacon", "last_beacon_ts"],
       "properties": {
         "contract": {"const": 1},
         "bssid": {"$ref": "#/$defs/mac"},
@@ -36,8 +36,19 @@
         "channel": {"$ref": "#/$defs/channel"},
         "channel_width": {"enum": [20, 40, 80, 160, 320, null]},
         "standard": {"enum": ["wifi4", "wifi5", "wifi6", "wifi6e", "wifi7", null]},
+        "security": {"enum": ["open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa3", "enterprise", null]},
+        "roaming": {"oneOf": [{"type": "array", "items": {"enum": ["k", "v", "r"]}, "uniqueItems": true}, {"type": "null"}]},
         "last_beacon": {"oneOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
         "last_beacon_ts": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "measures": {
+      "type": "object",
+      "required": ["contract", "stations", "utilization"],
+      "properties": {
+        "contract": {"const": 1},
+        "stations": {"type": ["integer", "null"], "minimum": 0, "maximum": 65535},
+        "utilization": {"type": ["integer", "null"], "minimum": 0, "maximum": 100}
       }
     },
     "info": {
@@ -60,5 +71,5 @@
       }
     }
   },
-  "oneOf": [{"$ref": "#/$defs/client"}, {"$ref": "#/$defs/radio"}, {"$ref": "#/$defs/info"}]
+  "oneOf": [{"$ref": "#/$defs/client"}, {"$ref": "#/$defs/radio"}, {"$ref": "#/$defs/measures"}, {"$ref": "#/$defs/info"}]
 }

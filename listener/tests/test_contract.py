@@ -15,12 +15,12 @@ from pathlib import Path
 from hnc_listener import CONTRACT_VERSION
 from hnc_listener.addresses import SLOT_PATTERN
 from hnc_listener.config import ConfigError, load
-from hnc_listener.contract import Contract, client_attributes, info_payload, radio_attributes, radio_state
+from hnc_listener.contract import Contract, client_attributes, info_payload, radio_attributes, radio_measures, radio_state
 from hnc_listener.frames import ClientFrame, RadioBeacon
 from hnc_listener.service import Service
 from hnc_listener.strings import LANGUAGES, text
 from hnc_listener.tracker import Client, Radio
-from synthetic import AP_5, AP_24, CLIENT, SSID
+from synthetic import AP_5, AP_6, AP_24, CLIENT, SSID
 
 LISTENER = "02005e00ff01"
 BASE = f"ha_network_center/listener/{LISTENER}"
@@ -93,10 +93,30 @@ class Topics(unittest.TestCase):
         c = contract()
         self.assertEqual(len(c.client_removal(CLIENT)), 3)
         self.assertEqual(c.radio_removal(AP_5)[0], c.radio_config(AP_5)[0])
+        cleared = set(c.radio_removal(AP_5))
+        self.assertLessEqual({topic for topic, _ in c.radio_load_configs(AP_5)}, cleared, "its load sensors go with it")
+        self.assertIn(c.radio_topic(AP_5, "measures"), cleared)
+
+    def test_load_sensors_of_a_radio(self) -> None:
+        stations, utilization = (json.loads(payload) for _topic, payload in contract().radio_load_configs(AP_5))
+        topics = [topic for topic, _ in contract().radio_load_configs(AP_5)]
+        self.assertEqual(topics[0], f"homeassistant/sensor/hnc_listener_{LISTENER}/radio_02005e000001_stations/config")
+        self.assertEqual(stations["unique_id"], f"hnc_listener_{LISTENER}_radio_02005e000001_stations")
+        self.assertEqual(utilization["default_entity_id"], f"sensor.hnc_listener_{LISTENER}_radio_02005e000001_utilization")
+        self.assertEqual((stations["name"], utilization["name"]),
+                         (f"Radio {AP_5} clients annoncés", f"Radio {AP_5} occupation du canal"))
+        for config, field in ((stations, "stations"), (utilization, "utilization")):
+            self.assertEqual(config["state_topic"], f"{BASE}/radio/02005e000001/measures")
+            self.assertEqual(config["value_template"], "{{ value_json." + field + " }}")
+            self.assertEqual((config["state_class"], config["entity_category"]), ("measurement", "diagnostic"))
+            self.assertEqual(config["availability_topic"], f"{BASE}/status")
+        self.assertEqual(utilization["unit_of_measurement"], "%")
+        self.assertNotIn("unit_of_measurement", stations, "a count has no unit")
 
     def test_every_language_names_every_entity(self) -> None:
         for language in LANGUAGES:
-            for key, values in (("device", {}), ("slot", {"n": 1}), ("status", {}), ("radio", {"bssid": AP_5}), ("client", {"mac": CLIENT})):
+            for key, values in (("device", {}), ("slot", {"n": 1}), ("status", {}), ("radio", {"bssid": AP_5}), ("client", {"mac": CLIENT}),
+                                ("radio_stations", {"bssid": AP_5}), ("radio_utilization", {"bssid": AP_5}), ("follow", {})):
                 with self.subTest(language=language, key=key):
                     self.assertTrue(text(language, key, **values))
 
@@ -122,6 +142,19 @@ class Payloads(unittest.TestCase):
         self.assertIsNone(json.loads(radio_attributes(Radio(AP_5, 5240)))["last_beacon"])
         six = json.loads(radio_attributes(Radio(AP_5, 6155, SSID, 37, 320, "wifi7", 1_767_000_000)))
         self.assertEqual((six["band"], six["channel"], six["channel_width"], six["standard"]), ("6", 37, 320, "wifi7"))
+
+    def test_radio_protection_and_aids_to_roaming(self) -> None:
+        unheard = json.loads(radio_attributes(Radio(AP_5, 5240)))
+        self.assertEqual((unheard["security"], unheard["roaming"]), (None, None), "nothing read yet")
+        heard = json.loads(radio_attributes(Radio(AP_5, 5240, SSID, 48, 80, "wifi6", 1_767_000_000, security="wpa2_wpa3", roaming=("k", "v"))))
+        self.assertEqual((heard["security"], heard["roaming"]), ("wpa2_wpa3", ["k", "v"]))
+        self.assertEqual(json.loads(radio_attributes(Radio(AP_5, 5240, roaming=())))["roaming"], [], "a radio that announces no aid")
+
+    def test_radio_measures(self) -> None:
+        told = json.loads(radio_measures(Radio(AP_5, 5240, load=(14, 78))))
+        self.assertEqual(told, {"contract": CONTRACT_VERSION, "stations": 14, "utilization": 78})
+        stale = json.loads(radio_measures(Radio(AP_5, 5240)))
+        self.assertEqual((stale["stations"], stale["utilization"]), (None, None), "read as unknown by the sensors")
 
     def test_info(self) -> None:
         info = json.loads(info_payload(
@@ -165,6 +198,10 @@ class Schema(unittest.TestCase):
             radio_attributes(Radio(AP_24, 2462)),
             client_attributes(Client(CLIENT, AP_5, 6135, -70, 1_767_000_000), Radio(AP_5, 6135, SSID, 37, 160, "wifi6e")),
             radio_attributes(Radio(AP_5, 7115, SSID, 233, 20, "wifi6e", 1_767_000_000)),
+            radio_attributes(Radio(AP_5, 5240, SSID, 48, 80, "wifi6", 1_767_000_000, security="wpa2_wpa3", roaming=("k", "v", "r"))),
+            radio_attributes(Radio(AP_24, 2462, SSID, 11, 20, "wifi4", 1_767_000_000, security="open", roaming=())),
+            radio_measures(Radio(AP_5, 5240, load=(14, 78))),
+            radio_measures(Radio(AP_5, 5240)),
             info_payload("listening", interface="wl0", declared=1, frequencies=[6135], usable=[2412, 5240, 6135], clients=1, dropped=0),
             info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412, 5240], clients=0, dropped=0),
             info_payload("listening", interface="wl0", declared=2, frequencies=[2412, 5240], usable=[2412, 5240], clients=1,
@@ -310,10 +347,44 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(broker.last(f"{client_base}/attributes"), "")
         self.assertEqual(broker.last(f"homeassistant/device_tracker/hnc_listener_{LISTENER}/client_02005e100001/config"), "")
 
+    async def test_the_load_of_a_radio_on_the_broker(self) -> None:
+        broker, now = _Broker(), [1000.0]
+        s, _ = service(broker, now)
+        await s._set_slot(1, "02005e000001")
+        radio_base, prefix = f"{BASE}/radio/02005e000001", f"homeassistant/sensor/hnc_listener_{LISTENER}/radio_02005e000001"
+
+        async def hear(stations: int, utilization: int, moment: float) -> None:
+            heard = RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6", "wpa2", ("k",), stations, utilization)
+            for change in [*s._tracker.beacon(heard, moment), *s._tracker.tick(moment)]:
+                await s._publish_change(change)
+
+        await hear(6, 41, 1000)
+        attributes = json.loads(broker.last(f"{radio_base}/attributes") or "{}")
+        self.assertEqual((attributes["security"], attributes["roaming"]), ("wpa2", ["k"]))
+        self.assertTrue(broker.last(f"{prefix}_stations/config") and broker.last(f"{prefix}_utilization/config"))
+        self.assertEqual(json.loads(broker.last(f"{radio_base}/measures") or "{}")["utilization"], 41)
+        sent = len(broker.published)
+        await hear(6, 43, 1030)
+        self.assertEqual(len(broker.published), sent, "a load that hardly moves publishes nothing")
+        await hear(14, 78, 1061)
+        self.assertEqual(len(broker.published), sent + 1, "one message for both sensors, and no discovery again")
+        self.assertEqual(json.loads(broker.last(f"{radio_base}/measures") or "{}")["stations"], 14)
+        for change in s._tracker.tick(1061 + 300):
+            await s._publish_change(change)
+        self.assertIsNone(json.loads(broker.last(f"{radio_base}/measures") or "{}")["stations"], "no longer heard: unknown")
+        # Home Assistant starts again: the discovery of the load sensors is sent again.
+        broker.published.clear()
+        await s._announce_all()
+        self.assertTrue(broker.last(f"{prefix}_stations/config"))
+        await s._set_slot(1, "")
+        for leaf in ("stations", "utilization"):
+            self.assertEqual(broker.last(f"{prefix}_{leaf}/config"), "", "removed with the radio")
+        self.assertEqual(broker.last(f"{radio_base}/measures"), "")
+
     async def test_restore_takes_back_the_last_run(self) -> None:
         now = [10_000.0]
         retained = [
-            (f"{BASE}/bssids/1", "02005e000001"),
+            (f"{BASE}/bssids/1", "02005e000001 02005e000003"),
             (f"{BASE}/bssids/3", "garbage"),
             (f"{BASE}/follow", "02005e000001"),
             (f"{BASE}/client/02005e100001/state", "home"),
@@ -323,12 +394,16 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
             (f"{BASE}/client/zzzz/attributes", "{}"),
             (f"{BASE}/radio/02005e000002/attributes", json.dumps({"frequency": 2462})),
             (f"{BASE}/radio/02005e000001/attributes", "not json"),
+            (f"{BASE}/radio/02005e000003/measures", json.dumps({"stations": 6, "utilization": 41})),
+            (f"{BASE}/radio/02005e000003/attributes", json.dumps({"frequency": 6135, "last_beacon_ts": 9_990})),
+            (f"{BASE}/radio/02005e000002/measures", "[]"),
         ]
         broker = _Broker(retained)
         s, capture = service(broker, now)
         removals = await s._restore(broker)  # type: ignore[arg-type]
-        self.assertEqual(capture.declared, frozenset({AP_5}))
+        self.assertEqual(capture.declared, frozenset({AP_5, AP_6}))
         self.assertEqual(s.followed, frozenset({AP_5}), "the radio to follow is taken back with the slots")
+        self.assertEqual(s._tracker.radios[AP_6].load, (6, 41), "the load told before, whichever of its two messages came first")
         self.assertTrue(s._tracker.clients[CLIENT].home, "left present, it stays present whatever the age of its attributes")
         self.assertFalse(s._tracker.clients["02:00:5e:10:00:02"].home, "left away, it stays away")
         # The radio kept for a BSSID no longer declared is removed from the broker.

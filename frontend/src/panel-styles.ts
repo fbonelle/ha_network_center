@@ -360,6 +360,18 @@ const panelStyleSheet = `
       .nc-issue-row {display:grid;gap:2px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:var(--lt-radius);font:inherit;
         color:inherit;text-align:start;background:none;cursor:pointer}
       .nc-issue-row:hover {background:var(--lt-raised)}
+      .nc-finding {display:grid;gap:4px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:var(--lt-radius);
+        border-inline-start:3px solid var(--warning-color,#b17822);overflow-wrap:anywhere}
+      .nc-finding[data-seen] {border-inline-start-color:var(--divider-color)}
+      .nc-finding strong {font-weight:500}
+      .nc-finding strong[data-state]:not([data-state=""])::after {content:" · " attr(data-state);font-weight:400;color:var(--secondary-text-color)}
+      .nc-finding p {margin:0}
+      .nc-finding small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+      .nc-finding-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
+      .nc-finding-actions .link-action {min-height:24px;padding:2px 0;border:0;background:none;font:inherit;color:var(--lt-accent-ink,var(--topology-accent));
+        text-decoration:underline;cursor:pointer}
+      .nc-finding-actions .secondary-action {margin-inline-start:auto}
+      .source-row + .nc-finding, .nc-finding + .source-row, .nc-finding + .nc-finding {margin-top:8px}
       .nc-issue-row strong {font-weight:500}
       .nc-issue-row small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
       /* The record names its tracking and opens the window that changes it. */
@@ -392,6 +404,11 @@ const panelStyleSheet = `
       .record-radios th small {display:block;font-weight:400;color:var(--secondary-text-color)}
       .record-radios tbody th {font-weight:500}
       .record-radios td[data-empty] {color:var(--secondary-text-color)}
+      .record-radios :is(.record-radios-load,.record-radios-security)[data-tone=warning] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      .record-radios-roaming {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0;font-size:var(--nc-font-s)}
+      .record-radios-roaming strong {font-weight:500}
+      .record-radios-roaming small {flex-basis:100%;font-size:inherit;color:var(--secondary-text-color)}
+      .record-radios .record-radios-note {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
       .record-radios :is(.record-radios-none,.record-radios-proposed) {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
       .record-radios .record-radios-proposed {color:var(--lt-accent-ink,var(--topology-accent))}
       .record-radios > button {align-self:flex-start}

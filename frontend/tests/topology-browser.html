@@ -259,6 +259,11 @@
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/acknowledge_lost_sources") {window.lostAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_wifi_security") {
+          (window.__securityReviews ??= []).push(message);
+          if (window.__securityRefused) throw {code:"not_found"};
+          return {seen:message.seen};
+        }
         if (type === "ha_network_center/link_history") {
           window.linkHistoryReads = (window.linkHistoryReads ?? 0) + 1;
           if (message.node_id !== "2") throw {code:"not_found"};
@@ -2305,6 +2310,40 @@
         const radioHeads = [...radiosBlock.querySelectorAll("thead th")].slice(1).map(th => [...th.children].map(line => line.textContent).join(" · ")).join("|");
         assert(radioHeads==="5 GHz – 1 · Wi-Fi 6 · 2,4 Gbit/s|5 GHz – 2 · débit non précisé · canal 100|2,4 GHz · débit non précisé",
           "The radios of a record must be named by band and place, with their heard channel: "+radioHeads);
+        // What the radios announce, as a listener hears it: the protection under each network, the load
+        // under each radio, the aids to roaming, and where all of it comes from.
+        assert(!radiosBlock.querySelector(".record-radios-note, .record-radios-roaming, .record-radios-load, .record-radios-security"),
+          "Nothing announced must add nothing to the record");
+        const announcedBlock = panel.radioBlock({...findingNodes[0], wifi_radios:[
+          {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}, {ssid:"Demo-Guests", bssid:"02:00:00:00:00:24"}]},
+          {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}, {ssid:"Demo-Guests", bssid:"02:00:00:00:00:25"}]},
+          {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:06"}]}],
+          heard_radios:[
+            {bssid:"02:00:00:00:00:04", band_ghz:2.4, channel:1, security:"wpa2_wpa3", roaming:["k", "v"], stations:6, utilization:41},
+            {bssid:"02:00:00:00:00:24", band_ghz:2.4, channel:1, security:"open", roaming:["k", "v"], stations:0, utilization:41},
+            {bssid:"02:00:00:00:00:05", band_ghz:5, channel:48, security:"wpa2_wpa3", roaming:["k", "v"], stations:9, utilization:78, loaded:true},
+            {bssid:"02:00:00:00:00:25", band_ghz:5, channel:48, security:"open", stations:5, utilization:77, loaded:true},
+            {bssid:"02:00:00:00:00:06", band_ghz:5, channel:100, security:"wpa2"}]}, false);
+        const loads = [...announcedBlock.querySelectorAll("thead th")].slice(1).map(th => th.querySelector(".record-radios-load"));
+        assert(loads[0]?.textContent.replace(/\s/g, " ")==="6 clients · canal occupé à 41 %" && loads[0].dataset.tone===undefined &&
+          loads[1]?.textContent.replace(/\s/g, " ")==="Chargé : 14 clients · canal occupé à 78 %" && loads[1].dataset.tone==="warning" && !loads[2],
+          "A radio must say the load it announces, and stand out once loaded: "+loads.map(line => line?.textContent).join("|"));
+        const protections = [...announcedBlock.querySelectorAll("tbody th")].map(th => th.firstChild.textContent+"="+(th.querySelector(".record-radios-security")?.textContent ?? ""));
+        assert(protections.join("|")==="Demo=WPA2 / WPA2 et WPA3|Demo-Guests=Ouvert, sans mot de passe" &&
+          announcedBlock.querySelectorAll("tbody th")[1].querySelector(".record-radios-security").dataset.tone==="warning",
+          "A network must say how it is protected, an open one standing out: "+protections.join("|"));
+        const roamingLine = announcedBlock.querySelector(".record-radios-roaming");
+        assert(roamingLine?.querySelector("strong").textContent==="Aide à l’itinérance" &&
+          roamingLine.querySelector("span").textContent==="annoncée (802.11k et 802.11v)" && roamingLine.querySelector("small"),
+          "The aids to roaming must be named: "+roamingLine?.textContent);
+        assert(announcedBlock.querySelector(".record-radios-note")?.textContent.replace(/\s/g, " ")===
+          "Sécurité, charge et aide à l’itinérance sont annoncées par les radios elles-mêmes et entendues par un écouteur Wi-Fi. "+
+          "Une radio est dite chargée à partir de 70 % d’occupation de son canal (seuil réglable dans Configuration → Seuils).",
+          "The record must say where the announcements come from and from where a radio is loaded: "+announcedBlock.querySelector(".record-radios-note")?.textContent);
+        const quietBlock = panel.radioBlock({...findingNodes[0], wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]}],
+          heard_radios:[{bssid:"02:00:00:00:00:05", band_ghz:5, security:"wpa3", roaming:[]}]}, false);
+        assert(quietBlock.querySelector(".record-radios-roaming span").textContent==="non annoncée" && !quietBlock.querySelector(".record-radios-roaming small") &&
+          !quietBlock.querySelector(".record-radios-note").textContent.includes("chargée"), "A radio that announces no aid and no load must say only that");
         panel.openPorts("sw1");
         await settle();
         const portDialog = panelRoot.querySelector("dialog.nc-port-window");
@@ -3025,11 +3064,16 @@
         const limit = name => thresholds.querySelector('input[data-threshold="'+name+'"]');
         const limitBar = thresholds.querySelector(".nc-save-bar");
         const limitStatus = () => thresholds.querySelector('[role="status"]').textContent;
-        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===22 &&
+        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===23 &&
           limit("signal_good_dbm").value==="-60" && limit("signal_good_dbm").min==="-90" && limitBar.hidden &&
           configPage.querySelector(".nc-settings-heading small").textContent==="S’applique à tous les utilisateurs." &&
           settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
           "Thresholds must show the values in force in four groups: "+thresholds.querySelectorAll("input").length+" "+limit("signal_good_dbm").value);
+        // From where a radio counts as loaded is a threshold of the link quality, in percent.
+        assert(limit("radio_loaded_percent").value==="70" && limit("radio_loaded_percent").min==="10" && limit("radio_loaded_percent").max==="100" &&
+          limit("radio_loaded_percent").closest("fieldset")===limit("signal_good_dbm").closest("fieldset") &&
+          limit("radio_loaded_percent").closest("fieldset").textContent.includes("Radio chargée à partir d’un canal occupé à"),
+          "The threshold of a loaded radio must be offered with the link quality: "+limit("radio_loaded_percent").closest("fieldset")?.textContent.slice(0, 200));
         limit("signal_good_dbm").value = "-75";
         limit("signal_good_dbm").dispatchEvent(new Event("input"));
         assert(!limitBar.hidden && /Modifié · −60\sdBm par défaut/.test(limit("signal_good_dbm").closest(".nc-setting-control").querySelector(".nc-setting-state").textContent),
@@ -3164,6 +3208,51 @@
           && conflictRoot.querySelector(".issue-hint")?.textContent.includes("borne hors maillage"), "Wired report of a Wi-Fi device must be explained");
         conflictRoot.querySelector(".inspector-close").click();
         assert(conflictRoot.activeElement===finding || conflictRoot.activeElement?.dataset.liveNode==="2", "Closing inspection lost the conflict row");
+        // The protection of the networks, as the Wi-Fi listeners hear it: findings reviewed in the same list.
+        const securityFindings = seen => [
+          {kind:"mismatch", ssid:"Demo", token:"00000000000000aa", seen:false,
+           protections:[{security:"wpa2", node_ids:["1"]}, {security:"wpa2_wpa3", node_ids:["0"]}]},
+          {kind:"open", ssid:"Demo-Guests", token:"00000000000000bb", seen, node_ids:["0"]}];
+        const conflictCount = () => Number(/\((\d+)\)/.exec(conflicts.querySelector("summary").textContent)?.[1]);
+        const countBefore = conflictCount();
+        publishAll({...snapshot, revision: 43, wifi_security: securityFindings(false)});
+        await settle();
+        const findingRows = () => [...conflictRoot.querySelectorAll(".scroll-list .nc-finding")];
+        const names = snapshot.nodes.filter(node => ["0", "1"].includes(node.node_id)).map(node => node.name);
+        assert(findingRows().length===2 && conflictCount()===countBefore+2, "The findings about the protection must be listed and counted: "+conflictCount());
+        assert(findingRows()[0].querySelector("strong").textContent==="Même réseau, sécurité différente" &&
+          findingRows()[0].querySelector("p").textContent==="Demo n’est pas protégé de la même façon partout : WPA2 sur "+names[1]+" ; WPA2 et WPA3 sur "+names[0]+"." &&
+          findingRows()[0].querySelector("small").textContent.endsWith("Source : écouteur Wi-Fi."), "A network protected in two ways must name each way and its equipment: "+findingRows()[0].textContent);
+        assert(findingRows()[1].querySelector("strong").textContent==="Réseau ouvert" &&
+          findingRows()[1].querySelector("p").textContent==="Demo-Guests est diffusé sans mot de passe par "+names[0]+"." &&
+          findingRows()[1].querySelector("[data-review]").textContent==="Vu", "An open network must say who broadcasts it: "+findingRows()[1].textContent);
+        // An equipment a finding names opens its record in the same view.
+        findingRows()[0].querySelector(".nc-finding-actions .link-action").click();
+        await settle();
+        assert(conflictRoot.querySelector("#lan-node-details").textContent===names[1], "A finding must open the record of its equipment");
+        conflictRoot.querySelector(".inspector-close").click();
+        // Marked as seen, a finding stays listed, quieter, is no longer counted and keeps the focus.
+        findingRows()[1].querySelector("[data-review]").click();
+        await settle();
+        assert(JSON.stringify(window.__securityReviews)===JSON.stringify([{type:"ha_network_center/acknowledge_wifi_security", token:"00000000000000bb", seen:true}]),
+          "Marking a finding as seen must reach the integration: "+JSON.stringify(window.__securityReviews));
+        publishAll({...snapshot, revision: 44, wifi_security: securityFindings(true)});
+        await settle();
+        const seenRow = findingRows()[1];
+        assert(seenRow.dataset.seen==="" && seenRow.querySelector("[data-review]").textContent==="Remettre à examiner" &&
+          seenRow.querySelector("strong").dataset.state==="Constat vu" && conflictCount()===countBefore+1 &&
+          conflictRoot.activeElement===seenRow.querySelector("[data-review]"), "A finding seen must read so, leave the count and keep the focus");
+        // A refusal is told, and the finding stays as it was.
+        window.__securityRefused = true;
+        findingRows()[0].querySelector("[data-review]").click();
+        await settle();
+        assert(findingRows()[0].dataset.seen===undefined && findingRows()[0].querySelector("[data-review]").textContent==="Vu" &&
+          conflictRoot.querySelector(".nc-toast")?.textContent==="La décision n’a pas pu être enregistrée.",
+          "A refused review must be told and change nothing");
+        window.__securityRefused = false;
+        publishAll({...snapshot, revision: 45});
+        await settle();
+        assert(findingRows().length===0 && conflictCount()===countBefore, "Findings that no longer hold must leave the list");
         conflicts.querySelector("summary").click();
         await settle();
         assert(!conflicts.open && !inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden,

@@ -31,6 +31,12 @@ window.thresholdCatalogue = {
   "max": 4000,
   "decimals": 0
  },
+ "radio_loaded_percent": {
+  "default": 70,
+  "min": 10,
+  "max": 100,
+  "decimals": 0
+ },
  "attachment_stable_minutes": {
   "default": 10,
   "min": 1,

@@ -5,9 +5,10 @@ signal, frame check flags), the 802.11 header (type, direction bits, addresses) 
 information elements of beacons and probe responses. The body of data frames is encrypted
 and never looked at. A truncated or malformed frame says nothing.
 
-References: radiotap (https://www.radiotap.org), IEEE 802.11-2020 §9.2 to §9.4, 802.11ax
-§9.4.2.249 for the HE Operation element and its 6 GHz Operation Information, and 802.11be
-§9.4.2.321 for the EHT Operation element.
+References: radiotap (https://www.radiotap.org), IEEE 802.11-2020 §9.2 to §9.4 (§9.4.1.4 for
+the capability field, §9.4.2.24 for the RSN element, §9.4.2.27 for the BSS Load element,
+§9.4.2.26 for the extended capabilities), 802.11ax §9.4.2.249 for the HE Operation element
+and its 6 GHz Operation Information, and 802.11be §9.4.2.321 for the EHT Operation element.
 """
 
 from __future__ import annotations
@@ -37,6 +38,27 @@ _HEADER = 24
 _BEACON_FIXED = 12
 
 _EID_SSID, _EID_DSSS, _EID_HT_OPERATION, _EID_VHT_OPERATION, _EID_EXTENSION = 0, 3, 61, 192, 255
+_EID_BSS_LOAD, _EID_RSN, _EID_MOBILITY_DOMAIN, _EID_RRM_CAPABILITIES = 11, 48, 54, 70
+_EID_EXTENDED_CAPABILITIES, _EID_VENDOR = 127, 221
+# Capability field of a beacon: the network is encrypted; the radio measures for its clients.
+_CAP_PRIVACY, _CAP_RADIO_MEASUREMENT = 1 << 4, 1 << 12
+# Extended capabilities: bit 19 announces BSS transition management (802.11v).
+_EXT_BSS_TRANSITION = 19
+# The vendor element of the first WPA (Microsoft OUI, type 1), before the RSN element existed.
+_VENDOR_WPA = bytes([0x00, 0x50, 0xF2, 0x01])
+_RSN_OUI = bytes([0x00, 0x0F, 0xAC])
+# Key management suites of the RSN element (00-0F-AC:n), by the protection they give.
+_AKM_ENTERPRISE = frozenset({1, 3, 5, 11, 12, 13})
+_AKM_PSK = frozenset({2, 4, 6, 19, 20})
+_AKM_SAE = frozenset({8, 9, 24, 25})
+_AKM_OWE = 18
+# How a network is protected, from none to the newest: open, encrypted without a password
+# (OWE), WEP, the first WPA, WPA and WPA2 together, WPA2, WPA2 and WPA3 together, WPA3, and a
+# sign-in per user (802.1X).
+SECURITIES = ("open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa3", "enterprise")
+# The aids to roaming a radio announces: neighbour reports (802.11k), BSS transition
+# management (802.11v) and fast transition (802.11r).
+ROAMING = ("k", "v", "r")
 _EXT_HE_OPERATION, _EXT_EHT_OPERATION = 36, 106
 # EHT Operation channel width codes, in MHz.
 _EHT_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160, 4: 320}
@@ -60,7 +82,13 @@ class ClientFrame:
 
 @dataclass(frozen=True, slots=True)
 class RadioBeacon:
-    """What a declared radio announces in a beacon or a probe response."""
+    """What a declared radio announces in a beacon or a probe response.
+
+    ``security`` is how the network is protected (one of ``SECURITIES``), ``roaming`` the aids
+    to roaming the radio announces (among ``ROAMING``), and ``stations`` and ``utilization``
+    the load it announces about itself (associated clients, and the share of time its channel
+    is busy, in percent), both None for a radio that announces no load.
+    """
 
     bssid: str
     frequency: int
@@ -68,6 +96,10 @@ class RadioBeacon:
     channel: int | None
     channel_width: int | None
     standard: str | None
+    security: str | None = None
+    roaming: tuple[str, ...] = ()
+    stations: int | None = None
+    utilization: int | None = None
 
 
 def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon | None:
@@ -86,7 +118,10 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
         if addr3 not in declared:
             return None
         body = _HEADER + (4 if flags & _ORDER else 0) + _BEACON_FIXED
-        return _radio(frame[body:], addr3, frequency)
+        if len(frame) < body:
+            return None
+        capability = struct.unpack_from("<H", frame, body - 2)[0]
+        return _radio(frame[body:], addr3, frequency, capability)
     pair = _client_and_bssid(kind, subtype, flags, addr1, addr2, addr3, declared)
     if pair is None:
         return None
@@ -163,7 +198,11 @@ def _client_and_bssid(
 
 
 def _elements(body: bytes) -> dict[int, bytes]:
-    """The information elements of a beacon body; an extension element is keyed 256 + its extension id."""
+    """The information elements of a beacon body; an extension element is keyed 256 + its extension id.
+
+    A beacon carries several vendor elements: only the one of the first WPA is kept, under
+    the vendor element's own identifier.
+    """
     found: dict[int, bytes] = {}
     offset = 0
     while offset + 2 <= len(body):
@@ -173,14 +212,86 @@ def _elements(body: bytes) -> dict[int, bytes]:
             break
         if element == _EID_EXTENSION and value:
             found.setdefault(256 + value[0], value[1:])
+        elif element == _EID_VENDOR:
+            if value.startswith(_VENDOR_WPA):
+                found.setdefault(element, value)
         else:
             found.setdefault(element, value)
         offset += 2 + size
     return found
 
 
-def _radio(body: bytes, bssid: str, frequency: int) -> RadioBeacon:
-    """The network name, channel, width and Wi-Fi generation a beacon announces."""
+def _akm_suites(rsn: bytes) -> frozenset[int] | None:
+    """The key management suites an RSN element lists, or None when it cannot be read.
+
+    Version (2 bytes), group cipher (4), pairwise cipher count (2) and list (4 each), then
+    the key management count (2) and list (4 each). An element that stops before the key
+    management list leaves the defaults of the standard, 802.1X: such an element is not
+    sent by a household access point, and says nothing here.
+    """
+    if len(rsn) < 8:
+        return None
+    offset = 6 + 2 + 4 * struct.unpack_from("<H", rsn, 6)[0]
+    if offset + 2 > len(rsn):
+        return None
+    count = struct.unpack_from("<H", rsn, offset)[0]
+    offset += 2
+    if count == 0 or offset + 4 * count > len(rsn):
+        return None
+    suites = (rsn[offset + 4 * n:offset + 4 * n + 4] for n in range(count))
+    return frozenset(suite[3] for suite in suites if suite[:3] == _RSN_OUI)
+
+
+def _security(elements: dict[int, bytes], capability: int) -> str | None:
+    """How the network of a beacon is protected, or None when its elements cannot be read."""
+    wpa = _EID_VENDOR in elements
+    rsn = elements.get(_EID_RSN)
+    if rsn is None:
+        if wpa:
+            return "wpa"
+        return "wep" if capability & _CAP_PRIVACY else "open"
+    suites = _akm_suites(rsn)
+    if not suites:
+        return None
+    if suites & _AKM_ENTERPRISE:
+        return "enterprise"
+    personal, sae = bool(suites & _AKM_PSK), bool(suites & _AKM_SAE)
+    if personal and sae:
+        return "wpa2_wpa3"
+    if sae:
+        return "wpa3"
+    if personal:
+        return "wpa_wpa2" if wpa else "wpa2"
+    return "owe" if _AKM_OWE in suites else None
+
+
+def _roaming(elements: dict[int, bytes], capability: int) -> tuple[str, ...]:
+    """The aids to roaming a beacon announces, in the order of ``ROAMING``."""
+    found = []
+    if capability & _CAP_RADIO_MEASUREMENT and _EID_RRM_CAPABILITIES in elements:
+        found.append("k")
+    extended = elements.get(_EID_EXTENDED_CAPABILITIES, b"")
+    if len(extended) > _EXT_BSS_TRANSITION // 8 and extended[_EXT_BSS_TRANSITION // 8] & (1 << _EXT_BSS_TRANSITION % 8):
+        found.append("v")
+    if _EID_MOBILITY_DOMAIN in elements:
+        found.append("r")
+    return tuple(found)
+
+
+def _load(elements: dict[int, bytes]) -> tuple[int | None, int | None]:
+    """The clients and the channel occupancy, in percent, a radio announces about itself.
+
+    BSS Load: station count (2 bytes), channel utilization (1 byte, out of 255), available
+    admission capacity (2 bytes).
+    """
+    load = elements.get(_EID_BSS_LOAD)
+    if load is None or len(load) < 3:
+        return None, None
+    return struct.unpack_from("<H", load, 0)[0], round(load[2] * 100 / 255)
+
+
+def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0) -> RadioBeacon:
+    """The network name, channel, width, Wi-Fi generation, protection, roaming aids and load a beacon announces."""
     elements = _elements(body)
     raw = elements.get(_EID_SSID, b"")
     ssid = raw.decode("utf-8", errors="replace") if raw.strip(b"\x00") else None
@@ -194,7 +305,11 @@ def _radio(body: bytes, bssid: str, frequency: int) -> RadioBeacon:
         channel = ht[0]
     elif six is not None:
         channel = six[0]
-    return RadioBeacon(bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band_of(frequency)))
+    stations, utilization = _load(elements)
+    return RadioBeacon(
+        bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band_of(frequency)),
+        _security(elements, capability), _roaming(elements, capability), stations, utilization,
+    )
 
 
 def _six_ghz_operation(elements: dict[int, bytes]) -> tuple[int, int | None] | None:

@@ -97,6 +97,21 @@ Object.assign(nodes.find(node => node.node_id === "router"), {heard_radios: [
 Object.assign(nodes.find(node => node.node_id === "ap"), {heard_radios: [
   {bssid: "02:00:5e:20:00:11", band_ghz: 2.4, channel: 6, channel_width_mhz: 20, standard: "wifi6"},
   {bssid: "02:00:5e:20:00:13", band_ghz: 5, channel: 36, channel_width_mhz: 80, standard: "wifi6"}]});
+// What the radios announce about themselves, heard by the listeners: the protection of each
+// network, the load of each radio and the aids to roaming. Shown on the record of the router,
+// which then has two 5 GHz radios and a guest network without a password.
+const announcements = () => Object.assign(nodes.find(node => node.node_id === "router"), {
+  wifi_radios: [
+    radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:01", purpose: "main"}, {ssid: "Demo-Guests", bssid: "02:00:5e:20:00:31", purpose: "guest"}]),
+    radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:02", purpose: "main"}, {ssid: "Demo-Guests", bssid: "02:00:5e:20:00:32", purpose: "guest"}]),
+    radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:03", purpose: "main"}])],
+  heard_radios: [
+    {bssid: "02:00:5e:20:00:01", band_ghz: 2.4, channel: 1, security: "wpa2_wpa3", roaming: ["k", "v"], stations: 6, utilization: 41},
+    {bssid: "02:00:5e:20:00:31", band_ghz: 2.4, channel: 1, security: "open", roaming: ["k", "v"], stations: 0, utilization: 41},
+    {bssid: "02:00:5e:20:00:02", band_ghz: 5, channel: 48, security: "wpa2_wpa3", roaming: ["k", "v"], stations: 11, utilization: 78, loaded: true},
+    {bssid: "02:00:5e:20:00:32", band_ghz: 5, channel: 48, security: "open", roaming: ["k", "v"], stations: 3, utilization: 78, loaded: true},
+    {bssid: "02:00:5e:20:00:03", band_ghz: 5, channel: 100, security: "wpa2_wpa3", roaming: ["k", "v"], stations: 3, utilization: 9}]});
+if (view === "announcements") announcements();
 Object.assign(nodes.find(node => node.node_id === "ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
   radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:11", purpose: "main"}, {ssid: "Demo-IoT", bssid: "02:00:5e:20:00:12", purpose: "iot"}]),
   {...radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:13", purpose: "main"}]), channel_width_mhz: 80},
@@ -458,7 +473,7 @@ if (cardViews[view]) {
   }
   // Configuration shots open one section each; network shots pick a view of the Network tab.
   const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
-    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
+    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
@@ -524,6 +539,15 @@ if (cardViews[view]) {
     }
     return null;
   };
+  if (view === "announcements") {
+    // The record of the router says what its radios announce: protection, load, aids to roaming.
+    deep('tr[data-live-node="router"] .infrastructure-name').click();
+    await settle(400);
+    const block = deep(".record-radios");
+    if (!block?.querySelector(".record-radios-note")) throw new Error("The record of the router does not show what its radios announce");
+    block.scrollIntoView({block: "center"});
+    await settle(200);
+  }
   if (view === "ports") {
     // The record of a switch shows its ports: those in use are deduced from what is declared under it.
     deep('tr[data-live-node="hall"] .infrastructure-name').click();

@@ -36,6 +36,7 @@ QoS 1 and retained, except the commands.
 | `client/<mac>/attributes` | Where and when the client was heard (JSON). |
 | `radio/<bssid>/state` | The radio's primary channel number. |
 | `radio/<bssid>/attributes` | What the radio announces in its beacons (JSON). |
+| `radio/<bssid>/measures` | What moves on that radio (JSON): its measure sensors read it. |
 
 A listener also subscribes to `homeassistant/status`: when Home Assistant publishes `online`
 it sends its discovery again.
@@ -55,6 +56,11 @@ Home Assistant keeps an identifier a user changed.
 | `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (capture stopped), declared as the options of an `enum` sensor; attributes from `info`. |
 | `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
 | `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
+| `sensor` ×2 per radio that announces its load, diagnostic | `radio_<bssid>_stations`, `radio_<bssid>_utilization` | The clients the radio announces, and how busy its channel is in percent: measurements (`state_class: measurement`), read from `radio/<bssid>/measures`. |
+
+What a listener measures is published as sensors of its own, with a unit and a state class, so
+that Home Assistant can graph it and keep its statistics; what describes a radio (its network
+name, width, standard, protection, aids to roaming) stays in the attributes of its sensor.
 
 Entity names follow the listener's language (English, French, Spanish, Italian, German,
 Catalan or Dutch).
@@ -138,6 +144,25 @@ longer declared has its entity removed.
 | `band`, `frequency`, `channel` | Where the beacon was heard; the channel announced by the access point. |
 | `channel_width` | 20, 40, 80, 160 or 320 MHz, from the operation elements. |
 | `standard` | `wifi4`, `wifi5`, `wifi6`, `wifi6e` or `wifi7`: the newest operation element announced. The HE generation is `wifi6` on 2.4 and 5 GHz and `wifi6e` on 6 GHz. |
+| `security` | How the network is protected, from the capability field, the RSN element and the vendor element of the first WPA: `open`, `owe` (encrypted without a password), `wep`, `wpa`, `wpa_wpa2`, `wpa2`, `wpa2_wpa3`, `wpa3` or `enterprise` (a sign-in per user, 802.1X). Null until it is read, and when the elements cannot be read. |
+| `roaming` | The aids to roaming the radio announces, among `k` (neighbour reports, 802.11k: the radio measurement capability with its element), `v` (BSS transition management, 802.11v: bit 19 of the extended capabilities) and `r` (fast transition, 802.11r: a mobility domain element), in that order; empty when it announces none, null until a beacon was heard. |
+
+### Measures of a radio
+
+A radio that announces its load (the BSS Load element of its beacons) gets two more sensors,
+which read `radio/<bssid>/measures`:
+
+| Field | Meaning |
+| --- | --- |
+| `contract` | Contract version. |
+| `stations` | The clients the radio says are associated with that BSSID. |
+| `utilization` | The share of time the radio finds its channel busy, in percent (0–100). |
+
+The measures are published when the clients change or the occupancy moves by 5 points, at
+most once a minute for a radio, never on a schedule. Once the radio has not announced its
+load for five minutes (it is no longer heard, or no longer announces it), both fields are
+published as null and the sensors read unknown: a load that is not current is never shown.
+A radio that announces no load has no such sensor.
 | `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds). |
 
 ## Listener state (`info`)
@@ -175,7 +200,10 @@ such a tracker counts whatever its age while the listener's status is available 
 left. Between two listeners that hear one client, or one radio, the most recent report decides.
 A radio's `channel_width` and `standard` are offered in the radio window, never written without
 the administrator, and the BSSID a client is heard with tells which radio of its access point
-serves it. `listener_rssi` is never read as link quality. See the
+serves it. A radio's `security`, `roaming` and load are shown on the record of its equipment;
+a network broadcast without a password, or protected differently by its access points, is
+listed among the inconsistencies of the inventory, and a channel or a protection that changes
+and holds is told in the Journal. `listener_rssi` is never read as link quality. See the
 [specification](../SPECIFICATION.md#sources-freshness-and-attachment).
 
 ## Listening plan

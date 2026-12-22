@@ -6,7 +6,7 @@ decoder, so each test also checks that decoder against an independent implementa
 
 from __future__ import annotations
 
-from scapy.layers.dot11 import Dot11, Dot11Beacon, Dot11Elt, Dot11QoS, RadioTap
+from scapy.layers.dot11 import AKMSuite, Dot11, Dot11Beacon, Dot11Elt, Dot11EltMicrosoftWPA, Dot11EltRSN, Dot11QoS, RadioTap, RSNCipherSuite
 from scapy.packet import Packet, raw
 
 AP_5 = "02:00:5e:00:00:01"
@@ -42,12 +42,16 @@ def management(subtype: int, addr1: str, addr2: str, addr3: str, frequency: int 
     return reparse(_radiotap(frequency, -60) / Dot11(type=0, subtype=subtype, addr1=addr1, addr2=addr2, addr3=addr3) / (b"\x00" * 6))
 
 
-def beacon(bssid: str, frequency: int, *elements: Packet, ssid: bytes = SSID.encode()) -> bytes:
-    """A beacon of ``bssid`` carrying its network name and ``elements``."""
+def beacon(bssid: str, frequency: int, *elements: Packet, ssid: bytes = SSID.encode(), cap: int = 0x0001) -> bytes:
+    """A beacon of ``bssid`` carrying its network name and ``elements``.
+
+    ``cap`` is the capability field as the standard numbers its bits (bit 4: encrypted).
+    Scapy holds that field as the two bytes of the frame read the other way round.
+    """
     frame = (
         _radiotap(frequency, -40)
         / Dot11(type=0, subtype=8, addr1=BROADCAST, addr2=bssid, addr3=bssid)
-        / Dot11Beacon(cap=0x1111)
+        / Dot11Beacon(cap=((cap & 0xFF) << 8) | (cap >> 8))
         / Dot11Elt(ID=0, info=ssid)
     )
     for element in elements:
@@ -75,3 +79,33 @@ def he_6ghz(primary: int, width_code: int, *, vht: bool = False, co_hosted: bool
     body = parameters.to_bytes(3, "little") + bytes(3) + (bytes(3) if vht else b"") + (bytes(1) if co_hosted else b"")
     body += bytes([primary, width_code, primary + 2, 0, 0])
     return Dot11Elt(ID=255, info=bytes([36]) + (body[:-cut] if cut else body))
+
+
+# Capability field of a beacon: an infrastructure network; encrypted; measuring for its clients.
+CAP_OPEN, CAP_PRIVACY, CAP_RADIO_MEASUREMENT = 0x0001, 0x0011, 0x1000
+
+
+def rsn(*suites: int) -> Packet:
+    """An RSN element listing the given key management suites (00-0F-AC:n), built by Scapy."""
+    return Dot11EltRSN(
+        group_cipher_suite=RSNCipherSuite(cipher=4),
+        pairwise_cipher_suites=[RSNCipherSuite(cipher=4)],
+        akm_suites=[AKMSuite(suite=suite) for suite in suites],
+    )
+
+
+# The vendor element of the first WPA, and another vendor element a beacon carries beside it.
+WPA = Dot11EltMicrosoftWPA()
+WMM = Dot11Elt(ID=221, info=bytes([0x00, 0x50, 0xF2, 0x02, 0x01, 0x01]) + bytes(18))
+# BSS Load: 14 clients, a channel busy 200/255 of the time (78 %), admission capacity.
+BSS_LOAD = Dot11Elt(ID=11, info=bytes([14, 0, 200, 0, 0]))
+# Aids to roaming: radio measurement capabilities (802.11k), extended capabilities with bit
+# 19 set (802.11v), and a mobility domain (802.11r).
+RRM = Dot11Elt(ID=70, info=bytes(5))
+EXTENDED_BSS_TRANSITION = Dot11Elt(ID=127, info=bytes([0, 0, 0x08, 0, 0, 0, 0, 0]))
+MOBILITY_DOMAIN = Dot11Elt(ID=54, info=bytes([0x34, 0x12, 0x01]))
+
+
+def load(stations: int, busy: int) -> Packet:
+    """A BSS Load element: ``stations`` clients and a channel busy ``busy``/255 of the time."""
+    return Dot11Elt(ID=11, info=stations.to_bytes(2, "little") + bytes([busy, 0, 0]))

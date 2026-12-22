@@ -182,6 +182,22 @@ class JournalWording {
       if (failed) parts.push(this.plural(system.failures_one, system.failures_other, failed));
       return parts.join(", ");
     }
+    // What a declared radio announces, as the Wi-Fi listeners hear it: another channel, or another
+    // protection of a network. The equipment that changed with the subject are named after it.
+    if (entry.kind === "radio_channel_changed" || entry.kind === "network_security_changed") {
+      const language = this.hass.language, detail = entry.detail;
+      const others = Array.isArray(detail.others) ? detail.others.map(String) : [];
+      const band = typeof detail.band_ghz === "number" ? detail.band_ghz : undefined;
+      const channel = (raw: unknown) => typeof raw === "number" ? raw.toLocaleString(language) : "—";
+      const securities = this.m.radios.securities as Record<string, string>;
+      const protection = (raw: unknown) => typeof raw === "string" && raw ? raw.split("+").map(way => securities[way] ?? way).join(" / ") : "—";
+      const text = entry.kind === "radio_channel_changed"
+        ? this.format(others.length ? lines.radio_channel_other : lines.radio_channel_one, {
+          radio: band == null ? "" : radioBandName(language, band, typeof detail.index === "number" ? detail.index : undefined),
+          band: band == null ? "" : bandText(language, band), before: channel(before), after: channel(after)})
+        : this.format(lines.network_security, {ssid: String(detail.ssid ?? ""), before: protection(before), after: protection(after)});
+      return others.length ? text + " (" + this.format(lines.also_on, {names: listText(language, others)}) + ")" : text;
+    }
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
     const label = lines[entry.kind] !== undefined ? this.format(lines[entry.kind], {count})

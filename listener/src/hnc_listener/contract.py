@@ -12,6 +12,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 - ``follow`` and ``follow/set``: the BSSIDs of the radio to follow, state and command
 - ``client/<mac>/state`` and ``client/<mac>/attributes``: one client (retained)
 - ``radio/<bssid>/state`` and ``radio/<bssid>/attributes``: one declared radio (retained)
+- ``radio/<bssid>/measures``: what moves on that radio, read by its measure sensors (retained)
 """
 
 from __future__ import annotations
@@ -184,6 +185,28 @@ class Contract:
         }
         return self.config_topic("sensor", object_id), _dump(payload)
 
+    def radio_load_configs(self, bssid: str) -> list[tuple[str, str]]:
+        """The two sensors of the load a radio announces about itself: its clients, and how busy its channel is.
+
+        Both read the radio's measures; a measure that is not current reads unknown.
+        """
+        configs = []
+        for leaf, extra in (
+            ("stations", {"icon": "mdi:account-multiple"}),
+            ("utilization", {"unit_of_measurement": "%", "icon": "mdi:chart-donut"}),
+        ):
+            object_id = f"radio_{compact(bssid)}_{leaf}"
+            payload = self._common("sensor", object_id) | {
+                "name": text(self.language, f"radio_{leaf}", bssid=bssid),
+                "state_topic": self.radio_topic(bssid, "measures"),
+                "value_template": "{{ value_json." + leaf + " }}",
+                "state_class": "measurement",
+                "suggested_display_precision": 0,
+                "entity_category": "diagnostic",
+            } | extra
+            configs.append((self.config_topic("sensor", object_id), _dump(payload)))
+        return configs
+
     def client_removal(self, mac: str) -> list[str]:
         """Topics whose retained message is cleared when a client is forgotten."""
         return [
@@ -196,8 +219,11 @@ class Contract:
         """Topics whose retained message is cleared when a radio is no longer declared."""
         return [
             self.config_topic("sensor", f"radio_{compact(bssid)}"),
+            self.config_topic("sensor", f"radio_{compact(bssid)}_stations"),
+            self.config_topic("sensor", f"radio_{compact(bssid)}_utilization"),
             self.radio_topic(bssid, "state"),
             self.radio_topic(bssid, "attributes"),
+            self.radio_topic(bssid, "measures"),
         ]
 
     def slot_configs(self) -> list[tuple[str, str]]:
@@ -243,10 +269,18 @@ def radio_attributes(radio: Radio) -> str:
             "channel": radio.channel or channel_of(radio.frequency),
             "channel_width": radio.channel_width,
             "standard": radio.standard,
+            "security": radio.security,
+            "roaming": list(radio.roaming) if radio.roaming is not None else None,
             "last_beacon": _iso(radio.last_beacon) if radio.last_beacon else None,
             "last_beacon_ts": round(radio.last_beacon) if radio.last_beacon else None,
         }
     )
+
+
+def radio_measures(radio: Radio) -> str:
+    """What moves on a radio: the load it announces about itself, null while nothing current is told."""
+    stations, utilization = radio.load if radio.load is not None else (None, None)
+    return _dump({"contract": CONTRACT_VERSION, "stations": stations, "utilization": utilization})
 
 
 def info_payload(

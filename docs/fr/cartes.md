@@ -382,7 +382,7 @@ Ouvrez le NAS pour voir son chemin physique et ses détails. Ouvrez Incidents po
 
 [English](../cards.md#network-inconsistencies-and-wi-fi-sources)
 
-La carte `custom:network-center-conflicts-card` liste les écarts à examiner. Sélectionnez une ligne pour consulter la fiche, comparer les SSID actuel et habituel, le BSSID, la liaison déclarée et le parent physique. Le lien Administration ouvre les paramètres de l’intégration.
+La carte `custom:network-center-conflicts-card` liste les écarts à examiner. Sélectionnez une ligne pour consulter la fiche, comparer les SSID actuel et habituel, le BSSID, la liaison déclarée et le parent physique. Quand un [écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi) entend vos radios, la carte commence par les constats sur la sécurité de vos réseaux (un réseau sans mot de passe, un réseau que ses bornes ne protègent pas de la même façon), chacun avec **Vu**. Le lien Administration ouvre les paramètres de l’intégration.
 
 Dans le panneau latéral, ouvrez **Configuration → Sources réseau → Sources Wi-Fi**. Filtrez par SSID ou BSSID, sélectionnez les entrées désactivées, puis activez la sélection. L’inventaire inclut les attributs des traceurs et affiche la dernière valeur, sa date et les associations configurées. Actualisez après réception des premières mesures. Si le capteur est absent, activez sa publication sur l’appareil source.
 

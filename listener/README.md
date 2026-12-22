@@ -8,8 +8,12 @@ transmits nothing, keeps only the frames of the access points Network Center dec
 never reads their content, which is encrypted anyway.
 
 It publishes to Home Assistant through MQTT discovery: one device tracker per client heard,
-one diagnostic sensor per declared radio heard, and four text entities through which Network
-Center hands it the BSSIDs to listen to. The topics and payloads are described in
+one diagnostic sensor per declared radio heard (its channel, with what the radio announces:
+width, standard, protection of the network, aids to roaming), two measure sensors for a radio
+that announces its load (its clients, and how busy its channel is), and four text entities
+through which Network Center hands it the BSSIDs to listen to. Entity identifiers are in
+English and the same in every language (`sensor.hnc_listener_<id>_status`…); only the names
+follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 [the listener contract](../docs/listener-contract.md).
 
 ## Requirements
@@ -63,7 +67,7 @@ mode.
 | --- | --- | --- |
 | `LISTENER_INTERFACE` | required | The Wi-Fi interface to listen with. |
 | `LISTENER_NAME` | the translated "Wi-Fi listener" | Name of the device in Home Assistant. |
-| `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. |
+| `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. The entity identifiers stay in English. |
 | `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. |

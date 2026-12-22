@@ -176,7 +176,7 @@ class LanTopologyView extends HTMLElement {
   // The settings window in view, if any: its controls follow the published settings.
   settingsWindow?: DialogShell;
   networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), () => ({
-    count: (this.snapshot?.nodes ?? []).reduce((n, node) => n + (node.wifi_issues?.length ?? 0), 0),
+    count: inconsistencyCount(this.snapshot),
     // The inconsistencies category shows their review in place of the inventory list.
     element: this.conflictSection,
     show: visible => {
@@ -302,6 +302,8 @@ class LanTopologyView extends HTMLElement {
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;
+  // The finding about the protection of a network just reviewed: its button keeps the focus through the redraw.
+  findingFocus?: string;
   supervisionSettings = new SupervisionSettings({
     hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
