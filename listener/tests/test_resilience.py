@@ -273,6 +273,41 @@ class Sessions(Bench):
             await run
 
 
+    async def test_an_entry_taken_away_while_another_is_published_again_stops_nothing(self) -> None:
+        class Emptying(_Broker):
+            """A broker during whose publications the entries still waiting are taken away, as a new session does."""
+
+            service: Service | None = None
+            emptied = 0
+
+            async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+                if self.service is not None and self.service._unsent:
+                    self.service._unsent.clear()
+                    self.emptied += 1
+                await super().publish(topic, payload, qos, retain)
+
+        broker = Emptying()
+        broker.send(f"{BASE}/bssids/1", AP_5_TOPIC)
+        s, stop, run = self.start(broker)
+        try:
+            await _until(lambda: _in_session(broker), "the session")
+            capture = _Capture.last
+            assert capture is not None
+            for mac in (CLIENT, CLIENT_2):
+                capture.deliver(ClientFrame(mac, AP_5, 5240, -50))
+            await _until(lambda: len(s._tracker.clients) == 2, "the two clients")
+            # Two entries wait; the publication of the first takes the second away.
+            s._unsent[Kind.CLIENT, CLIENT] = None
+            s._unsent[Kind.CLIENT, CLIENT_2] = None
+            broker.service = s
+            await _until(lambda: broker.emptied >= 1 and not s._unsent, "the entries published again or taken away")
+            await asyncio.sleep(0.05)
+            self.assertFalse(run.done(), "the listener goes on: an entry that no longer waits is left alone")
+        finally:
+            stop.set()
+            await run
+
+
 class TwoClocks(Bench):
     def test_a_time_kept_on_the_clock_of_delays_is_dated_by_the_wall_clock(self) -> None:
         wall, elapsed = [WALL], [ELAPSED]

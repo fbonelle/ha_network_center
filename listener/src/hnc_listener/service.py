@@ -698,6 +698,11 @@ class Service:
             for kind, key in list(self._unsent):
                 if self._client is None:
                     break
+                # Each publication waits for the broker, and meanwhile a new session may have
+                # announced everything again, or a removal taken the entry: what is no longer
+                # waiting is left alone.
+                if (kind, key) not in self._unsent:
+                    continue
                 del self._unsent[kind, key]
                 await self._publish_change(Change(kind, key, Action.ANNOUNCE))
                 if kind is Kind.RADIO and (radio := self._tracker.radios.get(key)) is not None and (
