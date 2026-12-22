@@ -87,7 +87,8 @@ class RadioBeacon:
     ``security`` is how the network is protected (one of ``SECURITIES``), ``roaming`` the aids
     to roaming the radio announces (among ``ROAMING``), and ``stations`` and ``utilization``
     the load it announces about itself (associated clients, and the share of time its channel
-    is busy, in percent), both None for a radio that announces no load.
+    is busy, in percent), both None for a radio that announces no load. ``rssi`` is the signal
+    the listener received the frame with, in dBm, when its card reports one.
     """
 
     bssid: str
@@ -100,6 +101,7 @@ class RadioBeacon:
     roaming: tuple[str, ...] = ()
     stations: int | None = None
     utilization: int | None = None
+    rssi: int | None = None
 
 
 def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon | None:
@@ -121,7 +123,7 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
         if len(frame) < body:
             return None
         capability = struct.unpack_from("<H", frame, body - 2)[0]
-        return _radio(frame[body:], addr3, frequency, capability)
+        return _radio(frame[body:], addr3, frequency, capability, rssi)
     pair = _client_and_bssid(kind, subtype, flags, addr1, addr2, addr3, declared)
     if pair is None:
         return None
@@ -290,7 +292,7 @@ def _load(elements: dict[int, bytes]) -> tuple[int | None, int | None]:
     return struct.unpack_from("<H", load, 0)[0], round(load[2] * 100 / 255)
 
 
-def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0) -> RadioBeacon:
+def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0, rssi: int | None = None) -> RadioBeacon:
     """The network name, channel, width, Wi-Fi generation, protection, roaming aids and load a beacon announces."""
     elements = _elements(body)
     raw = elements.get(_EID_SSID, b"")
@@ -308,7 +310,7 @@ def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0) -> Radi
     stations, utilization = _load(elements)
     return RadioBeacon(
         bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band_of(frequency)),
-        _security(elements, capability), _roaming(elements, capability), stations, utilization,
+        _security(elements, capability), _roaming(elements, capability), stations, utilization, rssi,
     )
 
 

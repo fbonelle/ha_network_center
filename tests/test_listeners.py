@@ -35,6 +35,7 @@ from custom_components.ha_network_center.listeners import (
     listener_rows,
     listeners_to_check,
     listener_state,
+    reception,
     slot_values,
     supported_bands,
     told_radio,
@@ -364,9 +365,12 @@ class SlotTests(TestCase):
                                        "Listener slot write failed: error=RuntimeError; tried again later"])
 
     def test_the_network_sources_describe_each_listener(self):
-        index = ListenerIndex.read(registry(entry("sensor.listener_status", "status")))
+        index = ListenerIndex.read(registry(
+            entry("sensor.listener_status", "status"), entry("sensor.listener_clients", "clients"),
+            entry("sensor.listener_frames", "frames"), entry("sensor.listener_dropped", "dropped")))
+        measures = {"sensor.listener_clients": "4", "sensor.listener_frames": "unknown", "sensor.listener_dropped": "unavailable"}
         hass = MagicMock()
-        hass.states.get = lambda entity: State(entity, "listening", {"declared": 6, "clients": 4})
+        hass.states.get = lambda entity: State(entity, measures[entity]) if entity in measures else State(entity, "listening", {"declared": 6})
         devices = MagicMock()
         devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
         listening = {"id": LISTENER, "name": "Synthetic listener", "state": "listening", "bands": [2.4, 5.0],
@@ -384,6 +388,53 @@ class SlotTests(TestCase):
         hass.states.get = lambda entity: None
         self.assertEqual(listener_rows(hass, index, devices), [{"id": LISTENER, "name": "Synthetic listener", "state": "offline"}])
         self.assertEqual(LISTENER_SOURCE, "wifi_listener")
+
+    def test_a_listener_says_what_it_measures_of_itself(self):
+        index = ListenerIndex.read(registry(
+            entry("sensor.listener_status", "status"), entry("sensor.listener_clients", "clients"),
+            entry("sensor.listener_frames", "frames"), entry("sensor.listener_dropped", "dropped")))
+        self.assertEqual(index.listeners[LISTENER].health, {"clients": "sensor.listener_clients", "frames": "sensor.listener_frames",
+                                                           "dropped": "sensor.listener_dropped"})
+        self.assertEqual(index.listeners[LISTENER].radios, [], "a measure of the listener is no radio")
+        measures = {"sensor.listener_clients": "7", "sensor.listener_frames": "1240", "sensor.listener_dropped": "0"}
+        hass = MagicMock()
+        hass.states.get = lambda entity: State(entity, measures[entity]) if entity in measures else State(entity, "listening", {"declared": 6})
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
+        row = listener_rows(hass, index, devices)[0]
+        self.assertEqual((row["clients"], row["frames_per_minute"], row["dropped_per_minute"]), (7, 1240, 0))
+        measures["sensor.listener_frames"] = "-3"
+        self.assertNotIn("frames_per_minute", listener_rows(hass, index, devices)[0], "a count is never negative")
+
+    def test_a_listener_says_how_well_it_hears_each_radio(self):
+        topology = house(ROUTER={"wifi_radios": [
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": "5e:e9:31:7a:10:05"}, {"ssid": "guests", "bssid": "5e:e9:31:7a:10:15"}]},
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": "5e:e9:31:7a:10:06"}]},
+            {"band_ghz": 6, "networks": [{"ssid": "home", "bssid": "5e:e9:31:7a:10:07"}]}]})
+        signals = {"5ee9317a4005": "-52", "5ee9317a4006": "-66", "5ee9317a5016": "-81", "5ee9317a1005": "-90", "5ee9317a1015": "-78",
+                   "5ee9317a1006": "unknown", "5ee9317a1007": "-40"}
+        found = registry(entry("sensor.listener_status", "status"),
+                         *(entry(f"sensor.signal_{compact}", f"radio_{compact}_signal") for compact in signals))
+        index = ListenerIndex.read(found)
+        self.assertEqual(index.listeners[LISTENER].measures["5ee9317a4005"], {"signal": "sensor.signal_5ee9317a4005"})
+        states = Index({f"sensor.signal_{compact}": State(f"sensor.signal_{compact}", value) for compact, value in signals.items()})
+        heard = reception(index.listeners[LISTENER], states, topology, {2.4, 5.0})
+        self.assertEqual({key: heard[key] for key in ("good", "fair", "weak", "silent")}, {"good": 1, "fair": 1, "weak": 2, "silent": 1},
+                         "the 6 GHz radio is not one of its bands; a radio is heard as its best BSSID is")
+        self.assertEqual(heard["weak_radios"], [{"name": "Cellar", "band_ghz": 2.4}, {"name": "Router", "band_ghz": 5.0, "index": 1}],
+                         "the weakest first, named like any radio")
+        # The thresholds in force decide the levels.
+        strict = reception(index.listeners[LISTENER], states, topology, {2.4, 5.0}, {"signal_good_dbm": -50, "signal_fair_dbm": -60})
+        self.assertEqual((strict.get("good"), strict["fair"], strict["weak"]), (None, 1, 3))
+        self.assertEqual(reception(index.listeners[LISTENER], Index(), topology, {2.4, 5.0}), {"silent": 5}, "nothing heard yet")
+        self.assertNotIn("signal", heard_radios(index, states, {UP_5: UPSTAIRS}).get(UP_5, {}), "a listener's own reading is no fact of the radio")
+        # The network sources carry it for a listener that listens.
+        hass = MagicMock()
+        hass.states.get = lambda entity: states.get(entity) or (State(entity, "listening", {"declared": 7}) if entity == "sensor.listener_status" else None)
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
+        self.assertEqual(listener_rows(hass, index, devices, topology)[0]["reception"], heard)
+        self.assertNotIn("reception", listener_rows(hass, index, devices)[0], "without the topology nothing is compared")
 
     def test_a_radio_counts_once_whatever_its_networks(self):
         topology = house(UPSTAIRS={"wifi_radios": [

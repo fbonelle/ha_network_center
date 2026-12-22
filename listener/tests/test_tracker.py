@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from hnc_listener.frames import ClientFrame, RadioBeacon
-from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, RADIO_SILENT, Action, Change, Kind, Tracker
+from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
 from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID
 
 DECLARED = frozenset({AP_5, AP_24})
@@ -22,9 +22,9 @@ def frame(bssid: str = AP_5, frequency: int = 5240, rssi: int | None = -50, clie
 
 
 def beacon(bssid: str = AP_5, ssid: str | None = SSID, frequency: int = 5240, *, security: str | None = "wpa2",
-           roaming: tuple[str, ...] = (), load: tuple[int, int] | None = None) -> RadioBeacon:
+           roaming: tuple[str, ...] = (), load: tuple[int, int] | None = None, rssi: int | None = None) -> RadioBeacon:
     stations, utilization = load if load is not None else (None, None)
-    return RadioBeacon(bssid, frequency, ssid, 48, 80, "wifi6", security, roaming, stations, utilization)
+    return RadioBeacon(bssid, frequency, ssid, 48, 80, "wifi6", security, roaming, stations, utilization, rssi)
 
 
 class Clients(unittest.TestCase):
@@ -128,7 +128,7 @@ class Announcements(unittest.TestCase):
     def test_a_load_is_announced_once_then_told_when_it_moves(self) -> None:
         t = tracker()
         first = t.beacon(beacon(load=(6, 40)), 1000)
-        self.assertEqual(first, [Change(Kind.RADIO, AP_5, Action.ANNOUNCE), Change(Kind.RADIO, AP_5, Action.LOAD_ANNOUNCE)])
+        self.assertEqual(first, [Change(Kind.RADIO, AP_5, Action.ANNOUNCE), Change(Kind.RADIO, AP_5, Action.MEASURES_ANNOUNCE)])
         self.assertEqual(t.radios[AP_5].load, (6, 40))
         self.assertEqual(t.beacon(beacon(load=(6, 40 + LOAD_STEP - 1)), 1000 + LOAD_EVERY), [], "it has not moved enough")
         self.assertEqual(t.beacon(beacon(load=(7, 40)), 1000 + LOAD_EVERY - 1), [], "not again within the minute")
@@ -153,6 +153,51 @@ class Announcements(unittest.TestCase):
         self.assertEqual(t.tick(1000 + RADIO_SILENT + 5), [], "told once")
         self.assertEqual(t.beacon(beacon(load=(6, 40)), 1000 + RADIO_SILENT + 6), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
         self.assertEqual(t.radios[AP_5].load, (6, 40))
+
+
+class Reception(unittest.TestCase):
+    """The signal the listener receives each radio with."""
+
+    def test_the_signal_is_announced_once_then_told_when_it_moves(self) -> None:
+        t = tracker()
+        first = t.beacon(beacon(rssi=-60), 1000)
+        self.assertEqual(first, [Change(Kind.RADIO, AP_5, Action.ANNOUNCE), Change(Kind.RADIO, AP_5, Action.MEASURES_ANNOUNCE)])
+        self.assertEqual(t.radios[AP_5].signal, -60)
+        # One odd frame does not move the smoothed value by the step.
+        self.assertEqual(t.beacon(beacon(rssi=-60 - 2 * SIGNAL_STEP), 1000 + LOAD_EVERY), [])
+        for moment in range(1, 30):
+            changes = t.beacon(beacon(rssi=-75), 1000 + LOAD_EVERY + moment)
+            if changes:
+                break
+        self.assertEqual(changes, [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+        self.assertLessEqual(t.radios[AP_5].signal or 0, -60 - SIGNAL_STEP)
+        told = t.radios[AP_5].signal
+        self.assertEqual(t.beacon(beacon(rssi=-90), 1000 + LOAD_EVERY + 40), [], "not again within the minute")
+        self.assertEqual(t.radios[AP_5].signal, told)
+
+    def test_a_card_that_reports_no_signal_has_no_sensor(self) -> None:
+        t = tracker()
+        self.assertEqual(t.beacon(beacon(), 1000), [Change(Kind.RADIO, AP_5, Action.ANNOUNCE)])
+        self.assertFalse(t.radios[AP_5].signal_announced)
+
+    def test_load_and_signal_share_one_message(self) -> None:
+        t = tracker()
+        first = t.beacon(beacon(load=(6, 40), rssi=-60), 1000)
+        self.assertEqual(first.count(Change(Kind.RADIO, AP_5, Action.MEASURES_ANNOUNCE)), 1, "one discovery for both")
+        for moment in range(1, 30):
+            changes = t.beacon(beacon(load=(9, 80), rssi=-80), 1000 + LOAD_EVERY + moment)
+            self.assertLessEqual(len(changes), 1, "one message carries every measure")
+        self.assertEqual((t.radios[AP_5].load, t.radios[AP_5].signal is not None), ((9, 80), True))
+
+    def test_a_radio_no_longer_heard_reads_unknown_and_starts_again_from_its_next_beacon(self) -> None:
+        t = tracker()
+        t.beacon(beacon(load=(6, 40), rssi=-60), 1000)
+        self.assertEqual(t.tick(1000 + RADIO_SILENT - 1), [])
+        self.assertEqual(t.tick(1000 + RADIO_SILENT), [Change(Kind.RADIO, AP_5, Action.MEASURES)], "one message for both measures")
+        self.assertEqual((t.radios[AP_5].load, t.radios[AP_5].signal), (None, None))
+        self.assertEqual(t.tick(1000 + RADIO_SILENT + 5), [])
+        self.assertEqual(t.beacon(beacon(load=(6, 40), rssi=-82), 2000), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+        self.assertEqual(t.radios[AP_5].signal, -82, "not smoothed with what it was received with before")
 
 
 class Restore(unittest.TestCase):
@@ -218,6 +263,17 @@ class Restore(unittest.TestCase):
         self.assertTrue(t.radios[AP_5].load_announced)
         self.assertEqual(t.tick(900 + RADIO_SILENT - 1), [])
         self.assertEqual(t.tick(900 + RADIO_SILENT), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+
+    def test_the_signal_told_before_a_restart_is_taken_back_with_its_sensor(self) -> None:
+        t = tracker()
+        t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900,
+                               "security": "wpa2", "roaming": []})
+        t.restore_measures(AP_5, {"signal": -58})
+        radio = t.radios[AP_5]
+        self.assertEqual((radio.signal, radio.signal_announced, radio.load_announced), (-58, True, False))
+        self.assertEqual(t.tick(900 + RADIO_SILENT), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
+        self.assertEqual(t.beacon(beacon(rssi=-58, load=(6, 40)), 2000), [Change(Kind.RADIO, AP_5, Action.MEASURES_ANNOUNCE)],
+                         "a load it starts to announce gets its sensors")
 
     def test_measures_restored_as_unknown_keep_the_sensors_announced(self) -> None:
         t = tracker()

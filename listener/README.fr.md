@@ -9,9 +9,11 @@ n'en lit jamais le contenu, chiffré de toute façon.
 
 Il publie vers Home Assistant par la découverte MQTT : un traceur par client entendu, un
 capteur de diagnostic par radio déclarée entendue (son canal, avec ce que la radio annonce :
-largeur, norme, sécurité du réseau, aides à l'itinérance), deux capteurs de mesure pour une
-radio qui annonce sa charge (ses clients, et l'occupation de son canal), et quatre entités
-texte par lesquelles le Centre réseau lui donne les BSSID à écouter. Les identifiants
+largeur, norme, sécurité du réseau, aides à l'itinérance), des capteurs de mesure pour chaque
+radio (le signal avec lequel l'écouteur la reçoit et, pour une radio qui annonce sa charge,
+ses clients et l'occupation de son canal), trois capteurs de mesure qui lui sont propres
+(trames entendues et perdues par minute, clients entendus), et quatre entités texte par
+lesquelles le Centre réseau lui donne les BSSID à écouter. Les identifiants
 d'entité sont en anglais et les mêmes dans toutes les langues
 (`sensor.hnc_listener_<id>_status`…) ; seuls les noms suivent `LISTENER_LANGUAGE`. Les sujets
 et les messages sont décrits dans

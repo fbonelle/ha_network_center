@@ -208,6 +208,8 @@
                     : [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
                         listeners:window.listenerRows ?? [
                           {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
+                           reception:{good:3, fair:1, weak:1, silent:1, weak_radios:[{name:"Cellar", band_ghz:2.4}]},
+                           frames_per_minute:1240, dropped_per_minute:0,
                            ...(window.listenerFollow ? {follow:window.listenerFollow,follow_state:window.listenerFollowState ?? "tuned",
                                                         follow_since:"2026-03-29T14:02:00Z"} : {})},
                           {id:"020000000002",name:"Attic listener",state:"offline",since:"2026-03-29T14:02:00Z",can_follow:true}]}])];
@@ -2809,6 +2811,12 @@
           listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
           listenerBlocks[0].querySelector("small").textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
           "A listener must say its state, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
+        // While it listens, a listener also says how well it hears the radios, which ones weakly, and its own load.
+        assert(listenerBlocks[0].querySelector(".source-listener-reception").textContent==="Réception des radios : 3 bien entendues, 1 moyennement, 1 faible, 1 non entendue" &&
+          listenerBlocks[0].querySelector(".source-listener-advice").textContent==="Faibles : Cellar · 2,4 GHz. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second." &&
+          listenerBlocks[0].querySelector(".source-listener-frames").textContent.replace(/\s/g, " ")==="1 240 trames entendues par minute, aucune perdue" &&
+          !listenerBlocks[1].querySelector(".source-listener-reception, .source-listener-frames"),
+          "A listener that listens must say its reception and its frames, an offline one nothing: "+listenerBlocks[0]?.textContent);
         assert("attention" in listenerBlocks[1].dataset && listenerBlocks[1].querySelector(".source-listener-state").textContent==="hors ligne" &&
           /^Depuis .+\. Ses clients ne sont plus lus ; les autres écouteurs continuent\.$/.test(listenerBlocks[1].querySelector("small").textContent),
           "An offline listener must say since when and what it means: "+listenerBlocks[1]?.textContent);

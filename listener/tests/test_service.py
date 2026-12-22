@@ -119,6 +119,7 @@ class _Capture:
 
     def __init__(self, interface: str, deliver: Callable[[Event], None]) -> None:
         self.deliver, self.running, self.opened, self.closed = deliver, False, False, False
+        self.frames = 0
         self.declared: frozenset[str] = frozenset()
         type(self).last = self
 

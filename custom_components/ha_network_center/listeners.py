@@ -31,6 +31,8 @@ from homeassistant.helpers import device_registry as dr
 from .network_sources import bssid as parse_bssid
 from .radio_changes import ROAMING, SECURITIES
 from .radios import BAND_WIDTHS, STANDARD_BANDS
+from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
+from .thresholds import signal_level
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -68,9 +70,16 @@ DEFAULT_BANDS = frozenset({2.4, 5.0})
 _BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
 
 _UNIQUE_ID = re.compile(
-    r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}(?:_stations|_utilization)?|bssids_[1-4]|status|follow)")
-# The measures of a radio a listener publishes as sensors of their own, by the end of their object.
-_RADIO_MEASURES = ("stations", "utilization")
+    r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}(?:_stations|_utilization|_signal)?"
+    r"|bssids_[1-4]|status|follow|frames|dropped|clients)")
+# The measures of a radio a listener publishes as sensors of their own, by the end of their object:
+# the load the radio announces about itself, and the signal this listener receives it with.
+_RADIO_LOAD = ("stations", "utilization")
+_RADIO_MEASURES = (*_RADIO_LOAD, "signal")
+# What a listener measures of itself, as sensors too: the frames it hears and drops a minute, the clients it hears.
+_HEALTH = ("frames", "dropped", "clients")
+# At most this many radios a listener hears weakly are named.
+MAX_WEAK_RADIOS = 8
 _LISTENER_ID = re.compile(r"[0-9a-f]{12}")
 _UNAVAILABLE = frozenset({"unavailable"})
 
@@ -152,9 +161,11 @@ class Listener:
     slots: dict[int, str] = field(default_factory=dict)
     clients: list[str] = field(default_factory=list)
     radios: list[str] = field(default_factory=list)
-    # The sensors of what a radio measures (its announced clients, how busy its channel is):
-    # the radio's BSSID without separators, then the measure.
+    # The measure sensors of each radio (its announced clients, how busy its channel is, the
+    # signal this listener receives it with): the radio's BSSID without separators, then the measure.
     measures: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The sensors of what the listener measures of itself, by measure.
+    health: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -181,6 +192,8 @@ class ListenerIndex:
                 listener.slots[int(object_id[-1])] = entry.entity_id
             elif object_id.startswith("client_"):
                 listener.clients.append(entry.entity_id)
+            elif object_id in _HEALTH:
+                listener.health[object_id] = entry.entity_id
             elif (measure := object_id.rpartition("_")[2]) in _RADIO_MEASURES:
                 listener.measures.setdefault(object_id.split("_")[1], {})[measure] = entry.entity_id
             else:
@@ -297,18 +310,59 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
             address = parse_bssid(":".join(compact[n:n + 2] for n in range(0, 12, 2)))
             if address not in found:
                 continue
-            for measure, entity_id in sensors.items():
-                state = states.get(entity_id)
-                try:
-                    value = float(state.state) if state is not None else None
-                except ValueError:
-                    continue
-                if state is None or value is None or not isfinite(value) or value < 0:
+            # The signal a listener receives a radio with is that listener's own: it is no fact of the radio.
+            for measure in _RADIO_LOAD:
+                state = states.get(sensors[measure]) if measure in sensors else None
+                value = _measure(state)
+                if state is None or value is None or value < 0:
                     continue
                 at = state.last_reported.timestamp()
                 if at > measured.get((address, measure), float("-inf")):
                     measured[address, measure] = at
                     found[address][measure] = round(value)
+    return found
+
+
+def _measure(state: State | None) -> float | None:
+    """The number a measure sensor reads, or nothing while it is unknown or unavailable."""
+    try:
+        value = float(state.state) if state is not None else None
+    except ValueError:
+        return None
+    return value if value is not None and isfinite(value) else None
+
+
+def reception(listener: Listener, states: Any, topology: Topology, bands: Collection[float],
+              limits: Mapping[str, float] = THRESHOLD_DEFAULTS) -> dict[str, Any]:
+    """How well a listener hears the declared radios it is given: how many read good, fair and weak, and how many it does not hear.
+
+    A radio is heard as its best BSSID is; the levels are those of a Wi-Fi signal, from the
+    thresholds in force. The radios heard weakly are named (their equipment, band and place
+    among the radios of that band), the weakest first, at most ``MAX_WEAK_RADIOS``. A listener
+    whose card reports no signal has no such sensor, and says nothing here.
+    """
+    if not any("signal" in sensors for sensors in listener.measures.values()):
+        return {}
+    counts = {"good": 0, "fair": 0, "weak": 0, "silent": 0}
+    weak: list[tuple[float, dict[str, Any]]] = []
+    for node in topology.nodes.values():
+        for radio in node.wifi_radios:
+            addresses = sorted(network.bssid for network in radio.networks if network.bssid)
+            if not addresses or radio.band_ghz is None or radio.band_ghz not in bands:
+                continue
+            sensors = [entity for address in addresses if (entity := listener.measures.get(address.replace(":", ""), {}).get("signal"))]
+            signals = [value for entity in sensors if (value := _measure(states.get(entity))) is not None]
+            if not signals:
+                counts["silent"] += 1
+                continue
+            level = signal_level(max(signals), limits)
+            counts[level] += 1
+            if level == "weak":
+                named = followed_radio(topology, addresses[0]) or {}
+                weak.append((max(signals), {key: named[key] for key in ("name", "band_ghz", "index") if key in named}))
+    found: dict[str, Any] = {key: value for key, value in counts.items() if value}
+    if weak:
+        found["weak_radios"] = [radio for _signal, radio in sorted(weak, key=lambda item: (item[0], item[1].get("name", "")))][:MAX_WEAK_RADIOS]
     return found
 
 
@@ -508,13 +562,17 @@ class ListenerSlots:
 
 
 def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topology: Topology | None = None,
-                  chosen: Mapping[str, str] | None = None, now: float | None = None) -> list[dict[str, Any]]:
+                  chosen: Mapping[str, str] | None = None, now: float | None = None,
+                  limits: Mapping[str, float] = THRESHOLD_DEFAULTS) -> list[dict[str, Any]]:
     """Each listener as the network sources describe it.
 
     Its identifier and name, its state, and, while it is online, the bands it hears, the
-    BSSIDs it listens to and the clients it hears; for one that is offline, since when.
+    BSSIDs it listens to, the clients it hears and the frames it hears and drops a minute
+    (``frames_per_minute``, ``dropped_per_minute``), each from its measure sensor while it
+    reads a number; for one that is offline, since when.
     With the topology, a listener that listens also says how many declared radios it is
-    given (a radio counts once, whatever the number of its networks), whether it can be told
+    given (a radio counts once, whatever the number of its networks), how well it hears them
+    (``reception``, see ``reception``), whether it can be told
     a radio to follow (``can_follow``), the BSSID that names the radio chosen for it while
     that radio is declared on a band it hears (``follow``), and what it does with it
     (``follow_state``: ``tuned``, ``searching`` or ``silent``, with ``follow_since``).
@@ -535,9 +593,14 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
             row["bands"] = sorted(bands)
             if topology is not None and state == "listening":
                 row["radios"] = declared_radio_count(topology, bands)
-            for key in ("declared", "clients"):
-                if isinstance(value := attributes.get(key), int) and not isinstance(value, bool):
-                    row[key] = value
+                if heard := reception(listener, hass.states, topology, bands, limits):
+                    row["reception"] = heard
+            if isinstance(value := attributes.get("declared"), int) and not isinstance(value, bool):
+                row["declared"] = value
+            for key, measure in (("clients", "clients"), ("frames_per_minute", "frames"), ("dropped_per_minute", "dropped")):
+                value = _measure(hass.states.get(listener.health[measure])) if measure in listener.health else None
+                if value is not None and value >= 0:
+                    row[key] = round(value)
         if topology is not None and listener.follow:
             row["can_follow"] = True
             radio = followed_radio(topology, (chosen or {}).get(listener.listener_id))

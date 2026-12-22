@@ -31,6 +31,7 @@ from .contract import (
     ONLINE,
     Contract,
     client_attributes,
+    health_payload,
     info_payload,
     radio_attributes,
     radio_measures,
@@ -46,6 +47,8 @@ _MODEL = "Wi-Fi listener (Docker)"
 _QUEUE_SIZE = 4096
 _TICK = 5.0
 _HEALTH_EVERY = 10.0
+# The listener's state and what it measures of itself are published this often.
+_MEASURE_EVERY = 60.0
 # Retained messages arrive right after a subscription: the restore ends after this quiet time.
 _RESTORE_QUIET = 1.0
 _RESTORE_LONGEST = 10.0
@@ -76,6 +79,9 @@ class Service:
         self._frequencies: tuple[int, ...] = ()
         self._listening: tuple[int, ...] = ()
         self._dropped = [0]
+        # The frames heard and dropped a minute, as last measured; and the counts and the time of that measure.
+        self._rates = (0, 0)
+        self._counted = (0, 0, clock())
         self._capture: Capture | None = None
         self._contract: Contract | None = None
         self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
@@ -299,16 +305,17 @@ class Service:
 
     async def _announce_all(self) -> None:
         contract = self._require_contract()
-        for topic, payload in [contract.info_config(), *contract.slot_configs(), contract.follow_config()]:
+        for topic, payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config()]:
             await self._publish(topic, payload)
+        await self._publish_health()
         for n in range(1, SLOTS + 1):
             await self._publish(contract.slot_topic(n), _slot_text(self._slots[n - 1]))
         await self._publish(contract.follow_topic, _slot_text(self._follow))
         for bssid, radio in list(self._tracker.radios.items()):
             if radio.announced:
                 await self._publish_change(Change(Kind.RADIO, bssid, Action.ANNOUNCE))
-            if radio.load_announced:
-                await self._publish_change(Change(Kind.RADIO, bssid, Action.LOAD_ANNOUNCE))
+            if radio.load_announced or radio.signal_announced:
+                await self._publish_change(Change(Kind.RADIO, bssid, Action.MEASURES_ANNOUNCE))
         for mac in list(self._tracker.clients):
             await self._publish_change(Change(Kind.CLIENT, mac, Action.ANNOUNCE))
         await self._publish_info()
@@ -338,9 +345,9 @@ class Service:
         found = self._tracker.radios.get(change.key)
         if found is None:
             return
-        if change.action in (Action.LOAD_ANNOUNCE, Action.MEASURES):
-            if change.action is Action.LOAD_ANNOUNCE:
-                for topic, payload in contract.radio_load_configs(change.key):
+        if change.action in (Action.MEASURES_ANNOUNCE, Action.MEASURES):
+            if change.action is Action.MEASURES_ANNOUNCE:
+                for topic, payload in contract.radio_measure_configs(change.key, load=found.load_announced, signal=found.signal_announced):
                     await self._publish(topic, payload)
             await self._publish(contract.radio_topic(change.key, "measures"), radio_measures(found))
             return
@@ -360,12 +367,28 @@ class Service:
             declared=len(self.declared),
             frequencies=list(self._listening),
             usable=self._frequencies,
-            clients=sum(1 for c in self._tracker.clients.values() if c.home),
             dropped=self._dropped[0],
             follow=self._following,
             follow_since=self._follow_since,
         )
         await self._publish(contract.info_topic, payload)
+
+    async def _publish_health(self) -> None:
+        """What the listener measured of itself over the last minute, and the clients it hears now."""
+        frames, dropped = self._rates
+        await self._publish(self._require_contract().health_topic, health_payload(
+            frames_per_minute=frames, dropped_per_minute=dropped,
+            clients=sum(1 for c in self._tracker.clients.values() if c.home)))
+
+    def _measure_rates(self, now: float) -> None:
+        """Count the frames heard and dropped since the last measure, as a number a minute."""
+        heard = self._capture.frames if self._capture is not None else 0
+        counted, dropped, since = self._counted
+        elapsed = now - since
+        if elapsed > 0:
+            # A capture opened again counts from zero.
+            self._rates = (round(max(heard - counted, 0) * 60 / elapsed), round(max(self._dropped[0] - dropped, 0) * 60 / elapsed))
+        self._counted = (heard, self._dropped[0], now)
 
     async def _publish(self, topic: str, payload: str) -> None:
         """Publish a retained message; while no broker is connected the next session publishes it all again."""
@@ -469,9 +492,11 @@ class Service:
             down = self._mqtt_down_since
             mqtt_ok = down is None or now - down < _MQTT_GRACE
             self._write_health(capture_ok and mqtt_ok)
-            if now - last_info >= 60.0:
+            if now - last_info >= _MEASURE_EVERY:
                 last_info = now
+                self._measure_rates(now)
                 await self._publish_info()
+                await self._publish_health()
             await asyncio.sleep(_HEALTH_EVERY)
 
     def _write_health(self, healthy: bool) -> None:

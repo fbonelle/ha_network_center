@@ -44,16 +44,28 @@
     },
     "measures": {
       "type": "object",
-      "required": ["contract", "stations", "utilization"],
+      "required": ["contract"],
+      "anyOf": [{"required": ["stations", "utilization"]}, {"required": ["signal"]}],
       "properties": {
         "contract": {"const": 1},
         "stations": {"type": ["integer", "null"], "minimum": 0, "maximum": 65535},
-        "utilization": {"type": ["integer", "null"], "minimum": 0, "maximum": 100}
+        "utilization": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+        "signal": {"type": ["integer", "null"], "minimum": -128, "maximum": 0}
+      }
+    },
+    "health": {
+      "type": "object",
+      "required": ["contract", "frames_per_minute", "dropped_per_minute", "clients"],
+      "properties": {
+        "contract": {"const": 1},
+        "frames_per_minute": {"type": "integer", "minimum": 0},
+        "dropped_per_minute": {"type": "integer", "minimum": 0},
+        "clients": {"type": "integer", "minimum": 0}
       }
     },
     "info": {
       "type": "object",
-      "required": ["contract", "state", "version", "interface", "bands", "supported_bands", "declared", "frequencies", "clients", "dropped"],
+      "required": ["contract", "state", "version", "interface", "bands", "supported_bands", "declared", "frequencies", "dropped"],
       "properties": {
         "contract": {"const": 1},
         "state": {"enum": ["listening", "idle", "error"]},
@@ -63,7 +75,6 @@
         "supported_bands": {"type": "array", "items": {"$ref": "#/$defs/band"}, "uniqueItems": true},
         "declared": {"type": "integer", "minimum": 0, "maximum": 76},
         "frequencies": {"type": "array", "items": {"$ref": "#/$defs/frequency"}},
-        "clients": {"type": "integer", "minimum": 0},
         "dropped": {"type": "integer", "minimum": 0},
         "follow": {"enum": ["off", "tuned", "searching"]},
         "follow_since": {"type": ["string", "null"], "format": "date-time"},
@@ -71,5 +82,5 @@
       }
     }
   },
-  "oneOf": [{"$ref": "#/$defs/client"}, {"$ref": "#/$defs/radio"}, {"$ref": "#/$defs/measures"}, {"$ref": "#/$defs/info"}]
+  "oneOf": [{"$ref": "#/$defs/client"}, {"$ref": "#/$defs/radio"}, {"$ref": "#/$defs/measures"}, {"$ref": "#/$defs/health"}, {"$ref": "#/$defs/info"}]
 }

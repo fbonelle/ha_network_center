@@ -286,9 +286,12 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
         {key: "wifi_listener", name: "Wi-Fi listeners", enabled: true, native: false, provides: ["listener"], state: "used", listeners: [
           {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", bands: [2.4, 5, 6], radios: 7, declared: 7,
-           clients: 5, can_follow: true},
+           clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
+           reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
+             {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
           {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", bands: [2.4, 5], radios: 6, declared: 6,
-           clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z"}]}];
+           clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
+           frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5}}]}];
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",

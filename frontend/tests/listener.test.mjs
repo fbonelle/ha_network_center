@@ -6,9 +6,11 @@ import { runInNewContext } from "node:vm";
 import { bundle } from "./bundle-source.mjs";
 
 const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, listenersToCheck, lanTopologySourcesSummary,
-  lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn} = runInNewContext(
+  lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
+  listenerReception, listenerWeakHint, listenerFrames, topologyLocale} = runInNewContext(
   bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,listenersToCheck,lanTopologySourcesSummary,"
-    + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn})",
+    + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn,"
+    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
 
 test("an access point a listener places a client under names the listener", () => {
@@ -108,4 +110,37 @@ test("a listener says what it does with the radio it follows, and is to check on
   assert.equal(listenerHint(m, "en", {...silent, follow_since: undefined}, "Router · 5 GHz – 2"),
     "Router · 5 GHz – 2 is silent. The listener is looking for it on the other channels.");
   assert.equal(listenersToCheck(m, "en", [silent, {state: "listening"}]), "1 listener to check");
+});
+
+test("a listener says how well it hears the radios, which ones weakly, and what to do", () => {
+  const m = topologyMessagesEn, fr = topologyLocale("fr").messages;
+  const listener = {state: "listening", reception: {good: 11, weak: 2, silent: 1,
+    weak_radios: [{name: "Cellar", band_ghz: 2.4}, {name: "Router", band_ghz: 5, index: 1}]}};
+  assert.equal(listenerReception(m, "en", listener), "Reception of the radios: 11 heard well, 2 weak, 1 not heard");
+  assert.equal(listenerReception(fr, "fr", listener), "Réception des radios : 11 bien entendues, 2 faibles, 1 non entendue");
+  assert.equal(listenerReception(fr, "fr", {state: "listening", reception: {good: 1, fair: 3}}), "Réception des radios : 1 bien entendue, 3 moyennement");
+  assert.equal(listenerWeakHint(m, "en", listener),
+    "Weak: Cellar · 2.4 GHz and Router · 5 GHz – 1. Move the listener closer to these access points, or add a second one.");
+  assert.equal(listenerWeakHint(fr, "fr", listener),
+    "Faibles : Cellar · 2,4 GHz et Router · 5 GHz – 1. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second.");
+  for (const quiet of [{state: "listening"}, {state: "listening", reception: {}}, {state: "listening", reception: {good: 3}}]) {
+    assert.equal(listenerWeakHint(m, "en", quiet), "");
+  }
+  assert.equal(listenerReception(m, "en", {state: "listening"}), "", "a card that reports no signal says nothing of its reception");
+  assert.equal(listenerReception(m, "en", {state: "listening", reception: {}}), "");
+});
+
+test("a listener says the frames it hears a minute, and those it drops", () => {
+  const m = topologyMessagesEn, fr = topologyLocale("fr").messages;
+  assert.equal(listenerFrames(m, "en", {state: "listening", frames_per_minute: 1240, dropped_per_minute: 0}), "1,240 frames heard a minute, none dropped");
+  assert.equal(listenerFrames(fr, "fr", {state: "listening", frames_per_minute: 1240, dropped_per_minute: 0}).replace(/\s/g, " "),
+    "1 240 trames entendues par minute, aucune perdue");
+  assert.equal(listenerFrames(fr, "fr", {state: "listening", frames_per_minute: 1, dropped_per_minute: 12}), "1 trame entendue par minute, 12 perdues par minute");
+  assert.equal(listenerFrames(m, "en", {state: "listening", frames_per_minute: 30}), "30 frames heard a minute", "without the count of drops");
+  assert.equal(listenerFrames(m, "en", {state: "listening"}), "");
+  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"]) {
+    const words = topologyLocale(language).messages.listeners;
+    for (const key of ["reception", "heard_good_other", "heard_fair_one", "heard_weak_other", "heard_silent_one", "weak_hint", "frames_other",
+      "dropped_none", "dropped_other", "frames_line"]) assert.ok(words[key], language + " " + key);
+  }
 });

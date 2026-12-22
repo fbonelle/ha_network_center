@@ -19,6 +19,15 @@ interface ListenerRow {
   /** The declared radios it listens to, and the clients it hears, while it is online. */
   radios?: number;
   clients?: number;
+  /**
+   * How well it hears the declared radios it is given: how many read good, fair and weak, how
+   * many it does not hear, and the radios it hears weakly, the weakest first.
+   */
+  reception?: {good?: number; fair?: number; weak?: number; silent?: number;
+    weak_radios?: {name?: string; band_ghz?: number; index?: number}[]};
+  /** The frames it hears and drops, a minute. */
+  frames_per_minute?: number;
+  dropped_per_minute?: number;
   /** Since when it is offline. */
   since?: string;
   /** Whether it can be told a radio to follow, and the BSSID that names the radio chosen for it. */
@@ -69,12 +78,43 @@ function listenerNeedsAttention(listener: ListenerRow): boolean {
 /** What a listener hears: its bands, the radios it listens to and the clients it hears. */
 function listenerFacts(messages: TopologyMessages, language: string, listener: ListenerRow): string {
   const words = messages.listeners;
-  const count = (one: string, other: string, value: number) =>
-    (new Intl.PluralRules(language).select(value) === "one" ? one : other).replace("{count}", value.toLocaleString(language));
+  const count = (one: string, other: string, value: number) => listenerCount(language, one, other, value);
   const bands = [...(listener.bands ?? [])].sort((a, b) => a - b).map(band => band.toLocaleString(language) + " GHz");
   return [bands.length ? words.hears.replace("{bands}", new Intl.ListFormat(language, {type: "conjunction"}).format(bands)) : "",
     listener.radios != null ? count(words.radios_one, words.radios_other, listener.radios) : "",
     listener.clients != null ? count(words.clients_one, words.clients_other, listener.clients) : ""].filter(Boolean).join(" · ");
+}
+
+/** A count in words, in the singular or the plural of the reader's language. */
+function listenerCount(language: string, one: string, other: string, value: number): string {
+  return (new Intl.PluralRules(language).select(value) === "one" ? one : other).replace("{count}", value.toLocaleString(language));
+}
+
+/** How well a listener hears the radios it is given: those heard well, fairly and weakly, then those it does not hear. */
+function listenerReception(messages: TopologyMessages, language: string, listener: ListenerRow): string {
+  const words = messages.listeners, heard = listener.reception;
+  if (!heard) return "";
+  const parts = ([["good", words.heard_good_one, words.heard_good_other], ["fair", words.heard_fair_one, words.heard_fair_other],
+    ["weak", words.heard_weak_one, words.heard_weak_other], ["silent", words.heard_silent_one, words.heard_silent_other]] as const)
+    .filter(([level]) => (heard[level] ?? 0) > 0).map(([level, one, other]) => listenerCount(language, one, other, heard[level] ?? 0));
+  return parts.length ? words.reception.replace("{parts}", parts.join(", ")) : "";
+}
+
+/** The radios a listener hears weakly, by name, and what to do about it; nothing when it hears none weakly. */
+function listenerWeakHint(messages: TopologyMessages, language: string, listener: ListenerRow): string {
+  const weak = (listener.reception?.weak_radios ?? []).filter(radio => radio.name && typeof radio.band_ghz === "number");
+  return weak.length ? messages.listeners.weak_hint.replace("{radios}", new Intl.ListFormat(language, {type: "conjunction"})
+    .format(weak.map(radio => radioName(language, radio.name ?? "", radio.band_ghz ?? 0, radio.index)))) : "";
+}
+
+/** The frames a listener hears a minute, and those it drops because it cannot keep up. */
+function listenerFrames(messages: TopologyMessages, language: string, listener: ListenerRow): string {
+  const words = messages.listeners;
+  if (listener.frames_per_minute == null) return "";
+  const frames = listenerCount(language, words.frames_one, words.frames_other, listener.frames_per_minute);
+  if (listener.dropped_per_minute == null) return frames;
+  return words.frames_line.replace("{frames}", frames).replace("{dropped}", listener.dropped_per_minute > 0
+    ? listenerCount(language, words.dropped_one, words.dropped_other, listener.dropped_per_minute) : words.dropped_none);
 }
 
 /**
@@ -123,15 +163,21 @@ function listenerBlock(messages: TopologyMessages, language: string, listener: L
   block.append(head);
   if (listenerNeedsAttention(listener)) block.dataset.attention = "";
   const followed = radios.find(radio => radio.bssid === listener.follow);
-  const line = (text: string, hint = false) => {
+  const line = (text: string, kind = "") => {
     if (!text) return;
     const small = document.createElement("small");
-    if (hint) small.className = "source-listener-hint";
+    if (kind) small.className = "source-listener-" + kind;
     small.textContent = text;
     block.append(small);
   };
   line(listenerFacts(messages, language, listener));
   line(listenerHint(messages, language, listener, followed?.label));
+  // While it listens: how well it hears each radio, with what to do about the weak ones, then its own load.
+  if (listener.state === "listening") {
+    line(listenerReception(messages, language, listener), "reception");
+    line(listenerWeakHint(messages, language, listener), "advice");
+    line(listenerFrames(messages, language, listener), "frames");
+  }
   // An offline listener keeps its choice: the radios it can hear are not known until it is back.
   if (!listener.can_follow || !choose || listener.state === "offline") return block;
   const label = document.createElement("label"), caption = document.createElement("span"), list = document.createElement("select");
@@ -151,7 +197,7 @@ function listenerBlock(messages: TopologyMessages, language: string, listener: L
   list.onchange = () => choose(list.value || null, list);
   label.append(caption, list);
   block.append(label);
-  line(followHint(messages, listener), true);
+  line(followHint(messages, listener), "hint");
   return block;
 }
 

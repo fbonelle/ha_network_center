@@ -15,6 +15,10 @@ changes to publish, so that every rule is tested with plain values.
   told when its clients change or its occupancy moves by ``LOAD_STEP`` points, at most once
   every ``LOAD_EVERY`` seconds, and reads unknown once the radio has not announced it for
   ``RADIO_SILENT`` seconds.
+- The signal the listener receives a radio with is a measure too: smoothed over its beacons,
+  told when it moves by ``SIGNAL_STEP`` dB, at most once every ``LOAD_EVERY`` seconds, and
+  unknown once the radio has not been heard for ``RADIO_SILENT`` seconds. It says how well
+  the listener hears that radio, never how well a client does.
 """
 
 from __future__ import annotations
@@ -31,6 +35,9 @@ from .frames import ROAMING, SECURITIES, ClientFrame, RadioBeacon
 LOAD_STEP, LOAD_EVERY = 5, 60.0
 # A measure not heard for this long is no longer current: it then reads unknown.
 RADIO_SILENT = 300.0
+# The signal a radio is received with is told again when it moved by this many dB; each beacon
+# weighs this much in the smoothed value, so that one odd frame does not move it.
+SIGNAL_STEP, SIGNAL_WEIGHT = 3, 0.25
 
 
 class Kind(enum.Enum):
@@ -43,7 +50,7 @@ class Action(enum.Enum):
     STATE = "state"
     ATTRIBUTES = "attributes"
     REMOVE = "remove"
-    LOAD_ANNOUNCE = "load_announce"  # discovery of a radio's load sensors, then its measures
+    MEASURES_ANNOUNCE = "measures_announce"  # discovery of the measure sensors a radio has, then its measures
     MEASURES = "measures"
 
 
@@ -84,6 +91,13 @@ class Radio:
     load_at: float = 0.0
     load_heard: float = 0.0
     load_announced: bool = False
+    # The signal the listener receives the radio with, in dBm: smoothed over its beacons, the
+    # value last told (None while nothing current is told), when it was told and last heard.
+    signal_smoothed: float | None = None
+    signal: int | None = None
+    signal_at: float = 0.0
+    signal_heard: float = 0.0
+    signal_announced: bool = False
 
 
 @dataclass(slots=True)
@@ -142,7 +156,10 @@ class Tracker:
             changes.append(Change(Kind.RADIO, radio.bssid, Action.ANNOUNCE))
         elif after != before:
             changes.append(Change(Kind.RADIO, radio.bssid, Action.STATE))
-        changes.extend(self._load(radio, beacon, now))
+        measures = [*self._load(radio, beacon, now), *self._signal(radio, beacon, now)]
+        # One message carries every measure of a radio: a discovery, else the measures, once.
+        announce = Change(Kind.RADIO, radio.bssid, Action.MEASURES_ANNOUNCE)
+        changes.extend([announce] if announce in measures else measures[:1])
         if after[1] != before[1] or after[0] != before[0]:
             # The clients of this radio now read another name or band.
             for client in self.clients.values():
@@ -169,9 +186,15 @@ class Tracker:
                 client.home = False
                 changes.extend((Change(Kind.CLIENT, mac, Action.STATE), Change(Kind.CLIENT, mac, Action.ATTRIBUTES)))
         for bssid, radio in self.radios.items():
+            stale = False
             if radio.load is not None and now - radio.load_heard >= RADIO_SILENT:
                 # No longer announced, or no longer heard: the load told is not current.
-                radio.load = None
+                radio.load, stale = None, True
+            if radio.signal is not None and now - radio.signal_heard >= RADIO_SILENT:
+                # The next beacon starts the smoothing again from what it is received with.
+                radio.signal = radio.signal_smoothed = None
+                stale = True
+            if stale:
                 changes.append(Change(Kind.RADIO, bssid, Action.MEASURES))
         return changes
 
@@ -243,15 +266,21 @@ class Tracker:
         )
 
     def restore_measures(self, bssid: str, measures: Mapping[str, object]) -> None:
-        """Take back the load a restored radio last told, so that it is told unknown once stale."""
+        """Take back the measures a restored radio last told, so that they are told unknown once stale.
+
+        A measure the message names had its sensor announced, whatever its value.
+        """
         radio = self.radios.get(bssid)
         if radio is None:
             return
-        radio.load_announced = True
-        stations, utilization = measures.get("stations"), measures.get("utilization")
+        stations, utilization, signal = measures.get("stations"), measures.get("utilization"), measures.get("signal")
+        radio.load_announced = "stations" in measures
+        radio.signal_announced = "signal" in measures
         if isinstance(stations, int) and isinstance(utilization, int) and not isinstance(stations, bool):
             # Heard at the radio's last beacon at the latest.
             radio.load, radio.load_heard = (stations, utilization), radio.last_beacon
+        if isinstance(signal, int) and not isinstance(signal, bool):
+            radio.signal, radio.signal_smoothed, radio.signal_heard = signal, float(signal), radio.last_beacon
 
     # Inside ------------------------------------------------------------------------------
 
@@ -263,12 +292,29 @@ class Tracker:
         load = (beacon.stations, beacon.utilization)
         if not radio.load_announced:
             radio.load_announced, radio.load, radio.load_at = True, load, now
-            return [Change(Kind.RADIO, radio.bssid, Action.LOAD_ANNOUNCE)]
+            return [Change(Kind.RADIO, radio.bssid, Action.MEASURES_ANNOUNCE)]
         told = radio.load
         moved = told is None or told[0] != load[0] or abs(told[1] - load[1]) >= LOAD_STEP
         if not moved or (told is not None and now - radio.load_at < LOAD_EVERY):
             return []
         radio.load, radio.load_at = load, now
+        return [Change(Kind.RADIO, radio.bssid, Action.MEASURES)]
+
+    def _signal(self, radio: Radio, beacon: RadioBeacon, now: float) -> list[Change]:
+        """The signal a beacon is received with, smoothed, told when it moved enough and not too often."""
+        if beacon.rssi is None:
+            return []
+        radio.signal_heard = now
+        smoothed = radio.signal_smoothed
+        smoothed = float(beacon.rssi) if smoothed is None else smoothed + SIGNAL_WEIGHT * (beacon.rssi - smoothed)
+        radio.signal_smoothed = smoothed
+        if not radio.signal_announced:
+            radio.signal_announced, radio.signal, radio.signal_at = True, round(smoothed), now
+            return [Change(Kind.RADIO, radio.bssid, Action.MEASURES_ANNOUNCE)]
+        told = radio.signal
+        if told is not None and (abs(smoothed - told) < SIGNAL_STEP or now - radio.signal_at < LOAD_EVERY):
+            return []
+        radio.signal, radio.signal_at = round(smoothed), now
         return [Change(Kind.RADIO, radio.bssid, Action.MEASURES)]
 
     def _placement(self, client: Client) -> tuple[str, int, str | None]:

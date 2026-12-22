@@ -25,8 +25,8 @@ SCHEMAS = {"sensor": sensor.DISCOVERY_SCHEMA, "text": text.DISCOVERY_SCHEMA, "de
 
 def payloads(language: str) -> list[tuple[str, str]]:
     contract = Contract(LISTENER, "", language, "Wi-Fi listener (Docker)")
-    return [contract.info_config(), contract.follow_config(), *contract.slot_configs(), contract.client_config(CLIENT),
-            contract.radio_config(RADIO), *contract.radio_load_configs(RADIO)]
+    return [contract.info_config(), *contract.health_configs(), contract.follow_config(), *contract.slot_configs(),
+            contract.client_config(CLIENT), contract.radio_config(RADIO), *contract.radio_measure_configs(RADIO)]
 
 
 class DiscoveryTests(TestCase):
@@ -56,9 +56,16 @@ class DiscoveryTests(TestCase):
         self.assertEqual((found[f"radio_{compact}_utilization"]["state_class"], found[f"radio_{compact}_utilization"]["unit_of_measurement"]),
                          ("measurement", "%"))
         self.assertNotIn("state_class", found[f"radio_{compact}"], "a channel is no measurement")
+        signal = found[f"radio_{compact}_signal"]
+        self.assertEqual((signal["device_class"], signal["unit_of_measurement"], signal["state_class"]), ("signal_strength", "dBm", "measurement"))
+        for leaf in ("frames", "dropped", "clients"):
+            self.assertEqual(found[leaf]["state_class"], "measurement", leaf)
 
     def test_templates_read_the_fields_the_measures_publish(self):
         templates = {topic.split("/")[3]: json.loads(payload).get("value_template") for topic, payload in payloads("en")}
         compact = RADIO.replace(":", "")
         self.assertEqual((templates["status"], templates[f"radio_{compact}_stations"], templates[f"radio_{compact}_utilization"]),
                          ("{{ value_json.state }}", "{{ value_json.stations }}", "{{ value_json.utilization }}"))
+        self.assertEqual((templates[f"radio_{compact}_signal"], templates["frames"], templates["dropped"], templates["clients"]),
+                         ("{{ value_json.signal }}", "{{ value_json.frames_per_minute }}", "{{ value_json.dropped_per_minute }}",
+                          "{{ value_json.clients }}"))

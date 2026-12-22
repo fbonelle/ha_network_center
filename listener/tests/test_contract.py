@@ -15,7 +15,7 @@ from pathlib import Path
 from hnc_listener import CONTRACT_VERSION
 from hnc_listener.addresses import SLOT_PATTERN
 from hnc_listener.config import ConfigError, load
-from hnc_listener.contract import Contract, client_attributes, info_payload, radio_attributes, radio_measures, radio_state
+from hnc_listener.contract import Contract, client_attributes, health_payload, info_payload, radio_attributes, radio_measures, radio_state
 from hnc_listener.frames import ClientFrame, RadioBeacon
 from hnc_listener.service import Service
 from hnc_listener.strings import LANGUAGES, text
@@ -94,12 +94,12 @@ class Topics(unittest.TestCase):
         self.assertEqual(len(c.client_removal(CLIENT)), 3)
         self.assertEqual(c.radio_removal(AP_5)[0], c.radio_config(AP_5)[0])
         cleared = set(c.radio_removal(AP_5))
-        self.assertLessEqual({topic for topic, _ in c.radio_load_configs(AP_5)}, cleared, "its load sensors go with it")
+        self.assertLessEqual({topic for topic, _ in c.radio_measure_configs(AP_5)}, cleared, "its load sensors go with it")
         self.assertIn(c.radio_topic(AP_5, "measures"), cleared)
 
     def test_load_sensors_of_a_radio(self) -> None:
-        stations, utilization = (json.loads(payload) for _topic, payload in contract().radio_load_configs(AP_5))
-        topics = [topic for topic, _ in contract().radio_load_configs(AP_5)]
+        stations, utilization = (json.loads(payload) for _topic, payload in contract().radio_measure_configs(AP_5, signal=False))
+        topics = [topic for topic, _ in contract().radio_measure_configs(AP_5, signal=False)]
         self.assertEqual(topics[0], f"homeassistant/sensor/hnc_listener_{LISTENER}/radio_02005e000001_stations/config")
         self.assertEqual(stations["unique_id"], f"hnc_listener_{LISTENER}_radio_02005e000001_stations")
         self.assertEqual(utilization["default_entity_id"], f"sensor.hnc_listener_{LISTENER}_radio_02005e000001_utilization")
@@ -113,10 +113,35 @@ class Topics(unittest.TestCase):
         self.assertEqual(utilization["unit_of_measurement"], "%")
         self.assertNotIn("unit_of_measurement", stations, "a count has no unit")
 
+    def test_signal_sensor_of_a_radio(self) -> None:
+        (topic, payload), = contract().radio_measure_configs(AP_5, load=False)
+        config = json.loads(payload)
+        self.assertEqual(topic, f"homeassistant/sensor/hnc_listener_{LISTENER}/radio_02005e000001_signal/config")
+        self.assertEqual((config["device_class"], config["unit_of_measurement"], config["state_class"]), ("signal_strength", "dBm", "measurement"))
+        self.assertEqual((config["name"], config["value_template"]), (f"Radio {AP_5} signal reçu", "{{ value_json.signal }}"))
+        self.assertEqual(config["state_topic"], f"{BASE}/radio/02005e000001/measures")
+        self.assertEqual(len(contract().radio_measure_configs(AP_5)), 3)
+        self.assertEqual(contract().radio_measure_configs(AP_5, load=False, signal=False), [])
+
+    def test_health_sensors_of_the_listener(self) -> None:
+        configs = {topic.split("/")[3]: json.loads(payload) for topic, payload in contract().health_configs()}
+        self.assertEqual(list(configs), ["frames", "dropped", "clients"])
+        self.assertEqual([config["name"] for config in configs.values()], ["Trames entendues", "Trames perdues", "Clients entendus"])
+        self.assertEqual([config["value_template"] for config in configs.values()],
+                         ["{{ value_json.frames_per_minute }}", "{{ value_json.dropped_per_minute }}", "{{ value_json.clients }}"])
+        for object_id, config in configs.items():
+            self.assertEqual(config["state_topic"], f"{BASE}/health")
+            self.assertEqual((config["unique_id"], config["default_entity_id"]),
+                             (f"hnc_listener_{LISTENER}_{object_id}", f"sensor.hnc_listener_{LISTENER}_{object_id}"))
+            self.assertEqual((config["state_class"], config["entity_category"]), ("measurement", "diagnostic"))
+        self.assertEqual((configs["frames"]["unit_of_measurement"], configs["dropped"]["unit_of_measurement"]), ("frames/min", "frames/min"))
+        self.assertNotIn("unit_of_measurement", configs["clients"])
+
     def test_every_language_names_every_entity(self) -> None:
         for language in LANGUAGES:
             for key, values in (("device", {}), ("slot", {"n": 1}), ("status", {}), ("radio", {"bssid": AP_5}), ("client", {"mac": CLIENT}),
-                                ("radio_stations", {"bssid": AP_5}), ("radio_utilization", {"bssid": AP_5}), ("follow", {})):
+                                ("radio_stations", {"bssid": AP_5}), ("radio_utilization", {"bssid": AP_5}), ("follow", {}),
+                                ("radio_signal", {"bssid": AP_5}), ("frames", {}), ("dropped", {}), ("clients", {})):
                 with self.subTest(language=language, key=key):
                     self.assertTrue(text(language, key, **values))
 
@@ -151,29 +176,35 @@ class Payloads(unittest.TestCase):
         self.assertEqual(json.loads(radio_attributes(Radio(AP_5, 5240, roaming=())))["roaming"], [], "a radio that announces no aid")
 
     def test_radio_measures(self) -> None:
-        told = json.loads(radio_measures(Radio(AP_5, 5240, load=(14, 78))))
-        self.assertEqual(told, {"contract": CONTRACT_VERSION, "stations": 14, "utilization": 78})
-        stale = json.loads(radio_measures(Radio(AP_5, 5240)))
-        self.assertEqual((stale["stations"], stale["utilization"]), (None, None), "read as unknown by the sensors")
+        told = json.loads(radio_measures(Radio(AP_5, 5240, load=(14, 78), load_announced=True)))
+        self.assertEqual(told, {"contract": CONTRACT_VERSION, "stations": 14, "utilization": 78}, "no signal for a card that reports none")
+        stale = json.loads(radio_measures(Radio(AP_5, 5240, load_announced=True, signal_announced=True)))
+        self.assertEqual((stale["stations"], stale["utilization"], stale["signal"]), (None, None, None), "read as unknown by the sensors")
+        heard = json.loads(radio_measures(Radio(AP_5, 5240, signal=-58, signal_announced=True)))
+        self.assertEqual(heard, {"contract": CONTRACT_VERSION, "signal": -58}, "a radio that announces no load")
+
+    def test_health(self) -> None:
+        health = json.loads(health_payload(frames_per_minute=1240, dropped_per_minute=0, clients=7))
+        self.assertEqual(health, {"contract": CONTRACT_VERSION, "frames_per_minute": 1240, "dropped_per_minute": 0, "clients": 7})
 
     def test_info(self) -> None:
         info = json.loads(info_payload(
-            "listening", interface="wl0", declared=3, frequencies=[2412], usable=[2412, 2437, 5240, 5500], clients=2, dropped=0))
+            "listening", interface="wl0", declared=3, frequencies=[2412], usable=[2412, 2437, 5240, 5500], dropped=0))
         self.assertEqual(info["bands"], ["2.4"], "the bands listened to now")
         self.assertEqual(info["supported_bands"], ["2.4", "5"], "the bands the card can listen on")
-        only = json.loads(info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412], clients=0, dropped=0))
+        only = json.loads(info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412], dropped=0))
         self.assertEqual(only["supported_bands"], ["2.4"])
         three = json.loads(info_payload(
-            "listening", interface="wl0", declared=3, frequencies=[6135], usable=[2412, 5240, 5955, 6135], clients=0, dropped=0))
+            "listening", interface="wl0", declared=3, frequencies=[6135], usable=[2412, 5240, 5955, 6135], dropped=0))
         self.assertEqual((three["bands"], three["supported_bands"]), (["6"], ["2.4", "5", "6"]),
                          "a card that may listen on 6 GHz names that band")
         self.assertEqual(info["state"], "listening")
         self.assertEqual((info["follow"], info["follow_since"], info["follow_since_ts"]), ("off", None, None))
-        tuned = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240], clients=0,
+        tuned = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240],
                                         dropped=0, follow="tuned", follow_since=1_767_000_000.4))
         self.assertEqual((tuned["follow"], tuned["follow_since"], tuned["follow_since_ts"]),
                          ("tuned", "2025-12-29T09:20:00+00:00", 1_767_000_000))
-        off = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240], clients=0,
+        off = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240],
                                       dropped=0, follow="off", follow_since=5.0))
         self.assertIsNone(off["follow_since"], "without a radio to follow there is nothing to date")
 
@@ -200,11 +231,13 @@ class Schema(unittest.TestCase):
             radio_attributes(Radio(AP_5, 7115, SSID, 233, 20, "wifi6e", 1_767_000_000)),
             radio_attributes(Radio(AP_5, 5240, SSID, 48, 80, "wifi6", 1_767_000_000, security="wpa2_wpa3", roaming=("k", "v", "r"))),
             radio_attributes(Radio(AP_24, 2462, SSID, 11, 20, "wifi4", 1_767_000_000, security="open", roaming=())),
-            radio_measures(Radio(AP_5, 5240, load=(14, 78))),
-            radio_measures(Radio(AP_5, 5240)),
-            info_payload("listening", interface="wl0", declared=1, frequencies=[6135], usable=[2412, 5240, 6135], clients=1, dropped=0),
-            info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412, 5240], clients=0, dropped=0),
-            info_payload("listening", interface="wl0", declared=2, frequencies=[2412, 5240], usable=[2412, 5240], clients=1,
+            radio_measures(Radio(AP_5, 5240, load=(14, 78), load_announced=True)),
+            radio_measures(Radio(AP_5, 5240, load_announced=True, signal_announced=True)),
+            radio_measures(Radio(AP_5, 5240, signal=-58, signal_announced=True)),
+            health_payload(frames_per_minute=1240, dropped_per_minute=3, clients=7),
+            info_payload("listening", interface="wl0", declared=1, frequencies=[6135], usable=[2412, 5240, 6135], dropped=0),
+            info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412, 5240], dropped=0),
+            info_payload("listening", interface="wl0", declared=2, frequencies=[2412, 5240], usable=[2412, 5240],
                          dropped=0, follow="searching", follow_since=1_767_000_000),
         ]
         for payload in payloads:
@@ -288,6 +321,7 @@ class _Card:
 
 class _Capture:
     running = True
+    frames = 0
 
     def __init__(self) -> None:
         self.declared: frozenset[str] = frozenset()
@@ -380,6 +414,31 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         for leaf in ("stations", "utilization"):
             self.assertEqual(broker.last(f"{prefix}_{leaf}/config"), "", "removed with the radio")
         self.assertEqual(broker.last(f"{radio_base}/measures"), "")
+
+    async def test_the_health_of_the_listener_on_the_broker(self) -> None:
+        broker, now = _Broker(), [1000.0]
+        s, capture = service(broker, now)
+        await s._announce_all()
+        for leaf in ("frames", "dropped", "clients"):
+            self.assertTrue(broker.last(f"homeassistant/sensor/hnc_listener_{LISTENER}/{leaf}/config"), leaf)
+        self.assertEqual(json.loads(broker.last(f"{BASE}/health") or "{}"),
+                         {"contract": CONTRACT_VERSION, "frames_per_minute": 0, "dropped_per_minute": 0, "clients": 0})
+        self.assertNotIn("clients", json.loads(broker.last(f"{BASE}/info") or "{}"), "a count that moves is a sensor, not an attribute")
+        await s._set_slot(1, "02005e000001")
+        for change in s._tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), now[0]):
+            await s._publish_change(change)
+        # Half a minute later: 620 frames heard and 3 dropped read as a number a minute.
+        capture.frames, s._dropped[0], now[0] = 620, 3, 1030.0
+        s._measure_rates(now[0])
+        await s._publish_health()
+        self.assertEqual(json.loads(broker.last(f"{BASE}/health") or "{}"),
+                         {"contract": CONTRACT_VERSION, "frames_per_minute": 1240, "dropped_per_minute": 6, "clients": 1})
+        s._measure_rates(now[0])
+        self.assertEqual(s._rates, (1240, 6), "measured twice at the same moment, the rates stand")
+        # A capture opened again counts from zero: nothing is counted backwards.
+        capture.frames, now[0] = 10, 1090.0
+        s._measure_rates(now[0])
+        self.assertEqual(s._rates, (0, 0))
 
     async def test_restore_takes_back_the_last_run(self) -> None:
         now = [10_000.0]

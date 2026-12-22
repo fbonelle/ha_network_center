@@ -9,9 +9,11 @@ never reads their content, which is encrypted anyway.
 
 It publishes to Home Assistant through MQTT discovery: one device tracker per client heard,
 one diagnostic sensor per declared radio heard (its channel, with what the radio announces:
-width, standard, protection of the network, aids to roaming), two measure sensors for a radio
-that announces its load (its clients, and how busy its channel is), and four text entities
-through which Network Center hands it the BSSIDs to listen to. Entity identifiers are in
+width, standard, protection of the network, aids to roaming), measure sensors for each radio
+(the signal the listener receives it with and, for a radio that announces its load, its
+clients and how busy its channel is), three measure sensors of its own (frames heard and
+dropped a minute, clients heard), and four text entities through which Network Center hands
+it the BSSIDs to listen to. Entity identifiers are in
 English and the same in every language (`sensor.hnc_listener_<id>_status`…); only the names
 follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 [the listener contract](../docs/listener-contract.md).

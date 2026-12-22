@@ -28,6 +28,7 @@ QoS 1 and retained, except the commands.
 | --- | --- |
 | `status` | `online`, or `offline` (the last will). Every entity of the listener uses it as availability. |
 | `info` | The listener's state and description (JSON, see below). |
+| `health` | What the listener measures of itself (JSON): its measure sensors read it. |
 | `bssids/<n>` | Slot `n` (1–4): the BSSIDs it holds, as the listener applies them. |
 | `bssids/<n>/set` | Command: a new value for slot `n`. Not retained. |
 | `follow` | The BSSIDs of the radio to follow, as the listener applies them; empty for none. |
@@ -57,6 +58,8 @@ Home Assistant keeps an identifier a user changed.
 | `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
 | `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
 | `sensor` ×2 per radio that announces its load, diagnostic | `radio_<bssid>_stations`, `radio_<bssid>_utilization` | The clients the radio announces, and how busy its channel is in percent: measurements (`state_class: measurement`), read from `radio/<bssid>/measures`. |
+| `sensor` per radio heard with a signal, diagnostic | `radio_<bssid>_signal` | The signal the listener receives that radio with, in dBm (`device_class: signal_strength`, a measurement), read from `radio/<bssid>/measures`. |
+| `sensor` ×3, diagnostic | `frames`, `dropped`, `clients` | The frames the listener hears and drops a minute (`frames/min`), and the clients it hears now: measurements, read from `health`. |
 
 What a listener measures is published as sensors of its own, with a unit and a state class, so
 that Home Assistant can graph it and keep its statistics; what describes a radio (its network
@@ -149,21 +152,36 @@ longer declared has its entity removed.
 
 ### Measures of a radio
 
-A radio that announces its load (the BSS Load element of its beacons) gets two more sensors,
-which read `radio/<bssid>/measures`:
+What moves on a radio is published in `radio/<bssid>/measures`, which its measure sensors
+read. The message names the measures the radio has a sensor for: the load for a radio that
+announces it (the BSS Load element of its beacons), the signal for a listener whose card
+reports one.
 
 | Field | Meaning |
 | --- | --- |
 | `contract` | Contract version. |
 | `stations` | The clients the radio says are associated with that BSSID. |
 | `utilization` | The share of time the radio finds its channel busy, in percent (0–100). |
+| `signal` | The signal the listener receives the radio with, in dBm, smoothed over its beacons. It says how well the listener hears that radio, never how well a client does. |
 
-The measures are published when the clients change or the occupancy moves by 5 points, at
-most once a minute for a radio, never on a schedule. Once the radio has not announced its
-load for five minutes (it is no longer heard, or no longer announces it), both fields are
-published as null and the sensors read unknown: a load that is not current is never shown.
-A radio that announces no load has no such sensor.
+The measures are published when the clients change, the occupancy moves by 5 points or the
+signal by 3 dB, at most once a minute for each measure, never on a schedule. Once a measure
+has not been heard for five minutes (the radio is no longer heard, or no longer announces its
+load), it is published as null and its sensor reads unknown: a measure that is not current
+is never shown. A radio that announces no load has no load sensor, and a card that reports
+no signal no signal sensor.
 | `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds). |
+
+## Health of the listener (`health`)
+
+Published once a minute, and read by the three measure sensors of the listener.
+
+| Field | Meaning |
+| --- | --- |
+| `contract` | Contract version. |
+| `frames_per_minute` | Frames of the declared BSSIDs the listener heard over the last minute. |
+| `dropped_per_minute` | Frames it dropped over the last minute because it could not keep up. |
+| `clients` | Clients currently `home`. |
 
 ## Listener state (`info`)
 
@@ -176,7 +194,6 @@ A radio that announces no load has no such sensor.
 | `supported_bands` | Bands the listener can listen on (`2.4`, `5`, `6`), whatever it listens to now: those of the frequencies its card and regulatory domain allow. A listener that leaves the field out, or names no band, is read as `2.4` and `5`. Network Center sends a listener the 6 GHz radios only when it names `6`. |
 | `declared` | Number of declared BSSIDs. |
 | `frequencies` | Frequencies (MHz) listened to now, in turn. |
-| `clients` | Clients currently `home`. |
 | `dropped` | Frames dropped because the listener could not keep up. |
 | `follow` | What the listener does with the radio to follow: `off` without one (or with none of its BSSIDs declared), `tuned` while it stays on that radio, `searching` while the radio is silent and looked for on every frequency. |
 | `follow_since`, `follow_since_ts` | Since when `follow` holds that value (ISO 8601 UTC, Unix seconds); null while `off`. |
@@ -203,7 +220,10 @@ the administrator, and the BSSID a client is heard with tells which radio of its
 serves it. A radio's `security`, `roaming` and load are shown on the record of its equipment;
 a network broadcast without a password, or protected differently by its access points, is
 listed among the inconsistencies of the inventory, and a channel or a protection that changes
-and holds is told in the Journal. `listener_rssi` is never read as link quality. See the
+and holds is told in the Journal. Under **Configuration → Network sources**, each listener
+says how well it hears the declared radios it is given (the levels of a Wi-Fi signal, from
+the signal of each radio), which ones weakly, and the frames it hears and drops a minute.
+Neither `listener_rssi` nor the signal of a radio is ever read as link quality. See the
 [specification](../SPECIFICATION.md#sources-freshness-and-attachment).
 
 ## Listening plan

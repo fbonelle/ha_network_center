@@ -88,7 +88,7 @@ class ClientFrames(unittest.TestCase):
 class Beacons(unittest.TestCase):
     def test_wifi7_beacon(self) -> None:
         event = decode(beacon(AP_5, 5240, HT_40, VHT_160, HE, EHT_320), DECLARED)
-        self.assertEqual(event, RadioBeacon(AP_5, 5240, SSID, 48, 320, "wifi7", "open"))
+        self.assertEqual(event, RadioBeacon(AP_5, 5240, SSID, 48, 320, "wifi7", "open", rssi=-40))
 
     def test_generations_and_widths(self) -> None:
         cases = [
@@ -107,7 +107,7 @@ class Beacons(unittest.TestCase):
     def test_6ghz_beacon_names_its_primary_channel_and_width(self) -> None:
         declared = DECLARED | {AP_6}
         # No DSSS and no HT element on 6 GHz: HE Operation carries the channel and the width.
-        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3)), declared), RadioBeacon(AP_6, 6135, SSID, 37, 160, "wifi6e", "open"))
+        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3)), declared), RadioBeacon(AP_6, 6135, SSID, 37, 160, "wifi6e", "open", rssi=-40))
         for code, width in ((0, 20), (1, 40), (2, 80), (3, 160)):
             with self.subTest(width=width):
                 event = decode(beacon(AP_6, 5955, he_6ghz(1, code)), declared)
@@ -118,7 +118,7 @@ class Beacons(unittest.TestCase):
         assert isinstance(event, RadioBeacon)
         self.assertEqual((event.channel, event.channel_width), (37, 80))
         # Wi-Fi 7 on 320 MHz: the EHT element gives the width, HE the primary channel.
-        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3), EHT_320), declared), RadioBeacon(AP_6, 6135, SSID, 37, 320, "wifi7", "open"))
+        self.assertEqual(decode(beacon(AP_6, 6135, he_6ghz(37, 3), EHT_320), declared), RadioBeacon(AP_6, 6135, SSID, 37, 320, "wifi7", "open", rssi=-40))
 
     def test_6ghz_beacon_repeated_beside_its_primary_channel(self) -> None:
         event = decode(beacon(AP_6, 6155, he_6ghz(37, 2)), DECLARED | {AP_6})
@@ -144,7 +144,7 @@ class Beacons(unittest.TestCase):
 
     def test_legacy_2_4_ghz_beacon(self) -> None:
         event = decode(beacon(AP_24, 2462, DSSS_11), DECLARED)
-        self.assertEqual(event, RadioBeacon(AP_24, 2462, SSID, 11, 20, None, "open"))
+        self.assertEqual(event, RadioBeacon(AP_24, 2462, SSID, 11, 20, None, "open", rssi=-40))
 
     def test_hidden_network_has_no_name(self) -> None:
         event = decode(beacon(AP_5, 5240, HT_20, ssid=b"\x00\x00\x00"), DECLARED)
@@ -262,6 +262,14 @@ class Announcements(unittest.TestCase):
         self.assertEqual((silent.stations, silent.utilization), (None, None), "a radio that announces no load")
         short = self.read(Dot11Elt(ID=11, info=bytes([14, 0])))
         self.assertEqual((short.stations, short.utilization), (None, None))
+
+    def test_the_signal_a_beacon_is_received_with(self) -> None:
+        heard = decode(beacon(AP_5, 5240, signal=-67), DECLARED)
+        assert isinstance(heard, RadioBeacon)
+        self.assertEqual(heard.rssi, -67)
+        silent = decode(beacon(AP_5, 5240, signal=None), DECLARED)
+        assert isinstance(silent, RadioBeacon)
+        self.assertIsNone(silent.rssi, "a card that reports no signal")
 
     def test_a_probe_response_announces_the_same(self) -> None:
         raw = bytearray(beacon(AP_5, 5240, rsn(2, 8), BSS_LOAD, cap=CAP_PRIVACY))

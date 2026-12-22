@@ -13,6 +13,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 - ``client/<mac>/state`` and ``client/<mac>/attributes``: one client (retained)
 - ``radio/<bssid>/state`` and ``radio/<bssid>/attributes``: one declared radio (retained)
 - ``radio/<bssid>/measures``: what moves on that radio, read by its measure sensors (retained)
+- ``health``: what the listener measures of itself, read by its measure sensors (retained)
 """
 
 from __future__ import annotations
@@ -36,6 +37,8 @@ ONLINE, OFFLINE = "online", "offline"
 # The states of a listener: listening, idle with no declared BSSID, error once the capture stopped.
 LISTENING, IDLE, ERROR = "listening", "idle", "error"
 STATES = (LISTENING, IDLE, ERROR)
+# The unit of what the listener counts in a minute.
+RATE_UNIT = "frames/min"
 
 
 def _iso(timestamp: float) -> str:
@@ -71,6 +74,10 @@ class Contract:
 
     def slot_command_topic(self, n: int) -> str:
         return f"{self.base}/bssids/{n}/set"
+
+    @property
+    def health_topic(self) -> str:
+        return f"{self.base}/health"
 
     @property
     def follow_topic(self) -> str:
@@ -185,16 +192,21 @@ class Contract:
         }
         return self.config_topic("sensor", object_id), _dump(payload)
 
-    def radio_load_configs(self, bssid: str) -> list[tuple[str, str]]:
-        """The two sensors of the load a radio announces about itself: its clients, and how busy its channel is.
+    def radio_measure_configs(self, bssid: str, *, load: bool = True, signal: bool = True) -> list[tuple[str, str]]:
+        """The measure sensors of a radio, all reading its measures; one that is not current reads unknown.
 
-        Both read the radio's measures; a measure that is not current reads unknown.
+        ``load``: the two sensors of the load the radio announces about itself, its clients
+        and how busy its channel is. ``signal``: the signal the listener receives it with,
+        which says how well the listener hears that radio, never how well a client does.
         """
         configs = []
-        for leaf, extra in (
-            ("stations", {"icon": "mdi:account-multiple"}),
-            ("utilization", {"unit_of_measurement": "%", "icon": "mdi:chart-donut"}),
+        for leaf, wanted, extra in (
+            ("stations", load, {"icon": "mdi:account-multiple"}),
+            ("utilization", load, {"unit_of_measurement": "%", "icon": "mdi:chart-donut"}),
+            ("signal", signal, {"unit_of_measurement": "dBm", "device_class": "signal_strength"}),
         ):
+            if not wanted:
+                continue
             object_id = f"radio_{compact(bssid)}_{leaf}"
             payload = self._common("sensor", object_id) | {
                 "name": text(self.language, f"radio_{leaf}", bssid=bssid),
@@ -205,6 +217,25 @@ class Contract:
                 "entity_category": "diagnostic",
             } | extra
             configs.append((self.config_topic("sensor", object_id), _dump(payload)))
+        return configs
+
+    def health_configs(self) -> list[tuple[str, str]]:
+        """What the listener measures of itself: the frames it hears and drops a minute, and the clients it hears."""
+        configs = []
+        for leaf, field, extra in (
+            ("frames", "frames_per_minute", {"unit_of_measurement": RATE_UNIT, "icon": "mdi:pulse"}),
+            ("dropped", "dropped_per_minute", {"unit_of_measurement": RATE_UNIT, "icon": "mdi:alert-circle-outline"}),
+            ("clients", "clients", {"icon": "mdi:account-multiple"}),
+        ):
+            payload = self._common("sensor", leaf) | {
+                "name": text(self.language, leaf),
+                "state_topic": self.health_topic,
+                "value_template": "{{ value_json." + field + " }}",
+                "state_class": "measurement",
+                "suggested_display_precision": 0,
+                "entity_category": "diagnostic",
+            } | extra
+            configs.append((self.config_topic("sensor", leaf), _dump(payload)))
         return configs
 
     def client_removal(self, mac: str) -> list[str]:
@@ -221,6 +252,7 @@ class Contract:
             self.config_topic("sensor", f"radio_{compact(bssid)}"),
             self.config_topic("sensor", f"radio_{compact(bssid)}_stations"),
             self.config_topic("sensor", f"radio_{compact(bssid)}_utilization"),
+            self.config_topic("sensor", f"radio_{compact(bssid)}_signal"),
             self.radio_topic(bssid, "state"),
             self.radio_topic(bssid, "attributes"),
             self.radio_topic(bssid, "measures"),
@@ -278,9 +310,23 @@ def radio_attributes(radio: Radio) -> str:
 
 
 def radio_measures(radio: Radio) -> str:
-    """What moves on a radio: the load it announces about itself, null while nothing current is told."""
-    stations, utilization = radio.load if radio.load is not None else (None, None)
-    return _dump({"contract": CONTRACT_VERSION, "stations": stations, "utilization": utilization})
+    """What moves on a radio, for the measure sensors it has; a measure is null while nothing current is told.
+
+    ``stations`` and ``utilization``: the load the radio announces about itself. ``signal``:
+    the signal the listener receives it with, in dBm.
+    """
+    payload: dict[str, Any] = {"contract": CONTRACT_VERSION}
+    if radio.load_announced:
+        payload["stations"], payload["utilization"] = radio.load if radio.load is not None else (None, None)
+    if radio.signal_announced:
+        payload["signal"] = radio.signal
+    return _dump(payload)
+
+
+def health_payload(*, frames_per_minute: int, dropped_per_minute: int, clients: int) -> str:
+    """What the listener measures of itself over the last minute, and the clients it hears now."""
+    return _dump({"contract": CONTRACT_VERSION, "frames_per_minute": frames_per_minute,
+                  "dropped_per_minute": dropped_per_minute, "clients": clients})
 
 
 def info_payload(
@@ -290,7 +336,6 @@ def info_payload(
     declared: int,
     frequencies: list[int],
     usable: Iterable[int],
-    clients: int,
     dropped: int,
     follow: str = "off",
     follow_since: float | None = None,
@@ -313,7 +358,6 @@ def info_payload(
             "supported_bands": sorted({b for b in (band_of(f) for f in usable) if b}),
             "declared": declared,
             "frequencies": frequencies,
-            "clients": clients,
             "dropped": dropped,
             "follow": follow,
             "follow_since": _iso(follow_since) if follow_since is not None and follow != "off" else None,

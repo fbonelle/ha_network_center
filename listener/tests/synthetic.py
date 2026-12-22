@@ -42,14 +42,15 @@ def management(subtype: int, addr1: str, addr2: str, addr3: str, frequency: int 
     return reparse(_radiotap(frequency, -60) / Dot11(type=0, subtype=subtype, addr1=addr1, addr2=addr2, addr3=addr3) / (b"\x00" * 6))
 
 
-def beacon(bssid: str, frequency: int, *elements: Packet, ssid: bytes = SSID.encode(), cap: int = 0x0001) -> bytes:
+def beacon(bssid: str, frequency: int, *elements: Packet, ssid: bytes = SSID.encode(), cap: int = 0x0001,
+           signal: int | None = -40) -> bytes:
     """A beacon of ``bssid`` carrying its network name and ``elements``.
 
     ``cap`` is the capability field as the standard numbers its bits (bit 4: encrypted).
     Scapy holds that field as the two bytes of the frame read the other way round.
     """
     frame = (
-        _radiotap(frequency, -40)
+        _radiotap(frequency, signal)
         / Dot11(type=0, subtype=8, addr1=BROADCAST, addr2=bssid, addr3=bssid)
         / Dot11Beacon(cap=((cap & 0xFF) << 8) | (cap >> 8))
         / Dot11Elt(ID=0, info=ssid)

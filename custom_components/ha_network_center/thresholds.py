@@ -93,6 +93,11 @@ ORDERED: tuple[tuple[str, str], ...] = (
 DEFAULTS: Mapping[str, float] = {key: spec.default for key, spec in SPEC.items()}
 
 
+def signal_level(dbm: float, limits: Mapping[str, float] = DEFAULTS) -> str:
+    """How a signal reads: `good` from the good level, `fair` down to the fair one, `weak` below."""
+    return "good" if dbm >= limits[SIGNAL_GOOD_DBM] else "fair" if dbm >= limits[SIGNAL_FAIR_DBM] else "weak"
+
+
 def _number(key: str, value: Any) -> float | None:
     """A stored or received value as this threshold keeps it, or nothing when it is not acceptable."""
     spec = SPEC[key]
