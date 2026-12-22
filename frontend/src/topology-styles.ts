@@ -645,6 +645,11 @@ const designStyles = `
     color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
   .alert-rules li strong {font-weight:500;overflow-wrap:anywhere}
   .alert-rules li small {color:var(--secondary-text-color);overflow-wrap:anywhere}
+  /* With larger text the kind of a rule takes its own line, so the name and the effect keep whole words. */
+  @container (max-width:18rem) {
+    .alert-rules li button {grid-template-columns:minmax(0,1fr)}
+    .alert-rule-kind {grid-row:auto}
+  }
   .alert-rules-empty {padding:8px 4px;color:var(--secondary-text-color)}
   /* Notification recipients: chosen ones as removable chips, the others in one list. */
   .recipient-chips {display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
@@ -838,8 +843,8 @@ const designStyles = `
   .quality-heading {flex:1 1 200px;min-width:0;display:grid;gap:2px}
   .quality-title {display:none;margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:1.4}
   .quality-read {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .quality-tools select {max-width:16rem;min-height:36px}
+  .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+  .quality-tools select {min-width:0;max-width:min(16rem,100%);min-height:36px}
   .quality-period.nc-segmented {display:inline-grid;border-radius:20px;padding:3px;gap:2px}
   .quality-period.nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
   .quality-output {display:grid;gap:16px;transition:opacity .15s}
@@ -941,7 +946,7 @@ const designStyles = `
     .quality-strip {gap:1px}
     .quality-strip button {border-radius:2px}
     .quality-period.nc-segmented {display:grid;flex:1 1 100%}
-    .quality-tools select {flex:1 1 auto;max-width:none}
+    .quality-tools select {flex:1 1 auto;min-width:0;max-width:100%}
   }
   .overview-block h3 {margin:0 0 12px;font-size:var(--nc-font-m);font-weight:500}
   .overview-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
@@ -1049,6 +1054,8 @@ const designStyles = `
   .plan-figures {display:grid;grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));gap:10px 20px;margin:0}
   /* The first figure carries the free addresses and those that do not answer: it has two columns to say it. */
   .plan-figures div:first-child {grid-column:span 2}
+  /* Where one column only fits, with larger text, the first figure takes that column like the others. */
+  @container (max-width:14rem) { .plan-figures div:first-child {grid-column:auto} }
   .plan-figures div {display:flex;flex-direction:column}
   .plan-figures dt {font-size:var(--nc-font-xl,20px);font-weight:500;font-variant-numeric:tabular-nums}
   .plan-figures dd {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}

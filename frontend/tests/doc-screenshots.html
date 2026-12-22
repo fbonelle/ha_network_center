@@ -24,6 +24,16 @@
 // below is invented, and every WebSocket answer is local to this page.
 const params = new URLSearchParams(location.search);
 const language = params.get("language") || "en";
+/**
+ * A reader who asks for larger text (`text=large`): the sizes that follow the page double, and
+ * the screen must still hold in the window, its words whole and its controls in reach.
+ */
+async function enlargeText() {
+  if (params.get("text") !== "large") return;
+  document.documentElement.style.fontSize = "200%";
+  document.body.style.fontSize = "32px";
+  await new Promise(resolve => setTimeout(resolve, 300));
+}
 const view = params.get("shot") || "overview";
 document.documentElement.lang = language;
 // The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
@@ -451,6 +461,7 @@ if (cardViews[view]) {
       const {layoutProblems} = await import("./layout-check.js");
       // The constellation scrolls in its stage by design and checks its targets with its own
       // rules (see check=phone): its text is checked for contrast alone.
+      await enlargeText();
       const problems = layoutProblems({contrastOnly: view === "constellation"});
       document.body.dataset.problems = String(problems.length);
       if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
@@ -902,6 +913,7 @@ if (cardViews[view]) {
     // The screen in view holds in the width of the window: nothing beyond its right edge,
     // no word cut in two, no control too small to press.
     const {layoutProblems} = await import("./layout-check.js");
+    await enlargeText();
     const problems = layoutProblems();
     document.body.dataset.problems = String(problems.length);
     if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));

@@ -370,17 +370,18 @@ const settingsStyles = `
   .nc-setting-text {display:grid;gap:2px}
   .nc-setting-text span {font-size:var(--nc-font-m)}
   .nc-setting-text small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-setting-control {display:grid;gap:4px;justify-items:end}
-  .nc-setting-value {display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;min-height:44px;padding:0 6px 0 12px;
+  .nc-setting-control {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;justify-items:end}
+  /* The unit goes under the number when the text is too large for one line. */
+  .nc-setting-value {display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;box-sizing:border-box;min-height:44px;padding:0 6px 0 12px;
     border:1px solid var(--divider-color);border-radius:12px}
   .nc-setting-value[data-modified] {border-color:color-mix(in srgb,var(--warning-color,#b26b00) 70%,transparent)}
-  .nc-settings .nc-setting-value input[type=number] {flex:1;width:auto;min-width:0;min-height:24px;margin:0;border:0;padding:0;
+  .nc-settings .nc-setting-value input[type=number] {flex:1;width:auto;min-width:4ch;min-height:24px;margin:0;border:0;padding:0;
     font:inherit;color:inherit;background:transparent;box-shadow:none}
   .supervision-fields fieldset {padding:4px 16px 8px}
   .supervision-fields legend {padding:0 6px;font-weight:500}
   .nc-setting-value input:focus {outline:none}
   .nc-setting-value:focus-within {outline:2px solid var(--primary-color);outline-offset:1px}
-  .nc-setting-value select {border:0;font:inherit;color:var(--secondary-text-color);background:transparent}
+  .nc-setting-value select {min-width:0;max-width:100%;border:0;font:inherit;color:var(--secondary-text-color);background:transparent}
   .nc-setting-unit {color:var(--secondary-text-color);padding-inline-end:6px}
   .nc-setting-state {font-size:var(--nc-font-s);color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121));text-align:end}
   .nc-save-bar {position:sticky;bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:10px 12px 10px 16px;

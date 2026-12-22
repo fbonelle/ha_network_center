@@ -2586,6 +2586,9 @@
           previous:{dhcp_range:["192.168.50.100","192.168.50.199"], static_ranges:[["192.168.50.2","192.168.50.49"]]},
           dhcp_range:["192.168.50.50","192.168.50.199"], static_ranges:[]}), "Saving must send the ranges once, with what the window was opened on: "+JSON.stringify(window.rangeWrite));
         window.rangeRefusal = "settings_changed";
+        // Opened as a reader does, from the command that has the focus.
+        planCard().querySelector(".plan-head .nc-button").focus();
+        window.rangeFocusTaken = planCard().querySelector(".plan-head .nc-button").getRootNode().activeElement === planCard().querySelector(".plan-head .nc-button");
         planCard().querySelector(".plan-head .nc-button").click();
         await settle();
         const rangeAgain = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
@@ -2594,10 +2597,34 @@
         await settle();
         assert(rangeAgain.open && rangeAgain.textContent.includes("Les plages ont changé entre-temps. Rouvrez la fenêtre."), "Ranges that changed meanwhile must be refused inside the window");
         window.rangeRefusal = "";
+        // #55: a declaration waits behind Save. Closing it with a change warns once and keeps the
+        // draft; closing again leaves it, and gives the focus back to the command that opened
+        // the window, the view where it was.
+        const rangeTrigger = planCard().querySelector(".plan-head .nc-button");
+        const scrollers = [...infraView.querySelectorAll("*")].filter(element => element.scrollTop > 0).map(element => [element, element.scrollTop]);
         rangeAgain.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(rangeAgain.open && rangeAgain.querySelector(".nc-range-row input").value === "192.168.50.60" &&
+          !rangeAgain.querySelector(".nc-dialog-banner").hidden,
+          "Closing a window with a change must warn and keep what was typed");
         rangeAgain.querySelector(".nc-dialog-close").click();
         await settle();
         assert(!rangeAgain.open, "Closing twice must leave unsaved ranges");
+        // Where the plan stands behind an open sheet (phone width, in this run) its command cannot
+        // take the focus, as for a reader: the focus is then checked at desktop width alone.
+        assert((!window.rangeFocusTaken || rangeTrigger.getRootNode().activeElement === rangeTrigger) && scrollers.every(([element, top]) => element.scrollTop === top),
+          "Leaving a window must give the focus back to its command and leave the view where it was: connected=" + rangeTrigger.isConnected +
+          " active=" + (rangeTrigger.getRootNode().activeElement?.className ?? rangeTrigger.getRootNode().activeElement?.tagName) +
+          " taken=" + window.rangeFocusTaken + " box=" + JSON.stringify(rangeTrigger.getBoundingClientRect()) +
+          " fresh=" + (planCard().querySelector(".plan-head .nc-button") === rangeTrigger) +
+          " scroll=" + scrollers.map(([element, top]) => element.className + ":" + top + "→" + element.scrollTop).join());
+        rangeTrigger.click();
+        await settle();
+        const rangeFresh = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
+        assert(rangeFresh.querySelector(".nc-range-row input").value !== "192.168.50.60", "An abandoned draft must not come back");
+        rangeFresh.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!rangeFresh.open, "A window without a change closes at once");
         // Reserved addresses are declared together, each equipment named; a fixed address that changed is acknowledged.
         window.bulkUpdate = undefined;
         planFindings[0].querySelector(".nc-button").click();
@@ -3005,10 +3032,41 @@
         assert(!windowStatus.hidden && windowStatus.textContent && inWindow.checked === wasOn && inOperation.checked === wasOn
           && switchesWindow.getRootNode().activeElement === inWindow,
           "A refused switch must be told in the window, keep its state and its focus");
+        // The refusal is told where the switch was turned, and there only: Operation shows none of it.
+        const operationStatus = configPage.querySelector('.network-switches + [role="status"]');
+        assert(operationStatus && (operationStatus.hidden || !operationStatus.textContent),
+          "A switch refused in the window must not be told in Operation: " + operationStatus?.textContent);
         window.refuseControls = false;
         // The writes of this check are its own: the count of the switches below starts again from before it.
         window.controlWrites = writesBeforeWindow;
         switchesWindow.querySelector(".nc-dialog-close").click();
+        await settle();
+        // The other way round, once the window is closed (it stands over Operation while it is open):
+        // refused in Operation, the switch is told there, keeps its state and its focus, and the
+        // window opened again shows the same state and no refusal of its own.
+        const sectionBefore = [...configPage.querySelectorAll(".nc-settings-panel")].find(section => !section.hidden)?.dataset.section;
+        settingsTab("operation").click();
+        await settle();
+        window.refuseControls = true;
+        inOperation.focus();
+        inOperation.click();
+        await settle();
+        await settle();
+        assert(!operationStatus.hidden && operationStatus.textContent && inOperation.checked === wasOn
+          && configPage.getRootNode().activeElement === inOperation,
+          "A switch refused in Operation must be told in Operation, keep its state and its focus: hidden=" + operationStatus.hidden +
+          " checked=" + inOperation.checked + " focus=" + (configPage.getRootNode().activeElement === inOperation));
+        window.refuseControls = false;
+        panel.showDiscoveryWindow();
+        await settle();
+        const windowAgain = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".network-switches"));
+        const statusAgain = windowAgain.querySelector('.network-switches + [role="status"]');
+        assert(windowAgain.querySelector('[data-control="automatic_discovery"]').checked === wasOn && (statusAgain.hidden || !statusAgain.textContent),
+          "The window opened again must show the state Operation kept, and no refusal of its own: " + statusAgain.textContent);
+        windowAgain.querySelector(".nc-dialog-close").click();
+        await settle();
+        window.controlWrites = writesBeforeWindow;
+        if (sectionBefore) settingsTab(sectionBefore).click();
         await settle();
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
@@ -3891,11 +3949,17 @@
         await settle();
         const tapRow = () => tapCard.shadowRoot.querySelector(".tree label, .tree [role=treeitem] label") ?? tapCard.shadowRoot.querySelector("label");
         let shared = 0, moved = 0, opened = 0;
-        const onShared = () => { shared++; }, onMoved = () => { moved++; }, onInfo = () => { opened++; };
+        const replaced = [];
+        const onShared = () => { shared++; }, onMoved = event => { moved++; replaced.push(event.detail?.replace); }, onInfo = () => { opened++; };
         window.addEventListener("ha-network-center-selection", onShared);
         window.addEventListener("location-changed", onMoved);
         tapCard.addEventListener("hass-more-info", onInfo);
-        const urlBefore = location.href, historyBefore = history.length;
+        const urlBefore = location.href;
+        // What the History API was asked, whatever the browser keeps of a long history.
+        const historyCalls = [];
+        const nativePush = history.pushState, nativeReplace = history.replaceState;
+        history.pushState = function (...args) { historyCalls.push("push"); return nativePush.apply(this, args); };
+        history.replaceState = function (...args) { historyCalls.push("replace"); return nativeReplace.apply(this, args); };
         await tapCard.selectNode(snapshot.nodes[1].node_id);
         await settle();
         assert(!tapCard.selectionState.id && !tapCard.record.details && shared === 1 && moved === 0 && opened === 0 &&
@@ -3919,15 +3983,19 @@
             tapCard.applyCardAction(snapshot.nodes[1].node_id);
           }
         }
-        assert(moved === 0 && location.href === urlBefore && history.length === historyBefore,
-          "A page outside Home Assistant must never reach the History API: " + moved);
+        assert(moved === 0 && location.href === urlBefore && !historyCalls.length,
+          "A page outside Home Assistant must never reach the History API: " + historyCalls);
         // A hash alone keeps the page and is announced, in both history modes.
         tapCard.setConfig({tap_action:{action:"navigate", navigation_path:"#tap-check"}});
         tapCard.applyCardAction(snapshot.nodes[1].node_id);
-        assert(moved === 1 && location.hash === "#tap-check" && history.length === historyBefore + 1, "A hash must be pushed and announced");
+        assert(moved === 1 && location.hash === "#tap-check" && historyCalls.join() === "push" && replaced.join() === "false",
+          "A hash must be pushed and announced: " + historyCalls + " · " + replaced);
         tapCard.setConfig({tap_action:{action:"navigate", navigation_path:"#tap-replaced", navigation_replace:true}});
         tapCard.applyCardAction(snapshot.nodes[1].node_id);
-        assert(moved === 2 && location.hash === "#tap-replaced" && history.length === historyBefore + 1, "A replaced page adds nothing to the history");
+        assert(moved === 2 && location.hash === "#tap-replaced" && historyCalls.join() === "push,replace" && replaced.join() === "false,true",
+          "A replaced page adds nothing to the history, and is announced as replaced: " + historyCalls + " · " + replaced);
+        history.pushState = nativePush;
+        history.replaceState = nativeReplace;
         history.replaceState(null, "", urlBefore);
         window.removeEventListener("ha-network-center-selection", onShared);
         window.removeEventListener("location-changed", onMoved);

@@ -46,7 +46,8 @@ def measurement(state: State | None, kind: str, now: float, max_age: float,
         return None, issue or "missing"
     converter, target = MEASUREMENTS[kind]
     unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-    if state.domain != "sensor" or unit not in converter.VALID_UNITS:
+    # An attribute can hold anything: only a text can be one of the units.
+    if state.domain != "sensor" or not isinstance(unit, str) or unit not in converter.VALID_UNITS:
         return None, "incompatible_unit"
     try:
         value = float(state.state)

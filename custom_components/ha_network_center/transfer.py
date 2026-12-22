@@ -400,19 +400,21 @@ IMPORT_REASONS = (
     ("Invalid topology YAML", "yaml"),
     ("Duplicate", "duplicate"),
     ("Unknown field", "unknown_field"),
-    ("Unknown node key", "unknown_field"),
+    # A key that names no record of the document: a parent, an observer or a router that does not exist.
+    ("Unknown node key", "reference"),
     ("Unsupported tree document", "unknown_field"),
     ("Unknown observer", "reference"),
     ("Missing parent", "reference"),
     ("Invalid network membership", "reference"),
     ("Invalid node type for", "reference"),
 )
-_LOCATION = re.compile(r"^(nodes\.[a-z0-9][a-z0-9-]*(?:\.[a-z_.]+)?)")
+# Where the refusal lies, wherever the sentence names it ("nodes.nas.uplink: …", "Unknown field nodes.nas.colour").
+_LOCATION = re.compile(r"(?:^|\s)(nodes\.[a-z0-9][a-z0-9-]*(?:\.[a-z_.]+)?)")
 
 
 def import_reason(err: Exception) -> str:
     """Return the panel's reason for a refused import, such as ``invalid_value:nodes.nas.uplink``."""
     text = str(err)
     reason = next((code for phrase, code in IMPORT_REASONS if phrase in text), "invalid_value")
-    location = _LOCATION.match(text)
+    location = _LOCATION.search(text)
     return f"{reason}:{location.group(1)}" if location else reason

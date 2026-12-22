@@ -431,7 +431,8 @@ class HouseholdSummary extends HTMLElement {
     const style = document.createElement("style");
     style.textContent = statusStyles + `
       .card-content {padding:4px 16px 12px}
-      .card-content > div {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
+      /* A state goes under its name when one line cannot hold both. */
+      .card-content > div {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:10px 0}
       .card-content > div + div {border-top:1px solid var(--divider-color)}
       .card-content > div[role=button] {cursor:pointer}
       .summary-label {display:flex;flex-direction:column;gap:2px;min-width:0}

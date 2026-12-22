@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { serveRepository } from "./static-server.mjs";
+import { REFERENCE_PLATFORM, compareSignature } from "./visual-reference.mjs";
 
 const args = process.argv.slice(2);
 const reportDir = args.find((argument) => !argument.startsWith("--")) ?? "dist/browser";
@@ -90,6 +91,8 @@ try {
   const reports = [];
   const visuals = {};
   const visualIssues = [];
+  // The fixtures this platform has no reference for, when it is not the reference platform.
+  const unreferenced = [];
   // Screenshot the page, keep the picture with the report and compare the part `area`
   // frames (a card, or the window) with its reference: its height and a coarse sample of
   // its colours, which holds across Chrome hosts and catches a screen drawn differently.
@@ -118,20 +121,10 @@ try {
     assert.equal(signature.rgb?.length, 240, `${fixture} has no visual signature`);
     visuals[fixture] = signature;
     if (updateBaselines) return;
-    const expected = platformBaselines[fixture];
-    if (!expected || expected.rgb.length !== signature.rgb.length) {
-      visualIssues.push(`Missing ${process.platform} visual baseline for ${fixture}`);
-      return;
-    }
-    // Allow small differences from fonts and antialiasing across Chrome hosts.
-    if (Math.abs(signature.height - expected.height) > 24) {
-      visualIssues.push(`${fixture} card height changed from ${expected.height}px to ${signature.height}px`);
-    }
-    const difference = signature.rgb.reduce((sum, value, index) => sum + Math.abs(value - expected.rgb[index]), 0);
-    const meanDifference = difference / signature.rgb.length;
-    if (meanDifference > 9) {
-      visualIssues.push(`${fixture} differs from its visual baseline by ${meanDifference.toFixed(2)}`);
-    }
+    // Linux is the reference platform: elsewhere a fixture without a reference is named, not failed.
+    const verdict = compareSignature(fixture, signature, platformBaselines[fixture], process.platform);
+    visualIssues.push(...verdict.issues);
+    if (verdict.unreferenced) unreferenced.push(fixture);
   }
   for (const [language, width, scheme] of [["en", 1050, "light"], ["fr", 390, "dark"]]) {
     await command("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 1, mobile: false });
@@ -349,6 +342,25 @@ try {
         assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px, ${scheme}, ${hours} h): ${result}`);
       }
     }
+    // With text twice as large (the sizes that follow the page doubled), the same screens still
+    // hold in the window at both phone widths: a group stacks or wraps between words, no word
+    // is cut in two and no control leaves the window.
+    for (const [width,language,scheme] of [[360,"fr","dark"],[390,"en","light"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
+      for (const screen of screens) {
+        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+        url.searchParams.set("language",language);
+        url.searchParams.set("shot",screen);
+        url.searchParams.set("check","layout");
+        url.searchParams.set("text","large");
+        await command("Page.navigate",{url:url.href});
+        const result = await untilReady(async () => (await command("Runtime.evaluate",{
+          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
+          returnByValue:true})).result.value,"enlarged text",60_000);
+        assert.equal(result,"passed",`Layout of ${screen} with larger text (${language}, ${width} px, ${scheme}): ${result}`);
+      }
+    }
     // The constellation card on a phone: devices keep a target of 24 px at least, the names of
     // the hubs 12 px, a partial view is announced, a folded group expands with the same targets,
     // the keyboard reaches a device and the page never scrolls sideways; with reduced motion too.
@@ -407,6 +419,10 @@ try {
   // The measured signatures are printed so a reviewed change can update the baselines from the CI log.
   if (visualIssues.length) console.log("Visual measurements:", JSON.stringify({ [process.platform]: visuals }));
   assert.equal(visualIssues.length, 0, visualIssues.join("\n"));
+  if (unreferenced.length) {
+    console.log(`Visual references: ${Object.keys(visuals).length - unreferenced.length} compared, ${unreferenced.length} without a ` +
+      `${process.platform} reference (${REFERENCE_PLATFORM} is the reference platform): ${unreferenced.join(", ")}`);
+  }
   console.log(`Chrome scenarios passed. Frontend coverage: ${covered}/${functions.size} functions executed.`);
 } catch (error) {
   if (stderr && /Chrome (exited|did not respond)/.test(error.message)) {
