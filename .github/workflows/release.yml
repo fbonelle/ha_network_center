@@ -166,7 +166,6 @@ jobs:
           project=$(python3 -c 'import tomllib; print(tomllib.load(open("listener/pyproject.toml", "rb"))["project"]["version"])')
           test "$listener" = "$VERSION"
           test "$project" = "$VERSION"
-          printf 'TRIVY_IMAGE=%s\n' "$(jq -er .trivy .github/qualification-images.json)" >> "$GITHUB_ENV"
       - name: Build, test and save the image
         env:
           VERSION: ${{ inputs.version }}
@@ -178,12 +177,9 @@ jobs:
           docker save "$IMAGE:$VERSION" | gzip -n > listener-image.tar.gz
       - name: Inventory and scan the image
         # The packages of the image, as a CycloneDX inventory, and a refusal of any fixed HIGH or
-        # CRITICAL vulnerability. Trivy reads the saved archive and downloads its advisory database.
-        run: |
-          scripts/in_image.sh --network bridge --out listener-sbom.cdx.json --entrypoint trivy "$TRIVY_IMAGE" \
-            image --input listener-image.tar.gz --format cyclonedx --output listener-sbom.cdx.json
-          scripts/in_image.sh --network bridge --entrypoint trivy "$TRIVY_IMAGE" \
-            image --input listener-image.tar.gz --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1
+        # CRITICAL vulnerability, by the script the Listener workflow runs on every change of the
+        # listener: a version is refused here for what that workflow already refuses.
+        run: scripts/scan_listener_image.sh listener-image.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: listener-image
