@@ -11,8 +11,9 @@ LanTopologyView.prototype.portsBlock = lanTopologyPortsBlock;
 LanTopologyView.prototype.pathRateBlock = lanTopologyPathRateBlock;
 
 /**
- * What a radio equipment broadcasts: one column per radio with its band, standard and
- * declared capacity, one row per network name. A cell names the end of the BSSID that
+ * What a radio equipment broadcasts: one column per radio with its name (its band, and its
+ * place when two radios share a band), its standard, its declared capacity and the channel a
+ * Wi-Fi listener hears it on, one row per network name. A cell names the end of the BSSID that
  * pair answers with, or says that the name is not broadcast on that radio.
  */
 function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editable: boolean): HTMLElement {
@@ -51,10 +52,13 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
       const cell = document.createElement("th");
       cell.scope = "col";
       const band = document.createElement("strong");
-      band.textContent = radio.band_ghz == null ? words.band_unknown : bandText(language, radio.band_ghz);
+      band.textContent = radio.band_ghz == null ? words.band_unknown
+        : radioBandName(language, radio.band_ghz, radioPlace(radios, radio, item => item.band_ghz));
       cell.append(band);
+      const channel = radioHeardChannel(radio, node.heard_radios);
       for (const text of radio.band_ghz == null ? [] : [radio.standard ? words.standards[radio.standard] : "",
-        radio.max_rate_mbps ? rateText(language, radio.max_rate_mbps) : words.rate_unknown].filter(Boolean)) {
+        radio.max_rate_mbps ? rateText(language, radio.max_rate_mbps) : words.rate_unknown,
+        channel == null ? "" : this.format(words.heard_channel, {channel: channel.toLocaleString(language)})].filter(Boolean)) {
         const line = document.createElement("small");
         line.textContent = text;
         cell.append(line);

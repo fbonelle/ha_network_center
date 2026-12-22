@@ -47,6 +47,8 @@ interface TopologyNode {
   // The Wi-Fi standard and the declared capacity of the radio the client is on.
   wifi_standard?: WifiStandard;
   wifi_rate_mbps?: number;
+  // The place of that radio among its access point's radios of the band, when it declares several.
+  wifi_radio_index?: number;
   /** A switch: its declared ports, how many are in use, and the port numbers given on it. */
   ports?: {count: number; used: number; plugged: number; speed_mbps?: number; fast?: {count: number; speed_mbps: number};
     uplink_port?: number; assigned?: Record<string, number>};
@@ -171,7 +173,9 @@ interface NodeDetails {
   source_diagnostics?: {
     connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
     // Every tracker read for the equipment's presence; the one that decides is marked.
-    trackers?: {entity_id: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean; decides?: boolean}[];
+    trackers?: {entity_id: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
+      /** A Wi-Fi listener's tracker that holds now, whatever the age of its report. */
+      current?: boolean; decides?: boolean}[];
     power?: string;
     traffic?: string;
     power_switch?: string;
@@ -344,6 +348,25 @@ function missingAddressLabel(messages: TopologyMessages, node: {address_missing?
 /** A band as it is read: "2,4 GHz". */
 function bandText(language: string, band: number): string {
   return band.toLocaleString(language) + " GHz";
+}
+
+/**
+ * A radio as every view names it: its band and, when its equipment declares several radios of
+ * that band, its place among them ("5 GHz – 2"). The only radio of its band is named by its band.
+ */
+function radioBandName(language: string, band: number, place?: number): string {
+  return bandText(language, band) + (place ? " – " + place.toLocaleString(language) : "");
+}
+
+/** The place of a radio among the radios of its band, counted from 1; none for the only one of its band or without a band. */
+function radioPlace<R>(radios: R[], radio: R, band: (item: R) => number | undefined): number | undefined {
+  const same = radios.filter(item => band(item) === band(radio));
+  return band(radio) != null && same.length > 1 ? same.indexOf(radio) + 1 : undefined;
+}
+
+/** The channel a Wi-Fi listener hears one of a radio's BSSIDs on, when one does. */
+function radioHeardChannel(radio: WifiRadio, heard: HeardRadio[] | undefined): number | undefined {
+  return heard?.find(item => item.channel != null && radio.networks.some(network => network.bssid === item.bssid))?.channel;
 }
 
 /** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */

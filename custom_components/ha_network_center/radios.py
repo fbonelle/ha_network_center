@@ -218,6 +218,21 @@ def bands_of(radios: Sequence[Radio], ssid: str) -> set[float | None]:
     return {radio.band_ghz for radio in radios for network in radio.networks if network.ssid == ssid}
 
 
+def radio_place(radios: Sequence[Radio], bssid: str | None) -> int | None:
+    """The place of the radio a BSSID belongs to among the radios of its band, counted from 1.
+
+    None when the BSSID names no radio of a declared band, or when its radio is the only one
+    of its band: a single radio is named by its band alone.
+    """
+    if not bssid:
+        return None
+    for radio in radios:
+        if radio.band_ghz is not None and any(network.bssid == bssid for network in radio.networks):
+            same = [item for item in radios if item.band_ghz == radio.band_ghz]
+            return next(place for place, item in enumerate(same, 1) if item is radio) if len(same) > 1 else None
+    return None
+
+
 def link_declaration(radios: Sequence[Radio], bssid: str | None = None,
                      band: float | None = None) -> tuple[str | None, int | None]:
     """The Wi-Fi standard and the declared capacity of a client's link, each None when unknown.

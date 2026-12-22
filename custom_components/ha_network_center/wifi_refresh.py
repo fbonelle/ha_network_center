@@ -24,7 +24,14 @@ from .provider_settings import SourceStates
 from .refresh_readings import RefreshReadings, compact
 from .thresholds import LAST_RADIO_DAYS
 from .topology import Topology
-from .wifi_networks import deduced_access_point, deduced_band, link_facts, network_issues, radio_findings
+from .wifi_networks import (
+    deduced_access_point,
+    deduced_band,
+    link_facts,
+    link_radio_place,
+    network_issues,
+    radio_findings,
+)
 
 # How many answers of the declared radios are kept for one topology before starting over:
 # several per client of the largest tree, so that readings that keep changing cannot grow it without end.
@@ -119,7 +126,8 @@ class WifiRefresh:
             radio_bssid = bssid or (heard if heard and topology.network_sources.radios.get(heard) == access_point else None)
             if (key := ("radio", access_point, radio_bssid, band)) not in known:
                 standard, rate = link_facts(topology, access_point, radio_bssid, band)
-                known[key] = compact({"wifi_standard": standard, "wifi_rate_mbps": rate})
+                known[key] = compact({"wifi_standard": standard, "wifi_rate_mbps": rate,
+                                      "wifi_radio_index": link_radio_place(topology, access_point, radio_bssid)})
             if link := known[key]:
                 # Each client gets its own copy: the published rows are compared and changed apart.
                 readings.wifi_links[node.node_id] = dict(link)

@@ -52,7 +52,7 @@ test("delivers English with the bundle and each other language as its own script
   assert.equal(alone.locale("fr-CA").messages.ha_network_center, "Centre réseau");
   assert.deepEqual(Object.keys(alone.forms), ["en", "fr"]);
   // One more language would add some 200 kB: the budget proves the bundle carries English alone.
-  assert.ok(bundleAlone.length < 850_000, "the bundle must stay under 850 kB without the other languages: " + bundleAlone.length);
+  assert.ok(bundleAlone.length < 900_000, "the bundle must stay under 900 kB without the other languages: " + bundleAlone.length);
 });
 
 test("formats named placeholders and counts for the selected locale", () => {

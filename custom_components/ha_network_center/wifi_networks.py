@@ -22,7 +22,7 @@ from uuid import UUID
 from .attachment import access_point_candidates
 from .models import Node
 from .network_sources import RADIO_NODES
-from .radios import MAX_NETWORKS, MAX_RADIOS, Radio, band_value, bands_of, link_declaration, names_of, radios_of
+from .radios import MAX_NETWORKS, MAX_RADIOS, Radio, band_value, bands_of, link_declaration, names_of, radio_place, radios_of
 from .topology import Topology
 
 # How far the last octet of a BSSID may be from an address of its equipment: vendors derive
@@ -98,6 +98,12 @@ def link_facts(topology: Topology, access_point: str | None, bssid: str | None,
     """
     owner = topology.nodes.get(UUID(access_point)) if access_point else None
     return link_declaration(owner.wifi_radios, bssid, band) if owner else (None, None)
+
+
+def link_radio_place(topology: Topology, access_point: str | None, bssid: str | None) -> int | None:
+    """The place of a client's radio among its access point's radios of that band (see ``radio_place``)."""
+    owner = topology.nodes.get(UUID(access_point)) if access_point else None
+    return radio_place(owner.wifi_radios, bssid) if owner else None
 
 
 def network_issues(topology: Topology, access_point: str | None, ssid: str | None, measured_band: float | None) -> list[str]:

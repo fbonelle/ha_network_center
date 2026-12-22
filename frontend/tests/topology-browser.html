@@ -926,6 +926,26 @@
           /(decides|décide)$/.test(trackerRows[1].textContent) && /(set aside|ignored|ignoré)$/.test(trackerRows[0].textContent) &&
           !/Not configured|Non configuré/.test(fold.textContent),
           "The trackers must be listed in Diagnostics, without a connectivity measurement that is not configured: " + trackerRows.map(row => row.textContent).join(" | "));
+        // A client's radio is named as its access point names it, with the channel a listener hears it on, and a
+        // listener's tracker that holds now says for how long, not when it last reported.
+        window.sourceDiagnostics.trackers[1].current = true;
+        const radioNodes = [...diagnosticNodes];
+        radioNodes[0] = {...radioNodes[0], node_type: "router", wifi_radios: [
+          {band_ghz: 5, standard: "wifi6", networks: [{ssid: "Demo", bssid: "02:00:00:00:00:05"}]},
+          {band_ghz: 5, standard: "wifi6", networks: [{ssid: "Demo", bssid: "02:00:00:00:00:06"}]}],
+          heard_radios: [{bssid: "02:00:00:00:00:06", band_ghz: 5, channel: 100}]};
+        radioNodes[2] = {...radioNodes[2], observed_wifi_parent_id: radioNodes[0].node_id, wifi_band_ghz: 5, wifi_band_source: "listener",
+          wifi_standard: "wifi6", wifi_radio_index: 2};
+        publish({ ...snapshot, revision: 6, nodes: radioNodes });
+        await settle();
+        await settle();
+        const heldRow = details.querySelector(".diagnostic-trackers tbody tr[data-decides]");
+        assert(/5 GHz – 2, (channel|canal) 100 · (heard by the Wi-Fi listener|entendue par l’écouteur Wi-Fi)/.test(details.textContent) &&
+          /Wi-Fi 6 · (declared on the access point, 5 GHz – 2 radio|déclarés sur la borne, radio 5 GHz – 2)/.test(details.textContent) &&
+          /(while its listener listens|tant que son écouteur écoute)/.test(heldRow?.textContent ?? ""),
+          "The client's radio must be named with its place and channel, and a listener's tracker must say that it holds: " +
+          heldRow?.textContent + " / " + details.textContent.match(/5 GHz[^·]*·[^·]*/)?.[0]);
+        delete window.sourceDiagnostics.trackers[1].current;
         // The names the device announces stand in the Addresses group, each with its probe; a changed one
         // keeps the former name beside it, in the warning tone.
         window.announcedNames = [{source: "mdns", name: "printer-new.local", at: 1700000600, previous: "printer.local", changed_at: 1700000600},
@@ -2030,7 +2050,8 @@
             {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05", purpose:"main"}]},
             {networks:[{ssid:"Demo-IoT"}]}],
             heard_radios:[{bssid:"02:00:00:00:00:05", band_ghz:5, channel:36, channel_width_mhz:80, standard:"wifi6"}]},
-          {...nodes[1], node_type:"access_point"}, nodes[2], nodes[3],
+          {...nodes[1], node_type:"access_point", wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:15"}]}],
+            heard_radios:[{bssid:"02:00:00:00:00:15", band_ghz:5, channel:44, channel_width_mhz:80, standard:"wifi6"}]}, nodes[2], nodes[3],
           {node_id:"sw1", name:"Switch A", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"sw2", name:"Switch B", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"box", name:"Box", parent_id:"0", link:"wired", node_type:"gateway", effective_status:"online", ip:"192.0.2.129",
@@ -2071,6 +2092,10 @@
         const radioCard = todoCard("Bornes à compléter");
         assert(radioCard?.querySelector("li small").textContent==="2 réseaux proposés" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
           "An equipment whose clients report an undeclared network must be listed: "+radioCard?.textContent);
+        // A radio whose standard or width a Wi-Fi listener hears, while its declaration says neither, is to complete too.
+        assert([...radioCard.querySelectorAll("li")].map(li => li.querySelector(".nc-link").textContent+": "+li.querySelector("small").textContent).join("|")===
+          findingNodes[0].name+": 2 réseaux proposés|"+findingNodes[1].name+": une radio à compléter avec ce que l’écouteur Wi-Fi entend",
+          "A radio a listener can complete must be listed with that reason: "+radioCard?.textContent);
         // A record whose Home Assistant device is gone, with no single device to take its place, is listed to review.
         const deadCard = todoCard("Appareil Home Assistant introuvable");
         assert(deadCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche est liée à un appareil que Home Assistant n’a plus") &&
@@ -2116,9 +2141,13 @@
         // What a Wi-Fi listener hears of a radio is offered on its card: only what is not specified yet is filled in.
         const heardLine = radioDialog.querySelector(".nc-radio-heard");
         assert(heardLine?.querySelector("p").textContent==="Entendue par l’écouteur Wi-Fi : canal 36 · 80 MHz · Wi-Fi 6." &&
-          heardLine.querySelector("button")?.textContent==="Compléter" &&
+          heardLine.querySelector("button")?.textContent==="Compléter : 80 MHz" &&
           heardLine.querySelector("button").getAttribute("aria-label")==="Compléter la radio 5 GHz avec ce que l’écouteur Wi-Fi entend",
-          "A radio a listener hears must say what it hears and offer to fill it in: "+heardLine?.textContent);
+          "A radio a listener hears must say what it hears and what filling in will set: "+heardLine?.textContent);
+        // A card is titled by the name of its radio, with the channel a listener hears it on.
+        const cardHead = card => [...card.querySelectorAll(".nc-radio-card-head :is(strong,small)")].map(item => item.textContent).join("|");
+        assert(cardHead(radioDialog.querySelector(".nc-radio-card"))==="5 GHz|canal 36",
+          "A radio card must name its radio and its heard channel: "+cardHead(radioDialog.querySelector(".nc-radio-card")));
         heardLine.querySelector("button").click();
         const heardCard = radioDialog.querySelector(".nc-radio-card");
         assert(heardCard.querySelectorAll("select")[1].value==="wifi6" && heardCard.querySelectorAll("select")[2].value==="80" &&
@@ -2127,6 +2156,26 @@
         radioDialog.querySelector(".nc-radio-proposals li button").click();
         assert(gridRows().length===3 && gridRows()[2].hasAttribute("data-proposed") && !radioDialog.querySelector(".nc-radio-proposals") &&
           radioDialog.querySelectorAll(".nc-radio-card").length===3 && !radioSave().disabled, "An accepted proposal must add its radio and its network, dashed until saved");
+        // Two radios of one band are told apart by their place, in the cards, the columns and the accessible names.
+        [...radioDialog.querySelectorAll(".nc-radio-section > button")].find(b=>b.textContent==="Ajouter une radio").click();
+        const cards = () => [...radioDialog.querySelectorAll(".nc-radio-card")];
+        const added = cards().find(card => card.querySelector("select")?.value==="6");
+        added.querySelector("select").value = "5";
+        added.querySelector("select").dispatchEvent(new Event("change"));
+        const headers = () => [...radioDialog.querySelectorAll(".nc-radio-grid thead th")].map(th=>th.textContent).join("|");
+        assert(cards().map(cardHead).join("/")==="5 GHz – 1|canal 36/2,4 GHz/5 GHz – 2/Bande non précisée" &&
+          headers()==="Réseau (SSID)|5 GHz – 1|2,4 GHz|5 GHz – 2|Bande non précisée|Usage|" &&
+          gridRows()[0].querySelectorAll('input[type="checkbox"]')[2].getAttribute("aria-label")==="Demo diffusé sur 5 GHz – 2" &&
+          cards()[2].querySelector(".nc-icon-button").getAttribute("aria-label")==="Retirer la radio 5 GHz – 2",
+          "Two radios of one band must be numbered everywhere they are named: "+cards().map(cardHead).join("/")+" "+headers()+" "+
+          gridRows()[0].querySelectorAll('input[type="checkbox"]')[2].getAttribute("aria-label"));
+        // The grid lives in a box of its own, and at this width neither it nor the window scrolls sideways.
+        const gridBox = radioDialog.querySelector(".nc-radio-grid-box"), radioBody = radioDialog.querySelector(".nc-dialog-body");
+        assert(gridBox?.contains(radioDialog.querySelector(".nc-radio-grid")) && radioBody.scrollWidth<=radioBody.clientWidth,
+          "The radio window must not scroll sideways: "+radioBody.scrollWidth+" for "+radioBody.clientWidth);
+        cards()[2].querySelector(".nc-icon-button").click();
+        assert(cards().map(cardHead).join("/")==="5 GHz|canal 36/2,4 GHz/Bande non précisée" && headers()==="Réseau (SSID)|5 GHz|2,4 GHz|Bande non précisée|Usage|",
+          "A radio alone on its band must be named by its band again: "+cards().map(cardHead).join("/"));
         // A wrong BSSID keeps the grid from being saved, and says why.
         const proposedAddress = gridRows()[2].querySelector(".nc-radio-bssid:not([hidden])");
         proposedAddress.value = "03:00:00:00:00:26";
@@ -2247,6 +2296,15 @@
           rateBlock.querySelector("p").textContent==="Limité par le lien filaire vers Switch A. 1 lien sans débit déclaré est ignoré. "+
             "C’est la plus petite des capacités déclarées sur le chemin, jamais une mesure.",
           "The end-to-end rate must name its hops, its limit and what it leaves out: "+rateLines.join(" ; ")+" / "+rateBlock.querySelector("p").textContent);
+        // The radio block of a record names two radios of one band by their place, with the channel a listener hears.
+        const radiosBlock = panel.radioBlock({...findingNodes[0], wifi_radios:[
+          {band_ghz:5, standard:"wifi6", max_rate_mbps:2402, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]},
+          {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:06"}]},
+          {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}]}],
+          heard_radios:[{bssid:"02:00:00:00:00:06", band_ghz:5, channel:100}]}, false);
+        const radioHeads = [...radiosBlock.querySelectorAll("thead th")].slice(1).map(th => [...th.children].map(line => line.textContent).join(" · ")).join("|");
+        assert(radioHeads==="5 GHz – 1 · Wi-Fi 6 · 2,4 Gbit/s|5 GHz – 2 · débit non précisé · canal 100|2,4 GHz · débit non précisé",
+          "The radios of a record must be named by band and place, with their heard channel: "+radioHeads);
         panel.openPorts("sw1");
         await settle();
         const portDialog = panelRoot.querySelector("dialog.nc-port-window");

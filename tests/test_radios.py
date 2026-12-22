@@ -27,6 +27,7 @@ from custom_components.ha_network_center.wifi_networks import (
     deduced_access_point,
     deduced_band,
     link_facts,
+    link_radio_place,
     network_issues,
     radio_findings,
 )
@@ -298,6 +299,12 @@ class RicochetTests(TestCase):
         differ = router(standard="wifi7", max_rate_mbps=2882)
         self.assertEqual(link_facts(differ, ROUTER, None, 5), ("wifi7", None), "a capacity they declare differently is not known")
         self.assertEqual(link_facts(differ, ROUTER, high, 5), ("wifi7", 2882), "the BSSID tells the radio")
+        self.assertEqual((link_radio_place(differ, ROUTER, low), link_radio_place(differ, ROUTER, high)), (1, 2),
+                         "two radios of one band are told apart by their place")
+        self.assertIsNone(link_radio_place(differ, ROUTER, None), "without a BSSID the radio is not known")
+        self.assertIsNone(link_radio_place(differ, ROUTER, UP_5), "a BSSID of another equipment names no radio here")
+        self.assertIsNone(link_radio_place(differ, None, high))
+        self.assertIsNone(link_radio_place(house(), UPSTAIRS, UP_5), "the only radio of its band is named by its band alone")
         self.assertEqual(link_facts(router(), ROUTER, None, 5), (None, None), "a radio that declares neither leaves both unknown")
 
     def test_what_the_access_point_does_not_declare_is_reported(self):
@@ -381,13 +388,14 @@ class RefreshTests(TestCase):
         differ = self.refresh(router(2882), {}, **placed)
         self.assertEqual(differ.wifi_links[UUID(CLIENT)], {"wifi_standard": "wifi7"}, "the capacity is not known without a BSSID")
         heard = self.refresh(router(2882), {}, heard_bssids={UUID(CLIENT): high}, **placed)
-        self.assertEqual(heard.wifi_links[UUID(CLIENT)], {"wifi_standard": "wifi7", "wifi_rate_mbps": 2882},
-                         "the BSSID a listener hears the client with tells the radio")
+        self.assertEqual(heard.wifi_links[UUID(CLIENT)], {"wifi_standard": "wifi7", "wifi_rate_mbps": 2882, "wifi_radio_index": 2},
+                         "the BSSID a listener hears the client with tells the radio, and its place among those of its band")
         elsewhere = self.refresh(router(2882), {}, heard_bssids={UUID(CLIENT): UP_5}, **placed)
         self.assertEqual(elsewhere.wifi_links[UUID(CLIENT)], {"wifi_standard": "wifi7"},
                          "a BSSID of another access point says nothing of this one")
         own = self.refresh(router(2882), {CLIENT: {"observed_bssid": low}}, heard_bssids={UUID(CLIENT): high}, **placed)
         self.assertEqual(own.wifi_links[UUID(CLIENT)]["wifi_rate_mbps"], 5764, "the client's own BSSID wins over a heard one")
+        self.assertEqual(own.wifi_links[UUID(CLIENT)]["wifi_radio_index"], 1, "and names the first radio of the band")
 
     def test_clients_take_their_access_point_band_and_link_from_the_declared_radios(self):
         topology = house()

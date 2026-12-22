@@ -622,7 +622,7 @@ const dialogShellStyles = `
   .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   /* Radios and networks of an access point: one card per radio, then a grid of names by radio. */
-  .nc-dialog.nc-radio-window {width:min(60rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
+  .nc-dialog.nc-radio-window {width:min(72rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
   .nc-radio-window .nc-dialog-body {container-type:inline-size}
   .nc-dialog:is(.nc-port-window,.nc-range-window) {width:min(40rem,calc(100vw - 2rem))}
   .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
@@ -649,8 +649,9 @@ const dialogShellStyles = `
   .nc-radio-card {display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--divider-color);border-radius:16px;min-width:0}
   .nc-radio-heard {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px}
   .nc-radio-heard p {margin:0;flex:1 1 12rem}
-  .nc-radio-card-head {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--nc-font-l)}
-  .nc-radio-card-head select {font-weight:500}
+  .nc-radio-card-head {display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--nc-font-l)}
+  .nc-radio-card-head strong {flex:1;min-width:0;font-weight:500}
+  .nc-radio-card-head small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .nc-radio-field {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--nc-font-m);
     color:var(--secondary-text-color)}
   .nc-radio-window :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
@@ -659,6 +660,7 @@ const dialogShellStyles = `
   .nc-radio-field select {width:9.5rem}
   .nc-radio-rate {display:flex;align-items:center;gap:6px}
   .nc-radio-rate input {width:7.5rem;text-align:end}
+  .nc-radio-grid-box {overflow-x:auto}
   .nc-radio-grid {width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
   .nc-radio-grid th {padding:8px 10px;text-align:start;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color);
     background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
@@ -669,7 +671,7 @@ const dialogShellStyles = `
   .nc-radio-cell {display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--nc-font-m)}
   .nc-radio-cell input {width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-radio-cell-band {display:none}
-  .nc-radio-bssid {width:100%;min-width:9.5rem;font-family:var(--ha-font-family-code,ui-monospace,monospace);font-size:var(--nc-font-s)!important}
+  .nc-radio-bssid {width:100%;min-width:9rem;font-family:var(--ha-font-family-code,ui-monospace,monospace);font-size:var(--nc-font-s)!important}
   .nc-radio-grid [data-proposed] :is(input[type=text],select) {border-style:dashed;border-color:var(--topology-accent)}
   .nc-radio-place {display:flex;flex-wrap:wrap;gap:12px 24px}
   .nc-radio-place select {width:13rem}

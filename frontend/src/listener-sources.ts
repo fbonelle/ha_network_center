@@ -34,7 +34,7 @@ interface FollowableRadio { bssid: string; node: string; label: string }
 
 /** A radio by the name of its equipment, its band and its place among the radios of that band. */
 function radioName(language: string, name: string, band: number, index?: number): string {
-  return name + " · " + band.toLocaleString(language) + " GHz" + (index ? " – " + index.toLocaleString(language) : "");
+  return name + " · " + radioBandName(language, band, index);
 }
 
 /**
@@ -52,9 +52,8 @@ function followableRadios(messages: TopologyMessages, language: string,
       const band = radio.band_ghz;
       const bssids = radio.networks.map(network => network.bssid).filter((bssid): bssid is string => !!bssid).sort();
       if (band == null || !bands.includes(band) || !bssids.length) continue;
-      const same = radios.filter(item => item.band_ghz === band);
-      const name = radioName(language, node.name, band, same.length > 1 ? same.indexOf(radio) + 1 : undefined);
-      const channel = node.heard_radios?.find(heard => bssids.includes(heard.bssid) && heard.channel != null)?.channel;
+      const name = radioName(language, node.name, band, radioPlace(radios, radio, item => item.band_ghz));
+      const channel = radioHeardChannel(radio, node.heard_radios);
       found.push({bssid: bssids[0], node: node.name, label: channel == null ? name
         : messages.listeners.follow_channel.replace("{radio}", name).replace("{channel}", channel.toLocaleString(language))});
     }

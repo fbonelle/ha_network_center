@@ -150,11 +150,19 @@ async function adminWorkshopAcknowledgeLostSources(this: AdminWorkshop, nodeIds:
   }
 }
 
-/** Radio equipment whose declaration can be completed: a network the clients report, or a name without its band. */
+/** Whether an equipment declares a network name whose band is not given yet. */
+function radiosLackBand(node: {wifi_radios?: WifiRadio[]}): boolean {
+  return (node.wifi_radios ?? []).some(radio => radio.band_ghz == null && radio.networks.some(network => network.ssid));
+}
+
+/**
+ * Radio equipment whose declaration can be completed: a network the clients report, a name
+ * without its band, or a standard or a channel width a Wi-Fi listener hears of a radio that
+ * does not specify it.
+ */
 function adminWorkshopRadiosToComplete(this: AdminWorkshop, snapshot: Snapshot) {
   const proposed = new Set((snapshot.wifi_proposals ?? []).map(item => item.node_id));
-  return snapshot.nodes.filter(node => proposed.has(node.node_id)
-    || (node.wifi_radios ?? []).some(radio => radio.band_ghz == null && radio.networks.some(network => network.ssid)));
+  return snapshot.nodes.filter(node => proposed.has(node.node_id) || radiosLackBand(node) || radiosHeardToFill(node));
 }
 
 function adminWorkshopRenderTodo(this: AdminWorkshop) {
@@ -337,7 +345,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       const detail = document.createElement("small");
       const waiting = proposals.filter(proposal => proposal.node_id === node.node_id).length;
       detail.textContent = waiting ? this.host.plural(m.radios.proposals_short_one, m.radios.proposals_short_other, waiting)
-        : m.radios.band_missing;
+        : radiosLackBand(node) ? m.radios.band_missing : m.radios.heard_todo;
       item.append(name, detail, this.button(m.radios.todo_action, "quiet", () => this.host.openRadios(node.node_id)));
       list.append(item);
     }
