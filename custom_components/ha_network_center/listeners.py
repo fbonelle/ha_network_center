@@ -16,6 +16,7 @@ its client trackers are matched to equipment by the client's MAC address.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -196,10 +197,6 @@ class ListenerCache:
             self._index = ListenerIndex.read(entities)
             self._read_at = moment
         return self._index
-
-    def forget(self) -> None:
-        """Read the registry again at the next request (a listener appeared or went)."""
-        self._read_at = float("-inf")
 
 
 @dataclass(frozen=True)
@@ -453,7 +450,7 @@ class ListenerSlots:
 
     async def _write(self, entity_id: str, value: str) -> None:
         try:
-            async with _timeout(WRITE_TIMEOUT_SECONDS):
+            async with asyncio.timeout(WRITE_TIMEOUT_SECONDS):
                 await self.hass.services.async_call("text", "set_value", {"entity_id": entity_id, "value": value},
                                                     blocking=True)
         except Exception as err:  # noqa: BLE001 - a failed write is tried again at a later refresh
@@ -473,11 +470,6 @@ class ListenerSlots:
             if task is not None:
                 task.cancel()
         self._pending.clear()
-
-
-def _timeout(seconds: float) -> Any:
-    import asyncio
-    return asyncio.timeout(seconds)
 
 
 def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topology: Topology | None = None,
@@ -543,8 +535,3 @@ def listeners_to_check(hass: HomeAssistant, index: ListenerIndex, devices: Any, 
         if state:
             found.append({"name": row["name"], "state": state})
     return found
-
-
-def client_states(index: ListenerIndex, states: Any) -> Mapping[str, State]:
-    """The current states of the client trackers, by entity."""
-    return {entity: state for entity in index.client_trackers() if (state := states.get(entity)) is not None}

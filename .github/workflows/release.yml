@@ -174,7 +174,7 @@ jobs:
         run: |
           docker build --pull --target test --progress plain listener
           docker build --pull --target runtime --tag "$IMAGE:$VERSION" listener
-          docker run --rm --entrypoint python "$IMAGE:$VERSION" -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema")))'
+          docker run --rm --entrypoint python "$IMAGE:$VERSION" -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema", "coverage")))'
           docker save "$IMAGE:$VERSION" | gzip -n > listener-image.tar.gz
       - name: Inventory and scan the image
         # The packages of the image, as a CycloneDX inventory, and a refusal of any fixed HIGH or

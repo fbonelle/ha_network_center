@@ -19,6 +19,7 @@ Use UTC epoch seconds. Preserve the original observation time when replaying cac
 | Livebox via Home Assistant | WAN status and, when enabled, wired client observations | The WAN interface of a downstream router can also be seen as a client of the upstream LAN. |
 | Archer via its Home Assistant tracker | WAN and LAN interfaces, client inventory, optional mesh reports | A DHCP lease identifies an address assignment. A reservation is configuration. A wired observation from the router cannot establish the client's final hop. |
 | Independent AP | Associated client interfaces, optional radio BSSID and band | The AP can independently establish the final wireless hop. |
+| Wi-Fi listener through MQTT discovery ([contract](listener-contract.md)) | The clients it hears on the declared BSSIDs (BSSID, band, channel, signal at the listener) and what each declared radio announces (channel, channel width, standard). It reports a client when it joins, moves, leaves or comes back, never on a schedule | Presence of the rank of a network scan, current while the listener is online and listening. A client it hears is placed under the access point of the BSSID as an estimate, below what a router or the client itself names. Its signal is received at the listener and is never link quality. A listener out of range, or one that follows another radio, reads away a client that is still there. |
 | UPnP/IGD gateway via Home Assistant | WAN status and data rates received and sent | The rates are traffic through the gateway, not line capacity. Behind another box the WAN status proves the link to that box only; an external address of `0.0.0.0` or a private address shows that the gateway is not at the Internet edge. |
 
 ## Addresses
@@ -28,6 +29,8 @@ A router integration's `device_tracker` is also an address source. For a client 
 ## Radios
 
 An access point's bands, standards and network names are declared by the administrator (`wifi.radios`), not collected. An adapter contributes the client side: the BSSID and the network name a client is associated with, and the band when the source measures it. A BSSID reported with its network name lets the declaration complete itself; a band the adapter measures always wins over a band deduced from the network name. Do not derive a Wi-Fi standard or a link rate from a client report.
+
+A Wi-Fi listener contributes the radio side as well: the channel, the channel width and the standard a declared radio announces in its beacons. They are shown with the radio and offered to complete its declaration; nothing is written to the declaration without the administrator. A listener is given the declared BSSIDs only and keeps no frame of another radio, so it reports nothing about a network that is not declared.
 
 Advertise support per configured device and firmware. Return unsupported for known missing capabilities and unavailable when support or access cannot be established. Treat a vendor API that silently skips equipment as partial unless completeness can be verified per scope. Keep scope identifiers, radio names, addresses and credentials out of logs. Schedule or subscribe only to configured capabilities; reuse Home Assistant updates when available.
 

@@ -24,12 +24,14 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY src ./src
 
 FROM base AS test
-# Scapy (synthetic frames) and jsonschema (payload schema), in the test image only.
+# Scapy (synthetic frames), jsonschema (payload schema) and coverage, in the test image only.
 COPY requirements-test.lock ./
 RUN pip install --no-cache-dir --require-hashes -r requirements-test.lock
 COPY tests ./tests
-COPY contract.schema.json ./
-RUN PYTHONPATH=/app/src:/app/tests python -W error::RuntimeWarning -m unittest discover -s tests -p "test_*.py"
+COPY contract.schema.json pyproject.toml ./
+# The tests, then the share of the service they run: under the threshold of pyproject.toml the build fails.
+RUN PYTHONPATH=/app/src:/app/tests python -W error::RuntimeWarning -m coverage run -m unittest discover -s tests -p "test_*.py" \
+    && python -m coverage report
 
 FROM base AS runtime
 LABEL org.opencontainers.image.title="Network Center Wi-Fi listener" \

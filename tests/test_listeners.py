@@ -142,8 +142,8 @@ class RecognitionTests(TestCase):
         self.assertEqual(cache.get(first, now=0).client_trackers(), ["device_tracker.phone"])
         self.assertEqual(cache.get(registry(), now=listeners.INDEX_SECONDS - 1).client_trackers(), ["device_tracker.phone"])
         self.assertEqual(cache.get(registry(), now=listeners.INDEX_SECONDS).client_trackers(), [])
-        cache.forget()
-        self.assertEqual(cache.get(first, now=listeners.INDEX_SECONDS + 1).client_trackers(), ["device_tracker.phone"])
+        self.assertEqual(cache.get(first, now=2 * listeners.INDEX_SECONDS).client_trackers(), ["device_tracker.phone"],
+                         "a listener that appears is read at the next delay")
 
 
 class HeardTests(TestCase):

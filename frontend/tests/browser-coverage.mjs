@@ -325,7 +325,7 @@ try {
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
-      "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","plan","planwindow","assign","planfindings",
+      "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","providers","plan","planwindow","assign","planfindings",
       "effect","bulkeffect","linkquestion",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
       // constellation for its contrast, its stage and targets having their own check below).
@@ -366,12 +366,12 @@ try {
       assert.equal(result,"passed",`Constellation (${language}, ${width} px): ${result}`);
     }
     // Visual references of the declarations: the address plan and the declaration windows,
-    // the link quality, the thresholds and the announcement of what a setting will do, wide
-    // and light, then at phone width and dark.
+    // the network sources with their Wi-Fi listeners, the link quality, the thresholds and
+    // the announcement of what a setting will do, wide and light, then at phone width and dark.
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","linkquality","thresholds","effect","bulkeffect"]) {
+      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","providers","linkquality","thresholds","effect","bulkeffect"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

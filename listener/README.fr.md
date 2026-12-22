@@ -25,7 +25,8 @@ Centre réseau lui donne les BSSID à écouter. Les sujets et les messages sont 
   ```
 
   puis `sudo systemctl reload NetworkManager`.
-- Un serveur MQTT relié à Home Assistant, et un utilisateur MQTT pour l'écouteur.
+- Un serveur MQTT relié à Home Assistant, et un utilisateur MQTT pour l'écouteur (voir
+  [Le compte MQTT de l'écouteur](#le-compte-mqtt-de-lécouteur)).
 
 ## Installation
 
@@ -71,6 +72,34 @@ station.
 | `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). |
 | `DWELL_MS` | `250` | Temps passé sur chaque canal quand il y en a plusieurs (120 à 5 000). |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Les journaux ne portent que des comptes, jamais une adresse ni un nom. |
+
+## Le compte MQTT de l'écouteur
+
+Donnez à l'écouteur un compte à lui sur le serveur MQTT, limité à ce qu'il publie et lit. `<id>` est
+l'adresse MAC de sa carte Wi-Fi, en douze chiffres hexadécimaux minuscules sans séparateur
+(`ip link show <interface>` la donne ; l'appareil de l'écouteur dans Home Assistant l'affiche
+aussi).
+
+| Sujet | Accès | Ce qu'il porte |
+| --- | --- | --- |
+| `ha_network_center/listener/<id>/#` | lecture et écriture | Son statut (que le serveur passe à « hors ligne » s'il disparaît), son état, les emplacements de BSSID et la radio à suivre (que Centre réseau écrit sous `…/set`), les clients et les radios qu'il entend. Il les relit à son démarrage, pour reprendre là où il s'était arrêté. |
+| `homeassistant/+/hnc_listener_<id>/+/config` | écriture | La découverte de ses entités, et leur retrait. |
+| `homeassistant/status` | lecture | Le démarrage de Home Assistant, après lequel la découverte est renvoyée. |
+
+Avec Mosquitto, un fichier de contrôle d'accès (`acl_file`) qui autorise cela et rien d'autre,
+pour un écouteur dont la carte est `02:00:5e:00:ff:01` et le compte `wifi-listener` :
+
+```text
+user wifi-listener
+topic readwrite ha_network_center/listener/02005e00ff01/#
+topic write homeassistant/+/hnc_listener_02005e00ff01/+/config
+topic read homeassistant/status
+```
+
+Remplacez `homeassistant` par votre préfixe de découverte si vous l'avez changé. Le compte
+qu'utilise Home Assistant lui-même doit pouvoir lire et écrire ces mêmes sujets, comme il le
+fait déjà pour ses autres appareils MQTT. Un second écouteur a son propre compte et ses trois
+lignes.
 
 ## À quoi s'attendre
 

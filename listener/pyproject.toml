@@ -21,3 +21,14 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.coverage.run]
+source = ["src/hnc_listener"]
+# The raw socket and the commands that drive the card need a real Wi-Fi card: the tests give
+# the service a capture and a card that are not real, and these two modules stay outside the
+# measure.
+omit = ["src/hnc_listener/capture.py", "src/hnc_listener/radio.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true

@@ -89,6 +89,14 @@ const radio = (band_ghz, standard, max_rate_mbps, networks) => ({band_ghz, stand
 Object.assign(nodes.find(node => node.node_id === "router"), {mesh_role: "controller", wifi_radios: [
   radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:01", purpose: "main"}]),
   radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:02", purpose: "main"}])]});
+// What the listeners hear of the declared radios: the channel of each, and, for the hall access
+// point, a channel width its 2.4 GHz radio does not declare yet.
+Object.assign(nodes.find(node => node.node_id === "router"), {heard_radios: [
+  {bssid: "02:00:5e:20:00:01", band_ghz: 2.4, channel: 1, channel_width_mhz: 20, standard: "wifi6"},
+  {bssid: "02:00:5e:20:00:02", band_ghz: 5, channel: 100, channel_width_mhz: 80, standard: "wifi6"}]});
+Object.assign(nodes.find(node => node.node_id === "ap"), {heard_radios: [
+  {bssid: "02:00:5e:20:00:11", band_ghz: 2.4, channel: 6, channel_width_mhz: 20, standard: "wifi6"},
+  {bssid: "02:00:5e:20:00:13", band_ghz: 5, channel: 36, channel_width_mhz: 80, standard: "wifi6"}]});
 Object.assign(nodes.find(node => node.node_id === "ap"), {mesh_role: "agent", backhaul: "wired", wifi_radios: [
   radio(2.4, "wifi6", 574, [{ssid: "Demo", bssid: "02:00:5e:20:00:11", purpose: "main"}, {ssid: "Demo-IoT", bssid: "02:00:5e:20:00:12", purpose: "iot"}]),
   {...radio(5, "wifi6", 2402, [{ssid: "Demo", bssid: "02:00:5e:20:00:13", purpose: "main"}]), channel_width_mhz: 80},
@@ -259,7 +267,13 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
         {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
         {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
-        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"}];
+        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"},
+        // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
+        {key: "wifi_listener", name: "Wi-Fi listeners", enabled: true, native: false, provides: ["listener"], state: "used", listeners: [
+          {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", bands: [2.4, 5, 6], radios: 7, declared: 7,
+           clients: 5, can_follow: true},
+          {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", bands: [2.4, 5], radios: 6, declared: 6,
+           clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z"}]}];
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",

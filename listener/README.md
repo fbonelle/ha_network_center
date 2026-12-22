@@ -25,7 +25,8 @@ Center hands it the BSSIDs to listen to. The topics and payloads are described i
   ```
 
   then `sudo systemctl reload NetworkManager`.
-- An MQTT broker connected to Home Assistant, and a broker user for the listener.
+- An MQTT broker connected to Home Assistant, and a broker user for the listener (see
+  [The broker account](#the-broker-account)).
 
 ## Installation
 
@@ -71,6 +72,33 @@ mode.
 | `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). |
 | `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Logs carry counts only, never an address or a name. |
+
+## The broker account
+
+Give the listener an account of its own on the broker, limited to what it publishes and reads.
+`<id>` is the MAC address of its Wi-Fi card, in twelve lowercase hexadecimal digits without
+separators (`ip link show <interface>` gives it; the listener's device in Home Assistant shows
+it too).
+
+| Topic | Access | What it carries |
+| --- | --- | --- |
+| `ha_network_center/listener/<id>/#` | read and write | Its status (which the broker turns to offline when it disappears), its state, the BSSID slots and the radio to follow (which Network Center writes under `…/set`), the clients and the radios it hears. It reads them back when it starts, to take up where it stopped. |
+| `homeassistant/+/hnc_listener_<id>/+/config` | write | The discovery of its entities, and their removal. |
+| `homeassistant/status` | read | Home Assistant's start, after which the discovery is sent again. |
+
+With Mosquitto, an access control file (`acl_file`) that allows this and nothing else, for a
+listener whose card is `02:00:5e:00:ff:01` and whose account is `wifi-listener`:
+
+```text
+user wifi-listener
+topic readwrite ha_network_center/listener/02005e00ff01/#
+topic write homeassistant/+/hnc_listener_02005e00ff01/+/config
+topic read homeassistant/status
+```
+
+Replace `homeassistant` with your discovery prefix if you changed it. The account Home
+Assistant itself uses needs to read and write the same topics, as it already does for its
+other MQTT devices. A second listener gets its own account and its own three lines.
 
 ## What to expect
 

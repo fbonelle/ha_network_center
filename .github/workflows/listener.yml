@@ -59,4 +59,4 @@ jobs:
         # Scapy is GPL-2.0-only and builds the test frames only: it must never reach the image
         # that is distributed, whose code is GPL-3.0-only.
         run: |
-          docker run --rm --entrypoint python hnc-listener -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema")))'
+          docker run --rm --entrypoint python hnc-listener -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema", "coverage")))'
