@@ -90,6 +90,15 @@ try {
   check(refolded.expanded && /2/.test(refolded.title),"filters in use open their section and are counted: "+refolded.title);
   check(field("show_network_status").disabled && field("illustration").disabled && field("animate_status").disabled && !field("show_header").disabled
     && forms[1].computeHelper(field("illustration"))!==forms[1].computeHelper({name:"illustration"}),"dependent settings are greyed with the reason");
+  // While the form is there, the notice that replaces it takes no room: its own display rule
+  // must not win over its hidden attribute, or an empty warning strip tops every editor.
+  const probe = document.createElement("div"), unseen = document.createElement("div");
+  unseen.className = "fallback";
+  unseen.hidden = true;
+  probe.attachShadow({mode:"open"}).append(editor.shadowRoot.querySelector("style").cloneNode(true), unseen);
+  document.body.append(probe);
+  check(getComputedStyle(unseen).display === "none","the hidden editor notice takes no room");
+  probe.remove();
   // Without Home Assistant's form the editor says so, with the way to the code editor.
   document.body.append(editor);
   await settle();

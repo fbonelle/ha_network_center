@@ -98,6 +98,8 @@ class TopologyCardEditor extends HTMLElement {
     style.textContent = "fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}legend{font-weight:600;padding:8px 0}"
       + ".fallback{display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-inline-start:4px solid var(--warning-color);"
       + "background:color-mix(in srgb,var(--warning-color) 10%,transparent);border-radius:8px;margin-bottom:16px}"
+      // The notice sets its own display: say again that hidden hides it, or its empty frame shows above the form.
+      + ".fallback[hidden]{display:none}"
       + ".fallback p{margin:0}.fallback .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}"
       + ".fallback button{min-height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--divider-color);"
       + "background:var(--card-background-color);color:var(--primary-text-color);font:inherit;cursor:pointer}"
