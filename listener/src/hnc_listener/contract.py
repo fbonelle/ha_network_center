@@ -9,6 +9,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 - ``status``: ``online`` or ``offline`` (retained; ``offline`` is the last will)
 - ``info``: the listener's state and description, JSON (retained)
 - ``bssids/<n>`` and ``bssids/<n>/set``: the BSSID slots, state and command
+- ``follow`` and ``follow/set``: the BSSIDs of the radio to follow, state and command
 - ``client/<mac>/state`` and ``client/<mac>/attributes``: one client (retained)
 - ``radio/<bssid>/state`` and ``radio/<bssid>/attributes``: one declared radio (retained)
 """
@@ -22,7 +23,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import CONTRACT_VERSION, __version__
-from .addresses import SLOT_PATTERN, SLOTS, compact
+from .addresses import FOLLOW, SLOT_PATTERN, SLOTS, compact
 from .channels import band_of, channel_of
 from .strings import text
 from .tracker import Client, Radio
@@ -66,6 +67,14 @@ class Contract:
 
     def slot_command_topic(self, n: int) -> str:
         return f"{self.base}/bssids/{n}/set"
+
+    @property
+    def follow_topic(self) -> str:
+        return f"{self.base}/{FOLLOW}"
+
+    @property
+    def follow_command_topic(self) -> str:
+        return f"{self.base}/{FOLLOW}/set"
 
     def client_topic(self, mac: str, leaf: str) -> str:
         return f"{self.base}/client/{compact(mac)}/{leaf}"
@@ -123,6 +132,21 @@ class Contract:
             "icon": "mdi:format-list-bulleted",
         }
         return self.config_topic("text", f"bssids_{n}"), _dump(payload)
+
+    def follow_config(self) -> tuple[str, str]:
+        """The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none."""
+        payload = self._common(FOLLOW) | {
+            "name": text(self.language, "follow"),
+            "command_topic": self.follow_command_topic,
+            "state_topic": self.follow_topic,
+            "pattern": SLOT_PATTERN,
+            "min": 0,
+            "max": 255,
+            "mode": "text",
+            "entity_category": "config",
+            "icon": "mdi:radio-tower",
+        }
+        return self.config_topic("text", FOLLOW), _dump(payload)
 
     def client_config(self, mac: str) -> tuple[str, str]:
         object_id = f"client_{compact(mac)}"
@@ -214,12 +238,24 @@ def radio_attributes(radio: Radio) -> str:
 
 
 def info_payload(
-    state: str, *, interface: str, declared: int, frequencies: list[int], usable: Iterable[int], clients: int, dropped: int
+    state: str,
+    *,
+    interface: str,
+    declared: int,
+    frequencies: list[int],
+    usable: Iterable[int],
+    clients: int,
+    dropped: int,
+    follow: str = "off",
+    follow_since: float | None = None,
 ) -> str:
     """The listener's state (``listening``, ``idle`` with no declared BSSID, ``error``) and description.
 
     ``supported_bands`` are the bands of the frequencies the card can listen on (``usable``):
     Network Center sends a listener only the BSSIDs of the radios it declares on those bands.
+    ``follow`` says what the listener does with the radio it was told to follow: ``off``
+    without one, ``tuned`` while it stays on that radio, ``searching`` while the radio is
+    silent and looked for on every frequency; ``follow_since`` is when that began.
     """
     return _dump(
         {
@@ -233,6 +269,9 @@ def info_payload(
             "frequencies": frequencies,
             "clients": clients,
             "dropped": dropped,
+            "follow": follow,
+            "follow_since": _iso(follow_since) if follow_since is not None and follow != "off" else None,
+            "follow_since_ts": round(follow_since) if follow_since is not None and follow != "off" else None,
         }
     )
 

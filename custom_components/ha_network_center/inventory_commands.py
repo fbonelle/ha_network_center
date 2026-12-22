@@ -33,6 +33,7 @@ from .inventory_insights import (
     unique_address,
     updated_profiles,
 )
+from .listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, supported_bands
 from .network_info import add_vendors, describe_network_identity
 from .network_inventory import arp_neighbors, presentation
 from .network_inventory import decision as inventory_decision
@@ -101,6 +102,57 @@ def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         hass.config_entries.async_update_entry(entry, options={**entry.options, DISABLED_SOURCES: sorted(disabled)})
         _LOGGER.info("Updated network source policy: enabled=%s, disabled_count=%d", change["enabled"], len(disabled))
     connection.send_result(msg["id"], [{**row, "enabled": row["key"] not in disabled} for row in rows])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_listener_radio",
+    vol.Required("listener_id"): vol.Match(r"^[0-9a-f]{12}$"),
+    # One BSSID of the radio to follow, which names the radio; null for none.
+    vol.Required("bssid"): vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")),
+    # The choice the list was drawn with: the write is refused when it changed meanwhile.
+    vol.Optional("previous"): vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")),
+})
+@websocket_api.require_admin
+@callback
+def set_listener_radio(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Choose the declared radio a Wi-Fi listener follows, or none.
+
+    The listener then stays on the channel of that radio and follows it when it changes
+    channel; without a choice it shares its time between the declared radios. The choice is
+    kept in the options and written to the listener at the next refresh, with the BSSIDs
+    that radio declares. A listener that is unknown, or that cannot be told a radio to follow,
+    answers ``not_found``; a BSSID no radio declares, or a radio on a band the listener does
+    not hear, answers ``invalid_radio``; a choice that changed since the list was drawn
+    answers ``settings_changed``.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    listener = ListenerIndex.read(er.async_get(hass)).listeners.get(msg["listener_id"])
+    if listener is None or not listener.follow:
+        connection.send_error(msg["id"], "not_found", "Listener does not exist")
+        return
+    topology = entry.runtime_data.topology
+    stored = chosen_radios(entry.options.get(LISTENER_RADIOS))
+    current = followed_radio(topology, stored.get(listener.listener_id))
+    if "previous" in msg and (followed_radio(topology, msg["previous"]) or {}).get("bssids") != (current or {}).get("bssids"):
+        connection.send_error(msg["id"], "settings_changed", "The radio to follow changed meanwhile")
+        return
+    if msg["bssid"] is None:
+        stored.pop(listener.listener_id, None)
+    else:
+        radio = followed_radio(topology, msg["bssid"])
+        status = hass.states.get(listener.status) if listener.status else None
+        if radio is None or radio["band_ghz"] not in supported_bands(status):
+            _LOGGER.warning("Radio to follow rejected: reason=%s", "undeclared" if radio is None else "band")
+            connection.send_error(msg["id"], "invalid_radio", "The listener cannot follow this radio")
+            return
+        stored[listener.listener_id] = radio["bssids"][0]
+    if stored != chosen_radios(entry.options.get(LISTENER_RADIOS)):
+        options = {key: value for key, value in entry.options.items() if key != LISTENER_RADIOS}
+        # The options listener hands the choice to the runtime, which writes it to the listener.
+        hass.config_entries.async_update_entry(entry, options={**options, **({LISTENER_RADIOS: stored} if stored else {})})
+        _LOGGER.info("Radio to follow saved: followed=%s, listeners_following=%d", msg["bssid"] is not None, len(stored))
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({

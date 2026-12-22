@@ -53,7 +53,10 @@
         "declared": {"type": "integer", "minimum": 0, "maximum": 76},
         "frequencies": {"type": "array", "items": {"$ref": "#/$defs/frequency"}},
         "clients": {"type": "integer", "minimum": 0},
-        "dropped": {"type": "integer", "minimum": 0}
+        "dropped": {"type": "integer", "minimum": 0},
+        "follow": {"enum": ["off", "tuned", "searching"]},
+        "follow_since": {"type": ["string", "null"], "format": "date-time"},
+        "follow_since_ts": {"type": ["integer", "null"], "minimum": 0}
       }
     }
   },

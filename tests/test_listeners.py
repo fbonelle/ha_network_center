@@ -12,6 +12,7 @@ from uuid import UUID
 
 from homeassistant.core import State
 from homeassistant.helpers import device_registry as dr
+import probatio as vol
 
 from custom_components.ha_network_center import listeners
 from custom_components.ha_network_center.listeners import (
@@ -20,17 +21,23 @@ from custom_components.ha_network_center.listeners import (
     ListenerCache,
     ListenerIndex,
     ListenerSlots,
+    chosen_radios,
     declared_bssids,
     declared_radio_count,
+    follow_state,
+    follow_value,
+    followed_radio,
     heard_clients,
     heard_radios,
     is_listener_device,
     is_listener_tracker,
+    listener_name,
     listener_rows,
     listeners_to_check,
     listener_state,
     slot_values,
     supported_bands,
+    told_radio,
     tracker_is_current,
 )
 from custom_components.ha_network_center.link_quality import tracker_reading
@@ -394,6 +401,208 @@ class SlotTests(TestCase):
                          [{"name": "Renamed", "state": "error"}, {"name": "Renamed", "state": "offline"}])
         self.assertEqual(listeners_to_check(hass, index, devices, False), [], "nothing while the source is off")
         self.assertEqual(listeners_to_check(hass, ListenerIndex(), devices, True), [], "a listener is optional")
+
+
+UP_5B = "5e:e9:31:7a:40:09"
+
+
+class FollowTests(TestCase):
+    """A listener may be told one declared radio to follow."""
+
+    def topology(self):
+        return house(UPSTAIRS={"wifi_radios": [
+            {"band_ghz": 2.4, "networks": [{"ssid": "home", "bssid": UP_24}]},
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": UP_5B}, {"ssid": "guests", "bssid": UP_5}, {"ssid": "later"}]},
+            {"band_ghz": 6, "networks": [{"ssid": "home", "bssid": UP_6}]},
+            {"networks": [{"ssid": "loose", "bssid": UP_LOOSE}]}]})
+
+    def hass(self, values):
+        hass = MagicMock()
+        hass.states.get = lambda entity: (values[entity] if isinstance(values[entity], State) else State(entity, values[entity])
+                                          ) if entity in values else None
+        tasks = []
+        hass.async_create_task = lambda coroutine, eager_start=False: tasks.append(coroutine)
+        hass.services.async_call = AsyncMock()
+        return hass, tasks
+
+    def test_the_entity_of_the_radio_to_follow_is_recognised(self):
+        index = ListenerIndex.read(registry(entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status"),
+                                            entry("text.second_bssids_1", "bssids_1", listener=SECOND)))
+        self.assertEqual(index.listeners[LISTENER].follow, "text.listener_follow")
+        self.assertIsNone(index.listeners[SECOND].follow, "an older listener has none")
+        self.assertEqual((index.listeners[LISTENER].slots, index.listeners[LISTENER].radios), ({}, []), "it is neither a slot nor a radio")
+
+    def test_the_stored_choice_is_read_field_by_field(self):
+        self.assertEqual(chosen_radios({LISTENER: " 5E-E9-31-7A-40-06 ", SECOND: "nothing", "wide": UP_5, 3: UP_5,
+                                        "020000000003": "01:00:5e:00:00:01", "020000000004": None}), {LISTENER: UP_5})
+        for damaged in (None, [], "text", 3):
+            with self.subTest(value=damaged):
+                self.assertEqual(chosen_radios(damaged), {})
+
+    def test_a_bssid_names_its_radio_with_its_place_among_those_of_its_band(self):
+        topology = self.topology()
+        self.assertEqual(followed_radio(topology, UP_5),
+                         {"node_id": UPSTAIRS, "name": "Upstairs", "band_ghz": 5, "bssids": [UP_5, UP_5B]},
+                         "any BSSID of a radio names it, with every BSSID it declares")
+        self.assertEqual(followed_radio(topology, UP_5), followed_radio(topology, UP_5B))
+        for nothing in (None, "", UP_LOOSE, "02:00:00:00:00:99"):
+            with self.subTest(bssid=nothing):
+                self.assertIsNone(followed_radio(topology, nothing), "the names without a band are no radio to follow")
+        twice = house(UPSTAIRS={"wifi_radios": [
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": UP_5}]},
+            {"band_ghz": 2.4, "networks": [{"ssid": "home", "bssid": UP_24}]},
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": UP_5B}]}]})
+        self.assertEqual([followed_radio(twice, address).get("index") for address in (UP_5, UP_5B, UP_24)], [1, 2, None],
+                         "two radios of one band are told apart by their place; a single one needs none")
+        self.assertEqual(told_radio(twice, UP_5B), {"name": "Upstairs", "band_ghz": 5, "index": 2})
+        self.assertEqual(told_radio(twice, UP_24), {"name": "Upstairs", "band_ghz": 2.4})
+        self.assertIsNone(told_radio(twice, None))
+
+    def test_the_listener_is_given_the_bssids_of_the_radio_chosen_for_it(self):
+        topology = self.topology()
+        self.assertEqual(follow_value(topology, UP_5B, {2.4, 5.0}, True), "5ee9317a4006 5ee9317a4009")
+        self.assertEqual(follow_value(topology, None, {2.4, 5.0}, True), "", "no choice: the listener shares its time")
+        self.assertEqual(follow_value(topology, UP_5B, {2.4, 5.0}, False), "", "the source turned off empties it")
+        self.assertEqual(follow_value(topology, UP_6, {2.4, 5.0}, True), "", "a radio the listener cannot hear is not followed")
+        self.assertEqual(follow_value(topology, UP_6, {2.4, 5.0, 6.0}, True), "5ee9317a4007", "a listener that hears 6 GHz may follow it")
+        self.assertEqual(follow_value(topology, "02:00:00:00:00:99", {2.4, 5.0}, True), "", "a radio no longer declared is not followed")
+
+    def test_only_a_radio_to_follow_that_differs_is_written(self):
+        index = ListenerIndex.read(registry(entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status")))
+        topology = self.topology()
+        hass, tasks = self.hass({"text.listener_follow": "", "sensor.listener_status": "listening"})
+        slots = ListenerSlots(hass)
+        self.assertEqual(slots.reconcile(index, topology, True, 0.0), 0, "no choice and an empty entity: nothing to write")
+        self.assertEqual(slots.reconcile(index, topology, True, 0.0, {LISTENER: UP_5}), 1)
+        asyncio.run(tasks.pop())
+        hass.services.async_call.assert_awaited_once_with(
+            "text", "set_value", {"entity_id": "text.listener_follow", "value": "5ee9317a4006 5ee9317a4009"}, blocking=True)
+        self.assertEqual(slots.reconcile(index, topology, True, 10.0, {LISTENER: UP_5}), 0, "not again at once")
+        hass.states.get = lambda entity: State(entity, "5ee9317a4006 5ee9317a4009" if entity.startswith("text.") else "listening")
+        self.assertEqual(slots.reconcile(index, topology, True, 1000.0, {LISTENER: UP_5B}), 0,
+                         "another BSSID of the same radio names the same radio")
+        self.assertEqual(slots.reconcile(index, topology, False, 1001.0, {LISTENER: UP_5}), 1, "the source turned off empties it")
+        asyncio.run(tasks.pop())
+        self.assertEqual(hass.services.async_call.await_args.args[2], {"entity_id": "text.listener_follow", "value": ""})
+        hass.states.get = lambda entity: State(entity, "unavailable")
+        self.assertEqual(slots.reconcile(index, topology, True, 2000.0, {LISTENER: UP_5}), 0, "never while the listener is offline")
+
+    def test_a_listener_says_what_it_does_with_the_radio_it_follows(self):
+        silent_after = listeners.FOLLOW_SILENT_SECONDS
+        self.assertEqual(follow_state(status(follow="tuned", follow_since_ts=100), 5000.0), ("tuned", 100.0))
+        self.assertEqual(follow_state(status(follow="searching", follow_since_ts=100), 100 + silent_after - 1), ("searching", 100.0),
+                         "a radio that changes channel is found again within seconds")
+        self.assertEqual(follow_state(status(follow="searching", follow_since_ts=100), 100 + silent_after), ("silent", 100.0))
+        self.assertEqual(follow_state(status(follow="searching"), 9000.0), ("searching", None), "without a time nothing is dated")
+        for nothing in (None, status(), status(follow="off", follow_since_ts=1), status(follow="wide"),
+                        status(state="idle", follow="tuned"), status(state="unavailable", follow="searching", follow_since_ts=1)):
+            with self.subTest(status=nothing):
+                self.assertEqual(follow_state(nothing, 9000.0), ("off", None))
+
+    def rows(self, state, chosen, registry_entries=None):
+        index = ListenerIndex.read(registry(*(registry_entries or [entry("text.listener_follow", "follow"),
+                                                                   entry("sensor.listener_status", "status")])))
+        hass = MagicMock()
+        hass.states.get = lambda entity: state if entity == "sensor.listener_status" else None
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
+        return hass, index, devices, listener_rows(hass, index, devices, self.topology(), chosen, 1000.0)
+
+    def test_the_network_sources_say_which_radio_a_listener_follows_and_what_it_does(self):
+        tuned = status(follow="tuned", follow_since_ts=900)
+        row = self.rows(tuned, {LISTENER: UP_5B})[3][0]
+        self.assertEqual({key: row[key] for key in ("can_follow", "follow", "follow_state", "follow_since")},
+                         {"can_follow": True, "follow": UP_5, "follow_state": "tuned",
+                          "follow_since": "1970-01-01T00:15:00+00:00"}, "the radio is named by its first BSSID")
+        row = self.rows(status(), {})[3][0]
+        self.assertEqual((row["can_follow"], "follow" in row, "follow_state" in row), (True, False, False))
+        row = self.rows(status(), {LISTENER: UP_5})[3][0]
+        self.assertEqual((row["follow"], "follow_state" in row), (UP_5, False), "a choice the listener has not applied yet has no state")
+        row = self.rows(status(), {LISTENER: UP_6})[3][0]
+        self.assertNotIn("follow", row, "a radio the listener cannot hear is not followed")
+        row = self.rows(State("sensor.listener_status", "unavailable"), {LISTENER: UP_6})[3][0]
+        self.assertEqual((row["state"], row["follow"]), ("offline", UP_6), "an offline listener keeps its choice")
+        row = self.rows(tuned, {LISTENER: UP_5}, [entry("sensor.listener_status", "status")])[3][0]
+        self.assertNotIn("can_follow", row, "a listener without the entity cannot be told a radio")
+
+    def test_a_listener_that_no_longer_hears_the_radio_it_follows_is_to_check(self):
+        searching = status(follow="searching", follow_since_ts=1000 - listeners.FOLLOW_SILENT_SECONDS)
+        hass, index, devices, rows = self.rows(searching, {LISTENER: UP_5})
+        self.assertEqual(rows[0]["follow_state"], "silent")
+        topology = self.topology()
+        self.assertEqual(listeners_to_check(hass, index, devices, True, topology, {LISTENER: UP_5}, 1000.0),
+                         [{"name": "Synthetic listener", "state": "silent"}])
+        self.assertEqual(listeners_to_check(hass, index, devices, True, topology, {LISTENER: UP_5}, 999.0), [],
+                         "a search that just began is no alarm")
+        self.assertEqual(listeners_to_check(hass, index, devices, True, topology, {}, 1000.0), [],
+                         "without a radio chosen for it, what the listener says of one is not read")
+        self.assertEqual(listeners_to_check(hass, index, devices, False, topology, {LISTENER: UP_5}, 1000.0), [])
+
+    def test_a_listener_is_named_by_its_device(self):
+        devices = MagicMock()
+        devices.async_get_device = lambda identifiers: (
+            SimpleNamespace(name_by_user="Attic", name="Wi-Fi listener") if identifiers == {("mqtt", f"hnc_listener_{LISTENER}")} else None)
+        self.assertEqual((listener_name(devices, LISTENER), listener_name(devices, SECOND)), ("Attic", None))
+
+
+class FollowCommandTests(TestCase):
+    """The panel chooses the radio a listener follows; the choice is kept in the options."""
+
+    def setUp(self):
+        from homeassistant.config_entries import ConfigEntryState
+
+        from custom_components.ha_network_center import inventory_commands
+        self.commands = inventory_commands
+        topology = FollowTests().topology()
+        self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, options={"kept": True}, data={},
+                                     runtime_data=SimpleNamespace(topology=topology), entry_id="entry")
+        self.hass = MagicMock()
+        self.hass.config_entries.async_entries.return_value = [self.entry]
+        self.hass.config_entries.async_update_entry.side_effect = lambda entry, options=None, **_: setattr(entry, "options", options)
+        self.hass.states.get = lambda entity: status(supported_bands=["2.4", "5"]) if entity == "sensor.listener_status" else None
+        self.connection = MagicMock()
+        self.connection.user.is_admin = True
+        self.registry = registry(entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status"),
+                                 entry("sensor.second_status", "status", listener=SECOND))
+
+    def call(self, **message):
+        self.connection.reset_mock()
+        with patch.object(self.commands.er, "async_get", return_value=self.registry):
+            self.commands.set_listener_radio.__wrapped__(self.hass, self.connection, {"id": 1, "listener_id": LISTENER, **message})
+        error = self.connection.send_error.call_args
+        return error.args[1] if error else None
+
+    def test_a_choice_is_kept_by_the_first_bssid_of_its_radio(self):
+        self.assertIsNone(self.call(bssid=UP_5B, previous=None))
+        self.assertEqual(self.entry.options, {"kept": True, "listener_radios": {LISTENER: UP_5}})
+        writes = self.hass.config_entries.async_update_entry.call_count
+        self.assertIsNone(self.call(bssid=UP_5, previous=UP_5B), "the same radio again writes nothing")
+        self.assertEqual(self.hass.config_entries.async_update_entry.call_count, writes)
+        self.assertIsNone(self.call(bssid=UP_24, previous=UP_5))
+        self.assertEqual(self.entry.options["listener_radios"], {LISTENER: UP_24})
+        self.assertIsNone(self.call(bssid=None, previous=UP_24))
+        self.assertEqual(self.entry.options, {"kept": True}, "no choice left: nothing is stored")
+
+    def test_a_radio_the_listener_cannot_follow_is_refused(self):
+        self.assertEqual(self.call(bssid=UP_6), "invalid_radio", "a band the listener does not hear")
+        self.assertEqual(self.call(bssid=UP_LOOSE), "invalid_radio", "the names without a band are no radio")
+        self.assertEqual(self.call(bssid="02:00:00:00:00:99"), "invalid_radio", "a BSSID nobody declares")
+        self.assertEqual(self.entry.options, {"kept": True})
+        self.hass.states.get = lambda entity: status(supported_bands=["2.4", "5", "6"])
+        self.assertIsNone(self.call(bssid=UP_6), "a listener that hears 6 GHz may follow a 6 GHz radio")
+
+    def test_an_unknown_listener_and_a_choice_changed_meanwhile_are_refused(self):
+        self.assertEqual(self.call(listener_id="02000000000f", bssid=UP_5), "not_found")
+        self.assertEqual(self.call(listener_id=SECOND, bssid=UP_5), "not_found", "a listener that cannot be told a radio to follow")
+        self.entry.options = {"listener_radios": {LISTENER: UP_24}}
+        self.assertEqual(self.call(bssid=UP_5, previous=None), "settings_changed")
+        self.assertEqual(self.call(bssid=UP_5, previous=UP_5), "settings_changed")
+        self.assertEqual(self.entry.options, {"listener_radios": {LISTENER: UP_24}})
+        self.assertIsNone(self.call(bssid=UP_5), "a write without the choice it saw is checked by nothing")
+        schema = self.commands.set_listener_radio._ws_schema
+        for wrong in ({"listener_id": "wide", "bssid": None}, {"listener_id": LISTENER, "bssid": "5ee9317a4006"}):
+            with self.subTest(message=wrong), self.assertRaises(vol.Invalid):
+                schema({"type": "ha_network_center/set_listener_radio", "id": 1, **wrong})
 
 
 def at(moment):

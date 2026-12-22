@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
-from .listeners import LISTENER_SOURCE, ListenerIndex, listener_object, listener_rows
+from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
 
@@ -126,7 +126,8 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
     # The Wi-Fi listeners are one source whatever integration carries them (MQTT today), with
     # each listener's state: Network Center reads their trackers and radios, and fills their slots.
     listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices,
-                              getattr(getattr(entry, "runtime_data", None), "topology", None))
+                              getattr(getattr(entry, "runtime_data", None), "topology", None),
+                              chosen_radios(entry.options.get(LISTENER_RADIOS)))
     enabled = LISTENER_SOURCE not in disabled
     rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
                  "state": ("used" if enabled else "available") if listeners else "unavailable",

@@ -76,7 +76,9 @@ mode.
 
 One card hears one channel at a time: with access points on several channels, the listener
 goes from one to the other, so a client that sends little may be heard a few seconds late. It
-does not hear 6 GHz. The signal it reports (`listener_rssi`) is how well the listener hears the
+does not hear 6 GHz. To hear the clients of one radio all the time, choose that radio as the
+listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
+changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the
 client, not the quality of the client's link.
 
 ## In Network Center
@@ -87,6 +89,8 @@ bands this listener can hear, into the four **BSSIDs to listen to** entities, pl
 client heard under the access point of its BSSID, adds the clients the router does not list to
 the inventory, and offers what the listener hears of each radio in the radio window. The
 listener publishes a client when it joins, moves, leaves or comes back, never on a schedule:
-Network Center holds a client present for as long as the listener is online and listening. Turning
+Network Center holds a client present for as long as the listener is online and listening.
+**Radio to follow**, under **Configuration → Network sources → Wi-Fi listeners**, is written to
+the listener's entity of that name, with the BSSIDs of the radio chosen. Turning
 **Wi-Fi listeners** off in **Configuration → Network sources** empties those entities: the
 listener then keeps nothing. See [Wi-Fi listeners](../docs/user-guide.md#wi-fi-listeners).

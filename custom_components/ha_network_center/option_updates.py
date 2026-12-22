@@ -34,6 +34,7 @@ from .const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
+from .listeners import LISTENER_RADIOS, chosen_radios
 from .network_sources import NetworkSources
 from .provider_settings import DISABLED_SOURCES
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
@@ -66,6 +67,7 @@ class OptionUpdates:
     journal: IncidentJournal
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
+    listener_radios: dict[str, str]
     offline_since: dict[str, float]
     paused_since: float | None
     quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
@@ -148,6 +150,12 @@ class OptionUpdates:
                 setattr(self, name, value)
                 if refresh:
                     self.request_refresh(None)
+        # The radio each listener follows is written to the listener at the next refresh.
+        radios = chosen_radios(options.get(LISTENER_RADIOS))
+        if radios != self.listener_radios:
+            self.listener_radios = radios
+            if refresh:
+                self.request_refresh(None)
         disabled = set(options.get(DISABLED_SOURCES, ()))
         if self.source_states.disabled != disabled:
             self.source_states.disabled = disabled

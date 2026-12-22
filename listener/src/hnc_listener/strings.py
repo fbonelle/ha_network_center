@@ -11,6 +11,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "en": {
         "device": "Wi-Fi listener",
         "slot": "BSSIDs to listen to {n}",
+        "follow": "Radio to follow",
         "status": "Listening",
         "radio": "Radio {bssid}",
         "client": "Wi-Fi client {mac}",
@@ -18,6 +19,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "fr": {
         "device": "Écouteur Wi-Fi",
         "slot": "BSSID à écouter {n}",
+        "follow": "Radio à suivre",
         "status": "Écoute",
         "radio": "Radio {bssid}",
         "client": "Client Wi-Fi {mac}",
@@ -25,6 +27,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "es": {
         "device": "Escucha Wi-Fi",
         "slot": "BSSID que escuchar {n}",
+        "follow": "Radio que seguir",
         "status": "Escucha",
         "radio": "Radio {bssid}",
         "client": "Cliente Wi-Fi {mac}",
@@ -32,6 +35,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "it": {
         "device": "Ascolto Wi-Fi",
         "slot": "BSSID da ascoltare {n}",
+        "follow": "Radio da seguire",
         "status": "Ascolto",
         "radio": "Radio {bssid}",
         "client": "Client Wi-Fi {mac}",
@@ -39,6 +43,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "de": {
         "device": "WLAN-Mithörer",
         "slot": "Abzuhörende BSSIDs {n}",
+        "follow": "Zu verfolgendes Funkmodul",
         "status": "Mithören",
         "radio": "Funkmodul {bssid}",
         "client": "WLAN-Client {mac}",
@@ -46,6 +51,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "ca": {
         "device": "Escolta Wi-Fi",
         "slot": "BSSID per escoltar {n}",
+        "follow": "Ràdio per seguir",
         "status": "Escolta",
         "radio": "Ràdio {bssid}",
         "client": "Client Wi-Fi {mac}",
@@ -53,6 +59,7 @@ _CATALOG: dict[str, dict[str, str]] = {
     "nl": {
         "device": "Wifi-luisteraar",
         "slot": "Te beluisteren BSSID's {n}",
+        "follow": "Te volgen radio",
         "status": "Luisteren",
         "radio": "Radio {bssid}",
         "client": "Wifi-client {mac}",

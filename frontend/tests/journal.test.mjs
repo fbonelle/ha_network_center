@@ -186,6 +186,14 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai de grâce d’une panne : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
   assert.equal(wording.action(line("settings_changed",{count:1,settings:[{key:"alert_rules",before:{count:1},after:{count:2}}]})),
     "Règles d’alerte : 1 règle → 2 règles");
+  // The radio a listener follows: named with its listener, the radio as the list names it, automatic without one.
+  const followed=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"listener_radio.020000000001",subject:"Écouteur salon",
+    before:null,after:{name:"Routeur",band_ghz:5,index:2}}]});
+  assert.equal(wording.action(followed).replace(/\s/g," "),"Radio à suivre · Écouteur salon : automatique → Routeur · 5 GHz – 2");
+  const freed=line("settings_changed",{count:2,sources:["panel"],settings:[
+    {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
+  assert.equal(wording.action(freed),"Sources réseau","the radio to follow belongs to the network sources");
+  assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : aucun → Écouteurs Wi-Fi · depuis le panneau$/);
   // A discovery asked by hand counts what it read and found; a failed pass names its step, never an error text.
   const run=line("discovery_run",{count:41,found:2,sources:["arp","dhcp"]});
   assert.equal(wording.subject(run).label,"Découverte lancée à la main");

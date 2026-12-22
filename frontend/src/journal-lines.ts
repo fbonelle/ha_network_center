@@ -43,7 +43,9 @@ const journalSettingGroups: Record<string, "operation" | "supervision" | "discov
 const journalSecondSettings = ["failure_grace_seconds", "connectivity_max_age_default", "wan_connectivity_max_age", "wan_metrics_max_age"];
 const journalDaySettings = ["incident_retention_days", "stale_fault_days"];
 /** One setting a save changed, as the backend tells it (`settings_changed`). */
-interface JournalSettingChange {key: string; before: unknown; after: unknown}
+interface JournalSettingChange {key: string; before: unknown; after: unknown; subject?: string}
+/** The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener. */
+const journalListenerRadio = "listener_radio.";
 
 /** Journal families, in the order of their summary tiles. */
 const journalFamilies = ["faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system"] as const;
@@ -156,7 +158,8 @@ class JournalWording {
       const changes = this.settingChanges(entry);
       if (changes.length === 1) return this.settingChange(changes[0]);
       // A save of one Configuration section is named after it; a save across sections counts its settings.
-      const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds" : journalSettingGroups[change.key] ?? "other"));
+      const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds"
+        : change.key.startsWith(journalListenerRadio) ? "sources" : journalSettingGroups[change.key] ?? "other"));
       const group = groups.size === 1 ? (system.groups as Record<string, string>)[[...groups][0]] : undefined;
       return group ?? this.plural(system.settings_one, system.settings_other, changes.length);
     }
@@ -213,13 +216,22 @@ class JournalWording {
   /** One changed setting: its name as Configuration shows it, then its value before and after. */
   private settingChange(change: JournalSettingChange) {
     const system = this.m.journal.system, threshold = change.key.startsWith("thresholds.") ? change.key.slice(11) : "";
+    // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
+      : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
       : (system.names as Record<string, string>)[change.key] ?? change.key;
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
   }
   /** A setting's value in the reader's words: on or off, a duration, a threshold with its unit, entity names. */
   private settingValue(key: string, raw: unknown): string {
     const system = this.m.journal.system, language = this.hass.language;
+    if (key.startsWith(journalListenerRadio)) {
+      // A radio as the list names it; without one the listener shares its time between them all.
+      const radio = raw && typeof raw === "object" ? raw as {name?: unknown; band_ghz?: unknown; index?: unknown} : undefined;
+      return radio && typeof radio.band_ghz === "number"
+        ? radioName(language, String(radio.name ?? ""), radio.band_ghz, typeof radio.index === "number" ? radio.index : undefined)
+        : this.m.listeners.follow_auto_value;
+    }
     // A threshold back to its default is no longer stored; any other absent value is none.
     if (raw === null || raw === undefined || raw === "") return key.startsWith("thresholds.") ? system.default : system.none;
     if (typeof raw === "boolean") return raw ? system.on : system.off;

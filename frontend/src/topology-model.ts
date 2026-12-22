@@ -269,8 +269,8 @@ interface Snapshot {
   // Routers whose TP-Link wireless clients report no serving access point: their
   // EasyMesh client collection is off, so the panel names that option.
   access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
-  /** The Wi-Fi listeners that need attention: one that is offline, or whose capture stopped. */
-  listener_attention?: {name?: string | null; state: "offline" | "error"}[];
+  /** The Wi-Fi listeners that need attention: offline, capture stopped, or no longer hearing the radio they follow. */
+  listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   change_entity_id?: string | null;
   paused_since?: number | null;
   supervision?: Record<SupervisionSetting, number>;

@@ -7,6 +7,7 @@ interface LanTopologyView {
   setAnimations: typeof lanTopologySetAnimations;
   filterSourceControls: typeof lanTopologyFilterSourceControls;
   loadSourceControls: typeof lanTopologyLoadSourceControls;
+  setListenerRadio: typeof lanTopologySetListenerRadio;
   renderNetworkControls: typeof lanTopologyRenderNetworkControls;
   setNetworkControl: typeof lanTopologySetNetworkControl;
   interrogateNow: typeof lanTopologyInterrogateNow;
@@ -26,6 +27,7 @@ LanTopologyView.prototype.setAppearance = lanTopologySetAppearance;
 LanTopologyView.prototype.setAnimations = lanTopologySetAnimations;
 LanTopologyView.prototype.filterSourceControls = lanTopologyFilterSourceControls;
 LanTopologyView.prototype.loadSourceControls = lanTopologyLoadSourceControls;
+LanTopologyView.prototype.setListenerRadio = lanTopologySetListenerRadio;
 LanTopologyView.prototype.renderNetworkControls = lanTopologyRenderNetworkControls;
 LanTopologyView.prototype.setNetworkControl = lanTopologySetNetworkControl;
 LanTopologyView.prototype.interrogateNow = lanTopologyInterrogateNow;
@@ -170,7 +172,11 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
           }
           const blocks = document.createElement("div");
           blocks.className = "source-listeners";
-          blocks.append(...listeners.map(listener => listenerBlock(this.messages, this.locale.language, listener)));
+          // A listener may be told the declared radio to follow, among those of the bands it hears.
+          const nodes = this.snapshot?.nodes ?? [];
+          blocks.append(...listeners.map(listener => listenerBlock(this.messages, this.locale.language, listener,
+            followableRadios(this.messages, this.locale.language, nodes, listener.bands ?? []),
+            row.enabled ? (bssid, list) => void this.setListenerRadio(listener, bssid, list) : undefined)));
           group.append(blocks);
         }
       }
@@ -187,6 +193,28 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
   }
   finally { this.sourceControlsBody.inert = false; }
+}
+
+/**
+ * Save the radio a listener follows (null: none), then read the sources again. The list
+ * keeps the focus; a refusal is told above the sources, and the list shows what holds.
+ */
+async function lanTopologySetListenerRadio(this: LanTopologyView, listener: ListenerRow, bssid: string | null, list: HTMLSelectElement) {
+  if (!this.current || !listener.id) return;
+  const words = this.messages.listeners;
+  let refusal = "";
+  list.disabled = true;
+  try {
+    await this.current.callWS({type: "ha_network_center/set_listener_radio", listener_id: listener.id, bssid, previous: listener.follow ?? null});
+    console.info("[ha_network_center] Radio to follow saved: followed=%s", bssid !== null);
+  } catch (error) {
+    const code = requestErrorCode(error);
+    console.warn("[ha_network_center] Radio to follow refused: code=%s", code);
+    refusal = code === "settings_changed" ? words.follow_changed : code === "invalid_radio" ? words.follow_invalid : words.follow_failed;
+  }
+  await this.loadSourceControls();
+  if (refusal) this.sourceFeedback.prepend(refusal + " ");
+  this.sourceControlsBody.querySelector<HTMLSelectElement>(`select[data-listener="${listener.id}"]`)?.focus();
 }
 
 // One switch per line: its name and what it does on the left, the switch on the right.

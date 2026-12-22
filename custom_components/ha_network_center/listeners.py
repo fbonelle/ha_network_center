@@ -4,8 +4,10 @@ A listener (the Docker service in ``listener/`` or an ESPHome device) hears, wit
 transmitting, the frames exchanged with the access points Network Center declares, and
 publishes them to Home Assistant through MQTT discovery, following ``docs/listener-contract.md``.
 Network Center never speaks to a listener directly: it reads its entities, and it fills the
-four ``text`` entities through which the listener receives the BSSIDs to keep. Those slots
-are the only entities of another integration Network Center writes to.
+four ``text`` entities through which the listener receives the BSSIDs to keep, and the one
+that names the radio the listener follows when an administrator chose one for it. Those
+five entities are the only entities of another integration Network Center writes to, and
+they only ever hold declared BSSIDs.
 
 Entities are recognised by the unique identifiers the contract gives them
 (``hnc_listener_<id>_<object_id>``, on the MQTT platform), so a listener needs no setting:
@@ -19,6 +21,7 @@ import re
 import time
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
@@ -49,12 +52,20 @@ WRITE_TIMEOUT_SECONDS = 10.0
 # How long the list of listener entities is kept before the entity registry is read again.
 INDEX_SECONDS = 30.0
 
+# The option that keeps the radio an administrator chose for a listener to follow: the
+# listener's identifier, then one BSSID of that radio, which names the radio.
+LISTENER_RADIOS = "listener_radios"
+# A followed radio searched for this long makes its listener one to check: a radio that
+# changes channel is found again within seconds.
+FOLLOW_SILENT_SECONDS = 120.0
+
 # The bands a listener that does not say which it supports is read as hearing. One that
 # hears 6 GHz says so, and is then given the 6 GHz radios too.
 DEFAULT_BANDS = frozenset({2.4, 5.0})
 _BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
 
-_UNIQUE_ID = re.compile(r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}|bssids_[1-4]|status)")
+_UNIQUE_ID = re.compile(r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}|bssids_[1-4]|status|follow)")
+_LISTENER_ID = re.compile(r"[0-9a-f]{12}")
 _UNAVAILABLE = frozenset({"unavailable"})
 
 
@@ -130,6 +141,8 @@ class Listener:
     listener_id: str
     device_id: str | None = None
     status: str | None = None
+    # The entity through which the listener is told the radio to follow; an older listener has none.
+    follow: str | None = None
     slots: dict[int, str] = field(default_factory=dict)
     clients: list[str] = field(default_factory=list)
     radios: list[str] = field(default_factory=list)
@@ -153,6 +166,8 @@ class ListenerIndex:
             listener.device_id = listener.device_id or entry.device_id
             if object_id == "status":
                 listener.status = entry.entity_id
+            elif object_id == "follow":
+                listener.follow = entry.entity_id
             elif object_id.startswith("bssids_"):
                 listener.slots[int(object_id[-1])] = entry.entity_id
             elif object_id.startswith("client_"):
@@ -286,6 +301,85 @@ def declared_radio_count(topology: Topology, bands: Collection[float]) -> int:
                if (radio.band_ghz is None or radio.band_ghz in bands) and any(network.bssid for network in radio.networks))
 
 
+def chosen_radios(value: Any) -> dict[str, str]:
+    """The radio each listener follows, as the options keep it: listener → one BSSID of the radio.
+
+    Read field by field: a key that is no listener identifier, or a value that is no unicast
+    BSSID, is set aside alone.
+    """
+    if not isinstance(value, Mapping):
+        return {}
+    return {key: address for key, raw in value.items()
+            if isinstance(key, str) and _LISTENER_ID.fullmatch(key) and isinstance(raw, str) and (address := parse_bssid(raw))}
+
+
+def followed_radio(topology: Topology, bssid: str | None) -> dict[str, Any] | None:
+    """The declared radio a BSSID names: its equipment, its band, its place and its BSSIDs.
+
+    ``index`` is the place of the radio among those the equipment declares on that band
+    (1, 2…), present only when it declares several. A BSSID nobody declares, or one that
+    stands among the names without a band, names no radio.
+    """
+    if not bssid:
+        return None
+    for node in topology.nodes.values():
+        for radio in node.wifi_radios:
+            addresses = sorted(network.bssid for network in radio.networks if network.bssid)
+            if bssid not in addresses or radio.band_ghz is None:
+                continue
+            same = [item for item in node.wifi_radios if item.band_ghz == radio.band_ghz]
+            found: dict[str, Any] = {"node_id": str(node.node_id), "name": node.name, "band_ghz": radio.band_ghz,
+                                     "bssids": addresses}
+            if len(same) > 1:
+                found["index"] = next(n for n, item in enumerate(same, 1) if item is radio)
+            return found
+    return None
+
+
+def told_radio(topology: Topology, bssid: str | None) -> dict[str, Any] | None:
+    """A followed radio as a Journal line keeps it: its equipment, its band and its place on that band."""
+    radio = followed_radio(topology, bssid)
+    return None if radio is None else {key: radio[key] for key in ("name", "band_ghz", "index") if key in radio}
+
+
+def listener_name(devices: Any, listener_id: str) -> str | None:
+    """The name of a listener's device, as its user named it, from the device registry."""
+    device = devices.async_get_device(identifiers={("mqtt", f"hnc_listener_{listener_id}")})
+    return (device.name_by_user or device.name) if device else None
+
+
+def follow_value(topology: Topology, chosen: str | None, bands: Collection[float], enabled: bool) -> str:
+    """What a listener's radio-to-follow entity holds: the BSSIDs of the radio chosen for it.
+
+    As a slot carries them (12 hexadecimal digits, sorted, ``SLOT_SIZE`` at most). Empty
+    without a choice, while the source is off, and for a radio that is no longer declared or
+    that the listener cannot hear: it then shares its time between the declared radios.
+    """
+    radio = followed_radio(topology, chosen) if enabled else None
+    if radio is None or radio["band_ghz"] not in bands:
+        return ""
+    return " ".join(address.replace(":", "") for address in radio["bssids"][:SLOT_SIZE])
+
+
+def follow_state(status: State | None, now: float) -> tuple[str, float | None]:
+    """What a listener says it does with the radio it follows, and since when.
+
+    ``tuned`` while it stays on that radio, ``searching`` while the radio is silent and
+    looked for on every frequency, ``silent`` once that search has lasted
+    ``FOLLOW_SILENT_SECONDS``, and ``off`` without a radio to follow or when the listener is
+    not listening.
+    """
+    if status is None or listener_state(status) != "listening":
+        return "off", None
+    state, since = status.attributes.get("follow"), status.attributes.get("follow_since_ts")
+    if state not in ("tuned", "searching"):
+        return "off", None
+    moment = float(since) if isinstance(since, (int, float)) and not isinstance(since, bool) else None
+    if state == "searching" and moment is not None and now - moment >= FOLLOW_SILENT_SECONDS:
+        return "silent", moment
+    return state, moment
+
+
 def slot_values(bssids: Collection[str], enabled: bool) -> tuple[list[str], int]:
     """The value of each of the four slots, filled in order, and how many BSSIDs did not fit.
 
@@ -302,7 +396,8 @@ class ListenerSlots:
     """Keeps the BSSID slots of every listener equal to what Network Center declares.
 
     At each refresh the four slots of each listener are compared with the declared BSSIDs of
-    the bands that listener supports (several listeners need not hear the same bands);
+    the bands that listener supports (several listeners need not hear the same bands), and
+    its radio-to-follow entity, when it has one, with the BSSIDs of the radio chosen for it;
     only a slot whose published value differs is written, with ``text.set_value``, and the
     same value is not written again to the same slot within ``WRITE_RETRY_SECONDS``. A slot
     whose listener is offline is left alone: the value would be lost, and it is written when
@@ -318,18 +413,26 @@ class ListenerSlots:
         self.overflow = 0
         self._failing: str | None = None
 
-    def reconcile(self, index: ListenerIndex, topology: Topology, enabled: bool, now: float) -> int:
-        """Write the slots that differ; returns how many writes were started."""
+    def reconcile(self, index: ListenerIndex, topology: Topology, enabled: bool, now: float,
+                  chosen: Mapping[str, str] | None = None) -> int:
+        """Write the slots and the radio to follow that differ; returns how many writes were started.
+
+        ``chosen`` gives, by listener, one BSSID of the radio an administrator chose for it.
+        """
         started = overflow = 0
         for listener in index.listeners.values():
             status = self.hass.states.get(listener.status) if listener.status else None
-            values, left_out = slot_values(declared_bssids(topology, supported_bands(status)), enabled)
+            bands = supported_bands(status)
+            values, left_out = slot_values(declared_bssids(topology, bands), enabled)
             overflow = max(overflow, left_out)
-            for number, entity_id in listener.slots.items():
+            wanted_by_entity = {entity_id: values[number - 1] for number, entity_id in listener.slots.items()}
+            if listener.follow:
+                wanted_by_entity[listener.follow] = follow_value(
+                    topology, (chosen or {}).get(listener.listener_id), bands, enabled)
+            for entity_id, wanted in wanted_by_entity.items():
                 state = self.hass.states.get(entity_id)
                 if state is None or state.state in _UNAVAILABLE or entity_id in self._pending:
                     continue
-                wanted = values[number - 1]
                 if state.state == wanted:
                     self._written.pop(entity_id, None)
                     continue
@@ -377,14 +480,17 @@ def _timeout(seconds: float) -> Any:
     return asyncio.timeout(seconds)
 
 
-def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any,
-                  topology: Topology | None = None) -> list[dict[str, Any]]:
+def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topology: Topology | None = None,
+                  chosen: Mapping[str, str] | None = None, now: float | None = None) -> list[dict[str, Any]]:
     """Each listener as the network sources describe it.
 
     Its identifier and name, its state, and, while it is online, the bands it hears, the
     BSSIDs it listens to and the clients it hears; for one that is offline, since when.
     With the topology, a listener that listens also says how many declared radios it is
-    given: a radio counts once, whatever the number of its networks.
+    given (a radio counts once, whatever the number of its networks), whether it can be told
+    a radio to follow (``can_follow``), the BSSID that names the radio chosen for it while
+    that radio is declared on a band it hears (``follow``), and what it does with it
+    (``follow_state``: ``tuned``, ``searching`` or ``silent``, with ``follow_since``).
     """
     rows = []
     for listener in sorted(index.listeners.values(), key=lambda item: item.listener_id):
@@ -405,20 +511,38 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any,
             for key in ("declared", "clients"):
                 if isinstance(value := attributes.get(key), int) and not isinstance(value, bool):
                     row[key] = value
+        if topology is not None and listener.follow:
+            row["can_follow"] = True
+            radio = followed_radio(topology, (chosen or {}).get(listener.listener_id))
+            # An offline listener keeps its choice: its bands are not known until it is back.
+            if radio is not None and (state == "offline" or radio["band_ghz"] in supported_bands(status)):
+                row["follow"] = radio["bssids"][0]
+                doing, since = follow_state(status, time.time() if now is None else now)
+                if doing != "off":
+                    row["follow_state"] = doing
+                    if since is not None:
+                        row["follow_since"] = datetime.fromtimestamp(since, UTC).isoformat()
         rows.append(row)
     return rows
 
 
-def listeners_to_check(hass: HomeAssistant, index: ListenerIndex, devices: Any, enabled: bool) -> list[dict[str, Any]]:
-    """The listeners that need attention: one that is offline, or whose capture stopped.
+def listeners_to_check(hass: HomeAssistant, index: ListenerIndex, devices: Any, enabled: bool,
+                       topology: Topology | None = None, chosen: Mapping[str, str] | None = None,
+                       now: float | None = None) -> list[dict[str, Any]]:
+    """The listeners that need attention, each with its name and what is wrong.
 
-    Each with its name and what is wrong, in the order of their identifiers. Nothing while
-    the source is off, and nothing without a listener: a listener is optional.
+    One that is offline (``offline``), one whose capture stopped (``error``), and one that no
+    longer hears the radio it follows (``silent``), in the order of their identifiers.
+    Nothing while the source is off, and nothing without a listener: a listener is optional.
     """
     if not enabled:
         return []
-    return [{"name": row["name"], "state": row["state"]} for row in listener_rows(hass, index, devices)
-            if row["state"] in ("offline", "error")]
+    found = []
+    for row in listener_rows(hass, index, devices, topology, chosen, now):
+        state = row["state"] if row["state"] in ("offline", "error") else "silent" if row.get("follow_state") == "silent" else None
+        if state:
+            found.append({"name": row["name"], "state": state})
+    return found
 
 
 def client_states(index: ListenerIndex, states: Any) -> Mapping[str, State]:

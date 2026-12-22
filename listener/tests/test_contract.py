@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import dataclasses
 import json
 import re
 import tempfile
@@ -35,6 +37,16 @@ class Topics(unittest.TestCase):
         self.assertEqual(c.slot_command_topic(2), f"{BASE}/bssids/2/set")
         self.assertEqual(c.client_topic(CLIENT, "state"), f"{BASE}/client/02005e100001/state")
         self.assertEqual(c.config_topic("text", "bssids_1"), f"homeassistant/text/hnc_listener_{LISTENER}/bssids_1/config")
+        self.assertEqual((c.follow_topic, c.follow_command_topic), (f"{BASE}/follow", f"{BASE}/follow/set"))
+
+    def test_follow_entity(self) -> None:
+        topic, payload = contract().follow_config()
+        config = json.loads(payload)
+        self.assertEqual(topic, f"homeassistant/text/hnc_listener_{LISTENER}/follow/config")
+        self.assertEqual(config["unique_id"], f"hnc_listener_{LISTENER}_follow")
+        self.assertEqual(config["name"], "Radio à suivre")
+        self.assertEqual((config["command_topic"], config["state_topic"]), (f"{BASE}/follow/set", f"{BASE}/follow"))
+        self.assertEqual((config["pattern"], config["max"]), (SLOT_PATTERN, 255), "the BSSIDs of one radio, in the form of a slot")
 
     def test_slot_entity(self) -> None:
         topic, payload = contract().slot_config(1)
@@ -92,6 +104,14 @@ class Payloads(unittest.TestCase):
         only = json.loads(info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412], clients=0, dropped=0))
         self.assertEqual(only["supported_bands"], ["2.4"])
         self.assertEqual(info["state"], "listening")
+        self.assertEqual((info["follow"], info["follow_since"], info["follow_since_ts"]), ("off", None, None))
+        tuned = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240], clients=0,
+                                        dropped=0, follow="tuned", follow_since=1_767_000_000.4))
+        self.assertEqual((tuned["follow"], tuned["follow_since"], tuned["follow_since_ts"]),
+                         ("tuned", "2025-12-29T09:20:00+00:00", 1_767_000_000))
+        off = json.loads(info_payload("listening", interface="wl0", declared=3, frequencies=[5240], usable=[5240], clients=0,
+                                      dropped=0, follow="off", follow_since=5.0))
+        self.assertIsNone(off["follow_since"], "without a radio to follow there is nothing to date")
 
 
 SCHEMA = Path(__file__).resolve().parent.parent / "contract.schema.json"
@@ -113,6 +133,8 @@ class Schema(unittest.TestCase):
             radio_attributes(radio),
             radio_attributes(Radio(AP_24, 2462)),
             info_payload("idle", interface="wl0", declared=0, frequencies=[], usable=[2412, 5240], clients=0, dropped=0),
+            info_payload("listening", interface="wl0", declared=2, frequencies=[2412, 5240], usable=[2412, 5240], clients=1,
+                         dropped=0, follow="searching", follow_since=1_767_000_000),
         ]
         for payload in payloads:
             with self.subTest(payload=payload[:40]):
@@ -186,6 +208,12 @@ class _Broker:
 class _Card:
     interface = "wl0"
 
+    def __init__(self) -> None:
+        self.tuned: list[int] = []
+
+    async def tune(self, frequency: int) -> None:
+        self.tuned.append(frequency)
+
 
 class _Capture:
     running = True
@@ -201,6 +229,7 @@ def service(broker: _Broker, now: list[float]) -> tuple[Service, _Capture]:
     config = load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "HEALTH_FILE": "/nonexistent/health"})
     found = Service(config, card=_Card(), clock=lambda: now[0])  # type: ignore[arg-type]
     capture = _Capture()
+    found._config = dataclasses.replace(config, dwell=0.001)
     found._contract = contract("en")
     found._frequencies = (2412, 5240)
     found._capture = capture  # type: ignore[assignment]
@@ -252,6 +281,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         retained = [
             (f"{BASE}/bssids/1", "02005e000001"),
             (f"{BASE}/bssids/3", "garbage"),
+            (f"{BASE}/follow", "02005e000001"),
             (f"{BASE}/client/02005e100001/state", "home"),
             (f"{BASE}/client/02005e100001/attributes", json.dumps({"bssid": AP_5, "frequency": 5240, "last_seen_ts": 100})),
             (f"{BASE}/client/02005e100002/attributes", json.dumps({"bssid": AP_5, "frequency": 5240, "last_seen_ts": 9_990})),
@@ -264,11 +294,77 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         s, capture = service(broker, now)
         removals = await s._restore(broker)  # type: ignore[arg-type]
         self.assertEqual(capture.declared, frozenset({AP_5}))
+        self.assertEqual(s.followed, frozenset({AP_5}), "the radio to follow is taken back with the slots")
         self.assertTrue(s._tracker.clients[CLIENT].home, "left present, it stays present whatever the age of its attributes")
         self.assertFalse(s._tracker.clients["02:00:5e:10:00:02"].home, "left away, it stays away")
         # The radio kept for a BSSID no longer declared is removed from the broker.
         self.assertEqual([(c.key, c.action.value) for c in removals], [(AP_24, "remove")])
         self.assertEqual(broker.subscribed, [])
+
+    async def test_a_radio_to_follow_is_kept_and_refused_like_a_slot(self) -> None:
+        broker, now = _Broker(), [1000.0]
+        s, _ = service(broker, now)
+        await s._set_slot(1, "02005e000001")
+        await s._set_follow("02005e000001 02005e000002")
+        self.assertEqual(broker.last(f"{BASE}/follow"), "02005e000001 02005e000002")
+        self.assertEqual(s.followed, frozenset({AP_5}), "only a declared BSSID can be followed: the frames of the others are not kept")
+        with self.assertLogs("hnc_listener.service", "WARNING"):
+            await s._set_follow("02:00:5e:00:00:01")
+        self.assertEqual(s._follow, frozenset({AP_5, AP_24}), "a value that is no slot changes nothing")
+        await s._set_follow("")
+        self.assertEqual((broker.last(f"{BASE}/follow"), s.followed), ("", frozenset()))
+
+    async def test_the_card_stays_on_the_followed_radio_and_searches_it_once_silent(self) -> None:
+        broker, now = _Broker(), [1000.0]
+        s, _ = service(broker, now)
+        card: _Card = s._card  # type: ignore[assignment]
+        await s._set_slot(1, "02005e000001 02005e000002")
+        await s._set_follow("02005e000001")
+        loop = asyncio.create_task(s._hop_loop())
+
+        async def info() -> dict[str, object]:
+            await asyncio.sleep(0.05)
+            return json.loads(broker.last(f"{BASE}/info") or "{}")
+
+        try:
+            # Never heard: every frequency is searched, pass after pass.
+            searching = await info()
+            self.assertEqual((searching["follow"], searching["follow_since_ts"], searching["frequencies"]),
+                             ("searching", 1000, [2412, 5240]))
+            self.assertGreater(card.tuned.count(2412), 1, "a search that found nothing starts again")
+            # The other radio heard changes nothing; the followed one ends the search where it is.
+            s._tracker.beacon(RadioBeacon(AP_24, 2412, SSID, 1, 20, "wifi4"), now[0])
+            self.assertEqual((await info())["follow"], "searching")
+            now[0] = 1010.0
+            for change in s._tracker.beacon(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"), now[0]):
+                await s._publish_change(change)
+            tuned = await info()
+            self.assertEqual((tuned["follow"], tuned["follow_since_ts"], tuned["frequencies"]), ("tuned", 1010, [5240]))
+            card.tuned.clear()
+            await asyncio.sleep(0.05)
+            self.assertEqual((card.tuned, s._tuned), ([], 5240), "it stays on that frequency")
+            # Thirty seconds without a beacon: the radio is searched again.
+            now[0] = 1041.0
+            lost = await info()
+            self.assertEqual((lost["follow"], lost["follow_since_ts"]), ("searching", 1041))
+            self.assertIn(2412, card.tuned)
+            # Without a radio to follow, the card shares its time again.
+            now[0] = 1050.0
+            s._tracker.beacon(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"), now[0])
+            s._tracker.beacon(RadioBeacon(AP_24, 2412, SSID, 1, 20, "wifi4"), now[0])
+            await s._set_follow("")
+            shared = await info()
+            self.assertEqual((shared["follow"], shared["follow_since"]), ("off", None))
+        finally:
+            loop.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await loop
+
+    async def test_a_beacon_heard_beside_its_channel_names_where_the_radio_is(self) -> None:
+        s, _ = service(_Broker(), [1000.0])
+        self.assertEqual(s._home_frequency(Radio(AP_24, 2417, SSID, 1)), 2412, "received on channel 2, announced on channel 1")
+        self.assertEqual(s._home_frequency(Radio(AP_24, 2417, SSID, 3)), 2417, "a channel the card cannot listen on changes nothing")
+        self.assertEqual(s._home_frequency(Radio(AP_5, 5240, SSID, None)), 5240)
 
     async def test_nothing_is_published_without_a_broker(self) -> None:
         broker, now = _Broker(), [1000.0]

@@ -4,6 +4,10 @@
 // switch: its name, its state, what it hears, and, when something is wrong with it, what
 // to do, in the warning tone. Without any listener the source is neither a switch nor an
 // unavailable integration: one quiet block says that none is installed and that it is optional.
+//
+// A listener that can be told so offers the radio to follow: a list of the declared radios
+// it can hear, by the name of their equipment, their band and, when a listener hears it,
+// their channel. It then stays on that radio; "Automatic" shares its time between them all.
 
 /** One listener as the `network_sources` command describes it. */
 interface ListenerRow {
@@ -17,11 +21,50 @@ interface ListenerRow {
   clients?: number;
   /** Since when it is offline. */
   since?: string;
+  /** Whether it can be told a radio to follow, and the BSSID that names the radio chosen for it. */
+  can_follow?: boolean;
+  follow?: string;
+  /** What it does with that radio (silent: searched for too long), and since when. */
+  follow_state?: "tuned" | "searching" | "silent";
+  follow_since?: string;
 }
 
-/** Whether a listener needs the administrator: it is offline, or its capture stopped. */
+/** A declared radio a listener may follow: the BSSID that names it, and what the list shows. */
+interface FollowableRadio { bssid: string; node: string; label: string }
+
+/** A radio by the name of its equipment, its band and its place among the radios of that band. */
+function radioName(language: string, name: string, band: number, index?: number): string {
+  return name + " · " + band.toLocaleString(language) + " GHz" + (index ? " – " + index.toLocaleString(language) : "");
+}
+
+/**
+ * The declared radios a listener of these bands may follow, in the order of the equipment:
+ * those that declare a band it hears and a BSSID. The first BSSID of a radio names it; two
+ * radios of one band on one equipment are told apart by their place, and the channel a
+ * listener hears is given when one does.
+ */
+function followableRadios(messages: TopologyMessages, language: string,
+    nodes: {name: string; wifi_radios?: WifiRadio[]; heard_radios?: HeardRadio[]}[], bands: number[]): FollowableRadio[] {
+  const found: FollowableRadio[] = [];
+  for (const node of nodes) {
+    const radios = node.wifi_radios ?? [];
+    for (const radio of radios) {
+      const band = radio.band_ghz;
+      const bssids = radio.networks.map(network => network.bssid).filter((bssid): bssid is string => !!bssid).sort();
+      if (band == null || !bands.includes(band) || !bssids.length) continue;
+      const same = radios.filter(item => item.band_ghz === band);
+      const name = radioName(language, node.name, band, same.length > 1 ? same.indexOf(radio) + 1 : undefined);
+      const channel = node.heard_radios?.find(heard => bssids.includes(heard.bssid) && heard.channel != null)?.channel;
+      found.push({bssid: bssids[0], node: node.name, label: channel == null ? name
+        : messages.listeners.follow_channel.replace("{radio}", name).replace("{channel}", channel.toLocaleString(language))});
+    }
+  }
+  return found;
+}
+
+/** Whether a listener needs the administrator: it is offline, its capture stopped, or it no longer hears the radio it follows. */
 function listenerNeedsAttention(listener: ListenerRow): boolean {
-  return listener.state === "offline" || listener.state === "error";
+  return listener.state === "offline" || listener.state === "error" || listener.follow_state === "silent";
 }
 
 /** What a listener hears: its bands, the radios it listens to and the clients it hears. */
@@ -35,33 +78,81 @@ function listenerFacts(messages: TopologyMessages, language: string, listener: L
     listener.clients != null ? count(words.clients_one, words.clients_other, listener.clients) : ""].filter(Boolean).join(" · ");
 }
 
-/** What is wrong with a listener and what it means, or nothing for one that is fine. */
-function listenerHint(messages: TopologyMessages, language: string, listener: ListenerRow): string {
+/**
+ * What is wrong with a listener and what it means, or nothing for one that is fine.
+ * ``followed`` is the name of the radio it follows, for a listener that no longer hears it.
+ */
+function listenerHint(messages: TopologyMessages, language: string, listener: ListenerRow, followed = ""): string {
   const words = messages.listeners;
   if (listener.state === "error") return words.error_hint;
+  if (listener.follow_state === "silent" && listener.state === "listening") {
+    const lost = listener.follow_since ? Date.parse(listener.follow_since) : NaN;
+    return (Number.isFinite(lost) ? words.silent_since.replace("{time}", formatTopologyMoment(language, lost)) : words.silent_hint)
+      .replace("{radio}", followed || words.follow_label);
+  }
   if (listener.state !== "offline") return "";
   const since = listener.since ? Date.parse(listener.since) : NaN;
   return Number.isFinite(since) ? words.offline_since.replace("{time}", formatTopologyMoment(language, since)) : words.offline_hint;
 }
 
-/** One listener's block: its name and state, then what it hears or what is wrong. */
-function listenerBlock(messages: TopologyMessages, language: string, listener: ListenerRow): HTMLElement {
+/** What a listener does about the radio to follow, under its list. */
+function followHint(messages: TopologyMessages, listener: ListenerRow): string {
+  const words = messages.listeners;
+  if (!listener.follow) return words.hint_auto;
+  // A listener that no longer hears its radio says so above, in the warning tone.
+  if (listener.follow_state === "silent") return "";
+  return listener.follow_state === "searching" ? words.hint_searching : words.hint_follow;
+}
+
+/**
+ * One listener's block: its name and state, what it hears or what is wrong, then, for a
+ * listener that can be told one, the radio to follow. ``radios`` are the declared radios it
+ * may follow and ``choose`` saves a choice (null: automatic); without them the block only reads.
+ */
+function listenerBlock(messages: TopologyMessages, language: string, listener: ListenerRow,
+    radios: FollowableRadio[] = [], choose?: (bssid: string | null, list: HTMLSelectElement) => void): HTMLElement {
+  const words = messages.listeners;
   const block = document.createElement("div"), head = document.createElement("div");
   const name = document.createElement("strong"), state = document.createElement("span");
   block.className = "source-listener";
   head.className = "source-listener-head";
-  name.textContent = listener.name || messages.listeners.unnamed;
+  name.textContent = listener.name || words.unnamed;
   state.className = "source-listener-state";
-  state.textContent = messages.listeners.states[listener.state];
+  const silent = listener.follow_state === "silent" && listener.state === "listening";
+  state.textContent = words.states[silent ? "silent" : listener.state];
   head.append(name, state);
   block.append(head);
   if (listenerNeedsAttention(listener)) block.dataset.attention = "";
-  for (const text of [listenerFacts(messages, language, listener), listenerHint(messages, language, listener)]) {
-    if (!text) continue;
-    const line = document.createElement("small");
-    line.textContent = text;
-    block.append(line);
+  const followed = radios.find(radio => radio.bssid === listener.follow);
+  const line = (text: string, hint = false) => {
+    if (!text) return;
+    const small = document.createElement("small");
+    if (hint) small.className = "source-listener-hint";
+    small.textContent = text;
+    block.append(small);
+  };
+  line(listenerFacts(messages, language, listener));
+  line(listenerHint(messages, language, listener, followed?.label));
+  // An offline listener keeps its choice: the radios it can hear are not known until it is back.
+  if (!listener.can_follow || !choose || listener.state === "offline") return block;
+  const label = document.createElement("label"), caption = document.createElement("span"), list = document.createElement("select");
+  label.className = "source-listener-follow";
+  caption.textContent = words.follow_label;
+  list.dataset.listener = listener.id ?? "";
+  list.setAttribute("aria-label", words.follow_label + " · " + name.textContent);
+  list.append(new Option(words.follow_auto, ""));
+  // The radios stand under their equipment, in the order of the equipment.
+  for (const node of [...new Set(radios.map(radio => radio.node))]) {
+    const group = document.createElement("optgroup");
+    group.label = node;
+    group.append(...radios.filter(radio => radio.node === node).map(radio => new Option(radio.label, radio.bssid)));
+    list.append(group);
   }
+  list.value = followed ? followed.bssid : "";
+  list.onchange = () => choose(list.value || null, list);
+  label.append(caption, list);
+  block.append(label);
+  line(followHint(messages, listener), true);
   return block;
 }
 

@@ -76,7 +76,10 @@ station.
 
 Une carte entend un canal à la fois : avec des bornes sur plusieurs canaux, l'écouteur passe
 de l'un à l'autre, et un client qui émet peu peut être entendu avec quelques secondes de
-retard. Il n'entend pas le 6 GHz. Le signal qu'il publie (`listener_rssi`) dit comment
+retard. Il n'entend pas le 6 GHz. Pour entendre en permanence les clients d'une radio,
+choisissez-la comme **Radio à suivre** de l'écouteur dans Centre réseau : l'écouteur reste sur
+cette radio, la suit si elle change de canal, et laisse de côté les radios des autres canaux.
+Le signal qu'il publie (`listener_rssi`) dit comment
 l'écouteur entend le client, pas la qualité de la liaison du client.
 
 ## Dans Centre réseau
@@ -88,6 +91,8 @@ Wi-Fi**, sur les bandes que cet écouteur peut entendre, dans les quatre entité
 entendu sous la borne de son BSSID, ajoute à l'inventaire les clients que le routeur ne liste
 pas, et propose dans la fenêtre des radios ce que l'écouteur entend de chaque radio. L'écouteur
 publie un client quand il arrive, change de borne, part ou revient, jamais à intervalle fixe :
-Centre réseau tient un client pour présent tant que l'écouteur est en ligne et à l'écoute. Couper
+Centre réseau tient un client pour présent tant que l'écouteur est en ligne et à l'écoute.
+**Radio à suivre**, dans **Configuration → Sources réseau → Écouteurs Wi-Fi**, est écrite dans
+l'entité de ce nom de l'écouteur, avec les BSSID de la radio choisie. Couper
 **Écouteurs Wi-Fi** dans **Configuration → Sources réseau** vide ces entités : l'écouteur ne
 garde alors plus rien. Voir [Écouteurs Wi-Fi](../docs/fr/user-guide.md#écouteurs-wi-fi).

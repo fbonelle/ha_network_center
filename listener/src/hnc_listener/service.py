@@ -17,8 +17,9 @@ from pathlib import Path
 
 import aiomqtt
 
-from .addresses import SLOTS, colon, normalize, parse_slot
+from .addresses import FOLLOW, SLOTS, colon, normalize, parse_slot
 from .capture import Capture, Event, threadsafe
+from .channels import band_of, frequency_of
 from .config import Config
 from .contract import (
     HOME,
@@ -34,7 +35,7 @@ from .contract import (
 from .frames import ClientFrame
 from .hopper import HopPlan
 from .radio import Card, RadioError
-from .tracker import Action, Change, Kind, Tracker
+from .tracker import Action, Change, Kind, Radio, Tracker
 
 _LOGGER = logging.getLogger(__name__)
 _MODEL = "Wi-Fi listener (Docker)"
@@ -58,6 +59,11 @@ class Service:
         self._clock = clock
         self._tracker = Tracker(config.away_after, config.forget_after)
         self._slots: list[frozenset[str]] = [frozenset()] * SLOTS
+        # The BSSIDs of the radio to follow, as Network Center wrote them; empty for none.
+        self._follow: frozenset[str] = frozenset()
+        # What is done with that radio (``off``, ``tuned`` or ``searching``), and since when.
+        self._following = "off"
+        self._follow_since: float | None = None
         self._client: aiomqtt.Client | None = None
         # Since when no broker is connected (the start counts as such).
         self._mqtt_down_since: float | None = clock()
@@ -74,6 +80,11 @@ class Service:
     @property
     def declared(self) -> frozenset[str]:
         return frozenset().union(*self._slots)
+
+    @property
+    def followed(self) -> frozenset[str]:
+        """The BSSIDs to follow that are declared: only the frames of a declared BSSID are kept."""
+        return self._follow & self.declared
 
     # Lifecycle ---------------------------------------------------------------------------
 
@@ -156,6 +167,7 @@ class Service:
         await client.publish(contract.status_topic, ONLINE, qos=1, retain=True)
         for n in range(1, SLOTS + 1):
             await client.subscribe(contract.slot_command_topic(n), qos=1)
+        await client.subscribe(contract.follow_command_topic, qos=1)
         await client.subscribe(contract.birth_topic, qos=1)
         _LOGGER.info("Connected to the MQTT broker; %d BSSIDs declared", len(self.declared))
         async for message in client.messages:
@@ -167,18 +179,22 @@ class Service:
                     await self._announce_all()
                     await client.publish(contract.status_topic, ONLINE, qos=1, retain=True)
                 continue
+            if topic == contract.follow_command_topic:
+                await self._set_follow(payload)
+                continue
             for n in range(1, SLOTS + 1):
                 if topic == contract.slot_command_topic(n):
                     await self._set_slot(n, payload)
 
     async def _restore(self, client: aiomqtt.Client) -> list[Change]:
-        """Take back the slots, clients and radios the broker kept from the last run.
+        """Take back the slots, the radio to follow, the clients and the radios the broker kept from the last run.
 
         Returns the removals of the radios kept for BSSIDs no longer declared.
         """
         contract = self._require_contract()
         topics = [
             f"{contract.base}/bssids/+",
+            contract.follow_topic,
             f"{contract.base}/client/+/attributes",
             f"{contract.base}/client/+/state",
             f"{contract.base}/radio/+/attributes",
@@ -203,6 +219,9 @@ class Service:
                 if parsed is not None:
                     self._slots[int(parts[1]) - 1] = parsed
                     counts["slots"] += 1
+                continue
+            if parts == [FOLLOW]:
+                self._follow = parse_slot(payload) or frozenset()
                 continue
             if len(parts) != 3 or not payload:
                 continue
@@ -241,12 +260,22 @@ class Service:
             return
         contract = self._require_contract()
         self._slots[n - 1] = parsed
-        await self._publish(contract.slot_topic(n), " ".join(sorted(b.replace(":", "") for b in parsed)))
+        await self._publish(contract.slot_topic(n), _slot_text(parsed))
         for change in self._apply_declared():
             await self._publish_change(change)
         await self._publish_info()
         self._hop_wake.set()
         _LOGGER.info("BSSID list %d changed; %d BSSIDs declared", n, len(self.declared))
+
+    async def _set_follow(self, payload: str) -> None:
+        parsed = parse_slot(payload)
+        if parsed is None:
+            _LOGGER.warning("A radio to follow was refused: it does not follow the slot form")
+            return
+        self._follow = parsed
+        await self._publish(self._require_contract().follow_topic, _slot_text(parsed))
+        self._hop_wake.set()
+        _LOGGER.info("The radio to follow changed: %d BSSIDs, %d of them declared", len(parsed), len(self.followed))
 
     def _apply_declared(self) -> list[Change]:
         declared = self.declared
@@ -256,10 +285,11 @@ class Service:
 
     async def _announce_all(self) -> None:
         contract = self._require_contract()
-        for topic, payload in [contract.info_config(), *contract.slot_configs()]:
+        for topic, payload in [contract.info_config(), *contract.slot_configs(), contract.follow_config()]:
             await self._publish(topic, payload)
         for n in range(1, SLOTS + 1):
-            await self._publish(contract.slot_topic(n), " ".join(sorted(b.replace(":", "") for b in self._slots[n - 1])))
+            await self._publish(contract.slot_topic(n), _slot_text(self._slots[n - 1]))
+        await self._publish(contract.follow_topic, _slot_text(self._follow))
         for bssid, radio in list(self._tracker.radios.items()):
             if radio.announced:
                 await self._publish_change(Change(Kind.RADIO, bssid, Action.ANNOUNCE))
@@ -310,6 +340,8 @@ class Service:
             usable=self._frequencies,
             clients=sum(1 for c in self._tracker.clients.values() if c.home),
             dropped=self._dropped[0],
+            follow=self._following,
+            follow_since=self._follow_since,
         )
         await self._publish(contract.info_topic, payload)
 
@@ -333,8 +365,10 @@ class Service:
                 changes = self._tracker.client_frame(event, now)
             else:
                 changes = self._tracker.beacon(event, now)
-                if any(c.action is Action.ANNOUNCE for c in changes):
-                    # A radio found: the plan may leave the sweep.
+                if any(c.action is Action.ANNOUNCE for c in changes) or (
+                    self._following == "searching" and event.bssid in self._follow
+                ):
+                    # A radio found, or the followed radio heard again: the plan may leave the sweep.
                     self._hop_wake.set()
             for change in changes:
                 await self._publish_change(change)
@@ -344,10 +378,16 @@ class Service:
         failed_until: dict[int, float] = {}
         while True:
             now = self._clock()
-            heard = {b: (r.frequency, r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon}
-            cycle, sweep = plan.cycle(now, self.declared, heard)
+            heard = {b: (self._home_frequency(r), r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon}
+            followed = self.followed
+            cycle, sweep = plan.cycle(now, self.declared, heard, followed)
             cycle = tuple(f for f in cycle if failed_until.get(f, 0.0) <= now)
-            if cycle != self._listening:
+            # With a radio to follow, the pass stays on it, or searches it on every frequency.
+            following = "off" if not followed or not cycle else "searching" if sweep else "tuned"
+            if cycle != self._listening or following != self._following:
+                if following != self._following:
+                    self._following, self._follow_since = following, now
+                    _LOGGER.info("The radio to follow: %s", following)
                 self._listening = cycle
                 await self._publish_info()
             if not cycle:
@@ -355,6 +395,7 @@ class Service:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._hop_wake.wait(), 60.0)
                 continue
+            completed = True
             for frequency in cycle:
                 if frequency != self._tuned:
                     try:
@@ -369,10 +410,27 @@ class Service:
                 self._hop_wake.clear()
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._hop_wake.wait(), self._config.dwell)
+                if following == "searching" and self._followed_heard_since(now):
+                    # Found: the search ends here, and the next pass stays on its frequency.
+                    completed = False
+                    break
                 if self._hop_wake.is_set() and not sweep:
                     break
-            if sweep:
+            if sweep and completed:
                 plan.swept(self._clock(), self.declared)
+
+    def _home_frequency(self, radio: Radio) -> int:
+        """The frequency of the channel a radio announces, when the card can listen on it.
+
+        A 2.4 GHz beacon is also received one or two channels away from its own: the channel
+        the beacon names is where the radio is, and where the card hears it best.
+        """
+        band = band_of(radio.frequency)
+        announced = frequency_of(radio.channel, band) if radio.channel is not None and band is not None else None
+        return announced if announced in self._frequencies else radio.frequency
+
+    def _followed_heard_since(self, moment: float) -> bool:
+        return any((radio := self._tracker.radios.get(bssid)) is not None and radio.last_beacon >= moment for bssid in self.followed)
 
     async def _tick_loop(self) -> None:
         while True:
@@ -403,3 +461,8 @@ class Service:
         if self._contract is None:
             raise RuntimeError("the listener has not started")
         return self._contract
+
+
+def _slot_text(bssids: frozenset[str]) -> str:
+    """BSSIDs as a text entity carries them: 12 hexadecimal digits each, sorted, one space apart."""
+    return " ".join(sorted(b.replace(":", "") for b in bssids))

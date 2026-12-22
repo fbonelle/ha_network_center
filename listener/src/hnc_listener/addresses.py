@@ -2,8 +2,10 @@
 
 Network Center fills up to ``SLOTS`` text entities, each with at most ``PER_SLOT`` BSSIDs
 written as 12 lowercase hexadecimal digits separated by one space. That form fits the 255
-characters Home Assistant allows for an entity state (19 x 12 + 18 = 246). Inside the
-listener every address is a lowercase, colon-separated string such as ``02:00:5e:00:00:01``.
+characters Home Assistant allows for an entity state (19 x 12 + 18 = 246). One more text
+entity, in the same form, holds the BSSIDs of the radio to follow, empty when the listener
+shares its time between the declared radios. Inside the listener every address is a
+lowercase, colon-separated string such as ``02:00:5e:00:00:01``.
 """
 
 from __future__ import annotations
@@ -14,6 +16,9 @@ from collections.abc import Iterable
 # Number of "BSSIDs to listen to" text entities, and the BSSIDs one of them holds.
 SLOTS = 4
 PER_SLOT = 19
+
+# The "radio to follow" text entity holds the BSSIDs of one radio, in the form of a slot.
+FOLLOW = "follow"
 
 # The pattern declared in MQTT discovery: Home Assistant refuses a value that does not match.
 SLOT_PATTERN = r"^$|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$"

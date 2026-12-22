@@ -258,6 +258,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The listeners' entities, and the BSSID slots kept equal to the declared radios.
         self.listener_cache = ListenerCache()
         self.listener_slots = ListenerSlots(hass)
+        # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
+        self.listener_radios: dict[str, str] = {}
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -538,7 +540,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.effects.run("incident_events", self._announce_incidents, changes, old_ids)
         # The listeners receive the declared BSSIDs, or nothing while their source is off.
         self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(entities),
-                         self.topology, LISTENER_SOURCE not in self.source_states.disabled, now)
+                         self.topology, LISTENER_SOURCE not in self.source_states.disabled, now, self.listener_radios)
         payload, previous_evidence = self._build_snapshot(readings, entities, now)
         if payload == self.snapshot:
             return
@@ -662,7 +664,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 self.topology, self.source_states, entities, self._entry_options),
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
-                LISTENER_SOURCE not in self.source_states.disabled),
+                LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
             supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,

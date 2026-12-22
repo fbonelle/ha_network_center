@@ -8,7 +8,7 @@ import unittest
 from hnc_listener.addresses import PER_SLOT, SLOTS, colon, compact, is_unicast, normalize, parse_slot, slot_values
 from hnc_listener.capture_filter import NOTHING, FilterError, capture_filter, compile_filter
 from hnc_listener.channels import band_of, channel_of, enabled_frequencies, frequency_of
-from hnc_listener.hopper import FULL_SWEEP_EVERY, RETRY_UNHEARD_AFTER, STALE_AFTER, HopPlan
+from hnc_listener.hopper import FOLLOW_LOST_AFTER, FULL_SWEEP_EVERY, RETRY_UNHEARD_AFTER, STALE_AFTER, HopPlan
 from synthetic import AP_5, AP_24
 
 IW_INFO = """Wiphy phy0
@@ -121,6 +121,34 @@ class Plan(unittest.TestCase):
         plan = HopPlan(self.FREQUENCIES)
         plan.swept(0, frozenset({AP_5}))
         self.assertTrue(plan.cycle(5, self.DECLARED, {AP_5: (5240, 4.0)})[1])
+
+    def test_a_followed_radio_keeps_the_card_on_its_frequency(self) -> None:
+        plan = HopPlan(self.FREQUENCIES)
+        heard = {AP_5: (5240, 100.0), AP_24: (2462, 100.0)}
+        follow = frozenset({AP_5})
+        self.assertEqual(plan.cycle(101, self.DECLARED, heard, follow), ((5240,), False), "the other radio is left aside")
+        # Neither the six-hour sweep nor a declared BSSID nobody heard takes the card away from it.
+        late = FULL_SWEEP_EVERY + 5
+        self.assertEqual(plan.cycle(late, self.DECLARED, {AP_5: (5240, late - 1)}, follow), ((5240,), False))
+
+    def test_a_followed_radio_that_falls_silent_is_searched_until_heard_again(self) -> None:
+        plan = HopPlan(self.FREQUENCIES)
+        follow = frozenset({AP_5})
+        self.assertEqual(plan.cycle(0, self.DECLARED, {}, follow), (self.FREQUENCIES, True), "never heard: searched")
+        heard = {AP_5: (5240, 100.0)}
+        self.assertEqual(plan.cycle(100 + FOLLOW_LOST_AFTER - 1, self.DECLARED, heard, follow), ((5240,), False))
+        self.assertEqual(plan.cycle(100 + FOLLOW_LOST_AFTER, self.DECLARED, heard, follow), (self.FREQUENCIES, True))
+        plan.swept(140, self.DECLARED)
+        self.assertEqual(plan.cycle(141, self.DECLARED, heard, follow), (self.FREQUENCIES, True), "a sweep that found nothing is followed by another")
+        # Heard again on another channel: the card stays there.
+        self.assertEqual(plan.cycle(151, self.DECLARED, {AP_5: (5180, 150.0)}, follow), ((5180,), False))
+
+    def test_the_latest_beacon_of_a_radio_with_several_networks_decides(self) -> None:
+        plan = HopPlan(self.FREQUENCIES)
+        heard = {AP_5: (5180, 90.0), AP_24: (5240, 100.0)}
+        self.assertEqual(plan.cycle(101, self.DECLARED, heard, frozenset({AP_5, AP_24})), ((5240,), False))
+        self.assertEqual(plan.followed_frequency(101, {AP_5: (5745, 100.0)}, frozenset({AP_5})), None,
+                         "a frequency the card cannot listen on is no place to stay")
 
 
 if __name__ == "__main__":

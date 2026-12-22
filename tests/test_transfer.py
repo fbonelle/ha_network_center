@@ -50,6 +50,8 @@ class TransferTests(unittest.TestCase):
             # Only the changed thresholds are stored; a refused Wi-Fi proposal is a decision to keep.
             "thresholds": {"signal_good_dbm": -55, "availability_good_percent": 99.5},
             "refused_wifi_proposals": [[ROOT, "Synthetic guests", None], [ROOT, "Synthetic", "02:00:00:00:00:0a"]],
+            # The radio a Wi-Fi listener follows: the listener, then one BSSID of that radio.
+            "listener_radios": {"020000000001": "02:00:00:00:00:0a"},
         }
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={**options, "unrelated_runtime_option": True})

@@ -99,7 +99,7 @@ function topologyLocale(preferredLanguage?: string): { language: string; message
 const KNOWN_ERROR_CODES = new Set([
   // The integration's commands.
   "backup_failed", "busy", "existing_tracker", "in_use", "invalid_association", "invalid_format", "invalid_placement",
-  "invalid_ports", "invalid_radios", "invalid_ranges", "invalid_setting", "invalid_thresholds", "invalid_topology",
+  "invalid_ports", "invalid_radio", "invalid_radios", "invalid_ranges", "invalid_setting", "invalid_thresholds", "invalid_topology",
   "inventory_changed", "inventory_in_use", "not_found", "not_loaded", "revision_conflict", "settings_changed",
   "settings_unavailable", "stale", "too_many", "unavailable", "unknown_node", "unknown_recipient", "unknown_source",
   // Home Assistant's WebSocket API.

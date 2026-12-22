@@ -207,8 +207,10 @@
                     ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
                     : [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
                         listeners:window.listenerRows ?? [
-                          {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1},
-                          {id:"020000000002",name:"Attic listener",state:"offline",since:"2026-03-29T14:02:00Z"}]}])];
+                          {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
+                           ...(window.listenerFollow ? {follow:window.listenerFollow,follow_state:window.listenerFollowState ?? "tuned",
+                                                        follow_since:"2026-03-29T14:02:00Z"} : {})},
+                          {id:"020000000002",name:"Attic listener",state:"offline",since:"2026-03-29T14:02:00Z",can_follow:true}]}])];
         }
         if (type === "ha_network_center/merge_equipment") {
           if (message.confirmation) window.mergedDevice = message.remove;
@@ -237,6 +239,12 @@
           if (message.node_ids.some(id => window.refuseUpdates?.includes(id))) throw {code:"settings_changed", message:"changed"};
           window.bulkUpdate=message;
           return {updated:message.node_ids.length};
+        }
+        if (type === "ha_network_center/set_listener_radio") {
+          window.listenerWrite=message;
+          if (window.listenerRefusal) throw {code:window.listenerRefusal};
+          window.listenerFollow=message.bssid;
+          return null;
         }
         if (type === "ha_network_center/set_wifi_radios") {
           window.radioWrite=message;
@@ -2673,6 +2681,18 @@
           "A search must open the section that holds the setting");
         settingsSearch.value = "";
         settingsSearch.dispatchEvent(new Event("input"));
+        // A router with two 5 GHz radios and a 6 GHz one, and an access point: the radios a listener may follow.
+        publishAll({...snapshot, revision: 911, nodes: [
+          {...nodes[0], node_type:"router", wifi_radios:[
+            {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}]},
+            {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]},
+            {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:06"}, {ssid:"Demo-IoT", bssid:"02:00:00:00:00:16"}]},
+            {band_ghz:6, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:07"}]},
+            {networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:08"}]}],
+            heard_radios:[{bssid:"02:00:00:00:00:16", band_ghz:5, channel:100}]},
+          {...nodes[1], node_type:"access_point", wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:25"}]}]},
+          ...nodes.slice(2)]});
+        await settle();
         settingsTab("sources").click();
         const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector("summary")?.textContent==="Intégrations et protocoles réseau");
         providerSection.open = true;
@@ -2697,9 +2717,53 @@
           "An offline listener must say since when and what it means: "+listenerBlocks[1]?.textContent);
         assert(getComputedStyle(listenerBlocks[1]).borderTopColor!==getComputedStyle(listenerBlocks[0]).borderTopColor,
           "A listener to check must be drawn in the warning tone");
+        // The radio to follow: a list of the declared radios the listener can hear, by equipment, band,
+        // place and channel; an offline listener offers none, and no BSSID is ever shown or typed.
+        const followList = () => providerSection.querySelector('select[data-listener="020000000001"]');
+        const followOptions = [...followList().options].map(option => option.textContent);
+        assert(listenerBlocks[0].querySelector(".source-listener-follow span").textContent==="Radio à suivre" &&
+          followList().getAttribute("aria-label")==="Radio à suivre · Garage listener" && followList().value==="" &&
+          followOptions.join(" | ")===["Automatique : toutes les radios, à tour de rôle", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
+            `${nodes[0].name} · 5 GHz – 2 (canal 100)`, `${nodes[1].name} · 5 GHz`].join(" | ") &&
+          [...followList().querySelectorAll("optgroup")].map(group => group.label).join()===[nodes[0].name, nodes[1].name].join() &&
+          !listenerBlocks[1].querySelector("select") && !providerSection.textContent.includes("02:00:00"),
+          "The radio to follow must offer the radios of the listener's bands by their names: "+followOptions.join(" | "));
+        assert(listenerBlocks[0].querySelector(".source-listener-hint").textContent==="Il partage son temps entre les canaux de vos radios.",
+          "Without a radio to follow the listener must say that it shares its time");
+        followList().value = "02:00:00:00:00:06";
+        followList().dispatchEvent(new Event("change"));
+        await settle();
+        assert(JSON.stringify(window.listenerWrite)===JSON.stringify({type:"ha_network_center/set_listener_radio", listener_id:"020000000001",
+            bssid:"02:00:00:00:00:06", previous:null}) && followList().value==="02:00:00:00:00:06" && followList().getRootNode().activeElement===followList() &&
+          followList().closest(".source-listener").querySelector(".source-listener-hint").textContent==="Il reste sur cette radio et la suit si elle change de canal.",
+          "A chosen radio must be saved at once, shown and keep the focus: "+JSON.stringify(window.listenerWrite));
+        // A refusal is told above the sources, and the list shows what holds.
+        window.listenerRefusal = "settings_changed";
+        followList().value = "";
+        followList().dispatchEvent(new Event("change"));
+        await settle();
+        assert(window.listenerWrite.bssid===null && window.listenerWrite.previous==="02:00:00:00:00:06" && followList().value==="02:00:00:00:00:06" &&
+          providerSection.textContent.includes("Le choix a changé entre-temps ; la liste a été relue."),
+          "A refused choice must be told and the list must show what holds");
+        delete window.listenerRefusal;
+        // A followed radio that stays silent makes the listener one to check, in the warning tone.
+        window.listenerFollowState = "silent";
+        const arpSwitch = () => providerSection.querySelector("fieldset:nth-of-type(2) input");
+        arpSwitch().click(); await settle();
+        const silentBlock = followList().closest(".source-listener");
+        assert("attention" in silentBlock.dataset && silentBlock.querySelector(".source-listener-state").textContent==="n’entend plus la radio suivie" &&
+          new RegExp(`^${nodes[0].name} · 5 GHz – 2 \\(canal 100\\) est silencieuse depuis .+\\. L’écouteur la cherche sur les autres canaux\\.$`)
+            .test(silentBlock.querySelectorAll("small")[1].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
+          [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"))
+            .querySelector("small[data-attention]").textContent==="2 écouteurs à vérifier",
+          "A listener that no longer hears its radio must say so: "+silentBlock.textContent);
+        delete window.listenerFollowState; delete window.listenerFollow;
+        arpSwitch().click(); await settle();
+        publishAll({...snapshot, revision: 91});
+        await settle();
         // Without a listener the source is no switch and no unavailable integration: one block says it is optional.
         window.listenerRows = [];
-        arp.click(); await settle();
+        arpSwitch().click(); await settle();
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
         const absentListener = providerSection.querySelector(".source-absent");

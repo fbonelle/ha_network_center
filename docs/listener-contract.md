@@ -30,6 +30,8 @@ QoS 1 and retained, except the commands.
 | `info` | The listener's state and description (JSON, see below). |
 | `bssids/<n>` | Slot `n` (1–4): the BSSIDs it holds, as the listener applies them. |
 | `bssids/<n>/set` | Command: a new value for slot `n`. Not retained. |
+| `follow` | The BSSIDs of the radio to follow, as the listener applies them; empty for none. |
+| `follow/set` | Command: a new radio to follow. Not retained. |
 | `client/<mac>/state` | `home` or `not_home`. |
 | `client/<mac>/attributes` | Where and when the client was heard (JSON). |
 | `radio/<bssid>/state` | The radio's primary channel number. |
@@ -46,6 +48,7 @@ unique identifiers are `hnc_listener_<id>_<object_id>`.
 | Entity | Object id | Notes |
 | --- | --- | --- |
 | `text` ×4, configuration | `bssids_1` … `bssids_4` | Pattern `^$\|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$`, at most 255 characters. |
+| `text`, configuration, optional | `follow` | The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none. |
 | `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (capture stopped); attributes from `info`. |
 | `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
 | `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
@@ -65,6 +68,24 @@ Center compares the published slots with what it declares and writes them again.
 
 The listener keeps only the frames whose first, second or third address is a declared BSSID;
 the kernel drops every other frame before the listener reads it.
+
+## Radio to follow
+
+A listener may offer the `follow` entity. It holds the BSSIDs one radio broadcasts, in the form
+of a slot; empty, the listener shares its time between the declared radios as the listening
+plan says. With a value, the listener follows the BSSIDs of it that are declared (the frames
+of the others are not kept): it stays on the frequency where it last heard one of them, so it
+hears every client of that radio all the time, and leaves the other radios aside, except those
+that share the channel, whose frames it keeps as before. When none of those BSSIDs has been
+heard for 30 seconds (the radio changed channel, or stopped), it goes through every usable
+frequency, pass after pass, until it hears one again, and stays there. `info` says what it
+does (`follow`: `off`, `tuned` or `searching`, with the time that began). The listener checks
+a value against the pattern, ignores one that does not follow it, publishes the value back on
+`follow`, and takes it back from its retained state after a restart.
+
+Network Center writes this entity like a slot, with the BSSIDs of the declared radio an
+administrator chose for that listener, and empties it while its **Wi-Fi listeners** source is
+off. A listener without the entity is never told a radio to follow.
 
 ## Clients
 
@@ -129,6 +150,8 @@ longer declared has its entity removed.
 | `frequencies` | Frequencies (MHz) listened to now, in turn. |
 | `clients` | Clients currently `home`. |
 | `dropped` | Frames dropped because the listener could not keep up. |
+| `follow` | What the listener does with the radio to follow: `off` without one (or with none of its BSSIDs declared), `tuned` while it stays on that radio, `searching` while the radio is silent and looked for on every frequency. |
+| `follow_since`, `follow_since_ts` | Since when `follow` holds that value (ISO 8601 UTC, Unix seconds); null while `off`. |
 
 ## What Network Center does with it
 
@@ -138,7 +161,9 @@ A listener is optional, and there may be several: each is read on its own, and n
 It fills each listener's slots with the BSSIDs it declares on the bands that listener supports
 (`supported_bands`), and those whose band it does not declare, while its supervision runs,
 writing a slot only when its published value differs, and empties every slot while its
-**Wi-Fi listeners** source is turned off. A client tracker that is `home` with a declared BSSID
+**Wi-Fi listeners** source is turned off. It fills the `follow` entity of a listener the same
+way, with the BSSIDs of the radio chosen for it in **Configuration → Network sources**, and
+lists a listener among those to check once it has searched that radio for two minutes. A client tracker that is `home` with a declared BSSID
 places that client under the access point of the BSSID, as an estimate below what a router or
 the client's own BSSID names, and counts as presence evidence of the rank of a network scan; the
 client joins the inventory by its `mac`. Since a listener publishes a client on change only,
@@ -156,4 +181,7 @@ One card hears one channel at a time. While a declared BSSID has not been found,
 beacons stopped where it was, the listener goes through every usable 2.4 and 5 GHz frequency;
 otherwise it stays on the frequencies of the declared radios, 250 ms each (`DWELL_MS`). A
 BSSID a sweep did not find is looked for again after 30 minutes, and every frequency is swept
-every six hours. The listener transmits nothing: monitor mode only receives.
+every six hours. With a radio to follow (see above) the listener stays on that radio instead,
+and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
+away from its own: the listener goes by the channel the beacon announces. The listener
+transmits nothing: monitor mode only receives.

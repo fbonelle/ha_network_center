@@ -5,6 +5,11 @@ stopped beaconing where it was, the card sweeps every usable frequency; otherwis
 on the frequencies of the declared radios it heard. A full sweep also runs every six hours,
 so that a radio which changed channel without going silent is found again.
 
+A listener may be told one radio to follow (the BSSIDs that radio broadcasts). It then stays
+on the frequency of that radio, where it hears every client of the radio all the time, and
+leaves the other radios aside. A followed radio that falls silent (it changed channel, or
+stopped) is searched on every frequency, pass after pass, until it is heard again.
+
 The plan holds no clock: the caller gives it the time and the radios it knows.
 """
 
@@ -18,6 +23,9 @@ FULL_SWEEP_EVERY = 6 * 3600.0
 STALE_AFTER = 600.0
 # A BSSID a sweep did not find is looked for again after this long.
 RETRY_UNHEARD_AFTER = 1800.0
+# A followed radio whose last beacon is older than this is searched on every frequency.
+# A radio beacons about ten times a second: thirty seconds of silence is no missed beacon.
+FOLLOW_LOST_AFTER = 30.0
 
 
 @dataclass(slots=True)
@@ -28,17 +36,37 @@ class HopPlan:
     last_full_sweep: float | None = None
     searched_at: dict[str, float] = field(default_factory=dict)
 
-    def cycle(self, now: float, declared: frozenset[str], heard: Mapping[str, tuple[int, float]]) -> tuple[tuple[int, ...], bool]:
+    def cycle(
+        self,
+        now: float,
+        declared: frozenset[str],
+        heard: Mapping[str, tuple[int, float]],
+        follow: frozenset[str] = frozenset(),
+    ) -> tuple[tuple[int, ...], bool]:
         """The frequencies of the next pass, and whether that pass is a sweep.
 
-        ``heard`` maps a BSSID to the frequency and time of its last beacon.
+        ``heard`` maps a BSSID to the frequency and time of its last beacon. ``follow`` holds
+        the BSSIDs of the radio to follow, those that are declared: the pass is then the one
+        frequency of that radio while it is heard, and a sweep that searches it otherwise.
         """
         if not declared or not self.frequencies:
             return (), False
+        if follow:
+            found = self.followed_frequency(now, heard, follow)
+            return ((found,), False) if found is not None else (self.frequencies, True)
         focus = sorted({heard[b][0] for b in declared if b in heard and heard[b][0] in self.frequencies})
         if not focus or self._sweep_due(now, declared, heard):
             return self.frequencies, True
         return tuple(focus), False
+
+    def followed_frequency(self, now: float, heard: Mapping[str, tuple[int, float]], follow: frozenset[str]) -> int | None:
+        """Where the followed radio is heard now: the frequency of its latest beacon, None once it is silent."""
+        fresh = [
+            (heard[bssid][1], heard[bssid][0])
+            for bssid in follow
+            if bssid in heard and heard[bssid][0] in self.frequencies and now - heard[bssid][1] < FOLLOW_LOST_AFTER
+        ]
+        return max(fresh)[1] if fresh else None
 
     def swept(self, now: float, declared: frozenset[str]) -> None:
         """Record a completed sweep of every frequency."""

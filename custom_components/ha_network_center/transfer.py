@@ -34,6 +34,7 @@ from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES
 from .icons import ICON_PATTERN
 from .inventory_insights import PROFILE_FIELDS, PROFILE_MAX_LENGTH
+from .listeners import LISTENER_RADIOS
 from .models import MAX_CONNECTIVITY_MAX_AGE, Source
 from .provider_settings import DISABLED_SOURCES
 from .address_plan import ASSIGNMENTS, validated_ranges
@@ -317,7 +318,7 @@ def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, PROBE_START_HOUR, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
-            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS)
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, LISTENER_RADIOS)
     # The alert rules, the typed identities and the changed thresholds are always written, empty
     # when there are none: a backup without them was made by a version that did not carry them
     # (see kept_options).
@@ -367,6 +368,8 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(REFUSED_PROPOSALS)] = [vol.ExactSequence([
             vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=64)),
             vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"))])]
+        # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.
+        options[vol.Optional(LISTENER_RADIOS)] = {vol.Match(r"^[0-9a-f]{12}$"): vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")}
         options.update({vol.Optional(key): bool for key in NETWORK_CONTROLS})
         options[vol.Optional(STATUS_ANIMATIONS)] = bool
         options[vol.Optional(APPEARANCE)] = vol.In(APPEARANCES)
