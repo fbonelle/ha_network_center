@@ -57,7 +57,13 @@ PYTHONPATH=src:tests /tmp/listener/bin/python -m coverage run -m unittest discov
 /tmp/listener/bin/python -m coverage report
 ```
 
-The **Listener** workflow runs the same tests while it builds the test image, then checks the types of the service inside the image with the repository's `mypy.ini`.
+The **Listener** workflow runs the same tests while it builds the test image, then checks the types of the service inside the image with the repository's `mypy.ini`. The base image of `listener/Dockerfile` is named by its tag and pinned by its digest, and the workflow refuses one that is not; Dependabot proposes the next digest and the next pins. After a change of the pins (`listener/pyproject.toml`, `listener/requirements-test.in`), compile the two lock files again, or the workflow fails on their difference:
+
+```sh
+cd listener
+uv pip compile pyproject.toml --python-version 3.14 --generate-hashes --no-header -o requirements.lock
+uv pip compile requirements-test.in --python-version 3.14 --generate-hashes --no-header -o requirements-test.lock
+```
 
 See the [user guide](user-guide.md#troubleshooting) for diagnostic logging.
 

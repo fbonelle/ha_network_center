@@ -51,7 +51,9 @@ jobs:
       - name: Runtime image
         run: |
           docker build --target runtime --tag hnc-listener listener
-          base=$(sed -n 's/^ARG PYTHON_IMAGE=//p' listener/Dockerfile)
+          # The base image is pinned by its digest in the Dockerfile; the tag beside it is for the reader.
+          base=$(sed -n 's/^FROM \([^ ]*\) AS base$/\1/p' listener/Dockerfile)
+          [[ "$base" == *@sha256:* ]] || { echo "::error::The base image of the listener is not pinned by its digest."; exit 1; }
           docker buildx imagetools inspect "$base" --format 'Base image: {{.Name}} {{.Manifest.Digest}}'
           docker run --rm --entrypoint python hnc-listener -c 'import hnc_listener.service, hnc_listener.capture_filter as f; f.compile_filter(f.NOTHING)'
           docker run --rm --entrypoint iw hnc-listener --version

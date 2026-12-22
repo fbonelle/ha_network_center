@@ -12,3 +12,14 @@ updates:
     directory: /.github
     schedule:
       interval: weekly
+  # The Wi-Fi listener image: the digest of its base image, and the pins of its project. A
+  # change of pins needs its two lock files compiled again (docs/development.md): the Listener
+  # workflow fails until they match.
+  - package-ecosystem: docker
+    directory: /listener
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /listener
+    schedule:
+      interval: weekly

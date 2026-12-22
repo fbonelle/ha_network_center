@@ -4,12 +4,11 @@
 #   test     runs the unit tests inside the image (the CI builds it)
 #   runtime  the service (default)
 #
-# The base image is Debian trixie with Python 3.14. The listener needs libpcap (to compile
-# its kernel filter, loaded with ctypes) and iw (to drive the card in monitor mode); nothing
-# else is installed.
-ARG PYTHON_IMAGE=python:3.14-slim-trixie
-
-FROM ${PYTHON_IMAGE} AS base
+# The base image is Debian trixie with Python 3.14, named by its tag and pinned by its digest:
+# an image built twice starts from the same layers, and Dependabot proposes the next digest
+# (.github/dependabot.yml). The listener needs libpcap (to compile its kernel filter, loaded
+# with ctypes) and iw (to drive the card in monitor mode); nothing else is installed.
+FROM python:3.14-slim-trixie@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpcap0.8t64 iw \
     && rm -rf /var/lib/apt/lists/*
