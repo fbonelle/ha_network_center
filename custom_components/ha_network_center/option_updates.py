@@ -35,7 +35,7 @@ from .const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
-from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, chosen_radios
+from .listeners import LISTENER_RADIOS, chosen_radios
 from .network_sources import NetworkSources
 from .provider_settings import DISABLED_SOURCES
 from .radio_changes import seen_tokens
@@ -89,7 +89,7 @@ class OptionUpdates:
         # Defined by the runtime class this is mixed into, and by its other parts.
         def publish_fields(self, **fields: Any) -> None: ...
         def absence_payload(self) -> dict[str, Any]: ...
-        def empty_listener_slots(self) -> None: ...
+        def sync_listener_clearing(self) -> None: ...
         def refresh(self, _event: Any = None) -> None: ...
         def request_refresh(self, _event: Any) -> None: ...
         def start(self) -> None: ...
@@ -122,10 +122,9 @@ class OptionUpdates:
         # request that started it, but no later request joins it and its result is not kept.
         self.assembled_generation += 1
 
-    def _apply_disabled_sources(self, options: Mapping[str, Any], refresh: bool) -> bool:
-        """Follow the network source switches; returns whether the Wi-Fi listeners were just turned off."""
+    def _apply_disabled_sources(self, options: Mapping[str, Any], refresh: bool) -> None:
+        """Follow the network source switches."""
         disabled = set(options.get(DISABLED_SOURCES, ()))
-        listeners_turned_off = LISTENER_SOURCE in disabled and LISTENER_SOURCE not in self.source_states.disabled
         if self.source_states.disabled != disabled:
             self.source_states.disabled = disabled
             self.source_repairs.disabled_sources = disabled
@@ -134,7 +133,6 @@ class OptionUpdates:
             self.topology.network_sources = NetworkSources(self.topology)
             if refresh:
                 self.request_refresh(None)
-        return listeners_turned_off
 
     @callback
     def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:
@@ -175,7 +173,7 @@ class OptionUpdates:
             self.listener_radios = radios
             if refresh:
                 self.request_refresh(None)
-        listeners_turned_off = self._apply_disabled_sources(options, refresh)
+        self._apply_disabled_sources(options, refresh)
         self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
         self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
                                    "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
@@ -206,10 +204,11 @@ class OptionUpdates:
                     self.publish_fields(paused_since=now, **panel_settings)
                 self.start()
             _LOGGER.info("Network supervision changed: enabled=%s", enabled)
-        if refresh and listeners_turned_off and self.paused_since is not None:
+        if refresh:
             # A refresh empties the listeners while supervision runs. None runs during a pause,
-            # and a listener must keep nothing to listen to once its source is off: it is emptied here.
-            self.empty_listener_slots()
+            # and a listener must keep nothing to listen to once its source is off: the watch
+            # empties it then, and ends as soon as the pause or the source being off does.
+            self.sync_listener_clearing()
         if refresh:
             self.publish_fields(**panel_settings)
         settings = {}

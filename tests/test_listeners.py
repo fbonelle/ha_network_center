@@ -16,6 +16,7 @@ import probatio as vol
 
 from custom_components.ha_network_center import listeners
 from custom_components.ha_network_center.listeners import (
+    ListenerClearing,
     LISTENER_SOURCE,
     Heard,
     ListenerCache,
@@ -1018,7 +1019,7 @@ class BoundedReadingTests(TestCase):
 class PausedSourceTests(TestCase):
     """Turning the listeners' source off leaves them nothing to listen to, supervision paused or not."""
 
-    def runtime(self, paused):
+    def runtime(self, paused, *, wired=True):
         from custom_components.ha_network_center.coordinator import Runtime
         from custom_components.ha_network_center.topology import Topology
 
@@ -1026,9 +1027,11 @@ class PausedSourceTests(TestCase):
             runtime = Runtime(MagicMock(), Topology([]), "synthetic-entry", None)
         runtime.absence_store = MagicMock()
         runtime.paused_since = 100.0 if paused else None
-        runtime.listener_slots.reconcile = MagicMock(return_value=0)
-        for name in ("request_refresh", "refresh", "publish_fields", "start", "stop"):
-            setattr(runtime, name, MagicMock())
+        runtime.listener_clearing = MagicMock()
+        if wired:
+            # The option update is read alone: what a start and a stop do has its own test below.
+            for name in ("request_refresh", "refresh", "publish_fields", "start", "stop"):
+                setattr(runtime, name, MagicMock())
         return runtime
 
     def options(self, *, off, enabled):
@@ -1037,34 +1040,243 @@ class PausedSourceTests(TestCase):
 
         return {DISABLED_SOURCES: [LISTENER_SOURCE] if off else [], SUPERVISION_ENABLED: enabled, SUPERVISION_CHANGED_AT: 100.0}
 
-    def test_the_source_turned_off_during_a_pause_empties_the_listeners_at_once(self):
-        runtime = self.runtime(paused=True)
-        with patch("custom_components.ha_network_center.coordinator.er"):
-            runtime.apply_supervision_options(self.options(off=True, enabled=False))
-            runtime.listener_slots.reconcile.assert_called_once()
-            self.assertIs(runtime.listener_slots.reconcile.call_args.args[2], False, "every slot and the radio to follow are emptied")
-            runtime.apply_supervision_options(self.options(off=True, enabled=False))
-            runtime.listener_slots.reconcile.assert_called_once()
+    def watch(self, runtime):
+        """What the option update asked of the watch, in order."""
+        return [call[0] for call in runtime.listener_clearing.method_calls]
 
-    def test_a_pause_and_the_source_turned_off_in_one_save_empty_them_too(self):
-        runtime = self.runtime(paused=False)
-        with patch("custom_components.ha_network_center.coordinator.er"):
-            runtime.apply_supervision_options(self.options(off=True, enabled=False))
-        self.assertEqual(runtime.paused_since, 100.0)
-        runtime.listener_slots.reconcile.assert_called_once()
-        self.assertIs(runtime.listener_slots.reconcile.call_args.args[2], False)
+    def test_the_source_turned_off_during_a_pause_arms_the_watch(self):
+        runtime = self.runtime(paused=True)
+        runtime.apply_supervision_options(self.options(off=True, enabled=False))
+        self.assertEqual(self.watch(runtime), ["arm"], "the watch empties the listeners at once and keeps them empty")
+
+    def test_the_source_turned_on_again_during_the_pause_ends_the_watch(self):
+        runtime = self.runtime(paused=True)
+        runtime.apply_supervision_options(self.options(off=True, enabled=False))
+        runtime.apply_supervision_options(self.options(off=False, enabled=False))
+        self.assertEqual(self.watch(runtime), ["arm", "disarm"], "no clear lands once the source is on again")
 
     def test_while_supervision_runs_the_refresh_empties_them(self):
         runtime = self.runtime(paused=False)
         runtime.apply_supervision_options(self.options(off=True, enabled=True))
-        runtime.listener_slots.reconcile.assert_not_called()
+        self.assertEqual(self.watch(runtime), ["disarm"], "the refresh empties them and tries a failed write again")
         runtime.request_refresh.assert_called()
 
-    def test_the_source_turned_on_or_a_start_empties_nothing(self):
+    def test_the_options_read_at_setup_ask_nothing_before_the_start(self):
         runtime = self.runtime(paused=True)
-        runtime.apply_supervision_options(self.options(off=False, enabled=False))
         runtime.apply_supervision_options(self.options(off=True, enabled=False), refresh=False)
-        runtime.listener_slots.reconcile.assert_not_called()
+        self.assertEqual(self.watch(runtime), [])
+
+    def test_a_start_during_a_pause_arms_the_watch_and_a_stop_ends_it(self):
+        from custom_components.ha_network_center.coordinator import Runtime
+
+        for off, expected in ((True, ["arm"]), (False, ["disarm"])):
+            runtime = self.runtime(paused=True, wired=False)
+            runtime.source_states.disabled = {LISTENER_SOURCE} if off else set()
+            runtime._refresh = MagicMock()
+            Runtime.start(runtime)
+            self.assertEqual(self.watch(runtime), expected)
+            Runtime.stop(runtime)
+            self.assertEqual(self.watch(runtime), [*expected, "disarm"], "an unload leaves no watch behind")
+
+    def test_a_pause_with_the_source_off_arms_it_and_the_resume_ends_it(self):
+        runtime = self.runtime(paused=False, wired=False)
+        runtime._refresh = MagicMock()
+        runtime.publish_fields = MagicMock()
+        runtime.source_states.disabled = {LISTENER_SOURCE}
+        with patch("custom_components.ha_network_center.coordinator.async_track_time_interval"), \
+                patch("custom_components.ha_network_center.coordinator.er"), \
+                patch("custom_components.ha_network_center.coordinator.ir"):
+            runtime.apply_supervision_options(self.options(off=True, enabled=False))
+            self.assertEqual(self.watch(runtime)[-1], "arm", "a pause and the source off in one state")
+            runtime.apply_supervision_options(self.options(off=True, enabled=True))
+            self.assertEqual(self.watch(runtime)[-1], "disarm", "the refresh takes over")
+
+
+class ClearingTests(TestCase):
+    """During a pause with the source off, the listeners are emptied until they confirm it."""
+
+    SLOT, FOLLOW = "text.listener_bssids_1", "text.listener_follow"
+
+    def setUp(self):
+        self.values = {self.SLOT: "5ee9317a4006", self.FOLLOW: "5ee9317a4006"}
+        self.found = registry(entry(self.SLOT, "bssids_1"), entry(self.FOLLOW, "follow"), entry("sensor.listener_status", "status"))
+        self.now = 1000.0
+        self.writes, self.answers = [], []
+        self.tasks, self.started = [], []
+        self.timers, self.tracked, self.removed = [], [], []
+        hass = MagicMock()
+        hass.states.get = lambda entity: State(entity, self.values[entity]) if entity in self.values else None
+        hass.async_create_task = self.create_task
+        hass.services.async_call = self.call
+        hass.bus.async_listen = lambda event, action: self.tracked.append(("registry", action)) or (lambda: self.removed.append("registry"))
+        self.slots = ListenerSlots(hass)
+        self.clearing = ListenerClearing(
+            hass, lambda index, again_after: self.slots.reconcile(index, house(), False, self.now, None, again_after),
+            self.slots.cancel, lambda: ListenerIndex.read(self.found))
+        for name, stub in (("async_track_state_change_event", self.track), ("async_call_later", self.later)):
+            patcher = patch.object(listeners, name, side_effect=stub)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: [task.close() for task in self.tasks])
+
+    def create_task(self, coroutine, eager_start=False):
+        self.tasks.append(coroutine)
+        self.started.append(MagicMock())
+        return self.started[-1]
+
+    async def call(self, domain, service, data, blocking):
+        """One write: it fails, is lost, or is acknowledged by the listener, as the test queued it."""
+        self.writes.append((data["entity_id"], data["value"]))
+        answer = self.answers.pop(0) if self.answers else "acknowledged"
+        if answer == "timeout":
+            raise TimeoutError
+        if answer == "acknowledged":
+            self.values[data["entity_id"]] = data["value"]
+
+    def track(self, hass, entities, action):
+        self.tracked.append((set(entities), action))
+        return lambda: self.removed.append("states")
+
+    def later(self, hass, delay, action):
+        timer = (delay, action)
+        self.timers.append(timer)
+        return lambda: (self.timers.remove(timer), self.removed.append("timer"))
+
+    def settle(self):
+        """Let the writes in flight finish, then tell the watch about the states that changed."""
+        before = dict(self.values)
+        while self.tasks:
+            asyncio.run(self.tasks.pop(0))
+        if self.values != before and self.clearing.armed:
+            self.tracked[-1][1](None)
+
+    def fire_timer(self):
+        delay, action = self.timers.pop()
+        self.now += delay
+        action(None)
+
+    def test_a_write_that_times_out_is_tried_again_without_resuming_supervision(self):
+        self.answers = ["timeout"]
+        with self.assertLogs("custom_components.ha_network_center.listeners", "WARNING"):
+            self.clearing.arm()
+            self.assertEqual(self.tracked[-1][0], {self.SLOT, self.FOLLOW}, "the slots and the radio to follow are watched")
+            self.settle()
+        self.assertEqual(self.values, {self.SLOT: "5ee9317a4006", self.FOLLOW: ""}, "the slot still holds its value")
+        self.assertEqual([delay for delay, _ in self.timers], [listeners.CLEAR_RETRY_SECONDS], "one retry waits, not two")
+        self.fire_timer()
+        self.settle()
+        self.assertEqual(self.writes, [(self.SLOT, ""), (self.FOLLOW, ""), (self.SLOT, "")])
+        self.assertEqual(self.values, {self.SLOT: "", self.FOLLOW: ""})
+        self.assertEqual(self.timers, [], "nothing is asked once every entity is empty")
+
+    def test_a_write_never_acknowledged_is_tried_again_less_and_less_often(self):
+        self.values = {self.SLOT: "5ee9317a4006"}
+        self.found = registry(entry(self.SLOT, "bssids_1"))
+        self.answers = ["lost"] * 7
+        self.clearing.arm()
+        waits = []
+        for _ in range(7):
+            self.settle()
+            self.assertEqual(len(self.timers), 1, "one retry waits, never two")
+            waits.append(self.timers[-1][0])
+            self.fire_timer()
+        self.assertEqual(waits, [10.0, 20.0, 40.0, 80.0, 160.0, 300.0, 300.0])
+        self.settle()
+        self.assertEqual(self.writes, [(self.SLOT, "")] * 8, "one write per wait")
+        self.assertEqual(self.values[self.SLOT], "", "the listener confirms at last")
+        self.assertEqual(self.timers, [], "and nothing waits any more")
+        self.values[self.SLOT] = "5ee9317a4006"
+        self.tracked[-1][1](None)
+        self.assertEqual(self.timers[-1][0], listeners.CLEAR_RETRY_SECONDS, "a later episode starts from the short wait again")
+
+    def test_an_earlier_write_acknowledged_late_is_emptied_again(self):
+        self.clearing.arm()
+        self.settle()
+        self.assertEqual(self.values, {self.SLOT: "", self.FOLLOW: ""})
+        self.assertEqual(self.timers, [])
+        # The listener then publishes the value an earlier write gave it: its acknowledgement came late.
+        self.now += 2
+        self.values[self.SLOT] = "5ee9317a4006"
+        self.tracked[-1][1](None)
+        self.settle()
+        self.assertEqual(self.writes[-1], (self.SLOT, ""), "a slot confirmed empty that takes a value is emptied at once")
+        self.assertEqual(self.values[self.SLOT], "")
+        self.assertEqual(self.timers, [])
+
+    def test_a_confirmation_published_before_the_write_returns_counts(self):
+        # Home Assistant tells a state change at once: the listener's answer can reach the watch
+        # while the service call that caused it has not returned yet.
+        self.values = {self.SLOT: "5ee9317a4006"}
+        self.found = registry(entry(self.SLOT, "bssids_1"))
+
+        async def call(domain, service, data, blocking):
+            self.writes.append((data["entity_id"], data["value"]))
+            self.values[data["entity_id"]] = data["value"]
+            self.tracked[-1][1](None)
+
+        self.clearing.hass.services.async_call = call
+        self.clearing.arm()
+        self.settle()
+        self.assertEqual(self.timers, [])
+        self.now += 2
+        self.values[self.SLOT] = "5ee9317a4006"
+        self.tracked[-1][1](None)
+        self.settle()
+        self.assertEqual(self.writes, [(self.SLOT, ""), (self.SLOT, "")], "emptied at once, two seconds after its confirmation")
+
+    def test_a_change_elsewhere_does_not_write_again_what_waits_for_its_confirmation(self):
+        self.answers = ["lost", "lost"]
+        self.clearing.arm()
+        self.settle()
+        self.now += 3
+        self.tracked[-1][1](None)
+        self.assertEqual((len(self.tasks), len(self.timers)), (0, 1), "written three seconds ago: its retry is the one that waits")
+
+    def test_a_listener_back_online_is_emptied_without_resuming_supervision(self):
+        self.values = {self.SLOT: "unavailable", self.FOLLOW: "unavailable"}
+        self.clearing.arm()
+        self.assertEqual((self.tasks, self.timers), ([], []), "an offline listener is asked nothing, and nothing waits")
+        self.now += 3600
+        self.values.update({self.SLOT: "5ee9317a4006", self.FOLLOW: "5ee9317a4009"})
+        self.tracked[-1][1](None)
+        self.settle()
+        self.assertEqual(self.values, {self.SLOT: "", self.FOLLOW: ""})
+        self.assertEqual(sorted(self.writes), [(self.SLOT, ""), (self.FOLLOW, "")])
+
+    def test_a_listener_registered_during_the_pause_is_watched_and_emptied(self):
+        self.values = {self.SLOT: ""}
+        self.found = registry(entry(self.SLOT, "bssids_1"))
+        self.clearing.arm()
+        registry_changed = self.tracked[0][1]
+        registry_changed(None)
+        self.assertEqual(len(self.tracked), 2, "a registry change that moves no listener entity changes nothing")
+        other = "text.second_bssids_1"
+        self.found = registry(entry(self.SLOT, "bssids_1"), entry(other, "bssids_1", listener="b2c3d4e5f6a7"))
+        self.values[other] = "5ee9317a4006"
+        registry_changed(None)
+        self.assertEqual(self.tracked[-1][0], {self.SLOT, other})
+        self.assertIn("states", self.removed, "the former subscription is removed")
+        self.settle()
+        self.assertEqual(self.values[other], "")
+
+    def test_disarming_leaves_no_subscription_timer_or_clear_in_flight(self):
+        self.answers = ["lost", "lost"]
+        self.clearing.arm()
+        self.clearing.arm()
+        self.assertEqual(len(self.tracked), 2, "arming twice is one watch")
+        self.assertEqual(len(self.timers), 1)
+        stale = (self.tracked[-1][1], self.timers[-1][1])
+        self.clearing.disarm()
+        self.assertEqual(sorted(self.removed), ["registry", "states", "timer"])
+        self.assertEqual(self.timers, [])
+        for task in self.started:
+            task.cancel.assert_called_once_with()
+        for callback in stale:
+            callback(None)
+        self.assertEqual(len(self.tasks), 2, "a callback already queued starts no clear once the source is on again")
+        self.assertFalse(self.clearing.armed)
+        self.clearing.disarm()
+        self.assertEqual(len(self.removed), 3, "disarming twice removes nothing twice")
 
 
 class FollowedReceptionTests(TestCase):

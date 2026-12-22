@@ -20,13 +20,16 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from math import isfinite
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from .network_sources import bssid as parse_bssid
 from .radio_changes import ROAMING, SECURITIES
@@ -54,6 +57,10 @@ SLOT_SIZE = 19
 WRITE_RETRY_SECONDS = 60.0
 # How long a write may take before it is given up; it is tried again at a later refresh.
 WRITE_TIMEOUT_SECONDS = 10.0
+# While supervision is paused with the listeners' source off, a listener that still holds a
+# value is emptied again after this long, doubling up to the longest wait.
+CLEAR_RETRY_SECONDS = 10.0
+CLEAR_RETRY_LONGEST_SECONDS = 300.0
 # How long the list of listener entities is kept before the entity registry is read again.
 INDEX_SECONDS = 30.0
 
@@ -550,7 +557,8 @@ class ListenerSlots:
     same value is not written again to the same slot within ``WRITE_RETRY_SECONDS``. A slot
     whose listener is offline is left alone: the value would be lost, and it is written when
     the listener publishes its slots again. Writes run as tasks, never in the refresh itself,
-    and stopping the runtime cancels those still in flight.
+    and stopping the runtime cancels those still in flight. While supervision is paused no
+    refresh runs: ``ListenerClearing`` then keeps the listeners empty once their source is off.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -562,10 +570,11 @@ class ListenerSlots:
         self._failing: str | None = None
 
     def reconcile(self, index: ListenerIndex, topology: Topology, enabled: bool, now: float,
-                  chosen: Mapping[str, str] | None = None) -> int:
+                  chosen: Mapping[str, str] | None = None, again_after: float = WRITE_RETRY_SECONDS) -> int:
         """Write the slots and the radio to follow that differ; returns how many writes were started.
 
         ``chosen`` gives, by listener, one BSSID of the radio an administrator chose for it.
+        ``again_after`` is how long the same value is not written again to the same entity.
         """
         started = overflow = 0
         for listener in index.listeners.values():
@@ -579,13 +588,17 @@ class ListenerSlots:
                     topology, (chosen or {}).get(listener.listener_id), bands, enabled)
             for entity_id, wanted in wanted_by_entity.items():
                 state = self.hass.states.get(entity_id)
-                if state is None or state.state in _UNAVAILABLE or entity_id in self._pending:
+                if state is None or state.state in _UNAVAILABLE:
                     continue
                 if state.state == wanted:
+                    # Confirmed, even by a state published while its write is still in flight:
+                    # a later change of that entity is then written at once.
                     self._written.pop(entity_id, None)
                     continue
+                if entity_id in self._pending:
+                    continue
                 last = self._written.get(entity_id)
-                if last is not None and last[0] == wanted and now - last[1] < WRITE_RETRY_SECONDS:
+                if last is not None and last[0] == wanted and now - last[1] < again_after:
                     continue
                 self._written[entity_id] = (wanted, now)
                 self._pending[entity_id] = self.hass.async_create_task(self._write(entity_id, wanted), eager_start=False)
@@ -621,6 +634,125 @@ class ListenerSlots:
             if task is not None:
                 task.cancel()
         self._pending.clear()
+
+
+def _commanded(index: ListenerIndex) -> frozenset[str]:
+    """The entities Network Center writes on the listeners: their slots and their radio to follow."""
+    return frozenset(entity_id for listener in index.listeners.values()
+                     for entity_id in (*listener.slots.values(), *((listener.follow,) if listener.follow else ())))
+
+
+class ListenerClearing:
+    """Keeps every listener empty while supervision is paused and the listeners' source is off.
+
+    While supervision runs, each refresh empties the slots and the radio to follow of the
+    listeners once their source is off, and tries a failed write again. No refresh runs
+    during a pause, so this watch takes its place for that one case. Armed, it empties the
+    listeners at once, then again whenever one of their slot or follow entities changes (a
+    listener back online, an earlier write acknowledged late, an entity registered
+    meanwhile), and, while an available entity still holds a value, after
+    ``CLEAR_RETRY_SECONDS``, doubling up to ``CLEAR_RETRY_LONGEST_SECONDS``: a write that
+    failed and a write the listener never acknowledged are tried again alike. Nothing is
+    written, and no timer runs, once every entity is empty or unavailable.
+
+    Disarmed (supervision resumes, the source is turned on, the runtime stops), it removes
+    its subscriptions and its timer and cancels the clears in flight, so that no clear
+    lands after the source is on again.
+
+    ``clear(index, again_after)`` empties the listeners of ``index`` without writing again
+    a value written less than ``again_after`` seconds ago; ``cancel()`` cancels the writes
+    in flight; ``read_index()`` reads the listeners from the entity registry.
+    """
+
+    def __init__(self, hass: HomeAssistant, clear: Callable[[ListenerIndex, float], object],
+                 cancel: Callable[[], object], read_index: Callable[[], ListenerIndex]) -> None:
+        self.hass = hass
+        self._clear = clear
+        self._cancel = cancel
+        self._read_index = read_index
+        self._index: ListenerIndex | None = None
+        self._watched: frozenset[str] = frozenset()
+        self._unlisten: Callable[[], None] | None = None
+        self._untrack: Callable[[], None] | None = None
+        self._timer: Callable[[], None] | None = None
+        self._delay = CLEAR_RETRY_SECONDS
+
+    @property
+    def armed(self) -> bool:
+        return self._index is not None
+
+    @callback
+    def arm(self) -> None:
+        """Start keeping the listeners empty; a watch already armed is left as it is."""
+        if self.armed:
+            return
+        self._unlisten = self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed)
+        self._watch(self._read_index())
+        _LOGGER.debug("Listener clearing armed: entities=%d", len(self._watched))
+        # The pause cancelled the writes in flight: whatever was written a moment ago is written again.
+        self._run(0.0)
+
+    @callback
+    def disarm(self) -> None:
+        """Stop, leaving no subscription, timer or clear in flight; a watch that is not armed is left alone."""
+        if not self.armed:
+            return
+        for remove in (self._unlisten, self._untrack, self._timer):
+            if remove is not None:
+                remove()
+        self._unlisten = self._untrack = self._timer = None
+        self._index = None
+        self._watched = frozenset()
+        self._delay = CLEAR_RETRY_SECONDS
+        self._cancel()
+        _LOGGER.debug("Listener clearing disarmed")
+
+    def _watch(self, index: ListenerIndex) -> None:
+        """Follow the slot and follow entities of ``index``, in place of those followed before."""
+        if self._untrack is not None:
+            self._untrack()
+        self._index = index
+        self._watched = _commanded(index)
+        self._untrack = (async_track_state_change_event(self.hass, self._watched, self._changed)
+                         if self._watched else None)
+
+    @callback
+    def _registry_changed(self, _event: Any) -> None:
+        """A listener registered, renamed or removed during the pause: follow its entities."""
+        index = self._read_index()
+        if _commanded(index) != self._watched:
+            self._watch(index)
+            self._run(self._delay)
+
+    @callback
+    def _changed(self, _event: Any) -> None:
+        self._run(self._delay)
+
+    @callback
+    def _retry(self, _moment: Any) -> None:
+        self._timer = None
+        self._delay = min(self._delay * 2, CLEAR_RETRY_LONGEST_SECONDS)
+        self._run(0.0)
+
+    def _held(self) -> int:
+        """How many available entities still hold a value."""
+        states = (self.hass.states.get(entity_id) for entity_id in self._watched)
+        return sum(1 for state in states if state is not None and state.state not in _UNAVAILABLE and state.state != "")
+
+    def _run(self, again_after: float) -> None:
+        """Empty what still holds a value, and come back while something does."""
+        if self._index is None:
+            return
+        self._clear(self._index, again_after)
+        held = self._held()
+        if not held:
+            if self._timer is not None:
+                self._timer()
+                self._timer = None
+            self._delay = CLEAR_RETRY_SECONDS
+        elif self._timer is None:
+            self._timer = async_call_later(self.hass, self._delay, self._retry)
+            _LOGGER.debug("Listener clearing waits for confirmation: held=%d, retry_seconds=%d", held, self._delay)
 
 
 def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topology: Topology | None = None,

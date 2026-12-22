@@ -620,6 +620,78 @@ async def verify_backup_and_removal(hass, entry):
     assert await exported("export_settings") == initial
 
 
+async def verify_paused_listeners(hass, entry):
+    """During a pause, a listener whose source is turned off is emptied until it confirms it.
+
+    Real Core, a registered slot of a synthetic listener and a ``text.set_value`` service whose
+    first call fails: no radio and no broker are involved.
+    """
+    from custom_components.ha_network_center import listeners
+    from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES
+
+    runtime = entry.runtime_data
+    assert runtime.paused_since is not None and not runtime.listener_clearing.armed
+    registry = er.async_get(hass)
+    slot = registry.async_get_or_create("text", "mqtt", "hnc_listener_a1b2c3d4e5f6_bssids_1",
+                                        suggested_object_id="hnc_listener_a1b2c3d4e5f6_bssids_1").entity_id
+    calls = []
+
+    async def set_value(call):
+        calls.append(call.data["value"])
+        if len(calls) == 1:
+            raise TimeoutError
+        hass.states.async_set(call.data["entity_id"], call.data["value"])
+
+    hass.services.async_register("text", "set_value", set_value)
+
+    async def emptied(within):
+        for _ in range(int(within / 0.1)):
+            if hass.states.get(slot).state == "":
+                return True
+            await asyncio.sleep(0.1)
+        return False
+
+    async def set_source(off):
+        options = {**entry.options, DISABLED_SOURCES: [listeners.LISTENER_SOURCE] if off else []}
+        hass.config_entries.async_update_entry(entry, options=options)
+        await hass.async_block_till_done()
+
+    held = "020000000041"
+    hass.states.async_set(slot, held)
+    before = dict(entry.options)
+    try:
+        await set_source(True)
+        assert runtime.paused_since is not None and runtime.listener_clearing.armed
+        assert calls == [""] and hass.states.get(slot).state == held, "the first clear failed: the listener keeps its slot"
+        assert await emptied(listeners.CLEAR_RETRY_SECONDS + 5), "the failed clear is tried again during the pause"
+        assert calls == ["", ""] and runtime.paused_since is not None
+        # A listener that went offline and comes back with its former slot is emptied too.
+        hass.states.async_set(slot, "unavailable")
+        hass.states.async_set(slot, held)
+        assert await emptied(2) and calls == ["", "", ""], (calls, hass.states.get(slot).state)
+        # The source turned on again ends the watch: nothing is cleared any more.
+        await set_source(False)
+        assert not runtime.listener_clearing.armed
+        hass.states.async_set(slot, held)
+        await hass.async_block_till_done()
+        await asyncio.sleep(0.3)
+        assert hass.states.get(slot).state == held and len(calls) == 3
+        # A reload in that state arms the watch again, and the unload before it left nothing behind.
+        await set_source(True)
+        assert await emptied(2)
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert not runtime.listener_clearing.armed and entry.runtime_data.listener_clearing.armed
+    finally:
+        hass.config_entries.async_update_entry(entry, options=before)
+        await hass.async_block_till_done()
+        hass.services.async_remove("text", "set_value")
+        registry.async_remove(slot)
+        hass.states.async_remove(slot)
+        await hass.async_block_till_done()
+    assert not entry.runtime_data.listener_clearing.armed
+
+
 async def main():
     with TemporaryDirectory() as config:
         if package := os.environ.get("HA_NETWORK_CENTER_PACKAGE"):
@@ -1620,6 +1692,7 @@ nodes:
             assert runtime.get_snapshot()["paused_since"] and runtime.inventory_monitor.last
             assert not runtime.unsubscribe and runtime.inventory_monitor.unsubscribe
             paused = runtime.paused_since
+            await verify_paused_listeners(hass, entry)
             assert await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
             assert entry.title == "Network Center"

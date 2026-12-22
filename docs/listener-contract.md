@@ -209,7 +209,9 @@ A listener is optional, and there may be several: each is read on its own, and n
 It fills each listener's slots with the BSSIDs it declares on the bands that listener supports
 (`supported_bands`), and those whose band it does not declare, while its supervision runs,
 writing a slot only when its published value differs, and empties every slot while its
-**Wi-Fi listeners** source is turned off. It fills the `follow` entity of a listener the same
+**Wi-Fi listeners** source is turned off, supervision paused or not, writing again until the
+listener publishes the empty value (during a pause: at once, when a slot takes a value again,
+and after 10 s then twice as long each time, up to 5 minutes). It fills the `follow` entity of a listener the same
 way, with the BSSIDs of the radio chosen for it in **Configuration → Network sources**, and
 lists a listener among those to check once it has searched that radio for two minutes. A client tracker that is `home` with a declared BSSID
 places that client under the access point of the BSSID, as an estimate below what a router or

@@ -46,7 +46,7 @@ from .health import Health, evaluate
 from .identity_probes import PROBES
 from .incidents import reconcile
 from .link_quality import LinkSources, published_links
-from .listeners import LISTENER_SOURCE, ListenerCache, ListenerSlots, listeners_to_check
+from .listeners import LISTENER_SOURCE, ListenerCache, ListenerClearing, ListenerIndex, ListenerSlots, listeners_to_check
 from .maintenance_state import MaintenanceState
 from .models import Node, Source, Status
 from .node_entities import NodeEntities
@@ -266,6 +266,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The listeners' entities, and the BSSID slots kept equal to the declared radios.
         self.listener_cache = ListenerCache()
         self.listener_slots = ListenerSlots(hass)
+        self.listener_clearing = ListenerClearing(
+            hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass)))
         # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
         self.listener_radios: dict[str, str] = {}
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
@@ -402,6 +404,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if self.paused_since is not None:
             if not self.snapshot or self.configuration_revision != self.snapshot.get("configuration_revision"):
                 self._refresh()
+            self.sync_listener_clearing()
             return
         entities = {
             entity_id
@@ -489,6 +492,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         for remove in self.unsubscribe:
             remove()
         self.unsubscribe.clear()
+        self.listener_clearing.disarm()
         self.listener_slots.cancel()
         _LOGGER.debug("Stopped supervision subscriptions")
 
@@ -519,16 +523,24 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             _LOGGER.info("Supervision refresh recovered")
 
     @callback
-    def empty_listener_slots(self) -> None:
-        """Leave every listener nothing to listen to, whatever supervision does.
+    def sync_listener_clearing(self) -> None:
+        """Keep the listeners empty through a pause while their source is off, and only then.
 
-        Turning the listeners' source off empties their BSSID slots and their radio to follow
-        at once. While supervision runs the next refresh does it; while it is paused no
-        refresh runs, so the option update calls this instead. A listener that is offline
-        then is emptied by the first refresh after supervision resumes.
+        Turning the listeners' source off leaves them nothing to listen to. While supervision
+        runs, each refresh empties their slots and their radio to follow and tries a failed
+        write again; during a pause no refresh runs, so the watch does it in their place,
+        from the moment both hold (the source turned off during a pause, a pause begun with
+        the source off, a start in that state) until one of them ends.
         """
-        self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(er.async_get(self.hass)),
-                         self.topology, False, dt_util.utcnow().timestamp(), self.listener_radios)
+        if self.paused_since is not None and LISTENER_SOURCE in self.source_states.disabled:
+            self.listener_clearing.arm()
+        else:
+            self.listener_clearing.disarm()
+
+    def _clear_listeners(self, index: ListenerIndex, again_after: float) -> None:
+        """Empty the slots and the radio to follow of the listeners of ``index``."""
+        self.effects.run("listener_slots", self.listener_slots.reconcile, index, self.topology, False,
+                         dt_util.utcnow().timestamp(), self.listener_radios, again_after)
 
     @property
     def refresh_issue_id(self) -> str:
