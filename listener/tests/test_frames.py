@@ -59,7 +59,7 @@ class ClientFrames(unittest.TestCase):
 
     def test_access_point_to_client(self) -> None:
         event = decode(data(CLIENT, AP_5, AP_5, to_ds=False, from_ds=True), DECLARED)
-        self.assertEqual(event, ClientFrame(CLIENT, AP_5, 5240, -52))
+        self.assertEqual(event, ClientFrame(CLIENT, AP_5, 5240, None), "the signal of that frame is the access point's, not the client's")
 
     def test_signal_missing(self) -> None:
         event = decode(data(AP_5, CLIENT, AP_5, to_ds=True, from_ds=False, signal=None), DECLARED)
@@ -79,17 +79,32 @@ class ClientFrames(unittest.TestCase):
     def test_undeclared_bssid(self) -> None:
         self.assertIsNone(decode(data(OTHER_AP, CLIENT, OTHER_AP, to_ds=True, from_ds=False), DECLARED))
 
-    def test_management_frame_names_the_bssid_in_addr3(self) -> None:
-        event = decode(management(11, AP_5, CLIENT, AP_5), DECLARED)
-        self.assertEqual(event, ClientFrame(CLIENT, AP_5, 5240, -60))
+    def test_a_station_that_only_tries_to_join_is_not_present(self) -> None:
+        # An authentication and an action frame are sent by a station the access point refuses too.
+        for subtype in (11, 13):
+            with self.subTest(subtype=subtype):
+                self.assertIsNone(decode(management(subtype, AP_5, CLIENT, AP_5), DECLARED))
+        asked = decode(association(CLIENT, AP_5, HT_CAPABILITIES), DECLARED)
+        assert isinstance(asked, ClientFrame)
+        self.assertFalse(asked.present, "a request says what the station can do, and does not make it present")
+        self.assertEqual(asked.rssi, -55, "its signal is the station's own")
 
     def test_probe_request_and_leaving_frames_are_not_presence(self) -> None:
         for subtype in (4, 10, 12):
             with self.subTest(subtype=subtype):
                 self.assertIsNone(decode(management(subtype, AP_5, CLIENT, AP_5), DECLARED))
 
-    def test_association_response_names_the_client_in_addr1(self) -> None:
-        self.assertEqual(decode(management(1, CLIENT, AP_5, AP_5), DECLARED), ClientFrame(CLIENT, AP_5, 5240, -60))
+    def test_an_accepted_association_names_the_client_in_addr1(self) -> None:
+        for subtype in (1, 3):
+            with self.subTest(subtype=subtype):
+                self.assertEqual(decode(management(subtype, CLIENT, AP_5, AP_5), DECLARED), ClientFrame(CLIENT, AP_5, 5240, None))
+
+    def test_a_refused_or_truncated_association_joins_nobody(self) -> None:
+        answer = bytearray(management(1, CLIENT, AP_5, AP_5))
+        status = int.from_bytes(answer[2:4], "little") + 24 + 2
+        refused = bytes(answer[:status]) + (17).to_bytes(2, "little") + bytes(answer[status + 2:])
+        self.assertIsNone(decode(refused, DECLARED), "the access point is unable to handle more stations")
+        self.assertIsNone(decode(bytes(answer[:status + 1]), DECLARED), "an answer cut before its status says nothing")
 
 
 class Beacons(unittest.TestCase):
@@ -334,12 +349,10 @@ class Capabilities(unittest.TestCase):
         answer[start] = 0x10
         answer[start + 10:start + 16] = bytes.fromhex(AP_5.replace(":", ""))
         answer[start + 16:start + 22] = bytes.fromhex(AP_5.replace(":", ""))
+        answer[start + 24 + 2:start + 24 + 4] = bytes(2)  # the status: accepted
         event = decode(bytes(answer), DECLARED)
         assert isinstance(event, ClientFrame)
-        self.assertEqual((event.client, event.standard, event.bands), (CLIENT, None, ()))
-        plain = decode(management(11, AP_5, CLIENT, AP_5), DECLARED)
-        assert isinstance(plain, ClientFrame)
-        self.assertEqual((plain.standard, plain.bands), (None, ()))
+        self.assertEqual((event.client, event.standard, event.bands, event.present), (CLIENT, None, (), True))
 
     def test_a_truncated_request_says_what_is_left_of_it(self) -> None:
         whole = association(CLIENT, AP_5, HT_CAPABILITIES, VHT_CAPABILITIES)

@@ -19,7 +19,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -28,7 +28,7 @@ from . import CONTRACT_VERSION, __version__
 from .addresses import FOLLOW, SLOT_PATTERN, SLOTS, compact
 from .channels import band_of, channel_of
 from .strings import text
-from .tracker import Client, Radio
+from .tracker import NEVER, Client, Radio
 
 ROOT = "ha_network_center/listener"
 REPOSITORY = "https://github.com/fbonelle/ha_network_center"
@@ -43,6 +43,11 @@ RATE_UNIT = "frames/min"
 
 def _iso(timestamp: float) -> str:
     return datetime.fromtimestamp(timestamp, UTC).isoformat(timespec="seconds")
+
+
+def _same(moment: float) -> float:
+    """The times of a tracker fed with the wall clock itself are already wall times."""
+    return moment
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,8 +270,13 @@ class Contract:
 # Payloads ----------------------------------------------------------------------------------
 
 
-def client_attributes(client: Client, radio: Radio | None) -> str:
-    """What a client's tracker carries: where it was heard, and how."""
+def client_attributes(client: Client, radio: Radio | None, wall: Callable[[float], float] = _same) -> str:
+    """What a client's tracker carries: where it was heard, and how.
+
+    ``wall`` gives the wall time of a time the tracker keeps: the tracker counts on the clock
+    that measures delays, and what is published is dated by the wall clock.
+    """
+    seen = wall(client.last_seen)
     return _dump(
         {
             "contract": CONTRACT_VERSION,
@@ -277,19 +287,19 @@ def client_attributes(client: Client, radio: Radio | None) -> str:
             "frequency": client.frequency,
             "channel": channel_of(client.frequency),
             "listener_rssi": client.rssi,
-            "last_seen": _iso(client.last_seen),
-            "last_seen_ts": round(client.last_seen),
-            "capabilities": _capabilities(client),
+            "last_seen": _iso(seen),
+            "last_seen_ts": round(seen),
+            "capabilities": _capabilities(client, wall),
         }
     )
 
 
-def _capabilities(client: Client) -> dict[str, Any] | None:
+def _capabilities(client: Client, wall: Callable[[float], float] = _same) -> dict[str, Any] | None:
     """What a client said it can do when it asked to join, and when that was learnt; null until then."""
     if client.capabilities_at is None:
         return None
-    return {"standard": client.standard, "bands": list(client.bands), "heard": _iso(client.capabilities_at),
-            "heard_ts": round(client.capabilities_at)}
+    heard = wall(client.capabilities_at)
+    return {"standard": client.standard, "bands": list(client.bands), "heard": _iso(heard), "heard_ts": round(heard)}
 
 
 def radio_state(radio: Radio) -> str:
@@ -298,8 +308,9 @@ def radio_state(radio: Radio) -> str:
     return str(channel) if channel is not None else ""
 
 
-def radio_attributes(radio: Radio) -> str:
-    """What a declared radio announces in its beacons."""
+def radio_attributes(radio: Radio, wall: Callable[[float], float] = _same) -> str:
+    """What a declared radio announces in its beacons; ``wall`` as for a client's attributes."""
+    beacon = None if radio.last_beacon == NEVER else wall(radio.last_beacon)
     return _dump(
         {
             "contract": CONTRACT_VERSION,
@@ -312,8 +323,8 @@ def radio_attributes(radio: Radio) -> str:
             "standard": radio.standard,
             "security": radio.security,
             "roaming": list(radio.roaming) if radio.roaming is not None else None,
-            "last_beacon": _iso(radio.last_beacon) if radio.last_beacon else None,
-            "last_beacon_ts": round(radio.last_beacon) if radio.last_beacon else None,
+            "last_beacon": None if beacon is None else _iso(beacon),
+            "last_beacon_ts": None if beacon is None else round(beacon),
         }
     )
 

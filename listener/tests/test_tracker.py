@@ -7,7 +7,7 @@ import unittest
 
 from hnc_listener.contract import client_attributes, radio_attributes, radio_measures
 from hnc_listener.frames import ClientFrame, RadioBeacon
-from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
+from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, NEVER, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
 from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID
 
 DECLARED = frozenset({AP_5, AP_24})
@@ -289,7 +289,7 @@ class Restore(unittest.TestCase):
                 self.assertIsNone(client.capabilities_at, "what it said cannot be dated, so it is not told")
                 self.assertIsNone(json.loads(client_attributes(client, None))["capabilities"])
                 t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "last_beacon_ts": value}, 1000)
-                self.assertEqual(t.radios[AP_5].last_beacon, 0.0, "a radio not heard yet, as far as this session knows")
+                self.assertEqual(t.radios[AP_5].last_beacon, NEVER, "a radio not heard yet, as far as this session knows")
                 # Every message the next session publishes for them is built without failing.
                 json.loads(client_attributes(client, t.radios[AP_5]))
                 json.loads(radio_attributes(t.radios[AP_5]))

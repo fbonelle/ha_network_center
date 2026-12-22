@@ -24,6 +24,9 @@ _ETH_P_ALL = 0x0003
 _SO_ATTACH_FILTER = 26
 _SNAPLEN = 4096
 _RECEIVE_BUFFER = 4 * 1024 * 1024
+# Linux packet socket statistics (linux/if_packet.h): frames received and frames dropped
+# because the socket buffer was full, both counted since the option was last read.
+_SOL_PACKET, _PACKET_STATISTICS = 263, 6
 
 Event = ClientFrame | RadioBeacon
 
@@ -49,6 +52,7 @@ class Capture:
         self.frames = 0
         self.decoded = 0
         self.failed = 0
+        self._kernel_dropped = 0
 
     @property
     def running(self) -> bool:
@@ -81,6 +85,22 @@ class Capture:
             self._declared = declared
             return
         self._attach(self._socket, declared)
+
+    def dropped(self) -> int:
+        """Frames the kernel dropped since the capture was first opened, because the reader could not keep up.
+
+        The kernel counts them since the last reading: each call adds what it dropped since.
+        A socket that cannot be asked adds nothing.
+        """
+        sock = self._socket
+        if sock is not None:
+            try:
+                raw = sock.getsockopt(_SOL_PACKET, _PACKET_STATISTICS, 8)
+            except OSError:
+                raw = b""
+            if len(raw) >= 8:
+                self._kernel_dropped += int.from_bytes(raw[4:8], "little")
+        return self._kernel_dropped
 
     def close(self) -> None:
         """Stop reading and close the socket."""

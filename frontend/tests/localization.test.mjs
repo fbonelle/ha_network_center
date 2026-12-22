@@ -55,6 +55,27 @@ test("delivers English with the bundle and each other language as its own script
   assert.ok(bundleAlone.length < 900_000, "the bundle must stay under 900 kB without the other languages: " + bundleAlone.length);
 });
 
+test("the button that unfolds a list names the device when there is one, in the seven languages", () => {
+  const context = { HTMLElement: class {}, customElements: { get() {}, define() {} } };
+  const { view, locale: read } = runInNewContext(bundle + "\n({ view: LanTopologyView, locale: topologyLocale });", context);
+  for (const script of Object.values(catalogs)) runInNewContext(script, context);
+  const expected = {
+    en: ["Show the device", "Show the 3"], fr: ["Voir l’équipement", "Voir les 3"], es: ["Ver el equipo", "Ver los 3"],
+    it: ["Mostra il dispositivo", "Mostra i 3"], de: ["Das Gerät anzeigen", "Die 3 anzeigen"],
+    ca: ["Mostra l’equip", "Mostra els 3"], nl: ["Toon het apparaat", "Toon de 3"],
+  };
+  for (const [language, [one, several]] of Object.entries(expected)) {
+    const found = read(language);
+    assert.equal(found.language, language);
+    const words = found.messages.workshop;
+    // As Administration → To do writes it: the panel's own plural, on the number of devices listed.
+    const label = count => view.prototype.plural.call({ locale: found }, words.show_list_one, words.show_list_other, count);
+    assert.equal(label(1), one, language);
+    assert.equal(label(3), several, language);
+    assert.ok(!/\d/.test(label(1)), language + ": one device is named, never counted");
+  }
+});
+
 test("formats named placeholders and counts for the selected locale", () => {
   const french = locale("fr-CA");
   const summary = format(french.messages.import_summary, french.language, { added: 1234, updated: 2, removed: 0 });

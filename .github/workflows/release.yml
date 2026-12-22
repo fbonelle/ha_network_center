@@ -172,7 +172,8 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/ha-network-center-listener
         run: |
           docker build --pull --target test --progress plain listener
-          docker build --pull --target runtime --tag "$IMAGE:$VERSION" listener
+          docker build --pull --target runtime --build-arg "VERSION=$VERSION" --tag "$IMAGE:$VERSION" listener
+          test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$IMAGE:$VERSION")" = "$VERSION"
           docker run --rm --entrypoint python "$IMAGE:$VERSION" -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema", "coverage")))'
           docker save "$IMAGE:$VERSION" | gzip -n > listener-image.tar.gz
       - name: Inventory and scan the image

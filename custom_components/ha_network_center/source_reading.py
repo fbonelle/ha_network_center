@@ -88,10 +88,13 @@ class SourceReading:
             wifi=wifi_report(self.topology, self.source_states, now, self.ssid_history, registry=entities),
             sources=Counter() if trace else None,
             devices=dr.async_get(self.hass),
+            estimated_networks=set(self.topology.network_routers),
         )
         for key, info in readings.wifi.items():
-            if router := info.get("ssid_router"):
-                readings.network_routers.setdefault(key, router)
+            # The network name a client is seen on names its router too: an observation, which
+            # confirms the estimate from the address when both name the same router.
+            if (router := info.get("ssid_router")) and readings.network_routers.setdefault(key, router) == router:
+                readings.estimated_networks.discard(key)
         self._read_wan(now)
         observer_root = self.topology.roots.get(self.observer_id) if self.observer_id else None
         heard: dict[str, Heard] = {}
@@ -140,6 +143,7 @@ class SourceReading:
                     radio = None
             if network:
                 readings.network_routers[node.node_id] = network
+                readings.estimated_networks.discard(node.node_id)
                 readings.estimated_wifi.pop(node.node_id, None)
             if (not radio and not node.bssid_entity and readings.wifi[node.node_id]["radio_ap"]
                     and not self.topology.children[node.node_id]
@@ -149,6 +153,7 @@ class SourceReading:
                 readings.observed_wifi[node.node_id] = radio
         if node.assigned_router_id:
             readings.network_routers[node.node_id] = str(node.assigned_router_id)
+            readings.estimated_networks.discard(node.node_id)
             for associations in (readings.estimated_wifi, readings.observed_wifi):
                 if (ap := associations.get(node.node_id)) and serving_router(self.topology, UUID(ap)) != node.assigned_router_id:
                     associations.pop(node.node_id)
@@ -158,8 +163,12 @@ class SourceReading:
 
         An estimate (``estimated_wifi_source: listener``): it gives way to a declared parent,
         to an access point a source names (the router or the client's own BSSID), and to a
-        router that places the client on another network; it wins over the subnet and, the
-        deduction from the network name running afterwards, over that deduction. The band of
+        router that places the client on another network (a network the record declares, a
+        router that reports the client, the network name it is seen on); it wins over the
+        subnet, for the access point as for the network (a client whose last known address
+        lies in one router's LAN, heard under an access point of another router, is on that
+        other router's network), and, the deduction from the network name running afterwards,
+        over that deduction. The band of
         the frame is the band when no source measures one. It is a reading of its own: a client
         already declared, or named by a source, under the access point the listener hears it
         with takes that band too, although the listener places nothing then.
@@ -179,14 +188,17 @@ class SourceReading:
             return
         router = serving_router(self.topology, UUID(access_point))
         placed = readings.network_routers.get(node.node_id)
+        # A network that only the address suggests gives way to what is heard now.
+        estimated = node.node_id in readings.estimated_networks
         if node.assigned_router_id and router != node.assigned_router_id:
             return
-        if placed and router and placed != str(router):
+        if placed and router and placed != str(router) and not estimated:
             return
         readings.estimated_wifi[node.node_id] = access_point
         readings.listener_wifi.add(node.node_id)
-        if router and not placed:
+        if router and (not placed or estimated):
             readings.network_routers[node.node_id] = str(router)
+            readings.estimated_networks.discard(node.node_id)
         _heard_band(node, readings, latest)
 
     def attached_trackers(self, node: Node) -> tuple[str, ...]:

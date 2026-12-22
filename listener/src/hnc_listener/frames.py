@@ -31,10 +31,14 @@ _PROBE_RESPONSE, _BEACON = 5, 8
 # A client that asks to join announces what it can do. Its request starts with the capability
 # field and the listen interval; a reassociation request adds the address of its current access point.
 _ASSOCIATION_FIXED = {0: 4, 2: 10}
-# Management frames that show a client joined to the BSS: (re)association, authentication and
-# action frames. A probe request only shows a device that knows the network, possibly passing
-# by, and deauthentication or disassociation a client leaving: neither makes a client present.
-_JOINED_SUBTYPES = frozenset({0, 1, 2, 3, 11, 13})
+# The answer of an access point to a client that asked to join (association and reassociation
+# responses): capability (2 bytes), then the status, 0 when the client was accepted. It is the
+# only management frame that shows a client joined to the BSS. A request, an authentication
+# or an action frame only shows a station that tries or passes by (one the access point
+# refuses sends them too), a probe request a device that knows the network, and
+# deauthentication or disassociation a client leaving: none of them makes a client present.
+_ASSOCIATION_RESPONSES = frozenset({1, 3})
+_STATUS_ACCEPTED = 0
 _TO_DS, _FROM_DS, _ORDER = 0x01, 0x02, 0x80
 _HEADER = 24
 # Timestamp, beacon interval and capabilities precede the elements of a beacon.
@@ -94,6 +98,9 @@ class ClientFrame:
     do: ``standard`` is the newest Wi-Fi generation whose capabilities it announces, and
     ``bands`` the bands of the operating classes it lists, in the order of ``BANDS``. Any
     other frame, and a request that says neither, leaves both empty.
+
+    ``rssi`` is the signal of a frame the client itself transmitted, None for a frame the
+    access point sent to it: that one was received with the access point's signal.
     """
 
     client: str
@@ -102,6 +109,9 @@ class ClientFrame:
     rssi: int | None
     standard: str | None = None
     bands: tuple[str, ...] = ()
+    # False for a request to join: it says what the station can do, and does not make it
+    # present. The access point's answer, or the first data frame, does.
+    present: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,15 +161,23 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
             return None
         capability = struct.unpack_from("<H", frame, body - 2)[0]
         return _radio(frame[body:], addr3, frequency, capability, rssi)
+    start = _HEADER + (4 if flags & _ORDER else 0)
+    if kind == _MANAGEMENT and subtype in _ASSOCIATION_RESPONSES and (
+            len(frame) < start + 4 or struct.unpack_from("<H", frame, start + 2)[0] != _STATUS_ACCEPTED):
+        # A client the access point refused, or an answer cut short: nobody joined.
+        return None
     pair = _client_and_bssid(kind, subtype, flags, addr1, addr2, addr3, declared)
     if pair is None:
         return None
-    if kind == _MANAGEMENT and subtype in _ASSOCIATION_FIXED and pair[0] == addr2:
+    # The signal is the client's only for a frame the client transmitted.
+    own = rssi if pair[0] == addr2 else None
+    if kind == _MANAGEMENT and subtype in _ASSOCIATION_FIXED:
+        if pair[0] != addr2:
+            return None
         # The client's own request: what follows its fixed fields says what it can do.
-        body = _HEADER + (4 if flags & _ORDER else 0) + _ASSOCIATION_FIXED[subtype]
-        standard, bands = _client_capabilities(_elements(frame[body:]), band_of(frequency))
-        return ClientFrame(pair[0], pair[1], frequency, rssi, standard, bands)
-    return ClientFrame(pair[0], pair[1], frequency, rssi)
+        standard, bands = _client_capabilities(_elements(frame[start + _ASSOCIATION_FIXED[subtype]:]), band_of(frequency))
+        return ClientFrame(pair[0], pair[1], frequency, own, standard, bands, present=False)
+    return ClientFrame(pair[0], pair[1], frequency, own)
 
 
 def _radiotap(data: bytes) -> tuple[int, int, int | None, bool] | None:
@@ -207,7 +225,7 @@ def _mac(frame: bytes, offset: int) -> str:
 def _client_and_bssid(
     kind: int, subtype: int, flags: int, addr1: str, addr2: str, addr3: str, declared: frozenset[str]
 ) -> tuple[str, str] | None:
-    """The client and the declared BSSID a management or data frame is exchanged between."""
+    """The client and the declared BSSID a data frame, or a request to join and its answer, is exchanged between."""
     to_ds, from_ds = bool(flags & _TO_DS), bool(flags & _FROM_DS)
     if kind == _DATA:
         if to_ds and not from_ds:
@@ -222,8 +240,8 @@ def _client_and_bssid(
         else:
             # Four addresses: a frame between two access points (mesh backhaul, WDS).
             return None
-    elif kind == _MANAGEMENT and subtype in _JOINED_SUBTYPES:
-        # Association, authentication, action: addr3 names the BSSID.
+    elif kind == _MANAGEMENT and (subtype in _ASSOCIATION_FIXED or subtype in _ASSOCIATION_RESPONSES):
+        # A request to join and its answer: addr3 names the BSSID.
         bssid, client = addr3, addr2 if addr2 != addr3 else addr1
     else:
         # Control frames carry too few addresses to tell the BSS.

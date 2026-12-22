@@ -345,6 +345,11 @@ class _Card:
 class _Capture:
     running = True
     frames = 0
+    # Frames the kernel dropped, as the capture reports them.
+    lost = 0
+
+    def dropped(self) -> int:
+        return self.lost
 
     def __init__(self) -> None:
         self.declared: frozenset[str] = frozenset()
@@ -355,7 +360,8 @@ class _Capture:
 
 def service(broker: _Broker, now: list[float]) -> tuple[Service, _Capture]:
     config = load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "HEALTH_FILE": "/nonexistent/health"})
-    found = Service(config, card=_Card(), clock=lambda: now[0])  # type: ignore[arg-type]
+    # One clock for the dates and the delays: the test moves both together.
+    found = Service(config, card=_Card(), clock=lambda: now[0], elapsed=lambda: now[0])  # type: ignore[arg-type]
     capture = _Capture()
     found._config = dataclasses.replace(config, dwell=0.001)
     found._contract = contract("en")

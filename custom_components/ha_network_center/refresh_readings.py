@@ -23,6 +23,10 @@ class RefreshReadings:
     sources: Counter[str] | None
     # The device registry, which says whether a linked device is on the network.
     devices: Any = None
+    # The equipment whose entry of ``network_routers`` rests on its address alone (the declared
+    # LAN that holds it): an estimate, which a router that reports the client, the network name
+    # it is seen on, a declared network or a Wi-Fi listener replaces.
+    estimated_networks: set[Any] = field(default_factory=set)
     observations: list[Any] = field(default_factory=list)
     powered_off: set[UUID] = field(default_factory=set)
     node_power: dict[UUID, float] = field(default_factory=dict)

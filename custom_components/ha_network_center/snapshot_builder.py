@@ -5,8 +5,9 @@ result to this module, which only arranges it: no Home Assistant call, no write 
 event. It changes nothing it receives (``SnapshotInputs`` cannot be reassigned, and the
 values it holds are read only), so the same inputs always build the same snapshot, and a
 test can build one without a running Home Assistant. The equipment rows themselves are
-built by ``NodeRows`` and handed in; ``annotate_rows`` completes those rows, built for this
-snapshot alone.
+built by ``NodeRows`` and handed in; ``annotate_row`` completes each row, built for this
+snapshot alone, before the refresh decides whether the row already published says the same
+(``keep_unchanged``).
 """
 
 from __future__ import annotations
@@ -117,28 +118,46 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
     }
 
 
-def annotate_rows(rows: list[dict[str, Any]], inventory_values: Mapping[UUID, Any],
-                  node_sources: Mapping[UUID, Mapping[str, Any]]) -> None:
-    """Add to the rows what the inventory read for them, and what is missing for a row without news.
+def annotate_row(item: dict[str, Any], inventory_values: Mapping[UUID, Any],
+                 node_sources: Mapping[UUID, Mapping[str, Any]]) -> None:
+    """Add to a row what the inventory read for it, and what is missing for a row without news.
 
-    The rows were built for this snapshot only: they are completed in place.
+    The row was built for this snapshot only: it is completed in place, before anything keeps it.
     """
-    for item in rows:
-        if values := inventory_values.get(UUID(item["node_id"])):
-            item["inventory_readings"] = values
-        if item["effective_status"] == "unknown":
-            # No news: what is missing, so that the panel says it instead of a bare "unknown".
-            read = node_sources.get(UUID(item["node_id"]), {})
-            item["silent"] = silence(read.get("presence") or read.get("connectivity", {}))
+    if values := inventory_values.get(UUID(item["node_id"])):
+        item["inventory_readings"] = values
+    if item["effective_status"] == "unknown":
+        # No news: what is missing, so that the panel says it instead of a bare "unknown".
+        read = node_sources.get(UUID(item["node_id"]), {})
+        item["silent"] = silence(read.get("presence") or read.get("connectivity", {}))
+
+
+def keep_unchanged[Key, Value](fresh: Mapping[Key, Value], previous: Mapping[Key, Value]) -> dict[Key, Value]:
+    """The fresh values, each replaced by the previous object that equals it.
+
+    A refresh computes again what it knows of every equipment, and most of it says what the
+    refresh before said. Keeping the object already held lets the fresh copy be freed at
+    once: what a refresh leaves behind is then what changed, not one new set of containers
+    per equipment, which Python's garbage collector would otherwise age into its oldest
+    generation and pay for with a full collection of the whole of Home Assistant's memory,
+    every few refreshes on a large tree.
+    """
+    return {key: held if (held := previous.get(key)) == value else value for key, value in fresh.items()}
 
 
 def node_evidence(node_ids: Iterable[UUID], wifi: Mapping[UUID, Mapping[str, Any]],
-                  node_sources: Mapping[UUID, Any], link_quality: Mapping[UUID, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Per-equipment evidence kept out of the snapshot: its reading times change at every report."""
-    return {
+                  node_sources: Mapping[UUID, Any], link_quality: Mapping[UUID, Mapping[str, Any]],
+                  previous: Mapping[str, dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
+    """Per-equipment evidence kept out of the snapshot: its reading times change at every report.
+
+    With ``previous``, the evidence of the refresh before: an equipment whose evidence did not
+    change keeps the object already held (``keep_unchanged``).
+    """
+    fresh = {
         str(node_id): {"wifi_evidence": wifi[node_id]["wifi_evidence"],
                        "wifi_diagnostics": wifi[node_id]["wifi_diagnostics"],
                        "source_diagnostics": node_sources[node_id],
                        # When the signal was measured: it changes at every report, so only an open record reads it.
                        **({"signal_at": at} if (at := link_quality.get(node_id, {}).get("signal_at")) else {})}
         for node_id in node_ids}
+    return keep_unchanged(fresh, previous) if previous else fresh

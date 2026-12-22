@@ -38,7 +38,7 @@ test("a listener that is offline or whose capture stopped needs attention and sa
   assert.equal(listenerNeedsAttention({state: "offline"}), true);
   assert.equal(listenerNeedsAttention({state: "error"}), true);
   assert.equal(listenerHint(m, "en", {state: "listening"}), "");
-  assert.equal(listenerHint(m, "en", {state: "error"}), "Its Wi-Fi card no longer listens. Restart the listener.");
+  assert.equal(listenerHint(m, "en", {state: "error"}), "Its Wi-Fi card no longer listens. The listener tries again by itself; restart it if this lasts.");
   assert.equal(listenerHint(m, "en", {state: "offline"}), "Its clients are no longer read; the other listeners carry on.");
   assert.match(listenerHint(m, "en", {state: "offline", since: "2020-03-04T05:06:00+00:00"}),
     /^Since .*2020.*\. Its clients are no longer read; the other listeners carry on\.$/, "since when, as the panel writes a moment");

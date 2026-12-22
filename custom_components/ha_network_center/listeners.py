@@ -369,21 +369,32 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
         if address in reported and at <= reported[address]:
             continue
         reported[address] = at
-        facts: dict[str, Any] = {"bssid": address, "band_ghz": band}
-        # A channel is kept only when it exists on the band of the frame: a beacon can announce any number.
-        if type(channel := attributes.get("channel")) is int and channel in BAND_CHANNELS[band]:
-            facts["channel"] = channel
-        standard = attributes.get("standard")
-        if isinstance(standard, str) and band in STANDARD_BANDS.get(standard, ()):
-            facts["standard"] = standard
-        width = attributes.get("channel_width")
-        if isinstance(width, int) and not isinstance(width, bool) and width in BAND_WIDTHS[band]:
-            facts["channel_width_mhz"] = width
-        if (security := attributes.get("security")) in SECURITIES:
-            facts["security"] = security
-        if isinstance(roaming := attributes.get("roaming"), list):
-            facts["roaming"] = [aid for aid in ROAMING if aid in roaming]
-        found[address] = facts
+        found[address] = _radio_facts(address, band, attributes)
+    _read_radio_loads(index, states, found)
+    return found
+
+
+def _radio_facts(address: str, band: float, attributes: Mapping[str, Any]) -> dict[str, Any]:
+    """What one radio sensor says of its radio, kept to the values the radio declarations accept."""
+    facts: dict[str, Any] = {"bssid": address, "band_ghz": band}
+    # A channel is kept only when it exists on the band of the frame: a beacon can announce any number.
+    if type(channel := attributes.get("channel")) is int and channel in BAND_CHANNELS[band]:
+        facts["channel"] = channel
+    standard = attributes.get("standard")
+    if isinstance(standard, str) and band in STANDARD_BANDS.get(standard, ()):
+        facts["standard"] = standard
+    width = attributes.get("channel_width")
+    if isinstance(width, int) and not isinstance(width, bool) and width in BAND_WIDTHS[band]:
+        facts["channel_width_mhz"] = width
+    if (security := attributes.get("security")) in SECURITIES:
+        facts["security"] = security
+    if isinstance(roaming := attributes.get("roaming"), list):
+        facts["roaming"] = [aid for aid in ROAMING if aid in roaming]
+    return facts
+
+
+def _read_radio_loads(index: ListenerIndex, states: Any, found: dict[str, dict[str, Any]]) -> None:
+    """Add to each radio heard the load it announces: the most recent reading of each measure between two listeners."""
     measured: dict[tuple[str, str], float] = {}
     for listener in index.listeners.values():
         for compact, sensors in listener.measures.items():
@@ -400,7 +411,6 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
                 if at > measured.get((address, measure), float("-inf")):
                     measured[address, measure] = at
                     found[address][measure] = round(value)
-    return found
 
 
 def _measure(state: State | None) -> float | None:
@@ -535,6 +545,23 @@ def listener_name(devices: Any, listener_id: str) -> str | None:
     return (device.name_by_user or device.name) if device else None
 
 
+def given_bssids(topology: Topology, bands: Collection[float] | None, follow: str = "") -> tuple[list[str], int]:
+    """The declared BSSIDs one listener is given through its slots, sorted, and how many did not fit.
+
+    ``follow`` is the value of its radio to follow (``follow_value``). A listener follows only
+    BSSIDs it was also given as declared: beyond what the slots carry, the BSSIDs of the
+    followed radio take their place first and the others fill what is left, in their order,
+    so that a radio chosen for a listener is always one it can follow.
+    """
+    declared = declared_bssids(topology, bands)
+    room = SLOT_COUNT * SLOT_SIZE
+    if len(declared) <= room:
+        return declared, 0
+    first = set(follow.split()) & set(declared)
+    others = [address for address in declared if address not in first][:room - len(first)]
+    return sorted(first | set(others)), len(declared) - room
+
+
 def follow_value(topology: Topology, chosen: str | None, bands: Collection[float], enabled: bool) -> str:
     """What a listener's radio-to-follow entity holds: the BSSIDs of the radio chosen for it.
 
@@ -629,14 +656,17 @@ class ListenerSlots:
         for listener in index.listeners.values():
             status = self.hass.states.get(listener.status) if listener.status else None
             bands = supported_bands(status)
-            values, left_out = slot_values(declared_bssids(topology, bands), enabled)
-            overflow = max(overflow, left_out)
+            # The radio chosen for a listener that can be told one; its BSSIDs come first among those it is given.
+            follow = follow_value(topology, (chosen or {}).get(listener.listener_id), bands, enabled) if listener.follow else ""
+            given, left_out = given_bssids(topology, bands, follow)
+            values, _beyond = slot_values(given, enabled)
+            if enabled:
+                overflow = max(overflow, left_out)
             # Per entity read: the contract topic its listener is commanded on, and the value wanted there.
             wanted_by_entity = {entity_id: (command_topic(listener.listener_id, number), values[number - 1])
                                 for number, entity_id in listener.slots.items()}
             if listener.follow:
-                wanted_by_entity[listener.follow] = (command_topic(listener.listener_id, None), follow_value(
-                    topology, (chosen or {}).get(listener.listener_id), bands, enabled))
+                wanted_by_entity[listener.follow] = (command_topic(listener.listener_id, None), follow)
             for entity_id, (topic, wanted) in wanted_by_entity.items():
                 state = self.hass.states.get(entity_id)
                 if state is None or state.state in _UNAVAILABLE:

@@ -28,6 +28,7 @@ from custom_components.ha_network_center.listeners import (
     declared_radio_count,
     follow_state,
     follow_value,
+    given_bssids,
     followed_radio,
     heard_clients,
     heard_radios,
@@ -330,6 +331,26 @@ class PlacementTests(TestCase):
         self.assertEqual(measured.wifi_bands[UUID(CLIENT)], (2.4, "tracker"), "a measured band is kept")
         self.assertEqual(measured.estimated_wifi, {UUID(CLIENT): UPSTAIRS})
 
+    def test_a_network_that_only_the_address_suggests_gives_way_to_the_listener(self):
+        heard = {PHONE: Heard("device_tracker.phone", UP_5, 5.0, 100.0)}
+        topology = house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
+        client = UUID(CLIENT)
+        # Its last known address lies in the other router's LAN: an estimate, and nothing more.
+        estimated = self.place(topology, heard, network_routers={client: OTHER}, estimated_networks={client})
+        self.assertEqual(estimated.estimated_wifi, {client: UPSTAIRS}, "heard now under an access point of this router")
+        self.assertEqual(estimated.network_routers, {client: ROUTER}, "its network follows the access point it is heard with")
+        self.assertEqual((estimated.listener_wifi, estimated.estimated_networks), ({client}, set()))
+        # The same client, reported by the other router: an observation, which the listener leaves alone.
+        reported = self.place(topology, heard, network_routers={client: OTHER})
+        self.assertEqual((reported.estimated_wifi, reported.network_routers, reported.listener_wifi), ({}, {client: OTHER}, set()))
+        # An estimate that names the router of the access point is simply confirmed.
+        same = self.place(topology, heard, network_routers={client: ROUTER}, estimated_networks={client})
+        self.assertEqual((same.estimated_wifi, same.network_routers), ({client: UPSTAIRS}, {client: ROUTER}))
+        # A declared network is never an estimate, whatever the set says.
+        declared = self.place(house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": OTHER}), heard,
+                              network_routers={client: OTHER}, estimated_networks={client})
+        self.assertEqual(declared.estimated_wifi, {})
+
     def test_infrastructure_is_never_placed_by_a_listener(self):
         topology = house(CELLAR={"mac_addresses": [PHONE]})
         readings = self.place(topology, {PHONE: Heard("device_tracker.phone", UP_5, 5.0, 100.0)})
@@ -370,6 +391,44 @@ class SlotTests(TestCase):
         hass.async_create_task = lambda coroutine, eager_start=False: tasks.append(coroutine)
         hass.services.async_call = AsyncMock()
         return hass, tasks
+
+    def crowded(self):
+        """A house that declares 82 BSSIDs a listener hears: 80 on the cellar's five 5 GHz radios, which sort first."""
+        many = [{"band_ghz": 5, "networks": [{"ssid": f"n{n}", "bssid": f"02:00:00:00:{radio:02x}:{n:02x}"} for n in range(16)]}
+                for radio in range(1, 6)]
+        return house(CELLAR={"wifi_radios": many})
+
+    def test_the_followed_radio_is_always_among_the_bssids_a_listener_is_given(self):
+        topology = self.crowded()
+        last = UP_5.replace(":", "")
+        declared = declared_bssids(topology, {2.4, 5.0})
+        self.assertEqual((len(declared), declared[-1]), (82, last), "the radio to follow sorts after the 76 the slots carry")
+        without, left_out = given_bssids(topology, {2.4, 5.0})
+        self.assertEqual((without, left_out), (declared[:76], 6), "without a radio to follow: the first 76, as before")
+        follow = follow_value(topology, UP_5, {2.4, 5.0}, True)
+        given, left_out = given_bssids(topology, {2.4, 5.0}, follow)
+        self.assertEqual((len(given), left_out, given == sorted(given)), (76, 6, True), "still 76, sorted")
+        self.assertIn(last, given, "the BSSID of the followed radio takes its place first")
+        self.assertEqual(given[:75], declared[:75], "the others fill what is left, in their order")
+        self.assertEqual(given_bssids(house(), {2.4, 5.0}, UP_5.replace(":", "")), (declared_bssids(house(), {2.4, 5.0}), 0),
+                         "a house that fits in the slots is given everything, whatever it follows")
+        self.assertEqual(given_bssids(topology, {2.4, 5.0}, "020000000099")[0], declared[:76], "a value that is not declared takes no place")
+
+    def test_a_listener_is_written_the_radio_it_follows_with_its_slots(self):
+        topology = self.crowded()
+        index = ListenerIndex.read(registry(*slot_entries(), entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status")))
+        hass, tasks = self.hass({**{f"text.listener_bssids_{n}": "" for n in range(1, 5)}, "text.listener_follow": ""})
+        slots = ListenerSlots(hass)
+        with self.assertLogs("custom_components.ha_network_center.listeners", "WARNING") as logs:
+            self.assertEqual(slots.reconcile(index, topology, True, 0.0, {LISTENER: UP_5}), 5)
+        self.assertIn("left_out=6", logs.output[0])
+        for task in tasks:
+            asyncio.run(task)
+        sent = {call.args[2]["topic"].split("/", 3)[3]: call.args[2]["payload"] for call in hass.services.async_call.await_args_list}
+        declared = {address for n in range(1, 5) for address in sent[f"bssids/{n}/set"].split()}
+        followed = set(sent["follow/set"].split())
+        # A listener follows what it was told to follow among what it was given as declared.
+        self.assertEqual((len(declared), followed, followed & declared), (76, {UP_5.replace(":", "")}, followed))
 
     def test_only_a_slot_that_differs_is_written_and_not_again_at_once(self):
         index = ListenerIndex.read(registry(*slot_entries()))
@@ -979,17 +1038,51 @@ class PresenceTests(TestCase):
 class RefreshWiringTests(TestCase):
     """One refresh reads the listeners, or nothing: without a listener, and with their source off."""
 
-    def read(self, found, states, disabled=()):
-        topology = house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
+    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False):
+        topology = topology or house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
         steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks",
                  "_read_ports", "_remember_radios", "_detect_links")
         target = SimpleNamespace(
             topology=topology, source_states=SimpleNamespace(get=states.get, disabled=set(disabled)), ssid_history={},
             hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, **{step: MagicMock() for step in steps})
         target._place_heard = lambda node, readings, latest: SourceReading._place_heard(target, node, readings, latest)
-        with patch("custom_components.ha_network_center.source_reading.wifi_report", return_value=defaultdict(dict)), \
+        if placing:
+            # The real placement of each equipment, with what its router tracker reports.
+            target._place_node = lambda node, readings, entities, now: SourceReading._place_node(target, node, readings, entities, now)
+        report = wifi if wifi is not None else defaultdict(dict)
+        with patch("custom_components.ha_network_center.source_reading.wifi_report", return_value=report), \
                 patch("custom_components.ha_network_center.source_reading.dr"):
             return SourceReading._read_sources(target, found, 1000.0, False)
+
+    def two_networks(self, **client):
+        """Two routers that each declare a LAN, an access point under the first, and a client whose address lies in the second's."""
+        return house(ROUTER={"lan_subnets": "192.168.1.0/24"}, OTHER={"lan_subnets": "192.168.2.0/24"},
+                     CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None, "ip": "192.168.2.40", **client})
+
+    def test_an_address_in_another_lan_gives_way_to_the_access_point_the_client_is_heard_with(self):
+        topology = self.two_networks()
+        client = UUID(CLIENT)
+        self.assertEqual(dict(topology.network_routers), {client: UUID(OTHER)}, "the address alone names the other router")
+        readings = self.read(*self.heard(), topology=topology)
+        self.assertEqual(readings.estimated_wifi, {client: UPSTAIRS}, "placed under the access point it is heard with")
+        self.assertEqual(readings.network_routers[client], ROUTER, "on the network of that access point's router")
+        self.assertEqual(readings.listener_wifi, {client})
+
+    def test_a_client_its_router_reports_or_seen_on_its_network_name_is_left_where_it_is(self):
+        client = UUID(CLIENT)
+        found, states = self.heard()
+        # The other router reports the client: its tracker places it on that router's network.
+        topology = self.two_networks(router_tracker="device_tracker.router_phone", tracker_router_id=OTHER)
+        wifi = defaultdict(lambda: {"radio_ap": None})
+        with patch.object(type(topology.network_sources), "attachment", return_value=(OTHER, None)), \
+                patch.object(type(topology.network_sources), "band", return_value=(None, None)):
+            reported = self.read(found, states, topology=topology, wifi=wifi, placing=True)
+        self.assertEqual((reported.estimated_wifi.get(client), reported.network_routers[client]), (None, OTHER))
+        self.assertEqual(reported.listener_wifi, set(), "a router that reports the client wins over the listener")
+        # The network name the client is seen on names the other router too: an observation.
+        seen = defaultdict(dict, {client: {"ssid_router": OTHER}})
+        named = self.read(found, states, topology=self.two_networks(), wifi=seen)
+        self.assertEqual((named.estimated_wifi.get(client), named.network_routers[client], named.listener_wifi), (None, OTHER, set()))
 
     def heard(self):
         found = registry(entry("sensor.listener_status", "status"), entry("device_tracker.phone", "client_020000000021"),

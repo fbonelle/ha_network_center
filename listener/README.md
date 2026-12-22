@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.9
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.10
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -63,7 +63,31 @@ secrets:
 `docker compose up -d`, then the **Wi-Fi listener** device appears in Home Assistant under
 Settings → Devices & services → MQTT. Stopping the container puts the card back in station
 mode. The image carries a health check: `docker ps` shows the container `unhealthy` when the
-capture has stopped, the broker is out of reach or the service no longer reports.
+capture has stopped, the card accepts none of the frequencies to listen on, the broker is out
+of reach or the service no longer reports.
+
+**What recovers by itself.** A capture that stops (the interface went down for a moment, the
+card was unplugged and came back) is opened again by the listener, which puts the card back in
+monitor mode first: after 10 seconds, then twice as long after each failure, up to 5 minutes.
+A broker that went away is joined again within 30 seconds. Docker does not restart an
+`unhealthy` container: a listener that stays unhealthy for more than a few minutes needs a
+look at its log, which says by one line what fails. A listener that stops for good ends with
+one line too, and an exit code that names the cause: 1 the card, 2 the settings, 3 the
+capture (most often the `NET_RAW` and `NET_ADMIN` capabilities are missing), 4 the broker
+(for `remove` only), 70 anything else.
+
+**Removing a listener.** Stop the container, then clear what it retained on the broker:
+
+```sh
+docker compose run --rm wifi-listener remove
+```
+
+Its device then leaves Home Assistant, with its entities, and Network Center no longer lists
+it. Without that step the listener stays listed as offline, among the network sources to
+check. A listener whose host is gone can be removed by hand: delete its device under
+Settings → Devices & services → MQTT, and clear the retained messages under
+`ha_network_center/listener/<id>/` and `homeassistant/+/hnc_listener_<id>/+/config` on the
+broker.
 
 ## Settings
 
@@ -72,12 +96,12 @@ capture has stopped, the broker is out of reach or the service no longer reports
 | `LISTENER_INTERFACE` | required | The Wi-Fi interface to listen with. |
 | `LISTENER_NAME` | the translated "Wi-Fi listener" | Name of the device in Home Assistant. |
 | `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. The entity identifiers stay in English. |
-| `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. |
+| `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
-| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. |
+| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on the host of the broker itself, to avoid across a network you do not control. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
 | `AWAY_AFTER_SECONDS` | `300` | A client not heard for this long is away (30–86,400). |
-| `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). |
+| `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). The listener keeps at most 512 clients: beyond, the one away for the longest leaves first. |
 | `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Logs carry counts only, never an address or a name. |
 
@@ -108,6 +132,13 @@ Replace `homeassistant` with your discovery prefix if you changed it. The accoun
 Assistant itself uses needs to read and write the same topics, as it already does for its
 other MQTT devices. A second listener gets its own account and its own three lines.
 
+**Who is trusted.** Network Center knows a listener by the identifiers of its MQTT entities.
+Any account allowed to publish under the discovery prefix can therefore announce a listener,
+and report clients, placements and radio facts as one would: such an account is trusted like
+Home Assistant's own. This is the usual trust of an MQTT broker; the access control list above
+is what keeps the listener's account, and any other, to its own topics. See the
+[security policy](../SECURITY.md#what-is-trusted-on-the-mqtt-broker).
+
 Network Center does not widen what this account can reach. It publishes the BSSID slots and
 the radio to follow itself, on the `…/set` topics above, and never through the listener's
 entities: whatever a discovery message says of an entity's own commands, Home Assistant is
@@ -121,6 +152,13 @@ hears 6 GHz when its card does (see below). To hear the clients of one radio all
 listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
 changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the
 client, not the quality of the client's link.
+
+**Who is heard.** A client is a device that exchanges data with one of your declared BSSIDs,
+or that one of them has just accepted. A device that only tries to join (a wrong password, a
+neighbour's phone that knows the network name) is not a client and is never published. The
+address of every device that does exchange with a declared BSSID, a visitor's included, is
+kept on the broker and in Home Assistant until it has not been heard for `FORGET_AFTER_DAYS`
+(seven days by default); a phone that uses a private address is kept under that address.
 
 A listener reports what is on the air and identifies no sender: anyone within radio range can
 send a beacon that carries one of your BSSIDs, and the channel, the protection or the load such

@@ -1,11 +1,20 @@
 """What the listener knows about clients and radios, and when Home Assistant must hear of it.
 
 The tracker holds no clock and no connection: each call receives the time and returns the
-changes to publish, so that every rule is tested with plain values.
+changes to publish, so that every rule is tested with plain values. The time it is given is
+the one delays are measured on (the caller's clock that only moves forward): every time it
+keeps is in that frame, and the caller dates what it publishes from them. What the broker
+retained is dated by the wall clock: ``restore_*`` take both readings and bring it over.
 
-- A client is home from its first frame with a declared BSSID, and away once it has not been
-  heard for ``away_after`` seconds. Its entity is removed once it has not been heard for
-  ``forget_after`` seconds.
+- A client is home from its first frame with a declared BSSID that shows it joined (a data
+  frame, or the access point accepting it), and away once it has not been heard for
+  ``away_after`` seconds. Its entity is removed once it has not been heard for
+  ``forget_after`` seconds. A request to join makes no client present.
+- At most ``CLIENT_LIMIT`` clients are kept and ``NEW_CLIENTS_A_MINUTE`` new ones announced in a
+  minute. Beyond, the client away for the longest leaves its place; with none away, and
+  beyond the rate, a new address is refused and counted (``refused``).
+- A radio is where it says it is: its frequency is the one of the channel it announces, and
+  a client's the one of its radio. A frame received on a channel beside changes nothing.
 - Its attributes are published when what places it changes (BSSID, network name, frequency)
   and when it leaves or comes back, never on a schedule: a client that stays where it is
   publishes nothing, and its tracker's state alone says that it is still heard.
@@ -32,7 +41,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 
 from .addresses import normalize
-from .channels import band_of, channel_of
+from .channels import band_of, channel_of, frequency_of
 from .frames import BANDS, ROAMING, SECURITIES, STANDARDS, ClientFrame, RadioBeacon
 
 # A radio's load is told again when its occupancy moved by this many points, and at most
@@ -43,6 +52,17 @@ RADIO_SILENT = 300.0
 # The signal a radio is received with is told again when it moved by this many dB; each beacon
 # weighs this much in the smoothed value, so that one odd frame does not move it.
 SIGNAL_STEP, SIGNAL_WEIGHT = 3, 0.25
+# Anyone within radio range can send frames that name a declared BSSID with a new address each
+# time. The clients kept are therefore bounded, and so are the new ones announced in a
+# minute: beyond either, a new address is refused and counted, and nothing is published.
+CLIENT_LIMIT = 512
+NEW_CLIENTS_A_MINUTE = 30
+# What a station said it can do when it asked to join waits this long for the station to be
+# seen joined, for this many stations at most.
+ASKED_FOR, ASKED_LIMIT = 60.0, 64
+# No time at all: a radio never heard, a measure never told. It lies before every reading of a
+# clock, whatever that clock counts from.
+NEVER = float("-inf")
 
 
 class Kind(enum.Enum):
@@ -90,7 +110,7 @@ class Radio:
     channel: int | None = None
     channel_width: int | None = None
     standard: str | None = None
-    last_beacon: float = 0.0
+    last_beacon: float = NEVER
     announced: bool = False
     security: str | None = None
     # The aids to roaming the radio announces; None until a beacon said so.
@@ -98,15 +118,15 @@ class Radio:
     # The load last told (clients, channel occupancy in percent), None while nothing current
     # is told; when it was told, and when the radio last announced a load.
     load: tuple[int, int] | None = None
-    load_at: float = 0.0
-    load_heard: float = 0.0
+    load_at: float = NEVER
+    load_heard: float = NEVER
     load_announced: bool = False
     # The signal the listener receives the radio with, in dBm: smoothed over its beacons, the
     # value last told (None while nothing current is told), when it was told and last heard.
     signal_smoothed: float | None = None
     signal: int | None = None
-    signal_at: float = 0.0
-    signal_heard: float = 0.0
+    signal_at: float = NEVER
+    signal_heard: float = NEVER
     signal_announced: bool = False
 
 
@@ -147,6 +167,12 @@ class Tracker:
     clients: dict[str, Client] = field(default_factory=dict)
     radios: dict[str, Radio] = field(default_factory=dict)
     declared: frozenset[str] = frozenset()
+    # New addresses refused since the start, by the bound on the clients or on the announcements.
+    refused: int = 0
+    # What stations not known yet said they can do, and when: address -> (standard, bands, time).
+    _asked: dict[str, tuple[str | None, tuple[str, ...], float]] = field(default_factory=dict)
+    # The minute in progress for the new clients: when it began, and how many it admitted.
+    _admitted: tuple[float, int] = (NEVER, 0)
 
     # Frames ------------------------------------------------------------------------------
 
@@ -155,13 +181,26 @@ class Tracker:
         if frame.bssid not in self.declared:
             return []
         client = self.clients.get(frame.client)
+        if not frame.present:
+            # A request to join: what the station can do, and no presence.
+            if client is None:
+                self._remember(frame, now)
+                return []
+            return [Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)] if self._learn(client, frame, now) else []
         if client is None:
-            client = Client(frame.client, frame.bssid, frame.frequency, frame.rssi, now)
+            left = self._admit(now)
+            if left is None:
+                self.refused += 1
+                return []
+            client = Client(frame.client, frame.bssid, self._frequency(frame), frame.rssi, now)
             self.clients[frame.client] = client
             client.placement = self._placement(client)
             self._learn(client, frame, now)
-            return [Change(Kind.CLIENT, client.mac, Action.ANNOUNCE)]
-        client.bssid, client.frequency, client.last_seen = frame.bssid, frame.frequency, now
+            asked = self._asked.pop(frame.client, None)
+            if asked is not None and now - asked[2] < ASKED_FOR and (asked[0] or asked[1]):
+                client.standard, client.bands, client.capabilities_at = asked
+            return [*left, Change(Kind.CLIENT, client.mac, Action.ANNOUNCE)]
+        client.bssid, client.frequency, client.last_seen = frame.bssid, self._frequency(frame), now
         if frame.rssi is not None:
             client.rssi = frame.rssi
         learnt = self._learn(client, frame, now)
@@ -178,14 +217,19 @@ class Tracker:
         if beacon.bssid not in self.declared:
             return []
         radio = self.radios.get(beacon.bssid)
+        found = radio is None
         if radio is None:
             radio = Radio(beacon.bssid, beacon.frequency)
             self.radios[beacon.bssid] = radio
         before = (radio.frequency, radio.ssid, radio.channel, radio.channel_width, radio.standard, radio.security, radio.roaming)
-        radio.frequency = beacon.frequency
         # A hidden network leaves the name empty: the name heard before stays.
         radio.ssid = beacon.ssid or radio.ssid
         radio.channel = beacon.channel or radio.channel
+        # The radio is on the channel it announces. Its beacon is also received on the channels
+        # beside, where the card may be tuned: the frequency it was received on says where the
+        # radio is only when the beacon names no channel of that band.
+        band = band_of(beacon.frequency)
+        radio.frequency = (frequency_of(radio.channel, band) if radio.channel is not None and band is not None else None) or beacon.frequency
         radio.channel_width = beacon.channel_width or radio.channel_width
         radio.standard = beacon.standard or radio.standard
         # A protection that cannot be read says nothing: the one read before stays.
@@ -203,10 +247,11 @@ class Tracker:
         # One message carries every measure of a radio: a discovery, else the measures, once.
         announce = Change(Kind.RADIO, radio.bssid, Action.MEASURES_ANNOUNCE)
         changes.extend([announce] if announce in measures else measures[:1])
-        if after[1] != before[1] or after[0] != before[0]:
-            # The clients of this radio now read another name or band.
+        if found or after[1] != before[1] or after[0] != before[0]:
+            # The clients of this radio are where it is, and read its name.
             for client in self.clients.values():
                 if client.bssid == radio.bssid:
+                    client.frequency = radio.frequency
                     changes.extend(self._attributes_if_moved(client))
         return changes
 
@@ -257,8 +302,13 @@ class Tracker:
 
     # Restoring what the broker kept --------------------------------------------------------
 
-    def restore_client(self, mac: str, attributes: Mapping[str, object], now: float, home: bool | None = None) -> None:
+    def restore_client(self, mac: str, attributes: Mapping[str, object], now: float, home: bool | None = None,
+                       wall_now: float | None = None) -> None:
         """Take back a client from the attributes and the state it last published (retained by the broker).
+
+        ``wall_now`` is the wall clock's reading at ``now``: the times the broker kept are wall
+        times, checked against it and brought into the frame delays are measured in. Left
+        out, both are one clock.
 
         A client the listener left present (``home``) stays present, as from this restart:
         nothing was published while it stayed where it was, so the time in its attributes
@@ -266,26 +316,30 @@ class Tracker:
         away keeps the time it was last heard, which counts towards forgetting it. Without a
         retained state (``home`` is None) the time in the attributes decides.
         """
+        if mac in self.clients or len(self.clients) >= CLIENT_LIMIT:
+            # Known already, or beyond what the listener keeps: not taken back.
+            return
         frequency = attributes.get("frequency")
         bssid = normalize(found) if isinstance(found := attributes.get("bssid"), str) else None
         # A time that cannot be one (not finite, out of reach, after this start) restores nothing:
         # the client is heard again or not at all, and no later message is built from that value.
         # The same holds for an access point that is no address and a frequency outside the bands.
-        last_seen = _moment(attributes.get("last_seen_ts"), now)
+        wall = now if wall_now is None else wall_now
+        # From the wall clock's frame to the one delays are measured in.
+        shift = now - wall
+        last_seen = _moment(attributes.get("last_seen_ts"), wall)
         if bssid is None or type(frequency) is not int or band_of(frequency) is None or last_seen is None:
-            return
-        if mac in self.clients:
             return
         left_present = home is True
         if home is None:
-            home = now - last_seen < self.away_after
+            home = wall - last_seen < self.away_after
         rssi = attributes.get("listener_rssi")
         client = Client(
             mac,
             bssid,
             frequency,
             _whole(rssi, -128, 0),
-            now if left_present else last_seen,
+            now if left_present else last_seen + shift,
             home=home,
         )
         said = attributes.get("capabilities")
@@ -295,30 +349,37 @@ class Tracker:
             client.bands = tuple(name for name in BANDS if isinstance(bands, list) and name in bands)
             if client.standard or client.bands:
                 # What cannot be dated is not told: a time that cannot be one leaves it undated.
-                client.capabilities_at = _moment(heard, now)
+                learnt = _moment(heard, wall)
+                client.capabilities_at = None if learnt is None else learnt + shift
         client.placement = self._placement(client)
         self.clients[mac] = client
 
-    def restore_radio(self, bssid: str, attributes: Mapping[str, object], now: float) -> None:
+    def restore_radio(self, bssid: str, attributes: Mapping[str, object], now: float, wall_now: float | None = None) -> None:
         """Take back a radio's frequency and announcement from its last attributes.
 
         The time of its last beacon is taken back only when it can be one; a radio restored
-        without it has not been heard yet, as far as this session knows.
+        without it has not been heard yet, as far as this session knows. The channel is the
+        primary channel the radio announced, which may differ from the channel of the
+        frequency its beacon was received on: it is taken back when it is a whole number that
+        exists on that band, and is the channel of the frequency otherwise. ``wall_now`` is
+        the wall clock's reading at ``now``, as for a client.
         """
         frequency = attributes.get("frequency")
-        if bssid in self.radios or type(frequency) is not int or band_of(frequency) is None:
+        if bssid in self.radios or type(frequency) is not int or (band := band_of(frequency)) is None:
             return
+        wall = now if wall_now is None else wall_now
         ssid, width, standard = attributes.get("ssid"), attributes.get("channel_width"), attributes.get("standard")
-        last = _moment(attributes.get("last_beacon_ts"), now)
+        last = _moment(attributes.get("last_beacon_ts"), wall)
+        announced = attributes.get("channel")
         security, roaming = attributes.get("security"), attributes.get("roaming")
         self.radios[bssid] = Radio(
             bssid,
             frequency,
             ssid if isinstance(ssid, str) and len(ssid) <= _SSID_LONGEST else None,
-            channel_of(frequency),
+            announced if type(announced) is int and frequency_of(announced, band) is not None else channel_of(frequency),
             width if type(width) is int and width in _WIDTHS else None,
             standard if standard in STANDARDS else None,
-            last or 0.0,
+            NEVER if last is None else last + (now - wall),
             announced=True,
             security=security if security in SECURITIES else None,
             roaming=tuple(aid for aid in ROAMING if aid in roaming) if isinstance(roaming, list) else None,
@@ -344,6 +405,39 @@ class Tracker:
             radio.signal, radio.signal_smoothed, radio.signal_heard = signal, float(signal), radio.last_beacon
 
     # Inside ------------------------------------------------------------------------------
+
+    def _frequency(self, frame: ClientFrame) -> int:
+        """Where a client is: on the frequency of its radio, once that radio was heard."""
+        radio = self.radios.get(frame.bssid)
+        return radio.frequency if radio is not None else frame.frequency
+
+    def _admit(self, now: float) -> list[Change] | None:
+        """Make room for one new client: the removals it takes, or None when it is refused."""
+        began, admitted = self._admitted
+        if now - began >= 60.0:
+            began, admitted = now, 0
+        if admitted >= NEW_CLIENTS_A_MINUTE:
+            return None
+        left: list[Change] = []
+        if len(self.clients) >= CLIENT_LIMIT:
+            away = [client for client in self.clients.values() if not client.home]
+            if not away:
+                return None
+            oldest = min(away, key=lambda client: client.last_seen)
+            del self.clients[oldest.mac]
+            left.append(Change(Kind.CLIENT, oldest.mac, Action.REMOVE))
+        self._admitted = (began, admitted + 1)
+        return left
+
+    def _remember(self, frame: ClientFrame, now: float) -> None:
+        """Keep what a station not known yet said it can do, until it is seen joined."""
+        if frame.standard is None and not frame.bands:
+            return
+        for mac in [mac for mac, asked in self._asked.items() if now - asked[2] >= ASKED_FOR]:
+            del self._asked[mac]
+        if frame.client not in self._asked and len(self._asked) >= ASKED_LIMIT:
+            return
+        self._asked[frame.client] = (frame.standard, frame.bands, now)
 
     def _learn(self, client: Client, frame: ClientFrame, now: float) -> bool:
         """Keep the best of what a client said it can do; whether this frame taught something."""
