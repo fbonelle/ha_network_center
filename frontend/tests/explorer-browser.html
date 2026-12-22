@@ -130,8 +130,9 @@ try {
   editor.setConfig({...config, tap_action:{action:"none"}});
   await settle();
   const tapField = fieldsOf(tapForm().schema).find(item=>item.name==="tap_action");
-  check(tapForm().data.tap_action==="details" && tapField.selector.select.options.map(option=>option.value).join()==="details,more-info,navigate"
-    && !fieldsOf(tapForm().schema).some(item=>item.name==="navigation_path"),"a stored none reads as the details, among three choices");
+  check(tapForm().data.tap_action==="details" && tapField.selector.select.options.map(option=>option.value).join()==="details,more-info,navigate,nothing"
+    && tapField.selector.select.options.every(option=>option.label)
+    && !fieldsOf(tapForm().schema).some(item=>item.name==="navigation_path"),"a stored none reads as the details, among four choices");
   tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, show_wifi_band:false}}}));
   check(saved.tap_action?.action==="none" && !("navigation_path" in saved),"another setting keeps a stored none as it is");
   tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, tap_action:"navigate",
@@ -144,6 +145,26 @@ try {
     && tapForm().data.navigation_path==="#reseau","a tap that goes to a page shows its path and its history");
   tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, tap_action:"details"}}}));
   check(JSON.stringify(saved.tap_action)===JSON.stringify({action:"details"}),"back to the details from a page writes them");
+  // #47: doing nothing is a choice of its own, written as such and read back as such.
+  tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, tap_action:"nothing"}}}));
+  check(JSON.stringify(saved.tap_action)===JSON.stringify({action:"nothing"}),"doing nothing is written under its own value");
+  editor.setConfig(saved);
+  await settle();
+  check(tapForm().data.tap_action==="nothing" && !fieldsOf(tapForm().schema).some(item=>item.name==="navigation_path"),"doing nothing reads back as doing nothing");
+  // #97: a page outside Home Assistant is not saved; the field keeps what was typed and a notice says why.
+  const pathNotice = editor.shadowRoot.querySelector(".path-notice");
+  const typed = path => tapForm().dispatchEvent(new CustomEvent("value-changed",{detail:{value:{...tapForm().data, tap_action:"navigate",
+    navigation_path:path, navigation_replace:false}}}));
+  typed("/lovelace/0");
+  check(saved.tap_action?.navigation_path==="/lovelace/0" && pathNotice.hidden,"a dashboard path is saved without a notice");
+  editor.setConfig(saved);
+  await settle();
+  typed("https://example.invalid/page");
+  check(saved.tap_action?.navigation_path==="/lovelace/0" && !pathNotice.hidden && pathNotice.getAttribute("role")==="alert"
+    && pathNotice.textContent.includes("Home Assistant") && tapForm().data.navigation_path==="https://example.invalid/page",
+    "a page outside Home Assistant keeps the tap action in place, shows what was typed and says why: "+JSON.stringify(saved.tap_action));
+  typed("#reseau");
+  check(saved.tap_action?.navigation_path==="#reseau" && pathNotice.hidden && !pathNotice.textContent,"a path a card can go to is saved and the notice leaves");
   editor.setConfig(config);
   await settle();
   const root=card.shadowRoot, list=root.querySelector(".explorer");

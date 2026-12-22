@@ -77,6 +77,12 @@ function lanTopologyAdoptSelection(this: LanTopologyView, nodeId?: string) {
 async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focus = true, reveal = focus) {
   const hass = this.current;
   if (!hass) return;
+  if (focus && !this.manage && !this.hasAttribute("data-embedded") && this.config.tap_action?.action === "nothing") {
+    // A card whose taps do nothing opens no details and takes no selection; it still tells
+    // the other cards of the page when it shares its selection.
+    this.applyCardAction(nodeId);
+    return;
+  }
   this.clearDetails();
   const request = this.selectionState.choose(nodeId);
   if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;
@@ -149,8 +155,9 @@ function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
     window.dispatchEvent(new CustomEvent(sharedSelectionEvent, {detail: {node_id: nodeId, source: this}}));
   }
   const action = this.config.tap_action;
-  // No action, "details", or "none" (stored by earlier editors) keep the card's own details.
-  if (!action || action.action === "details" || action.action === "none" || nodeId === "wan") return;
+  // No action, "details", or "none" (stored by earlier editors) keep the card's own details;
+  // "nothing" opened none, and runs nothing either.
+  if (!action || action.action === "details" || action.action === "none" || action.action === "nothing" || nodeId === "wan") return;
   if (action.action === "more-info") {
     // The device's effective-status entity, read from its details.
     void this.current?.callWS<{node: NodeDetails}>({type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1})
@@ -161,14 +168,24 @@ function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
       .catch(() => console.debug("[ha_network_center] Card tap action without a status entity"));
     return;
   }
-  const path = action.navigation_path?.trim();
-  if (!path) return;
   // A path made only of a hash keeps the current dashboard, so Bubble Card opens its pop-up.
-  const target = path.startsWith("#") ? location.pathname + location.search + path : path;
+  // A path that leaves Home Assistant is refused when the card is configured; one that still
+  // reaches here goes nowhere, and tells nobody that the page changed.
+  const target = action.navigation_path?.trim() ? navigationTarget(action.navigation_path) : undefined;
+  if (target === undefined) {
+    console.debug("[ha_network_center] Card tap action without a page it can go to");
+    return;
+  }
   // As Home Assistant's own navigate action: `navigation_replace` replaces the page in the history.
   const replace = action.navigation_replace === true;
-  if (replace) history.replaceState(null, "", target);
-  else history.pushState(null, "", target);
+  try {
+    if (replace) history.replaceState(null, "", target);
+    else history.pushState(null, "", target);
+  } catch (error) {
+    // The browser refused the address: the page stays, and no change of page is announced.
+    console.debug("[ha_network_center] Card tap action refused by the browser: error=%s", errorClass(error));
+    return;
+  }
   window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace}}));
   console.debug("[ha_network_center] Card tap action navigated");
 }

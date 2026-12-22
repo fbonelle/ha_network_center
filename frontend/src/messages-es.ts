@@ -723,14 +723,16 @@ const topologyMessagesEs = {
     "failed": "Actualiza y comprueba el dispositivo y la asociación."
   },
   "card_config_invalid": "Configuración de tarjeta no válida: {option}",
-  "card_editor": {"advanced": "Filtros avanzados", "advanced_active_one": "Filtros avanzados · {count} activo", "advanced_active_other": "Filtros avanzados · {count} activos", "needs_header": "Active el encabezado para ajustar su estado y su ilustración.", "needs_animations": "Active las animaciones para elegir cuáles se reproducen.", "fallback_title": "No se pudo cargar el formulario de Home Assistant.", "fallback_text": "La tarjeta sigue funcionando: modifíquela en el editor de código (⋮ › Mostrar editor de código). Sus opciones se describen en la guía de tarjetas.", "retry": "Reintentar", "guide": "Guía de tarjetas"}, "card_sections": {"header": "Encabezado", "interactions": "Interacciones"},
+  "card_navigation_invalid": "Configuración de tarjeta no válida: navigation_path debe llevar a una página de Home Assistant (una ruta como /lovelace/0, o #nombre).",
+  "summary_reasons": {"denied": "Esta cuenta no puede leer la red", "retrying": "Centro de red no responde; nuevo intento en curso", "missing": "Equipo no encontrado en la red"},
+  "card_editor": {"navigation_outside": "Página que abrir: esta dirección sale de Home Assistant, por lo que no se guarda. Use una ruta de panel como /lovelace/0, o #nombre.", "advanced": "Filtros avanzados", "advanced_active_one": "Filtros avanzados · {count} activo", "advanced_active_other": "Filtros avanzados · {count} activos", "needs_header": "Active el encabezado para ajustar su estado y su ilustración.", "needs_animations": "Active las animaciones para elegir cuáles se reproducen.", "fallback_title": "No se pudo cargar el formulario de Home Assistant.", "fallback_text": "La tarjeta sigue funcionando: modifíquela en el editor de código (⋮ › Mostrar editor de código). Sus opciones se describen en la guía de tarjetas.", "retry": "Reintentar", "guide": "Guía de tarjetas"}, "card_sections": {"header": "Encabezado", "interactions": "Interacciones"},
   "card_help": {
     "root": "Muestra este equipo y lo que depende de él.",
     "include_nodes": "Añade equipos que los demás filtros dejarían fuera.",
     "max_neighbors": "Por encima de este número, los dispositivos de un equipo se pliegan en un grupo +N.",
     "remember_navigation": "Vuelve a abrir la rama y la posición que dejó.",
     "share_selection": "Un dispositivo seleccionado aquí queda seleccionado en las demás tarjetas de Network Center de la página.",
-    "tap_action": "De forma predeterminada, un toque abre el detalle propio de la tarjeta.",
+    "tap_action": "De forma predeterminada, un toque abre el detalle propio de la tarjeta. «No hacer nada» no abre ni el detalle ni una página; las demás tarjetas siguen recibiendo el equipo si la selección se comparte.",
     "navigation_path": "La ruta de un panel, o #nombre para abrir una ventana emergente en este panel.",
     "navigation_replace": "El botón Atrás se salta entonces la página donde está esta tarjeta.",
     "editable": "Permite a un administrador cambiar las conexiones desde la tarjeta.",
@@ -756,6 +758,7 @@ const topologyMessagesEs = {
     "tap_details": "Abrir su detalle en la tarjeta",
     "tap_more_info": "Abrir «Más información» de Home Assistant",
     "tap_navigate": "Ir a una página",
+    "tap_nothing": "No hacer nada",
     "navigation_path": "Página que abrir",
     "navigation_replace": "Sustituir la página en el historial"
   },

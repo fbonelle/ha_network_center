@@ -723,14 +723,16 @@ const topologyMessagesIt = {
     "failed": "Aggiorna e verifica il dispositivo e l’associazione."
   },
   "card_config_invalid": "Configurazione della scheda non valida: {option}",
-  "card_editor": {"advanced": "Filtri avanzati", "advanced_active_one": "Filtri avanzati · {count} attivo", "advanced_active_other": "Filtri avanzati · {count} attivi", "needs_header": "Attiva l’intestazione per regolarne lo stato e l’illustrazione.", "needs_animations": "Attiva le animazioni per scegliere quali riprodurre.", "fallback_title": "Non è stato possibile caricare il modulo di Home Assistant.", "fallback_text": "La scheda resta utilizzabile: modificala nell’editor di codice (⋮ › Mostra editor di codice). Le sue opzioni sono descritte nella guida delle schede.", "retry": "Riprova", "guide": "Guida delle schede"}, "card_sections": {"header": "Intestazione", "interactions": "Interazioni"},
+  "card_navigation_invalid": "Configurazione della scheda non valida: navigation_path deve portare a una pagina di Home Assistant (un percorso come /lovelace/0, o #nome).",
+  "summary_reasons": {"denied": "Questo account non può leggere la rete", "retrying": "Centro di rete non risponde; nuovo tentativo in corso", "missing": "Apparecchio non trovato nella rete"},
+  "card_editor": {"navigation_outside": "Pagina da aprire: questo indirizzo esce da Home Assistant, quindi non viene salvato. Usa un percorso di plancia come /lovelace/0, o #nome.", "advanced": "Filtri avanzati", "advanced_active_one": "Filtri avanzati · {count} attivo", "advanced_active_other": "Filtri avanzati · {count} attivi", "needs_header": "Attiva l’intestazione per regolarne lo stato e l’illustrazione.", "needs_animations": "Attiva le animazioni per scegliere quali riprodurre.", "fallback_title": "Non è stato possibile caricare il modulo di Home Assistant.", "fallback_text": "La scheda resta utilizzabile: modificala nell’editor di codice (⋮ › Mostra editor di codice). Le sue opzioni sono descritte nella guida delle schede.", "retry": "Riprova", "guide": "Guida delle schede"}, "card_sections": {"header": "Intestazione", "interactions": "Interazioni"},
   "card_help": {
     "root": "Mostra questo apparato e ciò che ne dipende.",
     "include_nodes": "Aggiunge apparati che gli altri filtri escluderebbero.",
     "max_neighbors": "Oltre questo numero, i dispositivi di un apparato si raccolgono in un gruppo +N.",
     "remember_navigation": "Riapre il ramo e la posizione che hai lasciato.",
     "share_selection": "Un dispositivo selezionato qui è selezionato anche nelle altre schede Network Center della pagina.",
-    "tap_action": "Per impostazione predefinita, un tocco apre il dettaglio proprio della scheda.",
+    "tap_action": "Per impostazione predefinita, un tocco apre il dettaglio proprio della scheda. «Non fare nulla» non apre né il dettaglio né una pagina; le altre schede ricevono comunque l'apparecchio se la selezione è condivisa.",
     "navigation_path": "Il percorso di una dashboard, o #nome per aprire un popup su questa dashboard.",
     "navigation_replace": "Il pulsante Indietro salta allora la pagina in cui si trova questa scheda.",
     "editable": "Consente a un amministratore di cambiare i collegamenti dalla scheda.",
@@ -756,6 +758,7 @@ const topologyMessagesIt = {
     "tap_details": "Aprire il suo dettaglio nella scheda",
     "tap_more_info": "Aprire «Altre informazioni» di Home Assistant",
     "tap_navigate": "Andare a una pagina",
+    "tap_nothing": "Non fare nulla",
     "navigation_path": "Pagina da aprire",
     "navigation_replace": "Sostituire la pagina nella cronologia"
   },

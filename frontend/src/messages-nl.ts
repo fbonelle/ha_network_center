@@ -723,14 +723,16 @@ const topologyMessagesNl = {
     "failed": "Vernieuw en controleer het apparaat en de koppeling."
   },
   "card_config_invalid": "Ongeldige kaartconfiguratie: {option}",
-  "card_editor": {"advanced": "Geavanceerde filters", "advanced_active_one": "Geavanceerde filters · {count} actief", "advanced_active_other": "Geavanceerde filters · {count} actief", "needs_header": "Zet de koptekst aan om de status en de illustratie in te stellen.", "needs_animations": "Zet de animaties aan om te kiezen welke spelen.", "fallback_title": "Het formulier van Home Assistant kon niet worden geladen.", "fallback_text": "De kaart blijft bruikbaar: wijzig ze in de code-editor (⋮ › Code-editor weergeven). De opties staan beschreven in de kaartgids.", "retry": "Opnieuw proberen", "guide": "Kaartgids"}, "card_sections": {"header": "Koptekst", "interactions": "Interacties"},
+  "card_navigation_invalid": "Ongeldige kaartconfiguratie: navigation_path moet naar een pagina van Home Assistant leiden (een pad zoals /lovelace/0, of #naam).",
+  "summary_reasons": {"denied": "Dit account mag het netwerk niet lezen", "retrying": "Netwerkcentrum antwoordt niet; nieuwe poging bezig", "missing": "Apparaat niet gevonden in het netwerk"},
+  "card_editor": {"navigation_outside": "Te openen pagina: dit adres verlaat Home Assistant en wordt daarom niet opgeslagen. Gebruik een dashboardpad zoals /lovelace/0, of #naam.", "advanced": "Geavanceerde filters", "advanced_active_one": "Geavanceerde filters · {count} actief", "advanced_active_other": "Geavanceerde filters · {count} actief", "needs_header": "Zet de koptekst aan om de status en de illustratie in te stellen.", "needs_animations": "Zet de animaties aan om te kiezen welke spelen.", "fallback_title": "Het formulier van Home Assistant kon niet worden geladen.", "fallback_text": "De kaart blijft bruikbaar: wijzig ze in de code-editor (⋮ › Code-editor weergeven). De opties staan beschreven in de kaartgids.", "retry": "Opnieuw proberen", "guide": "Kaartgids"}, "card_sections": {"header": "Koptekst", "interactions": "Interacties"},
   "card_help": {
     "root": "Toont dit apparaat en wat eraan hangt.",
     "include_nodes": "Voegt apparaten toe die de andere filters zouden weglaten.",
     "max_neighbors": "Boven dit aantal worden de apparaten van één knooppunt samengevouwen in een +N-groep.",
     "remember_navigation": "Opent opnieuw de tak en de positie die je verliet.",
     "share_selection": "Een hier geselecteerd apparaat is ook geselecteerd in de andere Network Center-kaarten van de pagina.",
-    "tap_action": "Standaard opent een tik de eigen details van de kaart.",
+    "tap_action": "Standaard opent een tik de eigen details van de kaart. “Niets doen” opent noch de details noch een pagina; de andere kaarten ontvangen het apparaat nog steeds als de selectie wordt gedeeld.",
     "navigation_path": "Het pad van een dashboard, of #naam om een pop-up op dit dashboard te openen.",
     "navigation_replace": "De knop Terug slaat dan de pagina over waarop deze kaart staat.",
     "editable": "Laat een beheerder koppelingen wijzigen vanuit de kaart.",
@@ -756,6 +758,7 @@ const topologyMessagesNl = {
     "tap_details": "De details in de kaart openen",
     "tap_more_info": "‘Meer informatie’ van Home Assistant openen",
     "tap_navigate": "Naar een pagina gaan",
+    "tap_nothing": "Niets doen",
     "navigation_path": "Te openen pagina",
     "navigation_replace": "De pagina in de geschiedenis vervangen"
   },

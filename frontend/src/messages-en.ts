@@ -723,14 +723,16 @@ const topologyMessagesEn = {
     "failed": "Could not apply the decision. Refresh and check the equipment and association."
   },
   "card_config_invalid": "Invalid card configuration: {option}",
-  "card_editor": {"advanced": "Advanced filters", "advanced_active_one": "Advanced filters · {count} active", "advanced_active_other": "Advanced filters · {count} active", "needs_header": "Turn the header on to set its status and illustration.", "needs_animations": "Turn the animations on to choose which ones play.", "fallback_title": "Home Assistant's form could not be loaded.", "fallback_text": "The card still works: change it in the code editor (⋮ › Show code editor). Its options are described in the card guide.", "retry": "Try again", "guide": "Card guide"}, "card_sections": {"header": "Header", "interactions": "Interactions"},
+  "card_navigation_invalid": "Invalid card configuration: navigation_path must lead to a page of Home Assistant (a path such as /lovelace/0, or #name).",
+  "summary_reasons": {"denied": "This account may not read the network", "retrying": "Network Center does not answer; trying again", "missing": "Equipment not found in the network"},
+  "card_editor": {"navigation_outside": "Page to open: this address leaves Home Assistant, so it is not saved. Use a dashboard path such as /lovelace/0, or #name.", "advanced": "Advanced filters", "advanced_active_one": "Advanced filters · {count} active", "advanced_active_other": "Advanced filters · {count} active", "needs_header": "Turn the header on to set its status and illustration.", "needs_animations": "Turn the animations on to choose which ones play.", "fallback_title": "Home Assistant's form could not be loaded.", "fallback_text": "The card still works: change it in the code editor (⋮ › Show code editor). Its options are described in the card guide.", "retry": "Try again", "guide": "Card guide"}, "card_sections": {"header": "Header", "interactions": "Interactions"},
   "card_help": {
     "root": "Shows this equipment and what hangs from it.",
     "include_nodes": "Adds equipment that the other filters would leave out.",
     "max_neighbors": "Beyond this number, the devices of one equipment fold into a +N group.",
     "remember_navigation": "Reopens the branch and the position you left.",
     "share_selection": "A device selected here is selected in the other Network Center cards of the page.",
-    "tap_action": "By default a tap opens the card’s own details.",
+    "tap_action": "By default a tap opens the card’s own details. “Do nothing” opens neither the details nor a page; the other cards still receive the device when the selection is shared.",
     "navigation_path": "A dashboard path, or #name to open a pop-up on this dashboard.",
     "navigation_replace": "The Back button then skips the page this card stands on.",
     "editable": "Lets an administrator change attachments from the card.",
@@ -756,6 +758,7 @@ const topologyMessagesEn = {
     "tap_details": "Open its details in the card",
     "tap_more_info": "Open Home Assistant's more-info",
     "tap_navigate": "Go to a page",
+    "tap_nothing": "Do nothing",
     "navigation_path": "Page to open",
     "navigation_replace": "Replace the page in the history"
   },

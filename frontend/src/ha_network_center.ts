@@ -388,7 +388,7 @@ class LanTopologyView extends HTMLElement {
       const invalid = cardConfigError(config);
       if (invalid) {
         const locale = topologyLocale(document.documentElement.lang || navigator.language);
-        throw new Error(locale.messages.card_config_invalid.replace("{option}", invalid));
+        throw new Error(cardConfigMessage(locale.messages, invalid));
       }
       const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }

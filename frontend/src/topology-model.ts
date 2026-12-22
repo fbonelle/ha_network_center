@@ -685,7 +685,7 @@ interface CardOptions {
    * earlier editors stored and which existing dashboards rely on; the editor writes `details`),
    * its state entity's more-info dialog, or a navigation such as "#reseau" that opens a pop-up
    * engine. */
-  tap_action?: {action: "details"} | {action: "none"} | {action: "more-info"}
+  tap_action?: {action: "details"} | {action: "none"} | {action: "nothing"} | {action: "more-info"}
     | {action: "navigate"; navigation_path: string; navigation_replace?: boolean};
   /** Shares the device selected here with the other Network Center cards of the page. */
   share_selection?: boolean;

@@ -723,14 +723,16 @@ const topologyMessagesFr = {
     "failed": "Décision impossible. Actualisez et vérifiez l’équipement et le rattachement."
   },
   "card_config_invalid": "Configuration de carte invalide : {option}",
-  "card_editor": {"advanced": "Filtres avancés", "advanced_active_one": "Filtres avancés · {count} actif", "advanced_active_other": "Filtres avancés · {count} actifs", "needs_header": "Activez l’en-tête pour régler son statut et son illustration.", "needs_animations": "Activez les animations pour choisir lesquelles jouer.", "fallback_title": "Le formulaire de Home Assistant n’a pas pu se charger.", "fallback_text": "La carte reste utilisable : modifiez-la dans l’éditeur de code (⋮ › Afficher l’éditeur de code). Ses options sont décrites dans le guide des cartes.", "retry": "Réessayer", "guide": "Guide des cartes"}, "card_sections": {"header": "En-tête", "interactions": "Interactions"},
+  "card_navigation_invalid": "Configuration de carte invalide : navigation_path doit mener à une page de Home Assistant (un chemin comme /lovelace/0, ou #nom).",
+  "summary_reasons": {"denied": "Réseau non lisible avec ce compte", "retrying": "Centre réseau ne répond pas, nouvel essai en cours", "missing": "Équipement introuvable dans le réseau"},
+  "card_editor": {"navigation_outside": "Page à ouvrir : cette adresse sort de Home Assistant, elle n’est donc pas enregistrée. Utilisez un chemin de tableau de bord comme /lovelace/0, ou #nom.", "advanced": "Filtres avancés", "advanced_active_one": "Filtres avancés · {count} actif", "advanced_active_other": "Filtres avancés · {count} actifs", "needs_header": "Activez l’en-tête pour régler son statut et son illustration.", "needs_animations": "Activez les animations pour choisir lesquelles jouer.", "fallback_title": "Le formulaire de Home Assistant n’a pas pu se charger.", "fallback_text": "La carte reste utilisable : modifiez-la dans l’éditeur de code (⋮ › Afficher l’éditeur de code). Ses options sont décrites dans le guide des cartes.", "retry": "Réessayer", "guide": "Guide des cartes"}, "card_sections": {"header": "En-tête", "interactions": "Interactions"},
   "card_help": {
     "root": "Affiche cet équipement et ce qui en dépend.",
     "include_nodes": "Ajoute des équipements que les autres filtres écarteraient.",
     "max_neighbors": "Au-delà de ce nombre, les appareils d’un équipement se replient dans un groupe +N.",
     "remember_navigation": "Rouvre la branche et la position que vous avez quittées.",
     "share_selection": "Un appareil sélectionné ici l’est aussi dans les autres cartes Centre réseau de la page.",
-    "tap_action": "Par défaut, un appui ouvre la fiche propre à la carte.",
+    "tap_action": "Par défaut, un appui ouvre la fiche propre à la carte. « Ne rien faire » n’ouvre ni la fiche ni une page ; les autres cartes reçoivent quand même l’équipement si la sélection est partagée.",
     "navigation_path": "Le chemin d’un tableau de bord, ou #nom pour ouvrir une fenêtre surgissante sur ce tableau de bord.",
     "navigation_replace": "Le bouton Retour saute alors la page où se trouve cette carte.",
     "editable": "Permet à un administrateur de changer les rattachements depuis la carte.",
@@ -756,6 +758,7 @@ const topologyMessagesFr = {
     "tap_details": "Ouvrir sa fiche dans la carte",
     "tap_more_info": "Ouvrir le « Plus d’infos » de Home Assistant",
     "tap_navigate": "Aller à une page",
+    "tap_nothing": "Ne rien faire",
     "navigation_path": "Page à ouvrir",
     "navigation_replace": "Remplacer la page dans l’historique"
   },

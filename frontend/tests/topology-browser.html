@@ -3834,7 +3834,104 @@
         await new Promise(resolve => setTimeout(resolve, 1200));
         refusing.hass = refusingHass();
         assert(summaryRefusals === 3, "A reader refused the network must not be asked again: " + summaryRefusals);
+        // #46: the row says why it shows no state, for the subscription in place only.
+        const reasonOf = card => card.shadowRoot.querySelector(".card-content small[data-reason]");
+        assert(reasonOf(refusing)?.dataset.reason === "denied" && reasonOf(refusing).textContent === "Réseau non lisible avec ce compte" &&
+          refusing.shadowRoot.querySelector(".card-content > div").textContent.includes("Inconnu"),
+          "A reader refused the network must be told so on the row: " + refusing.shadowRoot.querySelector(".card-content").textContent);
         refusing.remove();
+        summaryRefusalCode = "not_loaded";
+        document.body.append(refusing);
+        refusing.hass = refusingHass();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        assert(reasonOf(refusing)?.textContent === "Centre réseau ne répond pas, nouvel essai en cours",
+          "A subscription tried again must say so: " + reasonOf(refusing)?.textContent);
+        // Another root is another subscription: the former reason goes with the former one.
+        const answering = {subscribeMessage: async receive => { receive(snapshot); return () => {}; }};
+        refusing.hass = {...refusingHass(), connection: answering};
+        await settle();
+        assert(!reasonOf(refusing) && refusing.shadowRoot.querySelector(".card-content strong").textContent === snapshot.nodes[0].name,
+          "A snapshot that holds the branch must take the reason away");
+        refusing.setConfig({lan_entity:"sensor.synthetic", root:"no-such-equipment"});
+        await settle();
+        assert(reasonOf(refusing)?.dataset.reason === "missing" && reasonOf(refusing).textContent === "Équipement introuvable dans le réseau",
+          "A network that holds no such equipment must say so: " + reasonOf(refusing)?.textContent);
+        refusing.setConfig({lan_entity:"sensor.synthetic"});
+        await settle();
+        assert(!reasonOf(refusing) && refusing.shadowRoot.querySelector(".card-content strong").textContent === "Réseau local",
+          "A card that is no longer limited to a branch has nothing to explain");
+        refusing.setConfig({lan_entity:"sensor.synthetic", root:"no-such-equipment"});
+        await settle();
+        refusing.remove();
+        assert(refusing.feedReason === undefined, "A detached card forgets why its branch could not be read");
+        // #45: the registered summary card refuses what it cannot read, before anything changes.
+        const strict = document.createElement("network-center-summary-card");
+        document.body.append(strict);
+        strict.setConfig({lan_entity:"sensor.synthetic", root:"0", card_mod:{style:"ha-card {}"}, view_layout:{position:"main"}});
+        strict.hass = {...refusingHass(), connection: answering};
+        await settle();
+        const heldRelease = strict.releaseFeed;
+        document.documentElement.lang = "fr-FR";
+        for (const [bad, option] of [[{root:42}, "root"], [{lan_entity:false}, "lan_entity"], [{wan_entity:["test"]}, "wan_entity"], [["root"], "type"]]) {
+          let message = "";
+          try { strict.setConfig(bad); } catch (error) { message = error.message; }
+          assert(message === "Configuration de carte invalide : " + option,
+            "The summary card must refuse " + JSON.stringify(bad) + " and name the option: " + message);
+        }
+        document.documentElement.lang = language;
+        assert(strict.config.lan_entity === "sensor.synthetic" && strict.config.card_mod.style === "ha-card {}" && strict.rootId === "0" &&
+          strict.releaseFeed === heldRelease && strict.shadowRoot.querySelector(".card-content strong").textContent === snapshot.nodes[0].name,
+          "A refused configuration must leave the card, its branch and its subscription as they were");
+        strict.remove();
+        // #47, #97: a tap that does nothing, and a page a card cannot go to.
+        const tapCard = document.createElement("network-center-tree-card");
+        document.body.append(tapCard);
+        tapCard.setConfig({tap_action:{action:"nothing"}, share_selection:true});
+        tapCard.hass = statusHass;
+        await settle();
+        const tapRow = () => tapCard.shadowRoot.querySelector(".tree label, .tree [role=treeitem] label") ?? tapCard.shadowRoot.querySelector("label");
+        let shared = 0, moved = 0, opened = 0;
+        const onShared = () => { shared++; }, onMoved = () => { moved++; }, onInfo = () => { opened++; };
+        window.addEventListener("ha-network-center-selection", onShared);
+        window.addEventListener("location-changed", onMoved);
+        tapCard.addEventListener("hass-more-info", onInfo);
+        const urlBefore = location.href, historyBefore = history.length;
+        await tapCard.selectNode(snapshot.nodes[1].node_id);
+        await settle();
+        assert(!tapCard.selectionState.id && !tapCard.record.details && shared === 1 && moved === 0 && opened === 0 &&
+          location.href === urlBefore, "A tap that does nothing opens no details, no more-info and no page, and still shares the selection");
+        tapCard.setConfig({tap_action:{action:"none"}});
+        await tapCard.selectNode(snapshot.nodes[1].node_id);
+        await settle();
+        assert(tapCard.selectionState.id === snapshot.nodes[1].node_id, "A stored none still opens the card's details");
+        document.documentElement.lang = "fr-FR";
+        for (const outside of ["https://example.invalid/page", "//example.invalid/page", "javascript:void(0)", "http://"]) {
+          let message = "";
+          try { tapCard.setConfig({tap_action:{action:"navigate", navigation_path:outside}}); } catch (error) { message = error.message; }
+          assert(message.startsWith("Configuration de carte invalide : navigation_path doit mener à une page de Home Assistant"),
+            "A page outside Home Assistant must be refused with the option named: " + outside + " → " + message);
+        }
+        document.documentElement.lang = language;
+        // A dashboard stored before that check: the tap goes nowhere, raises nothing and announces no change of page.
+        for (const replace of [false, true]) {
+          for (const outside of ["https://example.invalid/page", "http://"]) {
+            tapCard.config = {...tapCard.config, tap_action:{action:"navigate", navigation_path:outside, navigation_replace:replace}};
+            tapCard.applyCardAction(snapshot.nodes[1].node_id);
+          }
+        }
+        assert(moved === 0 && location.href === urlBefore && history.length === historyBefore,
+          "A page outside Home Assistant must never reach the History API: " + moved);
+        // A hash alone keeps the page and is announced, in both history modes.
+        tapCard.setConfig({tap_action:{action:"navigate", navigation_path:"#tap-check"}});
+        tapCard.applyCardAction(snapshot.nodes[1].node_id);
+        assert(moved === 1 && location.hash === "#tap-check" && history.length === historyBefore + 1, "A hash must be pushed and announced");
+        tapCard.setConfig({tap_action:{action:"navigate", navigation_path:"#tap-replaced", navigation_replace:true}});
+        tapCard.applyCardAction(snapshot.nodes[1].node_id);
+        assert(moved === 2 && location.hash === "#tap-replaced" && history.length === historyBefore + 1, "A replaced page adds nothing to the history");
+        history.replaceState(null, "", urlBefore);
+        window.removeEventListener("ha-network-center-selection", onShared);
+        window.removeEventListener("location-changed", onMoved);
+        tapCard.remove();
         // The overview without tabs is offered in the card picker, named apart from the tabbed one.
         document.documentElement.lang = "fr-FR";
         const alone = window.customCards.filter(c => c.type === "network-center-home-card");

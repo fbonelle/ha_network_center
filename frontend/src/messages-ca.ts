@@ -723,14 +723,16 @@ const topologyMessagesCa = {
     "failed": "Actualitzeu i comproveu l’equip i l’associació."
   },
   "card_config_invalid": "Configuració de targeta no vàlida: {option}",
-  "card_editor": {"advanced": "Filtres avançats", "advanced_active_one": "Filtres avançats · {count} actiu", "advanced_active_other": "Filtres avançats · {count} actius", "needs_header": "Activeu la capçalera per ajustar-ne l’estat i la il·lustració.", "needs_animations": "Activeu les animacions per triar quines es reprodueixen.", "fallback_title": "No s’ha pogut carregar el formulari de Home Assistant.", "fallback_text": "La targeta continua funcionant: modifiqueu-la a l’editor de codi (⋮ › Mostra l’editor de codi). Les seves opcions es descriuen a la guia de targetes.", "retry": "Torna-ho a provar", "guide": "Guia de targetes"}, "card_sections": {"header": "Capçalera", "interactions": "Interaccions"},
+  "card_navigation_invalid": "Configuració de targeta no vàlida: navigation_path ha de portar a una pàgina de Home Assistant (un camí com /lovelace/0, o #nom).",
+  "summary_reasons": {"denied": "Aquest compte no pot llegir la xarxa", "retrying": "Centre de xarxa no respon; nou intent en curs", "missing": "Equip no trobat a la xarxa"},
+  "card_editor": {"navigation_outside": "Pàgina que cal obrir: aquesta adreça surt de Home Assistant, per això no es desa. Feu servir un camí de tauler com /lovelace/0, o #nom.", "advanced": "Filtres avançats", "advanced_active_one": "Filtres avançats · {count} actiu", "advanced_active_other": "Filtres avançats · {count} actius", "needs_header": "Activeu la capçalera per ajustar-ne l’estat i la il·lustració.", "needs_animations": "Activeu les animacions per triar quines es reprodueixen.", "fallback_title": "No s’ha pogut carregar el formulari de Home Assistant.", "fallback_text": "La targeta continua funcionant: modifiqueu-la a l’editor de codi (⋮ › Mostra l’editor de codi). Les seves opcions es descriuen a la guia de targetes.", "retry": "Torna-ho a provar", "guide": "Guia de targetes"}, "card_sections": {"header": "Capçalera", "interactions": "Interaccions"},
   "card_help": {
     "root": "Mostra aquest equip i el que en depèn.",
     "include_nodes": "Afegeix equips que els altres filtres deixarien fora.",
     "max_neighbors": "Per sobre d’aquest nombre, els dispositius d’un equip es pleguen en un grup +N.",
     "remember_navigation": "Torna a obrir la branca i la posició que vau deixar.",
     "share_selection": "Un dispositiu seleccionat aquí queda seleccionat a les altres targetes de Network Center de la pàgina.",
-    "tap_action": "Per defecte, un toc obre el detall propi de la targeta.",
+    "tap_action": "Per defecte, un toc obre el detall propi de la targeta. «No fer res» no obre ni el detall ni cap pàgina; les altres targetes continuen rebent l'equip si la selecció es comparteix.",
     "navigation_path": "El camí d’un tauler, o #nom per obrir una finestra emergent en aquest tauler.",
     "navigation_replace": "El botó Enrere salta llavors la pàgina on és aquesta targeta.",
     "editable": "Permet a un administrador canviar les connexions des de la targeta.",
@@ -756,6 +758,7 @@ const topologyMessagesCa = {
     "tap_details": "Obrir el seu detall a la targeta",
     "tap_more_info": "Obrir «Més informació» de Home Assistant",
     "tap_navigate": "Anar a una pàgina",
+    "tap_nothing": "No fer res",
     "navigation_path": "Pàgina que cal obrir",
     "navigation_replace": "Substituir la pàgina a l’historial"
   },

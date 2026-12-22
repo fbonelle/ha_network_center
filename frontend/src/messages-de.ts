@@ -723,14 +723,16 @@ const topologyMessagesDe = {
     "failed": "Bitte aktualisieren und die Zuordnung prüfen."
   },
   "card_config_invalid": "Ungültige Kartenkonfiguration: {option}",
-  "card_editor": {"advanced": "Erweiterte Filter", "advanced_active_one": "Erweiterte Filter · {count} aktiv", "advanced_active_other": "Erweiterte Filter · {count} aktiv", "needs_header": "Schalten Sie die Kopfzeile ein, um ihren Status und ihre Illustration einzustellen.", "needs_animations": "Schalten Sie die Animationen ein, um zu wählen, welche laufen.", "fallback_title": "Das Formular von Home Assistant konnte nicht geladen werden.", "fallback_text": "Die Karte funktioniert weiter: Ändern Sie sie im Code-Editor (⋮ › Code-Editor anzeigen). Ihre Optionen sind im Kartenleitfaden beschrieben.", "retry": "Erneut versuchen", "guide": "Kartenleitfaden"}, "card_sections": {"header": "Kopfzeile", "interactions": "Interaktionen"},
+  "card_navigation_invalid": "Ungültige Kartenkonfiguration: navigation_path muss zu einer Seite von Home Assistant führen (ein Pfad wie /lovelace/0 oder #name).",
+  "summary_reasons": {"denied": "Dieses Konto darf das Netzwerk nicht lesen", "retrying": "Netzwerkzentrale antwortet nicht; neuer Versuch läuft", "missing": "Gerät im Netzwerk nicht gefunden"},
+  "card_editor": {"navigation_outside": "Zu öffnende Seite: Diese Adresse verlässt Home Assistant und wird deshalb nicht gespeichert. Verwenden Sie einen Dashboard-Pfad wie /lovelace/0 oder #name.", "advanced": "Erweiterte Filter", "advanced_active_one": "Erweiterte Filter · {count} aktiv", "advanced_active_other": "Erweiterte Filter · {count} aktiv", "needs_header": "Schalten Sie die Kopfzeile ein, um ihren Status und ihre Illustration einzustellen.", "needs_animations": "Schalten Sie die Animationen ein, um zu wählen, welche laufen.", "fallback_title": "Das Formular von Home Assistant konnte nicht geladen werden.", "fallback_text": "Die Karte funktioniert weiter: Ändern Sie sie im Code-Editor (⋮ › Code-Editor anzeigen). Ihre Optionen sind im Kartenleitfaden beschrieben.", "retry": "Erneut versuchen", "guide": "Kartenleitfaden"}, "card_sections": {"header": "Kopfzeile", "interactions": "Interaktionen"},
   "card_help": {
     "root": "Zeigt dieses Gerät und alles, was daran hängt.",
     "include_nodes": "Fügt Geräte hinzu, die die anderen Filter ausschließen würden.",
     "max_neighbors": "Über dieser Zahl werden die Geräte eines Knotens zu einer +N-Gruppe zusammengefasst.",
     "remember_navigation": "Öffnet wieder den Zweig und die Position, die du verlassen hast.",
     "share_selection": "Ein hier ausgewähltes Gerät ist auch in den anderen Network-Center-Karten der Seite ausgewählt.",
-    "tap_action": "Standardmäßig öffnet ein Tippen die eigenen Details der Karte.",
+    "tap_action": "Standardmäßig öffnet ein Tippen die eigenen Details der Karte. „Nichts tun“ öffnet weder die Details noch eine Seite; die anderen Karten erhalten das Gerät weiterhin, wenn die Auswahl geteilt wird.",
     "navigation_path": "Der Pfad eines Dashboards, oder #name, um ein Pop-up auf diesem Dashboard zu öffnen.",
     "navigation_replace": "Die Zurück-Taste überspringt dann die Seite, auf der diese Karte steht.",
     "editable": "Erlaubt einem Administrator, Zuordnungen in der Karte zu ändern.",
@@ -756,6 +758,7 @@ const topologyMessagesDe = {
     "tap_details": "Seine Details in der Karte öffnen",
     "tap_more_info": "„Weitere Informationen“ von Home Assistant öffnen",
     "tap_navigate": "Zu einer Seite wechseln",
+    "tap_nothing": "Nichts tun",
     "navigation_path": "Zu öffnende Seite",
     "navigation_replace": "Seite im Verlauf ersetzen"
   },
