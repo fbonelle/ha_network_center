@@ -24,6 +24,9 @@ where = ["src"]
 
 [tool.coverage.run]
 source = ["src/hnc_listener"]
+# Statements and branches together, as for the integration: a frame decoder fails in the
+# branch nobody took, not in the line nobody ran.
+branch = true
 # The raw socket and the commands that drive the card need a real Wi-Fi card: the tests give
 # the service a capture and a card that are not real, and these two modules stay outside the
 # measure.
