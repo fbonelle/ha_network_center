@@ -317,6 +317,13 @@ class PlacementTests(TestCase):
         self.assertEqual(other.estimated_wifi, {}, "a router that places the client elsewhere wins")
         declared = self.place(house(CLIENT={"mac_addresses": [PHONE], "parent_id": CELLAR, "assigned_router_id": None}), heard)
         self.assertEqual(declared.estimated_wifi, {}, "a declared parent wins")
+        self.assertEqual(declared.wifi_bands, {}, "heard with another access point than the declared one: nothing is said")
+        same = self.place(house(CLIENT={"mac_addresses": [PHONE], "parent_id": UPSTAIRS, "assigned_router_id": None}), heard)
+        self.assertEqual((same.estimated_wifi, same.listener_wifi, same.wifi_bands), ({}, set(), {UUID(CLIENT): (5.0, "listener")}),
+                         "declared under the access point it is heard with: nothing is placed, and the band of the frame is read")
+        observed = self.place(topology, heard, observed_wifi={UUID(CLIENT): UPSTAIRS})
+        self.assertEqual((observed.estimated_wifi, observed.wifi_bands), ({}, {UUID(CLIENT): (5.0, "listener")}),
+                         "named by a source under that access point: the band is read too")
         wired = self.place(house(CLIENT={"mac_addresses": [PHONE], "link": "wired"}), heard)
         self.assertEqual(wired.estimated_wifi, {}, "a declared cable is not placed under an access point")
         measured = self.place(topology, heard, wifi_bands={UUID(CLIENT): (2.4, "tracker")})
@@ -887,13 +894,23 @@ class PresenceTests(TestCase):
         self.assertEqual(listed[0], {"entity_id": "device_tracker.heard", "kind": "scan", "quality": "observed", "current": True,
                                      "at": 10.0, "home": True, "decides": True})
 
-    def test_a_listener_that_stopped_listening_leaves_the_usual_age(self):
-        for state in ("error", "idle", "unavailable"):
-            with self.subTest(listener=state):
-                observation, listed = self.read(listener=state)
-                self.assertIsNone(observation)
-                self.assertEqual(listed[0]["quality"], "stale")
-        self.assertTrue(self.read(listener="error", reported=900.0)[0].reachable, "a recent report still counts by its age")
+    def test_a_listener_that_stopped_listening_says_nothing_through_its_trackers(self):
+        # Idle (nothing declared) or in error (its capture stopped), a listener hears nothing while
+        # its trackers stay available: what they still say was not heard now, however recent.
+        for state in ("error", "idle"):
+            for tracker, reported in (("home", 10.0), ("home", 990.0), ("not_home", 990.0)):
+                with self.subTest(listener=state, tracker=tracker, reported=reported):
+                    observation, listed = self.read(tracker=tracker, listener=state, reported=reported)
+                    self.assertIsNone(observation)
+                    self.assertEqual(listed[0], {"entity_id": "device_tracker.heard", "kind": "scan", "quality": "listener_idle",
+                                                 "at": reported})
+        # A listener that turned every client away because it hears none does not outvote a scan that saw the client.
+        observation, listed = self.read(tracker="not_home", listener="error", reported=995.0, nmap=("home", 900.0))
+        self.assertTrue(observation.reachable)
+        self.assertEqual([item.get("decides") for item in listed], [None, True])
+        # An offline listener makes its entities unavailable; a tracker that kept its state all the same says nothing either.
+        self.assertEqual(self.read(listener="unavailable")[1][0]["quality"], "listener_idle")
+        self.assertEqual(self.read(tracker="unavailable", listener="unavailable")[1][0]["quality"], "unavailable")
 
     def test_a_client_no_longer_heard_is_read_like_any_tracker(self):
         observation, listed = self.read(tracker="not_home", reported=900.0)

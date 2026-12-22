@@ -74,7 +74,7 @@ quand la capture s'est arrêtée, que le courtier est injoignable ou que le serv
 | `LISTENER_NAME` | « Écouteur Wi-Fi » traduit | Nom de l'appareil dans Home Assistant. |
 | `LISTENER_LANGUAGE` | `en` | Langue des noms d'entités : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. Les identifiants d'entité restent en anglais. |
 | `MQTT_HOST`, `MQTT_PORT` | obligatoire, `1883` | Le serveur MQTT. |
-| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. |
+| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Préfixe de découverte MQTT de Home Assistant. |
 | `AWAY_AFTER_SECONDS` | `300` | Un client non entendu depuis ce délai est absent (30 à 86 400). |

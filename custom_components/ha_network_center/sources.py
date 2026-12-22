@@ -8,7 +8,7 @@ from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS
 
-from .listeners import LISTENER_SOURCE, is_listener_tracker, tracker_is_current
+from .listeners import LISTENER_SOURCE, is_listener_tracker, listener_listens, tracker_is_current
 from .const import DOMAIN
 from .freshness import observation_issue
 from .measurements import connectivity
@@ -283,6 +283,11 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
         disabled = getattr(states, "disabled", ())
         if entry.disabled_by or entry.platform in disabled or (LISTENER_SOURCE in disabled and is_listener_tracker(entry)):
             item["quality"] = "disabled"
+        elif (is_listener_tracker(entry) and state is not None and state.state not in ("unknown", "unavailable")
+              and not listener_listens(entry, states, entities)):
+            # Its listener is idle or its capture stopped: what the tracker still says, present or
+            # away, was not heard now, and counts neither way.
+            item["quality"] = "listener_idle"
         elif tracker_is_current(entry, state, states, entities):
             # A listener says so once, when the client joins: it holds while the listener listens.
             item["quality"], item["current"] = "observed", True

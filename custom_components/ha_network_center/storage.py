@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-from math import isfinite
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
+from .finite import is_finite
 from .incidents import Incident
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ def decode(record: dict[str, Any]) -> Incident:
     for value in (record["opened_at"], record["updated_at"], record["resolved_at"]):
         if value is None:
             continue
-        if type(value) not in (float, int) or not isfinite(value):
+        if not is_finite(value):
             raise ValueError("Invalid incident timestamp")
     if record["opened_at"] is None or record["updated_at"] is None:
         raise ValueError("Missing incident timestamp")

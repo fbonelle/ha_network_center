@@ -86,14 +86,18 @@ def load(env: Mapping[str, str] | None = None) -> Config:
     prefix = text("DISCOVERY_PREFIX", "homeassistant") or "homeassistant"
     if not _PREFIX.match(prefix):
         raise ConfigError("DISCOVERY_PREFIX is not a topic prefix")
-    password = text("MQTT_PASSWORD")
+    # A password is sent as it is given: a space at either end is part of it. From a file, only
+    # the line ending an editor or ``echo`` leaves after it is taken off.
+    password = source.get("MQTT_PASSWORD") or None
     password_file = text("MQTT_PASSWORD_FILE")
     if password and password_file:
         raise ConfigError("give MQTT_PASSWORD or MQTT_PASSWORD_FILE, not both")
     if password_file:
         try:
-            password = Path(password_file).read_text(encoding="utf-8").strip() or None
-        except OSError:
+            # ``newline=""`` keeps the line ending as written, so that exactly one is removed.
+            with Path(password_file).open(encoding="utf-8", newline="") as secret:
+                password = secret.read().removesuffix("\n").removesuffix("\r") or None
+        except (OSError, UnicodeDecodeError):
             raise ConfigError("MQTT_PASSWORD_FILE cannot be read") from None
     ca_file = text("MQTT_CA_FILE")
     if ca_file and not Path(ca_file).is_file():

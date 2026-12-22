@@ -20,9 +20,9 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from hashlib import sha256
 from json import dumps
-from math import isfinite
 from typing import Any, NamedTuple
 
+from .finite import is_finite
 from .radios import radio_place
 
 # How a network is protected, as a listener reports it (docs/listener-contract.md).
@@ -219,7 +219,7 @@ def radio_load(facts: Mapping[str, Any], loaded_percent: float) -> dict[str, Any
     stations, utilization = facts.get("stations"), facts.get("utilization")
     if type(stations) is int and stations >= 0:
         found["stations"] = stations
-    if isinstance(utilization, (int, float)) and not isinstance(utilization, bool) and isfinite(utilization) and 0 <= utilization <= 100:
+    if is_finite(utilization) and 0 <= utilization <= 100:
         found["utilization"] = round(utilization)
         if utilization >= loaded_percent:
             found["loaded"] = True

@@ -5,13 +5,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from math import isfinite
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.components import persistent_notification
 from homeassistant.helpers.storage import Store
 
+from .finite import is_finite
 from .models import Status
 from .notifications import send_message
 
@@ -63,7 +63,7 @@ def restore_episodes(data: Mapping[str, Any], topology: Topology, effective: Any
         times: list[Any] = [row.get("elapsed"), row.get("started")]
         if row.get("notified") is not None:
             times.append(row["notified"])
-        if all(type(t) in (int, float) and isfinite(t) and t >= 0 for t in times):
+        if all(is_finite(t) and t >= 0 for t in times):
             result[key] = Absence(0, node.absence_alert_minutes, notified_at=row.get("notified"),
                                   credit=row["elapsed"], started=row["started"], waiting=True)
     return result

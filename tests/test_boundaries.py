@@ -276,7 +276,7 @@ NOW = 1_800_000_000.0
 
 def anything(rng, depth=0):
     """A value of any shape an integration could publish in an attribute, or as a state."""
-    simple = (None, True, False, 0, -1, 7, 10**30, 3.5, float("nan"), float("inf"), "", "home", "not_home", "on", "off",
+    simple = (None, True, False, 0, -1, 7, 10**30, 10**400, -(10**400), 3.5, float("nan"), float("inf"), "", "home", "not_home", "on", "off",
               "unavailable", "unknown", "wifi", "wired", "5", "2.4", "5 GHz", "02:00:00:00:00:21", "not a mac", "192.168.50.10",
               "999.1.1.1", "Synthetic SSID", "-61", "1e400", "é" * 40, b"bytes")
     choice = rng.random()

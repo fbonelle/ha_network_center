@@ -150,6 +150,21 @@ def supported_bands(status: State | None) -> frozenset[float]:
     return frozenset(_BANDS[band] for band in listed if isinstance(band, str) and band in _BANDS) or DEFAULT_BANDS
 
 
+def listener_listens(entry: Any, states: Any, entities: Any) -> bool:
+    """Whether the listener of one of its entities is online and listening now.
+
+    A listener that is idle (nothing declared) or whose capture stopped hears nothing, while
+    its entities stay available and keep their last state. It then says nothing through
+    them, present or away: it turns each of its clients away by itself once it has heard
+    none for its away delay, which is no observation of their absence.
+    """
+    found = listener_object(entry)
+    if found is None:
+        return False
+    status = entities.async_get_entity_id("sensor", "mqtt", f"hnc_listener_{found[0]}_status")
+    return status is not None and listener_state(states.get(status)) == "listening"
+
+
 def tracker_is_current(entry: Any, state: State | None, states: Any, entities: Any) -> bool:
     """Whether a listener's client tracker says, now, that the client is heard.
 
@@ -159,11 +174,7 @@ def tracker_is_current(entry: Any, state: State | None, states: Any, entities: A
     client has not been heard for its away delay. A listener that is offline, idle or in
     error says nothing through the trackers it left.
     """
-    found = listener_object(entry)
-    if found is None or state is None or state.state != "home":
-        return False
-    status = entities.async_get_entity_id("sensor", "mqtt", f"hnc_listener_{found[0]}_status")
-    return status is not None and listener_state(states.get(status)) == "listening"
+    return state is not None and state.state == "home" and listener_listens(entry, states, entities)
 
 
 @dataclass

@@ -41,6 +41,12 @@ INFRASTRUCTURE_TYPES = frozenset({"router", "gateway", "switch", "access_point"}
 
 
 
+def _heard_band(node: Node, readings: RefreshReadings, latest: Heard) -> None:
+    """The band of the frame a listener heard the client with, when no source measures one."""
+    if latest.band_ghz is not None and not readings.wifi_bands.get(node.node_id, (None, None))[0]:
+        readings.wifi_bands[node.node_id] = (latest.band_ghz, "listener")
+
+
 class SourceReading:
     """The reading steps of a supervision refresh. Mixed into the runtime class."""
 
@@ -154,13 +160,22 @@ class SourceReading:
         to an access point a source names (the router or the client's own BSSID), and to a
         router that places the client on another network; it wins over the subnet and, the
         deduction from the network name running afterwards, over that deduction. The band of
-        the frame is the band when no source measures one.
+        the frame is the band when no source measures one. It is a reading of its own: a client
+        already declared, or named by a source, under the access point the listener hears it
+        with takes that band too, although the listener places nothing then.
         """
-        if (node.parent_id or node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
-                or self.topology.children[node.node_id] or node.node_id in readings.observed_wifi):
+        if (node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
+                or self.topology.children[node.node_id]):
             return
         access_point = self.topology.network_sources.radios.get(latest.bssid)
         if access_point is None:
+            return
+        known = str(node.parent_id) if node.parent_id else readings.observed_wifi.get(node.node_id)
+        if known is not None:
+            # The access point stands as declared or named; heard with one of its BSSIDs, the
+            # client is on the band of that frame. Heard elsewhere, the listener says nothing here.
+            if known == access_point:
+                _heard_band(node, readings, latest)
             return
         router = serving_router(self.topology, UUID(access_point))
         placed = readings.network_routers.get(node.node_id)
@@ -172,8 +187,7 @@ class SourceReading:
         readings.listener_wifi.add(node.node_id)
         if router and not placed:
             readings.network_routers[node.node_id] = str(router)
-        if latest.band_ghz is not None and not readings.wifi_bands.get(node.node_id, (None, None))[0]:
-            readings.wifi_bands[node.node_id] = (latest.band_ghz, "listener")
+        _heard_band(node, readings, latest)
 
     def attached_trackers(self, node: Node) -> tuple[str, ...]:
         """The trackers of the record's attached reports, as the last address reading found them.

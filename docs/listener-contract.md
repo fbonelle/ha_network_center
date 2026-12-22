@@ -237,9 +237,10 @@ the client's own BSSID names, and counts as presence evidence of the rank of a n
 client joins the inventory by its `mac`. Since a listener publishes a client on change only,
 such a tracker counts whatever its age while the listener's status is available and
 `listening`; a listener that is offline, idle or in error says nothing through the trackers it
-left. Between two listeners that hear one client, or one radio, the most recent report decides.
+left, present or away. Between two listeners that hear one client, the most recent report decides;
+between two that hear one radio, the one that heard it last (`last_beacon_ts`).
 Network Center reads these attributes as it would any text: a time (`last_seen_ts`,
-`heard_ts`, `follow_since_ts`) only when it is a finite number after the epoch and no later
+`heard_ts`, `last_beacon_ts`, `follow_since_ts`) only when it is a finite number after the epoch and no later
 than a day after Home Assistant's own clock, a channel only when it exists on the band of the
 frame, and nothing from a value of another type.
 A radio's `channel_width` and `standard` are offered in the radio window, never written without

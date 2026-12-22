@@ -97,6 +97,16 @@ class AddressStateTests(TestCase):
                          {"backbone_change", "gap", "seen_at", "gave", "manufacturer", "fixed_change"})
         self.assertEqual(state["ip"], "192.0.2.5", "the address stays with its equipment")
 
+    def test_a_whole_number_too_large_to_compute_with_is_set_aside_like_any_damaged_fact(self):
+        # JSON writes such a number like any other, and checking that it is finite raised.
+        huge = 10**400
+        damaged = {**self.VALID, "ip_at": huge, "known_since": -huge, "gap": {"source": "arp", "since": huge},
+                   "backbone_change": {"at": huge, "before": "192.0.2.4", "after": "192.0.2.5"}}
+        state, rejected = decode_address_state(damaged)
+        self.assertEqual(rejected, 4)
+        self.assertEqual(set(self.VALID) - set(state), {"ip_at", "known_since", "gap", "backbone_change"})
+        self.assertEqual(state["ip"], "192.0.2.5", "the address stays with its equipment")
+
     def test_unknown_facts_and_extra_fields_are_left_out_without_being_counted(self):
         state, rejected = decode_address_state({"ip": "192.0.2.5", "later": 1,
                                                 "gap": {"source": "arp", "since": 1, "extra": 2}})

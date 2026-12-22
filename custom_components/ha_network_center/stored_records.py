@@ -11,8 +11,9 @@ record, which is kept: the record still does what this version knows of it.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
-import math
 from typing import Any, Literal, NotRequired, TypedDict, cast
+
+from .finite import is_finite
 
 # How far a notification waiting in the queue went: ready to send, or being sent when it stopped.
 PHASES = frozenset({"ready", "sending"})
@@ -84,7 +85,7 @@ def _count(value: Any) -> bool:
 
 
 def _number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return is_finite(value)
 
 
 def _texts(value: Any) -> bool:

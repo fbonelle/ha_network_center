@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from math import isfinite
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -16,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .attachment_changes import AttachmentTracker
+from .finite import is_finite
 from .radio_changes import RadioChangeTracker
 from .event import record_change
 from .thresholds import LAST_RADIO_DAYS
@@ -61,7 +61,7 @@ class MaintenanceState:
         """
         def valid_until(value: Any) -> bool:
             """Return whether a stored end time is absent or a finite number."""
-            return value is None or (type(value) in (int, float) and isfinite(value))
+            return value is None or is_finite(value)
 
         rejected = 0
         if not isinstance(data, dict):
@@ -100,7 +100,7 @@ class MaintenanceState:
             except (AttributeError, TypeError, ValueError):
                 rejected += 1
                 continue
-            if type(since) not in (int, float) or not isfinite(since):
+            if not is_finite(since):
                 rejected += 1
                 continue
             switched_off[key] = since
@@ -113,7 +113,7 @@ class MaintenanceState:
             except (AttributeError, TypeError, ValueError):
                 rejected += 1
                 continue
-            if type(at) in (int, float) and isfinite(at):
+            if is_finite(at):
                 self.last_answer[key] = at
             else:
                 rejected += 1
@@ -126,14 +126,14 @@ class MaintenanceState:
             except (AttributeError, TypeError, ValueError):
                 rejected += 1
                 continue
-            if type(at) in (int, float) and isfinite(at):
+            if is_finite(at):
                 self.last_radio[key] = (ap, at)
                 self._last_radio_saved[key] = at
             else:
                 rejected += 1
         rejected += self._restore_links(data)
         exported = data.get("last_export")
-        valid_export = exported is None or (type(exported) in (int, float) and isfinite(exported))
+        valid_export = exported is None or is_finite(exported)
         self.last_export = exported if valid_export else None
         rejected += not valid_export
         # The Wi-Fi attachment each client held before the restart: a value that comes back
@@ -156,8 +156,8 @@ class MaintenanceState:
             except (AttributeError, TypeError, ValueError):
                 rejected += 1
                 continue
-            band = rest[0] if rest and type(rest[0]) in (int, float) and isfinite(rest[0]) else None
-            if link in ("wired", "wifi") and type(at) in (int, float) and isfinite(at):
+            band = rest[0] if rest and is_finite(rest[0]) else None
+            if link in ("wired", "wifi") and is_finite(at):
                 self.last_link[key] = (link, at, band)
             else:
                 rejected += 1
@@ -169,7 +169,7 @@ class MaintenanceState:
             except (AttributeError, TypeError, ValueError):
                 rejected += 1
                 continue
-            if isinstance(tracker, str) and tracker.startswith("device_tracker.") and type(at) in (int, float) and isfinite(at):
+            if isinstance(tracker, str) and tracker.startswith("device_tracker.") and is_finite(at):
                 self.radio_seen[key] = (tracker, at)
             else:
                 rejected += 1
@@ -181,7 +181,7 @@ class MaintenanceState:
             except (AttributeError, TypeError, ValueError):
                 rejected += 1
                 continue
-            if type(at) in (int, float) and isfinite(at):
+            if is_finite(at):
                 self.link_unknown_since[key] = at
             else:
                 rejected += 1

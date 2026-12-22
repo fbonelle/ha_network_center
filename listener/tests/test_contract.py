@@ -268,6 +268,19 @@ class Settings(unittest.TestCase):
             config = load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "MQTT_PASSWORD_FILE": str(secret)})
         self.assertEqual(config.mqtt_password, "synthetic")
 
+    def test_a_password_keeps_its_spaces(self) -> None:
+        base = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
+        self.assertEqual(load({**base, "MQTT_PASSWORD": "  synthetic secret "}).mqtt_password, "  synthetic secret ")
+        self.assertIsNone(load({**base, "MQTT_PASSWORD": ""}).mqtt_password)
+        with tempfile.TemporaryDirectory() as folder:
+            secret = Path(folder) / "password"
+            for written, read in (("  synthetic secret \n", "  synthetic secret "), (" synthetic\r\n", " synthetic"),
+                                  ("synthetic", "synthetic"), ("synthetic\n\n", "synthetic\n"), ("\n", None)):
+                with self.subTest(written=written):
+                    secret.write_bytes(written.encode())
+                    self.assertEqual(load({**base, "MQTT_PASSWORD_FILE": str(secret)}).mqtt_password, read,
+                                     "only the line ending after the password is taken off")
+
     def test_refusals_name_the_variable_only(self) -> None:
         cases = {
             "LISTENER_INTERFACE": {"MQTT_HOST": "broker.test"},

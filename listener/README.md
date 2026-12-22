@@ -73,7 +73,7 @@ capture has stopped, the broker is out of reach or the service no longer reports
 | `LISTENER_NAME` | the translated "Wi-Fi listener" | Name of the device in Home Assistant. |
 | `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. The entity identifiers stay in English. |
 | `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. |
-| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. |
+| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
 | `AWAY_AFTER_SECONDS` | `300` | A client not heard for this long is away (30–86,400). |
