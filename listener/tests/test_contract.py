@@ -59,6 +59,29 @@ class Topics(unittest.TestCase):
         self.assertEqual(config["device"]["name"], "Écouteur Wi-Fi")
         re.compile(config["pattern"])
 
+    def test_entity_identifiers_are_english_whatever_the_language(self) -> None:
+        for language in LANGUAGES:
+            c = contract(language)
+            found = {
+                json.loads(payload)["default_entity_id"]
+                for _topic, payload in (c.info_config(), c.follow_config(), c.slot_config(2), c.client_config(CLIENT), c.radio_config(AP_5))
+            }
+            self.assertEqual(
+                found,
+                {
+                    f"sensor.hnc_listener_{LISTENER}_status",
+                    f"text.hnc_listener_{LISTENER}_follow",
+                    f"text.hnc_listener_{LISTENER}_bssids_2",
+                    f"device_tracker.hnc_listener_{LISTENER}_client_02005e100001",
+                    f"sensor.hnc_listener_{LISTENER}_radio_{AP_5.replace(":", "")}",
+                },
+                language,
+            )
+
+    def test_the_state_sensor_names_its_states(self) -> None:
+        config = json.loads(contract().info_config()[1])
+        self.assertEqual((config["device_class"], config["options"]), ("enum", ["listening", "idle", "error"]))
+
     def test_client_tracker(self) -> None:
         config = json.loads(contract("en").client_config(CLIENT)[1])
         self.assertEqual(config["source_type"], "router")

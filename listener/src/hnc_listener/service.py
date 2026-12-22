@@ -22,7 +22,10 @@ from .capture import Capture, Event, threadsafe
 from .channels import band_of, frequency_of
 from .config import Config
 from .contract import (
+    ERROR,
     HOME,
+    IDLE,
+    LISTENING,
     NOT_HOME,
     OFFLINE,
     ONLINE,
@@ -332,9 +335,9 @@ class Service:
 
     async def _publish_info(self) -> None:
         contract = self._require_contract()
-        state = "listening" if self.declared else "idle"
+        state = LISTENING if self.declared else IDLE
         if self._capture is not None and not self._capture.running:
-            state = "error"
+            state = ERROR
         payload = info_payload(
             state,
             interface=self._config.interface,

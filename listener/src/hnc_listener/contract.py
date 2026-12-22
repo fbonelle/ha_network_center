@@ -32,6 +32,9 @@ ROOT = "ha_network_center/listener"
 REPOSITORY = "https://github.com/fbonelle/ha_network_center"
 HOME, NOT_HOME = "home", "not_home"
 ONLINE, OFFLINE = "online", "offline"
+# The states of a listener: listening, idle with no declared BSSID, error once the capture stopped.
+LISTENING, IDLE, ERROR = "listening", "idle", "error"
+STATES = (LISTENING, IDLE, ERROR)
 
 
 def _iso(timestamp: float) -> str:
@@ -92,9 +95,16 @@ class Contract:
 
     # Discovery ---------------------------------------------------------------------------
 
-    def _common(self, object_id: str) -> dict[str, Any]:
+    def _common(self, component: str, object_id: str) -> dict[str, Any]:
+        """What every entity of the listener carries.
+
+        ``default_entity_id`` gives the entity an English identifier that depends neither on
+        the language nor on the name of the listener; Home Assistant keeps an identifier a
+        user changed.
+        """
         return {
             "unique_id": f"hnc_listener_{self.listener_id}_{object_id}",
+            "default_entity_id": f"{component}.hnc_listener_{self.listener_id}_{object_id}",
             "availability_topic": self.status_topic,
             "payload_available": ONLINE,
             "payload_not_available": OFFLINE,
@@ -109,10 +119,12 @@ class Contract:
         }
 
     def info_config(self) -> tuple[str, str]:
-        payload = self._common("status") | {
+        payload = self._common("sensor", "status") | {
             "name": text(self.language, "status"),
             "state_topic": self.info_topic,
             "value_template": "{{ value_json.state }}",
+            "device_class": "enum",
+            "options": list(STATES),
             "json_attributes_topic": self.info_topic,
             "entity_category": "diagnostic",
             "icon": "mdi:access-point-network",
@@ -120,7 +132,7 @@ class Contract:
         return self.config_topic("sensor", "status"), _dump(payload)
 
     def slot_config(self, n: int) -> tuple[str, str]:
-        payload = self._common(f"bssids_{n}") | {
+        payload = self._common("text", f"bssids_{n}") | {
             "name": text(self.language, "slot", n=n),
             "command_topic": self.slot_command_topic(n),
             "state_topic": self.slot_topic(n),
@@ -135,7 +147,7 @@ class Contract:
 
     def follow_config(self) -> tuple[str, str]:
         """The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none."""
-        payload = self._common(FOLLOW) | {
+        payload = self._common("text", FOLLOW) | {
             "name": text(self.language, "follow"),
             "command_topic": self.follow_command_topic,
             "state_topic": self.follow_topic,
@@ -150,7 +162,7 @@ class Contract:
 
     def client_config(self, mac: str) -> tuple[str, str]:
         object_id = f"client_{compact(mac)}"
-        payload = self._common(object_id) | {
+        payload = self._common("device_tracker", object_id) | {
             "name": text(self.language, "client", mac=mac),
             "state_topic": self.client_topic(mac, "state"),
             "json_attributes_topic": self.client_topic(mac, "attributes"),
@@ -163,7 +175,7 @@ class Contract:
 
     def radio_config(self, bssid: str) -> tuple[str, str]:
         object_id = f"radio_{compact(bssid)}"
-        payload = self._common(object_id) | {
+        payload = self._common("sensor", object_id) | {
             "name": text(self.language, "radio", bssid=bssid),
             "state_topic": self.radio_topic(bssid, "state"),
             "json_attributes_topic": self.radio_topic(bssid, "attributes"),

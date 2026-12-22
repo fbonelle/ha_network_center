@@ -43,13 +43,16 @@ it sends its discovery again.
 ## Entities
 
 Discovery topics follow `homeassistant/<component>/hnc_listener_<id>/<object_id>/config`;
-unique identifiers are `hnc_listener_<id>_<object_id>`.
+unique identifiers are `hnc_listener_<id>_<object_id>`. Every entity also names its default
+entity identifier, `<component>.hnc_listener_<id>_<object_id>` (`default_entity_id`), so that
+identifiers are in English and the same whatever the language and the name of the listener;
+Home Assistant keeps an identifier a user changed.
 
 | Entity | Object id | Notes |
 | --- | --- | --- |
 | `text` ×4, configuration | `bssids_1` … `bssids_4` | Pattern `^$\|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$`, at most 255 characters. |
 | `text`, configuration, optional | `follow` | The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none. |
-| `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (capture stopped); attributes from `info`. |
+| `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (capture stopped), declared as the options of an `enum` sensor; attributes from `info`. |
 | `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
 | `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
 
