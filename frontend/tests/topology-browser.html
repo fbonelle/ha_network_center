@@ -779,10 +779,10 @@
       const told=kind=>journal.querySelector('li[data-kind="'+kind+'"]');
       const burst=told("clients_reassigned"), pill=burst.querySelector(".status-pill");
       assert(pill && pill.textContent==="En cours" && pill.dataset.health==="degraded" &&
-        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup sur Wi-Fi"),
+        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup en Wi-Fi"),
         "A burst in progress must say so with a label, then count its clients: "+burst.textContent);
       const ended=told("clients_reassigned_ended");
-      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué sur Wi-Fi") &&
+      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué en Wi-Fi") &&
         /a duré 20\s*min · 12 clients · 11 revenus comme avant, 1 autrement/.test(ended.querySelector("small").textContent),
         "The end of a burst must start with a capital and tell what its clients did: "+ended.textContent);
       const scan=told("devices_discovered");
@@ -1288,6 +1288,19 @@
         const recordWindow = panelRoot.querySelector("network-center-tree-card[data-record-window]").shadowRoot;
         assert(journalTab.getAttribute("aria-pressed") === "true" && journal.getClientRects().length && recordWindow.querySelector("dialog.detail-dialog").open
           && recordWindow.querySelector("#lan-node-details").textContent === devices[2],"A journal entry must open its record over the Journal");
+        // The router contradicts the declared link of this client: its record names both links in
+        // the reader's words, never by the accessible name of a filter nor by a raw key.
+        const recordTabs = [...recordWindow.querySelectorAll('[role="tab"]')];
+        let linkFacts = "";
+        for (const tab of recordTabs) {
+          tab.click();
+          await settle();
+          linkFacts += " " + recordWindow.querySelector("dialog.detail-dialog").textContent;
+        }
+        recordTabs[0]?.click();
+        await settle();
+        assert(linkFacts.includes("Liaison déclarée") && !linkFacts.includes("Filtrer les équipements par liaison") && !/\bwired\b/.test(linkFacts),
+          "A record must name the declared link and the link the router sees in the reader's words");
         recordWindow.querySelector(".inspector-close").click();
         await settle();
         assert(!recordWindow.querySelector("dialog.detail-dialog").open,"The record window did not close");
@@ -1363,6 +1376,9 @@
           "A record opened from the review list must open in a modal dialog above the list");
         assert(recordDialog.textContent.includes("Est-ce le même appareil ?") && !recordDialog.querySelector("details.nc-fold").open,
           "A pending report must open on its question, technical details folded");
+        const claims = [...recordDialog.querySelectorAll(".nc-evidence-row")].map(row => row.dataset.match + ":" + row.textContent);
+        assert(claims.some(row => row === "true:Aucune autre fiche ne réclame cette adresse" || row === "false:Une autre fiche réclame cette adresse"),
+          "The claim of another record must read as one sentence that is true as written: " + claims.join(" | "));
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
         assert(!recordDialog.open && networkInventory.getRootNode().activeElement?.dataset.item,

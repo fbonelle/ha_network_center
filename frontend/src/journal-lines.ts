@@ -297,9 +297,13 @@ class JournalWording {
   }
   /** The value a router reports for many clients at once: a band, a medium or an access point. */
   private reported(field: string, value: unknown) {
-    return field === "band" && typeof value === "number" ? value.toLocaleString(this.hass.language) + " GHz"
+    // Where a router reports a group of clients: on a band, as a kind of link, or under an access point.
+    const j = this.m.journal;
+    if (field === "medium" && (value === "wired" || value === "wifi")) return value === "wired" ? j.burst_wired : j.burst_wifi;
+    const named = field === "band" && typeof value === "number" ? value.toLocaleString(this.hass.language) + " GHz"
       : field === "medium" ? (this.m.link_options as Record<string, string>)[String(value)] ?? String(value ?? "—")
       : String(value ?? "—");
+    return this.format(field === "access_point" ? j.burst_under : j.burst_on, {value: named});
   }
   /** The settings behind a state, by what they are to the reader, each once. */
   private settingNames(fields: unknown[]) {

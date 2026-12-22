@@ -7,10 +7,10 @@ import { bundle } from "./bundle-source.mjs";
 
 const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, listenersToCheck, lanTopologySourcesSummary,
   lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
-  listenerReception, listenerWeakHint, listenerFrames, topologyLocale} = runInNewContext(
+  listenerReception, listenerWeakHint, listenerFrames, topologyLocale, originLabel, inventorySourceLabel} = runInNewContext(
   bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,listenersToCheck,lanTopologySourcesSummary,"
     + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn,"
-    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale})",
+    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
 
 test("an access point a listener places a client under names the listener", () => {
@@ -128,6 +128,33 @@ test("a listener says how well it hears the radios, which ones weakly, and what 
   }
   assert.equal(listenerReception(m, "en", {state: "listening"}), "", "a card that reports no signal says nothing of its reception");
   assert.equal(listenerReception(m, "en", {state: "listening", reception: {}}), "");
+});
+
+test("a listener that stays on the radio it follows says so, instead of counting the others as not heard", () => {
+  const m = topologyMessagesEn, fr = topologyLocale("fr").messages;
+  const tuned = {state: "listening", follow_state: "tuned", reception: {good: 1, silent: 5, followed: "good"}};
+  assert.equal(listenerReception(m, "en", tuned), "Followed radio: heard well. The 5 others are not listened to while it follows it.");
+  assert.equal(listenerReception(fr, "fr", tuned), "Radio suivie : bien entendue. Les 5 autres ne sont pas écoutées tant qu’il la suit.");
+  assert.equal(listenerReception(fr, "fr", {...tuned, reception: {weak: 1, silent: 1, followed: "weak"}}),
+    "Radio suivie : faiblement entendue. L’autre n’est pas écoutée tant qu’il la suit.");
+  assert.equal(listenerReception(m, "en", {...tuned, reception: {fair: 1, followed: "fair"}}), "Followed radio: heard fairly.",
+    "a listener given one radio has no other to name");
+  // While it searches its radio it goes through every channel again: the usual counts stand.
+  for (const state of ["searching", "silent", undefined]) {
+    assert.equal(listenerReception(m, "en", {...tuned, follow_state: state}), "Reception of the radios: 1 heard well, 5 not heard");
+  }
+  assert.equal(listenerReception(m, "en", {...tuned, reception: {silent: 6}}), "Reception of the radios: 6 not heard",
+    "a followed radio that gives no signal is told by the usual counts");
+});
+
+test("a source of the inventory carries one name, in the list and in the comparison of two days", () => {
+  const m = topologyMessagesEn;
+  assert.deepEqual(["arp", "dhcp", "registry", "wifi_listener", "topology", "tplink_router"].map(key => inventorySourceLabel(m, key)),
+    ["ARP", "DHCP", "Home Assistant", m.listeners.name, undefined, undefined]);
+  // The comparison never falls back on the title Home Assistant gives an integration of the same name.
+  const hass = {localize: key => key === "component.dhcp.title" ? "DHCP Discovery" : key === "component.tplink_router.title" ? "TP-Link Router" : ""};
+  assert.deepEqual(["dhcp", "arp", "registry", "wifi_listener", "tplink_router", "panel", "unknown_key"].map(key => originLabel(m, hass, key)),
+    ["DHCP", "ARP", "Home Assistant", m.listeners.name, "TP-Link Router", m.changes.origins.panel, "unknown_key"]);
 });
 
 test("a listener says the frames it hears a minute, and those it drops", () => {

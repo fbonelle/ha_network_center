@@ -21,9 +21,10 @@ interface ListenerRow {
   clients?: number;
   /**
    * How well it hears the declared radios it is given: how many read good, fair and weak, how
-   * many it does not hear, and the radios it hears weakly, the weakest first.
+   * many it does not hear, the level of the radio it follows when it hears it, and the radios
+   * it hears weakly, the weakest first.
    */
-  reception?: {good?: number; fair?: number; weak?: number; silent?: number;
+  reception?: {good?: number; fair?: number; weak?: number; silent?: number; followed?: "good" | "fair" | "weak";
     weak_radios?: {name?: string; band_ghz?: number; index?: number}[]};
   /** The frames it hears and drops, a minute. */
   frames_per_minute?: number;
@@ -94,6 +95,13 @@ function listenerCount(language: string, one: string, other: string, value: numb
 function listenerReception(messages: TopologyMessages, language: string, listener: ListenerRow): string {
   const words = messages.listeners, heard = listener.reception;
   if (!heard) return "";
+  if (listener.follow_state === "tuned" && heard.followed) {
+    // It stays on the radio it follows: the others are out of its hearing on purpose, which
+    // reads as a fault when they are counted as not heard.
+    const followed = {good: words.followed_good, fair: words.followed_fair, weak: words.followed_weak}[heard.followed];
+    const others = heard.silent ?? 0;
+    return others ? followed + " " + listenerCount(language, words.others_unheard_one, words.others_unheard_other, others) : followed;
+  }
   const parts = ([["good", words.heard_good_one, words.heard_good_other], ["fair", words.heard_fair_one, words.heard_fair_other],
     ["weak", words.heard_weak_one, words.heard_weak_other], ["silent", words.heard_silent_one, words.heard_silent_other]] as const)
     .filter(([level]) => (heard[level] ?? 0) > 0).map(([level, one, other]) => listenerCount(language, one, other, heard[level] ?? 0));

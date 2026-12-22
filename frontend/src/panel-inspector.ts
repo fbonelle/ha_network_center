@@ -252,7 +252,7 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
         {radio: radioBandName(this.locale.language, node.wifi_band_ghz, node.wifi_radio_index)}) : this.messages.radios.link_declared]
       .filter(Boolean).join(" · "));
   }
-  if (node.reported_medium) facts.add(this.messages.filter_device_link, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
+  if (node.reported_medium) facts.add(this.messages.links.seen_by_router, this.messages.link_options[node.reported_medium as keyof typeof this.messages.link_options]);
   facts.add("SSID", node.observed_ssid);
   facts.add(this.messages.usual_ssid, node.usual_ssid || null);
   facts.add("BSSID", node.observed_bssid);
@@ -265,10 +265,13 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
       .filter(Boolean).join(" · "));
   }
   if (node.wifi_issues?.length) {
-    facts.add(this.messages.filter_device_link, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
+    facts.add(this.messages.links.declared_label, this.messages.link_options[node.link as keyof typeof this.messages.link_options] ?? this.messages.unknown);
     for (const [kind, observation] of Object.entries(this.record.details?.wifi_evidence ?? {})) {
-      facts.add(kind === "link" ? this.messages.filter_device_link : kind.toUpperCase(),
-        [observation.value, observation.entity,formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
+      // The link the router reports is named in the reader's words; SSID and BSSID are their own names.
+      const links: Record<string, string> = this.messages.link_options;
+      facts.add(kind === "link" ? this.messages.links.seen_by_router : kind.toUpperCase(),
+        [kind === "link" ? links[observation.value] ?? observation.value : observation.value, observation.entity,
+          formatTopologyMoment(this.locale.language, observation.at*1000)].join(" · "));
     }
   }
 }

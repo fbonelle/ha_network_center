@@ -69,9 +69,11 @@ test("a router's burst reads as one line: the count of clients, then what they a
   });
   const wording=new JournalWording(topologyMessagesEn,{language:"en",states:{}},"Europe/Paris");
   const line=detail=>({id:"x",at:0,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",detail,routine:false});
-  assert.equal(wording.action(line({count:21,field:"access_point",after:"Synthetic router"})),"21 clients reported at once on Synthetic router");
+  assert.equal(wording.action(line({count:21,field:"access_point",after:"Synthetic router"})),"21 clients reported at once under Synthetic router");
   assert.equal(wording.action(line({count:7,field:"band",after:2.4})),"7 clients reported at once on 2.4 GHz");
-  assert.equal(wording.action(line({count:3,field:"medium",after:"wifi"})),"3 clients reported at once on "+topologyMessagesEn.link_options.wifi);
+  assert.equal(wording.action(line({count:3,field:"medium",after:"wifi"})),"3 clients reported at once as Wi-Fi");
+  assert.equal(wording.action(line({count:9,field:"medium",after:"wired"})),"9 clients reported at once as wired", "a link reads as a link, never as a place");
+  assert.equal(wording.action(line({count:4,field:"medium",after:"mesh"})),"4 clients reported at once on "+topologyMessagesEn.link_options.mesh);
   // The router is the subject of the line: no list of its clients' trackers follows.
   assert.equal(wording.details(line({count:21,field:"access_point",after:"Synthetic router"}),0),"");
   assert.equal(wording.subject(line({})).label,"Synthetic router");
@@ -94,7 +96,7 @@ test("a burst reads as in progress, then as ended with its duration and what its
   const end={id:"e",at:190000,family:"wifi",kind:"clients_reassigned_ended",node_id:"router",name:"Synthetic router",routine:false,
     detail:{count:20,field:"access_point",after:"Synthetic router",started:2800,returned:18,moved:1}};
   assert.equal(wording.inProgress(end,future),"");
-  assert.equal(wording.action(end),"End of the group report: no client reported any more on Synthetic router");
+  assert.equal(wording.action(end),"End of the group report: no client reported any more under Synthetic router");
   assert.equal(wording.details(end,0),"lasted 2 days 4 hr · 20 clients · 18 back on their access point, 1 on another · 1 no longer reported");
   assert.equal(wording.details({...end,detail:{...end.detail,field:"band",after:5,returned:19}},0),
     "lasted 2 days 4 hr · 20 clients · 19 back as before, 1 otherwise");

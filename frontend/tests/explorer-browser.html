@@ -98,6 +98,15 @@ try {
   probe.attachShadow({mode:"open"}).append(editor.shadowRoot.querySelector("style").cloneNode(true), unseen);
   document.body.append(probe);
   check(getComputedStyle(unseen).display === "none","the hidden editor notice takes no room");
+  // The editor of a list card keeps its display settings together: the status labels stand
+  // with the sort, above the sections that fold.
+  const wifiEditor = customElements.get("network-center-wifi-card").getConfigElement();
+  wifiEditor.setConfig({type:"custom:network-center-wifi-card"});
+  wifiEditor.hass = hass;
+  await settle();
+  const order = [...wifiEditor.shadowRoot.querySelectorAll("ha-form")].flatMap(form => form.schema.map(item => item.name));
+  check(order.includes("sort_by") && order.indexOf("status_labels") > order.indexOf("sort_by")
+    && order.indexOf("status_labels") < order.indexOf("header_section"), "the status labels stand with the display settings: " + order.join(","));
   probe.remove();
   // Without Home Assistant's form the editor says so, with the way to the code editor.
   document.body.append(editor);

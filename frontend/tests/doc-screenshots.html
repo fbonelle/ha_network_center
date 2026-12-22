@@ -311,7 +311,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
              {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
           {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", bands: [2.4, 5], radios: 6, declared: 6,
            clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
-           frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5}}]}];
+           frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]}];
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",

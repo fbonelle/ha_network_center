@@ -192,11 +192,22 @@ function topologyRole(count:number, locale: ReturnType<typeof topologyLocale>) {
 }
 
 /**
+ * Name of one of the inventory's own sources, which are no integration: a protocol keeps
+ * its name in every language, and the Wi-Fi listeners carry the name the catalogs give them.
+ * Nothing for any other key. The inventory list and its day comparison both read it, so a
+ * source carries one name wherever it is named.
+ */
+function inventorySourceLabel(m: TopologyMessages, key: string): string | undefined {
+  return key === "arp" ? "ARP" : key === "dhcp" ? "DHCP" : key === "registry" ? "Home Assistant"
+    : key === "wifi_listener" ? m.listeners.name : undefined;
+}
+
+/**
  * Name of an evidence source as people know it: a protocol or origin the catalogs
  * name, else the title Home Assistant gives the integration, else the raw key.
  */
 function originLabel(m: TopologyMessages, hass: TopologyHass | undefined, key: string) {
-  const known = (m.changes.origins as Record<string, string>)[key];
+  const known = (m.changes.origins as Record<string, string>)[key] ?? inventorySourceLabel(m, key);
   if (known) return known;
   const title = hass?.localize?.(`component.${key}.title`);
   return title || key;

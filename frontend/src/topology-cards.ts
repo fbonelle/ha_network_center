@@ -314,13 +314,14 @@ class TopologyCardEditor extends HTMLElement {
     if (!incidentOnly && !type.includes("-conflicts-") && !type.includes("-wifi-")) schema.push({name:"show_link_speed",selector:{boolean:{}}});
     // The Wi-Fi card can open with the weakest signals first in each group.
     if (type.includes("-wifi-")) schema.push(select("sort_by", [{value:"name",label:m.link.sort_name},{value:"signal",label:m.link.sort_signal}]));
+    // The status labels are a display setting: they stay with the sort, above the folded sections.
+    if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("status_labels",
+      (["attention_only","all_devices"] as const).map(value=>({value,label:m.card_controls[value]}))));
     const fields: EditorField[] = schema;
     fields.push({name:"accent_color",selector:{ui_color:{}}},{name:"animations",selector:{boolean:{}}},
       this.section("header_section", m.card_sections.header, ["show_header","show_network_status","illustration"]));
     if (!incidentOnly) fields.push(this.section("interaction_section", m.card_sections.interactions,
       [...tapNames,"share_selection"], tapSelectors));
-    if (!incidentOnly && !type.includes("-conflicts-")) schema.push(select("status_labels",
-      (["attention_only","all_devices"] as const).map(value=>({value,label:m.card_controls[value]}))));
     const labels: Record<string,string> = {root:m.branch_root, family:m.family_filter, status:m.effective_status,
       severity:m.filter_incident_severity, labels:m.diagram_labels, compact:m.compact_layout,
       show_link_speed:m.show_link_speed, show_header:m.show_header, show_network_status:m.network_status_badges, wan_gateway:m.wan_gateway, animations:m.animations, illustration:m.illustrated_header,

@@ -18,7 +18,7 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
   for (const k of ["network","wifi","wired"]) mode.add(new Option(media[k],k));
   const initial = nodes.find(n => n.node_id === suggested);
   if (initial) mode.value = initial.node_type === "access_point" ? "wifi" : initial.node_type === "switch" ? "wired" : "network";
-  mode.setAttribute("aria-label",m.filter_device_link);
+  mode.setAttribute("aria-label",m.links.label);
   const targets = () => {
     const previous = target.value || suggested;
     const kinds = mode.value === "wired" ? ["router","gateway","switch","access_point"]
@@ -38,7 +38,7 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
   // Each list carries its own name: the kind of link, then where the clients go.
   const selects = document.createElement("div");
   selects.className = "nc-placement-selects";
-  selects.append(shellField(m.filter_device_link, mode), shellField(labels.target, target));
+  selects.append(shellField(m.links.label, mode), shellField(labels.target, target));
   target.setAttribute("aria-label", labels.target);
   destination.append(selects);
   const results = document.createElement("div");
