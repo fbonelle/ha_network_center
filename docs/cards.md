@@ -171,7 +171,7 @@ On Constellation and Diagram, open **View settings and filters** to find search,
 | `title`, `density` | Name of the view, `auto` | Override the title or use `compact` spacing. A single-view card is named after its view (**Diagram**, **Wi-Fi**…); the Overview card after the network. |
 | `areas`, `ha_labels` | All | Lists of Home Assistant area or label names. Matches require one choice from each configured list. |
 | `include_nodes`, `exclude_nodes` | All, none | Lists of topology UUIDs. Ancestors provide context. Explicit exclusions take precedence. |
-| `sort_by` | `name` | Choose `status` to show offline clients first within their equipment group. |
+| `sort_by` | `name` | Choose `status` to show offline clients first within their equipment group. On the Wi-Fi card, `signal` (YAML only) opens each access point on its weakest signals. |
 | `max_neighbors` | Ring capacity for Constellation, all for Explorer | 1–100. In the constellation, the most devices a ring shows before healthy ones fold into **+N**. In the explorer, the children shown per column before **Show all**. |
 | `show_legend`, `show_leaf_names` | `true`, `false` | Constellation only. Show the legend of links and states. Show every device name instead of only hubs and devices that need attention. |
 | `orientation` | `auto` | Diagram only. Choose `vertical` or `horizontal` to override adaptive placement. |

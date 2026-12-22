@@ -171,7 +171,7 @@ Sur la Constellation et le Diagramme, **Affichage et filtres** regroupe la reche
 | `title`, `density` | Nom de la vue, `auto` | Personnalise le titre ou resserre les espacements avec `compact`. Une carte à vue unique porte le nom de sa vue (**Diagramme**, **Wi-Fi**…) ; la carte Vue d’ensemble, celui du réseau. |
 | `areas`, `ha_labels` | Tous | Listes de noms de pièces et de libellés Home Assistant. Un équipement doit correspondre à un choix dans chaque liste renseignée. |
 | `include_nodes`, `exclude_nodes` | Tous, aucun | Listes d’UUID de topologie. Les ancêtres donnent le contexte et une exclusion explicite est prioritaire. |
-| `sort_by` | `name` | `status` affiche les clients hors ligne en premier dans leur catégorie. |
+| `sort_by` | `name` | `status` affiche les clients hors ligne en premier dans leur catégorie. Sur la carte Wi-Fi, `signal` (en YAML seulement) ouvre chaque borne sur ses signaux les plus faibles. |
 | `max_neighbors` | Capacité de l’anneau sur la Constellation, tous sur l’Explorateur | De 1 à 100. Sur la constellation, nombre maximal d’appareils par anneau avant que les appareils sains se replient dans **+N**. Sur l’explorateur, nombre d’enfants par colonne avant **Tout afficher**. |
 | `show_legend`, `show_leaf_names` | `true`, `false` | Constellation uniquement. Afficher la légende des liaisons et des états. Afficher le nom de chaque appareil au lieu des seuls concentrateurs et appareils qui demandent votre attention. |
 | `orientation` | `auto` | Diagramme uniquement. `vertical` ou `horizontal` impose le sens du tracé. |

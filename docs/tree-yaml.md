@@ -2,7 +2,7 @@
 
 [Français](fr/arbre-yaml.md) · [Editor schema](tree.schema.json) · [Lovelace card YAML](cards.md)
 
-Use **Administration → YAML import and export** to configure equipment and its physical links. Start with the [minimal tree](examples/tree/minimal.yaml), [wired backbone and access point](examples/tree/ethernet.yaml), or [monitored server](examples/tree/monitored.yaml). Each example is validated and imported in CI. Replace example entity IDs with your own.
+Use **Administration → Import and backup → YAML import and export** to configure equipment and its physical links. Start with the [minimal tree](examples/tree/minimal.yaml), [wired backbone and access point](examples/tree/ethernet.yaml), or [monitored server](examples/tree/monitored.yaml). Each example is validated and imported in CI. Replace example entity IDs with your own.
 
 ## Identity and wiring
 
@@ -89,7 +89,7 @@ Merge matches existing nodes by identity and replaces each supplied node's compl
 
 The editor schema validates document structure. The import preview also checks references, ID conflicts, cycles and network rules. Download the current export before editing. WAN options and discovery exclusions belong to the full settings backup.
 
-## Network inventory (.71)
+## Inventory fields
 
 [Tested YAML example](examples/tree/inventory.yaml) · [Inventory guide](network-inventory.md)
 

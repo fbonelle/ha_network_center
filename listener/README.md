@@ -7,13 +7,14 @@ the router does not say it. It uses a spare Wi-Fi card in monitor mode: it only 
 transmits nothing, keeps only the frames of the access points Network Center declares, and
 never reads their content, which is encrypted anyway.
 
-It publishes to Home Assistant through MQTT discovery: one device tracker per client heard,
+It publishes to Home Assistant through MQTT discovery: one device tracker per client heard
+(with what the client said it can do when it joined: its Wi-Fi generation and its bands),
 one diagnostic sensor per declared radio heard (its channel, with what the radio announces:
 width, standard, protection of the network, aids to roaming), measure sensors for each radio
 (the signal the listener receives it with and, for a radio that announces its load, its
 clients and how busy its channel is), three measure sensors of its own (frames heard and
-dropped a minute, clients heard), and four text entities through which Network Center hands
-it the BSSIDs to listen to. Entity identifiers are in
+dropped a minute, clients heard), and five text entities through which Network Center hands
+it the BSSIDs to listen to (four) and the radio to follow (one). Entity identifiers are in
 English and the same in every language (`sensor.hnc_listener_<id>_status`…); only the names
 follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 [the listener contract](../docs/listener-contract.md).
@@ -61,7 +62,8 @@ secrets:
 
 `docker compose up -d`, then the **Wi-Fi listener** device appears in Home Assistant under
 Settings → Devices & services → MQTT. Stopping the container puts the card back in station
-mode.
+mode. The image carries a health check: `docker ps` shows the container `unhealthy` when the
+capture has stopped, the broker is out of reach or the service no longer reports.
 
 ## Settings
 
@@ -136,6 +138,8 @@ can run side by side. It writes the BSSIDs declared under **Radios and Wi-Fi net
 bands this listener can hear, into the four **BSSIDs to listen to** entities, places each
 client heard under the access point of its BSSID, adds the clients the router does not list to
 the inventory, and offers what the listener hears of each radio in the radio window. The
+record of an access point shows what its radios announce (protection of each network, load,
+aids to roaming), and the record of a device what it said it can do when it joined. The
 listener publishes a client when it joins, moves, leaves or comes back, never on a schedule:
 Network Center holds a client present for as long as the listener is online and listening.
 **Radio to follow**, under **Configuration → Network sources → Wi-Fi listeners**, is written to

@@ -7,13 +7,14 @@ routeur ne le dit pas. Il utilise une carte Wi-Fi libre en mode moniteur : il é
 seulement, n'émet rien, ne garde que les trames des bornes que le Centre réseau déclare et
 n'en lit jamais le contenu, chiffré de toute façon.
 
-Il publie vers Home Assistant par la découverte MQTT : un traceur par client entendu, un
+Il publie vers Home Assistant par la découverte MQTT : un traceur par client entendu (avec ce
+que le client a dit savoir faire en se connectant : sa génération Wi-Fi et ses bandes), un
 capteur de diagnostic par radio déclarée entendue (son canal, avec ce que la radio annonce :
 largeur, norme, sécurité du réseau, aides à l'itinérance), des capteurs de mesure pour chaque
 radio (le signal avec lequel l'écouteur la reçoit et, pour une radio qui annonce sa charge,
 ses clients et l'occupation de son canal), trois capteurs de mesure qui lui sont propres
-(trames entendues et perdues par minute, clients entendus), et quatre entités texte par
-lesquelles le Centre réseau lui donne les BSSID à écouter. Les identifiants
+(trames entendues et perdues par minute, clients entendus), et cinq entités texte par
+lesquelles le Centre réseau lui donne les BSSID à écouter (quatre) et la radio à suivre (une). Les identifiants
 d'entité sont en anglais et les mêmes dans toutes les langues
 (`sensor.hnc_listener_<id>_status`…) ; seuls les noms suivent `LISTENER_LANGUAGE`. Les sujets
 et les messages sont décrits dans
@@ -62,7 +63,8 @@ secrets:
 
 `docker compose up -d`, puis l'appareil **Écouteur Wi-Fi** apparaît dans Home Assistant sous
 Paramètres → Appareils et services → MQTT. Arrêter le conteneur remet la carte en mode
-station.
+station. L'image porte un contrôle de santé : `docker ps` indique le conteneur `unhealthy`
+quand la capture s'est arrêtée, que le courtier est injoignable ou que le service ne donne plus de nouvelles.
 
 ## Réglages
 
@@ -141,7 +143,9 @@ plusieurs peuvent tourner côte à côte. Il écrit les BSSID déclarés dans **
 Wi-Fi**, sur les bandes que cet écouteur peut entendre, dans les quatre entités **BSSID à
 écouter**, place chaque client
 entendu sous la borne de son BSSID, ajoute à l'inventaire les clients que le routeur ne liste
-pas, et propose dans la fenêtre des radios ce que l'écouteur entend de chaque radio. L'écouteur
+pas, et propose dans la fenêtre des radios ce que l'écouteur entend de chaque radio. La fiche
+d'une borne montre ce que ses radios annoncent (sécurité de chaque réseau, charge, aides à
+l'itinérance), et la fiche d'un appareil ce qu'il a dit savoir faire en se connectant. L'écouteur
 publie un client quand il arrive, change de borne, part ou revient, jamais à intervalle fixe :
 Centre réseau tient un client pour présent tant que l'écouteur est en ligne et à l'écoute.
 **Radio à suivre**, dans **Configuration → Sources réseau → Écouteurs Wi-Fi**, est écrite dans

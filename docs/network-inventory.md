@@ -18,10 +18,10 @@ Under **Also reported by**, confirm a match to retain it on that equipment, or r
 
 **Configuration → Operation** exposes all nine switches. Open **Configuration → Discovery** to prepare recipients even when notifications are off. Chosen recipients appear as chips; remove one with its ×, and add another from **Add a recipient**, which lists the remaining `notify.*` entities. These recipients receive new-device notifications; absence alerts use the recipient of their alert rule. An empty selection uses Home Assistant persistent notifications when notifications are enabled. Expand **Discovery scope** to include container-interface ARP neighbors in subsequent searches. From inventory, **Configure discovery…** opens these settings in a window over the inventory, without starting a scan and without leaving the tab.
 
-![Supervision and thresholds](screenshots/network-controls-en.png)
+![The switches of Configuration → Operation](screenshots/network-controls-en.png)
 ![Discovery, recipients and the ARP filter](screenshots/discovery-settings-en.png)
 
-Open **Settings → Devices & services → Network Center → Configure → Network inventory**. Each of these four settings also has a Home Assistant switch for use in dashboards and automations.
+Open **Settings → Devices & services → Network Center → Configure → Network inventory**. This form holds the four settings below. Each of them, like every one of the nine controls of **Configuration → Operation**, also has a Home Assistant switch for use in dashboards and automations.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -45,6 +45,7 @@ Use the existing presence tracker or connectivity entity in **History**, or enab
 | Router client trackers | The IPv4 address and host name a router integration reports for each client, read from the tracker's attributes | A present client's address is a network reading; the last address of an absent client is kept as its last known one. |
 | The device itself | The IPv4 address a device states in one of its Home Assistant sensors, the host an Uptime Kuma ping monitor pings, the address of the device's configuration page | Used only while no network reading gives an address, in that order. Private addresses only. |
 | Local IPv4 neighbour table (ARP) | Completed Ethernet mappings visible in the Core process's Linux network namespace, including unnamed hosts | Read without sending packets. With the optional address sweep turned on, Home Assistant first resolves every address of its own private networks, so that the table also holds equipment it never talked to. A container may see only its bridge and gateway. Offline neighbours can remain cached; silent or routed clients may be absent. |
+| [Wi-Fi listener](user-guide.md#wi-fi-listeners), when one is installed | A client it hears exchanging frames with a declared BSSID: it joins the device of its MAC address, or arrives in **New** | Optional. A listener hears one channel at a time, within its own range, and only the BSSIDs you declared. |
 | Saved topology | Equipment you created, associated or ignored | Saved decisions remain available when the original discovery source disappears. Unreviewed suggestions reflect the current sources. |
 
 Nmap Tracker can supply registered trackers for additional networks where you have configured that integration. Network Center reads its existing entities; a tracker attached to configured equipment also counts for its presence (see the user guide). mDNS, SSDP and OUI enrich device details separately. A radio band or serving access point requires Wi-Fi evidence.
@@ -88,7 +89,7 @@ For a supervised candidate with only an ARP entry, configure an appropriate host
 | A tracker is listed but silent | Check the entity in Home Assistant, its enabled state and last report. An existing disabled tracker is still listed to avoid duplicating it. |
 | The presence entity is unknown | Check the age and scope of the source. Service availability, an unanswered ping and an ARP entry cannot independently establish whether someone is away. |
 | A device cannot be ignored | Review its children, its role as a reporting router and the configured observer. Reassign them before hiding the equipment. |
-| An AP or band is unknown | Inspect the client’s BSSID and its age under technical details. Configure the AP radios under the equipment settings. |
+| An AP or band is unknown | Inspect the client’s BSSID and its age under technical details. Declare the radios of the access point in its **Radios and Wi-Fi networks** window. |
 
 Topology YAML and backups include private addresses and registry references. Use synthetic values when sharing an example.
 
@@ -104,11 +105,11 @@ Topology YAML and backups include private addresses and registry references. Use
 
 ## Network changes
 
-Open **Network Center → Journal → Network changes**. Each line gives the observation time, equipment link, change and reporting source. An IP or access-point change shows both values; a new access point radio names its network and its BSSID. Select an equipment name to open its topology details or its inventory record. If the record has disappeared, the journal retains the name and evidence recorded at the time.
+Open **Network Center → Journal**. Each line gives the observation time, equipment link, change and reporting source. An IP or access-point change shows both values; a new access point radio names its network and its BSSID. Select an equipment name to open its topology details or its inventory record. If the record has disappeared, the journal retains the name and evidence recorded at the time.
 
 Use **Previous day**, **Next day** and **Refresh** to browse the history in the selected Home Assistant time zone (server or local). **Today** returns directly to the current date. **Refresh** keeps the displayed date; new changes can be shown without losing your reading position. Home Assistant **History** and **Recorder** must be enabled and the network changes event entity included in Recorder. Recorder’s retention determines how far back you can go.
 
-The initial discovery scan is silent. Later manual and automatic scans record new equipment, secondary sources and unambiguous IP changes. Supervision records confirmed access-point changes and returns after at least 24 observed hours offline. Restarting or pausing supervision resets that interval. Explicit match decisions are also recorded. You can leave discovery notifications and automation events off and still use this journal.
+The initial discovery scan is silent. Later manual and automatic scans record new equipment, secondary sources and unambiguous IP changes. Supervision records confirmed access-point changes and returns after at least 24 observed hours offline. Restarting or pausing supervision resets that interval. Explicit match decisions are also recorded. You can leave discovery notifications and automation events off and still use this journal. The [Journal section of the user guide](user-guide.md#journal) describes every family of lines, from the faults to what was done to the settings.
 
 ![Network changes](screenshots/changes-en.png)
 
