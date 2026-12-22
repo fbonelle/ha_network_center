@@ -89,6 +89,9 @@ class Service:
         # The removals the broker has not received yet, in order: a client or a radio forgotten
         # while no broker was connected stays to remove, or its entity would outlive it.
         self._removals: dict[tuple[Kind, str], None] = {}
+        # One change is published at a time: the messages of a removal and those of an announcement
+        # of the same client or radio never interleave, whichever loop asked for them.
+        self._publishing = asyncio.Lock()
         self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
         self._hop_wake = asyncio.Event()
 
@@ -282,7 +285,7 @@ class Service:
             elif parts[0] == "radio" and parts[2] == "measures":
                 measures[address] = attributes
             elif parts[0] == "radio":
-                self._tracker.restore_radio(address, attributes)
+                self._tracker.restore_radio(address, attributes, now)
                 counts["radios"] += 1
         for address, told in measures.items():
             self._tracker.restore_measures(address, told)
@@ -292,6 +295,9 @@ class Service:
         for topic in topics:
             await client.unsubscribe(topic)
         removals = self._apply_declared()
+        # The channel plan started before the broker answered, with nothing declared: it is told
+        # that the BSSIDs and the radio to follow are back, or it would wait out its idle delay.
+        self._hop_wake.set()
         _LOGGER.info(
             "Restored %d slots, %d clients and %d radios from the broker", counts["slots"], counts["clients"], counts["radios"]
         )
@@ -345,8 +351,25 @@ class Service:
         await self._publish_info()
 
     async def _publish_change(self, change: Change) -> None:
+        """Publish one change, whole, before the next one starts.
+
+        The capture, the clock and the broker session each ask for changes. Without an order
+        between them, a client heard again while its removal was being published had its
+        announcement cleared by the end of that removal, or the removal found its own entry
+        gone. Changes are therefore published one at a time, in the order they were asked.
+        """
+        async with self._publishing:
+            await self._publish_one(change)
+
+    async def _publish_one(self, change: Change) -> None:
         contract = self._require_contract()
         if change.action is Action.REMOVE:
+            known = self._tracker.clients if change.kind is Kind.CLIENT else self._tracker.radios
+            if change.key in known:
+                # Heard again while this removal waited its turn: it is never withdrawn, and its
+                # announcement, already published or about to be, stands.
+                self._removals.pop((change.kind, change.key), None)
+                return
             # Kept until every message of the removal has reached the broker: the next session sends it again.
             self._removals[change.kind, change.key] = None
             topics = contract.client_removal(change.key) if change.kind is Kind.CLIENT else contract.radio_removal(change.key)

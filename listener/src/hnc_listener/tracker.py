@@ -29,6 +29,7 @@ from __future__ import annotations
 import enum
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from math import isfinite
 
 from .channels import band_of, channel_of
 from .frames import BANDS, ROAMING, SECURITIES, STANDARDS, ClientFrame, RadioBeacon
@@ -106,6 +107,22 @@ class Radio:
     signal_at: float = 0.0
     signal_heard: float = 0.0
     signal_announced: bool = False
+
+
+def _moment(value: object, now: float) -> float | None:
+    """A time the broker kept, when it can be one: a finite number after the epoch and not after ``now``.
+
+    What the broker retains is read back at each start, whoever wrote it. A text, a boolean,
+    a number that is not finite and a date out of reach are no time: a message built from one
+    would fail, and fail again at every restart, since the broker would hand it back.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        moment = float(value)
+    except OverflowError:
+        return None
+    return moment if isfinite(moment) and 0 < moment <= now else None
 
 
 @dataclass(slots=True)
@@ -235,10 +252,12 @@ class Tracker:
         retained state (``home`` is None) the time in the attributes decides.
         """
         bssid, frequency = attributes.get("bssid"), attributes.get("frequency")
-        last_seen = attributes.get("last_seen_ts")
-        if not isinstance(bssid, str) or not isinstance(frequency, int) or not isinstance(last_seen, (int, float)):
+        # A time that cannot be one (not finite, out of reach, after this start) restores nothing:
+        # the client is heard again or not at all, and no later message is built from that value.
+        last_seen = _moment(attributes.get("last_seen_ts"), now)
+        if not isinstance(bssid, str) or not isinstance(frequency, int) or last_seen is None:
             return
-        if mac in self.clients or last_seen > now:
+        if mac in self.clients:
             return
         left_present = home is True
         if home is None:
@@ -249,7 +268,7 @@ class Tracker:
             bssid,
             frequency,
             rssi if isinstance(rssi, int) else None,
-            now if left_present else float(last_seen),
+            now if left_present else last_seen,
             home=home,
         )
         said = attributes.get("capabilities")
@@ -257,18 +276,23 @@ class Tracker:
             standard, bands, heard = said.get("standard"), said.get("bands"), said.get("heard_ts")
             client.standard = standard if standard in STANDARDS else None
             client.bands = tuple(name for name in BANDS if isinstance(bands, list) and name in bands)
-            if isinstance(heard, (int, float)) and not isinstance(heard, bool) and (client.standard or client.bands):
-                client.capabilities_at = float(heard)
+            if client.standard or client.bands:
+                # What cannot be dated is not told: a time that cannot be one leaves it undated.
+                client.capabilities_at = _moment(heard, now)
         client.placement = self._placement(client)
         self.clients[mac] = client
 
-    def restore_radio(self, bssid: str, attributes: Mapping[str, object]) -> None:
-        """Take back a radio's frequency and announcement from its last attributes."""
+    def restore_radio(self, bssid: str, attributes: Mapping[str, object], now: float) -> None:
+        """Take back a radio's frequency and announcement from its last attributes.
+
+        The time of its last beacon is taken back only when it can be one; a radio restored
+        without it has not been heard yet, as far as this session knows.
+        """
         frequency = attributes.get("frequency")
         if bssid in self.radios or not isinstance(frequency, int) or band_of(frequency) is None:
             return
         ssid, width, standard = attributes.get("ssid"), attributes.get("channel_width"), attributes.get("standard")
-        last = attributes.get("last_beacon_ts")
+        last = _moment(attributes.get("last_beacon_ts"), now)
         security, roaming = attributes.get("security"), attributes.get("roaming")
         self.radios[bssid] = Radio(
             bssid,
@@ -277,7 +301,7 @@ class Tracker:
             channel_of(frequency),
             width if isinstance(width, int) else None,
             standard if isinstance(standard, str) else None,
-            float(last) if isinstance(last, (int, float)) else 0.0,
+            last or 0.0,
             announced=True,
             security=security if security in SECURITIES else None,
             roaming=tuple(aid for aid in ROAMING if aid in roaming) if isinstance(roaming, list) else None,

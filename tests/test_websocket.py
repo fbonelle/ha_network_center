@@ -321,6 +321,32 @@ class PlacementTests(unittest.TestCase):
         target.send_result.assert_called_once_with(4, {"applied": 1})
         self.assertEqual(updates[0]["nodes"][3]["parent_id"], self.AP)
 
+    def test_a_client_moved_to_another_router_network_meanwhile_is_refused(self):
+        # A client declared on a router's network alone has no parent: moved to another router's
+        # network by another window, it keeps its parent and its link, so only the router tells.
+        hass, updates = self.setup()
+        entry = hass.config_entries.async_entries("ha_network_center")[0]
+        nodes = entry.data["nodes"]
+        second = str(UUID(int=15))
+        nodes.append({"node_id": second, "name": "Second router", "node_type": "router", "parent_id": self.ROOT, "link": "wired"})
+        phone = next(node for node in nodes if node["node_id"] == self.PHONE)
+        phone.pop("parent_id")
+        phone["assigned_router_id"] = second
+        entry.runtime_data.topology = parse_nodes(nodes)
+        preview = self.place(hass, 1).send_result.call_args.args[1]
+        self.assertEqual(preview["rows"][0]["seen"], {"parent_id": None, "link": "wifi", "router_id": second},
+                         "the preview tells the router network the client is declared on")
+        token = preview["confirmation"]
+        # The window saw the phone on the first router's network.
+        stale = {self.PHONE: {"parent_id": None, "link": "wifi", "router_id": self.ROOT}}
+        target = self.place(hass, 2, confirmation=token, selected=[self.PHONE], previous=stale)
+        self.assertEqual(target.send_error.call_args.args[:2], (2, "settings_changed"))
+        self.assertEqual(updates, [], "nothing is written")
+        # A browser that predates the field is checked on the parent and the link alone.
+        older = {self.PHONE: {"parent_id": None, "link": "wifi"}}
+        target = self.place(hass, 3, confirmation=token, selected=[self.PHONE], previous=older)
+        target.send_result.assert_called_once_with(3, {"applied": 1})
+
     def test_a_placement_without_previous_is_checked_by_its_token_alone(self):
         hass, updates = self.setup()
         token = self.place(hass, 1).send_result.call_args.args[1]["confirmation"]
@@ -451,6 +477,18 @@ class BulkUpdateTests(unittest.TestCase):
         websocket_api.update_nodes(hass, target, {"id": 10, "node_ids": [self.PRINTER], "parent_id": self.SWITCH, "link": "wired",
                                                   "previous": {self.PRINTER: seen}})
         target.send_result.assert_called_once_with(10, {"updated": 1})
+        # The router network a window saw is compared too, when the window says which.
+        target = connection()
+        printer = self.records(entry.data)[self.PRINTER]
+        now = {"parent_id": printer.get("parent_id"), "link": printer.get("link")}
+        websocket_api.update_nodes(hass, target, {"id": 11, "node_ids": [self.PRINTER], "link": "wifi",
+                                                  "previous": {self.PRINTER: {**now, "router_id": self.SWITCH}}})
+        self.assertEqual(target.send_error.call_args.args[:2], (11, "settings_changed"),
+                         "the record is on no router's network alone: a window that saw one is out of date")
+        target = connection()
+        websocket_api.update_nodes(hass, target, {"id": 12, "node_ids": [self.PRINTER], "link": "wifi",
+                                                  "previous": {self.PRINTER: {**now, "router_id": None}}})
+        target.send_result.assert_called_once_with(12, {"updated": 1})
 
     def test_access_point_unknown_is_set_and_cleared(self):
         hass, entry, updates = self.setup()

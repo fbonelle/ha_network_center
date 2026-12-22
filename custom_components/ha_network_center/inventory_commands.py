@@ -33,7 +33,7 @@ from .inventory_insights import (
     unique_address,
     updated_profiles,
 )
-from .listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, supported_bands
+from .listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
 from .network_info import add_vendors, describe_network_identity
 from .network_inventory import arp_neighbors, presentation
 from .network_inventory import decision as inventory_decision
@@ -133,7 +133,10 @@ def set_listener_radio(hass: HomeAssistant, connection: ActiveConnection, msg: d
         return
     topology = entry.runtime_data.topology
     stored = chosen_radios(entry.options.get(LISTENER_RADIOS))
-    current = followed_radio(topology, stored.get(listener.listener_id))
+    status = hass.states.get(listener.status) if listener.status else None
+    # The choice the list shows, not the stored one: a radio that left the bands the listener
+    # hears reads as automatic there, and a window drawn that way must still be able to choose.
+    current = shown_radio(topology, stored.get(listener.listener_id), status)
     if "previous" in msg and (followed_radio(topology, msg["previous"]) or {}).get("bssids") != (current or {}).get("bssids"):
         connection.send_error(msg["id"], "settings_changed", "The radio to follow changed meanwhile")
         return
@@ -141,7 +144,6 @@ def set_listener_radio(hass: HomeAssistant, connection: ActiveConnection, msg: d
         stored.pop(listener.listener_id, None)
     else:
         radio = followed_radio(topology, msg["bssid"])
-        status = hass.states.get(listener.status) if listener.status else None
         if radio is None or radio["band_ghz"] not in supported_bands(status):
             _LOGGER.warning("Radio to follow rejected: reason=%s", "undeclared" if radio is None else "band")
             connection.send_error(msg["id"], "invalid_radio", "The listener cannot follow this radio")

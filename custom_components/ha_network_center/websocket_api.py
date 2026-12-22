@@ -448,6 +448,8 @@ def match_pasted_clients(hass: HomeAssistant, connection: ActiveConnection, msg:
     vol.Optional("previous"): vol.All({vol.All(str, _uuid): {
         vol.Required("parent_id"): vol.Any(None, vol.All(str, _uuid)),
         vol.Required("link"): vol.Any(None, vol.In(("wired", "wifi", "mesh", "unknown"))),
+        # The router whose network alone the record was declared on; a browser that predates it sends none.
+        vol.Optional("router_id"): vol.Any(None, vol.All(str, _uuid)),
     }}, vol.Length(max=1000)),
 })
 @websocket_api.require_admin
@@ -456,9 +458,9 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     """Attach discovered Wi-Fi clients under the selected access point or router.
 
     The confirmation token refuses a write when the clients changed after the preview. A write
-    sent with `previous`, the parent and link each selected client had when the window saw it,
-    is also refused as `settings_changed` when another window changed one of them before that
-    preview. Nothing is written on refusal.
+    sent with `previous`, the parent, the link and the router network each selected client had
+    when the window saw it, is also refused as `settings_changed` when another window changed
+    one of them before that preview. Nothing is written on refusal.
     """
     if not (entry := _entry(hass, connection, msg)):
         return
@@ -487,7 +489,7 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
         connection.send_error(msg["id"], "invalid_placement", "Select eligible rows")
         return
     if (seen := msg.get("previous")) is not None and any(
-            uid not in seen or _attachment(records[uid]) != _attachment(seen[uid]) for uid in selected):
+            uid not in seen or _attachment_changed(records[uid], seen[uid]) for uid in selected):
         _LOGGER.debug("Client placement rejected: an attachment changed since the window saw it")
         connection.send_error(msg["id"], "settings_changed", "The attachment changed in the meantime")
         return
@@ -523,6 +525,8 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     vol.Optional("previous"): vol.All({vol.All(str, _uuid): {
         vol.Required("parent_id"): vol.Any(None, vol.All(str, _uuid)),
         vol.Required("link"): vol.Any(None, vol.In(("wired", "wifi", "mesh", "unknown"))),
+        # The router whose network alone the record was declared on; a browser that predates it sends none.
+        vol.Optional("router_id"): vol.Any(None, vol.All(str, _uuid)),
     }}, vol.Length(max=1000)),
 })
 @websocket_api.require_admin
@@ -561,7 +565,7 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
         connection.send_error(request["id"], "invalid_topology", "A record cannot be its own parent")
         return
     if (previous := request.get("previous")) is not None and any(
-            uid not in previous or _attachment(records[uid]) != _attachment(previous[uid]) for uid in selected):
+            uid not in previous or _attachment_changed(records[uid], previous[uid]) for uid in selected):
         _LOGGER.debug("Equipment update rejected: an attachment changed since the window was opened")
         connection.send_error(request["id"], "settings_changed", "The attachment changed in the meantime")
         return
@@ -602,6 +606,19 @@ def _attachment(record: Mapping[str, Any]) -> tuple[str | None, str | None]:
     """The parent and the declared link of a record, an unknown link being no link."""
     link = record.get("link")
     return record.get("parent_id") or None, None if link in (None, "", "unknown") else link
+
+
+def _attachment_changed(record: Mapping[str, Any], seen: Mapping[str, Any]) -> bool:
+    """Whether a record is no longer attached as a window saw it.
+
+    The parent and the declared link are compared, and the router whose network alone the
+    record is declared on when the window says which it saw (``router_id``): a record moved
+    from one router's network to another's keeps its parent and its link, so only that field
+    tells the change. A browser that predates the field is checked on the first two.
+    """
+    if _attachment(record) != _attachment(seen):
+        return True
+    return "router_id" in seen and (record.get("assigned_router_id") or None) != (seen["router_id"] or None)
 
 
 @callback

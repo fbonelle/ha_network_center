@@ -268,6 +268,27 @@ class HeardTests(TestCase):
                                 "sensor.radio_5_second": radio("sensor.radio_5_second", 100 if first < second else 36, second)})
                 self.assertEqual(heard_radios(self.index, states, self.radios)[UP_5]["channel"], 100)
 
+    def test_a_listener_that_comes_back_with_old_facts_does_not_outrank_a_newer_observation(self):
+        def radio(entity_id, channel, reported, **attributes):
+            moment = datetime.fromtimestamp(reported, UTC)
+            return State(entity_id, str(channel), {"bssid": UP_5, "band": "5", "channel": channel, **attributes},
+                         last_changed=moment, last_reported=moment, last_updated=moment)
+
+        # The first listener last heard the radio at 1000, on channel 36, then followed another one.
+        # The second heard it move to channel 100 at 2000. The first reconnects at 3000 and publishes
+        # again what it knew: its report is the newest, its observation the oldest.
+        states = Index({"sensor.radio_5": radio("sensor.radio_5", 36, 3000, last_beacon_ts=1000),
+                        "sensor.radio_5_second": radio("sensor.radio_5_second", 100, 2000, last_beacon_ts=2000)})
+        self.assertEqual(heard_radios(self.index, states, self.radios)[UP_5]["channel"], 100)
+        # A listener that does not say when it heard the radio is dated by its report.
+        states["sensor.radio_5"] = radio("sensor.radio_5", 36, 3000)
+        self.assertEqual(heard_radios(self.index, states, self.radios)[UP_5]["channel"], 36)
+        # A time that cannot be one (not finite, out of reach, later than the report) is no time.
+        for wrong in (float("nan"), 1e20, -5, True, "2000", 3000 + 2 * 86400):
+            with self.subTest(wrong=wrong):
+                states["sensor.radio_5"] = radio("sensor.radio_5", 36, 1500, last_beacon_ts=wrong)
+                self.assertEqual(heard_radios(self.index, states, self.radios)[UP_5]["channel"], 100)
+
 
 class PlacementTests(TestCase):
     def place(self, topology, heard, **values):
@@ -681,6 +702,21 @@ class FollowCommandTests(TestCase):
         self.assertEqual(self.call(bssid=UP_5, previous=UP_5), "settings_changed")
         self.assertEqual(self.entry.options, {"listener_radios": {LISTENER: UP_24}})
         self.assertIsNone(self.call(bssid=UP_5), "a write without the choice it saw is checked by nothing")
+
+    def test_a_choice_the_list_no_longer_shows_does_not_refuse_the_next_one(self):
+        # The radio chosen earlier lies on 6 GHz, which the listener no longer says it hears: the
+        # list shows Automatic, so the window sends no previous choice and must still be able to choose.
+        self.entry.options = {"listener_radios": {LISTENER: UP_6}}
+        self.assertIsNone(self.call(bssid=UP_5, previous=None))
+        self.assertEqual(self.entry.options["listener_radios"], {LISTENER: UP_5})
+        # A window drawn while the listener still heard 6 GHz saw that choice: it is refused.
+        self.entry.options = {"listener_radios": {LISTENER: UP_6}}
+        self.assertEqual(self.call(bssid=UP_5, previous=UP_6), "settings_changed")
+        # An offline listener keeps its choice in the list, so the window sends it.
+        self.hass.states.get = lambda entity: None
+        self.assertEqual(self.call(bssid=None, previous=None), "settings_changed")
+        self.assertIsNone(self.call(bssid=None, previous=UP_6))
+        self.assertNotIn("listener_radios", self.entry.options)
         schema = self.commands.set_listener_radio._ws_schema
         for wrong in ({"listener_id": "wide", "bssid": None}, {"listener_id": LISTENER, "bssid": "5ee9317a4006"}):
             with self.subTest(message=wrong), self.assertRaises(vol.Invalid):

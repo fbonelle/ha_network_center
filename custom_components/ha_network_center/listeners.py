@@ -330,7 +330,7 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
     Only values the radio declarations accept are kept (a standard that exists on the band, a
     width the band allows), so that the panel can offer them as they are. A listener publishes
     a radio when what it announces changes: between two listeners that hear one radio, the one
-    that reported last tells it. Times are left out: a radio's facts change rarely, and the
+    that heard it last tells it (``last_beacon_ts``, else the time of its report). Times are left out: a radio's facts change rarely, and the
     published rows change with them only. The load (``stations``, ``utilization`` in percent)
     comes from the radio's measure sensors, the most recent reading of each between two
     listeners; a measure that reads unknown says nothing.
@@ -346,7 +346,11 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
         band = _BANDS.get(str(attributes.get("band")))
         if address is None or address not in radios or band is None:
             continue
-        at = state.last_reported.timestamp()
+        # A listener that comes back publishes again what it last knew: the time of its report is
+        # then new while its facts are old. The last beacon it heard dates them; a listener that
+        # does not say when is dated by its report.
+        told = state.last_reported.timestamp()
+        at = _moment(attributes.get("last_beacon_ts"), told + CLOCK_TOLERANCE_SECONDS) or told
         if address in reported and at <= reported[address]:
             continue
         reported[address] = at
@@ -489,6 +493,19 @@ def followed_radio(topology: Topology, bssid: str | None) -> dict[str, Any] | No
                 found["index"] = next(n for n, item in enumerate(same, 1) if item is radio)
             return found
     return None
+
+
+def shown_radio(topology: Topology, bssid: str | None, status: State | None) -> dict[str, Any] | None:
+    """The radio chosen for a listener as the network sources show it, or None for automatic.
+
+    A choice holds while its radio is declared on a band the listener hears. An offline
+    listener keeps its choice: its bands are not known until it is back. What a window was
+    drawn with is this radio, so a write compares its ``previous`` with it and with nothing else.
+    """
+    radio = followed_radio(topology, bssid)
+    if radio is None or (listener_state(status) != "offline" and radio["band_ghz"] not in supported_bands(status)):
+        return None
+    return radio
 
 
 def told_radio(topology: Topology, bssid: str | None) -> dict[str, Any] | None:
@@ -797,9 +814,8 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
                     row[key] = round(value)
         if topology is not None and listener.follow:
             row["can_follow"] = True
-            radio = followed_radio(topology, (chosen or {}).get(listener.listener_id))
-            # An offline listener keeps its choice: its bands are not known until it is back.
-            if radio is not None and (state == "offline" or radio["band_ghz"] in supported_bands(status)):
+            radio = shown_radio(topology, (chosen or {}).get(listener.listener_id), status)
+            if radio is not None:
                 row["follow"] = radio["bssids"][0]
                 doing, since = follow_state(status, time.time() if now is None else now)
                 if doing != "off":

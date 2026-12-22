@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
+from hnc_listener.contract import client_attributes, radio_attributes
 from hnc_listener.frames import ClientFrame, RadioBeacon
 from hnc_listener.tracker import LOAD_EVERY, LOAD_STEP, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
 from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID
@@ -272,6 +274,31 @@ class Restore(unittest.TestCase):
         self.assertEqual(t.clients[CLIENT].last_seen, 950)
         self.assertEqual(t.tick(950 + 7 * 86_400), [Change(Kind.CLIENT, CLIENT, Action.REMOVE)])
 
+    def test_a_time_that_cannot_be_one_restores_nothing_that_would_fail_later(self) -> None:
+        # What the broker retains comes back at every start: a value no message can be built
+        # from would end the service again at each restart.
+        wrong: tuple[object, ...] = (float("nan"), float("inf"), 1e20, 10**400, -5, 0, True, "900", None, 5000)
+        for value in wrong:
+            with self.subTest(value=value):
+                t = tracker()
+                t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": value}, 1000)
+                self.assertEqual(t.clients, {}, "a client without a readable time is heard again or not at all")
+                t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900,
+                                          "capabilities": {"standard": "wifi4", "bands": ["2.4"], "heard_ts": value}}, 1000)
+                client = t.clients[CLIENT]
+                self.assertIsNone(client.capabilities_at, "what it said cannot be dated, so it is not told")
+                self.assertIsNone(json.loads(client_attributes(client, None))["capabilities"])
+                t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "last_beacon_ts": value}, 1000)
+                self.assertEqual(t.radios[AP_5].last_beacon, 0.0, "a radio not heard yet, as far as this session knows")
+                # Every message the next session publishes for them is built without failing.
+                json.loads(client_attributes(client, t.radios[AP_5]))
+                json.loads(radio_attributes(t.radios[AP_5]))
+        t = tracker()
+        t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900,
+                                  "capabilities": {"standard": "wifi6", "bands": ["5"], "heard_ts": 400}}, 1000)
+        t.restore_radio(AP_5, {"frequency": 5240, "last_beacon_ts": 950.4}, 1000)
+        self.assertEqual((t.clients[CLIENT].capabilities_at, t.radios[AP_5].last_beacon), (400.0, 950.4), "a readable time is kept")
+
     def test_unreadable_attributes_are_set_aside(self) -> None:
         t = tracker()
         for attributes in ({}, {"bssid": AP_5, "frequency": "5240", "last_seen_ts": 1}, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 5000}):
@@ -281,9 +308,9 @@ class Restore(unittest.TestCase):
     def test_radio_comes_back_announced(self) -> None:
         t = tracker()
         t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900,
-                               "security": "wpa2", "roaming": []})
-        t.restore_radio(AP_24, {"frequency": 5910})
-        t.restore_radio(OTHER_AP, {"frequency": 6135, "channel_width": 320, "standard": "wifi7"})
+                               "security": "wpa2", "roaming": []}, 1000)
+        t.restore_radio(AP_24, {"frequency": 5910}, 1000)
+        t.restore_radio(OTHER_AP, {"frequency": 6135, "channel_width": 320, "standard": "wifi7"}, 1000)
         self.assertTrue(t.radios[AP_5].announced)
         self.assertEqual(t.radios[AP_5].channel, 48)
         self.assertNotIn(AP_24, t.radios, "a frequency outside the three bands is no radio")
@@ -293,16 +320,16 @@ class Restore(unittest.TestCase):
     def test_a_radio_restored_without_its_aids_tells_them_at_its_first_beacon(self) -> None:
         t = tracker()
         t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "security": "wpa9",
-                               "roaming": ["v", "x", "k"]})
+                               "roaming": ["v", "x", "k"]}, 1000)
         self.assertIsNone(t.radios[AP_5].security, "a protection the contract does not name")
         self.assertEqual(t.radios[AP_5].roaming, ("k", "v"), "the aids the contract names, in its order")
-        t.restore_radio(AP_24, {"frequency": 2462})
+        t.restore_radio(AP_24, {"frequency": 2462}, 1000)
         self.assertIsNone(t.radios[AP_24].roaming)
         self.assertEqual(t.beacon(beacon(AP_24, frequency=2462), 1000)[0], Change(Kind.RADIO, AP_24, Action.STATE))
 
     def test_the_load_told_before_a_restart_reads_unknown_once_stale(self) -> None:
         t = tracker()
-        t.restore_radio(AP_5, {"frequency": 5240, "last_beacon_ts": 900, "security": "wpa2", "roaming": []})
+        t.restore_radio(AP_5, {"frequency": 5240, "last_beacon_ts": 900, "security": "wpa2", "roaming": []}, 1000)
         t.restore_measures(AP_5, {"stations": 6, "utilization": 40})
         t.restore_measures(OTHER_AP, {"stations": 6, "utilization": 40})
         self.assertEqual(t.radios[AP_5].load, (6, 40))
@@ -313,7 +340,7 @@ class Restore(unittest.TestCase):
     def test_the_signal_told_before_a_restart_is_taken_back_with_its_sensor(self) -> None:
         t = tracker()
         t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900,
-                               "security": "wpa2", "roaming": []})
+                               "security": "wpa2", "roaming": []}, 1000)
         t.restore_measures(AP_5, {"signal": -58})
         radio = t.radios[AP_5]
         self.assertEqual((radio.signal, radio.signal_announced, radio.load_announced), (-58, True, False))
@@ -324,7 +351,7 @@ class Restore(unittest.TestCase):
     def test_measures_restored_as_unknown_keep_the_sensors_announced(self) -> None:
         t = tracker()
         t.restore_radio(AP_5, {"frequency": 5240, "ssid": SSID, "channel_width": 80, "standard": "wifi6", "last_beacon_ts": 900,
-                               "security": "wpa2", "roaming": []})
+                               "security": "wpa2", "roaming": []}, 1000)
         for told in ({"stations": None, "utilization": None}, {"stations": True, "utilization": 40}, {"stations": "6"}):
             t.restore_measures(AP_5, told)
             self.assertIsNone(t.radios[AP_5].load)

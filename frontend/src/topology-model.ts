@@ -28,6 +28,8 @@ interface TopologyNode {
   name: string;
   parent_id: string | null;
   network_router_id?: string | null;
+  // The router whose network alone the record is declared on, when it is.
+  assigned_router_id?: string;
   wifi_band_ghz?: number | null;
   mapAssociation?: "estimated" | "last_known" | "network";
   // Set by the views when the link they draw is the detected one, not a declaration.

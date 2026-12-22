@@ -110,7 +110,10 @@ It is `home` from its first frame, `not_home` once it has not been heard for fiv
 (`AWAY_AFTER_SECONDS`), and its entity is removed, with every retained message of the client
 cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A removal the broker
 did not receive (no session at that moment, or a publication it lost) is kept and sent by the
-next session, unless the client was heard again meanwhile; the same holds for a radio.
+next session, unless the client was heard again meanwhile; the same holds for a radio. The
+messages of one change are published whole before those of the next: a client heard again
+while its removal is on its way is announced after it, never cleared by it, and a removal
+that waited behind the return of its client withdraws nothing.
 
 Attributes (`client/<mac>/attributes`):
 
@@ -137,7 +140,13 @@ A listener that hears 6 GHz names `6` in its `supported_bands` and reports `band
 
 After a restart the listener takes back, from the messages the broker retained, the clients it
 left: one it left `home` stays `home` as from the restart and has the away delay to be heard
-again; one it left `not_home` keeps the time it was last heard.
+again; one it left `not_home` keeps the time it was last heard. A time it reads back
+(`last_seen_ts`, `heard_ts`, `last_beacon_ts`) is taken only when it can be one: a finite
+number after the epoch and not after the restart. A client without such a `last_seen_ts`
+is not taken back, what a client said it can do is left undated (and not told) without a
+readable `heard_ts`, and a radio without a readable `last_beacon_ts` has not been heard yet,
+so that no retained value can keep the listener from starting. Once the slots and the radio
+to follow are taken back, the channel plan starts at once.
 
 ## Radios
 
@@ -173,7 +182,7 @@ has not been heard for five minutes (the radio is no longer heard, or no longer 
 load), it is published as null and its sensor reads unknown: a measure that is not current
 is never shown. A radio that announces no load has no load sensor, and a card that reports
 no signal no signal sensor.
-| `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds). |
+| `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds). Between two listeners that hear one radio, Network Center takes the facts of the one that heard it last by this time (by the time of its report for a listener that does not write it): a listener that comes back publishes again what it last knew, which is no new observation. |
 
 ## Health of the listener (`health`)
 

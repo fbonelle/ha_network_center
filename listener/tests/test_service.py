@@ -357,6 +357,74 @@ class Run(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn((topics[0], ""), broker.published, "its entity is never withdrawn")
         self.assertEqual(broker.last(topics[1]), "home")
 
+    def offline_service(self, broker: _Broker) -> Service:
+        """A service with its contract and a broker, whose loops do not run: the test asks for each change."""
+        found = Service(self.config, card=_Card())  # type: ignore[arg-type]
+        found._contract = service_module.Contract(LISTENER, "Listener", "en", "Wi-Fi listener (Docker)", "homeassistant")
+        found._client = broker  # type: ignore[assignment]
+        return found
+
+    async def test_a_client_heard_again_while_its_removal_is_published_keeps_its_announcement(self) -> None:
+        # The clock asks for a removal, whose first message is still on its way when the capture
+        # hears the client again and asks for its announcement.
+        started, released = asyncio.Event(), asyncio.Event()
+
+        class Slow(_Broker):
+            async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+                if payload == "" and not released.is_set():
+                    started.set()
+                    await released.wait()
+                await super().publish(topic, payload, qos, retain)
+
+        broker = Slow()
+        found = self.offline_service(broker)
+        topics = found._require_contract().client_removal(CLIENT)
+        removal = service_module.Change(service_module.Kind.CLIENT, CLIENT, service_module.Action.REMOVE)
+        announce = service_module.Change(service_module.Kind.CLIENT, CLIENT, service_module.Action.ANNOUNCE)
+        removing = asyncio.create_task(found._publish_change(removal))
+        await asyncio.wait_for(started.wait(), 2)
+        now = time.time()
+        found._tracker.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": now - 1}, now, home=True)
+        announcing = asyncio.create_task(found._publish_change(announce))
+        await asyncio.sleep(0.02)
+        self.assertEqual(broker.published, [], "the announcement waits for the removal to end")
+        released.set()
+        await asyncio.wait_for(asyncio.gather(removing, announcing), 2)
+        self.assertEqual(found._removals, {}, "nothing is left to remove, and the removal did not fail on its own entry")
+        self.assertNotEqual(broker.last(topics[0]), "", "the entity announced last stands")
+        self.assertEqual(broker.last(topics[1]), "home")
+        order = [payload == "" for topic, payload in broker.published if topic == topics[0]]
+        self.assertEqual(order, [True, False], "the removal whole, then the announcement")
+
+    async def test_a_removal_that_waited_behind_the_return_of_its_client_withdraws_nothing(self) -> None:
+        broker = _Broker()
+        found = self.offline_service(broker)
+        topics = found._require_contract().client_removal(CLIENT)
+        now = time.time()
+        # Forgotten, then heard again before the removal had its turn: the tracker holds the client.
+        found._removals[service_module.Kind.CLIENT, CLIENT] = None
+        found._tracker.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": now - 1}, now, home=True)
+        await found._publish_change(service_module.Change(service_module.Kind.CLIENT, CLIENT, service_module.Action.ANNOUNCE))
+        await found._publish_change(service_module.Change(service_module.Kind.CLIENT, CLIENT, service_module.Action.REMOVE))
+        self.assertNotIn((topics[0], ""), broker.published, "a client heard again is never withdrawn")
+        self.assertEqual((broker.last(topics[1]), found._removals), ("home", {}))
+
+    async def test_the_channel_plan_starts_as_soon_as_the_slots_are_taken_back(self) -> None:
+        # The broker kept a slot, which it hands back once the channel plan has already started with
+        # nothing declared. Nothing writes the slot again, since Home Assistant finds it as it wants it.
+        broker, card = _Broker(), _Card()
+        with mock.patch.object(service_module, "_RESTORE_QUIET", 0.3), mock.patch.object(service_module, "_RESTORE_LONGEST", 0.6):
+            _s, stop, run = self.start(broker, card)
+            try:
+                await asyncio.sleep(0.05)
+                self.assertEqual(card.tuned, [], "nothing is declared yet: the plan waits")
+                broker.send(f"{BASE}/bssids/1", "02005e000001")
+                await _until(lambda: _in_session(broker), "the session")
+                await _until(lambda: 5240 in card.tuned, "the first hop, without waiting out the idle delay")
+            finally:
+                stop.set()
+                await run
+
     async def test_a_removal_the_broker_loses_stays_to_send(self) -> None:
         class Lossy(_Broker):
             async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:

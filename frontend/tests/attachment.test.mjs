@@ -5,8 +5,8 @@ import { runInNewContext } from "node:vm";
 import { bundle } from "./bundle-source.mjs";
 
 const quiet = {info() {}, debug() {}, warn() {}, error() {}, log() {}};
-const {commitAttachments, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
-  bundle + "\n({commitAttachments,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
+const {commitAttachments, attachmentSeen, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
+  bundle + "\n({commitAttachments,attachmentSeen,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: quiet});
 
 const LANGUAGES = ["en", "fr", "es", "it", "de", "ca", "nl"];
@@ -46,6 +46,13 @@ function fakeHass({rows = {}, refuse = {}, unreachable = false, deny = ""} = {})
 const seen = new Map([["a", {parent_id: "router", link: "wifi"}], ["b", {parent_id: null, link: null}]]);
 
 const told = outcomes => plain(outcomes.map(outcome => [outcome.node, outcome.result, outcome.code ?? null]));
+test("what a window saw of a device names its parent, its declared link and its router network", () => {
+  assert.deepEqual(plain(attachmentSeen({node_id: "a", parent_id: "ap", link: "wifi"})), {parent_id: "ap", link: "wifi", router_id: null});
+  // Moved to another router's network, a device keeps its parent and its link: the router tells the change.
+  assert.deepEqual(plain(attachmentSeen({node_id: "b", parent_id: null, link: "unknown", assigned_router_id: "router", network_router_id: "other"})),
+    {parent_id: null, link: null, router_id: "router"});
+});
+
 const placed = (mode, target, ...nodes) => new Map(nodes.map(node => [node, {kind: "placement", mode, target}]));
 
 test("the devices of a pasted list are placed one by one: saved, already in place, skipped or refused", async () => {

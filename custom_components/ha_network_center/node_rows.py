@@ -172,6 +172,10 @@ class NodeRows:
         """What the declarations and the link readings add to an equipment, each only when it has something to say."""
         # Asked for every equipment at every refresh: a reading nobody has is not looked up for each.
         found: dict[str, Any] = {}
+        # The router whose network alone the record is declared on: a window sends it back with a
+        # change of attachment, which is refused when another window changed it meanwhile.
+        if node.assigned_router_id is not None:
+            found["assigned_router_id"] = str(node.assigned_router_id)
         if self._ports and (ports := self._ports.get(node.node_id)):
             found["ports"] = ports
         if node.parent_port is not None:

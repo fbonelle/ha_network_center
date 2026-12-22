@@ -65,7 +65,7 @@ type AttachmentAnswer =
   | {kind: "link_unknown"};
 
 /** The parent and the declared link of a device, as a window saw them. */
-interface AttachmentSeen { parent_id: string | null; link: string | null }
+interface AttachmentSeen { parent_id: string | null; link: string | null; router_id: string | null }
 
 /**
  * What a device's answer gave: saved; already attached that way (nothing to write); skipped,
@@ -83,7 +83,9 @@ interface PlacementRow {
 
 function attachmentSeen(node: TopologyNode): AttachmentSeen {
   const link = node.link && node.link !== "unknown" ? node.link : null;
-  return {parent_id: node.parent_id ?? null, link};
+  // The router whose network alone the device is declared on: moved to another router's network,
+  // a device keeps its parent and its link, so only this tells the change.
+  return {parent_id: node.parent_id ?? null, link, router_id: node.assigned_router_id ?? null};
 }
 
 /** The `update_nodes` change an answer makes, for the answers that are not a Wi-Fi placement. */
