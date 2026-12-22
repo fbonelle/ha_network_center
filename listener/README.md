@@ -32,7 +32,7 @@ Center hands it the BSSIDs to listen to. The topics and payloads are described i
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.7
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.9
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]

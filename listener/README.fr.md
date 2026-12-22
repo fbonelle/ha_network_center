@@ -32,7 +32,7 @@ Centre réseau lui donne les BSSID à écouter. Les sujets et les messages sont 
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.7
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.9
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]

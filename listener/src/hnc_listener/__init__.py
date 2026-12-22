@@ -9,7 +9,7 @@ Network Center tells it which BSSIDs to keep. It transmits nothing.
 
 # The listener is versioned with the integration it serves; the image build checks that
 # this value matches the integration manifest.
-__version__ = "2026.12.3.7"
+__version__ = "2026.12.3.9"
 
 # The contract version published in every attributes payload (docs/listener-contract.md).
 CONTRACT_VERSION = 1
