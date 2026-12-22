@@ -5,8 +5,8 @@ import { runInNewContext } from "node:vm";
 import { bundle } from "./bundle-source.mjs";
 
 const quiet = {info() {}, debug() {}, warn() {}, error() {}, log() {}};
-const {commitPlacement, commitPlacements, commitAttachments, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
-  bundle + "\n({commitPlacement,commitPlacements,commitAttachments,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
+const {commitAttachments, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
+  bundle + "\n({commitAttachments,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: quiet});
 
 const LANGUAGES = ["en", "fr", "es", "it", "de", "ca", "nl"];
@@ -45,29 +45,37 @@ function fakeHass({rows = {}, refuse = {}, unreachable = false, deny = ""} = {})
 
 const seen = new Map([["a", {parent_id: "router", link: "wifi"}], ["b", {parent_id: null, link: null}]]);
 
-test("a pasted placement tells each row: saved, already in place, skipped or refused", async () => {
+const told = outcomes => plain(outcomes.map(outcome => [outcome.node, outcome.result, outcome.code ?? null]));
+const placed = (mode, target, ...nodes) => new Map(nodes.map(node => [node, {kind: "placement", mode, target}]));
+
+test("the devices of a pasted list are placed one by one: saved, already in place, skipped or refused", async () => {
   const hass = fakeHass({rows: {a: "matched", b: "unchanged", c: "invalid", d: "matched"}, refuse: {d: "settings_changed"}});
-  const outcomes = await commitPlacement(hass, {mode: "wifi", text: "a\nb\nc\nd"}, "ap", ["a", "b", "c", "d"], seen);
-  assert.deepEqual(plain(outcomes.map(outcome => [outcome.node, outcome.result, outcome.code ?? null]).sort()),
+  const outcomes = await commitAttachments(hass, placed("wired", "switch", "a", "b", "c", "d"), seen);
+  assert.deepEqual(plain(outcomes.map(outcome => [outcome.node, outcome.result, outcome.code ?? null])),
     [["a", "saved", null], ["b", "already", null], ["c", "skipped", null], ["d", "refused", "settings_changed"]]);
-  const writes = hass.calls.filter(call => call.confirmation);
-  // The group was refused whole for one client: each client was then tried alone, with a preview of its own.
-  assert.deepEqual(writes.map(write => write.selected.join()), ["a,d", "a", "d"]);
+  const previews = hass.calls.filter(call => !call.confirmation), writes = hass.calls.filter(call => call.confirmation);
+  assert.deepEqual(plain(previews.map(call => [call.node, call.mode, call.target])),
+    [["a", "wired", "switch"], ["b", "wired", "switch"], ["c", "wired", "switch"], ["d", "wired", "switch"]],
+    "each device has a preview of its own, by the link and the destination of its answer");
+  assert.deepEqual(plain(writes.map(write => [write.node, write.selected.join(), write.confirmation])),
+    [["a", "a", "token-switch"], ["d", "d", "token-switch"]], "a device the preview no longer offers is not written");
   assert.deepEqual(plain(writes[0].previous), {a: {parent_id: "router", link: "wifi"}},
-    "the write carries the attachment the window showed, for the clients it saw");
-  assert.equal(writes[1].node, "a", "a client tried alone is placed by itself, not through the pasted list");
+    "the write carries the attachment the window showed");
 });
 
-test("a batch entirely skipped writes nothing", async () => {
-  const hass = fakeHass({rows: {a: "invalid", b: "unchanged"}});
-  const outcomes = await commitPlacement(hass, {mode: "wifi", text: "a\nb"}, "ap", ["a", "b"], seen);
-  assert.deepEqual(plain(outcomes.map(outcome => outcome.result)), ["skipped", "already"]);
-  assert.equal(hass.calls.filter(call => call.confirmation).length, 0);
+test("a router's network alone and an access point are placements like the others", async () => {
+  const hass = fakeHass();
+  const answers = new Map([["a", {kind: "placement", mode: "network", target: "router"}], ["b", {kind: "placement", mode: "wifi", target: "ap"}]]);
+  assert.deepEqual(told(await commitAttachments(hass, answers, seen)), [["a", "saved", null], ["b", "saved", null]]);
+  assert.deepEqual(plain(hass.calls.filter(call => call.confirmation).map(call => [call.node, call.mode, call.target])),
+    [["a", "network", "router"], ["b", "wifi", "ap"]]);
 });
 
-test("a preview that cannot be read refuses every row of its destination", async () => {
-  const outcomes = await commitPlacement(fakeHass({unreachable: true}), {mode: "wifi", text: "a"}, "ap", ["a", "b"], seen);
+test("a preview that cannot be read refuses its device, and ends the save when no device could be read", async () => {
+  const hass = fakeHass({unreachable: true});
+  const outcomes = await commitAttachments(hass, placed("wifi", "ap", "a", "b"), seen);
   assert.deepEqual(plain(outcomes.map(outcome => [outcome.result, outcome.code])), [["refused", "unknown_error"], ["refused", "unknown_error"]]);
+  assert.equal(hass.calls.length, 1, "the second device is not asked: the whole request is refused");
 });
 
 test("a Wi-Fi answer of the placement window carries the attachment seen at opening", async () => {
@@ -79,7 +87,6 @@ test("a Wi-Fi answer of the placement window carries the attachment seen at open
   assert.deepEqual(plain(placement.previous), {a: {parent_id: "router", link: "wifi"}});
 });
 
-const told = outcomes => plain(outcomes.map(outcome => [outcome.node, outcome.result, outcome.code ?? null]));
 const wifi = (...nodes) => new Map(nodes.map(node => [node, {kind: "link_wifi"}]));
 
 test("a denial of the whole request is one write, whatever the number of devices", async () => {
@@ -131,18 +138,16 @@ test("a denial met while the devices are tried one by one stops there", async ()
 });
 
 test("a pasted list refused as a whole is one preview and one write", async () => {
-  const hass = fakeHass({rows: {a: "matched", b: "matched", c: "matched"}, deny: "unauthorized"});
-  const groups = new Map([["ap", ["a", "b"]], ["other", ["c"]]]);
-  const outcomes = await commitPlacements(hass, {mode: "wifi", text: "a\nb\nc"}, groups, seen);
+  const hass = fakeHass({deny: "unauthorized"});
+  const outcomes = await commitAttachments(hass, placed("wifi", "ap", "a", "b", "c"), seen);
   assert.deepEqual(told(outcomes), [["a", "refused", "unauthorized"], ["b", "refused", "unauthorized"], ["c", "refused", "unauthorized"]]);
-  assert.deepEqual(plain(hass.calls.map(call => [call.target, !!call.confirmation])), [["ap", false], ["ap", true]],
-    "no preview per client, and the second destination is not asked");
+  assert.deepEqual(plain(hass.calls.map(call => [call.node, !!call.confirmation])), [["a", false], ["a", true]],
+    "the devices that follow are neither previewed nor written");
 });
 
-test("a pasted list refused for one client still places the others, each destination in turn", async () => {
-  const hass = fakeHass({rows: {a: "matched", b: "matched", c: "matched"}, refuse: {b: "settings_changed"}});
-  const groups = new Map([["ap", ["a", "b"]], ["other", ["c"]]]);
-  const outcomes = await commitPlacements(hass, {mode: "wifi", text: "a\nb\nc"}, groups, seen);
+test("a pasted list refused for one device still places the others", async () => {
+  const hass = fakeHass({refuse: {b: "settings_changed"}});
+  const outcomes = await commitAttachments(hass, placed("wifi", "ap", "a", "b", "c"), seen);
   assert.deepEqual(told(outcomes), [["a", "saved", null], ["b", "refused", "settings_changed"], ["c", "saved", null]]);
 });
 

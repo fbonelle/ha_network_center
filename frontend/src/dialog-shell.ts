@@ -490,29 +490,23 @@ const dialogShellStyles = `
   .inventory-compare input[type=search] {box-sizing:border-box;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
     border-radius:12px;font:inherit;color:inherit;background:transparent}
   @container (max-width:520px) {.nc-merge-sides {grid-template-columns:minmax(0,1fr)}}
-  /* Placement: the destination in a raised block, then one checkable row per client. */
-  .nc-placement-target {display:grid;gap:8px;padding:16px;border-radius:16px;
-    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
-  .nc-placement-selects {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px}
   .nc-dialog :is(select,textarea) {box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--divider-color);
     border-radius:12px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
   .nc-dialog textarea {resize:vertical}
-  .placement-rows {display:grid;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
-  .placement-rows:empty {display:none}
-  .placement-rows label {display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px;overflow-wrap:anywhere;cursor:pointer}
-  .placement-rows label + label {border-top:1px solid var(--divider-color)}
-  .placement-rows label[data-unavailable] {cursor:default;color:var(--secondary-text-color)}
-  .placement-rows input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--primary-color)}
-  .placement-rows label .nc-choice-text {flex:1;min-width:0}
-  .nc-placement-row-target {flex:0 1 40%;min-width:0;min-height:40px;font:inherit;color:var(--primary-text-color);
-    background:var(--card-background-color,Canvas);border:1px solid var(--divider-color);border-radius:8px;padding:0 8px}
-  @container (max-width:520px) {.nc-placement-selects {grid-template-columns:minmax(0,1fr)}
-    .placement-rows label {flex-wrap:wrap} .nc-placement-row-target {flex-basis:100%;margin-inline-start:34px}}
-  /* Clients without a known access point: one block per client, what is known, then its choices. */
+  /* The placement window: a pasted list read first, one answer for all, then one block per device. */
+  .nc-waiting-paste {display:grid;gap:8px;padding:12px 16px;border-radius:16px;
+    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+  .nc-waiting-read {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .nc-waiting-read .nc-waiting-count {flex:1 1 12rem;min-width:0}
+  .nc-waiting-unmatched summary {cursor:pointer;min-height:24px;font-size:var(--nc-font-s)}
+  .nc-waiting-unmatched ul {margin:6px 0 0;padding-inline-start:18px;color:var(--secondary-text-color);font-size:var(--nc-font-s);
+    overflow-wrap:anywhere}
+  /* A device's block: what is known of it, then its choices. */
   .nc-waiting-client {display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
   .nc-waiting-client + .nc-waiting-client {margin-top:16px}
   .nc-waiting-client legend {padding:0;font-size:var(--nc-font-l);font-weight:500;overflow-wrap:anywhere}
-  .nc-waiting-known {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  :is(.nc-waiting-known,.nc-waiting-all-note,.nc-waiting-count) {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  .nc-waiting-pending {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   /* What became of a device's answer once saved: the warning tone when it was refused. */
   .nc-waiting-outcome {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
   /* The text keeps the body colour for its contrast; the warning colour marks its edge. */
@@ -526,10 +520,12 @@ const dialogShellStyles = `
   .nc-waiting-choice .nc-choice-text {flex:1;min-width:0;display:grid;gap:2px}
   .nc-waiting-choice small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .nc-dialog .nc-waiting-other {flex:1 1 100%;margin-inline-start:34px;width:calc(100% - 34px)}
-  /* One access point for every client, above their questions. */
-  .nc-waiting-all {margin:0 0 16px;padding:12px 16px;border-radius:16px;background:var(--secondary-background-color)}
-  .nc-waiting-all label {display:grid;gap:6px;font-weight:500}
-  .nc-dialog .nc-waiting-all-select {width:100%}
+  /* One answer for every device still without one, above their questions. */
+  .nc-waiting-all {display:grid;gap:8px;justify-items:start;padding:12px 16px;border-radius:16px;
+    background:var(--secondary-background-color)}
+  .nc-waiting-all > strong {font-weight:500}
+  .nc-waiting-all-selects {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px;width:100%}
+  @container (max-width:520px) {.nc-waiting-all-selects {grid-template-columns:minmax(0,1fr)}}
   /* A previewed import: one line per record, its kind first. */
   .yaml-changes {display:grid;gap:4px;margin:8px 0;padding:0;list-style:none;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
   .yaml-changes li {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:var(--nc-font-m)}

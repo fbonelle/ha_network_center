@@ -70,7 +70,7 @@ See the whole network at a glance. Each piece of equipment with attached devices
 
 In Constellation and Diagram, hold **Ctrl** (or **⌘** on Mac) and turn the mouse wheel to zoom around the pointer. Drag the background with the left mouse button, or use the middle button to pan an enlarged graph. The ordinary wheel scrolls.
 
-Set `editable: true` in the card editor to enable **Edit layout** in the constellation, then drag a device onto its destination hub or select it by touch or keyboard. Review the medium, previous attachment and destination before applying. [Placement and client lists](user-guide.md#client-placement)
+Set `editable: true` in the card editor to enable **Edit layout** in the constellation, then drag a device onto its destination hub or select it by touch or keyboard. The placement window opens on that device with the hub proposed: check where the device stands today and the answer, then save. [Placement and client lists](user-guide.md#client-placement)
 
 ![Network constellation](screenshots/network-map-en.png)
 

@@ -39,7 +39,6 @@
     "src/network-map.ts",
     "src/network-explorer.ts",
     "src/network-quality.ts", "src/network-overview.ts", "src/network-infrastructure.ts",
-    "src/placement.ts",
     "src/attachment-commit.ts",
     "src/waiting-placement.ts",
     "src/declaration-window.ts",

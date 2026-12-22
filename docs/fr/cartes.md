@@ -70,7 +70,7 @@ Voyez tout le réseau d’un coup d’œil. Chaque équipement auquel des appare
 
 Dans la Constellation et le Diagramme, maintenez **Ctrl** (ou **⌘** sur Mac) et tournez la molette pour zoomer autour du pointeur. Faites glisser le fond avec le bouton gauche ou utilisez le bouton du milieu pour déplacer le graphique agrandi. La molette seule fait défiler la vue.
 
-Activez `editable: true` dans l’éditeur de la carte pour afficher **Modifier la disposition** dans la constellation, puis glissez l’appareil sur son concentrateur de destination ou sélectionnez-le au toucher ou au clavier. Vérifiez le type de liaison et les deux extrémités dans l’aperçu avant d’appliquer. [Rattachement et import](user-guide.md#client-placement)
+Activez `editable: true` dans l’éditeur de la carte pour afficher **Modifier la disposition** dans la constellation, puis glissez l’appareil sur son concentrateur de destination ou sélectionnez-le au toucher ou au clavier. La fenêtre de placement s’ouvre sur cet appareil avec ce concentrateur proposé : vérifiez où se trouve l’appareil aujourd’hui et la réponse, puis enregistrez. [Rattachement et import](user-guide.md#client-placement)
 
 ![Constellation du réseau](../screenshots/network-map-fr.png)
 

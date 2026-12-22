@@ -57,9 +57,9 @@ nodes.push({node_id: "camera", name: fr ? "Caméra du garage" : "Garage camera",
   ip: "192.0.2.22", silent: {cause: "stale", provider: "uptime_kuma", since: Math.floor(Date.now() / 1000) - 7200}});
 for (let i = 1; i <= 3; i++) nodes.push({node_id: "phone" + i, name: (fr ? "Téléphone " : "Phone ") + i, parent_id: null, network_router_id: "router",
   link: "wifi", ip: "192.0.2." + (60 + i), effective_status: "online", mapAssociation: "network"});
-// The placement picture: two phones answer on the router's network without a named access
+// The placement pictures: the phones answer on the router's network without a named access
 // point; the network name of the first sets the cellar access point aside.
-if (view === "placement") {
+if (view === "placement" || view === "pasted") {
   for (const node of nodes.filter(node => node.node_id.startsWith("phone"))) {
     Object.assign(node, {access_point_candidates: ["router", "ap"], access_point_excluded: []});
   }
@@ -274,10 +274,10 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
             sources: ["sensor.demo_phone_bssid"], recognized: false}]};
       }
       // A pasted list of three lines: two clients of the router network matched by their
-      // address, and a line that names nothing known.
-      case "ha_network_center/place_clients": return {confirmation: "preview", rows: [
-        {line: 1, node: "phone1", evidence: "IP", before: "router", before_mode: "network", seen: {parent_id: null, link: "wifi"}, status: "matched"},
-        {line: 2, node: "phone2", evidence: "IP", before: "router", before_mode: "network", seen: {parent_id: null, link: "wifi"}, status: "matched"},
+      // address, and a line that names nothing known. Reading it places nothing.
+      case "ha_network_center/match_clients": return {rows: [
+        {line: 1, node: "phone1", evidence: "IP", status: "matched"},
+        {line: 2, node: "phone2", evidence: "IP", status: "matched"},
         {line: 3, node: null, evidence: "IP", status: "unknown"}]};
       case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
       case "frontend/get_translations": return {resources: {}};
@@ -562,22 +562,21 @@ if (cardViews[view]) {
     report.scrollIntoView({block: "start"});
   }
   if (view === "pasted") {
-    // A pasted client list: the kind of link, the access point, three lines, and their preview.
+    // A pasted client list: three lines read, the two devices they name as cards, the first one answered.
     root.querySelector('.nc-workshop [role="tab"][data-tab="attachments"]').click();
     await settle(200);
     [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="attachments"] button')]
       .find(button => button.textContent.trim() === panel.messages.placement.paste).click();
     await settle(300);
-    const dialog = [...root.querySelectorAll("dialog")].find(item => item.open && item.querySelector(".nc-placement-target"));
+    const dialog = [...root.querySelectorAll("dialog.waiting-placement")].find(item => item.open && item.querySelector("textarea"));
     if (!dialog) throw new Error("The pasted list window did not open");
-    const [mode, target] = dialog.querySelectorAll(".nc-placement-selects select");
-    mode.value = "wifi"; mode.dispatchEvent(new Event("change"));
-    target.value = "ap"; target.dispatchEvent(new Event("change"));
     const text = dialog.querySelector("textarea");
     text.value = "192.0.2.61\n192.0.2.62\n192.0.2.90";
     text.dispatchEvent(new Event("input"));
     await settle(1200);
-    if (!dialog.querySelector(".placement-rows label")) throw new Error("The pasted list was not previewed");
+    if (dialog.querySelectorAll(".nc-waiting-client").length !== 2) throw new Error("The pasted list was not read");
+    dialog.querySelector('.nc-waiting-choices input[value="ap"]').click();
+    await settle(100);
   }
   if (view === "administration") {
     // The equipment table says most about Administration: open it, with one row selected.

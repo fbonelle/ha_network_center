@@ -294,7 +294,10 @@ function lanTopologyAccessLabel(this: LanTopologyView, access?: string | null) {
 }
 
 function lanTopologyOpenPlacement(this: LanTopologyView, id?: string, target?: string) {
-  if (this.current && this.snapshot) showPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, id, target);
+  // One window for every attachment: on one device, with the hub it was dropped on proposed,
+  // or on a pasted list, read before anything is asked.
+  if (this.current && this.snapshot) showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale,
+    id ? [id] : [], () => this.snapshot?.nodes ?? [], id ? {suggested: target} : {paste: true});
 }
 
 // The devices that answer while nothing says where they are attached, in one window: the

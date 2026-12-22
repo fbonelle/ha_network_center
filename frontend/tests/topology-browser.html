@@ -357,33 +357,28 @@
           return {rows:[{line:1,node:message.node,evidence:"—",status:"matched",before:"0",before_mode:"network"}],
             confirmation:"wp-" + message.node};
         }
-        if (type === "ha_network_center/place_clients" && message.text !== undefined) {
-          // A pasted list: two clients; each destination previews with a token of its own. A test
-          // names the clients a destination no longer offers, and the clients whose write is refused.
-          if (window.placementDelay) await new Promise(resolve => setTimeout(resolve, window.placementDelay));
-          if (confirmation) {
-            assert(confirmation === "preview-" + message.target,"Placement applied with another destination's token");
-            window.placementCommits = [...(window.placementCommits ?? []), message.target + ":" + selected.join()];
-            const refused = selected.find(id => window.placementRefuse?.[id]);
-            if (refused) throw {code: window.placementRefuse[refused], message:"refused"};
-            return {applied:selected.length};
-          }
-          return {rows:["2","3"].map((node,i)=>({line:i+1,node,evidence:"IP",before:"0",before_mode:"network",
-            seen:{parent_id:null, link:null},
-            status: window.placementIneligible?.[message.target]?.includes(node) ? "invalid" : "matched"})),
-            confirmation:"preview-" + message.target};
+        if (type === "ha_network_center/match_clients") {
+          // A pasted list: its two addresses name two clients, any other line names nobody. Reading it places nothing.
+          window.matchCalls = (window.matchCalls ?? 0) + 1;
+          const named = {"192.0.2.2": "2", "192.0.2.3": "3", "192.0.2.9": "waiting"};
+          return {rows: message.text.split("\n").map((line, i) => ({line: i + 1, evidence: named[line.trim()] ? "IP" : "",
+            node: named[line.trim()] ?? null, status: named[line.trim()] ? "matched" : "unknown"}))};
         }
         if (type === "ha_network_center/place_clients") {
-          // One client: dropped on a hub, or a row of a pasted list tried alone after a refused group.
-          const node = message.node ?? "2";
+          // One client, with a preview of its own: dropped on a hub, opened from its record or named by a pasted
+          // list. A test names the clients a destination no longer offers, and those whose write is refused.
+          const node = message.node;
+          assert(node && message.text === undefined, "A placement must name its one client");
+          if (window.placementDelay) await new Promise(resolve => setTimeout(resolve, window.placementDelay));
           if (confirmation) {
-            assert(confirmation === "preview-one-" + node && selected.join() === node,"Unexpected placement selection");
-            window.placementCommits = [...(window.placementCommits ?? []), message.target + ":" + node + "!"];
+            assert(confirmation === "preview-" + message.target + "-" + node && selected.join() === node, "Placement applied with another preview's token");
+            window.placementCommits = [...(window.placementCommits ?? []), message.mode + ">" + message.target + ":" + node];
             if (window.placementRefuse?.[node]) throw {code: window.placementRefuse[node], message:"refused"};
             return {applied:1};
           }
-          return {rows:[{line:1,node,evidence:"—",status:"matched",before:"1",before_mode:"wifi",seen:{parent_id:"1",link:"wifi"}}],
-            confirmation:"preview-one-" + node};
+          return {rows:[{line:1,node,evidence:"—",before:"1",before_mode:"wifi",seen:{parent_id:"1",link:"wifi"},
+            status: window.placementIneligible?.[message.target]?.includes(node) ? "invalid" : "matched"}],
+            confirmation:"preview-" + message.target + "-" + node};
         }
         if (type === "ha_network_center/network_inventory") {
           if (window.inventoryUnreadable) throw {code:"failed"};
@@ -1919,14 +1914,20 @@
         const save = () => waitingDialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
         assert(save().disabled && !waitingDialog.querySelector(".nc-waiting-client input:checked"), "Nothing may be chosen in advance");
         const [first, second] = waitingDialog.querySelectorAll(".nc-waiting-choices");
-        // One access point for all fills every question, each still editable.
-        const sameForAll = waitingDialog.querySelector(".nc-waiting-all-select");
-        assert(sameForAll && waitingDialog.querySelector(".nc-waiting-all").textContent.includes("Même borne pour tous"),
-          "Several waiting clients must offer one access point for all");
-        sameForAll.value = "0";
-        sameForAll.dispatchEvent(new Event("change"));
+        // One answer for all (a kind of link, then where) fills every device without an answer, each still editable.
+        const sameForAll = waitingDialog.querySelector(".nc-waiting-all");
+        const [allMode, allTarget] = sameForAll?.querySelectorAll("select") ?? [];
+        const applyAll = sameForAll?.querySelector(".nc-button");
+        assert(sameForAll?.querySelector("strong").textContent === "Même réponse pour tous" && allMode.value === "wifi" &&
+          [...allMode.options].map(option => option.value).join() === "wifi,wired" && applyAll.disabled &&
+          sameForAll.querySelector("[role=status]").textContent === "S’applique aux 2 appareils sans réponse ; chacun reste modifiable.",
+          "Several waiting clients must offer one answer for all, which waits for its destination: " + sameForAll?.textContent);
+        allTarget.value = "0";
+        allTarget.dispatchEvent(new Event("change"));
+        applyAll.click();
         assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="0"]').checked &&
-          save().textContent === "Enregistrer 2 réponses", "One access point for all must answer every client");
+          sameForAll.querySelector("[role=status]").textContent === "2 appareils remplis." &&
+          save().textContent === "Enregistrer 2 réponses", "One answer for all must answer every client");
         second.querySelector('input[value="unknown"]').click();
         assert(save().textContent === "Enregistrer 2 réponses" && !save().disabled, "The save action must count the answers");
         save().click();
@@ -1935,14 +1936,68 @@
         assert(window.waitingCommits?.join() === "waiting:0" && window.bulkUpdate?.access_point_unknown === true &&
           window.bulkUpdate.node_ids.join() === "waiting-2", "Waiting placement choices were not applied");
         assert(waitingDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "The choices were not confirmed");
-        // Once saved, a client stays out of one access point for all: nothing is sent for it again.
-        const another = [...sameForAll.options].map(option => option.value).find(value => value && value!=="0") ?? "0";
-        sameForAll.value = another;
-        sameForAll.dispatchEvent(new Event("change"));
+        // Once saved, a client stays out of the answer for all: nothing is sent for it again.
+        const another = [...allTarget.options].map(option => option.value).find(value => value && value!=="0") ?? "0";
+        allTarget.disabled = false;
+        allTarget.value = another;
+        allTarget.dispatchEvent(new Event("change"));
+        applyAll.disabled = false;
+        applyAll.click();
         assert(first.querySelector('input[value="0"]').checked && second.querySelector('input[value="unknown"]').checked && save().disabled,
-          "A saved client must stay out of the access point chosen for all");
+          "A saved client must stay out of the answer given to all");
         waitingDialog.querySelector(".nc-dialog-close").click();
         await settle();
+        // #36: a pasted list opens the same window, over Administration, with its list step first. A device
+        // that waits for an access point keeps its own question there (the radios proposed, those set aside,
+        // “I don't know”); a device that waits for nothing is asked where it goes, and never “I don't know”.
+        publishAll({...waitingSnapshot, revision: 911, nodes: waitingSnapshot.nodes.map(node =>
+          ({...node, node_type: {"0": "router", "1": "access_point"}[node.node_id] ?? node.node_type}))});
+        await settle();
+        const pasteButton = [...workshopPanel("attachments").querySelectorAll("button")].find(b => b.textContent === "Coller une liste de clients");
+        const attachmentsScroll = panelRoot.querySelector(".view-content")?.scrollTop ?? 0;
+        pasteButton.focus();
+        pasteButton.click();
+        await settle();
+        const listDialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        assert(listDialog?.querySelector("textarea") && !panelRoot.querySelector("dialog.placement") &&
+          listDialog.querySelector(".nc-dialog-title").textContent === "Placer les appareils" &&
+          workshopTab("attachments").getAttribute("aria-selected") === "true",
+          "A pasted list must open the one placement window over Administration");
+        const listText = listDialog.querySelector("textarea");
+        listText.value = "192.0.2.9\n192.0.2.2";
+        listText.dispatchEvent(new Event("input"));
+        listDialog.querySelector(".nc-waiting-read .nc-button").click();
+        await settle();
+        await settle();
+        const [listWaiting, listPlaced] = listDialog.querySelectorAll(".nc-waiting-client");
+        const valuesOf = card => [...card.querySelectorAll('input[type="radio"]')].map(input => input.value).join();
+        assert(listDialog.querySelector(".nc-dialog-subtitle").textContent === "2 appareils · 1 sans borne connue" &&
+          valuesOf(listWaiting) === "0,,wired,unknown" && valuesOf(listPlaced) === "wifi,wired,network" &&
+          /^ligne 1 · /.test(listWaiting.querySelector(".nc-waiting-known").textContent) &&
+          /Demo-IoT/.test(listWaiting.querySelector(".nc-waiting-known").textContent) &&
+          listWaiting.querySelector(".nc-waiting-known").textContent.includes(nodes[1].name),
+          "A pasted list must ask each device the question that fits it, from what is known: " + valuesOf(listWaiting) + " · " + valuesOf(listPlaced));
+        // The button reads at once and the keystroke's own reading is withdrawn: the list is read once.
+        const listReads = window.matchCalls;
+        await new Promise(resolve => setTimeout(resolve, 600));
+        assert(window.matchCalls === listReads, "A list read with its button must not be read again by the pending keystroke");
+        // “I don't know” answers the question; leaving the other device alone sends nothing for it.
+        listWaiting.querySelector('input[value="unknown"]').click();
+        window.bulkUpdate = undefined;
+        window.placementCommits = [];
+        listDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        await settle();
+        await settle();
+        assert(window.bulkUpdate?.access_point_unknown === true && window.bulkUpdate.node_ids.join() === "waiting" && !window.placementCommits.length &&
+          listWaiting.querySelector(".nc-waiting-outcome")?.textContent === "Enregistré." && !listPlaced.querySelector(".nc-waiting-outcome") &&
+          !listPlaced.querySelector(".nc-waiting-pending").hidden && !listPlaced.querySelector("input").disabled,
+          "“I don't know” must be saved for its device and a device left without an answer left as it is");
+        listDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!listDialog.open && workshopTab("attachments").getAttribute("aria-selected") === "true" &&
+          (panelRoot.querySelector(".view-content")?.scrollTop ?? 0) === attachmentsScroll &&
+          (window.innerWidth < 600 || panelRoot.activeElement === pasteButton || workshop.getRootNode().activeElement === pasteButton),
+          "Closing the pasted list must leave the tab and the scroll as they were and give the focus back to its command");
         // A client without a declared link that the router sees on a cable is asked for its
         // switch or router, never for an access point, and is attached with a wired link.
         publishAll({...snapshot, revision: 92, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
@@ -3565,93 +3620,153 @@
         const drop = new DataTransfer();
         drop.setData("application/x-ha-network-center-node","2");
         mapRoot.querySelector('[data-map-key="0"]').dispatchEvent(new DragEvent("drop",{dataTransfer:drop,bubbles:true}));
-        const move = mapRoot.querySelector("dialog.placement");
-        assert(move?.open && move.querySelectorAll("select")[1].value==="0","Dropping a client must open a preview for that router");
-        // The destination is known: the preview runs at once and checks the matching row.
-        await settle();
-        const apply = move.querySelector('.nc-dialog-actions [data-kind="primary"]');
-        assert(move.querySelector(".placement-rows input").checked && !apply.disabled && /^Rattacher 1 client$/.test(apply.textContent),
-          "Manual placement preview missing");
-        apply.click();
-        await settle();
-        assert(move.querySelector(".nc-dialog-result").textContent.includes("Rattachement enregistré"),"Confirmation did not apply");
-        move.querySelector(".nc-dialog-close").click();
-        // A pasted list: each row can take its own access point; the shared one is applied first.
-        const typed = largeMap.map(n => ({...n}));
-        showPlacement(mapRoot, hass, typed, topologyLocale("fr"), undefined, "1");
-        const pasted = [...mapRoot.querySelectorAll("dialog.placement")].at(-1);
-        pasted.querySelector("select").value = "wifi";
-        pasted.querySelector("select").dispatchEvent(new Event("change"));
-        pasted.querySelectorAll("select")[1].value = "1";
-        pasted.querySelector("textarea").value = "192.0.2.2\n192.0.2.3";
-        pasted.querySelector("textarea").dispatchEvent(new Event("input"));
-        await new Promise(resolve => setTimeout(resolve, 600));
-        await settle();
-        const own = pasted.querySelectorAll(".nc-placement-row-target");
-        assert(own.length === 2 && own[0].value === "1" && own[1].getAttribute("aria-label") === "Destination de " + typed[3].name,
-          "Pasted rows lack their own destination");
-        own[1].value = "0";
-        own[1].dispatchEvent(new Event("change"));
-        assert(pasted.querySelectorAll(".placement-rows small")[3].textContent.includes(typed[0].name),"The row does not show its own destination");
+        // #36: a device dropped on a hub opens the one placement window on it, the hub proposed by the
+        // link it carries: a router by its network alone.
+        const openPlacements = () => [...mapRoot.querySelectorAll("dialog.waiting-placement")].filter(dialog => dialog.open);
+        const primary = dialog => dialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        const move = openPlacements().at(-1);
+        assert(move && !mapRoot.querySelector("dialog.placement") && move.querySelector(".nc-dialog-title").textContent === "Placer les appareils" &&
+          move.querySelectorAll(".nc-waiting-client").length === 1 && !move.querySelector("textarea") && !move.querySelector(".nc-waiting-all") &&
+          move.querySelector(".nc-waiting-client legend").textContent === largeMap[2].name,
+          "Dropping a client must open the placement window on that client alone, without a list step or an answer for all");
+        const proposal = move.querySelector('input[type="radio"]:checked');
+        assert(proposal?.value === "network" && proposal.closest("label").querySelector("select").value === "0" &&
+          !proposal.closest("label").querySelector("select").hidden && move.querySelector(".nc-waiting-pending").hidden &&
+          /^Enregistrer 1 réponse$/.test(primary(move).textContent) && !primary(move).disabled,
+          "The hub a client was dropped on must be proposed and ready to save");
+        assert(/^Aujourd’hui : sous /.test(move.querySelector(".nc-waiting-known").textContent) &&
+          [...move.querySelectorAll('input[type="radio"]')].map(input => input.value).join() === "wifi,wired,network",
+          "A device that waits for nothing is asked where it goes: a radio, a cable or a router's network");
         window.placementCommits = [];
-        pasted.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+        primary(move).click();
         await settle();
         await settle();
-        assert(window.placementCommits?.join("|") === "1:2|0:3","Per-row destinations applied as " + window.placementCommits);
-        // #86: the window is released after a success, its rows told and locked, and Close answers.
-        const pastedRows = () => [...pasted.querySelectorAll(".placement-rows label")];
-        const pastedApply = () => pasted.querySelector('.nc-dialog-actions [data-kind="primary"]');
+        assert(window.placementCommits.join("|") === "network>0:2" &&
+          move.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées") &&
+          move.querySelector(".nc-waiting-outcome").textContent === "Enregistré.", "The proposed placement did not apply: " + window.placementCommits);
+        move.querySelector(".nc-dialog-close").click();
+        assert(!move.open, "The placement window must close");
+        // A pasted list is an entry step of the same window: reading it places nothing, each device it
+        // names is a card with its choices, and a line that names nobody is listed apart with why.
+        const typed = largeMap.map(n => ({...n}));
+        const paste = async (dialog, value) => {
+          const text = dialog.querySelector("textarea");
+          text.value = value;
+          text.dispatchEvent(new Event("input"));
+          await new Promise(resolve => setTimeout(resolve, 600));
+          await settle();
+        };
+        // One answer for every device still without one, by a kind of link and a destination.
+        const answerAll = (dialog, mode, target) => {
+          const [kind, where] = dialog.querySelectorAll(".nc-waiting-all select");
+          kind.value = mode;
+          kind.dispatchEvent(new Event("change"));
+          where.value = target;
+          where.dispatchEvent(new Event("change"));
+          dialog.querySelector(".nc-waiting-all .nc-button").click();
+        };
+        // The answer of one device: a kind of link, then its destination.
+        const answerDevice = (dialog, index, mode, target) => {
+          const input = dialog.querySelectorAll(".nc-waiting-client")[index].querySelector('input[value="' + mode + '"]');
+          input.checked = true;
+          input.dispatchEvent(new Event("change"));
+          const select = input.closest("label").querySelector("select");
+          select.value = target;
+          select.dispatchEvent(new Event("change"));
+        };
+        window.placementCommits = [];
+        window.matchCalls = 0;
+        showWaitingPlacement(mapRoot, hass, typed, topologyLocale("fr"), [], () => typed, {paste: true});
+        const pasted = openPlacements().at(-1);
+        assert(pasted.querySelector("textarea") && !pasted.querySelector(".nc-waiting-client") && primary(pasted).disabled &&
+          pasted.querySelector(".nc-waiting-paste .nc-button").disabled &&
+          pasted.querySelector(".nc-dialog-subtitle").textContent === "Coller une liste de clients",
+          "A pasted list starts with its list step and nothing to save");
+        await paste(pasted, "192.0.2.2\ninconnu\n192.0.2.3");
+        const pastedCards = () => [...pasted.querySelectorAll(".nc-waiting-client")];
+        assert(window.matchCalls === 1 && !window.placementCommits.length && pastedCards().length === 2 &&
+          pastedCards().map(card => card.querySelector("legend").textContent).join() === typed[2].name + "," + typed[3].name &&
+          /ligne 1/.test(pastedCards()[0].querySelector(".nc-waiting-known").textContent) &&
+          /ligne 3/.test(pastedCards()[1].querySelector(".nc-waiting-known").textContent),
+          "Reading a pasted list must place nothing and give one card per device it names, with its line");
+        const unmatched = pasted.querySelector(".nc-waiting-unmatched");
+        assert(pasted.querySelector(".nc-waiting-paste [role=status]").textContent === "Lignes : 3 · reconnues : 2 · non reconnues : 1" &&
+          !unmatched.hidden && unmatched.querySelector("summary").textContent === "1 ligne non reconnue" &&
+          unmatched.querySelector("li").textContent === "ligne 2 · inconnu · Aucun équipement correspondant" &&
+          pasted.querySelector(".nc-dialog-subtitle").textContent === "2 appareils",
+          "The lines that name no device must be counted and listed with why: " + unmatched.textContent);
+        // Not answering is not "I don't know": nothing is chosen in advance, nothing can be saved, and each card says so.
+        assert(!pasted.querySelector('input[type="radio"]:checked') && primary(pasted).disabled &&
+          pastedCards().every(card => !card.querySelector(".nc-waiting-pending").hidden &&
+            card.querySelector(".nc-waiting-pending").textContent === "Sans réponse : rien ne change pour cet appareil.") &&
+          !pasted.querySelector('input[value="unknown"]'),
+          "A pasted device starts without an answer, says that nothing changes for it, and is not offered “I don't know”");
+        // One answer for all, then one device's own: the shared one fills the devices without an answer only.
+        assert(pasted.querySelector(".nc-waiting-all strong").textContent === "Même réponse pour tous" &&
+          pasted.querySelector(".nc-waiting-all .nc-button").disabled, "The answer for all waits for a destination");
+        answerDevice(pasted, 1, "network", "0");
+        answerAll(pasted, "wifi", "1");
+        assert(pasted.querySelector(".nc-waiting-all [role=status]").textContent === "1 appareil rempli." &&
+          pastedCards()[0].querySelector('input[value="wifi"]').checked &&
+          pastedCards()[0].querySelector('input[value="wifi"]').closest("label").querySelector("select").value === "1" &&
+          pastedCards()[1].querySelector('input[value="network"]').checked &&
+          pastedCards().every(card => card.querySelector(".nc-waiting-pending").hidden) &&
+          primary(pasted).textContent === "Enregistrer 2 réponses",
+          "The answer for all must fill the device without an answer and leave the other as answered");
+        // A list read again keeps the answers of the devices it still names.
+        await paste(pasted, "192.0.2.3\n192.0.2.2");
+        assert(window.matchCalls === 2 && pastedCards().map(card => card.querySelector("legend").textContent).join() === typed[3].name + "," + typed[2].name &&
+          /ligne 1/.test(pastedCards()[0].querySelector(".nc-waiting-known").textContent) && unmatched.hidden &&
+          pastedCards()[0].querySelector('input[value="network"]').checked && primary(pasted).textContent === "Enregistrer 2 réponses",
+          "A list read again must keep each device's answer and tell its new line");
+        primary(pasted).click();
+        await settle();
+        await settle();
+        assert(window.placementCommits.join("|") === "network>0:3|wifi>1:2", "Each device must be placed by its own answer: " + window.placementCommits);
+        // #86: the window is released after a success, its devices told and locked, and Close answers.
         assert(!pasted.hasAttribute("aria-busy") && !pasted.querySelector(".nc-dialog-body")?.inert &&
-          pastedRows().length === 2 && pastedRows().every(row => row.querySelector("input").disabled &&
-            row.querySelector(".nc-waiting-outcome")?.textContent === "Enregistré.") &&
-          pasted.querySelector(".nc-dialog-result").textContent.includes("Rattachement enregistré") && pastedApply().disabled,
-          "A saved pasted list must release the window and lock each row with its outcome");
-        pasted.querySelector('.nc-dialog-actions [data-kind="secondary"]').click();
+          pastedCards().every(card => [...card.querySelectorAll("input, select")].every(control => control.disabled) &&
+            card.querySelector(".nc-waiting-outcome")?.textContent === "Enregistré.") &&
+          pasted.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées") && pasted.querySelector("textarea").disabled,
+          "A saved pasted list must release the window and lock each device with its outcome");
+        pasted.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
         assert(!pasted.open, "Close must answer after a save");
-        // #86, #87: a refusal releases the window too; a row the second destination no longer offers
-        // is told skipped, stays checked, and is the only row sent again.
-        showPlacement(mapRoot, hass, typed, topologyLocale("fr"), undefined, "1");
-        const again = [...mapRoot.querySelectorAll("dialog.placement")].at(-1);
-        again.querySelector("select").value = "wifi";
-        again.querySelector("select").dispatchEvent(new Event("change"));
-        again.querySelectorAll("select")[1].value = "1";
-        again.querySelector("textarea").value = "192.0.2.2\n192.0.2.3";
-        again.querySelector("textarea").dispatchEvent(new Event("input"));
-        await new Promise(resolve => setTimeout(resolve, 600));
-        await settle();
-        const againOwn = again.querySelectorAll(".nc-placement-row-target");
-        againOwn[1].value = "0";
-        againOwn[1].dispatchEvent(new Event("change"));
+        // #86, #87: a refusal releases the window too; a device its destination no longer offers is told
+        // skipped, keeps its answer, and is the only one sent again.
+        showWaitingPlacement(mapRoot, hass, typed, topologyLocale("fr"), [], () => typed, {paste: true});
+        const again = openPlacements().at(-1);
+        await paste(again, "192.0.2.2\n192.0.2.3");
+        answerAll(again, "wifi", "1");
+        answerDevice(again, 1, "network", "0");
         window.placementCommits = [];
         window.placementIneligible = {"0": ["3"]};
         window.placementDelay = 100;
-        const againApply = () => again.querySelector('.nc-dialog-actions [data-kind="primary"]');
-        againApply().click();
-        againApply().click();
-        await new Promise(resolve => setTimeout(resolve, 500));
+        primary(again).click();
+        primary(again).click();
+        await new Promise(resolve => setTimeout(resolve, 700));
         await settle();
-        const [savedRow, skippedRow] = again.querySelectorAll(".placement-rows label");
-        assert(window.placementCommits.join("|") === "1:2", "A second press must send nothing, and a skipped row no write: " + window.placementCommits);
+        const [savedRow, skippedRow] = again.querySelectorAll(".nc-waiting-client");
+        assert(window.placementCommits.join("|") === "wifi>1:2", "A second press must send nothing, and a skipped device no write: " + window.placementCommits);
         assert(!again.hasAttribute("aria-busy") && savedRow.querySelector("input").disabled &&
-          skippedRow.querySelector("input").checked && !skippedRow.querySelector("input").disabled &&
+          skippedRow.querySelector('input[value="network"]').checked && !skippedRow.querySelector("input").disabled &&
           /Plus proposé/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) &&
           again.querySelector(".nc-dialog-banner strong").textContent === "Enregistrement partiel" &&
           again.querySelector(".nc-dialog-banner span").textContent ===
             "1 enregistré, 1 non enregistré. Les appareils non enregistrés restent sélectionnés." &&
-          againApply().textContent === "Rattacher 1 client" && !againApply().disabled,
-          "A skipped row must be told, stay checked, and leave one row to send: " + again.querySelector(".nc-dialog-banner")?.textContent);
+          primary(again).textContent === "Enregistrer 1 réponse" && !primary(again).disabled,
+          "A skipped device must be told, keep its answer, and leave one answer to send: " + again.querySelector(".nc-dialog-banner")?.textContent);
         window.placementIneligible = {};
         window.placementDelay = 0;
         window.placementCommits = [];
         window.placementRefuse = {"3": "revision_conflict"};
-        againApply().click();
+        primary(again).click();
         await settle();
         await settle();
-        assert(window.placementCommits.join("|") === "0:3" && !again.hasAttribute("aria-busy") &&
+        assert(window.placementCommits.join("|") === "network>0:3" && !again.hasAttribute("aria-busy") &&
           again.querySelector(".nc-dialog-banner strong").textContent === "Cette tentative a échoué" &&
           again.querySelector(".nc-dialog-banner span").textContent.startsWith("1 sur 2 déjà enregistré. ") &&
-          /entre-temps/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) && skippedRow.querySelector("input").checked,
-          "Saving again must send the pending row alone, say that this attempt failed beside the row already saved, and release the window: " +
+          /entre-temps/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) && skippedRow.querySelector('input[value="network"]').checked,
+          "Saving again must send the pending device alone, say that this attempt failed beside the device already saved, and release the window: " +
           window.placementCommits + " · " + again.querySelector(".nc-dialog-banner")?.textContent);
         window.placementRefuse = {};
         again.querySelector('.nc-dialog-actions [data-kind="secondary"]').click();

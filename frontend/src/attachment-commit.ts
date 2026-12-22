@@ -1,8 +1,8 @@
 /**
  * The one way an answer about where a device is attached is saved, and told.
  *
- * The placement window of To do, the attachment of a selection in Administration and the
- * pasted list of Attachments all write through here, so every answer is checked the same way,
+ * The placement window, however it is opened (the devices to place, one record, a pasted
+ * list), writes through here, so every answer is checked the same way,
  * refused the same way and reported the same way, device by device:
  * - a client placed under an access point, a switch or a router network goes through the
  *   placement preview, whose token refuses the write if the client changed after it, and
@@ -12,8 +12,8 @@
  *   point or a link nobody knows, a move of a selection) is one `update_nodes` write that
  *   carries the attachment each device had when the window was opened (`previous`), refused
  *   as `settings_changed` when another window changed it since.
- * The pasted list keeps its own preview, which matches lines of text to devices before
- * anything is chosen; its write then goes through the same placement as the other windows.
+ * A pasted list is read first (`match_clients`), which matches its lines to devices and places
+ * nothing; each device it names is then answered and saved like any other.
  *
  * A refusal is either a device's or the whole request's (`ROW_REFUSALS`). A device's refusal
  * leaves the other devices of the same write to be tried one by one. Any other refusal (no
@@ -57,6 +57,8 @@ function attachmentHolds(node: TopologyNode, answer: AttachmentAnswer): boolean 
 /** One answer about where a device is attached. */
 type AttachmentAnswer =
   | {kind: "access_point"; target: string}
+  // A device placed anew: under a hub by a radio or a cable, or on a router's network alone.
+  | {kind: "placement"; mode: "wifi" | "wired" | "network"; target: string}
   | {kind: "host"; target: string}
   | {kind: "link_wifi"}
   | {kind: "access_point_unknown"}
@@ -78,9 +80,6 @@ interface PlacementRow {
   line:number; evidence:string; node:string|null; before?:string; before_mode?:string; seen?:AttachmentSeen;
   status:"matched"|"duplicate"|"ambiguous"|"invalid"|"unknown"|"unchanged";
 }
-
-/** A placement request without its destination: the kind of link, and the client or the pasted list it names. */
-type PlacementSource = {mode: string; node: string} | {mode: string; text: string};
 
 function attachmentSeen(node: TopologyNode): AttachmentSeen {
   const link = node.link && node.link !== "unknown" ? node.link : null;
@@ -117,8 +116,9 @@ async function commitAttachments(hass: TopologyHass, answers: Map<string, Attach
   for (const [node, answer] of answers) {
     const held = now.get(node);
     if (held && attachmentHolds(held, answer)) outcomes.push({node, result: "already"});
-    else if (answer.kind === "access_point") {
-      steps.push({nodes: [node], send: () => commitPlacement(hass, {mode: "wifi", node}, answer.target, [node], seen)});
+    else if (answer.kind === "access_point" || answer.kind === "placement") {
+      const mode = answer.kind === "placement" ? answer.mode : "wifi";
+      steps.push({nodes: [node], send: async () => [await commitPlacement(hass, mode, node, answer.target, seen)]});
     } else {
       const key = JSON.stringify(attachmentChange(answer));
       if (!groups.has(key)) {
@@ -186,56 +186,27 @@ async function commitChange(hass: TopologyHass, change: Record<string, unknown>,
 }
 
 /**
- * Place clients under one destination through a preview of their own: the clients that preview
- * still offers are written with its token and the attachment the window saw; the others are
- * told already in place, or skipped. A write refused for several clients because of one of
- * them is tried again client by client, so one client changed meanwhile never holds back the
- * others; a write refused as a whole request is not sent again.
+ * Place one client under a destination through a preview of its own: when that preview still
+ * offers the client, it is written with the preview's token and the attachment the window
+ * saw; otherwise it is told already in place, or skipped.
  */
-async function commitPlacement(hass: TopologyHass, source: PlacementSource, target: string, members: string[],
-                               seen: Map<string, AttachmentSeen>): Promise<AttachmentOutcome[]> {
-  const request = {type: "ha_network_center/place_clients", target, ...source};
+async function commitPlacement(hass: TopologyHass, mode: string, node: string, target: string,
+                               seen: Map<string, AttachmentSeen>): Promise<AttachmentOutcome> {
+  const request = {type: "ha_network_center/place_clients", target, mode, node};
   let rows: PlacementRow[], confirmation: string;
   try {
     ({rows, confirmation} = await hass.callWS<{rows: PlacementRow[]; confirmation: string}>(request));
   } catch (error) {
-    const code = requestErrorCode(error);
-    return members.map(node => ({node, result: "refused" as const, code}));
+    return {node, result: "refused", code: requestErrorCode(error)};
   }
-  const outcomes: AttachmentOutcome[] = [];
-  const ready: string[] = [];
-  for (const node of members) {
-    const status = rows.find(row => row.node === node)?.status;
-    if (status === "matched") ready.push(node);
-    else outcomes.push({node, result: status === "unchanged" ? "already" : "skipped"});
-  }
-  if (!ready.length) return outcomes;
-  const write = (ids: string[], token: string) => hass.callWS({...request, confirmation: token, selected: ids,
-    previous: Object.fromEntries(ids.filter(id => seen.has(id)).map(id => [id, seen.get(id)!]))});
+  const status = rows.find(row => row.node === node)?.status;
+  if (status !== "matched") return {node, result: status === "unchanged" ? "already" : "skipped"};
   try {
-    await write(ready, confirmation);
-    outcomes.push(...ready.map(node => ({node, result: "saved" as const})));
+    await hass.callWS({...request, confirmation, selected: [node], previous: seen.has(node) ? {[node]: seen.get(node)!} : {}});
+    return {node, result: "saved"};
   } catch (error) {
-    const code = requestErrorCode(error);
-    if (ready.length === 1 || !ROW_REFUSALS.has(code)) {
-      outcomes.push(...ready.map(node => ({node, result: "refused" as const, code})));
-      return outcomes;
-    }
-    // Each client alone, with a preview of its own, so the others still go through.
-    outcomes.push(...await commitSteps(ready.map(node => ({nodes: [node],
-      send: () => commitPlacement(hass, {mode: source.mode, node}, target, [node], seen)}))));
+    return {node, result: "refused", code: requestErrorCode(error)};
   }
-  return outcomes;
-}
-
-/**
- * Place the clients of a pasted list, each destination with a preview of its own, until a
- * destination is refused as a whole request.
- */
-function commitPlacements(hass: TopologyHass, source: PlacementSource, groups: Map<string, string[]>,
-                          seen: Map<string, AttachmentSeen>): Promise<AttachmentOutcome[]> {
-  return commitSteps([...groups].map(([destination, members]) => ({nodes: members,
-    send: () => commitPlacement(hass, source, destination, members, seen)})));
 }
 
 /** The counts of a save: done (saved or already in place) and pending (skipped or refused). */
