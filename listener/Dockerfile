@@ -37,6 +37,12 @@ LABEL org.opencontainers.image.title="Network Center Wi-Fi listener" \
       org.opencontainers.image.description="Hears the clients of declared Wi-Fi access points and publishes them to Home Assistant through MQTT." \
       org.opencontainers.image.source="https://github.com/fbonelle/ha_network_center" \
       org.opencontainers.image.licenses="GPL-3.0-only"
+# The service installs nothing once it is built, so pip leaves the image that is distributed.
+# pip carries its own copy of parts of other packages (a part of setuptools among them), which
+# an image scanner reports with the vulnerabilities of those packages: without pip the image
+# holds the listener's three pinned dependencies and nothing else to inventory. The test image
+# and the type check start from the base stage, where pip stays.
+RUN python -m pip uninstall --yes --quiet pip
 # Monitor mode and raw capture need NET_ADMIN and NET_RAW, granted by the compose file to
 # this process only; every other capability is dropped there.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

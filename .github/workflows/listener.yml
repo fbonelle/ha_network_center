@@ -1,13 +1,14 @@
 name: Listener
 # The passive Wi-Fi listener (listener/) is a separate program with its own image: its lint,
-# type check and tests run here, inside the image they ship in, only when it changes. The image
-# is built, never pushed: publication belongs to a release.
+# type check and tests run here, inside the image they ship in, only when it changes, and the
+# packages of the image are inventoried and scanned as release qualification scans them. The
+# image is built, never pushed: publication belongs to a release.
 on:
   push:
     branches: [main]
-    paths: [listener/**, .github/workflows/listener.yml]
+    paths: [listener/**, .github/workflows/listener.yml, scripts/scan_listener_image.sh, scripts/in_image.sh, .github/qualification-images.json]
   pull_request:
-    paths: [listener/**, .github/workflows/listener.yml]
+    paths: [listener/**, .github/workflows/listener.yml, scripts/scan_listener_image.sh, scripts/in_image.sh, .github/qualification-images.json]
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,3 +63,10 @@ jobs:
         # that is distributed, whose code is GPL-3.0-only.
         run: |
           docker run --rm --entrypoint python hnc-listener -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema", "coverage")))'
+      - name: Inventory and scan the image
+        # A base image Dependabot proposes, or a new pin, is refused here for a fixed HIGH or
+        # CRITICAL vulnerability, before it reaches main: release qualification runs the same
+        # script on the image it ships.
+        run: |
+          docker save hnc-listener | gzip -n > listener-image.tar.gz
+          scripts/scan_listener_image.sh listener-image.tar.gz
