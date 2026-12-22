@@ -20,11 +20,17 @@ its incidents and Journal lines, as it would be once the grace has passed.
 
 The report is one JSON document (``--report FILE`` also writes it). ``--budgets FILE``
 compares the checked figures with the budgets measured on the same machine and exits with
-an error when one is exceeded; a missing file only prints the report, so that a new machine
-can be calibrated. ``--calibrate N --write FILE`` runs the bench N times and writes budgets:
-the highest of the N values plus 50 % for times (and at least 5 ms more, since a few
-milliseconds of noise are not a regression), plus 10 % for bytes, which do not vary. Budgets
-belong to one machine: compare figures from the same machine only. Synthetic data only.
+an error when one is exceeded. A run says how it ended (``bench_budgets.py``): it only
+measured, it compared and every figure is within budget, a figure is exceeded, or it could
+not compare. Without ``--require-budgets`` a missing file only measures, so that a new
+machine can be calibrated; with it, as on the runner that promises a comparison, a missing
+file is an error. A file that exists and cannot be compared is always an error.
+``--summary FILE`` writes the conclusion and each checked figure as Markdown, for the
+summary of a workflow job. ``--calibrate N --write FILE`` runs the bench N times and writes
+budgets: the highest of the N values plus 50 % for times (and at least 5 ms more, since a
+few milliseconds of noise are not a regression), plus 10 % for bytes, which do not vary.
+Budgets belong to one machine: compare figures from the same machine only. Synthetic data
+only.
 """
 
 from __future__ import annotations
@@ -46,17 +52,15 @@ from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.json import json_bytes
 
+from bench_budgets import SIZES, SUBSCRIBERS, budgets_from, calibration_summary, judge, summary
 from bench_harness import add_entry, load_topology, running_core
 
-SIZES = (300, 1000)
 STEADY_REFRESHES = {300: 200, 1000: 80}
 BURST = 500
 SPREAD = 50
 SPREAD_SECONDS = 1.0
-SUBSCRIBERS = (0, 1, 10)
 RECONNECTS = 10
 LAG_PERIOD = 0.005
-TIME_MARGIN, TIME_FLOOR_MS, BYTES_MARGIN = 1.5, 5.0, 1.1
 
 
 def percentile(values: list[float], share: float) -> float:
@@ -234,75 +238,52 @@ async def measure() -> dict[str, Any]:
     return report
 
 
-# The figures a budget applies to, and whether each is a time or a size.
-CHECKED: tuple[tuple[str, str], ...] = tuple(
-    item for size in SIZES for item in (
-        (f"{size}.steady.p95_ms", "time"), (f"{size}.steady.p99_ms", "time"),
-        *((f"{size}.burst_{n}.p95_ms", "time") for n in SUBSCRIBERS),
-        *((f"{size}.burst_{n}.lag_p99_ms", "time") for n in SUBSCRIBERS),
-        (f"{size}.burst_10.bytes_per_revision", "bytes"),
-        (f"{size}.reconnect.ms", "time"), (f"{size}.reconnect.lag_max_ms", "time"), (f"{size}.reconnect.bytes", "bytes")))
+def write(path: Path | None, text: str) -> None:
+    """Write a report, a summary or budgets to its file, when one was asked for."""
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
 
 
-def figure(report: dict[str, Any], path: str) -> float:
-    """One figure of a report, by its dotted path."""
-    value: Any = report
-    for part in path.split("."):
-        value = value[part]
-    return float(value)
-
-
-def budgets_from(reports: list[dict[str, Any]], machine: str) -> dict[str, Any]:
-    """Budgets from several runs on one machine: the highest value with its margin."""
-    limits = {}
-    for path, kind in CHECKED:
-        highest = max(figure(report, path) for report in reports)
-        limits[path] = (round(max(highest * TIME_MARGIN, highest + TIME_FLOOR_MS), 2) if kind == "time"
-                        else round(highest * BYTES_MARGIN))
-    return {"machine": machine, "home_assistant": HA_VERSION, "python": platform.python_version(),
-            "runs": len(reports), "budgets": limits}
-
-
-def exceeded(report: dict[str, Any], budgets: dict[str, Any]) -> list[str]:
-    """The checked figures above their budget, worded for the log."""
-    return [f"{path}: {figure(report, path)} > {limit}" for path, limit in budgets["budgets"].items()
-            if figure(report, path) > limit]
-
-
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--budgets", type=Path, help="budgets of this machine; a missing file only reports")
+    parser.add_argument("--budgets", type=Path, help="budgets of this machine, to compare the run with")
+    parser.add_argument("--require-budgets", action="store_true",
+                        help="fail when the budgets file is missing instead of only measuring")
     parser.add_argument("--report", type=Path, help="also write the JSON report to this file")
+    parser.add_argument("--summary", type=Path, help="write how the run ended, as Markdown, to this file")
     parser.add_argument("--calibrate", type=int, metavar="N", help="run N times and derive budgets")
     parser.add_argument("--write", type=Path, help="with --calibrate, where to write the budgets")
     parser.add_argument("--machine", default=platform.node(), help="name recorded with calibrated budgets")
-    options = parser.parse_args()
-    if options.calibrate:
+    options = parser.parse_args(argv)
+    if options.require_budgets and options.budgets is None:
+        parser.error("--require-budgets needs --budgets")
+    if options.calibrate is not None:
+        if options.calibrate < 1:
+            parser.error("--calibrate needs at least one run")
+        if options.budgets is not None:
+            parser.error("--calibrate writes budgets and compares with none: leave --budgets out")
         reports = [asyncio.run(measure()) for _ in range(options.calibrate)]
-        budgets = budgets_from(reports, options.machine)
+        budgets = budgets_from(reports, options.machine, HA_VERSION, platform.python_version())
         text = json.dumps(budgets, indent=1) + "\n"
-        if options.write:
-            options.write.parent.mkdir(parents=True, exist_ok=True)
-            options.write.write_text(text)
+        write(options.write, text)
+        write(options.summary, calibration_summary(budgets))
         print(text)
         return 0
     report = asyncio.run(measure())
     text = json.dumps(report, indent=1)
     print(text)
-    if options.report:
-        options.report.parent.mkdir(parents=True, exist_ok=True)
-        options.report.write_text(text + "\n")
-    if options.budgets is None:
-        return 0
-    if not options.budgets.is_file():
-        print(f"No budgets for this machine ({options.budgets}): report only. Suggested budgets from this run:",
-              file=sys.stderr)
-        print(json.dumps(budgets_from([report], options.machine), indent=1), file=sys.stderr)
-        return 0
-    over = exceeded(report, json.loads(options.budgets.read_text()))
-    for line in over:
+    write(options.report, text + "\n")
+    verdict = judge(report, options.budgets, options.require_budgets)
+    write(options.summary, summary(verdict, report, HA_VERSION))
+    print(verdict.detail, file=sys.stderr)
+    for line in verdict.over:
         print(f"Budget exceeded: {line}", file=sys.stderr)
-    return 1 if over else 0
+    if verdict.budgets is None and verdict.code == 0 and options.budgets is not None:
+        print("Budgets this run would give (calibrate with --calibrate for budgets to commit):", file=sys.stderr)
+        print(json.dumps(budgets_from([report], options.machine, HA_VERSION, platform.python_version()), indent=1),
+              file=sys.stderr)
+    return verdict.code
 
 
 if __name__ == "__main__":

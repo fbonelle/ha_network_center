@@ -1,12 +1,18 @@
 name: CI
 # One run per commit: a branch is tested through its pull request, main through its push, and
 # release qualification and the nightly run call this workflow. A new commit of a pull request
-# cancels the run of the previous one.
+# cancels the run of the previous one. Started by hand with "calibrate_load_budgets", a run
+# measures the budgets of the load bench on the self-hosted runner instead of running the checks.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      calibrate_load_budgets:
+        description: Calibrate the load budgets of the runner instead of running the checks
+        type: boolean
+        default: false
   workflow_call:
 permissions:
   contents: read
@@ -52,17 +58,18 @@ jobs:
   heavy:
     # The heavy checks, in five parts: in parallel on the hosted runners of a pull request, one
     # after the other on the self-hosted runner, so that its measurements are never shared with
-    # another job and no part waits beyond its time limit.
+    # another job and no part waits beyond its time limit. A calibration run keeps the
+    # performance part alone, with the time five runs of the load bench take.
     needs: changes
     if: ${{ needs.changes.outputs.heavy == 'true' }}
     name: ${{ matrix.part }}
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.calibrate_load_budgets && 60 || 20 }}
     strategy:
       fail-fast: false
       max-parallel: ${{ github.event_name == 'pull_request' && 5 || 1 }}
       matrix:
-        part: [frontend, dependencies, backend, package, performance]
+        part: ${{ fromJSON(inputs.calibrate_load_budgets && '["performance"]' || '["frontend", "dependencies", "backend", "package", "performance"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -213,19 +220,51 @@ jobs:
       - name: Measure the supervision under load against the runner's budgets
         # Bursts of state changes with 0, 1 and 10 subscribers, reconnections and the delay of
         # the event loop at 300 and 1,000 equipment (scripts/load_bench.py), against the budgets
-        # of the self-hosted runner. It runs on main only, for a push and for release
-        # qualification (which calls this workflow), alone on the runner.
-        if: ${{ matrix.part == 'performance' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        # of the self-hosted runner, benchmarks/budgets/trigkey.json, a file of the repository.
+        # It runs on main only, for a push and for release qualification (which calls this
+        # workflow), alone on the runner. The comparison is promised there: without the budgets
+        # file the step fails (--require-budgets), and the summary of the job says how the run
+        # ended, compared or not.
+        if: ${{ matrix.part == 'performance' && !inputs.calibrate_load_budgets && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         run: |
           mkdir -p reports
-          args=(--report reports/load-bench.json --machine trigkey --budgets benchmarks/budgets/trigkey.json)
-          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/load-bench.json --entrypoint python "$HA_IMAGE" \
-            scripts/load_bench.py "${args[@]}"
+          args=(--report reports/load-bench.json --summary reports/load-bench.md --machine trigkey
+                --budgets benchmarks/budgets/trigkey.json --require-budgets)
+          status=0
+          scripts/in_image.sh --env PYTHONPATH=/repo --out reports/load-bench.json --out reports/load-bench.md \
+            --entrypoint python "$HA_IMAGE" scripts/load_bench.py "${args[@]}" || status=$?
+          if [[ -f reports/load-bench.md ]]; then
+            cat reports/load-bench.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '### Load bench\n\n**Not compared: the bench did not finish.**\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+      - name: Calibrate the load budgets of the runner
+        # Five runs of the load bench under the conditions of the comparison (same runner, same
+        # image, same part, alone), from which load_bench.py derives the budgets. The run
+        # compares with nothing and changes nothing in the repository: the budgets leave as the
+        # artifact load-budgets, to commit as benchmarks/budgets/trigkey.json.
+        if: ${{ matrix.part == 'performance' && inputs.calibrate_load_budgets }}
+        run: |
+          mkdir -p reports
+          scripts/in_image.sh --env PYTHONPATH=/repo --out benchmarks/budgets/trigkey.json --out reports/load-bench.md \
+            --entrypoint python "$HA_IMAGE" scripts/load_bench.py --calibrate 5 --machine trigkey \
+            --write benchmarks/budgets/trigkey.json --summary reports/load-bench.md
+          cat reports/load-bench.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && matrix.part == 'performance' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ matrix.part == 'performance' && inputs.calibrate_load_budgets }}
+        with:
+          name: load-budgets
+          path: benchmarks/budgets/trigkey.json
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.part == 'performance' && !inputs.calibrate_load_budgets && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         with:
           name: load-bench
-          path: reports/load-bench.json
+          path: |
+            reports/load-bench.json
+            reports/load-bench.md
           if-no-files-found: ignore
           overwrite: true
   core-and-frontend:
