@@ -412,6 +412,31 @@ def set_switched_off(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 
 
 @websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/match_clients",
+    vol.Required("text"): vol.All(str, vol.Length(min=1, max=32768)),
+})
+@websocket_api.require_admin
+@callback
+def match_pasted_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell which configured record each line of a pasted list names, and place nothing.
+
+    The placement window reads a pasted list once, before any destination is chosen: each
+    line names one record (``matched``), a record another line named already (``duplicate``),
+    several records (``ambiguous``) or none (``unknown``). Each device is then placed like
+    any other, with a preview of its own.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    if len(msg["text"].splitlines()) > 1000:
+        connection.send_error(msg["id"], "invalid_placement", "Client list exceeds 1000 lines")
+        return
+    records = {n["node_id"]: n for n in configuration(entry.data)["nodes"]}
+    rows = placement_rows(hass, msg, records)
+    _LOGGER.debug("Matched a pasted client list: rows=%d, matched=%d", len(rows), sum(row["status"] == "matched" for row in rows))
+    connection.send_result(msg["id"], {"rows": rows})
+
+
+@websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/place_clients",
     vol.Required("target"): vol.All(str, _uuid),
     vol.Required("mode"): vol.In(("network", "wifi", "wired")),
@@ -622,6 +647,6 @@ def register(hass: HomeAssistant) -> None:
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
-        export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
+        export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
     ):
         websocket_api.async_register_command(hass, _from_panel(command))
