@@ -9,6 +9,9 @@ changes to publish, so that every rule is tested with plain values.
 - Its attributes are published when what places it changes (BSSID, network name, frequency)
   and when it leaves or comes back, never on a schedule: a client that stays where it is
   publishes nothing, and its tracker's state alone says that it is still heard.
+- What a client says it can do when it asks to join (its Wi-Fi generation, its bands) is
+  kept with it, the best of what it said: its attributes are published again when that grows,
+  with the time it was heard, and never because it joined again saying the same.
 - A radio is announced at its first beacon and published again when what it announces
   changes; a radio that is no longer declared is removed.
 - The load a radio announces about itself (clients, channel occupancy) is a measure: it is
@@ -28,7 +31,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from .channels import band_of, channel_of
-from .frames import ROAMING, SECURITIES, ClientFrame, RadioBeacon
+from .frames import BANDS, ROAMING, SECURITIES, STANDARDS, ClientFrame, RadioBeacon
 
 # A radio's load is told again when its occupancy moved by this many points, and at most
 # once in this many seconds.
@@ -70,6 +73,11 @@ class Client:
     last_seen: float
     home: bool = True
     placement: tuple[str, int, str | None] | None = None
+    # What the client said it can do when it asked to join: the newest Wi-Fi generation, its
+    # bands, and when that was last learnt. Nothing until one of its requests was heard.
+    standard: str | None = None
+    bands: tuple[str, ...] = ()
+    capabilities_at: float | None = None
 
 
 @dataclass(slots=True)
@@ -119,16 +127,19 @@ class Tracker:
             client = Client(frame.client, frame.bssid, frame.frequency, frame.rssi, now)
             self.clients[frame.client] = client
             client.placement = self._placement(client)
+            self._learn(client, frame, now)
             return [Change(Kind.CLIENT, client.mac, Action.ANNOUNCE)]
         client.bssid, client.frequency, client.last_seen = frame.bssid, frame.frequency, now
         if frame.rssi is not None:
             client.rssi = frame.rssi
+        learnt = self._learn(client, frame, now)
         if not client.home:
             # Back: the state, then the attributes with the time of this frame.
             client.home = True
             client.placement = self._placement(client)
             return [Change(Kind.CLIENT, client.mac, Action.STATE), Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)]
-        return self._attributes_if_moved(client)
+        moved = self._attributes_if_moved(client)
+        return moved or ([Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)] if learnt else [])
 
     def beacon(self, beacon: RadioBeacon, now: float) -> list[Change]:
         """Record what a declared radio announces."""
@@ -241,6 +252,13 @@ class Tracker:
             now if left_present else float(last_seen),
             home=home,
         )
+        said = attributes.get("capabilities")
+        if isinstance(said, Mapping):
+            standard, bands, heard = said.get("standard"), said.get("bands"), said.get("heard_ts")
+            client.standard = standard if standard in STANDARDS else None
+            client.bands = tuple(name for name in BANDS if isinstance(bands, list) and name in bands)
+            if isinstance(heard, (int, float)) and not isinstance(heard, bool) and (client.standard or client.bands):
+                client.capabilities_at = float(heard)
         client.placement = self._placement(client)
         self.clients[mac] = client
 
@@ -283,6 +301,19 @@ class Tracker:
             radio.signal, radio.signal_smoothed, radio.signal_heard = signal, float(signal), radio.last_beacon
 
     # Inside ------------------------------------------------------------------------------
+
+    def _learn(self, client: Client, frame: ClientFrame, now: float) -> bool:
+        """Keep the best of what a client said it can do; whether this frame taught something."""
+        if frame.standard is None and not frame.bands:
+            return False
+        known = STANDARDS.index(client.standard) if client.standard else -1
+        said = STANDARDS.index(frame.standard) if frame.standard in STANDARDS else -1
+        standard = frame.standard if said > known else client.standard
+        bands = tuple(name for name in BANDS if name in client.bands or name in frame.bands)
+        if (standard, bands) == (client.standard, client.bands):
+            return False
+        client.standard, client.bands, client.capabilities_at = standard, bands, now
+        return True
 
     def _load(self, radio: Radio, beacon: RadioBeacon, now: float) -> list[Change]:
         """The load a beacon announces, told when it moved enough and not too often."""

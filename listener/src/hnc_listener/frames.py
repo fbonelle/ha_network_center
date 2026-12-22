@@ -28,6 +28,9 @@ _FLAG_FCS, _FLAG_BAD_FCS = 0x10, 0x40
 
 _MANAGEMENT, _DATA = 0, 2
 _PROBE_RESPONSE, _BEACON = 5, 8
+# A client that asks to join announces what it can do. Its request starts with the capability
+# field and the listen interval; a reassociation request adds the address of its current access point.
+_ASSOCIATION_FIXED = {0: 4, 2: 10}
 # Management frames that show a client joined to the BSS: (re)association, authentication and
 # action frames. A probe request only shows a device that knows the network, possibly passing
 # by, and deauthentication or disassociation a client leaving: neither makes a client present.
@@ -40,6 +43,17 @@ _BEACON_FIXED = 12
 _EID_SSID, _EID_DSSS, _EID_HT_OPERATION, _EID_VHT_OPERATION, _EID_EXTENSION = 0, 3, 61, 192, 255
 _EID_BSS_LOAD, _EID_RSN, _EID_MOBILITY_DOMAIN, _EID_RRM_CAPABILITIES = 11, 48, 54, 70
 _EID_EXTENDED_CAPABILITIES, _EID_VENDOR = 127, 221
+# The capabilities a client announces, one element per Wi-Fi generation, and the operating
+# classes it supports, which name its bands.
+_EID_HT_CAPABILITIES, _EID_OPERATING_CLASSES, _EID_VHT_CAPABILITIES = 45, 59, 191
+_EXT_HE_CAPABILITIES, _EXT_HE_6GHZ_CAPABILITIES, _EXT_EHT_CAPABILITIES = 35, 59, 108
+# The bands a listener names, and the global operating classes of each (IEEE 802.11-2020,
+# table E-4). Class 130 also marks the end of the list in that element and is left out: a
+# client that supports 5 GHz lists other 5 GHz classes.
+BANDS = ("2.4", "5", "6")
+_CLASS_BANDS = {**dict.fromkeys(range(81, 85), "2.4"), **dict.fromkeys(range(115, 130), "5"), **dict.fromkeys(range(131, 138), "6")}
+# The Wi-Fi generations, oldest first.
+STANDARDS = ("wifi4", "wifi5", "wifi6", "wifi6e", "wifi7")
 # Capability field of a beacon: the network is encrypted; the radio measures for its clients.
 _CAP_PRIVACY, _CAP_RADIO_MEASUREMENT = 1 << 4, 1 << 12
 # Extended capabilities: bit 19 announces BSS transition management (802.11v).
@@ -72,12 +86,20 @@ _6GHZ_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160}
 
 @dataclass(frozen=True, slots=True)
 class ClientFrame:
-    """A frame between a client and a declared BSSID."""
+    """A frame between a client and a declared BSSID.
+
+    A client that asks to join (an association or reassociation request) says what it can
+    do: ``standard`` is the newest Wi-Fi generation whose capabilities it announces, and
+    ``bands`` the bands of the operating classes it lists, in the order of ``BANDS``. Any
+    other frame, and a request that says neither, leaves both empty.
+    """
 
     client: str
     bssid: str
     frequency: int
     rssi: int | None
+    standard: str | None = None
+    bands: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +149,11 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
     pair = _client_and_bssid(kind, subtype, flags, addr1, addr2, addr3, declared)
     if pair is None:
         return None
+    if kind == _MANAGEMENT and subtype in _ASSOCIATION_FIXED and pair[0] == addr2:
+        # The client's own request: what follows its fixed fields says what it can do.
+        body = _HEADER + (4 if flags & _ORDER else 0) + _ASSOCIATION_FIXED[subtype]
+        standard, bands = _client_capabilities(_elements(frame[body:]), band_of(frequency))
+        return ClientFrame(pair[0], pair[1], frequency, rssi, standard, bands)
     return ClientFrame(pair[0], pair[1], frequency, rssi)
 
 
@@ -221,6 +248,30 @@ def _elements(body: bytes) -> dict[int, bytes]:
             found.setdefault(element, value)
         offset += 2 + size
     return found
+
+
+def _client_capabilities(elements: dict[int, bytes], band: str | None) -> tuple[str | None, tuple[str, ...]]:
+    """The newest Wi-Fi generation a client announces capabilities for, and the bands of its operating classes.
+
+    A client announces on a band only what exists there (no VHT capabilities on 2.4 GHz):
+    what one request says is a lower bound, which the tracker keeps the best of. The HE
+    generation reads as Wi-Fi 6E once the client says it works on 6 GHz.
+    """
+    classes = elements.get(_EID_OPERATING_CLASSES, b"")
+    # The first byte is the class in use; the list ends at a zero, which starts another form.
+    listed = classes[:classes.index(0)] if 0 in classes else classes
+    found = {_CLASS_BANDS[value] for value in listed if value in _CLASS_BANDS}
+    bands = tuple(name for name in BANDS if name in found)
+    six = band == "6" or "6" in found or 256 + _EXT_HE_6GHZ_CAPABILITIES in elements
+    if 256 + _EXT_EHT_CAPABILITIES in elements:
+        return "wifi7", bands
+    if 256 + _EXT_HE_CAPABILITIES in elements:
+        return ("wifi6e" if six else "wifi6"), bands
+    if _EID_VHT_CAPABILITIES in elements:
+        return "wifi5", bands
+    if _EID_HT_CAPABILITIES in elements:
+        return "wifi4", bands
+    return None, bands
 
 
 def _akm_suites(rsn: bytes) -> frozenset[int] | None:

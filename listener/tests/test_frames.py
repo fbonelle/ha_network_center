@@ -9,7 +9,7 @@ import unittest
 from scapy.layers.dot11 import Dot11Elt
 from scapy.packet import Packet
 
-from hnc_listener.frames import ROAMING, SECURITIES, ClientFrame, RadioBeacon, decode
+from hnc_listener.frames import BANDS, ROAMING, SECURITIES, STANDARDS, ClientFrame, RadioBeacon, decode
 from synthetic import (
     AP_24,
     AP_5,
@@ -22,23 +22,30 @@ from synthetic import (
     CLIENT,
     DSSS_11,
     EHT_320,
+    EHT_CAPABILITIES,
     EXTENDED_BSS_TRANSITION,
     HE,
+    HE_6GHZ_CAPABILITIES,
+    HE_CAPABILITIES,
     HT_20,
     HT_40,
+    HT_CAPABILITIES,
     MOBILITY_DOMAIN,
     OTHER_AP,
     RRM,
     SSID,
     VHT_160,
     VHT_80,
+    VHT_CAPABILITIES,
     WMM,
     WPA,
+    association,
     beacon,
     data,
     he_6ghz,
     load,
     management,
+    operating_classes,
     rsn,
 )
 
@@ -278,6 +285,67 @@ class Announcements(unittest.TestCase):
         event = decode(bytes(raw), DECLARED)
         assert isinstance(event, RadioBeacon)
         self.assertEqual((event.security, event.stations), ("wpa2_wpa3", 14))
+
+
+class Capabilities(unittest.TestCase):
+    """What a client says it can do when it asks to join."""
+
+    def said(self, *elements: Packet, again: bool = False, frequency: int = 5240) -> ClientFrame:
+        event = decode(association(CLIENT, AP_5, *elements, again=again, frequency=frequency), DECLARED)
+        assert isinstance(event, ClientFrame)
+        self.assertEqual((event.client, event.bssid, event.rssi), (CLIENT, AP_5, -55))
+        return event
+
+    def test_the_newest_generation_a_client_announces(self) -> None:
+        cases = {
+            None: (),
+            "wifi4": (HT_CAPABILITIES,),
+            "wifi5": (HT_CAPABILITIES, VHT_CAPABILITIES),
+            "wifi6": (HT_CAPABILITIES, VHT_CAPABILITIES, HE_CAPABILITIES),
+            "wifi6e": (HE_CAPABILITIES, HE_6GHZ_CAPABILITIES),
+            "wifi7": (HT_CAPABILITIES, VHT_CAPABILITIES, HE_CAPABILITIES, EHT_CAPABILITIES),
+        }
+        self.assertEqual({name for name in cases if name}, set(STANDARDS), "every generation the contract names is read")
+        for expected, elements in cases.items():
+            with self.subTest(expected=expected):
+                self.assertEqual(self.said(*elements).standard, expected)
+
+    def test_the_bands_of_the_operating_classes_it_lists(self) -> None:
+        self.assertEqual(self.said().bands, (), "a client that lists none says nothing of its bands")
+        self.assertEqual(self.said(operating_classes(81, 81, 83, 84)).bands, ("2.4",))
+        self.assertEqual(self.said(operating_classes(128, 131, 115, 81, 128)).bands, BANDS, "in the order of the contract")
+        self.assertEqual(self.said(operating_classes(81, 81, 130)).bands, ("2.4",), "class 130 also ends the list: it names no band")
+        self.assertEqual(self.said(operating_classes(81, 81, 0, 128, 131)).bands, ("2.4",), "nothing is read past the zero that ends the list")
+        self.assertEqual(self.said(operating_classes(180, 200)).bands, (), "classes outside the three bands")
+
+    def test_a_client_that_works_on_6_ghz_reads_as_wifi_6e(self) -> None:
+        self.assertEqual(self.said(HE_CAPABILITIES, operating_classes(131, 131)).standard, "wifi6e", "by its operating classes")
+        self.assertEqual(self.said(HE_CAPABILITIES, frequency=6135).standard, "wifi6e", "by the band it joins on")
+        self.assertEqual(self.said(HE_CAPABILITIES, operating_classes(115, 115)).standard, "wifi6")
+
+    def test_a_request_to_join_again_is_read_past_the_address_of_the_current_access_point(self) -> None:
+        heard = self.said(HT_CAPABILITIES, VHT_CAPABILITIES, operating_classes(115, 115, 81), again=True)
+        self.assertEqual((heard.standard, heard.bands), ("wifi5", ("2.4", "5")))
+
+    def test_only_the_request_of_the_client_says_what_it_can_do(self) -> None:
+        # The access point's answer carries its own capabilities, not the client's.
+        answer = bytearray(association(AP_5, CLIENT, HT_CAPABILITIES, VHT_CAPABILITIES))
+        start = int.from_bytes(answer[2:4], "little")
+        answer[start] = 0x10
+        answer[start + 10:start + 16] = bytes.fromhex(AP_5.replace(":", ""))
+        answer[start + 16:start + 22] = bytes.fromhex(AP_5.replace(":", ""))
+        event = decode(bytes(answer), DECLARED)
+        assert isinstance(event, ClientFrame)
+        self.assertEqual((event.client, event.standard, event.bands), (CLIENT, None, ()))
+        plain = decode(management(11, AP_5, CLIENT, AP_5), DECLARED)
+        assert isinstance(plain, ClientFrame)
+        self.assertEqual((plain.standard, plain.bands), (None, ()))
+
+    def test_a_truncated_request_says_what_is_left_of_it(self) -> None:
+        whole = association(CLIENT, AP_5, HT_CAPABILITIES, VHT_CAPABILITIES)
+        for cut in range(1, 40):
+            event = decode(whole[:-cut], DECLARED)
+            self.assertIn(getattr(event, "standard", None), (None, "wifi4", "wifi5"))
 
 
 if __name__ == "__main__":

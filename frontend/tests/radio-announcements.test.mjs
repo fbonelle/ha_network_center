@@ -91,3 +91,18 @@ test("the threshold of a loaded radio is offered with the link quality, in perce
   for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"])
     assert.ok(topologyLocale(language).messages.thresholds.fields.radio_loaded_percent, language);
 });
+
+test("what a device said it can do reads as its generation and its bands", () => {
+  const {deviceWifiText} = runInNewContext(bundle + "\n({deviceWifiText})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
+  const fr = topologyLocale("fr").messages;
+  assert.equal(deviceWifiText(fr, "fr", {standard: "wifi4", bands: [2.4], at: 0}), "Wi-Fi 4 · 2,4 GHz seulement");
+  assert.equal(deviceWifiText(topologyMessagesEn, "en", {standard: "wifi6e", bands: [6, 2.4, 5], at: 0}), "Wi-Fi 6E · 2.4 / 5 / 6 GHz");
+  assert.equal(deviceWifiText(topologyMessagesEn, "en", {standard: "wifi5", bands: [], at: 0}), "Wi-Fi 5", "a device that listed no band");
+  assert.equal(deviceWifiText(topologyMessagesEn, "en", {bands: [5], at: 0}), "5 GHz only", "a device that announced no generation");
+  assert.equal(deviceWifiText(topologyMessagesEn, "en", {bands: [], at: 0}), "");
+  assert.equal(deviceWifiText(topologyMessagesEn, "en", undefined), "");
+  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"]) {
+    const words = topologyLocale(language).messages.radios;
+    assert.ok(words.device_wifi && words.only_band.includes("{band}") && words.device_wifi_note.includes("{ago}"), language);
+  }
+});

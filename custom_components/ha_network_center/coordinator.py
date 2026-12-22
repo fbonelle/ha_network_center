@@ -261,6 +261,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Clients a Wi-Fi listener places, and what the listeners hear of each declared radio.
         self._listener_wifi: set[UUID] = set()
         self._heard_radios: dict[str, dict[str, Any]] = {}
+        # What each client said it can do when it asked to join, as a listener heard it.
+        self._wifi_capabilities: dict[UUID, dict[str, Any]] = {}
         # The listeners' entities, and the BSSID slots kept equal to the declared radios.
         self.listener_cache = ListenerCache()
         self.listener_slots = ListenerSlots(hass)
@@ -610,6 +612,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._wired_without_candidate = 0
         self._deduced_wifi, self._wifi_links = readings.deduced_wifi, readings.wifi_links
         self._listener_wifi, self._heard_radios = readings.listener_wifi, readings.heard_radios
+        self._wifi_capabilities = readings.wifi_capabilities
         self._ports, self._path_rates = readings.ports, readings.path_rates
         self._detected_links = readings.detected_links
         self.radio_fills = readings.radio_fills

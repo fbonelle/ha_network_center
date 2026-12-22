@@ -10,7 +10,7 @@
     "instant": {"type": "string", "format": "date-time"},
     "client": {
       "type": "object",
-      "required": ["contract", "mac", "bssid", "ssid", "band", "frequency", "channel", "listener_rssi", "last_seen", "last_seen_ts"],
+      "required": ["contract", "mac", "bssid", "ssid", "band", "frequency", "channel", "listener_rssi", "last_seen", "last_seen_ts", "capabilities"],
       "properties": {
         "contract": {"const": 1},
         "mac": {"$ref": "#/$defs/mac"},
@@ -21,7 +21,17 @@
         "channel": {"$ref": "#/$defs/channel"},
         "listener_rssi": {"type": ["integer", "null"], "minimum": -128, "maximum": 0},
         "last_seen": {"$ref": "#/$defs/instant"},
-        "last_seen_ts": {"type": "integer", "minimum": 0}
+        "last_seen_ts": {"type": "integer", "minimum": 0},
+        "capabilities": {"oneOf": [{"type": "null"}, {
+          "type": "object",
+          "required": ["standard", "bands", "heard", "heard_ts"],
+          "properties": {
+            "standard": {"enum": ["wifi4", "wifi5", "wifi6", "wifi6e", "wifi7", null]},
+            "bands": {"type": "array", "items": {"$ref": "#/$defs/band"}, "uniqueItems": true},
+            "heard": {"$ref": "#/$defs/instant"},
+            "heard_ts": {"type": "integer", "minimum": 0}
+          }
+        }]}
       }
     },
     "radio": {

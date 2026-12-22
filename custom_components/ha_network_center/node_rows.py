@@ -45,6 +45,7 @@ class NodeRows:
     _deduced_wifi: set[UUID]
     _listener_wifi: set[UUID]
     _heard_radios: dict[str, dict[str, Any]]
+    _wifi_capabilities: dict[UUID, dict[str, Any]]
     _detected_links: dict[UUID, tuple[str, str, float | None, float | None]]
     _link_sources: dict[UUID, LinkSources]
     _organizations: dict[UUID, dict[str, Any]]
@@ -125,6 +126,9 @@ class NodeRows:
             return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
                             "backhaul": node.backhaul, "heard_radios": self._radios_heard(node) or None})
         link = (self._wifi_links and self._wifi_links.get(node.node_id)) or {}
+        # What the device said it can do when it asked to join, as a Wi-Fi listener heard it.
+        if self._wifi_capabilities and (said := self._wifi_capabilities.get(node.node_id)):
+            link = {**link, "wifi_capabilities": dict(said)}
         if not estimated_wifi or node.node_id not in estimated_wifi:
             return link
         # How an estimated access point was found: a listener that hears the client with one of

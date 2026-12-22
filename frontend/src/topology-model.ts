@@ -49,6 +49,9 @@ interface TopologyNode {
   wifi_rate_mbps?: number;
   // The place of that radio among its access point's radios of the band, when it declares several.
   wifi_radio_index?: number;
+  // What the device said it can do when it asked to join, as a Wi-Fi listener heard it: the
+  // newest Wi-Fi generation it announced, the bands it listed, and when that was learnt.
+  wifi_capabilities?: {standard?: WifiStandard; bands: number[]; at: number};
   /** A switch: its declared ports, how many are in use, and the port numbers given on it. */
   ports?: {count: number; used: number; plugged: number; speed_mbps?: number; fast?: {count: number; speed_mbps: number};
     uplink_port?: number; assigned?: Record<string, number>};
@@ -431,6 +434,18 @@ function listText(language: string, items: string[]): string {
 /** A share out of a hundred as the reader's language writes it: "41 %", "41%". */
 function percentText(language: string, percent: number): string {
   return (percent / 100).toLocaleString(language, {style: "percent", maximumFractionDigits: 0});
+}
+
+/**
+ * What a device said it can do, in words: its Wi-Fi generation, then its bands, "2,4 GHz only"
+ * for a device that listed one band; nothing for a device that said neither.
+ */
+function deviceWifiText(messages: TopologyMessages, language: string, said: {standard?: WifiStandard; bands: number[]} | undefined): string {
+  if (!said) return "";
+  const bands = [...said.bands].sort((a, b) => a - b);
+  const listed = bands.length === 1 ? messages.radios.only_band.replace("{band}", bandText(language, bands[0]))
+    : bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : "";
+  return [said.standard ? messages.radios.standards[said.standard] : "", listed].filter(Boolean).join(" · ");
 }
 
 /** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */

@@ -17,8 +17,9 @@ def tracker() -> Tracker:
     return found
 
 
-def frame(bssid: str = AP_5, frequency: int = 5240, rssi: int | None = -50, client: str = CLIENT) -> ClientFrame:
-    return ClientFrame(client, bssid, frequency, rssi)
+def frame(bssid: str = AP_5, frequency: int = 5240, rssi: int | None = -50, client: str = CLIENT,
+          standard: str | None = None, bands: tuple[str, ...] = ()) -> ClientFrame:
+    return ClientFrame(client, bssid, frequency, rssi, standard, bands)
 
 
 def beacon(bssid: str = AP_5, ssid: str | None = SSID, frequency: int = 5240, *, security: str | None = "wpa2",
@@ -153,6 +154,51 @@ class Announcements(unittest.TestCase):
         self.assertEqual(t.tick(1000 + RADIO_SILENT + 5), [], "told once")
         self.assertEqual(t.beacon(beacon(load=(6, 40)), 1000 + RADIO_SILENT + 6), [Change(Kind.RADIO, AP_5, Action.MEASURES)])
         self.assertEqual(t.radios[AP_5].load, (6, 40))
+
+
+class Capabilities(unittest.TestCase):
+    """What a client said it can do when it asked to join."""
+
+    def test_what_a_client_says_is_kept_with_the_time_it_was_learnt(self) -> None:
+        t = tracker()
+        self.assertEqual(t.client_frame(frame(standard="wifi5", bands=("2.4", "5")), 1000), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
+        client = t.clients[CLIENT]
+        self.assertEqual((client.standard, client.bands, client.capabilities_at), ("wifi5", ("2.4", "5"), 1000))
+        self.assertEqual(t.client_frame(frame(standard="wifi5", bands=("2.4", "5")), 2000), [], "joining again saying the same publishes nothing")
+        self.assertEqual(client.capabilities_at, 1000)
+        self.assertEqual(t.client_frame(frame(), 2100), [], "a frame that says nothing forgets nothing")
+        self.assertEqual((client.standard, client.bands), ("wifi5", ("2.4", "5")))
+
+    def test_a_client_heard_before_its_request_publishes_what_it_then_says(self) -> None:
+        t = tracker()
+        t.client_frame(frame(), 1000)
+        self.assertIsNone(t.clients[CLIENT].capabilities_at)
+        self.assertEqual(t.client_frame(frame(standard="wifi4"), 1100), [Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)])
+        self.assertEqual(t.clients[CLIENT].capabilities_at, 1100)
+
+    def test_the_best_of_what_it_said_on_each_band_is_kept(self) -> None:
+        t = tracker()
+        t.set_declared(frozenset({AP_5, AP_24}))
+        # On 2.4 GHz a client announces no Wi-Fi 5: what it says there is a lower bound.
+        t.client_frame(frame(AP_24, 2412, standard="wifi4", bands=("2.4",)), 1000)
+        moved = t.client_frame(frame(AP_5, 5240, standard="wifi5", bands=("5",)), 2000)
+        self.assertEqual(moved, [Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)], "one publication for the move and for what it learnt")
+        back = t.client_frame(frame(AP_24, 2412, standard="wifi4", bands=("2.4",)), 3000)
+        self.assertEqual(back, [Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)], "it moved; nothing new was learnt")
+        client = t.clients[CLIENT]
+        self.assertEqual((client.standard, client.bands, client.capabilities_at), ("wifi5", ("2.4", "5"), 2000))
+
+    def test_what_it_said_comes_back_after_a_restart(self) -> None:
+        t = tracker()
+        t.restore_client(CLIENT, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900,
+                                  "capabilities": {"standard": "wifi6", "bands": ["5", "2.4", "60"], "heard_ts": 800}}, 1000)
+        client = t.clients[CLIENT]
+        self.assertEqual((client.standard, client.bands, client.capabilities_at), ("wifi6", ("2.4", "5"), 800))
+        self.assertEqual(t.client_frame(frame(standard="wifi6", bands=("5",)), 1001), [], "nothing new")
+        for damaged in ({"standard": "wifi9", "bands": "5", "heard_ts": 800}, {"standard": "wifi6", "bands": [], "heard_ts": "never"}, "text"):
+            t.clients.pop(CLIENT_2, None)
+            t.restore_client(CLIENT_2, {"bssid": AP_5, "frequency": 5240, "last_seen_ts": 900, "capabilities": damaged}, 1000)
+            self.assertIsNone(t.clients[CLIENT_2].capabilities_at, "what cannot be read back is not dated")
 
 
 class Reception(unittest.TestCase):

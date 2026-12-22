@@ -942,7 +942,8 @@
           {band_ghz: 5, standard: "wifi6", networks: [{ssid: "Demo", bssid: "02:00:00:00:00:06"}]}],
           heard_radios: [{bssid: "02:00:00:00:00:06", band_ghz: 5, channel: 100}]};
         radioNodes[2] = {...radioNodes[2], observed_wifi_parent_id: radioNodes[0].node_id, wifi_band_ghz: 5, wifi_band_source: "listener",
-          wifi_standard: "wifi6", wifi_radio_index: 2};
+          wifi_standard: "wifi6", wifi_radio_index: 2,
+          wifi_capabilities: {standard: "wifi4", bands: [2.4], at: Date.now() / 1000 - 3 * 86400 - 60}};
         publish({ ...snapshot, revision: 6, nodes: radioNodes });
         await settle();
         await settle();
@@ -952,6 +953,10 @@
           /(while its listener listens|tant que son écouteur écoute)/.test(heldRow?.textContent ?? ""),
           "The client's radio must be named with its place and channel, and a listener's tracker must say that it holds: " +
           heldRow?.textContent + " / " + details.textContent.match(/5 GHz[^·]*·[^·]*/)?.[0]);
+        // What the device said it can do when it asked to join stands with its hardware, with where it comes from.
+        assert(/(Device Wi-Fi|Wi-Fi de l’appareil)\s*Wi-Fi 4 · (2\.4 GHz only|2,4 GHz seulement)/.test(details.textContent) &&
+          /(announced by the device when it joined, heard by the Wi-Fi listener 3 days ago|annoncé par l’appareil à sa connexion, entendu par l’écouteur Wi-Fi il y a 3 jours)/.test(details.textContent),
+          "What a device said it can do must be shown with its origin: " + details.textContent.match(/(Device Wi-Fi|Wi-Fi de l’appareil).{0,160}/)?.[0]);
         delete window.sourceDiagnostics.trackers[1].current;
         // The names the device announces stand in the Addresses group, each with its probe; a changed one
         // keeps the former name beside it, in the warning tone.

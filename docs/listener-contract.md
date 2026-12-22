@@ -122,6 +122,7 @@ Attributes (`client/<mac>/attributes`):
 | `frequency`, `channel` | Where the last frame was heard (MHz, channel number). |
 | `listener_rssi` | The signal of the client's last frame **at the listener**, in dBm, or null. It says how well the listener hears the client, never the quality of the client's link. |
 | `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). |
+| `capabilities` | What the client said it can do when it asked to join (its association or reassociation request), or null until one was heard: `standard`, the newest Wi-Fi generation whose capabilities it announced (`wifi4` to `wifi7`, `wifi6e` once it says it works on 6 GHz; null when it announced none), `bands`, those of the operating classes it listed (`2.4`, `5`, `6`; empty when it listed none), and `heard`, `heard_ts`, when that was learnt. A client announces on a band only what exists there, so the listener keeps the best of what it said and publishes it again only when it grows, never because the client joined again saying the same. |
 
 Attributes are published when the BSSID, network name or frequency changes, and when the client
 leaves or comes back; never on a schedule. A client that stays where it is publishes nothing:
@@ -223,7 +224,7 @@ listed among the inconsistencies of the inventory, and a channel or a protection
 and holds is told in the Journal. Under **Configuration → Network sources**, each listener
 says how well it hears the declared radios it is given (the levels of a Wi-Fi signal, from
 the signal of each radio), which ones weakly, and the frames it hears and drops a minute.
-Neither `listener_rssi` nor the signal of a radio is ever read as link quality. See the
+What a client said it can do (`capabilities`) is shown on its record, as a fact of the device, read whether the client is heard now or not. Neither `listener_rssi` nor the signal of a radio is ever read as link quality. See the
 [specification](../SPECIFICATION.md#sources-freshness-and-attachment).
 
 ## Listening plan

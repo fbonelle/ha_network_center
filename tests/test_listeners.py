@@ -22,6 +22,7 @@ from custom_components.ha_network_center.listeners import (
     ListenerIndex,
     ListenerSlots,
     chosen_radios,
+    client_capabilities,
     declared_bssids,
     declared_radio_count,
     follow_state,
@@ -43,6 +44,7 @@ from custom_components.ha_network_center.listeners import (
 )
 from custom_components.ha_network_center.link_quality import tracker_reading
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.node_rows import NodeRows
 from custom_components.ha_network_center.provider_settings import SourceStates
 from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.source_reading import SourceReading
@@ -218,6 +220,26 @@ class HeardTests(TestCase):
         self.assertEqual(heard_clients(self.index, states, self.radios)[PHONE].bssid, UP_5, "an absent tracker says nothing")
         states["device_tracker.phone"] = State("device_tracker.phone", "home", {"mac": "not a mac", "bssid": UP_5})
         self.assertEqual(heard_clients(self.index, states, self.radios), {})
+
+    def test_what_a_client_said_it_can_do_is_read_from_every_listener(self):
+        def tracker(entity_id, state, capabilities, mac=PHONE):
+            return State(entity_id, state, {"mac": mac, "bssid": UP_5, "band": "5", "capabilities": capabilities})
+
+        states = Index({
+            "device_tracker.phone": tracker("device_tracker.phone", "not_home", {"standard": "wifi4", "bands": ["2.4"], "heard_ts": 1000}),
+            "device_tracker.phone_other": tracker("device_tracker.phone_other", "home", {"standard": "wifi6", "bands": ["5", "60"], "heard_ts": 3000}),
+            "device_tracker.laptop": tracker("device_tracker.laptop", "home", {"standard": None, "bands": ["5"], "heard_ts": 2000}, LAPTOP)})
+        self.assertEqual(client_capabilities(self.index, states), {
+            PHONE: {"standard": "wifi6", "bands": [2.4, 5.0], "at": 3000.0},
+            LAPTOP: {"bands": [5.0], "at": 2000.0}},
+            "the newest generation and every band any listener heard, whether the client is heard now or not")
+        # A listener that is offline leaves unavailable trackers: they say nothing; nor does what cannot be read.
+        states["device_tracker.phone_other"] = State("device_tracker.phone_other", "unavailable", {"mac": PHONE})
+        self.assertEqual(client_capabilities(self.index, states)[PHONE], {"standard": "wifi4", "bands": [2.4], "at": 1000.0})
+        for damaged in (None, "wifi6", {"standard": "wifi9", "bands": "5", "heard_ts": 1}, {"standard": "wifi6", "bands": []},
+                        {"standard": None, "bands": [], "heard_ts": 5}):
+            states["device_tracker.phone"] = tracker("device_tracker.phone", "home", damaged)
+            self.assertNotIn(PHONE, client_capabilities(self.index, states), damaged)
 
     def test_radio_facts_keep_only_what_the_declarations_accept(self):
         states = Index({
@@ -877,5 +899,21 @@ class RefreshWiringTests(TestCase):
     def test_a_refresh_reads_nothing_with_the_source_off_or_without_a_listener(self):
         found, states = self.heard()
         for readings in (self.read(found, states, disabled={LISTENER_SOURCE}), self.read(registry(), {})):
-            self.assertEqual((readings.estimated_wifi, readings.listener_wifi, readings.heard_bssids, readings.heard_radios),
-                             ({}, set(), {}, {}))
+            self.assertEqual((readings.estimated_wifi, readings.listener_wifi, readings.heard_bssids, readings.heard_radios,
+                              readings.wifi_capabilities), ({}, set(), {}, {}, {}))
+
+    def test_a_refresh_gives_the_record_what_its_device_said_it_can_do(self):
+        found, states = self.heard()
+        self.assertEqual(self.read(found, states).wifi_capabilities, {}, "nothing was heard of what it can do")
+        states["device_tracker.phone"] = State("device_tracker.phone", "not_home", {
+            "mac": PHONE, "bssid": UP_5, "band": "5", "capabilities": {"standard": "wifi4", "bands": ["2.4"], "heard_ts": 500}})
+        readings = self.read(found, states)
+        self.assertEqual(readings.wifi_capabilities, {UUID(CLIENT): {"standard": "wifi4", "bands": [2.4], "at": 500.0}},
+                         "kept while the client is away: it is a fact of the device")
+        # The row of the client carries it, and nothing while nothing was heard.
+        topology = house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
+        rows = SimpleNamespace(_wifi_links={}, _wifi_capabilities=readings.wifi_capabilities, _listener_wifi=set(), _deduced_wifi=set())
+        self.assertEqual(NodeRows._radio_payload(rows, topology.nodes[UUID(CLIENT)], {}),
+                         {"wifi_capabilities": {"standard": "wifi4", "bands": [2.4], "at": 500.0}})
+        rows._wifi_capabilities = {}
+        self.assertEqual(NodeRows._radio_payload(rows, topology.nodes[UUID(CLIENT)], {}), {})

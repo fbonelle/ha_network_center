@@ -68,6 +68,8 @@ FOLLOW_SILENT_SECONDS = 120.0
 # hears 6 GHz says so, and is then given the 6 GHz radios too.
 DEFAULT_BANDS = frozenset({2.4, 5.0})
 _BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
+# The Wi-Fi generations a client may announce, oldest first.
+_STANDARDS = ("wifi4", "wifi5", "wifi6", "wifi6e", "wifi7")
 
 _UNIQUE_ID = re.compile(
     r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}(?:_stations|_utilization|_signal)?"
@@ -261,6 +263,40 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
             if (previous := heard.get(mac)) is None or at > previous.at:
                 heard[mac] = Heard(entity_id, address, _BANDS.get(str(attributes.get("band"))), at)
     return heard
+
+
+def client_capabilities(index: ListenerIndex, states: Any) -> dict[str, dict[str, Any]]:
+    """What each client said it can do when it asked to join, by MAC address.
+
+    A listener keeps it with the client's tracker (``capabilities``: the newest Wi-Fi
+    generation the client announced, the bands of the operating classes it listed, and when
+    that was learnt). It is a fact of the device, read whether the client is heard now or
+    not, from every listener that is available: the newest generation and every band any of
+    them heard, dated from the latest. Only values the radio declarations know are kept.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    for listener in index.listeners.values():
+        for entity_id in listener.clients:
+            state = states.get(entity_id)
+            if state is None or state.state in _UNAVAILABLE:
+                continue
+            attributes = state.attributes
+            mac = parse_bssid(attributes["mac"]) if isinstance(attributes.get("mac"), str) else None
+            said = attributes.get("capabilities")
+            if mac is None or not isinstance(said, Mapping):
+                continue
+            standard = said.get("standard") if said.get("standard") in _STANDARDS else None
+            listed = said.get("bands")
+            bands = {_BANDS[str(band)] for band in (listed if isinstance(listed, list) else ()) if str(band) in _BANDS}
+            at = _number(said.get("heard_ts"))
+            if at is None or (standard is None and not bands):
+                continue
+            known = found.setdefault(mac, {"bands": [], "at": at})
+            if standard is not None and ("standard" not in known or _STANDARDS.index(standard) > _STANDARDS.index(known["standard"])):
+                known["standard"] = standard
+            known["bands"] = sorted(bands.union(known["bands"]))
+            known["at"] = max(known["at"], at)
+    return found
 
 
 def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, str]) -> dict[str, dict[str, Any]]:

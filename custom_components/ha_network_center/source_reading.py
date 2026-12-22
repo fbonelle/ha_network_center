@@ -18,7 +18,7 @@ from .const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
 from .link_quality import link_sources, read_link_from
-from .listeners import LISTENER_SOURCE, Heard, ListenerCache, heard_clients, heard_radios
+from .listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios
 from .measurements import measurement
 from .models import Node
 from .network_sources import client_band
@@ -89,13 +89,18 @@ class SourceReading:
         self._read_wan(now)
         observer_root = self.topology.roots.get(self.observer_id) if self.observer_id else None
         heard: dict[str, Heard] = {}
+        said: dict[str, dict[str, Any]] = {}
         if LISTENER_SOURCE not in self.source_states.disabled:
             index = self.listener_cache.get(entities)
             radios = self.topology.network_sources.radios
             heard = heard_clients(index, self.source_states, radios)
+            said = client_capabilities(index, self.source_states)
             readings.heard_radios = heard_radios(index, self.source_states, radios)
         for node in self.topology.nodes.values():
             self._place_node(node, readings, entities, now)
+            # What the device said it can do, from the address it joined with: the latest, were it heard with two.
+            if said and (told := [said[mac] for mac in node.mac_addresses if mac in said]):
+                readings.wifi_capabilities[node.node_id] = max(told, key=lambda item: item["at"])
             if heard and (frames := [found for mac in node.mac_addresses if (found := heard.get(mac))]):
                 latest = max(frames, key=lambda item: item.at)
                 readings.heard_bssids[node.node_id] = latest.bssid

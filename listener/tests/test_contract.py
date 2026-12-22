@@ -159,6 +159,13 @@ class Payloads(unittest.TestCase):
         heard = json.loads(client_attributes(Client(CLIENT, AP_5, 6135, -61, 1_767_000_000.4), None))
         self.assertEqual((heard["band"], heard["channel"], heard["frequency"]), ("6", 37, 6135), "a client heard on 6 GHz")
 
+    def test_client_capabilities(self) -> None:
+        unheard = json.loads(client_attributes(Client(CLIENT, AP_5, 5240, -61, 1_767_000_000), None))
+        self.assertIsNone(unheard["capabilities"], "nothing until one of its requests to join was heard")
+        said = Client(CLIENT, AP_5, 5240, -61, 1_767_000_000, standard="wifi4", bands=("2.4",), capabilities_at=1_766_900_000.4)
+        self.assertEqual(json.loads(client_attributes(said, None))["capabilities"],
+                         {"standard": "wifi4", "bands": ["2.4"], "heard": "2025-12-28T05:33:20+00:00", "heard_ts": 1_766_900_000})
+
     def test_radio(self) -> None:
         radio = Radio(AP_24, 2462, SSID, 11, 20, "wifi4", 1_767_000_000)
         self.assertEqual(radio_state(radio), "11")
@@ -224,6 +231,9 @@ class Schema(unittest.TestCase):
         radio = Radio(AP_5, 5240, SSID, 48, 80, "wifi6", 1_767_000_000)
         payloads = [
             client_attributes(Client(CLIENT, AP_5, 5240, -61, 1_767_000_000), radio),
+            client_attributes(Client(CLIENT, AP_5, 5240, -61, 1_767_000_000, standard="wifi6e", bands=("2.4", "5", "6"),
+                                     capabilities_at=1_766_900_000), radio),
+            client_attributes(Client(CLIENT, AP_5, 5240, -61, 1_767_000_000, bands=("5",), capabilities_at=1_766_900_000), radio),
             client_attributes(Client(CLIENT, AP_24, 2412, None, 1_767_000_000), None),
             radio_attributes(radio),
             radio_attributes(Radio(AP_24, 2462)),

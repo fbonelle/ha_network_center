@@ -6,7 +6,19 @@ decoder, so each test also checks that decoder against an independent implementa
 
 from __future__ import annotations
 
-from scapy.layers.dot11 import AKMSuite, Dot11, Dot11Beacon, Dot11Elt, Dot11EltMicrosoftWPA, Dot11EltRSN, Dot11QoS, RadioTap, RSNCipherSuite
+from scapy.layers.dot11 import (
+    AKMSuite,
+    Dot11,
+    Dot11AssoReq,
+    Dot11Beacon,
+    Dot11Elt,
+    Dot11EltMicrosoftWPA,
+    Dot11EltRSN,
+    Dot11QoS,
+    Dot11ReassoReq,
+    RadioTap,
+    RSNCipherSuite,
+)
 from scapy.packet import Packet, raw
 
 AP_5 = "02:00:5e:00:00:01"
@@ -110,3 +122,26 @@ MOBILITY_DOMAIN = Dot11Elt(ID=54, info=bytes([0x34, 0x12, 0x01]))
 def load(stations: int, busy: int) -> Packet:
     """A BSS Load element: ``stations`` clients and a channel busy ``busy``/255 of the time."""
     return Dot11Elt(ID=11, info=stations.to_bytes(2, "little") + bytes([busy, 0, 0]))
+
+
+# What a client announces when it asks to join: one capabilities element per Wi-Fi generation,
+# and the operating classes it supports (the class in use first).
+HT_CAPABILITIES = Dot11Elt(ID=45, info=bytes(26))
+VHT_CAPABILITIES = Dot11Elt(ID=191, info=bytes(12))
+HE_CAPABILITIES = Dot11Elt(ID=255, info=bytes([35]) + bytes(21))
+HE_6GHZ_CAPABILITIES = Dot11Elt(ID=255, info=bytes([59, 0, 0]))
+EHT_CAPABILITIES = Dot11Elt(ID=255, info=bytes([108]) + bytes(11))
+
+
+def operating_classes(*classes: int) -> Packet:
+    """A Supported Operating Classes element: the class in use, then the classes supported."""
+    return Dot11Elt(ID=59, info=bytes(classes))
+
+
+def association(client: str, bssid: str, *elements: Packet, again: bool = False, frequency: int = 5240) -> bytes:
+    """A client's request to join ``bssid``; ``again`` makes it a reassociation request, which names its current access point."""
+    request = Dot11ReassoReq(current_AP=OTHER_AP) if again else Dot11AssoReq()
+    frame = _radiotap(frequency, -55) / Dot11(type=0, subtype=2 if again else 0, addr1=bssid, addr2=client, addr3=bssid) / request
+    for element in (Dot11Elt(ID=0, info=SSID.encode()), *elements):
+        frame = frame / element
+    return reparse(frame)

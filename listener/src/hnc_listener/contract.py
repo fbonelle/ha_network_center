@@ -279,8 +279,17 @@ def client_attributes(client: Client, radio: Radio | None) -> str:
             "listener_rssi": client.rssi,
             "last_seen": _iso(client.last_seen),
             "last_seen_ts": round(client.last_seen),
+            "capabilities": _capabilities(client),
         }
     )
+
+
+def _capabilities(client: Client) -> dict[str, Any] | None:
+    """What a client said it can do when it asked to join, and when that was learnt; null until then."""
+    if client.capabilities_at is None:
+        return None
+    return {"standard": client.standard, "bands": list(client.bands), "heard": _iso(client.capabilities_at),
+            "heard_ts": round(client.capabilities_at)}
 
 
 def radio_state(radio: Radio) -> str:

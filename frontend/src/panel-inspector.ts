@@ -492,6 +492,10 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
   facts.add(this.messages.hardware_model, hardware || null, filled);
   // What the device declares of itself over SNMP: shown as read, never parsed into a model.
   if (node.snmp_description) facts.add(a.snmp_description, node.snmp_description, a.snmp_description_note);
+  // What the device said it can do on Wi-Fi when it asked to join, as a listener heard it.
+  const wifi = deviceWifiText(this.messages, this.locale.language, node.wifi_capabilities);
+  if (wifi) facts.add(this.messages.radios.device_wifi, wifi,
+    this.format(this.messages.radios.device_wifi_note, {ago: agoText(this.locale.language, node.wifi_capabilities?.at ?? 0)}));
   facts.add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
   this.linkQualityFacts(node, facts.group, facts.add, facts.rows);
 }
