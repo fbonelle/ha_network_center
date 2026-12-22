@@ -57,7 +57,7 @@ PYTHONPATH=src:tests /tmp/listener/bin/python -m coverage run -m unittest discov
 /tmp/listener/bin/python -m coverage report
 ```
 
-The **Wi-Fi listener** workflow runs the same tests while it builds the test image, then checks the types of the service inside the image with the repository's `mypy.ini`.
+The **Listener** workflow runs the same tests while it builds the test image, then checks the types of the service inside the image with the repository's `mypy.ini`.
 
 See the [user guide](user-guide.md#troubleshooting) for diagnostic logging.
 

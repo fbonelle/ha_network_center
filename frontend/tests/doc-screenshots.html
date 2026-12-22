@@ -248,7 +248,27 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/link_history": return {entity_id: "sensor.demo_client_response_time", start: now - day, end: now,
         bucket_seconds: 1800, samples: 1440, points: Array.from({length: 48}, (_, index) =>
           [now - day + index * 1800, index === 17 ? null : 4 + ((index * 7) % 5) * 0.6 + (index > 30 && index < 35 ? 9 : 0)])};
-      case "ha_network_center/inventory_report": return {days: [], differences: [], findings: []};
+      case "ha_network_center/inventory_report": {
+        // The comparison of two days, read only by its own picture: one address that changed,
+        // the host's network, what each router covers and one finding to review.
+        if (view !== "comparison") return {days: [], differences: [], findings: []};
+        const at = Math.floor(Date.now() / 1000), nameOf = id => nodes.find(item => item.node_id === id).name;
+        const days = [isoDay(at - 86400), isoDay(at)];
+        return {days, start: message.start || days[0], end: message.end || days[1], current: true,
+          live_host: {gateway: "192.0.2.1", dhcp_server: "192.0.2.2"},
+          from_at: new Date((at - 86400) * 1000).toISOString(), to_at: new Date(at * 1000).toISOString(),
+          inventory: {camera: {name: nameOf("camera"), ips: ["192.0.2.23"], identity: [], sources: ["dhcp"]}},
+          changes: [{kind: "ip", key: "camera", name: nameOf("camera"), before: "192.0.2.22", after: "192.0.2.23", sources: ["dhcp"]}],
+          coverage: {router: {name: nameOf("router"), subnets: "192.0.2.0/24", sources: {dhcp: null}}},
+          findings: [{id: "synthetic-finding", kind: "unknown_radio", key: "camera", value: "02:00:5e:20:00:11",
+            sources: ["sensor.demo_phone_bssid"], recognized: false}]};
+      }
+      // A pasted list of three lines: two clients of the router network matched by their
+      // address, and a line that names nothing known.
+      case "ha_network_center/place_clients": return {confirmation: "preview", rows: [
+        {line: 1, node: "phone1", evidence: "IP", before: "router", before_mode: "network", seen: {parent_id: null, link: "wifi"}, status: "matched"},
+        {line: 2, node: "phone2", evidence: "IP", before: "router", before_mode: "network", seen: {parent_id: null, link: "wifi"}, status: "matched"},
+        {line: 3, node: null, evidence: "IP", status: "unknown"}]};
       case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
       case "frontend/get_translations": return {resources: {}};
       case "manifest/list": return [];
@@ -475,7 +495,8 @@ if (cardViews[view]) {
     await settle();
   }
   // Configuration shots open one section each; network shots pick a view of the Network tab.
-  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration",
+  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
+    pasted: "administration", comparison: "inventory",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration"};
@@ -509,6 +530,43 @@ if (cardViews[view]) {
     inventoryView.querySelector(".inventory-results [data-item]").click();
     await settle(200);
     // The record shows its question and answers; the technical details stay folded.
+  }
+  if (view === "wifientities") {
+    // The Wi-Fi entities Home Assistant holds, under the network sources: the block is read when it opens.
+    root.querySelector('.nc-settings-list [data-section="sources"]').click();
+    await settle(200);
+    const block = panel.wifiInventory.element;
+    block.open = true;
+    await settle(400);
+    block.scrollIntoView({block: "start"});
+  }
+  if (view === "comparison") {
+    // The comparison of two days, under the inventory list, with each of its parts unfolded.
+    const report = root.querySelector(".inventory-page details.inventory-report");
+    if (!report) throw new Error("The inventory comparison is missing");
+    report.open = true;
+    await settle(400);
+    for (const part of report.querySelectorAll("details")) part.open = true;
+    await settle(200);
+    report.scrollIntoView({block: "start"});
+  }
+  if (view === "pasted") {
+    // A pasted client list: the kind of link, the access point, three lines, and their preview.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="attachments"]').click();
+    await settle(200);
+    [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="attachments"] button')]
+      .find(button => button.textContent.trim() === panel.messages.placement.paste).click();
+    await settle(300);
+    const dialog = [...root.querySelectorAll("dialog")].find(item => item.open && item.querySelector(".nc-placement-target"));
+    if (!dialog) throw new Error("The pasted list window did not open");
+    const [mode, target] = dialog.querySelectorAll(".nc-placement-selects select");
+    mode.value = "wifi"; mode.dispatchEvent(new Event("change"));
+    target.value = "ap"; target.dispatchEvent(new Event("change"));
+    const text = dialog.querySelector("textarea");
+    text.value = "192.0.2.61\n192.0.2.62\n192.0.2.90";
+    text.dispatchEvent(new Event("input"));
+    await settle(1200);
+    if (!dialog.querySelector(".placement-rows label")) throw new Error("The pasted list was not previewed");
   }
   if (view === "administration") {
     // The equipment table says most about Administration: open it, with one row selected.
