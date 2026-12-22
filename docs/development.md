@@ -46,6 +46,19 @@ The build compiles the scripts with the locked TypeScript compiler and assembles
 
 The **Validate** workflow runs hassfest and the HACS action, the two checks the Home Assistant Marketplace requires, and the static checks above. Native strings live only in `custom_components/ha_network_center/translations/`, entity icons in `icons.json`, and the integration's icon and logo in `brand/`.
 
+The Wi-Fi listener in `listener/` is a separate program with its own tests, which need neither Home Assistant nor a Wi-Fi card (the frames are built by Scapy, the card, the capture and the broker are stand-ins):
+
+```sh
+python3 -m venv /tmp/listener
+/tmp/listener/bin/pip install --require-hashes -r listener/requirements.lock -r listener/requirements-test.lock
+cd listener
+# The tests and the share of the service they run (statements and branches, 90 % at least).
+PYTHONPATH=src:tests /tmp/listener/bin/python -m coverage run -m unittest discover -s tests -p "test_*.py"
+/tmp/listener/bin/python -m coverage report
+```
+
+The **Wi-Fi listener** workflow runs the same tests while it builds the test image, then checks the types of the service inside the image with the repository's `mypy.ini`.
+
 See the [user guide](user-guide.md#troubleshooting) for diagnostic logging.
 
 ## Performance and long runs
@@ -125,4 +138,4 @@ Run the inventory on a workstation with `PYTHONPATH=. python scripts/deprecation
 
 ## Add a language
 
-Add the native Home Assistant locale to `custom_components/ha_network_center/translations/`. Add the matching frontend catalog under `frontend/src/` (`messages-<language>.ts`), list it in `frontend/tsconfig.json`, name the language in `topologyCatalogLanguages` (`localization.ts`) and in `CATALOG_LANGUAGES` (`const.py`), which serves its script. Use the English catalogs as templates and preserve named placeholders. Provide the locale's plural forms and include `other` as the fallback. The build writes one `catalog-<language>.js` per language beside the bundle and fails when a native translation has no frontend catalog. Run the build and localization tests before committing the generated bundle and language scripts.
+Add the native Home Assistant locale to `custom_components/ha_network_center/translations/`. Add the matching frontend catalog under `frontend/src/` (`messages-<language>.ts`), list it in `frontend/tsconfig.json`, name the language in `topologyCatalogLanguages` (`localization.ts`) and in `CATALOG_LANGUAGES` (`const.py`), which serves its script. Use the English catalogs as templates and preserve named placeholders. Provide the locale's plural forms and include `other` as the fallback. The build writes one `catalog-<language>.js` per language beside the bundle and fails when a native translation has no frontend catalog. Run the build and localization tests before committing the generated bundle and language scripts. The Wi-Fi listener names its entities itself: add the language to `listener/src/hnc_listener/strings.py`, whose tests check that every language names every entity.

@@ -2,7 +2,7 @@
 
 ## Discovery paths
 
-The [network inventory](network-inventory.md) reconciles the HA registry, DHCP cache and readable Linux ARP entries. The separate DHCP association wizard below only suggests registry links for configured nodes. mDNS, SSDP and OUI are read as descriptive evidence when opening device details. Network scanning belongs to the Home Assistant sources an administrator chose, with one exception, off by default: the [address sweep](#address-readings-and-the-address-sweep).
+The [network inventory](network-inventory.md) reconciles the HA registry, DHCP cache and readable Linux ARP entries. The separate DHCP association wizard below only suggests registry links for configured nodes. mDNS, SSDP and OUI are read as descriptive evidence when opening device details. Network scanning belongs to the Home Assistant sources an administrator chose, with three exceptions described below, each off by default: the [address sweep](#address-readings-and-the-address-sweep), reverse DNS and the identification probes (mDNS, NetBIOS, SNMP). A [Wi-Fi listener](listener-contract.md), where one is installed, only listens: it is a source read through Home Assistant, not a probe.
 
 ## Address readings and the address sweep
 
@@ -26,7 +26,7 @@ The sweep adds nothing to this list: it makes the neighbour table more complete.
 
 Two limits follow from reading the host's own table. A MAC address can only be read for an address on a network the host is attached to: an equipment behind a router keeps `mac_off_link` until its MAC address is typed. And an address the host cannot resolve (another VLAN, a client-isolated network) is never found by the sweep, whatever the period.
 
-The same reading publishes `address_findings`: sources that have listed equipment as present without its address for more than a day, and ignored records no source has seen for 30 days. It removes nothing; removal is an administrator's command.
+The same reading publishes `address_findings`: sources that have listed equipment as present without its address for more than a day, ignored records no source has seen for 30 days, records linked to a Home Assistant device that no longer exists, and backbone equipment whose address changed (the delays are thresholds an administrator may change). It removes nothing; removal is an administrator's command.
 
 With `reverse_dns` on, the reading ends with the reverse DNS probe ([reverse_dns.py](../custom_components/ha_network_center/reverse_dns.py), [test_reverse_dns.py](../tests/test_reverse_dns.py)): one PTR question over UDP for each record still named by its MAC address that no source names, at a private address already observed, to the private name server NetworkManager reports for the host (a DHCP name server, else the gateway, on a directly attached network). The packet is built and read by the integration itself, without a resolver library and without the system resolver, so a question can never be forwarded to a public server by the host. Limits: once per interrogation cycle per record (see below), 50 questions per reading, 2 s per question, and three unanswered questions in a row end the reading's questions. The name obtained is kept as local state and only proposed.
 

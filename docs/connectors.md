@@ -13,9 +13,13 @@ Network Center never talks to network equipment and never stores credentials. An
 Assistant integration owns the session with the box, the router or the supervision server;
 Network Center reads the entities and registry records that integration creates. The only
 traffic Network Center sends itself is one ICMP probe to a configured host during an on-demand
-check, the DNS and TLS check documented in the specification and, when an administrator
-turns the address sweep on, one empty datagram to each address of the private networks
-Home Assistant is directly attached to, so that the host resolves it (ARP).
+check, the DNS and TLS check documented in the specification and, each only when an
+administrator turns it on: the address sweep (one empty datagram to each address of the private
+networks Home Assistant is directly attached to, so that the host resolves it), reverse DNS
+(one question to the private name server the network gave the host) and the identification
+probes (one mDNS, NetBIOS or read-only SNMP question to a known device). A Wi-Fi listener is
+not a connector in this sense: it is a separate device that only listens and follows its own
+[contract](listener-contract.md).
 
 A connector is therefore one of three things, from the cheapest to the most involved:
 
