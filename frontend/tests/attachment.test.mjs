@@ -5,8 +5,8 @@ import { runInNewContext } from "node:vm";
 import { bundle } from "./bundle-source.mjs";
 
 const quiet = {info() {}, debug() {}, warn() {}, error() {}, log() {}};
-const {commitPlacement, commitAttachments, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
-  bundle + "\n({commitPlacement,commitAttachments,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
+const {commitPlacement, commitPlacements, commitAttachments, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
+  bundle + "\n({commitPlacement,commitPlacements,commitAttachments,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: quiet});
 
 const LANGUAGES = ["en", "fr", "es", "it", "de", "ca", "nl"];
@@ -17,13 +17,15 @@ const plain = value => JSON.parse(JSON.stringify(value));
  * A Home Assistant connection that answers placement previews and writes like the backend:
  * `rows` gives each client's preview status, `refuse` the clients whose write is refused.
  */
-function fakeHass({rows = {}, refuse = {}, unreachable = false} = {}) {
+function fakeHass({rows = {}, refuse = {}, unreachable = false, deny = ""} = {}) {
   const calls = [];
   return {
     calls,
     async callWS(message) {
       calls.push(message);
       if (unreachable) throw {code: "unknown_error"};
+      // `deny` refuses every write, whatever it holds, as a reader without the right to write is.
+      if (deny && (message.type === "ha_network_center/update_nodes" || message.confirmation)) throw {code: deny};
       if (message.type === "ha_network_center/update_nodes") {
         const code = message.node_ids.map(id => refuse[id]).find(Boolean);
         if (code) throw {code};
@@ -77,6 +79,89 @@ test("a Wi-Fi answer of the placement window carries the attachment seen at open
   assert.deepEqual(plain(placement.previous), {a: {parent_id: "router", link: "wifi"}});
 });
 
+const told = outcomes => plain(outcomes.map(outcome => [outcome.node, outcome.result, outcome.code ?? null]));
+const wifi = (...nodes) => new Map(nodes.map(node => [node, {kind: "link_wifi"}]));
+
+test("a denial of the whole request is one write, whatever the number of devices", async () => {
+  // The guided window: the same answer for three devices, refused because the reader may not write.
+  const hass = fakeHass({deny: "unauthorized"});
+  const outcomes = await commitAttachments(hass, wifi("a", "b", "c"), seen);
+  assert.deepEqual(told(outcomes), [["a", "refused", "unauthorized"], ["b", "refused", "unauthorized"], ["c", "refused", "unauthorized"]]);
+  assert.deepEqual(plain(hass.calls.map(call => call.node_ids)), [["a", "b", "c"]], "nothing is sent again device by device");
+});
+
+test("a denial ends the save: the answers not yet sent are not sent", async () => {
+  const hass = fakeHass({deny: "unauthorized"});
+  const answers = new Map([["a", {kind: "access_point", target: "ap"}], ["b", {kind: "link_wifi"}], ["c", {kind: "link_unknown"}],
+    ["d", {kind: "access_point", target: "ap"}]]);
+  const outcomes = await commitAttachments(hass, answers, seen);
+  assert.deepEqual(told(outcomes).map(([node, result, code]) => [node, code]),
+    [["a", "unauthorized"], ["b", "unauthorized"], ["c", "unauthorized"], ["d", "unauthorized"]]);
+  assert.equal(hass.calls.length, 2, "the preview and the write of the first answer, then nothing");
+});
+
+test("a request that got no answer is not replayed device by device either", async () => {
+  for (const code of ["timeout", "not_loaded", "unknown_error", undefined]) {
+    const hass = fakeHass({deny: code ?? "a code the panel does not know"});
+    const outcomes = await commitAttachments(hass, wifi("a", "b"), seen);
+    assert.deepEqual(told(outcomes), [["a", "refused", code ?? "failed"], ["b", "refused", code ?? "failed"]]);
+    assert.equal(hass.calls.length, 1, String(code));
+  }
+});
+
+test("a refusal because of one device still lets the others through", async () => {
+  for (const code of ["settings_changed", "in_use", "invalid_topology", "not_found", "invalid_format"]) {
+    const hass = fakeHass({refuse: {b: code}});
+    const outcomes = await commitAttachments(hass, wifi("a", "b", "c"), seen);
+    assert.deepEqual(told(outcomes), [["a", "saved", null], ["b", "refused", code], ["c", "saved", null]], code);
+    assert.deepEqual(plain(hass.calls.map(call => call.node_ids)), [["a", "b", "c"], ["a"], ["b"], ["c"]], code);
+  }
+});
+
+test("a denial met while the devices are tried one by one stops there", async () => {
+  // The group is refused for one device, then the reader loses the right to write.
+  const calls = [];
+  const hass = {calls, async callWS(message) {
+    calls.push(message.node_ids);
+    throw {code: calls.length === 1 ? "settings_changed" : "unauthorized"};
+  }};
+  const outcomes = await commitAttachments(hass, wifi("a", "b", "c"), seen);
+  assert.deepEqual(told(outcomes), [["a", "refused", "unauthorized"], ["b", "refused", "unauthorized"], ["c", "refused", "unauthorized"]]);
+  assert.deepEqual(plain(calls), [["a", "b", "c"], ["a"]]);
+});
+
+test("a pasted list refused as a whole is one preview and one write", async () => {
+  const hass = fakeHass({rows: {a: "matched", b: "matched", c: "matched"}, deny: "unauthorized"});
+  const groups = new Map([["ap", ["a", "b"]], ["other", ["c"]]]);
+  const outcomes = await commitPlacements(hass, {mode: "wifi", text: "a\nb\nc"}, groups, seen);
+  assert.deepEqual(told(outcomes), [["a", "refused", "unauthorized"], ["b", "refused", "unauthorized"], ["c", "refused", "unauthorized"]]);
+  assert.deepEqual(plain(hass.calls.map(call => [call.target, !!call.confirmation])), [["ap", false], ["ap", true]],
+    "no preview per client, and the second destination is not asked");
+});
+
+test("a pasted list refused for one client still places the others, each destination in turn", async () => {
+  const hass = fakeHass({rows: {a: "matched", b: "matched", c: "matched"}, refuse: {b: "settings_changed"}});
+  const groups = new Map([["ap", ["a", "b"]], ["other", ["c"]]]);
+  const outcomes = await commitPlacements(hass, {mode: "wifi", text: "a\nb\nc"}, groups, seen);
+  assert.deepEqual(told(outcomes), [["a", "saved", null], ["b", "refused", "settings_changed"], ["c", "saved", null]]);
+});
+
+test("an answer the device already holds is told in place and not written again", async () => {
+  // A write whose reply was lost was applied all the same: the panel now shows the device that way.
+  const lost = {async callWS() { throw new Error("connection lost"); }};
+  assert.deepEqual(told(await commitAttachments(lost, wifi("a", "b"), seen)), [["a", "refused", "failed"], ["b", "refused", "failed"]]);
+  const hass = fakeHass();
+  const latest = () => [{node_id: "a", name: "A", link: "wifi", parent_id: "router"}, {node_id: "b", name: "B", parent_id: null},
+    {node_id: "c", name: "C", parent_id: "switch", link: "wired"}, {node_id: "d", name: "D", link_unknown: true},
+    {node_id: "e", name: "E", access_point_unknown: true}, {node_id: "f", name: "F", parent_id: "switch", link: "wifi"}];
+  const answers = new Map([["a", {kind: "link_wifi"}], ["b", {kind: "link_wifi"}], ["c", {kind: "host", target: "switch"}],
+    ["d", {kind: "link_unknown"}], ["e", {kind: "access_point_unknown"}], ["f", {kind: "host", target: "switch"}]]);
+  const outcomes = await commitAttachments(hass, answers, seen, latest);
+  assert.deepEqual(told(outcomes).sort(), [["a", "already", null], ["b", "saved", null], ["c", "already", null], ["d", "already", null],
+    ["e", "already", null], ["f", "saved", null]]);
+  assert.deepEqual(plain(hass.calls.map(call => call.node_ids)), [["b"], ["f"]], "only what is still to do is written");
+});
+
 /** A dialog shell that keeps what it was asked to show. */
 function fakeShell() {
   return {
@@ -90,6 +175,7 @@ function fakeShell() {
 test("the banner tells a complete success, a partial one and a total refusal in every language", () => {
   const saved = [{node: "a", result: "saved"}, {node: "b", result: "already"}];
   const refused = [{node: "c", result: "refused", code: "failed"}, {node: "d", result: "skipped"}];
+  const changed = [{node: "c", result: "refused", code: "settings_changed"}, {node: "d", result: "skipped"}];
   for (const language of LANGUAGES) {
     const locale = topologyLocale(language);
     const words = locale.messages.attachment_outcome;
@@ -102,12 +188,47 @@ test("the banner tells a complete success, a partial one and a total refusal in 
     assert.match(shell.shown.text, /2/, language);
     assert.match(shell.shown.text, /1/, language);
     assert.doesNotMatch(shell.shown.text, /\{/, language + ": every placeholder is filled");
-    assert.equal(showAttachmentOutcome(shell, refused, locale, "OK"), false);
+    assert.equal(showAttachmentOutcome(shell, changed, locale, "OK"), false);
     assert.deepEqual(shell.shown, {tone: "warning", title: locale.messages.record.conflict_title, text: words.none_text}, language);
+    assert.equal(showAttachmentOutcome(shell, refused, locale, "OK"), false);
+    assert.deepEqual(shell.shown, {tone: "warning", title: locale.messages.record.conflict_title, text: words.unanswered_text}, language);
+    for (const code of ["unauthorized", "not_allowed"]) {
+      showAttachmentOutcome(shell, [{node: "c", result: "refused", code}], locale, "OK");
+      assert.deepEqual(shell.shown, {tone: "warning", title: locale.messages.record.conflict_title, text: words.denied_text}, language);
+    }
   }
   const french = fakeShell();
   showAttachmentOutcome(french, [{node: "a", result: "saved"}, ...refused], topologyLocale("fr"), "OK");
   assert.equal(french.shown.text, "1 enregistré, 2 non enregistrés. Les appareils non enregistrés restent sélectionnés.");
+});
+
+test("a retry that fails says so, and counts what the window already saved", () => {
+  const retry = [{node: "c", result: "refused", code: "settings_changed"}];
+  for (const language of LANGUAGES) {
+    const locale = topologyLocale(language);
+    const words = locale.messages.attachment_outcome;
+    const shell = fakeShell();
+    showAttachmentOutcome(shell, retry, locale, "OK", 2);
+    assert.equal(shell.shown.title, words.attempt_failed_title, language);
+    assert.notEqual(shell.shown.title, locale.messages.record.conflict_title, language + ": two devices are saved, so something was");
+    assert.match(shell.shown.text, /2\D+3/, language + ": two of the three answers of the window");
+    assert.ok(shell.shown.text.endsWith(words.none_text), language);
+    assert.doesNotMatch(shell.shown.text, /\{/, language);
+    showAttachmentOutcome(shell, [{node: "c", result: "refused", code: "unauthorized"}], locale, "OK", 1);
+    assert.ok(shell.shown.text.endsWith(words.denied_text), language);
+    // A retry that saves some of what was left counts the whole window, and the last one is a plain success.
+    showAttachmentOutcome(shell, [{node: "c", result: "saved"}, {node: "d", result: "refused", code: "in_use"}], locale, "OK", 2);
+    assert.equal(shell.shown.title, words.partial_title, language);
+    assert.match(shell.shown.text, /3/, language + ": the two saved earlier and the one saved now");
+    assert.equal(showAttachmentOutcome(shell, [{node: "d", result: "saved"}], locale, "OK", 3), true);
+    assert.deepEqual(shell.shown, {result: "OK"}, language);
+  }
+  const french = fakeShell();
+  showAttachmentOutcome(french, retry, topologyLocale("fr"), "OK", 2);
+  assert.deepEqual(french.shown, {tone: "warning", title: "Cette tentative a échoué",
+    text: "2 sur 3 déjà enregistrés. Chaque appareil dit pourquoi ; les appareils non enregistrés restent sélectionnés."});
+  showAttachmentOutcome(french, [...retry, {node: "d", result: "skipped"}], topologyLocale("fr"), "OK", 1);
+  assert.match(french.shown.text, /^1 sur 3 déjà enregistré\. /);
 });
 
 test("each outcome has its own line, and only a pending one calls for attention", () => {
@@ -119,4 +240,9 @@ test("each outcome has its own line, and only a pending one calls for attention"
   assert.equal(line({node: "a", result: "refused", code: "revision_conflict"}).text, words.row_changed);
   assert.equal(line({node: "a", result: "refused", code: "settings_changed"}).text, words.row_changed);
   assert.equal(line({node: "a", result: "refused", code: "unknown_error"}).text, words.row_failed);
+  assert.equal(line({node: "a", result: "refused", code: "unauthorized"}).text, words.row_denied);
+  for (const language of LANGUAGES) {
+    const each = topologyLocale(language).messages.attachment_outcome;
+    assert.notEqual(each.row_denied, each.row_failed, language + ": trying again would not help a reader who may not write");
+  }
 });

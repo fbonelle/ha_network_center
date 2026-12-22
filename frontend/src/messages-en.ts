@@ -257,7 +257,7 @@ const topologyMessagesEn = {
     "tracked_other": "Tracking changed for {count} devices.",
     "in_use": "A chosen device carries other devices or is the observer: it cannot be ignored.",
     "invalid_move": "This move would create a loop: a device cannot go under one it carries.", "move_changed": "A record was moved meanwhile in another window: close and reopen to see where it is attached now.",
-    "failed": "Home Assistant did not apply the change.",
+    "failed": "Home Assistant did not apply the change.", "denied": "You are not allowed to change the network. Nothing was changed.",
     "in_progress": "In progress",
     "nothing_paused": "No maintenance and no device switched off on purpose.",
     "chip_off": "Switched off on purpose",
@@ -925,7 +925,13 @@ const topologyMessagesEn = {
     "pending_one": "{count} not saved",
     "pending_other": "{count} not saved",
     "partial_text": "{saved}, {pending}. The devices not saved stay selected.",
-    "none_text": "Each device says why; the devices not saved stay selected."
+    "none_text": "Each device says why; the devices not saved stay selected.",
+    "row_denied": "Not saved: you are not allowed to change the network.",
+    "attempt_failed_title": "This attempt failed",
+    "earlier_one": "{saved} of {total} already saved.",
+    "earlier_other": "{saved} of {total} already saved.",
+    "denied_text": "You are not allowed to save these attachments. Nothing was sent again; your answers are kept.",
+    "unanswered_text": "Network Center did not answer, or refused the whole request. Nothing was sent again; your answers are kept: try again."
   },
   "placement": {"choose": "Choose the equipment…", 
     "row_target": "Destination of {name}",

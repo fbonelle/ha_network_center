@@ -257,7 +257,7 @@ const topologyMessagesNl = {
     "tracked_other": "Bewaking gewijzigd voor {count} apparaten.",
     "in_use": "Een gekozen apparaat draagt andere apparaten of is de waarnemer: het kan niet worden genegeerd.",
     "invalid_move": "Deze verplaatsing maakt een lus: een apparaat kan niet onder een van zijn eigen apparaten.", "move_changed": "Een record is intussen in een ander venster verplaatst: sluit en open opnieuw om te zien waar het nu aangesloten is.",
-    "failed": "Home Assistant heeft de wijziging niet toegepast.",
+    "failed": "Home Assistant heeft de wijziging niet toegepast.", "denied": "U mag het netwerk niet wijzigen. Er is niets gewijzigd.",
     "in_progress": "Bezig",
     "nothing_paused": "Geen onderhoud en geen opgegeven uitschakeling.",
     "chip_off": "Bewust uit",
@@ -925,7 +925,13 @@ const topologyMessagesNl = {
     "pending_one": "{count} niet opgeslagen",
     "pending_other": "{count} niet opgeslagen",
     "partial_text": "{saved}, {pending}. De niet-opgeslagen apparaten blijven geselecteerd.",
-    "none_text": "Elk apparaat geeft de reden; de niet-opgeslagen apparaten blijven geselecteerd."
+    "none_text": "Elk apparaat geeft de reden; de niet-opgeslagen apparaten blijven geselecteerd.",
+    "row_denied": "Niet opgeslagen: u mag het netwerk niet wijzigen.",
+    "attempt_failed_title": "Deze poging is mislukt",
+    "earlier_one": "{saved} van {total} al opgeslagen.",
+    "earlier_other": "{saved} van {total} al opgeslagen.",
+    "denied_text": "U mag deze koppelingen niet opslaan. Er is niets opnieuw verzonden; uw antwoorden blijven bewaard.",
+    "unanswered_text": "Netwerkcentrum heeft niet geantwoord, of het hele verzoek geweigerd. Er is niets opnieuw verzonden; uw antwoorden blijven bewaard: probeer het opnieuw."
   },
   "placement": {"choose": "Kies het apparaat…", 
     "row_target": "Bestemming van {name}",

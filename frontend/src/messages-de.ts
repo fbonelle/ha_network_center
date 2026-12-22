@@ -257,7 +257,7 @@ const topologyMessagesDe = {
     "tracked_other": "Überwachung für {count} Geräte geändert.",
     "in_use": "Ein gewähltes Gerät trägt andere Geräte oder ist der Beobachter: Es kann nicht ignoriert werden.",
     "invalid_move": "Diese Verschiebung würde eine Schleife bilden: Ein Gerät kann nicht unter eines seiner eigenen.", "move_changed": "Ein Eintrag wurde inzwischen in einem anderen Fenster verschoben: schließen und erneut öffnen, um die aktuelle Zuordnung zu sehen.",
-    "failed": "Home Assistant hat die Änderung nicht übernommen.",
+    "failed": "Home Assistant hat die Änderung nicht übernommen.", "denied": "Sie dürfen das Netzwerk nicht ändern. Es wurde nichts geändert.",
     "in_progress": "Laufend",
     "nothing_paused": "Keine Wartung und keine erklärte Abschaltung.",
     "chip_off": "Absichtlich aus",
@@ -925,7 +925,13 @@ const topologyMessagesDe = {
     "pending_one": "{count} nicht gespeichert",
     "pending_other": "{count} nicht gespeichert",
     "partial_text": "{saved}, {pending}. Die nicht gespeicherten Geräte bleiben ausgewählt.",
-    "none_text": "Jedes Gerät nennt den Grund; die nicht gespeicherten Geräte bleiben ausgewählt."
+    "none_text": "Jedes Gerät nennt den Grund; die nicht gespeicherten Geräte bleiben ausgewählt.",
+    "row_denied": "Nicht gespeichert: Sie dürfen das Netzwerk nicht ändern.",
+    "attempt_failed_title": "Dieser Versuch ist fehlgeschlagen",
+    "earlier_one": "{saved} von {total} bereits gespeichert.",
+    "earlier_other": "{saved} von {total} bereits gespeichert.",
+    "denied_text": "Sie dürfen diese Zuordnungen nicht speichern. Es wurde nichts erneut gesendet; Ihre Antworten bleiben erhalten.",
+    "unanswered_text": "Netzwerkzentrale hat nicht geantwortet oder die gesamte Anfrage abgelehnt. Es wurde nichts erneut gesendet; Ihre Antworten bleiben erhalten: erneut versuchen."
   },
   "placement": {"choose": "Gerät wählen…", 
     "row_target": "Ziel von {name}",

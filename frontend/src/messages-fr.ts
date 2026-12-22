@@ -257,7 +257,7 @@ const topologyMessagesFr = {
     "tracked_other": "Suivi changé pour {count} équipements.",
     "in_use": "Un équipement choisi porte d’autres équipements ou sert d’observateur : il ne peut pas être ignoré.",
     "invalid_move": "Ce déplacement créerait une boucle : un équipement ne peut pas passer sous l’un de ceux qu’il porte.", "move_changed": "Une fiche a été déplacée entre-temps dans une autre fenêtre : fermez et rouvrez pour voir son rattachement actuel.",
-    "failed": "Home Assistant n’a pas appliqué la modification.",
+    "failed": "Home Assistant n’a pas appliqué la modification.", "denied": "Vous n’avez pas le droit de modifier le réseau. Rien n’a été modifié.",
     "in_progress": "En cours",
     "nothing_paused": "Aucune maintenance ni extinction déclarée.",
     "chip_off": "Éteint exprès",
@@ -925,7 +925,13 @@ const topologyMessagesFr = {
     "pending_one": "{count} non enregistré",
     "pending_other": "{count} non enregistrés",
     "partial_text": "{saved}, {pending}. Les appareils non enregistrés restent sélectionnés.",
-    "none_text": "Chaque appareil dit pourquoi ; les appareils non enregistrés restent sélectionnés."
+    "none_text": "Chaque appareil dit pourquoi ; les appareils non enregistrés restent sélectionnés.",
+    "row_denied": "Non enregistré : vous n’avez pas le droit de modifier le réseau.",
+    "attempt_failed_title": "Cette tentative a échoué",
+    "earlier_one": "{saved} sur {total} déjà enregistré.",
+    "earlier_other": "{saved} sur {total} déjà enregistrés.",
+    "denied_text": "Vous n’avez pas le droit d’enregistrer ces rattachements. Rien n’a été renvoyé ; vos réponses sont gardées.",
+    "unanswered_text": "Centre réseau n’a pas répondu, ou a refusé toute la demande. Rien n’a été renvoyé ; vos réponses sont gardées : réessayez."
   },
   "placement": {"choose": "Choisir l’équipement…", 
     "row_target": "Destination de {name}",

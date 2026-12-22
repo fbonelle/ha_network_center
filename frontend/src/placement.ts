@@ -52,6 +52,8 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
   // answer of an older one stale. `latest` is the preview whose answer releases the window.
   let sequence = 0, latest = 0, token = "", timer = 0, saving = false;
   const picked = new Set<string>();
+  // The rows the saves of the list in view already did: they are locked, and counted in the banner.
+  const done = new Set<string>();
   // Rows sent somewhere other than the shared destination, by client.
   const rowTargets = new Map<string, string>();
   // The attachment each previewed client had, as the window shows it, sent back with the write.
@@ -68,7 +70,7 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
     ], labels.declared);
   };
   const invalidate = () => {
-    sequence++; token = ""; picked.clear(); rowTargets.clear(); seen.clear(); rowParts.clear(); results.replaceChildren();
+    sequence++; token = ""; picked.clear(); done.clear(); rowTargets.clear(); seen.clear(); rowParts.clear(); results.replaceChildren();
     shell.clearBanner();
     footer();
   };
@@ -99,8 +101,9 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
         groups.set(destination, [...(groups.get(destination) ?? []), node]);
       }
       const source = id ? {mode: mode.value, node: id} : {mode: mode.value, text: text.value};
-      const outcomes: AttachmentOutcome[] = [];
-      for (const [destination, members] of groups) outcomes.push(...await commitPlacement(hass, source, destination, members, seen));
+      // What the earlier saves of this window already did, for the banner of this one.
+      const earlier = done.size;
+      const outcomes = await commitPlacements(hass, source, groups, seen);
       logAttachmentOutcomes(outcomes);
       for (const outcome of outcomes) {
         const parts = rowParts.get(outcome.node);
@@ -115,11 +118,12 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
         if (outcome.result === "saved" || outcome.result === "already") {
           // Done: the row is locked and the next save leaves it alone.
           picked.delete(outcome.node);
+          done.add(outcome.node);
           for (const control of parts.controls) control.disabled = true;
           parts.label.toggleAttribute("data-unavailable", true);
         }
       }
-      showAttachmentOutcome(shell, outcomes, locale, labels.saved);
+      showAttachmentOutcome(shell, outcomes, locale, labels.saved, earlier);
     } finally {
       saving = false;
       shell.setBusy(false);
@@ -133,7 +137,7 @@ function showPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode
     try {
       const data = await hass.callWS<{rows:PlacementRow[];confirmation:string}>(body);
       if (generation !== sequence) return;
-      picked.clear(); seen.clear(); rowParts.clear(); results.replaceChildren(); token = data.confirmation;
+      picked.clear(); done.clear(); seen.clear(); rowParts.clear(); results.replaceChildren(); token = data.confirmation;
       console.debug("[ha_network_center] Previewed a declared placement: rows=%d", data.rows.length);
       const lines = text.value.split(/\r\n|[\r\n]/);
       for (const row of data.rows) {

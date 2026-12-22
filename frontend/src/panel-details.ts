@@ -284,7 +284,7 @@ function lanTopologyOpenPlacement(this: LanTopologyView, id?: string, target?: s
 // access point of a Wi-Fi client, the host of a cable, or the link nobody knows.
 function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
   if (!this.current || !this.snapshot) return;
-  showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, ids);
+  showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, ids, () => this.snapshot?.nodes ?? []);
 }
 
 // The radios of an access point, router or gateway and the networks each broadcasts, in a

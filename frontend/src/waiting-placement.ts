@@ -18,7 +18,7 @@
  * point, `link_unknown` for a link.
  */
 function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: TopologyNode[],
-                              locale: ReturnType<typeof topologyLocale>, ids: string[]) {
+                              locale: ReturnType<typeof topologyLocale>, ids: string[], latest?: () => TopologyNode[]) {
   const m = locale.messages, words = m.waiting_placement;
   const language = locale.language;
   const byId = new Map(nodes.map(node => [node.node_id, node]));
@@ -281,8 +281,12 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
     shell.clearBanner();
     const answers = new Map([...choices].map(([node, choice]) => [node, answerOf(node, choice)]));
     let outcomes: AttachmentOutcome[] = [];
+    // What the earlier saves of this window already did, for the banner of this one.
+    const earlier = saved.size;
     try {
-      outcomes = await commitAttachments(hass, answers, seen);
+      // `latest` is the network as the panel shows it now: an answer whose write got no reply
+      // and was applied all the same is then told in place, not sent again.
+      outcomes = await commitAttachments(hass, answers, seen, latest);
     } finally {
       shell.setBusy(false);
     }
@@ -303,7 +307,7 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
       // A refused or skipped answer stays chosen and editable, with what kept it from being saved.
       section?.append(line);
     }
-    if (!showAttachmentOutcome(shell, outcomes, locale, words.saved)) {
+    if (!showAttachmentOutcome(shell, outcomes, locale, words.saved, earlier)) {
       footer();
       return;
     }

@@ -257,7 +257,7 @@ const topologyMessagesCa = {
     "tracked_other": "Seguiment canviat per a {count} equips.",
     "in_use": "Un equip triat en porta d’altres o és l’observador: no es pot ignorar.",
     "invalid_move": "Aquest moviment crearia un bucle: un equip no pot anar sota un que en depèn.", "move_changed": "Una fitxa s'ha mogut mentrestant en una altra finestra: tanqueu i torneu a obrir per veure on està connectada ara.",
-    "failed": "Home Assistant no ha aplicat el canvi.",
+    "failed": "Home Assistant no ha aplicat el canvi.", "denied": "No teniu permís per modificar la xarxa. No s'ha canviat res.",
     "in_progress": "En curs",
     "nothing_paused": "Cap manteniment ni aturada declarada.",
     "chip_off": "Apagat expressament",
@@ -925,7 +925,13 @@ const topologyMessagesCa = {
     "pending_one": "{count} sense desar",
     "pending_other": "{count} sense desar",
     "partial_text": "{saved}, {pending}. Els dispositius sense desar continuen seleccionats.",
-    "none_text": "Cada dispositiu indica el motiu; els dispositius sense desar continuen seleccionats."
+    "none_text": "Cada dispositiu indica el motiu; els dispositius sense desar continuen seleccionats.",
+    "row_denied": "No desat: no teniu permís per modificar la xarxa.",
+    "attempt_failed_title": "Aquest intent ha fallat",
+    "earlier_one": "{saved} de {total} ja desat.",
+    "earlier_other": "{saved} de {total} ja desats.",
+    "denied_text": "No teniu permís per desar aquestes vinculacions. No s'ha tornat a enviar res; les vostres respostes es conserven.",
+    "unanswered_text": "Centre de xarxa no ha respost, o ha rebutjat tota la sol·licitud. No s'ha tornat a enviar res; les vostres respostes es conserven: torneu-ho a provar."
   },
   "placement": {"choose": "Tria l’equip…", 
     "row_target": "Destinació de {name}",

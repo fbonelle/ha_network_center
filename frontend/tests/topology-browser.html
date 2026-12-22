@@ -238,6 +238,8 @@
           (window.bulkUpdates ??= []).push(message);
           // A slow answer, and a refusal for the records a test names, as another window's change would give.
           if (window.updateDelay) await new Promise(resolve => setTimeout(resolve, window.updateDelay));
+          // A reader who may not write is refused whatever the write holds.
+          if (window.denyUpdates) throw {code:window.denyUpdates, message:"denied"};
           if (message.node_ids.some(id => window.refuseUpdates?.includes(id))) throw {code:"settings_changed", message:"changed"};
           window.bulkUpdate=message;
           return {updated:message.node_ids.length};
@@ -1801,6 +1803,16 @@
           "The tracking of a selection must announce the incidents it ends: "+bulkEffect.textContent);
         bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
         assert(bulkEffect.hidden && !bulkEffect.children.length, "The tracking chosen back must withdraw the announcement");
+        // #95: a reader who may not write is told so, after one write, and the window keeps its choice.
+        window.denyUpdates = "unauthorized";
+        window.bulkUpdates = [];
+        [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
+        await settle();
+        assert(window.bulkUpdates.length===1 && bulkDialog.open &&
+          bulkDialog.querySelector(".nc-dialog-banner").textContent.includes("Vous n’avez pas le droit de modifier le réseau") &&
+          bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').getAttribute("aria-checked")!=="false",
+          "A denied change of a selection must be one write, say why and keep the choice: "+bulkDialog.querySelector(".nc-dialog-banner")?.textContent);
+        window.denyUpdates = "";
         [...bulkDialog.querySelectorAll("button")].find(b=>b.textContent==="Appliquer").click();
         await settle();
         assert(window.bulkUpdate?.tracking==="supervise" && window.bulkUpdate.node_ids.length===1 && !bulkDialog.open,
@@ -2060,6 +2072,56 @@
           partialDialog.querySelector('.nc-dialog-actions [data-kind="primary"]') === partialDialog.getRootNode().activeElement,
           "Saving again must leave the saved device alone, clear the partial banner and hand the focus to Close");
         partialDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // #96: a retry that fails says that this attempt failed and counts what the window already saved.
+        const askLinks = count => {
+          showWaitingPlacement(panelRoot, hass, [...nodes, ...["Garage sensor", "Irrigation gateway", "Yard plug"].slice(0, count).map((name, index) => (
+            {node_id:"unlinked-"+(index+1), name, parent_id:null, link:"unknown", own_status:"online", effective_status:"online",
+             link_to_specify:true}))], topologyLocale("fr"), ["unlinked-1","unlinked-2","unlinked-3"].slice(0, count));
+          const dialog = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(each => each.open);
+          for (const client of dialog.querySelectorAll(".nc-waiting-client")) client.querySelector('input[value="wifi"]').click();
+          return dialog;
+        };
+        const press = async dialog => {
+          window.bulkUpdates = [];
+          dialog.querySelector('.nc-dialog-actions [data-kind="primary"]').click();
+          await settle();
+          await settle();
+          return window.bulkUpdates.map(update => update.node_ids.join()).join("|");
+        };
+        const banner = dialog => [dialog.querySelector(".nc-dialog-banner strong")?.textContent, dialog.querySelector(".nc-dialog-banner span")?.textContent];
+        const outcomesOf = dialog => [...dialog.querySelectorAll(".nc-waiting-client")].map(client => client.querySelector(".nc-waiting-outcome")?.textContent ?? "");
+        const retryDialog = askLinks(3);
+        window.refuseUpdates = ["unlinked-2"];
+        assert(await press(retryDialog) === "unlinked-1,unlinked-2,unlinked-3|unlinked-1|unlinked-2|unlinked-3" &&
+          banner(retryDialog).join(" · ") === "Enregistrement partiel · 2 enregistrés, 1 non enregistré. Les appareils non enregistrés restent sélectionnés.",
+          "The first save of three, refused for one, is partial: " + banner(retryDialog).join(" · "));
+        const retried = await press(retryDialog);
+        const [retryTitle, retryText] = banner(retryDialog);
+        assert(retried === "unlinked-2" && retryTitle === "Cette tentative a échoué" && retryText.startsWith("2 sur 3 déjà enregistrés. ") &&
+          outcomesOf(retryDialog).filter(text => text === "Enregistré.").length === 2 &&
+          [...retryDialog.querySelectorAll(".nc-waiting-client")].filter(client => client.querySelector("input").disabled).length === 2 &&
+          retryDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 1 réponse",
+          "A failed retry must not say that nothing was saved above two saved devices: " + retryTitle + " · " + retryText);
+        window.refuseUpdates = [];
+        assert(await press(retryDialog) === "unlinked-2" && retryDialog.querySelector(".nc-dialog-banner").hidden &&
+          retryDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "A retry that succeeds is a plain success");
+        retryDialog.querySelector(".nc-dialog-close").click();
+        await settle();
+        // #95: a reader who may not write costs one request for the whole window, and keeps every answer.
+        const deniedDialog = askLinks(2);
+        window.denyUpdates = "unauthorized";
+        const deniedWrites = await press(deniedDialog);
+        assert(deniedWrites === "unlinked-1,unlinked-2" &&
+          banner(deniedDialog).join(" · ") === "Rien n’a été enregistré · Vous n’avez pas le droit d’enregistrer ces rattachements. Rien n’a été renvoyé ; vos réponses sont gardées." &&
+          outcomesOf(deniedDialog).every(text => text === "Non enregistré : vous n’avez pas le droit de modifier le réseau.") &&
+          [...deniedDialog.querySelectorAll('input[value="wifi"]')].every(input => input.checked && !input.disabled) &&
+          deniedDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 2 réponses",
+          "A denial must be one write, say why and keep both answers: " + deniedWrites + " · " + banner(deniedDialog).join(" · "));
+        window.denyUpdates = "";
+        assert(await press(deniedDialog) === "unlinked-1,unlinked-2" &&
+          deniedDialog.querySelector(".nc-dialog-result").textContent.includes("Réponses enregistrées"), "The same answers are saved once the reader may write");
+        deniedDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // To do: the faults that last name the threshold as a minimum and the oldest date, in one sentence.
         const longAgo = Date.now()/1000 - 10*86400;
@@ -3528,9 +3590,11 @@
         await settle();
         await settle();
         assert(window.placementCommits.join("|") === "0:3" && !again.hasAttribute("aria-busy") &&
-          again.querySelector(".nc-dialog-banner strong").textContent === "Rien n’a été enregistré" &&
+          again.querySelector(".nc-dialog-banner strong").textContent === "Cette tentative a échoué" &&
+          again.querySelector(".nc-dialog-banner span").textContent.startsWith("1 sur 2 déjà enregistré. ") &&
           /entre-temps/.test(skippedRow.querySelector(".nc-waiting-outcome").textContent) && skippedRow.querySelector("input").checked,
-          "Saving again must send the pending row alone, and a refusal release the window: " + window.placementCommits);
+          "Saving again must send the pending row alone, say that this attempt failed beside the row already saved, and release the window: " +
+          window.placementCommits + " · " + again.querySelector(".nc-dialog-banner")?.textContent);
         window.placementRefuse = {};
         again.querySelector('.nc-dialog-actions [data-kind="secondary"]').click();
         assert(!again.open, "Close must answer after a refusal");

@@ -257,7 +257,7 @@ const topologyMessagesIt = {
     "tracked_other": "Monitoraggio cambiato per {count} dispositivi.",
     "in_use": "Un dispositivo scelto ne porta altri o è l’osservatore: non può essere ignorato.",
     "invalid_move": "Questo spostamento creerebbe un ciclo: un dispositivo non può andare sotto uno che porta.", "move_changed": "Una scheda è stata spostata nel frattempo in un'altra finestra: chiudi e riapri per vedere dove è collegata ora.",
-    "failed": "Home Assistant non ha applicato la modifica.",
+    "failed": "Home Assistant non ha applicato la modifica.", "denied": "Non hai il permesso di modificare la rete. Non è stato modificato nulla.",
     "in_progress": "In corso",
     "nothing_paused": "Nessuna manutenzione né spegnimento dichiarato.",
     "chip_off": "Spento di proposito",
@@ -925,7 +925,13 @@ const topologyMessagesIt = {
     "pending_one": "{count} non salvato",
     "pending_other": "{count} non salvati",
     "partial_text": "{saved}, {pending}. I dispositivi non salvati restano selezionati.",
-    "none_text": "Ogni dispositivo indica il motivo; i dispositivi non salvati restano selezionati."
+    "none_text": "Ogni dispositivo indica il motivo; i dispositivi non salvati restano selezionati.",
+    "row_denied": "Non salvato: non hai il permesso di modificare la rete.",
+    "attempt_failed_title": "Questo tentativo non è riuscito",
+    "earlier_one": "{saved} su {total} già salvato.",
+    "earlier_other": "{saved} su {total} già salvati.",
+    "denied_text": "Non hai il permesso di salvare questi collegamenti. Non è stato inviato altro; le tue risposte sono conservate.",
+    "unanswered_text": "Centro di rete non ha risposto, o ha rifiutato l'intera richiesta. Non è stato inviato altro; le tue risposte sono conservate: riprova."
   },
   "placement": {"choose": "Scegli il dispositivo…", 
     "row_target": "Destinazione di {name}",

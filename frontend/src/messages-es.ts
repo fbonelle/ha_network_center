@@ -257,7 +257,7 @@ const topologyMessagesEs = {
     "tracked_other": "Seguimiento cambiado para {count} equipos.",
     "in_use": "Un equipo elegido tiene otros equipos o es el observador: no se puede ignorar.",
     "invalid_move": "Este movimiento crearía un bucle: un equipo no puede ir bajo uno que depende de él.", "move_changed": "Una ficha se ha movido mientras tanto en otra ventana: cierre y vuelva a abrir para ver dónde está conectada ahora.",
-    "failed": "Home Assistant no aplicó el cambio.",
+    "failed": "Home Assistant no aplicó el cambio.", "denied": "No tiene permiso para modificar la red. No se ha cambiado nada.",
     "in_progress": "En curso",
     "nothing_paused": "Ningún mantenimiento ni apagado declarado.",
     "chip_off": "Apagado a propósito",
@@ -925,7 +925,13 @@ const topologyMessagesEs = {
     "pending_one": "{count} sin guardar",
     "pending_other": "{count} sin guardar",
     "partial_text": "{saved}, {pending}. Los dispositivos sin guardar siguen seleccionados.",
-    "none_text": "Cada dispositivo indica el motivo; los dispositivos sin guardar siguen seleccionados."
+    "none_text": "Cada dispositivo indica el motivo; los dispositivos sin guardar siguen seleccionados.",
+    "row_denied": "No guardado: no tiene permiso para modificar la red.",
+    "attempt_failed_title": "Este intento ha fallado",
+    "earlier_one": "{saved} de {total} ya guardado.",
+    "earlier_other": "{saved} de {total} ya guardados.",
+    "denied_text": "No tiene permiso para guardar estas vinculaciones. No se ha vuelto a enviar nada; sus respuestas se conservan.",
+    "unanswered_text": "Centro de red no ha respondido, o ha rechazado toda la solicitud. No se ha vuelto a enviar nada; sus respuestas se conservan: inténtelo de nuevo."
   },
   "placement": {"choose": "Elegir el equipo…", 
     "row_target": "Destino de {name}",

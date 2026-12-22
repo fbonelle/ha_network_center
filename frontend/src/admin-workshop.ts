@@ -576,7 +576,7 @@ class AdminWorkshop {
       console.warn("[ha_network_center] Change to selected equipment refused: code=%s", code);
       shell.showBanner("warning", this.host.messages().record.conflict_title,
         code === "in_use" ? w.in_use : code === "invalid_topology" ? w.invalid_move
-          : code === "settings_changed" ? w.move_changed : w.failed);
+          : code === "settings_changed" ? w.move_changed : DENIED_REFUSALS.has(code) ? w.denied : w.failed);
     } finally { shell.setBusy(false); }
   }
 
