@@ -518,6 +518,18 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             ir.async_delete_issue(self.hass, DOMAIN, self.refresh_issue_id)
             _LOGGER.info("Supervision refresh recovered")
 
+    @callback
+    def empty_listener_slots(self) -> None:
+        """Leave every listener nothing to listen to, whatever supervision does.
+
+        Turning the listeners' source off empties their BSSID slots and their radio to follow
+        at once. While supervision runs the next refresh does it; while it is paused no
+        refresh runs, so the option update calls this instead. A listener that is offline
+        then is emptied by the first refresh after supervision resumes.
+        """
+        self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(er.async_get(self.hass)),
+                         self.topology, False, dt_util.utcnow().timestamp(), self.listener_radios)
+
     @property
     def refresh_issue_id(self) -> str:
         """Return the Repairs issue identifier for refresh failures of this entry."""

@@ -348,5 +348,102 @@ class Capabilities(unittest.TestCase):
             self.assertIn(getattr(event, "standard", None), (None, "wifi4", "wifi5"))
 
 
+class Bounds(unittest.TestCase):
+    """A beacon can announce anything, and a card write anything: only what the contract can name is kept."""
+
+    def heard(self, frame: bytes) -> RadioBeacon:
+        found = decode(frame, DECLARED)
+        assert isinstance(found, RadioBeacon)
+        return found
+
+    def test_a_name_longer_than_the_standard_allows_is_no_name(self) -> None:
+        self.assertEqual(self.heard(beacon(AP_24, 2437, ssid=b"A" * 32)).ssid, "A" * 32)
+        self.assertIsNone(self.heard(beacon(AP_24, 2437, ssid=b"A" * 33)).ssid)
+        self.assertIsNone(self.heard(beacon(AP_24, 2437, ssid=b"A" * 40)).ssid, "nothing is published in its place")
+
+    def test_a_channel_that_does_not_exist_on_the_band_heard_leaves_the_one_heard(self) -> None:
+        for announced, kept in ((6, 6), (5, 5), (14, 14), (0, 6), (15, 6), (149, 6), (251, 6)):
+            with self.subTest(announced=announced):
+                self.assertEqual(self.heard(beacon(AP_24, 2437, Dot11Elt(ID=3, info=bytes([announced])))).channel, kept)
+        # The same through the HT element of a 5 GHz radio, and the HE element of a 6 GHz one.
+        self.assertEqual(self.heard(beacon(AP_5, 5240, Dot11Elt(ID=61, info=bytes([6, 0]) + bytes(20)))).channel, 48)
+        self.assertEqual(self.heard(beacon(AP_5, 5240, Dot11Elt(ID=61, info=bytes([44, 0]) + bytes(20)))).channel, 44)
+        six = frozenset({AP_6})
+        for primary, kept in ((37, 37), (250, 1)):
+            found = decode(beacon(AP_6, 5955, he_6ghz(primary, 2)), six)
+            assert isinstance(found, RadioBeacon)
+            self.assertEqual(found.channel, kept)
+
+    def test_a_frequency_outside_the_three_bands_says_nothing(self) -> None:
+        for frequency in (632, 2399, 2500, 5900, 7125, 55672):
+            with self.subTest(frequency=frequency):
+                self.assertIsNone(decode(beacon(AP_5, frequency), DECLARED))
+                self.assertIsNone(decode(data(AP_5, CLIENT, AP_5, to_ds=True, from_ds=False, frequency=frequency), DECLARED))
+
+    def test_a_signal_above_zero_is_no_signal(self) -> None:
+        self.assertEqual(self.heard(beacon(AP_5, 5240, signal=0)).rssi, 0)
+        self.assertIsNone(self.heard(beacon(AP_5, 5240, signal=60)).rssi)
+        client = decode(data(AP_5, CLIENT, AP_5, to_ds=True, from_ds=False, signal=1), DECLARED)
+        assert isinstance(client, ClientFrame)
+        self.assertIsNone(client.rssi)
+
+    def test_whatever_is_heard_what_is_published_follows_the_contract(self) -> None:
+        """A fixed-seed probe: frames altered at random, tracked, then every payload checked against the contract."""
+        import json
+        from pathlib import Path
+
+        from hnc_listener.channels import band_of, frequency_of
+        from hnc_listener.contract import client_attributes, radio_attributes, radio_measures
+        from hnc_listener.tracker import Tracker
+
+        try:
+            import jsonschema
+        except ImportError:
+            validator = None
+        else:
+            schema = json.loads((Path(__file__).resolve().parent.parent / "contract.schema.json").read_text(encoding="utf-8"))
+            validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+        seeds = [
+            data(AP_5, CLIENT, AP_5, to_ds=True, from_ds=False), data(CLIENT, AP_5, AP_5, to_ds=False, from_ds=True),
+            management(0, AP_5, CLIENT, AP_5), management(11, AP_5, CLIENT, AP_5),
+            beacon(AP_5, 5240), beacon(AP_24, 2437, rsn(2), WPA, WMM, BSS_LOAD, RRM, EXTENDED_BSS_TRANSITION, MOBILITY_DOMAIN),
+            beacon(AP_5, 5955, HE, he_6ghz(1, 3), rsn(8)), beacon(AP_24, 2437, load(6, 104), rsn(1), DSSS_11),
+            association(CLIENT, AP_5, HT_CAPABILITIES, VHT_CAPABILITIES, HE_CAPABILITIES, EHT_CAPABILITIES, operating_classes(81, 115, 131)),
+        ]
+        chance = random.Random(20261222)
+        tracker = Tracker(away_after=300, forget_after=7 * 86_400)
+        tracker.set_declared(DECLARED)
+        now, kept = 1_767_000_000.0, 0
+        for seed in seeds:
+            for _ in range(700):
+                altered = bytearray(seed)
+                for _ in range(chance.randint(0, 5)):
+                    altered[chance.randrange(len(altered))] = chance.randrange(256)
+                if chance.random() < 0.2:
+                    altered = altered[:chance.randrange(len(altered) + 1)]
+                now += 0.7
+                event = decode(bytes(altered), DECLARED)
+                if event is None:
+                    continue
+                kept += 1
+                self.assertIn(event.bssid, DECLARED)
+                self.assertIsNotNone(band_of(event.frequency))
+                self.assertTrue(event.rssi is None or -128 <= event.rssi <= 0)
+                if isinstance(event, RadioBeacon):
+                    self.assertTrue(event.ssid is None or len(event.ssid.encode()) <= 96, "32 bytes, each read as three at most")
+                    self.assertTrue(event.channel is None or frequency_of(event.channel, band_of(event.frequency) or "") is not None)
+                    tracker.beacon(event, now)
+                else:
+                    tracker.client_frame(event, now)
+                tracker.tick(now)
+                if validator is None:
+                    continue
+                payloads = [payload for radio in tracker.radios.values() for payload in (radio_attributes(radio), radio_measures(radio))]
+                payloads += [client_attributes(client, tracker.radios.get(client.bssid)) for client in list(tracker.clients.values())[:3]]
+                for payload in payloads:
+                    self.assertEqual([error.message for error in validator.iter_errors(json.loads(payload))], [])
+        self.assertGreater(kept, 1000, "the probe reaches the tracker")
+
+
 if __name__ == "__main__":
     unittest.main()

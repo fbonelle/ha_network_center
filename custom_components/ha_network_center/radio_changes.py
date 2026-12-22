@@ -71,7 +71,8 @@ def radio_readings(nodes: Iterable[Any], heard: Mapping[str, Mapping[str, Any]])
     A radio broadcasts every network on one channel: its BSSIDs give one reading, the first
     one heard in address order. A network name is protected the same way on the radios of an
     equipment, except on 6 GHz where only the newest protection exists: the 6 GHz BSSIDs are
-    read only for a network that is broadcast nowhere else.
+    read only for a network that is broadcast nowhere else. A BSSID declared without a
+    network name still gives its radio's channel, and no protection: there is no name to tell.
     """
     readings: list[Reading] = []
     for node in nodes:
@@ -87,7 +88,8 @@ def radio_readings(nodes: Iterable[Any], heard: Mapping[str, Mapping[str, Any]])
                                             radio_place(node.wifi_radios, address)))
                     break
             for network in radio.networks:
-                facts = heard.get(network.bssid) if network.bssid else None
+                # A BSSID declared without a name is no network to tell the protection of.
+                facts = heard.get(network.bssid) if network.bssid and network.ssid else None
                 if facts is not None and facts.get("security") in SECURITIES:
                     protections.setdefault(network.ssid, {}).setdefault(radio.band_ghz == _SIX_GHZ, set()).add(facts["security"])
         for ssid, by_band in protections.items():
@@ -104,7 +106,7 @@ def declared_subjects(nodes: Iterable[Any]) -> set[tuple[str, str, str]]:
             addresses = sorted(network.bssid for network in radio.networks if network.bssid)
             if addresses and radio.band_ghz is not None:
                 found.add((CHANNEL, str(node.node_id), addresses[0]))
-            found.update((SECURITY, str(node.node_id), network.ssid) for network in radio.networks if network.bssid)
+            found.update((SECURITY, str(node.node_id), network.ssid) for network in radio.networks if network.bssid and network.ssid)
     return found
 
 
@@ -246,14 +248,16 @@ def security_findings(nodes: Iterable[Any], heard: Mapping[str, Mapping[str, Any
     ``open``: a network broadcast without a password, with the equipment that broadcast it
     so. ``mismatch``: a network that its radios protect in more than one way, each way with
     its equipment; the 6 GHz radios, on which only the newest protection exists, are not
-    compared. Each finding carries its ``token`` and whether it was marked as ``seen``.
+    compared. A BSSID declared without a network name is left out: a finding names its
+    network. Each finding carries its ``token`` and whether it was marked as ``seen``.
     """
     by_network: dict[str, dict[str, set[str]]] = {}
     open_on: dict[str, set[str]] = {}
     for node in nodes:
         for radio in node.wifi_radios:
             for network in radio.networks:
-                facts = heard.get(network.bssid) if network.bssid else None
+                # A BSSID declared without a name has no network to name in a finding.
+                facts = heard.get(network.bssid) if network.bssid and network.ssid else None
                 protection = facts.get("security") if facts is not None else None
                 if protection not in SECURITIES:
                     continue

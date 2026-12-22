@@ -17,7 +17,7 @@ import struct
 from dataclasses import dataclass
 
 from .addresses import is_unicast
-from .channels import band_of, channel_of
+from .channels import band_of, channel_of, frequency_of
 
 # Radiotap fields read, by bit of the first presence word: (alignment, size).
 _RT_TSFT, _RT_FLAGS, _RT_RATE, _RT_CHANNEL, _RT_FHSS, _RT_SIGNAL = range(6)
@@ -40,6 +40,8 @@ _HEADER = 24
 # Timestamp, beacon interval and capabilities precede the elements of a beacon.
 _BEACON_FIXED = 12
 
+# A network name is at most 32 bytes long (IEEE 802.11-2020 §9.4.2.2); the element could hold 255.
+_SSID_LONGEST = 32
 _EID_SSID, _EID_DSSS, _EID_HT_OPERATION, _EID_VHT_OPERATION, _EID_EXTENSION = 0, 3, 61, 192, 255
 _EID_BSS_LOAD, _EID_RSN, _EID_MOBILITY_DOMAIN, _EID_RRM_CAPABILITIES = 11, 48, 54, 70
 _EID_EXTENDED_CAPABILITIES, _EID_VENDOR = 127, 221
@@ -132,6 +134,9 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
     if radiotap is None:
         return None
     start, frequency, rssi, has_fcs = radiotap
+    if band_of(frequency) is None:
+        # A frequency outside the three bands is no Wi-Fi channel the contract can name.
+        return None
     frame = data[start:-4] if has_fcs else data[start:]
     if len(frame) < _HEADER:
         return None
@@ -186,7 +191,9 @@ def _radiotap(data: bytes) -> tuple[int, int, int | None, bool] | None:
         elif bit == _RT_CHANNEL:
             frequency = struct.unpack_from("<H", data, offset)[0]
         elif bit == _RT_SIGNAL:
-            rssi = struct.unpack_from("<b", data, offset)[0]
+            # A signal is received below 0 dBm; a card that writes more wrote no signal.
+            signal = struct.unpack_from("<b", data, offset)[0]
+            rssi = signal if signal <= 0 else None
         offset += size
     if not frequency or flags & _FLAG_BAD_FCS:
         return None
@@ -347,20 +354,25 @@ def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0, rssi: i
     """The network name, channel, width, Wi-Fi generation, protection, roaming aids and load a beacon announces."""
     elements = _elements(body)
     raw = elements.get(_EID_SSID, b"")
-    ssid = raw.decode("utf-8", errors="replace") if raw.strip(b"\x00") else None
+    # A name longer than the standard allows is no name: nothing is published in its place.
+    ssid = raw.decode("utf-8", errors="replace") if raw.strip(b"\x00") and len(raw) <= _SSID_LONGEST else None
     # A 6 GHz radio carries neither the DSSS nor the HT element: it names its primary channel
     # and its width in the HE Operation element.
-    six = _six_ghz_operation(elements) if band_of(frequency) == "6" else None
-    channel = channel_of(frequency)
+    band = band_of(frequency)
+    six = _six_ghz_operation(elements) if band == "6" else None
+    announced = None
     if dsss := elements.get(_EID_DSSS):
-        channel = dsss[0]
+        announced = dsss[0]
     elif (ht := elements.get(_EID_HT_OPERATION)) and ht[0]:
-        channel = ht[0]
+        announced = ht[0]
     elif six is not None:
-        channel = six[0]
+        announced = six[0]
+    # A radio names its own channel, which a card tuned beside it still hears. A number that
+    # does not exist on the band the frame was heard on is no channel: the one heard stands.
+    channel = announced if announced and band and frequency_of(announced, band) is not None else channel_of(frequency)
     stations, utilization = _load(elements)
     return RadioBeacon(
-        bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band_of(frequency)),
+        bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band),
         _security(elements, capability), _roaming(elements, capability), stations, utilization, rssi,
     )
 

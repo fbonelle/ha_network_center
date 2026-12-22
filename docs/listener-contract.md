@@ -26,7 +26,7 @@ QoS 1 and retained, except the commands.
 
 | Topic | Payload |
 | --- | --- |
-| `status` | `online`, or `offline` (the last will). Every entity of the listener uses it as availability. |
+| `status` | `online`, or `offline`: the last will of a session that broke, and the listener's own last message when it stops, since a broker publishes no last will for a session closed cleanly. Every entity of the listener uses it as availability. |
 | `info` | The listener's state and description (JSON, see below). |
 | `health` | What the listener measures of itself (JSON): its measure sensors read it. |
 | `bssids/<n>` | Slot `n` (1–4): the BSSIDs it holds, as the listener applies them. |
@@ -108,7 +108,9 @@ disassociation make no client present; frames between two declared radios and fo
 frames (mesh backhaul) are not clients.
 It is `home` from its first frame, `not_home` once it has not been heard for five minutes
 (`AWAY_AFTER_SECONDS`), and its entity is removed, with every retained message of the client
-cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`).
+cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A removal the broker
+did not receive (no session at that moment, or a publication it lost) is kept and sent by the
+next session, unless the client was heard again meanwhile; the same holds for a radio.
 
 Attributes (`client/<mac>/attributes`):
 
@@ -144,8 +146,8 @@ longer declared has its entity removed.
 
 | Field | Meaning |
 | --- | --- |
-| `contract`, `bssid`, `ssid` | Contract version, BSSID, announced network name (null for a hidden network never named). |
-| `band`, `frequency`, `channel` | Where the beacon was heard; the channel announced by the access point. |
+| `contract`, `bssid`, `ssid` | Contract version, BSSID, announced network name (null for a hidden network never named, and for a name longer than the 32 bytes the standard allows). |
+| `band`, `frequency`, `channel` | Where the beacon was heard; the channel announced by the access point when that number exists on the band the beacon was heard on, and otherwise the channel of the frequency it was heard on. |
 | `channel_width` | 20, 40, 80, 160 or 320 MHz, from the operation elements. |
 | `standard` | `wifi4`, `wifi5`, `wifi6`, `wifi6e` or `wifi7`: the newest operation element announced. The HE generation is `wifi6` on 2.4 and 5 GHz and `wifi6e` on 6 GHz. |
 | `security` | How the network is protected, from the capability field, the RSN element and the vendor element of the first WPA: `open`, `owe` (encrypted without a password), `wep`, `wpa`, `wpa_wpa2`, `wpa2`, `wpa2_wpa3`, `wpa3` or `enterprise` (a sign-in per user, 802.1X). Null until it is read, and when the elements cannot be read. |
@@ -216,6 +218,10 @@ client joins the inventory by its `mac`. Since a listener publishes a client on 
 such a tracker counts whatever its age while the listener's status is available and
 `listening`; a listener that is offline, idle or in error says nothing through the trackers it
 left. Between two listeners that hear one client, or one radio, the most recent report decides.
+Network Center reads these attributes as it would any text: a time (`last_seen_ts`,
+`heard_ts`, `follow_since_ts`) only when it is a finite number after the epoch and no later
+than a day after Home Assistant's own clock, a channel only when it exists on the band of the
+frame, and nothing from a value of another type.
 A radio's `channel_width` and `standard` are offered in the radio window, never written without
 the administrator, and the BSSID a client is heard with tells which radio of its access point
 serves it. A radio's `security`, `roaming` and load are shown on the record of its equipment;
@@ -237,3 +243,14 @@ every six hours. With a radio to follow (see above) the listener stays on that r
 and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
 away from its own: the listener goes by the channel the beacon announces. The listener
 transmits nothing: monitor mode only receives.
+
+## What is never published
+
+A beacon can announce anything and a card can write anything, so a listener publishes only
+what this contract can name: a frame heard on a frequency outside the three bands says
+nothing, a signal above 0 dBm is published as null, a network name longer than 32 bytes is
+left out, and a channel that does not exist on the band heard is replaced by the channel of
+the frequency. These bounds keep a malformed frame from breaking a reader; they prove nothing
+about who sent it. Anyone within radio range can send a beacon that carries a declared BSSID,
+and what such a beacon announces (a channel of the band, a protection, a load) is read like
+any other: a listener reports what is on the air, and identifies no sender.

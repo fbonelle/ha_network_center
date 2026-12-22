@@ -215,6 +215,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
             stop.set()
             await run
         self.assertEqual(card.monitor, ["enter", "leave"], "the card is given back")
+        self.assertEqual(broker.published[-1], (f"{BASE}/status", "offline"), "its last message says that it stops")
         self.assertTrue(_Capture.last is not None and _Capture.last.closed)
         self.assertFalse(json.loads(self.health.read_text())["healthy"], "a stopped service no longer reads healthy")
         with mock.patch.dict(os.environ, {"HEALTH_FILE": str(self.health)}):
@@ -278,8 +279,101 @@ class Run(unittest.IsolatedAsyncioTestCase):
         found = Service(self.config, card=_Card())  # type: ignore[arg-type]
         found._client = Lossy()  # type: ignore[assignment]
         with self.assertLogs("hnc_listener.service", "DEBUG") as logs:
-            await found._publish("topic", "payload")
+            self.assertFalse(await found._publish("topic", "payload"), "the caller knows that nothing was received")
         self.assertIn("MqttError", logs.output[0])
+        found._client = None
+        self.assertFalse(await found._publish("topic", "payload"), "nor without a broker")
+
+    async def test_a_broker_that_no_longer_answers_does_not_hold_the_stop(self) -> None:
+        class Silent(_Broker):
+            leaving = False
+
+            async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+                if self.leaving:
+                    await asyncio.sleep(3600)
+                await super().publish(topic, payload, qos, retain)
+
+        broker = Silent()
+        with mock.patch.object(service_module, "_GOODBYE", 0.02):
+            s, stop, run = self.start(broker, _Card())
+            await _until(lambda: _in_session(broker), "the session")
+            broker.leaving = True
+            stop.set()
+            await asyncio.wait_for(run, 2)
+        self.assertNotIn((f"{BASE}/status", "offline"), broker.published)
+
+    async def forgetting(self, heard_again: bool) -> tuple[_Broker, Service, list[str]]:
+        """A client forgotten while no broker is connected, then the broker back."""
+        class Away(_Broker):
+            away = False
+
+            async def __aenter__(self) -> _Broker:
+                if self.away:
+                    self.sessions += 1
+                    raise aiomqtt.MqttError("refused")
+                return await super().__aenter__()
+
+        broker, clock = Away(), [1_767_000_000.0]
+        found = Service(dataclasses.replace(self.config, forget_after=3600.0), card=_Card(), clock=lambda: clock[0])  # type: ignore[arg-type]
+        found._mqtt_client = lambda: broker  # type: ignore[method-assign,assignment,return-value]
+        stop = asyncio.Event()
+        run = asyncio.create_task(found.run(stop))
+        topics = []
+        try:
+            with self.assertLogs("hnc_listener.service", "WARNING"):
+                await _until(lambda: _in_session(broker), "the session")
+                topics = found._require_contract().client_removal(CLIENT)
+                broker.send(f"{BASE}/bssids/1/set", "02005e000001")
+                capture = _Capture.last
+                assert capture is not None
+                await _until(lambda: capture.declared == frozenset({AP_5}), "the declared BSSID")
+                capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
+                capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+                await _until(lambda: broker.last(topics[1]) == "home", "the client")
+                # The broker goes away, and the client is silent for longer than it is remembered.
+                broker.away = True
+                broker.drop()
+                await _until(lambda: found._client is None, "the lost session")
+                clock[0] += 7200.0
+                await _until(lambda: CLIENT not in found._tracker.clients, "the client forgotten")
+                self.assertIn((service_module.Kind.CLIENT, CLIENT), found._removals, "its removal waits for a broker")
+                self.assertEqual(broker.last(topics[0]) == "", False, "nothing could be sent")
+                if heard_again:
+                    capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
+                    await _until(lambda: CLIENT in found._tracker.clients, "the client heard again")
+                broker.away = False
+                await _until(lambda: found._client is broker and not found._removals, "the broker back and nothing left to remove")
+        finally:
+            stop.set()
+            await run
+        return broker, found, topics
+
+    async def test_a_removal_the_broker_did_not_receive_is_sent_by_the_next_session(self) -> None:
+        broker, _found, topics = await self.forgetting(heard_again=False)
+        self.assertEqual([broker.last(topic) for topic in topics], ["", "", ""], "the entity and its retained messages are cleared")
+
+    async def test_a_client_heard_again_before_the_broker_is_back_is_not_removed(self) -> None:
+        broker, _found, topics = await self.forgetting(heard_again=True)
+        self.assertNotIn((topics[0], ""), broker.published, "its entity is never withdrawn")
+        self.assertEqual(broker.last(topics[1]), "home")
+
+    async def test_a_removal_the_broker_loses_stays_to_send(self) -> None:
+        class Lossy(_Broker):
+            async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+                if payload == "":
+                    raise aiomqtt.MqttError("lost")
+                await super().publish(topic, payload, qos, retain)
+
+        found = Service(self.config, card=_Card())  # type: ignore[arg-type]
+        found._contract = service_module.Contract(LISTENER, "Listener", "en", "Wi-Fi listener (Docker)", "homeassistant")
+        found._client = Lossy()  # type: ignore[assignment]
+        removal = service_module.Change(service_module.Kind.CLIENT, CLIENT, service_module.Action.REMOVE)
+        with self.assertLogs("hnc_listener.service", "DEBUG"):
+            await found._publish_change(removal)
+        self.assertEqual(list(found._removals), [(service_module.Kind.CLIENT, CLIENT)])
+        found._client = _Broker()  # type: ignore[assignment]
+        await found._publish_change(removal)
+        self.assertEqual(found._removals, {})
 
 
 class Client(unittest.TestCase):

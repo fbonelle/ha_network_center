@@ -30,7 +30,7 @@ from homeassistant.helpers import device_registry as dr
 
 from .network_sources import bssid as parse_bssid
 from .radio_changes import ROAMING, SECURITIES
-from .radios import BAND_WIDTHS, STANDARD_BANDS
+from .radios import BAND_CHANNELS, BAND_WIDTHS, STANDARD_BANDS
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import signal_level
 
@@ -63,6 +63,9 @@ LISTENER_RADIOS = "listener_radios"
 # A followed radio searched for this long makes its listener one to check: a radio that
 # changes channel is found again within seconds.
 FOLLOW_SILENT_SECONDS = 120.0
+# How far ahead of Home Assistant's own clock a time written by a listener may lie and still
+# be read: the two clocks need not agree to the second, but a later time is no time at all.
+CLOCK_TOLERANCE_SECONDS = 86_400.0
 
 # The bands a listener that does not say which it supports is read as hearing. One that
 # hears 6 GHz says so, and is then given the 6 GHz radios too.
@@ -233,8 +236,21 @@ class Heard:
     at: float
 
 
-def _number(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+def _moment(value: Any, latest: float) -> float | None:
+    """A time a listener wrote, in seconds since the epoch, or nothing when it cannot be one.
+
+    A listener's attributes arrive through MQTT, where any number can be written: a time is
+    read only when it is a finite number, after the epoch and no later than ``latest``. A
+    text, a boolean, a number that is not finite and a date out of reach say nothing, so
+    that no caller ever converts or compares a value that is not a time.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        moment = float(value)
+    except OverflowError:
+        return None
+    return moment if isfinite(moment) and 0 < moment <= latest else None
 
 
 def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None, str]) -> dict[str, Heard]:
@@ -259,7 +275,8 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
             address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
             if mac is None or address is None or address not in radios:
                 continue
-            at = _number(attributes.get("last_seen_ts")) or state.last_reported.timestamp()
+            reported = state.last_reported.timestamp()
+            at = _moment(attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS) or reported
             if (previous := heard.get(mac)) is None or at > previous.at:
                 heard[mac] = Heard(entity_id, address, _BANDS.get(str(attributes.get("band"))), at)
     return heard
@@ -288,7 +305,7 @@ def client_capabilities(index: ListenerIndex, states: Any) -> dict[str, dict[str
             standard = said.get("standard") if said.get("standard") in _STANDARDS else None
             listed = said.get("bands")
             bands = {_BANDS[str(band)] for band in (listed if isinstance(listed, list) else ()) if str(band) in _BANDS}
-            at = _number(said.get("heard_ts"))
+            at = _moment(said.get("heard_ts"), state.last_reported.timestamp() + CLOCK_TOLERANCE_SECONDS)
             if at is None or (standard is None and not bands):
                 continue
             known = found.setdefault(mac, {"bands": [], "at": at})
@@ -327,7 +344,8 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
             continue
         reported[address] = at
         facts: dict[str, Any] = {"bssid": address, "band_ghz": band}
-        if isinstance(channel := attributes.get("channel"), int) and not isinstance(channel, bool) and channel > 0:
+        # A channel is kept only when it exists on the band of the frame: a beacon can announce any number.
+        if type(channel := attributes.get("channel")) is int and channel in BAND_CHANNELS[band]:
             facts["channel"] = channel
         standard = attributes.get("standard")
         if isinstance(standard, str) and band in STANDARD_BANDS.get(standard, ()):
@@ -369,17 +387,21 @@ def _measure(state: State | None) -> float | None:
 
 
 def reception(listener: Listener, states: Any, topology: Topology, bands: Collection[float],
-              limits: Mapping[str, float] = THRESHOLD_DEFAULTS) -> dict[str, Any]:
+              limits: Mapping[str, float] = THRESHOLD_DEFAULTS, followed: str | None = None) -> dict[str, Any]:
     """How well a listener hears the declared radios it is given: how many read good, fair and weak, and how many it does not hear.
 
     A radio is heard as its best BSSID is; the levels are those of a Wi-Fi signal, from the
     thresholds in force. The radios heard weakly are named (their equipment, band and place
-    among the radios of that band), the weakest first, at most ``MAX_WEAK_RADIOS``. A listener
-    whose card reports no signal has no such sensor, and says nothing here.
+    among the radios of that band), the weakest first, at most ``MAX_WEAK_RADIOS``. With
+    ``followed``, one BSSID of the radio chosen for the listener to follow, ``followed`` is the
+    level that radio is heard at, when it is heard: a listener that stays on one radio does not
+    listen to the others, and the panel then says so instead of counting them as not heard. A
+    listener whose card reports no signal has no such sensor, and says nothing here.
     """
     if not any("signal" in sensors for sensors in listener.measures.values()):
         return {}
     counts = {"good": 0, "fair": 0, "weak": 0, "silent": 0}
+    followed_level: str | None = None
     weak: list[tuple[float, dict[str, Any]]] = []
     for node in topology.nodes.values():
         for radio in node.wifi_radios:
@@ -393,10 +415,14 @@ def reception(listener: Listener, states: Any, topology: Topology, bands: Collec
                 continue
             level = signal_level(max(signals), limits)
             counts[level] += 1
+            if followed in addresses:
+                followed_level = level
             if level == "weak":
                 named = followed_radio(topology, addresses[0]) or {}
                 weak.append((max(signals), {key: named[key] for key in ("name", "band_ghz", "index") if key in named}))
     found: dict[str, Any] = {key: value for key, value in counts.items() if value}
+    if followed_level is not None:
+        found["followed"] = followed_level
     if weak:
         found["weak_radios"] = [radio for _signal, radio in sorted(weak, key=lambda item: (item[0], item[1].get("name", "")))][:MAX_WEAK_RADIOS]
     return found
@@ -496,7 +522,7 @@ def follow_state(status: State | None, now: float) -> tuple[str, float | None]:
     state, since = status.attributes.get("follow"), status.attributes.get("follow_since_ts")
     if state not in ("tuned", "searching"):
         return "off", None
-    moment = float(since) if isinstance(since, (int, float)) and not isinstance(since, bool) else None
+    moment = _moment(since, now + CLOCK_TOLERANCE_SECONDS)
     if state == "searching" and moment is not None and now - moment >= FOLLOW_SILENT_SECONDS:
         return "silent", moment
     return state, moment
@@ -608,7 +634,7 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
     reads a number; for one that is offline, since when.
     With the topology, a listener that listens also says how many declared radios it is
     given (a radio counts once, whatever the number of its networks), how well it hears them
-    (``reception``, see ``reception``), whether it can be told
+    (``reception``, see ``reception``, with the level of the radio it follows), whether it can be told
     a radio to follow (``can_follow``), the BSSID that names the radio chosen for it while
     that radio is declared on a band it hears (``follow``), and what it does with it
     (``follow_state``: ``tuned``, ``searching`` or ``silent``, with ``follow_since``).
@@ -629,7 +655,7 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
             row["bands"] = sorted(bands)
             if topology is not None and state == "listening":
                 row["radios"] = declared_radio_count(topology, bands)
-                if heard := reception(listener, hass.states, topology, bands, limits):
+                if heard := reception(listener, hass.states, topology, bands, limits, (chosen or {}).get(listener.listener_id)):
                     row["reception"] = heard
             if isinstance(value := attributes.get("declared"), int) and not isinstance(value, bool):
                 row["declared"] = value

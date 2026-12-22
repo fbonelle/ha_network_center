@@ -55,6 +55,8 @@ _RESTORE_LONGEST = 10.0
 _RECONNECT_FIRST, _RECONNECT_LONGEST = 1.0, 30.0
 # The service reports itself unhealthy after this long without a broker.
 _MQTT_GRACE = 300.0
+# How long the last message of a service that stops may take: the stop never waits for a broker.
+_GOODBYE = 2.0
 
 
 class Service:
@@ -84,6 +86,9 @@ class Service:
         self._counted = (0, 0, clock())
         self._capture: Capture | None = None
         self._contract: Contract | None = None
+        # The removals the broker has not received yet, in order: a client or a radio forgotten
+        # while no broker was connected stays to remove, or its entity would outlive it.
+        self._removals: dict[tuple[Kind, str], None] = {}
         self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
         self._hop_wake = asyncio.Event()
 
@@ -156,7 +161,11 @@ class Service:
         while True:
             try:
                 async with self._mqtt_client() as client:
-                    await self._session(client)
+                    try:
+                        await self._session(client)
+                    except asyncio.CancelledError:
+                        await self._say_offline(client)
+                        raise
             except aiomqtt.MqttError as err:
                 _LOGGER.warning("The MQTT session ended (%s); next attempt in %.0f s", type(err).__name__, delay)
             finally:
@@ -166,6 +175,17 @@ class Service:
             await asyncio.sleep(delay)
             delay = min(delay * 2, _RECONNECT_LONGEST)
 
+    async def _say_offline(self, client: aiomqtt.Client) -> None:
+        """Tell the broker that the listener stops, before the session is closed.
+
+        The broker publishes the last will only for a session that broke. A service that stops
+        closes its session cleanly, so it says ``offline`` itself: otherwise Home Assistant
+        would go on reading the listener as available, and the clients it left as present.
+        """
+        with contextlib.suppress(aiomqtt.MqttError, TimeoutError):
+            async with asyncio.timeout(_GOODBYE):
+                await client.publish(self._require_contract().status_topic, OFFLINE, qos=1, retain=True)
+
     async def _session(self, client: aiomqtt.Client) -> None:
         contract = self._require_contract()
         pending: list[Change] = []
@@ -174,6 +194,10 @@ class Service:
             self._restored = True
         self._client = client
         self._mqtt_down_since = None
+        # What was forgotten while no broker was connected is removed first. A client or a radio
+        # heard again since has left this list when it was announced: it is never withdrawn.
+        for kind, key in list(self._removals):
+            await self._publish_change(Change(kind, key, Action.REMOVE))
         await self._announce_all()
         for change in pending:
             await self._publish_change(change)
@@ -322,11 +346,17 @@ class Service:
 
     async def _publish_change(self, change: Change) -> None:
         contract = self._require_contract()
+        if change.action is Action.REMOVE:
+            # Kept until every message of the removal has reached the broker: the next session sends it again.
+            self._removals[change.kind, change.key] = None
+            topics = contract.client_removal(change.key) if change.kind is Kind.CLIENT else contract.radio_removal(change.key)
+            if all([await self._publish(topic, "") for topic in topics]):
+                del self._removals[change.kind, change.key]
+            return
+        if change.action is Action.ANNOUNCE:
+            # Heard again: its messages replace the ones a removal still waiting would have cleared.
+            self._removals.pop((change.kind, change.key), None)
         if change.kind is Kind.CLIENT:
-            if change.action is Action.REMOVE:
-                for topic in contract.client_removal(change.key):
-                    await self._publish(topic, "")
-                return
             client = self._tracker.clients.get(change.key)
             if client is None:
                 return
@@ -337,10 +367,6 @@ class Service:
                 await self._publish(contract.client_topic(change.key, "state"), HOME if client.home else NOT_HOME)
             if change.action in (Action.ANNOUNCE, Action.ATTRIBUTES):
                 await self._publish(contract.client_topic(change.key, "attributes"), client_attributes(client, radio))
-            return
-        if change.action is Action.REMOVE:
-            for topic in contract.radio_removal(change.key):
-                await self._publish(topic, "")
             return
         found = self._tracker.radios.get(change.key)
         if found is None:
@@ -390,15 +416,20 @@ class Service:
             self._rates = (round(max(heard - counted, 0) * 60 / elapsed), round(max(self._dropped[0] - dropped, 0) * 60 / elapsed))
         self._counted = (heard, self._dropped[0], now)
 
-    async def _publish(self, topic: str, payload: str) -> None:
-        """Publish a retained message; while no broker is connected the next session publishes it all again."""
+    async def _publish(self, topic: str, payload: str) -> bool:
+        """Publish a retained message, and say whether the broker received it.
+
+        While no broker is connected nothing is sent: the next session publishes it all again.
+        """
         client = self._client
         if client is None:
-            return
+            return False
         try:
             await client.publish(topic, payload, qos=1, retain=True)
         except aiomqtt.MqttError as err:
             _LOGGER.debug("A publication was lost (%s); the next session publishes again", type(err).__name__)
+            return False
+        return True
 
     # Capture, channels and time ----------------------------------------------------------
 

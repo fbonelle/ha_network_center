@@ -917,3 +917,182 @@ class RefreshWiringTests(TestCase):
                          {"wifi_capabilities": {"standard": "wifi4", "bands": [2.4], "at": 500.0}})
         rows._wifi_capabilities = {}
         self.assertEqual(NodeRows._radio_payload(rows, topology.nodes[UUID(CLIENT)], {}), {})
+
+
+class BoundedReadingTests(TestCase):
+    """What a listener writes arrives through MQTT, where anything can be written: nothing of it may fail a reading."""
+
+    NOT_A_TIME = (1e18, -1e18, 0, -5, float("inf"), float("nan"), 10 ** 400, True, "900", None, [900])
+
+    def follow_rows(self, since):
+        index = ListenerIndex.read(registry(entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status")))
+        state = status(follow="searching", follow_since_ts=since)
+        hass = MagicMock()
+        hass.states.get = lambda entity: state if entity == "sensor.listener_status" else None
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
+        return (follow_state(state, 1000.0), listener_rows(hass, index, devices, house(), {LISTENER: UP_5}, 1000.0)[0],
+                listeners_to_check(hass, index, devices, True, house(), {LISTENER: UP_5}, 1000.0))
+
+    def test_a_time_a_listener_wrote_is_read_only_when_it_can_be_one(self):
+        doing, row, to_check = self.follow_rows(900)
+        self.assertEqual((doing, row["follow_since"]), (("searching", 900.0), "1970-01-01T00:15:00+00:00"))
+        doing, row, to_check = self.follow_rows(800)
+        self.assertEqual((doing, [item["state"] for item in to_check]), (("silent", 800.0), ["silent"]))
+        for since in self.NOT_A_TIME:
+            with self.subTest(since=repr(since)[:12]):
+                doing, row, to_check = self.follow_rows(since)
+                self.assertEqual((doing, "follow_since" in row, to_check), (("searching", None), False, []),
+                                 "the listener still says what it does, without a time that is none")
+        doing, row, _ = self.follow_rows(1000.0 + listeners.CLOCK_TOLERANCE_SECONDS + 1)
+        self.assertEqual((doing, "follow_since" in row), (("searching", None), False), "later than the clocks may differ by")
+        self.assertEqual(self.follow_rows(1000.0 + listeners.CLOCK_TOLERANCE_SECONDS)[0], ("searching", 1000.0 + 86_400.0))
+
+    def test_a_client_time_that_is_none_falls_back_on_the_report_of_its_tracker(self):
+        index = ListenerIndex.read(registry(entry("sensor.listener_status", "status"), entry("device_tracker.phone", "client_020000000021")))
+        radios = {UP_5: UPSTAIRS}
+        for seen in self.NOT_A_TIME:
+            with self.subTest(seen=repr(seen)[:12]):
+                tracker = State("device_tracker.phone", "home", {"mac": PHONE, "bssid": UP_5, "band": "5", "last_seen_ts": seen,
+                                                                "capabilities": {"standard": "wifi6", "bands": ["5"], "heard_ts": seen}})
+                states = Index({"sensor.listener_status": status(), "device_tracker.phone": tracker})
+                self.assertEqual(heard_clients(index, states, radios)[PHONE].at, tracker.last_reported.timestamp())
+                self.assertEqual(client_capabilities(index, states), {}, "what it said is kept with the time it was learnt, or not at all")
+
+    def test_a_channel_is_kept_only_when_it_exists_on_the_band_of_the_frame(self):
+        index = ListenerIndex.read(registry(entry("sensor.listener_status", "status"), entry("sensor.radio", "radio_5ee9317a4006")))
+        for band, channel, kept in (("5", 36, True), ("5", 177, True), ("5", 6, False), ("5", 251, False), ("5", 0, False),
+                                    ("2.4", 14, True), ("2.4", 149, False), ("6", 233, True), ("6", 234, False), ("5", True, False),
+                                    ("5", 36.0, False), ("5", "36", False)):
+            with self.subTest(band=band, channel=channel):
+                states = Index({"sensor.listener_status": status(),
+                                "sensor.radio": State("sensor.radio", "x", {"bssid": UP_5, "band": band, "channel": channel})})
+                self.assertEqual("channel" in heard_radios(index, states, {UP_5: UPSTAIRS})[UP_5], kept)
+
+    def test_any_attributes_are_read_without_failing(self):
+        """A fixed-seed probe: every entity of a listener holding any state and any attributes."""
+        import json
+        import random
+        chance = random.Random(20261222)
+        junk = [None, True, False, 0, -1, 1, 900, 1_700_000_000, 2 ** 40, -2 ** 40, 10 ** 400, 3.5, float("nan"), float("inf"), "", "x" * 300,
+                "5", "2.4", "6", "wifi6", "home", PHONE, UP_5, UP_24, [], [1, "a", None], ["k", "v", "r", 7], {},
+                {"standard": 1, "bands": "x", "heard_ts": "y"}, {"standard": "wifi6e", "bands": ["2.4", 5, None, "6"], "heard_ts": float("nan")},
+                {"standard": "wifi4", "bands": ["2.4"], "heard_ts": 1e308}, "tuned", "searching", ["2.4", "5", "6", 7], -52, "-52", 251, 149, 36]
+        keys = ["mac", "bssid", "band", "last_seen_ts", "channel", "channel_width", "standard", "security", "roaming", "capabilities",
+                "supported_bands", "follow", "follow_since_ts", "declared", "dropped", "frequency", "listener_rssi", "ssid"]
+        values = ["home", "not_home", "unknown", "unavailable", "listening", "idle", "error", "", "36", "-52", "nan", "1e400", "70", "-1"]
+        compacts = ["5ee9317a4005", "5ee9317a4006", "5ee9317a5016"]
+        entries = [entry("sensor.listener_status", "status"), entry("text.listener_follow", "follow"), *slot_entries(),
+                   entry("device_tracker.phone", "client_020000000021"), entry("device_tracker.laptop", "client_020000000022"),
+                   entry("sensor.frames", "frames"), entry("sensor.dropped", "dropped"), entry("sensor.clients", "clients")]
+        for compact in compacts:
+            entries += [entry(f"sensor.radio_{compact}", f"radio_{compact}"), entry(f"sensor.st_{compact}", f"radio_{compact}_stations"),
+                        entry(f"sensor.ut_{compact}", f"radio_{compact}_utilization"), entry(f"sensor.sig_{compact}", f"radio_{compact}_signal")]
+        found = registry(*entries)
+        index = ListenerIndex.read(found)
+        topology, radios = house(), {UP_5: UPSTAIRS, UP_24: UPSTAIRS, CELLAR_24: CELLAR}
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
+        for _ in range(2000):
+            states = Index({item.entity_id: State(item.entity_id, chance.choice(values),
+                                                  {key: chance.choice(junk) for key in chance.sample(keys, chance.randint(0, len(keys)))})
+                            for item in entries if chance.random() < 0.9})
+            if chance.random() < 0.6:
+                listening = states.get("sensor.listener_status")
+                states["sensor.listener_status"] = State("sensor.listener_status", "listening", listening.attributes if listening else {})
+            hass = MagicMock()
+            hass.states.get = states.get
+            state = states.get("sensor.listener_status")
+            read = [listener_state(state), sorted(supported_bands(state)), follow_state(state, 1000.0),
+                    {mac: [heard.bssid, heard.band_ghz, heard.at] for mac, heard in heard_clients(index, states, radios).items()},
+                    client_capabilities(index, states), heard_radios(index, states, radios),
+                    reception(index.listeners[LISTENER], states, topology, {2.4, 5.0}),
+                    listener_rows(hass, index, devices, topology, {LISTENER: UP_5}, 1000.0),
+                    listeners_to_check(hass, index, devices, True, topology, {LISTENER: UP_5}, 1000.0),
+                    [tracker_is_current(found.entities[tracker], states.get(tracker), states, found)
+                     for tracker in ("device_tracker.phone", "device_tracker.laptop")]]
+            # What is published holds no number that is not finite: such a number has no JSON form.
+            json.dumps(read, allow_nan=False)
+
+
+class PausedSourceTests(TestCase):
+    """Turning the listeners' source off leaves them nothing to listen to, supervision paused or not."""
+
+    def runtime(self, paused):
+        from custom_components.ha_network_center.coordinator import Runtime
+        from custom_components.ha_network_center.topology import Topology
+
+        with patch("custom_components.ha_network_center.storage.Store"):
+            runtime = Runtime(MagicMock(), Topology([]), "synthetic-entry", None)
+        runtime.absence_store = MagicMock()
+        runtime.paused_since = 100.0 if paused else None
+        runtime.listener_slots.reconcile = MagicMock(return_value=0)
+        for name in ("request_refresh", "refresh", "publish_fields", "start", "stop"):
+            setattr(runtime, name, MagicMock())
+        return runtime
+
+    def options(self, *, off, enabled):
+        from custom_components.ha_network_center.const import SUPERVISION_CHANGED_AT, SUPERVISION_ENABLED
+        from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES
+
+        return {DISABLED_SOURCES: [LISTENER_SOURCE] if off else [], SUPERVISION_ENABLED: enabled, SUPERVISION_CHANGED_AT: 100.0}
+
+    def test_the_source_turned_off_during_a_pause_empties_the_listeners_at_once(self):
+        runtime = self.runtime(paused=True)
+        with patch("custom_components.ha_network_center.coordinator.er"):
+            runtime.apply_supervision_options(self.options(off=True, enabled=False))
+            runtime.listener_slots.reconcile.assert_called_once()
+            self.assertIs(runtime.listener_slots.reconcile.call_args.args[2], False, "every slot and the radio to follow are emptied")
+            runtime.apply_supervision_options(self.options(off=True, enabled=False))
+            runtime.listener_slots.reconcile.assert_called_once()
+
+    def test_a_pause_and_the_source_turned_off_in_one_save_empty_them_too(self):
+        runtime = self.runtime(paused=False)
+        with patch("custom_components.ha_network_center.coordinator.er"):
+            runtime.apply_supervision_options(self.options(off=True, enabled=False))
+        self.assertEqual(runtime.paused_since, 100.0)
+        runtime.listener_slots.reconcile.assert_called_once()
+        self.assertIs(runtime.listener_slots.reconcile.call_args.args[2], False)
+
+    def test_while_supervision_runs_the_refresh_empties_them(self):
+        runtime = self.runtime(paused=False)
+        runtime.apply_supervision_options(self.options(off=True, enabled=True))
+        runtime.listener_slots.reconcile.assert_not_called()
+        runtime.request_refresh.assert_called()
+
+    def test_the_source_turned_on_or_a_start_empties_nothing(self):
+        runtime = self.runtime(paused=True)
+        runtime.apply_supervision_options(self.options(off=False, enabled=False))
+        runtime.apply_supervision_options(self.options(off=True, enabled=False), refresh=False)
+        runtime.listener_slots.reconcile.assert_not_called()
+
+
+class FollowedReceptionTests(TestCase):
+    """A listener that follows a radio says how well it hears that one: the others are not listened to."""
+
+    def heard(self, signals, followed):
+        found = registry(entry("sensor.listener_status", "status"),
+                         *(entry(f"sensor.signal_{compact}", f"radio_{compact}_signal") for compact in signals))
+        index = ListenerIndex.read(found)
+        states = Index({f"sensor.signal_{compact}": State(f"sensor.signal_{compact}", value) for compact, value in signals.items()})
+        return reception(index.listeners[LISTENER], states, house(), {2.4, 5.0}, followed=followed)
+
+    def test_the_level_of_the_followed_radio_is_told_when_it_is_heard(self):
+        signals = {"5ee9317a4005": "unknown", "5ee9317a4006": "-52", "5ee9317a5016": "unknown"}
+        self.assertEqual(self.heard(signals, UP_5), {"good": 1, "silent": 2, "followed": "good"})
+        self.assertEqual(self.heard({**signals, "5ee9317a4006": "-81"}, UP_5)["followed"], "weak")
+        self.assertNotIn("followed", self.heard(signals, None), "no radio is chosen for it")
+        self.assertNotIn("followed", self.heard(signals, UP_24), "the radio it follows gives no signal")
+        self.assertNotIn("followed", self.heard(signals, "5e:e9:31:7a:99:99"), "a BSSID no radio declares")
+
+    def test_the_row_of_the_network_sources_carries_it(self):
+        index = ListenerIndex.read(registry(entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status"),
+                                            entry("sensor.signal", "radio_5ee9317a4006_signal")))
+        states = {"sensor.listener_status": status(follow="tuned", follow_since_ts=900), "sensor.signal": State("sensor.signal", "-66")}
+        hass = MagicMock()
+        hass.states.get = states.get
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
+        row = listener_rows(hass, index, devices, house(), {LISTENER: UP_5}, 1000.0)[0]
+        self.assertEqual((row["follow_state"], row["reception"]["followed"]), ("tuned", "fair"))
+        self.assertNotIn("followed", listener_rows(hass, index, devices, house(), {}, 1000.0)[0]["reception"])

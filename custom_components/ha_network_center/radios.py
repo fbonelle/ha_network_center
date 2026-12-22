@@ -27,6 +27,9 @@ STANDARD_BANDS: Mapping[str, tuple[float, ...]] = {
 STANDARDS = tuple(STANDARD_BANDS)
 # The widest channel a band allows; 320 MHz also needs Wi-Fi 7.
 BAND_WIDTHS: Mapping[float, tuple[int, ...]] = {2.4: (20, 40), 5: (20, 40, 80, 160), 6: (20, 40, 80, 160, 320)}
+# The channel numbers that exist on each band: 1 to 14 on 2.4 GHz, 32 to 177 on 5 GHz and
+# 1 to 233 on 6 GHz. A channel heard outside them is no channel of that band.
+BAND_CHANNELS: Mapping[float, range] = {2.4: range(1, 15), 5: range(32, 178), 6: range(1, 234)}
 PURPOSES = ("main", "iot", "guest")
 MESH_ROLES = ("controller", "agent", "standalone")
 BACKHAULS = ("wired", "wireless")

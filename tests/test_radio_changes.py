@@ -473,3 +473,67 @@ class JournalTests(TestCase):
             told += len(self.track(runtime, heard(R_5B=(channel, None)), now + STABLE))
             now += STABLE + 10
         self.assertEqual(told, 1)
+
+
+class UnnamedNetworkTests(TestCase):
+    """A BSSID declared without a network name gives its radio's channel, and no protection to tell."""
+
+    UNNAMED = "02:00:5e:20:03:12"
+
+    def nodes(self):
+        records = {
+            ROUTER: {"name": "Router", "node_type": "router", "is_root": True, "wifi_radios": [
+                {"band_ghz": 5, "networks": [{"ssid": "Demo", "bssid": R_5A}, {"bssid": self.UNNAMED}]},
+                {"band_ghz": 2.4, "networks": [{"bssid": R_24}]}]},
+        }
+        return radio_nodes(parse_nodes([NODE({"node_id": key, **value}) for key, value in records.items()]))
+
+    def test_a_named_and_an_unnamed_network_heard_together_break_nothing(self):
+        nodes = self.nodes()
+        facts = heard(R_5A=(36, "wpa2"), R_24=(1, "open"))
+        facts[self.UNNAMED] = {"bssid": self.UNNAMED, "channel": 36, "security": "wpa3"}
+        self.assertEqual(security_findings(nodes, facts, ()), [], "an unnamed network is neither open nor a second protection")
+        readings = radio_readings(nodes, facts)
+        self.assertEqual([(r.field, r.subject, r.value) for r in readings],
+                         [(CHANNEL, R_5A, 36), (CHANNEL, R_24, 1), (SECURITY, "Demo", "wpa2")],
+                         "the unnamed BSSIDs still give the channel of their radio")
+        tracker = RadioChangeTracker()
+        tracker.observe(readings, 0.0)
+        tracker.settle(STABLE, STABLE, WINDOW)
+        self.assertEqual(tracker.export(), [[CHANNEL, ROUTER, R_24, 1], [CHANNEL, ROUTER, R_5A, 36], [SECURITY, ROUTER, "Demo", "wpa2"]])
+        self.assertEqual(declared_subjects(nodes), {(CHANNEL, ROUTER, R_5A), (CHANNEL, ROUTER, R_24), (SECURITY, ROUTER, "Demo")})
+
+    def test_any_declaration_heard_with_anything_is_read_without_failing(self):
+        """A fixed-seed probe: declared radios with or without names, bands and BSSIDs, heard with any facts."""
+        import json
+        import random
+        chance = random.Random(20261222)
+        addresses = [f"02:00:5e:21:00:{n:02x}" for n in range(1, 13)]
+        junk = [None, True, 0, -1, 1, 36, 149, 251, 2 ** 40, 1.5, float("nan"), "", "open", "wpa2", "wpa3", "x", [], {}, ["k", 7]]
+        for _ in range(1500):
+            free = addresses[:]
+            chance.shuffle(free)
+            radios = []
+            for _radio in range(chance.randint(1, 4)):
+                networks = []
+                for name in chance.sample(["Demo", "Demo-IoT", "Demo-Guests", None, None], chance.randint(1, 3)):
+                    network = {"ssid": name} if name else {}
+                    if free and (name is None or chance.random() < 0.8):
+                        network["bssid"] = free.pop()
+                    if network and network not in networks:
+                        networks.append(network)
+                band = chance.choice([2.4, 5, 6, None])
+                if networks and not (band is None and any(radio.get("band_ghz") is None for radio in radios)):
+                    radios.append({**({"band_ghz": band} if band else {}), "networks": networks})
+            try:
+                nodes = radio_nodes(parse_nodes([NODE({"node_id": ROUTER, "name": "Router", "node_type": "router",
+                                                       "is_root": True, "wifi_radios": radios})]))
+            except vol.Invalid:
+                continue
+            facts = {address: {key: chance.choice(junk) for key in chance.sample(["bssid", "band_ghz", "channel", "security", "roaming",
+                                                                                  "stations", "utilization"], chance.randint(0, 7))}
+                     for address in addresses if chance.random() < 0.8}
+            tracker = RadioChangeTracker()
+            tracker.observe(radio_readings(nodes, facts), 0.0)
+            tracker.settle(STABLE, STABLE, WINDOW)
+            json.dumps([security_findings(nodes, facts, ()), tracker.export(), sorted(declared_subjects(nodes))], allow_nan=False)

@@ -120,6 +120,13 @@ cette radio, la suit si elle change de canal, et laisse de côté les radios des
 Le signal qu'il publie (`listener_rssi`) dit comment
 l'écouteur entend le client, pas la qualité de la liaison du client.
 
+Un écouteur rapporte ce qui passe sur les ondes et n'identifie aucun émetteur : toute personne
+à portée radio peut émettre une balise qui porte l'un de vos BSSID, et le canal, la sécurité ou
+la charge qu'elle annonce sont lus comme les autres. Centre réseau se contente de l'afficher et
+de le dire dans le Journal ; rien n'est jamais modifié sur votre réseau pour autant. Une valeur
+qu'aucune radio ne pourrait annoncer (un canal qui n'existe pas sur la bande entendue, un nom
+de réseau de plus de 32 octets) est laissée de côté.
+
 **6 GHz.** L'écouteur entend le 6 GHz avec une carte Wi-Fi 6E ou Wi-Fi 7 qui accepte le mode
 moniteur sur cette bande. Il utilise les fréquences que la carte donne comme utilisables au
 démarrage du conteneur : `iw phy <phy> info` doit montrer des fréquences 6 GHz (5955 MHz et

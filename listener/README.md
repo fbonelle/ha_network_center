@@ -117,6 +117,13 @@ listener's **Radio to follow** in Network Center: the listener stays on it, foll
 changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the
 client, not the quality of the client's link.
 
+A listener reports what is on the air and identifies no sender: anyone within radio range can
+send a beacon that carries one of your BSSIDs, and the channel, the protection or the load such
+a beacon announces is read like any other. Network Center only shows it and tells it in the
+Journal; nothing is ever changed on your network because of it. A value no radio could
+announce (a channel that does not exist on the band heard, a network name longer than
+32 bytes) is left out.
+
 **6 GHz.** The listener hears 6 GHz with a Wi-Fi 6E or Wi-Fi 7 card that supports monitor mode
 on that band. It uses the frequencies the card lists as usable when the container starts:
 `iw phy <phy> info` must show 6 GHz frequencies (5955 MHz and above) that are not marked
