@@ -108,6 +108,11 @@ Replace `homeassistant` with your discovery prefix if you changed it. The accoun
 Assistant itself uses needs to read and write the same topics, as it already does for its
 other MQTT devices. A second listener gets its own account and its own three lines.
 
+Network Center does not widen what this account can reach. It publishes the BSSID slots and
+the radio to follow itself, on the `…/set` topics above, and never through the listener's
+entities: whatever a discovery message says of an entity's own commands, Home Assistant is
+not made to publish anywhere else on the listener's behalf.
+
 ## What to expect
 
 One card hears one channel at a time: with access points on several channels, the listener

@@ -110,6 +110,11 @@ qu'utilise Home Assistant lui-même doit pouvoir lire et écrire ces mêmes suje
 fait déjà pour ses autres appareils MQTT. Un second écouteur a son propre compte et ses trois
 lignes.
 
+Centre réseau n'élargit pas ce que ce compte peut atteindre. Il publie lui-même les listes de
+BSSID et la radio à suivre, sur les sujets `…/set` ci-dessus, et jamais à travers les entités
+de l'écouteur : quoi que dise un message de découverte des commandes d'une entité, Home
+Assistant n'est amené à publier nulle part ailleurs pour le compte de l'écouteur.
+
 ## À quoi s'attendre
 
 Une carte entend un canal à la fois : avec des bornes sur plusieurs canaux, l'écouteur passe

@@ -72,7 +72,11 @@ Catalan or Dutch).
 
 Network Center tells the listener which BSSIDs to keep through the four slots: each holds at
 most 19 BSSIDs of 12 lowercase hexadecimal digits separated by one space, 76 in all. Network
-Center writes them sorted, filling slot 1 first, with `text.set_value`. The listener checks a
+Center writes them sorted, filling slot 1 first. It publishes each value itself on the
+command topic of the slot (`bssids/<n>/set`, QoS 1, not retained), which it derives from the
+listener's identifier: it never writes through the `text` entity, whose discovery message
+names its own command topic, so that nothing a discovery message says can send a write
+elsewhere. The entity shows what the listener applied. The listener checks a
 value against the pattern, ignores one that does not follow it, applies the union of the four
 slots and publishes each slot back on its state topic. After a restart it takes the slots back
 from their retained state. A value sent while the listener is disconnected is lost: Network
@@ -95,7 +99,7 @@ does (`follow`: `off`, `tuned` or `searching`, with the time that began). The li
 a value against the pattern, ignores one that does not follow it, publishes the value back on
 `follow`, and takes it back from its retained state after a restart.
 
-Network Center writes this entity like a slot, with the BSSIDs of the declared radio an
+Network Center writes the radio to follow like a slot, on `follow/set`, with the BSSIDs of the declared radio an
 administrator chose for that listener, and empties it while its **Wi-Fi listeners** source is
 off. A listener without the entity is never told a radio to follow.
 

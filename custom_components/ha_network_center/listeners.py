@@ -3,11 +3,13 @@
 A listener (the Docker service in ``listener/`` or an ESPHome device) hears, without
 transmitting, the frames exchanged with the access points Network Center declares, and
 publishes them to Home Assistant through MQTT discovery, following ``docs/listener-contract.md``.
-Network Center never speaks to a listener directly: it reads its entities, and it fills the
-four ``text`` entities through which the listener receives the BSSIDs to keep, and the one
-that names the radio the listener follows when an administrator chose one for it. Those
-five entities are the only entities of another integration Network Center writes to, and
-they only ever hold declared BSSIDs.
+Network Center reads a listener through its entities only. What it tells one (the BSSIDs to
+keep, in four slots, and the radio to follow when an administrator chose one for it) it
+publishes with Home Assistant's ``mqtt.publish`` on the command topics the contract derives
+from the listener's identifier, never through an entity: the discovery message of an entity
+names its own command topic, and must not decide where Home Assistant publishes. Those
+topics are the only place outside itself Network Center writes to, and they only ever carry
+declared BSSIDs.
 
 Entities are recognised by the unique identifiers the contract gives them
 (``hnc_listener_<id>_<object_id>``, on the MQTT platform), so a listener needs no setting:
@@ -55,6 +57,8 @@ SLOT_SIZE = 19
 # A slot written with a value is not written again with the same value before this many
 # seconds: a listener that does not apply it (offline, or refusing it) is not flooded.
 WRITE_RETRY_SECONDS = 60.0
+# The root of the listener contract's topics: a listener's own lie under it, by its identifier.
+COMMAND_ROOT = "ha_network_center/listener"
 # How long a write may take before it is given up; it is tried again at a later refresh.
 WRITE_TIMEOUT_SECONDS = 10.0
 # While supervision is paused with the listeners' source off, a listener that still holds a
@@ -564,14 +568,28 @@ def slot_values(bssids: Collection[str], enabled: bool) -> tuple[list[str], int]
     return values, max(0, len(listed) - SLOT_COUNT * SLOT_SIZE)
 
 
+def command_topic(listener_id: str, slot: int | None) -> str:
+    """The contract topic a listener is told a slot on (1 to 4), or its radio to follow (None).
+
+    Derived from the listener's identifier and from nothing else. What Network Center tells a
+    listener is published there, never through the listener's entity: the discovery message of
+    an entity names the topic, the template and the retain flag of its own commands, so a
+    write through it would publish, with Home Assistant's rights on the broker, wherever the
+    one who published that discovery chose.
+    """
+    return f"{COMMAND_ROOT}/{listener_id}/" + ("follow" if slot is None else f"bssids/{slot}") + "/set"
+
+
 class ListenerSlots:
     """Keeps the BSSID slots of every listener equal to what Network Center declares.
 
     At each refresh the four slots of each listener are compared with the declared BSSIDs of
     the bands that listener supports (several listeners need not hear the same bands), and
     its radio-to-follow entity, when it has one, with the BSSIDs of the radio chosen for it;
-    only a slot whose published value differs is written, with ``text.set_value``, and the
-    same value is not written again to the same slot within ``WRITE_RETRY_SECONDS``. A slot
+    only a slot whose published value differs is written, with ``mqtt.publish`` on the command
+    topic of the listener contract (``command_topic``; QoS 1, not retained), and the
+    same value is not written again to the same slot within ``WRITE_RETRY_SECONDS``. The
+    entity is only read, to know what the listener applied. A slot
     whose listener is offline is left alone: the value would be lost, and it is written when
     the listener publishes its slots again. Writes run as tasks, never in the refresh itself,
     and stopping the runtime cancels those still in flight. While supervision is paused no
@@ -599,11 +617,13 @@ class ListenerSlots:
             bands = supported_bands(status)
             values, left_out = slot_values(declared_bssids(topology, bands), enabled)
             overflow = max(overflow, left_out)
-            wanted_by_entity = {entity_id: values[number - 1] for number, entity_id in listener.slots.items()}
+            # Per entity read: the contract topic its listener is commanded on, and the value wanted there.
+            wanted_by_entity = {entity_id: (command_topic(listener.listener_id, number), values[number - 1])
+                                for number, entity_id in listener.slots.items()}
             if listener.follow:
-                wanted_by_entity[listener.follow] = follow_value(
-                    topology, (chosen or {}).get(listener.listener_id), bands, enabled)
-            for entity_id, wanted in wanted_by_entity.items():
+                wanted_by_entity[listener.follow] = (command_topic(listener.listener_id, None), follow_value(
+                    topology, (chosen or {}).get(listener.listener_id), bands, enabled))
+            for entity_id, (topic, wanted) in wanted_by_entity.items():
                 state = self.hass.states.get(entity_id)
                 if state is None or state.state in _UNAVAILABLE:
                     continue
@@ -618,7 +638,7 @@ class ListenerSlots:
                 if last is not None and last[0] == wanted and now - last[1] < again_after:
                     continue
                 self._written[entity_id] = (wanted, now)
-                self._pending[entity_id] = self.hass.async_create_task(self._write(entity_id, wanted), eager_start=False)
+                self._pending[entity_id] = self.hass.async_create_task(self._write(entity_id, topic, wanted), eager_start=False)
                 started += 1
         if overflow != self.overflow:
             # The largest number of BSSIDs one listener could not be given.
@@ -629,11 +649,12 @@ class ListenerSlots:
             _LOGGER.debug("Listener slots written: count=%d, enabled=%s", started, enabled)
         return started
 
-    async def _write(self, entity_id: str, value: str) -> None:
+    async def _write(self, entity_id: str, topic: str, value: str) -> None:
+        """Publish one value on its contract topic; ``entity_id`` names the write in flight, nothing more."""
         try:
             async with asyncio.timeout(WRITE_TIMEOUT_SECONDS):
-                await self.hass.services.async_call("text", "set_value", {"entity_id": entity_id, "value": value},
-                                                    blocking=True)
+                await self.hass.services.async_call(
+                    "mqtt", "publish", {"topic": topic, "payload": value, "qos": 1, "retain": False}, blocking=True)
         except Exception as err:  # noqa: BLE001 - a failed write is tried again at a later refresh
             if self._failing != type(err).__name__:
                 self._failing = type(err).__name__
@@ -654,7 +675,7 @@ class ListenerSlots:
 
 
 def _commanded(index: ListenerIndex) -> frozenset[str]:
-    """The entities Network Center writes on the listeners: their slots and their radio to follow."""
+    """The entities that show what the listeners were told: their slots and their radio to follow."""
     return frozenset(entity_id for listener in index.listeners.values()
                      for entity_id in (*listener.slots.values(), *((listener.follow,) if listener.follow else ())))
 

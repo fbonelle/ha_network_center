@@ -623,9 +623,12 @@ async def verify_backup_and_removal(hass, entry):
 async def verify_paused_listeners(hass, entry):
     """During a pause, a listener whose source is turned off is emptied until it confirms it.
 
-    Real Core, a registered slot of a synthetic listener and a ``text.set_value`` service whose
-    first call fails: no radio and no broker are involved.
+    Real Core, a registered slot of a synthetic listener and an ``mqtt.publish`` service that
+    stands for the broker, whose first call fails: no radio and no broker are involved. The
+    slot is written on the topic the contract derives from the listener's identifier.
     """
+    from homeassistant.components.mqtt.services import MQTT_PUBLISH_SCHEMA
+
     from custom_components.ha_network_center import listeners
     from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES
 
@@ -636,13 +639,19 @@ async def verify_paused_listeners(hass, entry):
                                         suggested_object_id="hnc_listener_a1b2c3d4e5f6_bssids_1").entity_id
     calls = []
 
-    async def set_value(call):
-        calls.append(call.data["value"])
+    async def publish(call):
+        assert call.data["topic"] == "ha_network_center/listener/a1b2c3d4e5f6/bssids/1/set", call.data["topic"]
+        assert (call.data["qos"], call.data["retain"]) == (1, False)
+        # The message is one this Core's own MQTT service accepts.
+        MQTT_PUBLISH_SCHEMA(dict(call.data))
+        calls.append(call.data["payload"])
         if len(calls) == 1:
             raise TimeoutError
-        hass.states.async_set(call.data["entity_id"], call.data["value"])
+        # The listener applies the value and publishes its slot back.
+        hass.states.async_set(slot, call.data["payload"])
 
-    hass.services.async_register("text", "set_value", set_value)
+    assert not hass.services.has_service("mqtt", "publish"), "the smoke test stands for the broker itself"
+    hass.services.async_register("mqtt", "publish", publish)
 
     async def emptied(within):
         for _ in range(int(within / 0.1)):
@@ -685,7 +694,7 @@ async def verify_paused_listeners(hass, entry):
     finally:
         hass.config_entries.async_update_entry(entry, options=before)
         await hass.async_block_till_done()
-        hass.services.async_remove("text", "set_value")
+        hass.services.async_remove("mqtt", "publish")
         registry.async_remove(slot)
         hass.states.async_remove(slot)
         await hass.async_block_till_done()

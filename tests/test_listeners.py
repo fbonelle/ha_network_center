@@ -372,8 +372,11 @@ class SlotTests(TestCase):
         slots = ListenerSlots(hass)
         self.assertEqual(slots.reconcile(index, topology, True, 0.0), 1, "an equal slot, an offline one and a missing one wait")
         asyncio.run(tasks.pop())
-        hass.services.async_call.assert_awaited_once_with("text", "set_value",
-                                                          {"entity_id": "text.listener_bssids_1", "value": wanted}, blocking=True)
+        # The value goes to the topic the contract derives from the listener's identifier, never
+        # through the entity, whose discovery message could name any topic.
+        hass.services.async_call.assert_awaited_once_with(
+            "mqtt", "publish", {"topic": f"ha_network_center/listener/{LISTENER}/bssids/1/set", "payload": wanted,
+                                "qos": 1, "retain": False}, blocking=True)
         self.assertEqual(slots.reconcile(index, topology, True, 10.0), 0, "the same value is not written again at once")
         self.assertEqual(slots.reconcile(index, topology, True, listeners.WRITE_RETRY_SECONDS), 1)
         asyncio.run(tasks.pop())
@@ -381,7 +384,8 @@ class SlotTests(TestCase):
         self.assertEqual(slots.reconcile(index, topology, True, 1000.0), 0, "a slot that holds its value is left alone")
         self.assertEqual(slots.reconcile(index, topology, False, 1001.0), 1, "turning the source off empties the slot")
         asyncio.run(tasks.pop())
-        self.assertEqual(hass.services.async_call.await_args.args[2], {"entity_id": "text.listener_bssids_1", "value": ""})
+        self.assertEqual(hass.services.async_call.await_args.args[2],
+                         {"topic": f"ha_network_center/listener/{LISTENER}/bssids/1/set", "payload": "", "qos": 1, "retain": False})
 
     def test_stopping_cancels_the_writes_in_flight(self):
         index = ListenerIndex.read(registry(*slot_entries()))
@@ -570,6 +574,25 @@ class FollowTests(TestCase):
         self.assertEqual(follow_value(topology, UP_6, {2.4, 5.0, 6.0}, True), "5ee9317a4007", "a listener that hears 6 GHz may follow it")
         self.assertEqual(follow_value(topology, "02:00:00:00:00:99", {2.4, 5.0}, True), "", "a radio no longer declared is not followed")
 
+    def test_a_listener_is_written_on_its_contract_topics_and_nowhere_else(self):
+        self.assertEqual([listeners.command_topic(LISTENER, slot) for slot in (1, 4, None)],
+                         [f"ha_network_center/listener/{LISTENER}/bssids/1/set", f"ha_network_center/listener/{LISTENER}/bssids/4/set",
+                          f"ha_network_center/listener/{LISTENER}/follow/set"])
+        # Whatever an entity is called, and whatever its discovery message says of its own
+        # commands, the write names the contract topic and never the entity.
+        index = ListenerIndex.read(registry(entry("text.anything_at_all", "bssids_2"), entry("text.elsewhere", "follow"),
+                                            entry("sensor.listener_status", "status")))
+        hass, tasks = self.hass({"text.anything_at_all": "020000000099", "text.elsewhere": "020000000099",
+                                 "sensor.listener_status": "listening"})
+        self.assertEqual(ListenerSlots(hass).reconcile(index, house(), False, 0.0), 2)
+        for task in tasks:
+            asyncio.run(task)
+        calls = hass.services.async_call.await_args_list
+        self.assertEqual({(call.args[0], call.args[1]) for call in calls}, {("mqtt", "publish")})
+        self.assertEqual({call.args[2]["topic"] for call in calls},
+                         {listeners.command_topic(LISTENER, 2), listeners.command_topic(LISTENER, None)})
+        self.assertTrue(all("entity_id" not in call.args[2] and call.args[2]["retain"] is False for call in calls))
+
     def test_only_a_radio_to_follow_that_differs_is_written(self):
         index = ListenerIndex.read(registry(entry("text.listener_follow", "follow"), entry("sensor.listener_status", "status")))
         topology = self.topology()
@@ -579,14 +602,16 @@ class FollowTests(TestCase):
         self.assertEqual(slots.reconcile(index, topology, True, 0.0, {LISTENER: UP_5}), 1)
         asyncio.run(tasks.pop())
         hass.services.async_call.assert_awaited_once_with(
-            "text", "set_value", {"entity_id": "text.listener_follow", "value": "5ee9317a4006 5ee9317a4009"}, blocking=True)
+            "mqtt", "publish", {"topic": f"ha_network_center/listener/{LISTENER}/follow/set",
+                                "payload": "5ee9317a4006 5ee9317a4009", "qos": 1, "retain": False}, blocking=True)
         self.assertEqual(slots.reconcile(index, topology, True, 10.0, {LISTENER: UP_5}), 0, "not again at once")
         hass.states.get = lambda entity: State(entity, "5ee9317a4006 5ee9317a4009" if entity.startswith("text.") else "listening")
         self.assertEqual(slots.reconcile(index, topology, True, 1000.0, {LISTENER: UP_5B}), 0,
                          "another BSSID of the same radio names the same radio")
         self.assertEqual(slots.reconcile(index, topology, False, 1001.0, {LISTENER: UP_5}), 1, "the source turned off empties it")
         asyncio.run(tasks.pop())
-        self.assertEqual(hass.services.async_call.await_args.args[2], {"entity_id": "text.listener_follow", "value": ""})
+        self.assertEqual(hass.services.async_call.await_args.args[2],
+                         {"topic": f"ha_network_center/listener/{LISTENER}/follow/set", "payload": "", "qos": 1, "retain": False})
         hass.states.get = lambda entity: State(entity, "unavailable")
         self.assertEqual(slots.reconcile(index, topology, True, 2000.0, {LISTENER: UP_5}), 0, "never while the listener is offline")
 
@@ -775,7 +800,9 @@ class BandTests(TestCase):
         started = slots.reconcile(index, topology, True, 0.0)
         for task in tasks:
             asyncio.run(task)
-        return started, slots, {call.args[2]["entity_id"]: call.args[2]["value"]
+        # Each listener is written on its own contract topic: the slot is named here by its entity.
+        entity = {listeners.command_topic(LISTENER, 1): "text.first_1", listeners.command_topic(SECOND, 1): "text.second_1"}
+        return started, slots, {entity[call.args[2]["topic"]]: call.args[2]["payload"]
                                 for call in hass.services.async_call.await_args_list}
 
     def test_each_listener_receives_the_bssids_of_its_own_bands(self):
@@ -1132,6 +1159,9 @@ class ClearingTests(TestCase):
     """During a pause with the source off, the listeners are emptied until they confirm it."""
 
     SLOT, FOLLOW = "text.listener_bssids_1", "text.listener_follow"
+    # The entity that shows what the listener applied, by the contract topic it is commanded on.
+    ENTITY = {listeners.command_topic(LISTENER, 1): SLOT, listeners.command_topic(LISTENER, None): FOLLOW,
+              listeners.command_topic("b2c3d4e5f6a7", 1): "text.second_bssids_1"}
 
     def setUp(self):
         self.values = {self.SLOT: "5ee9317a4006", self.FOLLOW: "5ee9317a4006"}
@@ -1162,12 +1192,12 @@ class ClearingTests(TestCase):
 
     async def call(self, domain, service, data, blocking):
         """One write: it fails, is lost, or is acknowledged by the listener, as the test queued it."""
-        self.writes.append((data["entity_id"], data["value"]))
+        self.writes.append((self.ENTITY[data["topic"]], data["payload"]))
         answer = self.answers.pop(0) if self.answers else "acknowledged"
         if answer == "timeout":
             raise TimeoutError
         if answer == "acknowledged":
-            self.values[data["entity_id"]] = data["value"]
+            self.values[self.ENTITY[data["topic"]]] = data["payload"]
 
     def track(self, hass, entities, action):
         self.tracked.append((set(entities), action))
@@ -1246,8 +1276,8 @@ class ClearingTests(TestCase):
         self.found = registry(entry(self.SLOT, "bssids_1"))
 
         async def call(domain, service, data, blocking):
-            self.writes.append((data["entity_id"], data["value"]))
-            self.values[data["entity_id"]] = data["value"]
+            self.writes.append((self.ENTITY[data["topic"]], data["payload"]))
+            self.values[self.ENTITY[data["topic"]]] = data["payload"]
             self.tracked[-1][1](None)
 
         self.clearing.hass.services.async_call = call
