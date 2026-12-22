@@ -134,6 +134,18 @@ const panelStyleSheet = `
       .display-switch {display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
       [data-providers] .display-switch {display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px}
       [data-providers] small {grid-column:2;color:var(--secondary-text-color);overflow-wrap:anywhere}
+      [data-providers] .display-switch small[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      /* The listeners of a source, one block each, and the block shown while none is installed. */
+      .source-listeners {display:grid;gap:8px;margin:0 0 8px}
+      .source-listeners[hidden], .source-absent[hidden] {display:none}
+      .source-listener, .source-absent {display:grid;gap:4px;min-width:0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;overflow-wrap:anywhere}
+      .source-listener-head {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+      .source-listener-state {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+      .source-listener[data-attention] {border-color:var(--warning-color,#f0b429);background:var(--lt-warning-bg,rgba(240,180,41,.14))}
+      .source-listener[data-attention] .source-listener-state {font-weight:500;color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      .source-listener small, .source-absent small {grid-column:auto}
+      .source-listener[data-attention] small {color:var(--primary-text-color)}
+      .source-absent {margin:10px 0}
       .display-switch input {width:18px;height:18px;accent-color:var(--topology-accent)}
       /* Immediate controls are drawn as Home Assistant switches: a track with a knob. */
       .display-switch input[role="switch"] {appearance:none;flex:none;position:relative;width:40px;height:24px;margin:0;

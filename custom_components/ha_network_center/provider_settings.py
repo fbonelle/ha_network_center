@@ -125,7 +125,8 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
                      "provides": [key], "state": "available" if not dependency or dependency in loaded else "unavailable"})
     # The Wi-Fi listeners are one source whatever integration carries them (MQTT today), with
     # each listener's state: Network Center reads their trackers and radios, and fills their slots.
-    listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices)
+    listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices,
+                              getattr(getattr(entry, "runtime_data", None), "topology", None))
     enabled = LISTENER_SOURCE not in disabled
     rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
                  "state": ("used" if enabled else "available") if listeners else "unavailable",

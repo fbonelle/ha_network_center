@@ -464,7 +464,7 @@ const topologyMessagesDe = {
   "settings_open_failed": "Die Einstellungen konnten nicht geöffnet werden.",
   "unknown_view": "Diese Adresse nennt keine Ansicht des Panels: Die Standardansicht ist geöffnet.",
   "setting_save_failed": "Die Einstellung konnte nicht gespeichert werden.",
-  "listeners": {"name": "WLAN-Mithörer", "unnamed": "WLAN-Mithörer", "states": {"listening": "hört mit", "idle": "wartet: keine BSSID zum Mithören", "error": "Aufzeichnung angehalten", "offline": "offline"}, "declared_one": "{count} BSSID mitgehört", "declared_other": "{count} BSSIDs mitgehört", "clients_one": "{count} Client gehört", "clients_other": "{count} Clients gehört"},
+  "listeners": {"name": "WLAN-Mithörer", "unnamed": "WLAN-Mithörer", "states": {"listening": "hört mit", "idle": "wartet: kein Funkmodul zum Mithören", "error": "Aufzeichnung angehalten", "offline": "offline"}, "hears": "Hört {bands}", "radios_one": "{count} Funkmodul mitgehört", "radios_other": "{count} Funkmodule mitgehört", "none_title": "Kein Mithörer installiert (optional)", "none_text": "Ein Mithörer sagt, an welchem Access Point jeder WLAN-Client hängt, ohne selbst zu senden. Die Installation ist in der Anleitung der Integration beschrieben. Sobald ein Mithörer erkannt wird, erscheint er hier, ohne Einstellung.", "offline_since": "Seit: {time}. Seine Clients werden nicht mehr gelesen; die anderen Mithörer arbeiten weiter.", "offline_hint": "Seine Clients werden nicht mehr gelesen; die anderen Mithörer arbeiten weiter.", "error_hint": "Seine WLAN-Karte hört nicht mehr mit. Starten Sie den Mithörer neu.", "to_check_one": "{count} Mithörer zu prüfen", "to_check_other": "{count} Mithörer zu prüfen", "summary": "{name}: {state}", "clients_one": "{count} Client gehört", "clients_other": "{count} Clients gehört"},
   "source_capabilities": {
     "listener": "WLAN-Clients, die nahe den deklarierten Access Points gehört werden",
     "network_manager": "Standardgateway · DHCP-Server",
@@ -670,7 +670,7 @@ const topologyMessagesDe = {
       "review_rejected": "Zuordnung abgelehnt",
       "review_cleared": "Zuordnung zurückgesetzt"
     },
-    "origins": {"device": "das Gerät selbst", "uptime_kuma": "Uptime Kuma", "configuration_url": "Konfigurationsseite", 
+    "origins": {"wifi_listener": "WLAN-Mithörer", "device": "das Gerät selbst", "uptime_kuma": "Uptime Kuma", "configuration_url": "Konfigurationsseite", 
       "panel": "Panel",
       "options": "Optionen der Integration",
       "oui": "OUI-Datenbank",

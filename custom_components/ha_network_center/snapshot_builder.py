@@ -41,6 +41,7 @@ class SnapshotInputs:
     address_plans: list[dict[str, Any]] | None
     address_findings: dict[str, list[dict[str, Any]]]
     access_point_detail_missing: Any
+    listener_attention: Any
     radio_proposals: list[dict[str, Any]]
     refused_proposals: frozenset[tuple[str, str, str | None]]
     lost_sources: list[dict[str, Any]]
@@ -86,6 +87,7 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "address_plans": inputs.address_plans,
         "address_findings": inputs.address_findings,
         "access_point_detail_missing": inputs.access_point_detail_missing,
+        "listener_attention": inputs.listener_attention,
         # Networks the clients report that an access point does not declare yet.
         "wifi_proposals": [{key: value for key, value in item.items() if key != "entity"}
                            for item in inputs.radio_proposals

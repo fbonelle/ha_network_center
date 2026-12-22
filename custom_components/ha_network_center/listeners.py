@@ -276,6 +276,16 @@ def declared_bssids(topology: Topology, bands: Collection[float] | None = None) 
                   if address and (bands is None or (band := sources.radio_bands.get(address)) is None or band in bands))
 
 
+def declared_radio_count(topology: Topology, bands: Collection[float]) -> int:
+    """How many declared radios a listener of these bands is given a BSSID of.
+
+    A radio counts once however many networks it broadcasts; the names whose band is not
+    declared stand for one radio, which any listener may hear.
+    """
+    return sum(1 for node in topology.nodes.values() for radio in node.wifi_radios
+               if (radio.band_ghz is None or radio.band_ghz in bands) and any(network.bssid for network in radio.networks))
+
+
 def slot_values(bssids: Collection[str], enabled: bool) -> tuple[list[str], int]:
     """The value of each of the four slots, filled in order, and how many BSSIDs did not fit.
 
@@ -367,20 +377,48 @@ def _timeout(seconds: float) -> Any:
     return asyncio.timeout(seconds)
 
 
-def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any) -> list[dict[str, Any]]:
-    """Each listener as the network sources describe it: its name, state, BSSIDs and clients heard."""
+def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any,
+                  topology: Topology | None = None) -> list[dict[str, Any]]:
+    """Each listener as the network sources describe it.
+
+    Its identifier and name, its state, and, while it is online, the bands it hears, the
+    BSSIDs it listens to and the clients it hears; for one that is offline, since when.
+    With the topology, a listener that listens also says how many declared radios it is
+    given: a radio counts once, whatever the number of its networks.
+    """
     rows = []
     for listener in sorted(index.listeners.values(), key=lambda item: item.listener_id):
         device = devices.async_get(listener.device_id) if listener.device_id else None
         status = hass.states.get(listener.status) if listener.status else None
         state = listener_state(status)
         attributes = status.attributes if status is not None else {}
-        row: dict[str, Any] = {"name": (device.name_by_user or device.name) if device else None, "state": state}
-        for key in ("declared", "clients"):
-            if isinstance(value := attributes.get(key), int) and not isinstance(value, bool) and state != "offline":
-                row[key] = value
+        row: dict[str, Any] = {"id": listener.listener_id, "name": (device.name_by_user or device.name) if device else None,
+                               "state": state}
+        if state == "offline":
+            if status is not None:
+                row["since"] = status.last_changed.isoformat()
+        else:
+            bands = supported_bands(status)
+            row["bands"] = sorted(bands)
+            if topology is not None and state == "listening":
+                row["radios"] = declared_radio_count(topology, bands)
+            for key in ("declared", "clients"):
+                if isinstance(value := attributes.get(key), int) and not isinstance(value, bool):
+                    row[key] = value
         rows.append(row)
     return rows
+
+
+def listeners_to_check(hass: HomeAssistant, index: ListenerIndex, devices: Any, enabled: bool) -> list[dict[str, Any]]:
+    """The listeners that need attention: one that is offline, or whose capture stopped.
+
+    Each with its name and what is wrong, in the order of their identifiers. Nothing while
+    the source is off, and nothing without a listener: a listener is optional.
+    """
+    if not enabled:
+        return []
+    return [{"name": row["name"], "state": row["state"]} for row in listener_rows(hass, index, devices)
+            if row["state"] in ("offline", "error")]
 
 
 def client_states(index: ListenerIndex, states: Any) -> Mapping[str, State]:

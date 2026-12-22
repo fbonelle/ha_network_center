@@ -464,7 +464,7 @@ const topologyMessagesIt = {
   "settings_open_failed": "Impossibile aprire le impostazioni.",
   "unknown_view": "Questo indirizzo non indica alcuna vista del pannello: è aperta la vista predefinita.",
   "setting_save_failed": "Impossibile salvare questa impostazione.",
-  "listeners": {"name": "Ascolti Wi-Fi", "unnamed": "Ascolto Wi-Fi", "states": {"listening": "in ascolto", "idle": "in attesa: nessun BSSID da ascoltare", "error": "cattura interrotta", "offline": "offline"}, "declared_one": "{count} BSSID ascoltato", "declared_other": "{count} BSSID ascoltati", "clients_one": "{count} client sentito", "clients_other": "{count} client sentiti"},
+  "listeners": {"name": "Ascolti Wi-Fi", "unnamed": "Ascolto Wi-Fi", "states": {"listening": "in ascolto", "idle": "in attesa: nessuna radio da ascoltare", "error": "cattura interrotta", "offline": "offline"}, "hears": "Sente {bands}", "radios_one": "{count} radio ascoltata", "radios_other": "{count} radio ascoltate", "none_title": "Nessun ascolto installato (facoltativo)", "none_text": "Un ascolto dice sotto quale access point si trova ogni client Wi-Fi, senza trasmettere nulla. L’installazione è descritta nella guida dell’integrazione. Appena viene rilevato un ascolto, compare qui, senza alcuna impostazione.", "offline_since": "Da: {time}. I suoi client non vengono più letti; gli altri ascolti continuano.", "offline_hint": "I suoi client non vengono più letti; gli altri ascolti continuano.", "error_hint": "La sua scheda Wi-Fi non ascolta più. Riavvia l’ascolto.", "to_check_one": "{count} ascolto da verificare", "to_check_other": "{count} ascolti da verificare", "summary": "{name}: {state}", "clients_one": "{count} client sentito", "clients_other": "{count} client sentiti"},
   "source_capabilities": {
     "listener": "Client Wi-Fi sentiti vicino agli access point dichiarati",
     "network_manager": "Gateway predefinito · Server DHCP",
@@ -670,7 +670,7 @@ const topologyMessagesIt = {
       "review_rejected": "Associazione rifiutata",
       "review_cleared": "Associazione ripristinata"
     },
-    "origins": {"device": "il dispositivo stesso", "uptime_kuma": "Uptime Kuma", "configuration_url": "Pagina di configurazione", 
+    "origins": {"wifi_listener": "Ascolti Wi-Fi", "device": "il dispositivo stesso", "uptime_kuma": "Uptime Kuma", "configuration_url": "Pagina di configurazione", 
       "panel": "Pannello",
       "options": "Opzioni dell’integrazione",
       "oui": "database OUI",

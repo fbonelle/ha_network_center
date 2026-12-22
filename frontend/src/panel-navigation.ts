@@ -259,15 +259,18 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
 // clients is named with the cause, otherwise nothing needs doing.
 function lanTopologySourcesSummary(this: LanTopologyView): string {
   const names = new Map((this.snapshot?.nodes ?? []).map(node => [node.node_id, node.name]));
-  const missing = this.snapshot?.access_point_detail_missing ?? [];
-  if (!missing.length) return this.messages.admin_summary.sources_ok;
-  return missing.map(item => this.format(item.cause === "collection_stopped"
+  const missing = this.snapshot?.access_point_detail_missing ?? [], listeners = this.snapshot?.listener_attention ?? [];
+  if (!missing.length && !listeners.length) return this.messages.admin_summary.sources_ok;
+  // What a router no longer gives, then each listener that is offline or whose capture stopped.
+  return [...missing.map(item => this.format(item.cause === "collection_stopped"
     ? this.messages.admin_summary.sources_stopped : this.messages.admin_summary.sources_option_off,
-  {router: names.get(item.router_id) ?? this.messages.unknown})).join(" ; ");
+  {router: names.get(item.router_id) ?? this.messages.unknown})),
+  ...listeners.map(item => this.format(this.messages.listeners.summary,
+    {name: item.name || this.messages.listeners.unnamed, state: this.messages.listeners.states[item.state]}))].join(" ; ");
 }
 
 function lanTopologySourcesNeedAttention(this: LanTopologyView): boolean {
-  return !!this.snapshot?.access_point_detail_missing?.length;
+  return !!this.snapshot?.access_point_detail_missing?.length || !!this.snapshot?.listener_attention?.length;
 }
 
 /** The one-line summary of a Configuration section, as its list shows it. */

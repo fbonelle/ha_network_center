@@ -464,7 +464,7 @@ const topologyMessagesEs = {
   "settings_open_failed": "No se pudo abrir la configuración.",
   "unknown_view": "Esta dirección no corresponde a ninguna vista del panel: se abre la vista predeterminada.",
   "setting_save_failed": "No se pudo guardar este ajuste.",
-  "listeners": {"name": "Escuchas Wi-Fi", "unnamed": "Escucha Wi-Fi", "states": {"listening": "escuchando", "idle": "en espera: ningún BSSID que escuchar", "error": "captura detenida", "offline": "sin conexión"}, "declared_one": "{count} BSSID escuchado", "declared_other": "{count} BSSID escuchados", "clients_one": "{count} cliente oído", "clients_other": "{count} clientes oídos"},
+  "listeners": {"name": "Escuchas Wi-Fi", "unnamed": "Escucha Wi-Fi", "states": {"listening": "escuchando", "idle": "en espera: ninguna radio que escuchar", "error": "captura detenida", "offline": "sin conexión"}, "hears": "Oye {bands}", "radios_one": "{count} radio escuchada", "radios_other": "{count} radios escuchadas", "none_title": "Ninguna escucha instalada (opcional)", "none_text": "Una escucha indica bajo qué punto de acceso está cada cliente Wi-Fi, sin emitir nada. Su instalación se describe en la guía de la integración. En cuanto se detecta una escucha, aparece aquí, sin ningún ajuste.", "offline_since": "Desde: {time}. Sus clientes ya no se leen; las demás escuchas siguen.", "offline_hint": "Sus clientes ya no se leen; las demás escuchas siguen.", "error_hint": "Su tarjeta Wi-Fi ya no escucha. Reinicie la escucha.", "to_check_one": "{count} escucha por comprobar", "to_check_other": "{count} escuchas por comprobar", "summary": "{name}: {state}", "clients_one": "{count} cliente oído", "clients_other": "{count} clientes oídos"},
   "source_capabilities": {
     "listener": "Clientes Wi-Fi oídos cerca de los puntos de acceso declarados",
     "network_manager": "Puerta de enlace predeterminada · Servidor DHCP",
@@ -670,7 +670,7 @@ const topologyMessagesEs = {
       "review_rejected": "Asociación rechazada",
       "review_cleared": "Asociación restablecida"
     },
-    "origins": {"device": "el propio dispositivo", "uptime_kuma": "Uptime Kuma", "configuration_url": "Página de configuración", 
+    "origins": {"wifi_listener": "Escuchas Wi-Fi", "device": "el propio dispositivo", "uptime_kuma": "Uptime Kuma", "configuration_url": "Página de configuración", 
       "panel": "Panel",
       "options": "Opciones de la integración",
       "oui": "base OUI",

@@ -99,12 +99,19 @@ async function lanTopologySetAnimations(this: LanTopologyView, enabled: boolean)
 
 function lanTopologyFilterSourceControls(this: LanTopologyView) {
   const term = this.sourceSearch.value.trim().toLocaleLowerCase();
+  const matches = (element: Element | null) => !!element?.textContent?.toLocaleLowerCase().includes(term);
   for (const group of this.sourceControlsBody.querySelectorAll("fieldset")) {
-    for (const label of group.querySelectorAll("label")) label.hidden = !label.textContent?.toLocaleLowerCase().includes(term);
+    for (const label of group.querySelectorAll("label")) {
+      // The listeners of a source are searched with it, and shown or hidden with it.
+      const listeners = label.nextElementSibling?.matches(".source-listeners") ? label.nextElementSibling as HTMLElement : null;
+      label.hidden = !(matches(label) || matches(listeners));
+      if (listeners) listeners.hidden = label.hidden;
+    }
     group.hidden = !group.querySelector("label:not([hidden])");
   }
+  for (const block of this.sourceControlsBody.querySelectorAll<HTMLElement>(".source-absent")) block.hidden = !matches(block);
   this.sourceEmpty.replaceChildren();
-  if (term && !this.sourceControlsBody.querySelector("label:not([hidden])")) {
+  if (term && !this.sourceControlsBody.querySelector("label:not([hidden]), .source-absent:not([hidden])")) {
     this.sourceEmpty.append(this.messages.panel_tasks.no_results+" · "+this.sourceSearch.value+" ",
       inventoryButton(this.messages.panel_tasks.clear,()=>{this.sourceSearch.value="";this.filterSourceControls();this.sourceSearch.focus();}));
   }
@@ -127,11 +134,13 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       } catch { console.debug("[ha_network_center] Integration names unavailable"); }
     }
     this.sourceControlsBody.replaceChildren();
+    // The listeners are a source of their own: without any listener there is nothing to turn on or off.
+    const absent = (row: {key: string; listeners?: ListenerRow[]}) => row.key === "wifi_listener" && !row.listeners?.length;
     for (const category of ["used","native","available","unavailable"] as const) {
       const group = document.createElement("fieldset"), legend = document.createElement("legend");
       legend.textContent = this.messages.workflow[category];
       group.append(legend);
-      for (const row of rows.filter(r=>r.native ? category==="native" : category===r.state)) {
+      for (const row of rows.filter(r=>!absent(r) && (r.native ? category==="native" : category===r.state))) {
         const label = document.createElement("label"), input = document.createElement("input");
         label.className = "display-switch";
         input.type = "checkbox"; input.checked = row.enabled;
@@ -148,17 +157,28 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
         const description = document.createElement("small");
         description.textContent = row.provides.map(key=>this.messages.source_capabilities[key]).join(" · ");
         label.append(description);
-        // Each listener says whether it listens, how many BSSIDs it listens to and how many clients it hears.
-        for (const listener of row.listeners ?? []) {
-          const line = document.createElement("small");
-          line.className = "source-listener";
-          line.textContent = listenerLine(this.messages, this.locale.language, listener);
-          label.append(line);
-        }
         group.append(label);
+        // Each listener has its block under the switch; the switch says how many need attention.
+        const listeners = row.listeners ?? [];
+        if (listeners.length) {
+          const check = listenersToCheck(this.messages, this.locale.language, listeners);
+          if (check && row.enabled) {
+            const attention = document.createElement("small");
+            attention.dataset.attention = "";
+            attention.textContent = check;
+            label.append(attention);
+          }
+          const blocks = document.createElement("div");
+          blocks.className = "source-listeners";
+          blocks.append(...listeners.map(listener => listenerBlock(this.messages, this.locale.language, listener)));
+          group.append(blocks);
+        }
       }
-      this.sourceControlsBody.append(group);
+      // A group left without a source (the listeners alone, none being installed) is not drawn.
+      if (group.querySelector("label")) this.sourceControlsBody.append(group);
     }
+    // No listener is installed: the source is optional, and says so outside the groups.
+    if (rows.some(absent)) this.sourceControlsBody.append(absentListeners(this.messages));
     this.filterSourceControls();
     if (!rows.length) this.sourceFeedback.textContent = this.messages.panel_tasks.no_sources;
   } catch (error) {
@@ -167,19 +187,6 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
   }
   finally { this.sourceControlsBody.inert = false; }
-}
-
-/** One Wi-Fi listener as the network sources describe it. */
-interface ListenerRow { name?: string | null; state: "listening" | "idle" | "error" | "offline"; declared?: number; clients?: number }
-
-/** A listener's line: its name, its state, the BSSIDs it listens to and the clients it hears. */
-function listenerLine(messages: TopologyMessages, language: string, listener: ListenerRow): string {
-  const words = messages.listeners;
-  const count = (one: string, other: string, value: number) =>
-    (new Intl.PluralRules(language).select(value) === "one" ? one : other).replace("{count}", value.toLocaleString(language));
-  return [(listener.name || words.unnamed) + " · " + words.states[listener.state],
-    listener.declared != null ? count(words.declared_one, words.declared_other, listener.declared) : "",
-    listener.clients != null ? count(words.clients_one, words.clients_other, listener.clients) : ""].filter(Boolean).join(" · ");
 }
 
 // One switch per line: its name and what it does on the left, the switch on the right.

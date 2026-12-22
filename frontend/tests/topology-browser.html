@@ -202,8 +202,13 @@
           if (message.change) window.arpEnabled=message.change.enabled;
           return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
                   {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"},
-                  {key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
-                   listeners:[{name:"Garage listener",state:"listening",declared:6,clients:1}]}];
+                  // Two listeners, one of them offline; ``window.listenerRows`` empty stands for none installed.
+                  ...(window.listenerRows?.length===0
+                    ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
+                    : [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
+                        listeners:window.listenerRows ?? [
+                          {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1},
+                          {id:"020000000002",name:"Attic listener",state:"offline",since:"2026-03-29T14:02:00Z"}]}])];
         }
         if (type === "ha_network_center/merge_equipment") {
           if (message.confirmation) window.mergedDevice = message.remove;
@@ -2674,15 +2679,44 @@
         await settle();
         const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
         assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
-        // The Wi-Fi listeners are named in the reader's language, each with its state, BSSIDs and clients.
-        const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.querySelector(".source-listener"));
+        // The Wi-Fi listeners are named in the reader's language; each has its block under the switch,
+        // and the one that is offline is drawn in the warning tone with what it means.
+        const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"));
+        const listenerBlocks = [...(listenerSource?.nextElementSibling.querySelectorAll(".source-listener") ?? [])];
         assert(listenerSource?.firstChild.nextSibling?.textContent==="Écouteurs Wi-Fi" &&
           listenerSource.querySelector("small").textContent==="Clients Wi-Fi entendus près des bornes déclarées" &&
-          listenerSource.querySelector(".source-listener").textContent==="Garage listener · à l’écoute · 6 BSSID écoutés · 1 client entendu",
-          "The listeners must be named with their state: "+listenerSource?.textContent);
+          listenerSource.querySelector("small[data-attention]")?.textContent==="1 écouteur à vérifier",
+          "The listeners must be named, with how many need attention: "+listenerSource?.textContent);
+        assert(listenerBlocks.length===2 && !("attention" in listenerBlocks[0].dataset) &&
+          listenerBlocks[0].querySelector("strong").textContent==="Garage listener" &&
+          listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
+          listenerBlocks[0].querySelector("small").textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
+          "A listener must say its state, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
+        assert("attention" in listenerBlocks[1].dataset && listenerBlocks[1].querySelector(".source-listener-state").textContent==="hors ligne" &&
+          /^Depuis .+\. Ses clients ne sont plus lus ; les autres écouteurs continuent\.$/.test(listenerBlocks[1].querySelector("small").textContent),
+          "An offline listener must say since when and what it means: "+listenerBlocks[1]?.textContent);
+        assert(getComputedStyle(listenerBlocks[1]).borderTopColor!==getComputedStyle(listenerBlocks[0]).borderTopColor,
+          "A listener to check must be drawn in the warning tone");
+        // Without a listener the source is no switch and no unavailable integration: one block says it is optional.
+        window.listenerRows = [];
         arp.click(); await settle();
         assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
           providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
+        const absentListener = providerSection.querySelector(".source-absent");
+        assert(absentListener?.querySelector("strong").textContent==="Écouteurs Wi-Fi" &&
+          absentListener.querySelector("span").textContent==="Aucun écouteur installé (optionnel)" &&
+          !absentListener.querySelector("input") && !absentListener.closest("fieldset") &&
+          ![...providerSection.querySelectorAll("fieldset label")].some(label => label.textContent.includes("Écouteurs Wi-Fi")) &&
+          ![...providerSection.querySelectorAll("legend")].some(legend => legend.textContent==="Indisponible"),
+          "Without a listener the source must say it is optional, outside the groups: "+providerSection.textContent);
+        const sourceFilter = providerSection.querySelector('input[type="search"]');
+        sourceFilter.value = "optionnel"; sourceFilter.dispatchEvent(new Event("input"));
+        assert(!absentListener.hidden && !providerSection.querySelector("label:not([hidden])") && !providerSection.textContent.includes("Aucun résultat"),
+          "The search must find the block of the absent listeners");
+        sourceFilter.value = "arp"; sourceFilter.dispatchEvent(new Event("input"));
+        assert(absentListener.hidden, "The search must hide the block it does not match");
+        sourceFilter.value = ""; sourceFilter.dispatchEvent(new Event("input"));
+        delete window.listenerRows;
         const switches = [...configPage.querySelectorAll('input[data-control]')];
         // Nine switches, the probes last: the sweep, reverse DNS, then the three identification probes,
         // all off until an administrator turns them on.

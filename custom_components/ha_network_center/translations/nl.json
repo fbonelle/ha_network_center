@@ -660,6 +660,11 @@
         "detected_radio": "gedetecteerd via de radio",
         "detected_last_known": "de laatst bekende"
       }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Wifi-luisteraars"
+      }
     }
   },
   "issues": {

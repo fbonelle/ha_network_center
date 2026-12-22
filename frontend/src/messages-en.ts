@@ -464,7 +464,7 @@ const topologyMessagesEn = {
   "settings_open_failed": "Could not open the settings.",
   "unknown_view": "This address names no view of the panel: the default view is open.",
   "setting_save_failed": "Could not save this setting.",
-  "listeners": {"name": "Wi-Fi listeners", "unnamed": "Wi-Fi listener", "states": {"listening": "listening", "idle": "idle: no BSSID to listen to", "error": "capture stopped", "offline": "offline"}, "declared_one": "{count} BSSID listened to", "declared_other": "{count} BSSIDs listened to", "clients_one": "{count} client heard", "clients_other": "{count} clients heard"},
+  "listeners": {"name": "Wi-Fi listeners", "unnamed": "Wi-Fi listener", "states": {"listening": "listening", "idle": "idle: no radio to listen to", "error": "capture stopped", "offline": "offline"}, "hears": "Hears {bands}", "radios_one": "{count} radio listened to", "radios_other": "{count} radios listened to", "none_title": "No listener installed (optional)", "none_text": "A listener tells which access point each Wi-Fi client is under, without transmitting anything. The integration guide describes how to install one. As soon as a listener is detected it is listed here, with nothing to set.", "offline_since": "Since {time}. Its clients are no longer read; the other listeners carry on.", "offline_hint": "Its clients are no longer read; the other listeners carry on.", "error_hint": "Its Wi-Fi card no longer listens. Restart the listener.", "to_check_one": "{count} listener to check", "to_check_other": "{count} listeners to check", "summary": "{name}: {state}", "clients_one": "{count} client heard", "clients_other": "{count} clients heard"},
   "source_capabilities": {
     "listener": "Wi-Fi clients heard near the declared access points",
     "network_manager": "Default gateway · DHCP server",
@@ -670,7 +670,7 @@ const topologyMessagesEn = {
       "review_rejected": "Match rejected",
       "review_cleared": "Match reset"
     },
-    "origins": {"device": "the device itself", "uptime_kuma": "Uptime Kuma", "configuration_url": "Configuration page", 
+    "origins": {"wifi_listener": "Wi-Fi listeners", "device": "the device itself", "uptime_kuma": "Uptime Kuma", "configuration_url": "Configuration page", 
       "panel": "Panel",
       "options": "Integration options",
       "oui": "OUI database",

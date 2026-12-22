@@ -464,7 +464,7 @@ const topologyMessagesFr = {
   "settings_open_failed": "Impossible d’ouvrir les réglages.",
   "unknown_view": "Cette adresse ne désigne aucune vue du panneau : la vue par défaut est ouverte.",
   "setting_save_failed": "Impossible d’enregistrer ce réglage.",
-  "listeners": {"name": "Écouteurs Wi-Fi", "unnamed": "Écouteur Wi-Fi", "states": {"listening": "à l’écoute", "idle": "en attente : aucun BSSID à écouter", "error": "capture arrêtée", "offline": "hors ligne"}, "declared_one": "{count} BSSID écouté", "declared_other": "{count} BSSID écoutés", "clients_one": "{count} client entendu", "clients_other": "{count} clients entendus"},
+  "listeners": {"name": "Écouteurs Wi-Fi", "unnamed": "Écouteur Wi-Fi", "states": {"listening": "à l’écoute", "idle": "en attente : aucune radio à écouter", "error": "capture arrêtée", "offline": "hors ligne"}, "hears": "Entend {bands}", "radios_one": "{count} radio écoutée", "radios_other": "{count} radios écoutées", "none_title": "Aucun écouteur installé (optionnel)", "none_text": "Un écouteur dit sous quelle borne se trouve chaque client Wi-Fi, sans rien émettre. Son installation est décrite dans le guide de l’intégration. Dès qu’un écouteur est détecté, il apparaît ici, sans réglage.", "offline_since": "Depuis {time}. Ses clients ne sont plus lus ; les autres écouteurs continuent.", "offline_hint": "Ses clients ne sont plus lus ; les autres écouteurs continuent.", "error_hint": "Sa carte Wi-Fi n’écoute plus. Redémarrez l’écouteur.", "to_check_one": "{count} écouteur à vérifier", "to_check_other": "{count} écouteurs à vérifier", "summary": "{name} : {state}", "clients_one": "{count} client entendu", "clients_other": "{count} clients entendus"},
   "source_capabilities": {
     "listener": "Clients Wi-Fi entendus près des bornes déclarées",
     "network_manager": "Passerelle par défaut · Serveur DHCP",
@@ -670,7 +670,7 @@ const topologyMessagesFr = {
       "review_rejected": "Rapprochement refusé",
       "review_cleared": "Rapprochement réinitialisé"
     },
-    "origins": {"device": "l’appareil lui-même", "uptime_kuma": "Uptime Kuma", "configuration_url": "Page de configuration", 
+    "origins": {"wifi_listener": "Écouteurs Wi-Fi", "device": "l’appareil lui-même", "uptime_kuma": "Uptime Kuma", "configuration_url": "Page de configuration", 
       "panel": "Panneau",
       "options": "Options de l’intégration",
       "oui": "base OUI",

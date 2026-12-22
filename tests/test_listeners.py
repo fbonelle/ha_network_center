@@ -21,11 +21,13 @@ from custom_components.ha_network_center.listeners import (
     ListenerIndex,
     ListenerSlots,
     declared_bssids,
+    declared_radio_count,
     heard_clients,
     heard_radios,
     is_listener_device,
     is_listener_tracker,
     listener_rows,
+    listeners_to_check,
     listener_state,
     slot_values,
     supported_bands,
@@ -352,11 +354,46 @@ class SlotTests(TestCase):
         hass.states.get = lambda entity: State(entity, "listening", {"declared": 6, "clients": 4})
         devices = MagicMock()
         devices.async_get = lambda device_id: SimpleNamespace(name_by_user=None, name="Synthetic listener")
-        self.assertEqual(listener_rows(hass, index, devices),
-                         [{"name": "Synthetic listener", "state": "listening", "declared": 6, "clients": 4}])
-        hass.states.get = lambda entity: State(entity, "unavailable")
-        self.assertEqual(listener_rows(hass, index, devices), [{"name": "Synthetic listener", "state": "offline"}])
+        listening = {"id": LISTENER, "name": "Synthetic listener", "state": "listening", "bands": [2.4, 5.0],
+                     "declared": 6, "clients": 4}
+        self.assertEqual(listener_rows(hass, index, devices), [listening])
+        self.assertEqual(listener_rows(hass, index, devices, house()), [{**listening, "radios": 3}],
+                         "with the topology, the declared radios it is given: three radios, one BSSID each")
+        hass.states.get = lambda entity: State(entity, "listening", {"declared": 6, "clients": 4, "supported_bands": ["2.4"]})
+        self.assertEqual(listener_rows(hass, index, devices, house())[0]["radios"], 2, "only the radios of its bands")
+        left = datetime.fromtimestamp(1_000, UTC)
+        hass.states.get = lambda entity: State(entity, "unavailable", last_changed=left)
+        self.assertEqual(listener_rows(hass, index, devices, house()),
+                         [{"id": LISTENER, "name": "Synthetic listener", "state": "offline", "since": left.isoformat()}],
+                         "an offline listener says since when, and nothing of what it heard")
+        hass.states.get = lambda entity: None
+        self.assertEqual(listener_rows(hass, index, devices), [{"id": LISTENER, "name": "Synthetic listener", "state": "offline"}])
         self.assertEqual(LISTENER_SOURCE, "wifi_listener")
+
+    def test_a_radio_counts_once_whatever_its_networks(self):
+        topology = house(UPSTAIRS={"wifi_radios": [
+            {"band_ghz": 5, "networks": [{"ssid": "home", "bssid": UP_5}, {"ssid": "guests", "bssid": UP_6}]},
+            {"band_ghz": 2.4, "networks": [{"ssid": "home"}]},
+            {"networks": [{"ssid": "loose", "bssid": UP_LOOSE}]}]})
+        self.assertEqual(declared_radio_count(topology, {2.4, 5.0}), 3,
+                         "a radio with two networks, the names without a band, and the cellar; a radio without a BSSID is not listened to")
+        self.assertEqual(declared_radio_count(topology, {6.0}), 1, "the names without a band may be heard on any band")
+
+    def test_a_listener_offline_or_whose_capture_stopped_is_to_check(self):
+        index = ListenerIndex.read(registry(
+            entry("sensor.listener_status", "status"), entry("sensor.second_status", "status", listener=SECOND),
+            entry("sensor.third_status", "status", listener="020000000003")))
+        states = {"sensor.listener_status": State("sensor.listener_status", "listening"),
+                  "sensor.second_status": State("sensor.second_status", "error"),
+                  "sensor.third_status": State("sensor.third_status", "unavailable")}
+        hass = MagicMock()
+        hass.states.get = states.get
+        devices = MagicMock()
+        devices.async_get = lambda device_id: SimpleNamespace(name_by_user="Renamed", name="Synthetic listener")
+        self.assertEqual(listeners_to_check(hass, index, devices, True),
+                         [{"name": "Renamed", "state": "error"}, {"name": "Renamed", "state": "offline"}])
+        self.assertEqual(listeners_to_check(hass, index, devices, False), [], "nothing while the source is off")
+        self.assertEqual(listeners_to_check(hass, ListenerIndex(), devices, True), [], "a listener is optional")
 
 
 def at(moment):

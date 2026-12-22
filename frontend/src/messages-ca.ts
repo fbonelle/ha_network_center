@@ -464,7 +464,7 @@ const topologyMessagesCa = {
   "settings_open_failed": "No s’ha pogut obrir la configuració.",
   "unknown_view": "Aquesta adreça no designa cap vista del panell: s’obre la vista per defecte.",
   "setting_save_failed": "No s’ha pogut desar aquest ajust.",
-  "listeners": {"name": "Escoltes Wi-Fi", "unnamed": "Escolta Wi-Fi", "states": {"listening": "escoltant", "idle": "en espera: cap BSSID per escoltar", "error": "captura aturada", "offline": "fora de línia"}, "declared_one": "{count} BSSID escoltat", "declared_other": "{count} BSSID escoltats", "clients_one": "{count} client sentit", "clients_other": "{count} clients sentits"},
+  "listeners": {"name": "Escoltes Wi-Fi", "unnamed": "Escolta Wi-Fi", "states": {"listening": "escoltant", "idle": "en espera: cap ràdio per escoltar", "error": "captura aturada", "offline": "fora de línia"}, "hears": "Sent {bands}", "radios_one": "{count} ràdio escoltada", "radios_other": "{count} ràdios escoltades", "none_title": "Cap escolta instal·lada (opcional)", "none_text": "Una escolta diu sota quin punt d’accés es troba cada client Wi-Fi, sense emetre res. La instal·lació es descriu a la guia de la integració. Tan bon punt es detecta una escolta, apareix aquí, sense cap ajust.", "offline_since": "Des de: {time}. Els seus clients ja no es llegeixen; les altres escoltes continuen.", "offline_hint": "Els seus clients ja no es llegeixen; les altres escoltes continuen.", "error_hint": "La seva targeta Wi-Fi ja no escolta. Reinicieu l’escolta.", "to_check_one": "{count} escolta per comprovar", "to_check_other": "{count} escoltes per comprovar", "summary": "{name}: {state}", "clients_one": "{count} client sentit", "clients_other": "{count} clients sentits"},
   "source_capabilities": {
     "listener": "Clients Wi-Fi sentits a prop dels punts d’accés declarats",
     "network_manager": "Passarel·la predeterminada · Servidor DHCP",
@@ -670,7 +670,7 @@ const topologyMessagesCa = {
       "review_rejected": "Associació rebutjada",
       "review_cleared": "Associació restablerta"
     },
-    "origins": {"device": "el dispositiu mateix", "uptime_kuma": "Uptime Kuma", "configuration_url": "Pàgina de configuració", 
+    "origins": {"wifi_listener": "Escoltes Wi-Fi", "device": "el dispositiu mateix", "uptime_kuma": "Uptime Kuma", "configuration_url": "Pàgina de configuració", 
       "panel": "Tauler",
       "options": "Opcions de la integració",
       "oui": "base OUI",

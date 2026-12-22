@@ -464,7 +464,7 @@ const topologyMessagesNl = {
   "settings_open_failed": "De instellingen konden niet worden geopend.",
   "unknown_view": "Dit adres noemt geen weergave van het paneel: de standaardweergave is geopend.",
   "setting_save_failed": "Deze instelling kon niet worden opgeslagen.",
-  "listeners": {"name": "Wifi-luisteraars", "unnamed": "Wifi-luisteraar", "states": {"listening": "luistert", "idle": "wacht: geen BSSID om naar te luisteren", "error": "opname gestopt", "offline": "offline"}, "declared_one": "{count} BSSID beluisterd", "declared_other": "{count} BSSID's beluisterd", "clients_one": "{count} client gehoord", "clients_other": "{count} clients gehoord"},
+  "listeners": {"name": "Wifi-luisteraars", "unnamed": "Wifi-luisteraar", "states": {"listening": "luistert", "idle": "wacht: geen radio om naar te luisteren", "error": "opname gestopt", "offline": "offline"}, "hears": "Hoort {bands}", "radios_one": "{count} radio beluisterd", "radios_other": "{count} radio’s beluisterd", "none_title": "Geen luisteraar geïnstalleerd (optioneel)", "none_text": "Een luisteraar zegt onder welk toegangspunt elke wifi-client zit, zonder zelf iets uit te zenden. De installatie staat in de handleiding van de integratie. Zodra een luisteraar wordt gevonden, verschijnt die hier, zonder instelling.", "offline_since": "Sinds: {time}. De clients ervan worden niet meer gelezen; de andere luisteraars gaan door.", "offline_hint": "De clients ervan worden niet meer gelezen; de andere luisteraars gaan door.", "error_hint": "De wifikaart luistert niet meer. Start de luisteraar opnieuw.", "to_check_one": "{count} luisteraar te controleren", "to_check_other": "{count} luisteraars te controleren", "summary": "{name}: {state}", "clients_one": "{count} client gehoord", "clients_other": "{count} clients gehoord"},
   "source_capabilities": {
     "listener": "Wifi-clients gehoord bij de opgegeven toegangspunten",
     "network_manager": "Standaardgateway · DHCP-server",
@@ -670,7 +670,7 @@ const topologyMessagesNl = {
       "review_rejected": "Koppeling geweigerd",
       "review_cleared": "Koppeling hersteld"
     },
-    "origins": {"device": "het apparaat zelf", "uptime_kuma": "Uptime Kuma", "configuration_url": "Configuratiepagina", 
+    "origins": {"wifi_listener": "Wifi-luisteraars", "device": "het apparaat zelf", "uptime_kuma": "Uptime Kuma", "configuration_url": "Configuratiepagina", 
       "panel": "Paneel",
       "options": "Opties van de integratie",
       "oui": "OUI-database",

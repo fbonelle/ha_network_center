@@ -31,7 +31,7 @@ def inputs(**changes):
         schema_version=1, configuration_revision=3, lan={"status": "ok"}, wan=None, animations=True,
         appearance="integration", last_export=None, discovery_settings={}, address_alert={}, network_controls={},
         address_sweep={"state": "off"}, reverse_dns={"state": "off"}, identity_probes={}, probe_cycle=None,
-        address_plans=None, address_findings={}, access_point_detail_missing=[],
+        address_plans=None, address_findings={}, access_point_detail_missing=[], listener_attention=[],
         radio_proposals=[{"node_id": "ap", "ssid": "Home", "entity": "sensor.x"},
                          {"node_id": "ap", "ssid": "Guest", "bssid": "02:00:00:00:00:01"}],
         refused_proposals=frozenset({("ap", "Guest", "02:00:00:00:00:01"), ("ap", "Attic", None)}),

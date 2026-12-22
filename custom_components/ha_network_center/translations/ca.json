@@ -660,6 +660,11 @@
         "detected_radio": "detectat per la ràdio",
         "detected_last_known": "l’últim conegut"
       }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Escoltes Wi-Fi"
+      }
     }
   },
   "issues": {

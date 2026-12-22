@@ -660,6 +660,11 @@
         "detected_radio": "rilevato dalla radio",
         "detected_last_known": "l’ultimo noto"
       }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Ascolti Wi-Fi"
+      }
     }
   },
   "issues": {

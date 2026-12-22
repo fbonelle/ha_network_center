@@ -660,6 +660,11 @@
         "detected_radio": "per Funk erkannt",
         "detected_last_known": "die zuletzt bekannte"
       }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "WLAN-Mithörer"
+      }
     }
   },
   "issues": {

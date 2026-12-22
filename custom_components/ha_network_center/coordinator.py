@@ -45,7 +45,7 @@ from .health import Health, evaluate
 from .identity_probes import PROBES
 from .incidents import reconcile
 from .link_quality import LinkSources, published_links
-from .listeners import LISTENER_SOURCE, ListenerCache, ListenerSlots
+from .listeners import LISTENER_SOURCE, ListenerCache, ListenerSlots, listeners_to_check
 from .maintenance_state import MaintenanceState
 from .models import Node, Source, Status
 from .node_entities import NodeEntities
@@ -660,6 +660,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             address_plans=self._address_plans(), address_findings=self.address_findings,
             access_point_detail_missing=self.topology.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
+            listener_attention=listeners_to_check(
+                self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
+                LISTENER_SOURCE not in self.source_states.disabled),
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
             supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,
