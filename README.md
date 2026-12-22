@@ -29,6 +29,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Assemble my own dashboard | [Eleven cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
 | Be told when a device stays absent | [Absence alerts](docs/user-guide.md#equipment-absence-alerts) · [Alert rules](docs/user-guide.md#network-quality-and-alert-rules) |
+| Know which access point serves a client the router cannot place, and how my Wi-Fi networks are protected | [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) |
 | Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
 | Read recorded LAN and Internet quality | [Network quality and alert rules](docs/user-guide.md#network-quality-and-alert-rules) |
 
@@ -50,6 +51,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 **Follow Wi-Fi**
 
 - **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. The devices that answer while nothing says where they are attached (a Wi-Fi client without its access point, a client on a cable without knowing where, a device whose link nobody knows) are placed in one window that asks each its own question, or by pasting the client list of a router or an access point. [Client placement](docs/user-guide.md#client-placement)
+- **Wi-Fi listeners (optional).** A Linux host with a spare Wi-Fi card, or an ESPHome device, that only listens says which access point serves the clients your router cannot place, on 2.4, 5 and 6 GHz. From the beacons it hears, the record of an access point shows how each network is protected, how loaded each radio is and which roaming aids it offers; a network left open, or one its access points protect differently, is listed among the inconsistencies, and a radio that changes channel is told in the Journal. The record of a device says which Wi-Fi generation and which bands it supports. [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) · [Install a listener](listener/README.md)
 - **Link quality.** The Wi-Fi signal with its level, the rate the radio negotiated, and the response time of the host probe with its last 24 hours. [Link quality](docs/user-guide.md#link-quality)
 
 **Supervise**
@@ -62,7 +64,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Look back**
 
-- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries and trends.
+- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries, trends, and what was done to the settings and by the discovery mechanisms.
 - **Network quality.** Availability of the local network and of the Internet access over 1, 7 or 30 days, outages, median latency, mean traffic and degradations that recur at the same hours, read from what Home Assistant records. A report never starts a speed test.
 - **Equipment diagnostics.** The upstream path, each service and the last 24 hours of an equipment; on demand, a test of the equipment, the gateway, DNS and TLS from Home Assistant Core. [Equipment diagnostics](docs/user-guide.md#equipment-diagnostics-and-history)
 
@@ -141,7 +143,7 @@ Updating the files of an already loaded integration takes effect after a Core re
 | --- | --- |
 | Add, edit, attach or remove equipment, and choose its tracking | The panel, **Administration → Equipment**. **Add** offers the devices the inventory found, or a blank record. |
 | Choose the observer and the Internet (WAN) sources, turn a source on or off | The panel, **Configuration → Network sources** |
-| Set the delays, the alert rules, the thresholds, discovery and the two optional probes | The panel, **Configuration** |
+| Set the delays, the alert rules, the thresholds, discovery and the optional probes | The panel, **Configuration** |
 | Use Home Assistant's own forms instead | **Settings → Devices & services → Network Center → Configure**: Equipment, Configure Internet (WAN), Supervision, Alert rules, Network inventory, Display, Save and restore |
 
 The **observer** is the record that stands for Home Assistant: states are evaluated from where it sits. For each supervised device, choose its presence source (a Ping or other connectivity sensor, an Uptime Kuma monitor, an entity of an MQTT device or its router tracker) and, optionally, a power sensor and a traffic sensor for its link. [Integration configuration guide](docs/user-guide.md#configure-the-network)
@@ -249,10 +251,11 @@ For automations, the integration also fires `ha_network_center_incident_opened`,
 
 Network Center is local and read-only.
 
-- It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch, an access point or another integration.
+- It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch or an access point, and it writes to no entity of another integration, the entities of a Wi-Fi listener excepted (below).
 - The **address sweep** (off by default) stays inside the private IPv4 networks Home Assistant is directly attached to, covers at most 510 addresses and sends one empty datagram per address so that the host resolves it.
 - **Reverse DNS** (off by default) asks only the private name server your network gave the Home Assistant host, about private addresses already observed. A public name server is never asked.
 - The **identification probes** (each off by default) are the only questions sent to the devices themselves: an mDNS name question, a NetBIOS name question and a read-only SNMP GET (version 2c, community `public`). Each asks only a private address a network reading gives now (a router's client list, a lease, a neighbour) on the networks Home Assistant is directly attached to, never an ignored device, at most once per interrogation cycle per device whatever its address (one day by default, one hour at the shortest, set in Configuration, plus a request by hand), and 50 devices per reading. Nothing is ever written to a device.
+- A **Wi-Fi listener**, if you install one, only listens: it transmits nothing and keeps only the frames of the BSSIDs you declared. Network Center writes those BSSIDs, and the radio you ask a listener to follow, into the listener's own entities: they are the only entities of another integration it writes to.
 - The **on-demand diagnostic** of an equipment, started by an administrator, pings that equipment and the gateway, then resolves `www.home-assistant.io` and checks a TLS connection to it. This is the only contact outside your network, and nothing about your network is sent.
 - Cards, charts and translations are served by Home Assistant itself: no resource is loaded from the Internet.
 - Logs carry counts and classifications, never device names, addresses or identifiers. [Security policy](SECURITY.md)
@@ -275,13 +278,17 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 | --- | --- |
 | <a href="docs/screenshots/network-quality-en.png"><img src="docs/screenshots/network-quality-en.png" alt="Network quality report with availability, latency and traffic" width="410"></a> | <a href="docs/screenshots/link-quality-en.png"><img src="docs/screenshots/link-quality-en.png" alt="Wi-Fi signal, negotiated rate and response time of an equipment" width="410"></a> |
 
+| What the radios announce | Wi-Fi listeners among the network sources |
+| --- | --- |
+| <a href="docs/screenshots/wifi-announcements-en.png"><img src="docs/screenshots/wifi-announcements-en.png" alt="Protection, load and roaming aid of the radios of a router" width="410"></a> | <a href="docs/screenshots/providers-en.png"><img src="docs/screenshots/providers-en.png" alt="Wi-Fi listeners with their reception and the radio they follow" width="410"></a> |
+
 | The Journal of a day | What a setting will do, before saving |
 | --- | --- |
 | <a href="docs/screenshots/changes-en.png"><img src="docs/screenshots/changes-en.png" alt="Journal of the network changes of a day" width="410"></a> | <a href="docs/screenshots/setting-effect-en.png"><img src="docs/screenshots/setting-effect-en.png" alt="Announcement of what a tracking change will do" width="410"></a> |
 
-| Overview and physical branches | Narrow layout in dark theme |
+| The Overview card | Narrow layout in dark theme |
 | --- | --- |
-| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with infrastructure, devices to watch and access points" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical diagram on a narrow card in dark theme" width="235"></a> |
+| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with the access points and what needs attention" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical diagram on a narrow card in dark theme" width="235"></a> |
 
 | Wi-Fi groups | Filtered device list |
 | --- | --- |

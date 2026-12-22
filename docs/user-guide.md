@@ -170,9 +170,9 @@ Online status dots pulse gently. To show measured activity on a link, select a *
 - **Incidents** shows active issues and resolved history. Use the **All**, **Minor** and **Critical** chips to narrow either view; active incidents show their count per severity. **Previous** and **Next** appear once the history spans more than one page. **Resolved** includes opening and resolution times and the closure reason. Use **Previous**, **Next** and **Refresh** to browse the history. Select a known cause, or **Open the record**, to open the node details; in the sidebar panel the record shows beside the incidents. An open incident whose cause does not answer reads “… is not answering”, with its last answer when known and the equipment above it that still answers; one sentence under the list tells **Maintenance** and **Mark as switched off on purpose** apart.
 - Select any equipment to see its own and effective status, reason, confidence, parent, available power, branch coverage, incidents and configured sources. A linked device can be opened in Home Assistant.
 
-| Diagram and node details | Wi-Fi view |
+| The Overview card | Wi-Fi view |
 | --- | --- |
-| ![Overview card showing the device list](screenshots/card-en.jpg) | ![Wi-Fi tiles grouped by access point in the Lovelace card](screenshots/wifi-en.jpg) |
+| ![Overview card with the access points and what needs attention](screenshots/card-en.jpg) | ![Wi-Fi tiles grouped by access point in the Lovelace card](screenshots/wifi-en.jpg) |
 
 | Filtered list | Active incidents |
 | --- | --- |
