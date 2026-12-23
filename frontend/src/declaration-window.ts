@@ -22,6 +22,8 @@ class DeclarationWindow {
               private readonly messages: TopologyMessages, private readonly state?: () => string) {
     this.shell = new DialogShell(className, messages.record.close);
     this.shell.setHeader(header);
+    // Built for one opening, the window leaves the page once closed.
+    this.shell.onClosed = () => this.shell.dialog.remove();
     // Nothing is written before its command is sent: the window says so under its title.
     this.shell.setSaveMode("staged", messages.settings.save_staged);
     this.initial = state?.();

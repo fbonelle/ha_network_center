@@ -1409,8 +1409,7 @@
           "A message must stand above the open window, clear of its actions");
         radioWindow.close();
         await settle();
-        radioWindow.remove();
-        assert(!strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
+        assert(!radioWindow.isConnected && !strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
           strip.textContent.includes("Cet appareil n’est plus dans l’inventaire."), "A message must stay once the window in front closes");
         declaring.node_type = declaredType;
         // Several new devices open their category, whatever category was in view.
@@ -2976,6 +2975,10 @@
         await settle();
         assert(!assignDialog.open && window.bulkUpdate?.ip_assignment==="static" && window.bulkUpdate.node_ids.length===1 && panel.view==="administration",
           "The assignment must be one write for the ticked equipment: "+JSON.stringify(window.bulkUpdate));
+        // Each of these windows was built for one opening: closed, none stays behind in the page.
+        const leftBehind = [panelRoot, infraView].flatMap(root => [...root.querySelectorAll("dialog:not([open])")]).map(dialog => dialog.className)
+          .filter(name => /nc-(radio|port|range|assign|plan)-window/.test(name));
+        assert(!leftBehind.length, "A closed declaration window must leave the page: "+leftBehind.join(", "));
         untick();
         workshopTab("todo").click();
         publishAll({...waitingSnapshot, revision: 93});

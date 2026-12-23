@@ -576,6 +576,8 @@ function showPlanFindingsWindow(root: Node, plans: AddressPlan[], nodes: Topolog
   const m = locale.messages, words = m.plan;
   const shell = new DialogShell("workshop-dialog nc-plan-window", m.record.close);
   shell.setHeader({icon: "mdi:ip-network-outline", title: words.findings_title});
+  // Built for one opening, the window leaves the page once closed.
+  shell.onClosed = () => shell.dialog.remove();
   const closing = <T extends unknown[]>(action?: (...values: T) => void) => action && ((...values: T) => { shell.dialog.close(); action(...values); });
   const within: AddressPlanHandlers = {
     inspect: closing(handlers.inspect)!, openRanges: closing(handlers.openRanges),
