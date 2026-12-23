@@ -209,7 +209,10 @@ frames of a wider radio, and its clients less often. The log says when a width i
 and the listener's status which width it listens on (`widths`). A card of an older Wi-Fi
 generation than your access points (a Wi-Fi 6 card and Wi-Fi 7 access points, for instance)
 does not decode the frames sent in the newer format: their clients are heard through the
-others. A radio that changes channel announces it beforehand: the listener then also listens
+others. An access point may announce several of its networks with a single beacon (usual on
+6 GHz and with Wi-Fi 7): the listener reads in that beacon the networks you declared, so a
+network that never beacons itself is heard like the others, and it keeps nothing of the
+networks you did not declare. A radio that changes channel announces it beforehand: the listener then also listens
 where the radio says it goes, and hears it again as soon as it has moved. It
 hears 6 GHz when its card does (see below). To hear the clients of one radio all the time, choose that radio as the
 listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it

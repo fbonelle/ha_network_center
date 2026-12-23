@@ -218,7 +218,11 @@ qu'annonce cette radio (40, 80 ou 160 MHz), quand la carte l'accepte : une carte
 Le journal dit quand une largeur est refusée, et l'état de l'écouteur sur quelle largeur il
 écoute (`widths`). Une carte d'une génération Wi-Fi plus ancienne que vos bornes (une carte
 Wi-Fi 6 et des bornes Wi-Fi 7, par exemple) ne décode pas les trames émises dans le format
-plus récent : leurs clients sont entendus à travers les autres. Une radio qui change de canal
+plus récent : leurs clients sont entendus à travers les autres. Une borne peut annoncer
+plusieurs de ses réseaux par une seule balise (courant en 6 GHz et en Wi-Fi 7) : l'écouteur
+lit dans cette balise les réseaux que vous avez déclarés, si bien qu'un réseau qui n'émet
+jamais sa propre balise est entendu comme les autres, et il ne garde rien des réseaux que
+vous n'avez pas déclarés. Une radio qui change de canal
 l'annonce à l'avance : l'écouteur écoute alors aussi là où elle dit aller, et la réentend dès
 qu'elle a changé. Il entend le 6 GHz quand sa carte l'entend (voir plus bas). Pour entendre en permanence les clients d'une radio,
 choisissez-la comme **Radio à suivre** de l'écouteur dans Centre réseau : l'écouteur reste sur

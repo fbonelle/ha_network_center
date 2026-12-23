@@ -91,7 +91,13 @@ then refuses are emptied, until Network Center writes them again. A value sent w
 Center compares the published slots with what it declares and writes them again.
 
 The listener keeps only the frames whose first, second or third address is a declared BSSID;
-the kernel drops every other frame before the listener reads it.
+the kernel drops every other frame before the listener reads it. One frame of another BSSID
+is read: the beacon, or probe response, of a radio that hosts a declared BSSID without a
+beacon of its own (Multiple BSSID, see **Radios**). Such a BSSID differs from the one that
+beacons by the last octet of its address only, so the beacons and probe responses of a BSSID
+that shares its first five octets with a declared one reach the listener; it keeps of them
+what they say of the declared BSSIDs they host, and nothing of the BSSID that sent them, of
+its other networks or of its clients, which is neither published nor logged.
 
 ## Radio to follow
 
@@ -213,6 +219,20 @@ longer declared has its entity removed.
 | `security` | How the network is protected, from the capability field, the RSN element and the vendor element of the first WPA: `open`, `owe` (encrypted without a password), `wep`, `wpa`, `wpa_wpa2`, `wpa2`, `wpa2_wpa3`, `wpa3` or `enterprise` (a sign-in per user, 802.1X). Null until it is read, and when the elements cannot be read. |
 | `roaming` | The aids to roaming the radio announces, among `k` (neighbour reports, 802.11k: the radio measurement capability with its element), `v` (BSS transition management, 802.11v: bit 19 of the extended capabilities) and `r` (fast transition, 802.11r: a mobility domain element), in that order; empty when it announces none, null until a beacon was heard. |
 | `last_beacon`, `last_beacon_ts` | Last beacon heard (ISO 8601 UTC, Unix seconds), null for a radio taken back after a restart and not heard since. Between two listeners that hear one radio, Network Center takes the facts of the one that heard it last by this time (by the time of its report for a listener that does not write it): a listener that comes back publishes again what it last knew, which is no new observation. |
+
+A radio may announce several networks with one beacon (Multiple BSSID, usual on 6 GHz and
+with Wi-Fi 7): one BSSID beacons, and the others are profiles inside that beacon (element 71).
+A declared BSSID that is one of those hosted networks is a radio like any other. Its address
+is the address of the BSSID that beacons with its last `n` bits moved on by the index of its
+profile, `n` being the Max BSSID Indicator of the element (1 to 8). Its `frequency`,
+`channel`, `channel_width`, `standard` and signal are those of the beacon; its `ssid` is its
+own, never the beacon's; its `security` and `roaming` come from its own capability field and
+from the elements of its profile, an element the profile does not carry being the beacon's
+unless the profile lists it as not inherited; its `utilization` is the beacon's, since the
+channel is the same, and its `stations` only what its own profile says, the count of the
+beacon being that of another network. A profile that goes on in the next element is read
+whole. A profile without its capability or its index, an index of zero or beyond the
+indicator, and an indicator outside 1 to 8 name no network.
 
 A listener that hears 6 GHz names `6` in its `supported_bands` and reports `band` `6` for what
 it hears there. The Docker service hears the bands of the frequencies its card lists as usable

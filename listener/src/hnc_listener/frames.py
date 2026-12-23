@@ -14,7 +14,8 @@ and its 6 GHz Operation Information, and 802.11be §9.4.2.321 for the EHT Operat
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 
 from .addresses import is_unicast
 from .channels import band_of, channel_of, frequency_of
@@ -84,6 +85,14 @@ _EXT_HE_OPERATION, _EXT_EHT_OPERATION = 36, 106
 # goes in its beacons until it does: the Channel Switch Announcement (mode, new channel,
 # count) and its extended form (mode, operating class, new channel, count).
 _EID_CHANNEL_SWITCH, _EID_EXTENDED_CHANNEL_SWITCH = 37, 60
+# Multiple BSSID: one beacon for several networks of a radio. The element holds the profiles
+# of the networks that do not beacon themselves; a profile starts with its capability element
+# and names its place with its index element, and may list what it does not inherit.
+_EID_MULTIPLE_BSSID, _EID_NONTRANSMITTED_CAPABILITY, _EID_MULTIPLE_BSSID_INDEX = 71, 83, 85
+_SUB_NONTRANSMITTED_PROFILE, _EXT_NON_INHERITANCE = 0, 56
+# What a hosted network never takes from the beacon that hosts it: the other network's name,
+# and the profiles themselves.
+_NEVER_INHERITED = frozenset({_EID_SSID, _EID_MULTIPLE_BSSID})
 # The Multi-Link element of Wi-Fi 7 (IEEE 802.11be), an extension element.
 _EXT_MULTI_LINK = 107
 # EHT Operation channel width codes, in MHz.
@@ -150,7 +159,23 @@ class RadioBeacon:
 
 
 def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon | None:
-    """What a radiotap frame says about the declared BSSIDs, or None when it says nothing usable."""
+    """The first thing a radiotap frame says about the declared BSSIDs, or None when it says nothing usable."""
+    return next(iter(decode_all(data, declared)), None)
+
+
+def decode_all(data: bytes, declared: frozenset[str]) -> tuple[ClientFrame | RadioBeacon, ...]:
+    """Everything a radiotap frame says about the declared BSSIDs.
+
+    One frame says one thing, except a beacon of a radio that uses Multiple BSSID: it speaks
+    for the BSSID that sent it and for each network it hosts, the declared ones being told.
+    """
+    found = _decode(data, declared)
+    if found is None:
+        return ()
+    return found if isinstance(found, tuple) else (found,)
+
+
+def _decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon | tuple[RadioBeacon, ...] | None:
     radiotap = _radiotap(data)
     if radiotap is None:
         return None
@@ -165,13 +190,19 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
     kind, subtype = (control >> 2) & 0x3, (control >> 4) & 0xF
     addr1, addr2, addr3 = _mac(frame, 4), _mac(frame, 10), _mac(frame, 16)
     if kind == _MANAGEMENT and subtype in (_BEACON, _PROBE_RESPONSE):
-        if addr3 not in declared:
-            return None
         body = _HEADER + (4 if flags & _ORDER else 0) + _BEACON_FIXED
         if len(frame) < body:
             return None
+        elements = _elements(frame[body:])
+        itself = addr3 in declared
+        if not itself and _EID_MULTIPLE_BSSID not in elements:
+            return None
         capability = struct.unpack_from("<H", frame, body - 2)[0]
-        return _radio(frame[body:], addr3, frequency, capability, rssi)
+        # Of the beacon of a BSSID that is not declared, only the declared networks it hosts are kept.
+        return (
+            *((_radio(elements, addr3, frequency, capability, rssi),) if itself else ()),
+            *_hosted(frame[body:], elements, frame[16:22], declared, frequency, rssi),
+        )
     start = _HEADER + (4 if flags & _ORDER else 0)
     if kind == _MANAGEMENT and subtype in _ASSOCIATION_RESPONSES and (
             len(frame) < start + 4 or struct.unpack_from("<H", frame, start + 2)[0] != _STATUS_ACCEPTED):
@@ -264,6 +295,18 @@ def _client_and_bssid(
     return client, bssid
 
 
+def _walk(body: bytes) -> Iterator[tuple[int, bytes]]:
+    """Each element of ``body`` in order, as its identifier and its value; a truncated one ends the walk."""
+    offset = 0
+    while offset + 2 <= len(body):
+        size = body[offset + 1]
+        value = body[offset + 2:offset + 2 + size]
+        if len(value) < size:
+            return
+        yield body[offset], value
+        offset += 2 + size
+
+
 def _elements(body: bytes) -> dict[int, bytes]:
     """The information elements of a beacon body; an extension element is keyed 256 + its extension id.
 
@@ -271,12 +314,7 @@ def _elements(body: bytes) -> dict[int, bytes]:
     the vendor element's own identifier.
     """
     found: dict[int, bytes] = {}
-    offset = 0
-    while offset + 2 <= len(body):
-        element, size = body[offset], body[offset + 1]
-        value = body[offset + 2:offset + 2 + size]
-        if len(value) < size:
-            break
+    for element, value in _walk(body):
         if element == _EID_EXTENSION and value:
             found.setdefault(256 + value[0], value[1:])
         elif element == _EID_VENDOR:
@@ -284,7 +322,6 @@ def _elements(body: bytes) -> dict[int, bytes]:
                 found.setdefault(element, value)
         else:
             found.setdefault(element, value)
-        offset += 2 + size
     return found
 
 
@@ -381,9 +418,73 @@ def _load(elements: dict[int, bytes]) -> tuple[int | None, int | None]:
     return struct.unpack_from("<H", load, 0)[0], round(load[2] * 100 / 255)
 
 
-def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0, rssi: int | None = None) -> RadioBeacon:
+def _profiles(body: bytes) -> list[tuple[int, bytes]]:
+    """The profiles of the networks a beacon hosts, each with the Max BSSID Indicator of its element.
+
+    A Multiple BSSID element is the indicator, then subelements; subelement 0 is a profile.
+    A profile too long for one element goes on in the next one: a part that does not start
+    with the capability element of a profile is the rest of the profile before it.
+    """
+    found: list[tuple[int, bytes]] = []
+    for element, value in _walk(body):
+        if element != _EID_MULTIPLE_BSSID or not value or not 1 <= value[0] <= 8:
+            continue
+        for sub, part in _walk(value[1:]):
+            if sub != _SUB_NONTRANSMITTED_PROFILE:
+                continue
+            if part[:1] == bytes([_EID_NONTRANSMITTED_CAPABILITY]):
+                found.append((value[0], part))
+            elif found:
+                found[-1] = (found[-1][0], found[-1][1] + part)
+    return found
+
+
+def _not_inherited(profile: dict[int, bytes]) -> frozenset[int]:
+    """The elements a hosted network says it does not take from the beacon that hosts it.
+
+    Non-Inheritance element: a count and that many element identifiers, then a count and
+    that many extension identifiers.
+    """
+    listed = profile.get(256 + _EXT_NON_INHERITANCE)
+    if not listed:
+        return frozenset()
+    plain = listed[1:1 + listed[0]]
+    rest = listed[1 + listed[0]:]
+    extended = rest[1:1 + rest[0]] if rest else b""
+    return frozenset(plain) | {256 + ext for ext in extended}
+
+
+def _hosted(body: bytes, elements: dict[int, bytes], transmitted: bytes, declared: frozenset[str],
+            frequency: int, rssi: int | None) -> Iterator[RadioBeacon]:
+    """The declared networks a beacon hosts without their own beacon (Multiple BSSID).
+
+    A hosted BSSID is the transmitted one with its last ``n`` bits (the Max BSSID Indicator)
+    moved on by the index of its profile. It is on the channel, the width and the Wi-Fi
+    generation of the beacon, under its own name and its own capability; an element its
+    profile does not carry is the beacon's, unless the profile says otherwise. The clients
+    a beacon counts are those of the network that sent it: a hosted network takes the
+    occupancy of the channel, not that count.
+    """
+    if _EID_MULTIPLE_BSSID not in elements:
+        return
+    base = int.from_bytes(transmitted, "big")
+    for indicator, raw in _profiles(body):
+        profile = _elements(raw)
+        own, place = profile.get(_EID_NONTRANSMITTED_CAPABILITY, b""), profile.get(_EID_MULTIPLE_BSSID_INDEX, b"")
+        if len(own) < 2 or not place or not 1 <= place[0] < 1 << indicator:
+            continue
+        mask = (1 << indicator) - 1
+        bssid = ((base & ~mask) | ((base & mask) + place[0]) & mask).to_bytes(6, "big").hex(":")
+        if bssid not in declared:
+            continue
+        left_out = _NEVER_INHERITED | _not_inherited(profile)
+        merged = {key: value for key, value in elements.items() if key not in left_out} | profile
+        beacon = _radio(merged, bssid, frequency, struct.unpack_from("<H", own)[0], rssi)
+        yield beacon if _EID_BSS_LOAD in profile else replace(beacon, stations=None)
+
+
+def _radio(elements: dict[int, bytes], bssid: str, frequency: int, capability: int = 0, rssi: int | None = None) -> RadioBeacon:
     """The network name, channel, width, Wi-Fi generation, protection, roaming aids and load a beacon announces."""
-    elements = _elements(body)
     raw = elements.get(_EID_SSID, b"")
     # A name longer than the standard allows is no name: nothing is published in its place.
     ssid = raw.decode("utf-8", errors="replace") if raw.strip(b"\x00") and len(raw) <= _SSID_LONGEST else None

@@ -2,8 +2,12 @@
 
 The expression is compiled by libpcap (BSD licence, loaded with ctypes) for the radiotap link
 type, as tcpdump does, and attached to the capture socket: a frame none of whose first three
-addresses is a declared BSSID never reaches the listener. 76 BSSIDs (the most the slots hold)
-compile to about 2,000 BPF instructions, under the kernel's limit of 4,096.
+addresses is a declared BSSID never reaches the listener, with one exception. A declared
+network that a radio hosts without a beacon of its own (Multiple BSSID) is announced by the
+beacon of another BSSID of that radio, which differs from it by its last octet only: beacons
+and probe responses of a BSSID that shares its first five octets with a declared one pass
+too, and the decoder keeps of them the declared networks they host, nothing else. 76 BSSIDs
+(the most the slots hold) stay under the kernel's limit of 4,096 BPF instructions.
 """
 
 from __future__ import annotations
@@ -31,10 +35,23 @@ class _BpfProgram(ctypes.Structure):
     _fields_ = [("bf_len", ctypes.c_uint), ("bf_insns", ctypes.c_void_p)]
 
 
+# The beacons and probe responses, by which a radio announces itself and the networks it hosts.
+_ANNOUNCEMENTS = "wlan type mgt subtype beacon or wlan type mgt subtype probe-resp"
+
+
 def capture_filter(bssids: Iterable[str]) -> str:
-    """A libpcap expression keeping the frames whose addr1, addr2 or addr3 is a BSSID."""
-    terms = [f"wlan addr{n} {mac}" for mac in sorted(set(bssids)) for n in (1, 2, 3)]
-    return " or ".join(terms) if terms else NOTHING
+    """A libpcap expression keeping the frames of the BSSIDs.
+
+    A frame whose addr1, addr2 or addr3 is a BSSID, and a beacon or probe response whose
+    BSSID (addr3, at offset 16 of the 802.11 header) has the first five octets of one.
+    """
+    macs = sorted(set(bssids))
+    if not macs:
+        return NOTHING
+    terms = [f"wlan addr{n} {mac}" for mac in macs for n in (1, 2, 3)]
+    radios = sorted({mac.replace(":", "")[:10] for mac in macs})
+    hosts = " or ".join(f"(wlan[16:4] = 0x{radio[:8]} and wlan[20] = 0x{radio[8:]})" for radio in radios)
+    return f"{' or '.join(terms)} or (({_ANNOUNCEMENTS}) and ({hosts}))"
 
 
 @cache
