@@ -87,7 +87,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   for (const node of this.activeMaintenance(snapshot)) {
     const covered = below(node.node_id).length;
     const until = node.maintenance_until;
-    current.append(entry(m.maintenance, node.name + (covered ? " " + this.host.plural(w.behind_one, w.behind_other, covered) : ""),
+    current.append(entry(m.maintenance, node.name + (covered ? " " + this.host.plural(pluralForms(w, "behind"), covered) : ""),
       until ? w.until.replace("{time}", time(until)).replace("{left}", left(until)) : w.open_ended, [
         ...(until ? [extend(until, node.node_id)] : []),
         this.button(w.end, "quiet", () => void call({type: "ha_network_center/set_maintenance", enabled: false, node_id: node.node_id}, w.ended)),
@@ -128,7 +128,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   const coverage = document.createElement("small");
   coverage.className = "nc-field-help";
   coverage.textContent = !this.maintenanceNode ? "" : covered.length
-    ? this.host.plural(w.covers_one, w.covers_other, covered.length).replace("{names}",
+    ? this.host.plural(pluralForms(w, "covers"), covered.length).replace("{names}",
       covered.slice(0, 8).map(id => names.get(id)).join(", ") + (covered.length > 8 ? "…" : ""))
     : w.covers_nothing;
   select.onchange = () => { this.maintenanceNode = select.value; this.maintenanceScope = "device"; this.renderMaintenance(); };
@@ -187,7 +187,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   during.append(duringTitle, chips, ends);
   const network = this.maintenanceScope === "network";
   const total = covered.length + 1;
-  const start = this.button(network ? w.start_network : this.host.plural(w.start_one, w.start_other, total), "primary", () => {
+  const start = this.button(network ? w.start_network : this.host.plural(pluralForms(w, "start"), total), "primary", () => {
     const seconds = Math.min(this.maintenanceSeconds, 604800);
     void call({type: "ha_network_center/set_maintenance", enabled: true, ...(network ? {} : {node_id: this.maintenanceNode}),
       ...(seconds ? {duration_seconds: seconds} : {})}, w.started).then(() => console.info(

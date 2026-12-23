@@ -120,8 +120,7 @@ function lanTopologyLabelIncidentsTab(this: LanTopologyView, button: HTMLButtonE
   badge.setAttribute("aria-hidden", "true");
   badge.textContent = active.toLocaleString(this.locale.language);
   button.append(badge);
-  const forms = this.messages.incidents_in_progress;
-  const form = new Intl.PluralRules(this.locale.language).select(active) === "one" ? forms.one : forms.other;
+  const form = pluralText(this.messages.incidents_in_progress, this.locale.language, active);
   button.setAttribute("aria-label", `${this.messages.incidents} · ${this.format(form, {count: active.toLocaleString(this.locale.language)})}`);
 }
 

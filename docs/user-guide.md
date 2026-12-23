@@ -52,7 +52,7 @@ The package includes the integration, card and panel. Home Assistant loads the l
 
 Once the integration files are installed and recognized by Core, you can add, reload, remove and add the configuration entry again in **Settings → Devices & services** while Core is running. Removing the entry deletes its saved topology and history. Export your tree first if you plan to reuse it. Refresh open dashboards to pick up the frontend change. Marketplace requires a restart to update or uninstall the files of an already loaded integration.
 
-The configuration forms, entities, card and sidebar are available in English, French, Spanish, Italian, German, Catalan and Dutch. The card and panel format text, numbers and dates using the Home Assistant profile language, with English as the fallback.
+The configuration forms, entities, card and sidebar are available in English, French, Spanish, Italian, German, Catalan, Dutch, Polish, Brazilian Portuguese, Hungarian, Romanian, Swedish, Czech, Danish, Norwegian Bokmål, Finnish and Ukrainian. The card and panel format text, numbers and dates using the Home Assistant profile language, with English as the fallback. In the card and the panel, a profile in European Portuguese reads the Brazilian texts, and one in Nynorsk the Bokmål ones; the forms and the entity names stay in English for those two. No native speaker has reviewed the ten languages from Polish to Ukrainian yet: [report or correct a wording](development.md#add-a-language).
 
 ## Discover network equipment
 

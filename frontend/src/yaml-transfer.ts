@@ -129,7 +129,7 @@ class YamlTransfer {
     const shell = this.confirm ??= new DialogShell("yaml-confirm", messages.record.close);
     const language = this.host.hass()?.language;
     shell.setHeader({icon: "mdi:file-replace-outline", tone: "critical", title: y.confirm_title,
-      subtitle: (new Intl.PluralRules(language).select(removed) === "one" ? y.confirm_one : y.confirm_other)
+      subtitle: pluralText(pluralForms(y, "confirm"), language, removed)
         .replace("{count}", removed.toLocaleString(language))});
     const list = document.createElement("ul");
     list.className = "yaml-changes";

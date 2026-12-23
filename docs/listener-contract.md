@@ -70,8 +70,8 @@ What a listener measures is published as sensors of its own, with a unit and a s
 that Home Assistant can graph it and keep its statistics; what describes a radio (its network
 name, width, standard, protection, aids to roaming) stays in the attributes of its sensor.
 
-Entity names follow the listener's language (English, French, Spanish, Italian, German,
-Catalan or Dutch).
+Entity names follow the listener's language, one of those Network Center speaks (the Docker
+service lists them under `LISTENER_LANGUAGE` in its [README](../listener/README.md)).
 
 ## BSSID slots
 

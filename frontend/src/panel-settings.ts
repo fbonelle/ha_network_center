@@ -308,15 +308,15 @@ function lanTopologyRenderSourceSettings(this: LanTopologyView) {
   const read = [...(chosen("connectivity") ? [words.connectivity] : []),
     ...(chosen("download") || chosen("upload") ? [words.rates] : []),
     ...(chosen("latency") ? [words.latency] : []),
-    ...(line ? [this.plural(words.line_one, words.line_other, line)] : [])];
+    ...(line ? [this.plural(pluralForms(words, "line"), line)] : [])];
   this.internetSetting.update(words.internet, words.change, read.length
     ? this.format(words.sensors, {list: new Intl.ListFormat(this.locale.language, {type: "conjunction"}).format(read)}) : words.sensors_none);
   const observer = this.snapshot?.nodes.find(node => node.node_id === this.snapshot?.observer_node_id);
   this.observerSetting.update(words.observer, words.change, observer ? this.format(words.observer_is, {name: observer.name}) : words.observer_none);
   const counts = this.sourceCounts;
   summarize(this.sourceControlsTitle, this.messages.workflow.source_selection, counts ? [
-    this.plural(words.enabled_one, words.enabled_other, counts.enabled),
-    ...(counts.unavailable ? [this.plural(words.unavailable_one, words.unavailable_other, counts.unavailable)] : [])].join(" · ") : "");
+    this.plural(pluralForms(words, "enabled"), counts.enabled),
+    ...(counts.unavailable ? [this.plural(pluralForms(words, "unavailable"), counts.unavailable)] : [])].join(" · ") : "");
   this.sourceControlsTitle.prepend(equipmentIcon("device", "mdi:lan-connect"));
 }
 
@@ -346,14 +346,14 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
     // The sweep says what it covers, or why it covers nothing, once it has run.
     if (key === "address_sweep" && state) {
       const sweep = this.snapshot?.address_sweep, a = this.messages.addresses;
-      const covered = sweep?.state === "ok" ? this.plural(a.sweep_ok_one, a.sweep_ok_other, sweep.addresses)
+      const covered = sweep?.state === "ok" ? this.plural(pluralForms(a, "sweep_ok"), sweep.addresses)
         : sweep?.state === "too_large" ? a.sweep_too_large : sweep?.state === "no_network" ? a.sweep_no_network
         : sweep?.state === "unavailable" ? a.sweep_unavailable : "";
       // Once a sweep has run it also says how many addresses answered, and whether a device
       // among them is unknown to the inventory.
       const heard = sweep?.state === "ok" && sweep.answered != null ? [
-        this.plural(a.sweep_answered_one, a.sweep_answered_other, sweep.answered),
-        sweep.unknown ? this.plural(a.sweep_unknown_one, a.sweep_unknown_other, sweep.unknown) : a.sweep_unknown_none] : [];
+        this.plural(pluralForms(a, "sweep_answered"), sweep.answered),
+        sweep.unknown ? this.plural(pluralForms(a, "sweep_unknown"), sweep.unknown) : a.sweep_unknown_none] : [];
       // Declared address ranges bound what the sweep asks.
       const bounded = sweep?.state === "ok" && sweep.limited ? [this.messages.plan.sweep_limited] : [];
       if (covered) hint.textContent += " · " + [covered, ...bounded, ...heard].join(" · ");
@@ -367,8 +367,8 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
         : probe?.state !== "ok" ? "" : probe.unnamed === 0 ? a.reverse_all_named
         : probe.asked == null || probe.at == null ? a.reverse_idle
         : this.format(a.reverse_last, {when: moment(probe.at),
-          asked: this.plural(a.reverse_names_one, a.reverse_names_other, probe.asked),
-          named: probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none});
+          asked: this.plural(pluralForms(a, "reverse_names"), probe.asked),
+          named: probe.named ? this.plural(pluralForms(a, "reverse_named"), probe.named) : a.reverse_named_none});
       if (said) hint.textContent += " · " + said;
     }
     // Each identification probe says when it last asked, how many devices and how many answered,
@@ -378,8 +378,8 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
       const said = probe?.state === "unavailable" ? (probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable)
         : probe?.state !== "ok" ? "" : probe.asked == null || probe.at == null ? a.probe_idle
         : this.format(a.probe_last, {when: moment(probe.at),
-          asked: this.plural(a.probe_devices_one, a.probe_devices_other, probe.asked),
-          answered: probe.answered ? this.plural(a.probe_answered_one, a.probe_answered_other, probe.answered) : a.probe_answered_none});
+          asked: this.plural(pluralForms(a, "probe_devices"), probe.asked),
+          answered: probe.answered ? this.plural(pluralForms(a, "probe_answered"), probe.answered) : a.probe_answered_none});
       if (said) hint.textContent += " · " + said;
     }
     input.disabled = input.dataset.pending === "true" || state === undefined;

@@ -67,8 +67,8 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
     return false;
   };
   const format = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
-  const plural = (one: string, other: string, count: number) =>
-    format(new Intl.PluralRules(language).select(count) === "one" ? one : other, {count: count.toLocaleString(language)});
+  const plural = (forms: PluralForms, count: number) =>
+    format(pluralText(forms, language, count), {count: count.toLocaleString(language)});
   const shell = new DialogShell("waiting-placement", m.record.close);
 
   // The devices asked about, and what the window keeps for each. A pasted list fills them once it is read.
@@ -129,10 +129,10 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
   // The window counts the devices, then each kind of question apart.
   function header() {
     const count = (kind: string) => [...kinds.values()].filter(value => value === kind).length;
-    const parts = clients.length ? [plural(words.devices_one, words.devices_other, clients.length),
-      count("ap") ? plural(words.part_ap_one, words.part_ap_other, count("ap")) : "",
-      count("wired") ? plural(words.part_wired_one, words.part_wired_other, count("wired")) : "",
-      count("link") ? plural(words.part_link_one, words.part_link_other, count("link")) : ""] : [entry?.paste ? m.placement.paste : ""];
+    const parts = clients.length ? [plural(pluralForms(words, "devices"), clients.length),
+      count("ap") ? plural(pluralForms(words, "part_ap"), count("ap")) : "",
+      count("wired") ? plural(pluralForms(words, "part_wired"), count("wired")) : "",
+      count("link") ? plural(pluralForms(words, "part_link"), count("link")) : ""] : [entry?.paste ? m.placement.paste : ""];
     shell.setHeader({icon: "mdi:lan-pending", title: words.title, subtitle: parts.filter(Boolean).join(" · ")});
   }
 
@@ -170,13 +170,13 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
     apply.className = "nc-button";
     apply.dataset.kind = "secondary";
     apply.textContent = words.all_apply;
-    const say = () => { note.textContent = plural(words.all_note_one, words.all_note_other, pending().length); };
+    const say = () => { note.textContent = plural(pluralForms(words, "all_note"), pending().length); };
     mode.onchange = () => { fill(); say(); };
     target.onchange = () => { apply.disabled = !target.value; };
     apply.onclick = () => {
       let filled = 0;
       for (const client of pending()) if (appliers.get(client.node_id)?.(mode.value as PlacementMode, target.value)) filled++;
-      note.textContent = filled ? plural(words.all_done_one, words.all_done_other, filled) : words.all_none;
+      note.textContent = filled ? plural(pluralForms(words, "all_done"), filled) : words.all_none;
       footer();
       console.debug("[ha_network_center] Applied one answer to the devices without one: filled=%d", filled);
     };
@@ -370,7 +370,7 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
         count.textContent = format(words.paste_count, {lines: rows.length, matched: matched.length, unmatched: others.length});
         // The lines that name no device, each with why.
         const summary = document.createElement("summary");
-        summary.textContent = plural(words.paste_unmatched_one, words.paste_unmatched_other, others.length);
+        summary.textContent = plural(pluralForms(words, "paste_unmatched"), others.length);
         const list = document.createElement("ul");
         const reasons: Record<string, string> = {unknown: m.placement.unknown, ambiguous: m.placement.ambiguous, duplicate: m.placement.duplicate};
         for (const row of others) {
@@ -423,11 +423,11 @@ function showWaitingPlacement(root: ShadowRoot, hass: TopologyHass, nodes: Topol
       if (pending && asked) pending.hidden = clients.length < 2 || choices.has(client.node_id) || saved.has(client.node_id);
     }
     const note = hostMissing ? m.links.choose_host
-      : count && count < open ? format(new Intl.PluralRules(language).select(count) === "one" ? words.answers_note_one : words.answers_note_other,
+      : count && count < open ? format(pluralText(pluralForms(words, "answers_note"), language, count),
         {answered: count.toLocaleString(language), total: open.toLocaleString(language)}) : "";
     shell.setActions([
       {label: m.record.close, kind: "secondary", onClick: () => shell.requestClose()},
-      {label: count ? plural(words.save_one, words.save_other, count) : words.save, kind: "primary",
+      {label: count ? plural(pluralForms(words, "save"), count) : words.save, kind: "primary",
         disabled: !count, onClick: () => void save()},
     ], note);
   }

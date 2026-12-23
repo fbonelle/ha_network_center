@@ -1,0 +1,758 @@
+{
+  "title": "Nettverkssenter",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nettverkssenter",
+        "description": "Konfigurer overvåking av topologien i det lokale nettverket."
+      }
+    },
+    "abort": {
+      "already_configured": "Nettverkssenter er allerede konfigurert."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Tilkobling"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Status",
+        "state": {
+          "online": "Tilkoblet",
+          "offline": "Frakoblet",
+          "unreachable": "Kan ikke nås",
+          "powered_off": "Slått av",
+          "sleeping": "I dvale",
+          "maintenance": "Vedlikehold",
+          "unknown": "Ukjent"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Egen tilstand",
+            "state": {
+              "online": "Tilkoblet",
+              "offline": "Frakoblet",
+              "unreachable": "Kan ikke nås",
+              "powered_off": "Slått av",
+              "sleeping": "I dvale",
+              "maintenance": "Vedlikehold",
+              "unknown": "Ukjent"
+            }
+          },
+          "source": {
+            "name": "Aktiv kilde",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Intern ping",
+              "entity": "Home Assistant-entitet",
+              "children": "Enheter nedstrøms",
+              "device": "Enhet",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Pålitelighet",
+            "state": {
+              "confirmed": "Bekreftet",
+              "inferred": "Utledet",
+              "unknown": "Ukjent"
+            }
+          },
+          "reason": {
+            "name": "Årsak",
+            "state": {
+              "insufficient_evidence": "For få observasjoner",
+              "reachable": "Tilkobling bekreftet",
+              "no_response": "Ikke noe svar",
+              "pending": "Frist pågår",
+              "explicit_maintenance": "Vedlikehold slått på",
+              "intentional_power_off": "Strømmen slått av",
+              "reachable_child": "Enhet nedstrøms kan nås",
+              "contradictory_observations": "Motstridende observasjoner",
+              "power_conflict": "Motstridende observasjoner av strøm og tilkobling",
+              "weak_negative_evidence": "For lite belegg for feil",
+              "absence_allowed": "Fravær tillatt",
+              "checkin_overdue": "Forsinket innsjekking"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Arvet vedlikehold"
+          },
+          "power_watts": {
+            "name": "Effekt (W)"
+          },
+          "pending_confirmation": {
+            "name": "Venter på bekreftelse",
+            "state": {
+              "true": "Ja",
+              "false": "Nei"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Gren",
+        "state": {
+          "ok": "Fungerer",
+          "unknown": "Ukjent",
+          "degraded": "Forringet",
+          "down": "Nede",
+          "maintenance": "Vedlikehold"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Fungerer",
+              "unknown": "Ukjent",
+              "degraded": "Forringet",
+              "down": "Nede",
+              "maintenance": "Vedlikehold"
+            }
+          },
+          "counts": {
+            "name": "Overvåkingens tellere"
+          },
+          "incident_count": {
+            "name": "Antall hendelser"
+          },
+          "primary_cause_id": {
+            "name": "Hovedårsakens ID"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Nettverkssenter",
+        "state": {
+          "ok": "Fungerer",
+          "unknown": "Ukjent",
+          "degraded": "Forringet",
+          "down": "Nede",
+          "maintenance": "Vedlikehold"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Fungerer",
+              "unknown": "Ukjent",
+              "degraded": "Forringet",
+              "down": "Nede",
+              "maintenance": "Vedlikehold"
+            }
+          },
+          "counts": {
+            "name": "Overvåkingens tellere"
+          },
+          "incident_count": {
+            "name": "Antall hendelser"
+          },
+          "primary_cause_id": {
+            "name": "Hovedårsakens ID"
+          },
+          "wan": {
+            "name": "Internettilkobling (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Nettverkssenter: aktive hendelser"
+      },
+      "wan_status": {
+        "name": "Nettverkssenter: WAN",
+        "state": {
+          "online": "Tilgjengelig",
+          "offline": "Nede",
+          "unknown": "Ukjent",
+          "not_configured": "Ikke konfigurert"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Målingens kvalitet"
+          },
+          "metrics": {
+            "name": "Internettmålinger"
+          }
+        }
+      },
+      "band": {
+        "name": "Wi-Fi-bånd"
+      },
+      "access_point": {
+        "name": "Observert tilgangspunkt"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Vedlikehold"
+      },
+      "lan_maintenance": {
+        "name": "Nettverkssenter: vedlikehold"
+      },
+      "automatic_discovery": {
+        "name": "Automatisk oppdagelse"
+      },
+      "discovery_events": {
+        "name": "Oppdagelseshendelser"
+      },
+      "discovery_notifications": {
+        "name": "Varsler om nye enheter"
+      },
+      "supervision_enabled": {
+        "name": "Nettverksovervåking"
+      },
+      "address_sweep": {
+        "name": "Adressesøk"
+      },
+      "reverse_dns": {
+        "name": "Navn via omvendt DNS"
+      },
+      "probe_mdns": {
+        "name": "Navn via mDNS"
+      },
+      "probe_netbios": {
+        "name": "Navn via NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identifikasjon via SNMP"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Nettverkstilstedeværelse"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Nettverksendringer",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Ny enhet",
+              "source_discovered": "Ny kilde",
+              "ip_changed": "IP-adresse endret",
+              "identity_updated": "Produsent eller modell oppdatert",
+              "announced_name_changed": "Meldt navn endret",
+              "bssid_learned": "BSSID lært for et angitt nettverk",
+              "infra_gateway": "Standardgateway endret",
+              "infra_gateway_mac": "Gatewayens MAC endret",
+              "infra_dhcp_server": "DHCP-tjener endret",
+              "infra_new_radio": "Ny BSSID observert på en kjent SSID",
+              "recurring_wan": "Gjentatt forringelse · Internett",
+              "recurring_lan": "Gjentatt forringelse · LAN",
+              "recurring_degraded": "Gjentatt forringelse · LAN · Forringet",
+              "recurring_latency": "Gjentatt forringelse · Median forsinkelse",
+              "ap_changed": "Tilgangspunkt endret",
+              "returned": "Tilbake etter minst 24 timer frakoblet",
+              "review_confirmed": "Treff bekreftet",
+              "review_rejected": "Treff avvist",
+              "review_cleared": "Treff nullstilt",
+              "absence_alert": "Fraværsvarsel utløst",
+              "absence_recovered": "Tilkoblet igjen etter fraværsvarsel",
+              "band_changed": "Wi-Fi-båndet er endret",
+              "medium_changed": "Bytte mellom kabel og Wi-Fi",
+              "ap_named_changed": "Tilgangspunktet ruteren oppgir, er endret",
+              "clients_reassigned": "Klienter meldt på én gang av ruteren",
+              "clients_reassigned_ended": "Slutt på klientene ruteren meldte på én gang",
+              "setting_applied": "Tilstand som følge av en innstilling",
+              "alert_rule_removed": "Varslingsregel fjernet sammen med enheten sin",
+              "entities_withdrawn": "Entiteter trukket tilbake: ingenting å måle",
+              "source_relinked": "Kilde opprettet på nytt i Home Assistant: leses igjen",
+              "source_lost": "Kilde slettet i Home Assistant: leses ikke lenger",
+              "device_relinked": "Knyttet til Home Assistant-enheten sin igjen",
+              "equipment_added": "Enhet lagt til",
+              "equipment_removed": "Enhet fjernet",
+              "equipment_moved": "Enhet flyttet",
+              "tracking_changed": "Oppfølging endret",
+              "equipment_merged": "Kort slått sammen",
+              "topology_imported": "Topologi importert",
+              "switched_off": "Slått av med vilje",
+              "switched_off_withdrawn": "Opplysning om avslåing trukket tilbake",
+              "switched_off_ended": "Svarer igjen etter å ha vært slått av",
+              "settings_changed": "Innstillinger endret",
+              "discovery_run": "Oppdagelse kjørt fra panelet",
+              "interrogation_requested": "Forespørsel bedt om fra panelet",
+              "discovery_failed": "En oppdagelseskjøring mislyktes"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "Den lagrede konfigurasjonen av LAN-topologien er ugyldig."
+    },
+    "address_alert_dependents": {
+      "message": "Enheter som er avhengige av den: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Adressen ligger i DHCP-området: reserver en på ruteren så den slutter å endre seg"
+    },
+    "new_device_title": {
+      "message": "Ny enhet: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} nye enheter"
+    },
+    "new_device_manufacturer": {
+      "message": "Produsent: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Modell: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kabel-tv-nett"
+    },
+    "new_device_router": {
+      "message": "sett av {router}"
+    },
+    "new_device_network": {
+      "message": "nettverket {network}"
+    },
+    "new_device_announced": {
+      "message": "Navn meldt av enheten ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "I oversikten: {name}"
+    },
+    "new_device_interface": {
+      "message": "Sannsynligvis et grensesnitt på {name}"
+    },
+    "new_device_private": {
+      "message": "Privat MAC-adresse: det kan være en enhet du allerede kjenner"
+    },
+    "new_device_private_short": {
+      "message": "privat adresse"
+    },
+    "new_device_seen": {
+      "message": "Først sett kl. {time}"
+    },
+    "new_device_more": {
+      "message": "… og {count} til"
+    },
+    "new_device_open": {
+      "message": "Åpne kortet"
+    },
+    "new_device_open_all": {
+      "message": "Se de nye enhetene"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Konfigurasjon av topologien",
+        "menu_options": {
+          "equipment": "Enheter",
+          "wan": "Konfigurer internett (WAN)",
+          "sidebar": "Visning",
+          "supervision": "Overvåking",
+          "backup": "Lagre og gjenopprett",
+          "inventory_settings": "Nettverksoversikt",
+          "alert_rules": "Varslingsregler"
+        }
+      },
+      "detect_trackers": {
+        "title": "Finn rutersporere",
+        "data": {
+          "router_tracker": "Klientsporer"
+        }
+      },
+      "tracker_target": {
+        "title": "Finn den sporede enheten",
+        "description": "Velg en eksisterende enhet, eller la feltet stå tomt for å opprette en. Gå gjennom de foreslåtte innstillingene før du lagrer.",
+        "data": {
+          "tracker_router_id": "Meldende ruter",
+          "node_id": "Eksisterende enhet i topologien"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Administrer skjulte enheter",
+        "description": "Velg enheter som skal skjules for oppdagelsen. Fjern markeringen for å vise dem igjen.",
+        "data": {
+          "discovery_excluded_devices": "Enheter å skjule"
+        }
+      },
+      "discover": {
+        "title": "Legg til en oppdaget enhet",
+        "data": {
+          "device_id": "Oppdaget enhet"
+        }
+      },
+      "choose_node": {
+        "title": "Enhet å redigere",
+        "data": {
+          "node_id": "Enhet"
+        }
+      },
+      "node": {
+        "title": "Enhet og overvåkingskilder",
+        "sections": {
+          "identity": {
+            "name": "Identitet",
+            "data": {
+              "name": "Navn",
+              "node_type": "Enhetstype",
+              "area_id": "Område",
+              "label_ids": "Etiketter",
+              "icon": "Enhetens ikon",
+              "family": "Familie",
+              "device_id": "Home Assistant-enhet",
+              "is_root": "Fysisk rot"
+            }
+          },
+          "position": {
+            "name": "Plassering i nettverket",
+            "data": {
+              "parent_id": "Fysisk overordnet",
+              "link": "Tilkobling",
+              "speed_mbps": "Angitt Ethernet-hastighet (Mbit/s)",
+              "link_confirmed": "Fysisk tilkobling kontrollert"
+            },
+            "data_description": {
+              "link": "«Etter observasjonene» bruker tilkoblingen kildene finner: i dag {detected}. Velg en tilkobling bare for å rette det som er funnet."
+            }
+          },
+          "presence": {
+            "name": "Tilstedeværelse",
+            "data": {
+              "state_entity": "Kilde for tilkobling",
+              "state_source": "Kildetype",
+              "connectivity_max_age": "Høyeste alder for tilkoblingsavlesning (s)",
+              "mac_addresses": "MAC-adresser",
+              "ip": "IPv4-adresse",
+              "unmanaged": "Ingen nettverksadresse (uadministrert svitsj)",
+              "router_tracker": "Klientsporer meldt av ruteren",
+              "tracker_router_id": "Ruter som melder denne sporeren",
+              "grace_period": "Frist (s)",
+              "sleepy": "Enhet som går i dvale",
+              "expected_checkin_interval": "Forventet innsjekkingsintervall (sekunder)",
+              "checkin_tolerance": "Ekstra toleranse (sekunder)",
+              "strict": "Streng kilde",
+              "ip_assignment": "Tildeling av IP-adresse"
+            },
+            "data_description": {
+              "state_entity": "En MQTT-entitet på enheten teller som tilstedeværelse: en fersk melding betyr tilkoblet, en utilgjengelig entitet (siste vilje) betyr frakoblet.",
+              "mac_addresses": "MAC-adressen identifiserer enheten. Den fylles ut fra kildene; skriv inn en bare for en enhet ingen kilde melder.",
+              "ip": "Følger adressen kildene melder for MAC-adressen. En innskrevet adresse erstattes så snart en kilde melder en.",
+              "unmanaged": "For en enhet uten egen MAC- eller IP-adresse: den vises aldri som en som mangler adresse.",
+              "ip_assignment": "En opplysning, ikke en avlesning. En reservert adresse er alltid den samme, uansett hvor den ligger i DHCP-området."
+            }
+          },
+          "services": {
+            "name": "Tjenester",
+            "data": {
+              "service_entities": "Uptime Kuma-tjenester",
+              "kuma_mode": "Overvåkingsmodus for Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Gjelder bare Uptime Kuma. Offisielle statussensorer overvåker tjenesten som standard. Eldre binære sensorer kontrollerer som standard om verten kan nås."
+            }
+          },
+          "measurements": {
+            "name": "Målinger",
+            "data": {
+              "power_switch": "Observert strømbryter",
+              "power_sensor": "Effektsensor",
+              "traffic_sensor": "Sensor for trafikkhastighet på tilkoblingen til den overordnede"
+            }
+          },
+          "alerts": {
+            "name": "Varsler",
+            "data": {
+              "importance": "Viktighet",
+              "absence_alert_minutes": "Fraværsvarsel",
+              "absence_notify_recovery": "Varsle når den er tilkoblet igjen",
+              "absence_notify_target": "Mottaker av fraværsvarsel"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Forsinkelse i minutter (0 = av). Eksempel: NAS 5, gressklipper 1440.",
+              "absence_notify_target": "La feltet stå tomt for et vedvarende varsel i Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Wi-Fi-klient",
+            "data": {
+              "ssid_entity": "Sensor for klientens SSID",
+              "usual_ssid": "Vanlig SSID",
+              "bssid_entity": "Sensor for klientens BSSID",
+              "access_point_unknown": "Tilgangspunkt ikke meldt: slutt å spørre"
+            },
+            "data_description": {
+              "access_point_unknown": "For en klient som bare er kjent på nettverket til ruteren sin. Slå på når ingen kilde oppgir tilgangspunktet; plasseres den under et tilgangspunkt, slås dette av."
+            }
+          },
+          "radios": {
+            "name": "Wi-Fi-radioer",
+            "data": {
+              "broadcast_ssids": "Sendte SSID-er (én per linje)",
+              "radio_bssids": "BSSID-ene til radioene (atskilt med mellomrom)",
+              "reported_ap_name": "Tilgangspunktets navn meldt av ruteren",
+              "network_max_age": "Gyldighet for en nettverksobservasjon (sekunder)",
+              "wifi_subnets": "Delnett for Wi-Fi-klienter (IPv4 CIDR, atskilt med mellomrom)",
+              "lan_subnets": "LAN-delnett rutet av denne enheten (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Home Assistants observatør",
+        "data": {
+          "observer_node_id": "Observatørnode"
+        }
+      },
+      "sidebar": {
+        "title": "Visning",
+        "data": {
+          "show_sidebar_panel": "Vis Nettverkssenter i sidefeltet",
+          "status_animations": "Animer statusindikatorene",
+          "appearance": "Farger"
+        },
+        "data_description": {
+          "appearance": "Integrasjonens egne farger, eller fargene i det aktive Home Assistant-temaet."
+        }
+      },
+      "wan": {
+        "title": "Internettovervåking (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Internettilkobling",
+          "wan_download_entity": "Nedlastingshastighet",
+          "wan_upload_entity": "Opplastingshastighet",
+          "wan_latency_entity": "Forsinkelse",
+          "wan_connectivity_max_age": "Tilkoblingens gyldighet (s)",
+          "wan_metrics_max_age": "Målingenes gyldighet (s)",
+          "wan_line_entities": "Linjemålinger"
+        },
+        "data_description": {
+          "wan_line_entities": "Valgfrie entiteter som beskriver aksesslinjen, for eksempel mottatt fibereffekt. De vises blant internettdetaljene slik Home Assistant formaterer dem."
+        }
+      },
+      "remove_node": {
+        "title": "Fjern en enhet",
+        "data": {
+          "node_id": "Enhet"
+        }
+      },
+      "confirm_remove": {
+        "title": "Gå gjennom fjerningen",
+        "description": "Enhet: {node}\n\nDirekte underordnede: {children}\n\nNåværende observatør: {observer}",
+        "data": {
+          "parent_id": "Ny overordnet for de direkte underordnede"
+        }
+      },
+      "backup": {
+        "title": "Lagre og gjenopprett",
+        "menu_options": {
+          "export_graph": "Eksporter topologien",
+          "export_settings": "Eksporter overvåkingens konfigurasjon",
+          "previous_backup": "Forrige sikkerhetskopi",
+          "restore_settings": "Gjenopprett fra YAML"
+        }
+      },
+      "export_document": {
+        "title": "Kopier YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Gjenopprett fra YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Gå gjennom erstatningen",
+        "description": "Lagt til: {added} · Fjernet: {removed} · Oppdatert: {updated} · Observatøren endres: {observer} · Endrede innstillinger: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Gå gjennom DHCP-tilknytninger",
+        "description": "Sammenlign den konfigurerte IP-adressen og den bufrede MAC-adressen med enheten i registeret. Send inn én tilknytning for å bekrefte den. Tvetydige: {ambiguous}. Uten motstykke i registeret: {unmatched}. Utelatte eller utilgjengelige: {unavailable}.",
+        "data": {
+          "node_id": "Tilknytning å bekrefte"
+        }
+      },
+      "supervision": {
+        "title": "Overvåking",
+        "description": "Felles overvåkingsinnstillinger. En enhet kan fortsatt ha sin egen frist og sin egen tilkoblingsalder.",
+        "data": {
+          "failure_grace_seconds": "Frist før en enhet erklæres fraværende (sekunder)",
+          "connectivity_max_age_default": "Standard alder for tilkoblingsavlesning (sekunder)",
+          "incident_retention_days": "Hvor lenge løste hendelser beholdes (dager)",
+          "incident_history_limit": "Grense for historikken over løste hendelser",
+          "stale_fault_days": "Dager før en vedvarende feil vises under Å gjøre",
+          "address_sweep_minutes": "Minutter mellom to adresseavlesninger",
+          "backbone_ip_alert": "Varsle når IP-adressen til en enhet i stamnettet endres",
+          "backbone_ip_alert_target": "Mottaker av adressevarselet",
+          "probe_interval_hours": "Timer mellom to forespørsler til en enhet",
+          "probe_start_hour": "Timen da forespørselssyklusen åpner"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Tiden en enhet kan la være å svare før den er fraværende og en hendelse åpnes.",
+          "connectivity_max_age_default": "Alderen da en tilkoblingsavlesning ikke lenger teller, for enheter uten egen verdi.",
+          "incident_retention_days": "Løste hendelser eldre enn dette forlater historikken.",
+          "incident_history_limit": "Høyst antall løste hendelser som beholdes.",
+          "stale_fault_days": "En enhet som ikke har svart på så mange dager, vises under Administrasjon › Å gjøre.",
+          "address_sweep_minutes": "Hvor ofte adressene leses på nytt, og hvor ofte nettverket gjennomsøkes når adressesøket er slått på.",
+          "probe_interval_hours": "Hvor ofte identifikasjonssondene og omvendt DNS spør hver kjent enhet på nytt (1 time til 30 dager, 24 som standard).",
+          "probe_start_hour": "Lokal time (0–23) da en syklus åpner; en enhet som er borte da, spørres så snart den ses igjen. La feltet stå tomt for å spørre hver enhet på nytt når intervallet er gått."
+        }
+      },
+      "inventory_settings": {
+        "title": "Nettverksoversikt",
+        "data": {
+          "disabled_network_sources": "Kilder slått av i Nettverkssenter",
+          "inventory_virtual_neighbors": "Ta med ARP-naboer på interne containernettverk",
+          "automatic_discovery": "Automatisk oppdagelse",
+          "discovery_events": "Oppdagelseshendelser",
+          "discovery_notifications": "Varsler om nye enheter",
+          "supervision_enabled": "Nettverksovervåking",
+          "discovery_notify_targets": "Mottakere av varsler (tomt for Home Assistants varsler)",
+          "address_sweep": "Adressesøk (slår opp hver adresse i Home Assistants egne nettverk)",
+          "reverse_dns": "Navn via omvendt DNS (spør nettverkets private navnetjener om navnet på enheter som bare er kjent med MAC-adressen)",
+          "probe_mdns": "Navn via mDNS (spør hver enhet, på adressen dens, hvilket navn den gir seg selv på det lokale nettverket)",
+          "probe_netbios": "Navn via NetBIOS (spør datamaskiner, NAS og skrivere om navnet de publiserer i NetBIOS)",
+          "probe_snmp": "Identifikasjon via SNMP (leser, skrivebeskyttet og med fellesskapet «public», navnet, produsenten og modellen en enhet oppgir)"
+        }
+      },
+      "alert_rules": {
+        "title": "Varslingsregler",
+        "data": {
+          "scope": "Nettverk, enhet, område eller etikett"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Varslingsregler",
+        "data": {
+          "connected": "Varsle ved tilkobling",
+          "digest": "Daglig oppsummering",
+          "quiet_start": "Stille fra",
+          "quiet_end": "Stille til",
+          "remove": "Fjern denne regelen",
+          "minutes": "Fraværsvarsel",
+          "target": "Mottaker av fraværsvarsel",
+          "recovery": "Varsle når den er tilkoblet igjen"
+        }
+      },
+      "equipment": {
+        "title": "Enheter",
+        "description": "Legg til, rediger eller fjern enheter, og velg observatøren.",
+        "menu_options": {
+          "add_node": "Legg til en enhet",
+          "detect_trackers": "Finn rutersporere",
+          "dhcp_preview": "Gå gjennom DHCP-tilknytninger",
+          "discover": "Legg til en oppdaget enhet",
+          "discovery_exclusions": "Administrer skjulte enheter",
+          "choose_node": "Rediger en enhet",
+          "observer": "Velg observatøren",
+          "remove_node": "Fjern en enhet"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "Konfigurasjonen er endret. Åpne innstillingene igjen.",
+      "no_backup": "Ingen tidligere sikkerhetskopi er tilgjengelig.",
+      "backup_failed": "Kontrollen av sikkerhetskopien mislyktes.",
+      "dhcp_no_matches": "Ingen egnet DHCP-tilknytning. Tvetydige: {ambiguous}. Uten motstykke i registeret: {unmatched}. Utelatte eller utilgjengelige: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Denne Home Assistant-enheten, eller en av MAC-adressene dens, er allerede knyttet til en annen node.",
+      "unknown_device": "Velg en enhet som finnes i Home Assistant.",
+      "incompatible_source": "Velg en kompatibel entitet utenfor Nettverkssenter.",
+      "invalid_speed": "Skriv inn en positiv heltallshastighet (Mbit/s), og velg Ethernet.",
+      "invalid_topology": "Forholdet til den overordnede er ugyldig, eller konfigurasjonen er i ferd med å endres.",
+      "missing_references": "Manglende eller ukjente referanser; rett YAML og se forhåndsvisningen på nytt.",
+      "invalid_rule_hours": "Angi begge endene av den stille perioden.",
+      "router_required": "Velg ruteren som melder denne sporeren.",
+      "router_has_clients": "Andre enheter er på nettverket til denne ruteren: rollen kan ikke endres. Koble dem først til en annen ruter under Administrasjon › Enheter.",
+      "retention_removes": "Lagres disse verdiene, fjernes {removed} løste hendelser fra historikken for godt. Send inn på nytt for å bekrefte.",
+      "tracker_presence_lost": "Enhetens tilstedeværelse kommer fra en rutersporer som hører til den forrige enheten. Velg den sporeren under Tilstedeværelse for å beholde den, eller send inn på nytt for å fortsette uten den.",
+      "invalid_mac": "Skriv MAC-adresser som seks par heksadesimale sifre, for eksempel 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Gateway",
+        "router": "Ruter",
+        "switch": "Svitsj",
+        "access_point": "Tilgangspunkt",
+        "server": "Tjener",
+        "device": "Enhet",
+        "observer": "Observatør",
+        "wired": "Kablet",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "Etter observasjonene",
+        "entity": "Entitet",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normal",
+        "critical": "Kritisk",
+        "ignored": "Ignorert",
+        "service": "Overvåking av tjeneste",
+        "reachability": "Vertens nåbarhet",
+        "integration": "Nettverkssenter",
+        "home_assistant": "Home Assistant-temaet",
+        "mqtt": "MQTT",
+        "dynamic": "Dynamisk (gitt av DHCP, kan endres)",
+        "reserved": "Reservert (fast via DHCP på ruteren)",
+        "static": "Angitt på enheten (utenfor DHCP)",
+        "detected_none": "ingenting funnet ennå",
+        "detected_router": "oppdaget av ruteren",
+        "detected_radio": "funnet av radioen",
+        "detected_last_known": "den sist kjente"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Wi-Fi-lyttere"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Gå gjennom tilknytningene til nettverkskildene",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Dupliserte enhetstilknytninger: {duplicate_devices}. Delte tilkoblingssensorer: {shared_sources}. Enheter med flere mulige tilkoblingskilder: {ambiguous_devices}. Referanser (høyst 10): {references}. Rediger de berørte nodene i innstillingene til Nettverkssenter for å velge riktige enheter og sensorer.",
+            "data": {
+              "target": "Innstillinger å åpne"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "De berørte innstillingene er endret. Åpne problemet igjen fra Reparasjoner.",
+          "opening_settings": "De berørte innstillingene er klare til redigering."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Overvåkingskilder mangler",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "{count} konfigurerte referanser mangler i Home Assistant. Referanser (høyst 10): {references}. Gjenopprett kildene, eller velg erstatninger i innstillingene til Nettverkssenter.",
+            "data": {
+              "target": "Innstillinger å åpne"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "De berørte innstillingene er endret. Åpne problemet igjen fra Reparasjoner.",
+          "opening_settings": "De berørte innstillingene er klare til redigering."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Overvåkingen i Nettverkssenter oppdateres ikke lenger",
+      "description": "En uventet avlesning avbrøt oppdateringen av overvåkingen ({error} i {location}). Den sist publiserte tilstanden beholdes, og integrasjonen prøver igjen hvert 5. sekund. Slå på feilsøkingslogging for Nettverkssenter, og meld problemet hvis det vedvarer. Problemet forsvinner av seg selv når en oppdatering lykkes."
+    }
+  }
+}

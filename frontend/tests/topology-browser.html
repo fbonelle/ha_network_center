@@ -34,6 +34,8 @@
 <script src="../../custom_components/ha_network_center/frontend/catalog-fr.js" defer></script>
 <script src="../../custom_components/ha_network_center/frontend/catalog-it.js" defer></script>
 <script src="../../custom_components/ha_network_center/frontend/catalog-nl.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-pt-BR.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-uk.js" defer></script>
 <network-center-overview-card></network-center-overview-card>
 <script type="module">
   const params = new URLSearchParams(location.search);
@@ -1241,7 +1243,7 @@
         assert(rows() === 2, "Active incidents should come from the live snapshot");
         choose(severity, "normal");
         assert(rows() === 1 && /Minor|Mineur/.test(root.querySelector("li:not(.constellation-legend > li)")?.textContent), "Active incident severity was ignored");
-        card.hass = { ...hass, language: "pt-BR" };
+        card.hass = { ...hass, language: "ja" };
         assert(active.firstElementChild?.textContent === "Active", "Unsupported locale did not fall back to English");
         assert(active.querySelector("small")?.textContent === "2", "The active filter should count the open incidents");
         card.hass = { ...hass, language: "fr-CA" };
@@ -1249,7 +1251,7 @@
         assert(root.querySelector("h2").textContent === "Réseau", "Card heading did not update");
         for (const [locale, heading] of [
           ["es-419", "Red"], ["it", "Rete"], ["de-CH", "Netzwerk"],
-          ["ca", "Xarxa"], ["nl-BE", "Netwerk"],
+          ["ca", "Xarxa"], ["nl-BE", "Netwerk"], ["pt", "Rede"], ["uk", "Мережа"],
         ]) {
           card.hass = { ...hass, language: locale };
           assert(root.querySelector("h2").textContent === heading, `Missing card heading for ${locale}`);

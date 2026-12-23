@@ -12,7 +12,7 @@ interface AdminWorkshopHost {
   messages(): TopologyMessages;
   language(): string;
   timeZone(): string | undefined;
-  plural(one: string, other: string, count: number): string;
+  plural(forms: PluralForms, count: number): string;
   /** Opens a native options form in the panel: an equipment UUID or a panel step. */
   /** Opens a native step; `first` answers its first form, as a choice already made here. */
   openOptions(target: string, title: string, saved?: () => void, first?: Record<string, unknown>): void;
@@ -45,7 +45,7 @@ interface AdminWorkshopHost {
 /** The bundled native label of a form value (equipment type, presence source). */
 function nativeValue(language: string, value: string | undefined) {
   if (!value) return "";
-  const catalog = mergeFormCatalogs[new Intl.Locale(topologyLocale(language).language).language];
+  const catalog = mergeFormCatalogs[topologyCatalogLanguage(topologyLocale(language).language) ?? "en"];
   return catalog?.values[value] ?? value;
 }
 
@@ -234,7 +234,7 @@ class AdminWorkshop {
       : kind === "internal_ping" || kind === "ping_entity" ? w.presence_ping
       : kind === "children" ? w.presence_children : kind === "device" ? w.presence_device
       : nativeValue(this.host.language(), kind);
-    return setup?.services ? base + " " + this.host.plural(w.services_one, w.services_other, setup.services) : base;
+    return setup?.services ? base + " " + this.host.plural(pluralForms(w, "services"), setup.services) : base;
   }
 
   private chips(node: TopologyNode) {
@@ -309,7 +309,7 @@ class AdminWorkshop {
     bar.className = "nc-selection-bar";
     bar.hidden = !this.selected.size;
     const count = document.createElement("span");
-    count.textContent = this.host.plural(w.selected_one, w.selected_other, this.selected.size);
+    count.textContent = this.host.plural(pluralForms(w, "selected"), this.selected.size);
     // Maintenance covers the selected records it pauses something for: observed equipment
     // alone opens no incident, so the action leaves the bar when no other record is selected.
     const pausable = [...this.selected].filter(id => maintenancePauses(snapshot.nodes, id));
@@ -467,7 +467,7 @@ class AdminWorkshop {
     const language = this.host.language();
     const shell = this.dialogShell();
     const count = targets.size;
-    shell.setHeader({icon: "mdi:file-tree-outline", title: this.host.plural(w.move_title_one, w.move_title_other, count)});
+    shell.setHeader({icon: "mdi:file-tree-outline", title: this.host.plural(pluralForms(w, "move_title"), count)});
     const blocked = this.blockedParents(snapshot, targets);
     const parent = document.createElement("select");
     parent.add(new Option(w.move_root, ""));
@@ -505,7 +505,7 @@ class AdminWorkshop {
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell, targets,
         {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {}), previous},
-        this.host.plural(w.moved_one, w.moved_other, count))},
+        this.host.plural(pluralForms(w, "moved"), count))},
     ]);
     shell.onClosed = undefined;
     shell.show(this.element.getRootNode() as Node);
@@ -519,7 +519,7 @@ class AdminWorkshop {
     const r = m.record;
     const shell = this.dialogShell();
     const count = targets.size;
-    shell.setHeader({icon: "mdi:eye-check-outline", title: this.host.plural(w.tracking_title_one, w.tracking_title_other, count)});
+    shell.setHeader({icon: "mdi:eye-check-outline", title: this.host.plural(pluralForms(w, "tracking_title"), count)});
     // The dialog opens on the current tracking; a mixed selection opens on none, and
     // nothing can be applied before a choice is made.
     const current = new Set((this.host.snapshot()?.nodes ?? []).filter(node => targets.has(node.node_id))
@@ -542,7 +542,7 @@ class AdminWorkshop {
     const actions = () => shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, targets, {tracking},
-        this.host.plural(w.tracked_one, w.tracked_other, count))},
+        this.host.plural(pluralForms(w, "tracked"), count))},
     ]);
     const segments = shellSegmented(w.col_tracking, [
       {value: "supervise", label: m.inventory.supervise}, {value: "observe", label: r.observe_short},

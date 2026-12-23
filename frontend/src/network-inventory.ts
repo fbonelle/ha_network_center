@@ -356,12 +356,11 @@ class NetworkInventory {
         : Math.abs(minutes) < 1440 ? relative.format(Math.round(minutes / 60), "hour")
         : relative.format(Math.round(minutes / 1440), "day");
     };
-    const plural = new Intl.PluralRules(language).select(scan.changes) === "one";
     return [
       scan.error ? m.scan_error : "",
       scan.last ? m.last_scan.replace("{when}", ago(scan.last)) : m.never_scanned,
       scan.next ? m.next_scan.replace("{when}", ago(scan.next)) : "",
-      scan.last ? (scan.changes ? (plural ? m.changes_one : m.changes_other).replace("{count}", scan.changes.toLocaleString(language)) : m.no_changes) : "",
+      scan.last ? (scan.changes ? pluralText(pluralForms(m, "changes"), language, scan.changes).replace("{count}", scan.changes.toLocaleString(language)) : m.no_changes) : "",
     ].filter(Boolean).join(" · ");
   }
   private draw() {

@@ -196,7 +196,7 @@ class NetworkQuality {
     if (!failed) return "";
     const limit=failed%1000===0 ? (failed/1000).toLocaleString(locale.language,{style:"unit",unit:"second",unitDisplay:"short"})
       : failed.toLocaleString(locale.language,{style:"unit",unit:"millisecond",unitDisplay:"short"});
-    return formatTopologyMessage(new Intl.PluralRules(locale.language).select(count)==="one" ? m.discarded_one : m.discarded_other,
+    return formatTopologyMessage(pluralText(pluralForms(m, "discarded"), locale.language, count),
       locale.language,{count,limit});
   }
 
@@ -206,8 +206,7 @@ class NetworkQuality {
   private draw(report:QualityReport, readAt:number, hass:TopologyHass, locale:ReturnType<typeof topologyLocale>, days:number, request:number) {
     const m=locale.messages, q=m.quality, language=locale.language, buckets=report.buckets ?? [];
     const zone=hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone;
-    const plural=new Intl.PluralRules(language);
-    const counted=(count:number, one:string, other:string)=>formatTopologyMessage(plural.select(count)==="one" ? one : other,language,{count});
+    const counted=(count:number, forms:PluralForms)=>formatTopologyMessage(pluralText(forms, language, count),language,{count});
     const duration=(seconds:number)=>formatQualityDuration(seconds,language);
     const amount=(value:number, digits=1)=>value.toLocaleString(language,{maximumFractionDigits:digits});
     const percent=(share:number)=>share.toLocaleString(language,{style:"percent",maximumFractionDigits:2});
@@ -222,7 +221,7 @@ class NetworkQuality {
     const tone=(share:number)=>share*100>=limits.availability_good_percent ? "ok"
       : share*100>=limits.availability_fair_percent ? "warn" : "down";
     const samples=(role:"latency"|"download"|"upload", count:number)=>role!=="latency" && report.hourly_metrics?.includes(role)
-      ? counted(count,q.hourly_one,q.hourly_other) : counted(count,q.sample_one,q.sample_other);
+      ? counted(count,pluralForms(q, "hourly")) : counted(count,pluralForms(q, "sample"));
     this.read.textContent=this.periodLabel(days,language)+" · "+formatTopologyMessage(q.read_at,language,{
       time:new Date(readAt).toLocaleTimeString(language,timeOptions({hour:"2-digit",minute:"2-digit",timeZone:zone}))});
 
@@ -262,9 +261,9 @@ class NetworkQuality {
       const r=summary(role), share=qualityShare(r);
       const lines=share===undefined ? [q.unmeasured] : role==="device" ? [
         // An equipment has absences, not outages: how many, and how long in all.
-        r.outages.length ? formatTopologyMessage(plural.select(r.outages.length)==="one" ? q.absences_one : q.absences_other,language,
+        r.outages.length ? formatTopologyMessage(pluralText(pluralForms(q, "absences"), language, r.outages.length),language,
           {count:r.outages.length,duration:duration(r.down)}) : q.absences_none] : [
-        counted(r.outages.length,q.bucket_outages_one,q.bucket_outages_other)+(r.down ? " · "+duration(r.down) : ""),
+        counted(r.outages.length,pluralForms(q, "bucket_outages"))+(r.down ? " · "+duration(r.down) : ""),
         // Degraded time is part of the availability above: say so next to its duration.
         r.degraded ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
       const box=tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : amount(share*100,2), share===undefined ? "" : "%",
@@ -277,7 +276,7 @@ class NetworkQuality {
       const compared=report.correlation ?? [];
       const online=compared.reduce((sum,item)=>sum+item.online,0), offline=compared.reduce((sum,item)=>sum+item.offline,0);
       const box=compared.length ? tile(q.during_outages, String(compared.length), "", [
-        formatTopologyMessage(plural.select(compared.length)==="one" ? q.compared_one : q.compared_other,language,
+        formatTopologyMessage(pluralText(pluralForms(q, "compared"), language, compared.length),language,
           {count:compared.length,online:duration(online),offline:duration(offline)})])
         : tile(q.during_outages, q.no_outage_short, "", [formatTopologyMessage(q.nothing_to_compare,language,{period:this.periodLabel(days,language)})]);
       box.dataset.role="compare";
@@ -338,8 +337,8 @@ class NetworkQuality {
         head.append(qualityElement("strong","",label),
           qualityElement("span","quality-chip",String(pattern.hour).padStart(2,"0")+":00–"+String(pattern.hour+4).padStart(2,"0")+":00"));
         const facts=pattern.median!==undefined && pattern.baseline!==undefined
-          ? [amount(pattern.median)+" ms",m.patterns.baseline+" "+amount(pattern.baseline)+" ms",counted(pattern.count,q.sample_one,q.sample_other)]
-          : [counted(pattern.count,q.bucket_outages_one,q.bucket_outages_other)];
+          ? [amount(pattern.median)+" ms",m.patterns.baseline+" "+amount(pattern.baseline)+" ms",counted(pattern.count,pluralForms(q, "sample"))]
+          : [counted(pattern.count,pluralForms(q, "bucket_outages"))];
         // Calendar dates are written in the reader's language; one the browser cannot read stays as it came.
         const dates=pattern.dates.map(day=>{
           const stamp=Date.parse(day+"T12:00:00Z");
@@ -385,7 +384,7 @@ class NetworkQuality {
         if (!n) continue;
         const share=qualityShare(n);
         parts.push([networkName(role),(share===undefined ? m.unknown : percent(share))
-          +(n.outages ? " · "+counted(n.outages,q.bucket_outages_one,q.bucket_outages_other)+" ("+duration(n.down)+")" : "")
+          +(n.outages ? " · "+counted(n.outages,pluralForms(q, "bucket_outages"))+" ("+duration(n.down)+")" : "")
           +(n.unknown ? " · "+q.unmeasured+" "+duration(n.unknown) : "")]);
       }
       for (const role of ["latency","download","upload"] as const) {
@@ -563,7 +562,7 @@ class NetworkQuality {
   private chartSummaries(report:QualityReport, buckets:QualityBucket[], locale:ReturnType<typeof topologyLocale>, days:number,
                          zone:string|undefined, samples:(role:"latency"|"download"|"upload",count:number)=>string,
                          amount:(value:number,digits?:number)=>string) {
-    const q=locale.messages.quality, m=locale.messages, language=locale.language, plural=new Intl.PluralRules(language);
+    const q=locale.messages.quality, m=locale.messages, language=locale.language;
     const when=new Intl.DateTimeFormat(language, timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
       : {weekday:"short",day:"numeric",month:"short",timeZone:zone}));
     const span=new Intl.DateTimeFormat(language, timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
@@ -581,7 +580,7 @@ class NetworkQuality {
       const range=span.formatRange(buckets[first].start*1000,buckets[last].end*1000-1000);
       const more=runs.length-1;
       return formatTopologyMessage(q.chart_gap,language,{range})
-        +(more ? " "+formatTopologyMessage(plural.select(more)==="one" ? q.chart_gap_more_one : q.chart_gap_more_other,language,{count:more}) : "");
+        +(more ? " "+formatTopologyMessage(pluralText(pluralForms(q, "chart_gap_more"), language, more),language,{count:more}) : "");
     };
     const said:string[]=[];
     const latency=report.metrics.latency;

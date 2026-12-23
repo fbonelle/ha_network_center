@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { bundle } from "./bundle-source.mjs";
+import { bundle, languages } from "./bundle-source.mjs";
 
 const names = "radioHeardLoad,networkHeardSecurity,heardRoaming,inconsistencyCount,percentText,listText,JournalWording,"
   + "topologyMessagesEn,topologyLocale,thresholdGroups";
@@ -88,7 +88,7 @@ test("the Journal tells a radio's new channel and a network's new protection", (
 test("the threshold of a loaded radio is offered with the link quality, in percent", () => {
   const link = thresholdGroups.find(group => group.group === "link");
   assert.ok(link.fields.some(([field, unit]) => field === "radio_loaded_percent" && unit === "percent"));
-  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"])
+  for (const language of languages)
     assert.ok(topologyLocale(language).messages.thresholds.fields.radio_loaded_percent, language);
 });
 
@@ -101,7 +101,7 @@ test("what a device said it can do reads as its generation and its bands", () =>
   assert.equal(deviceWifiText(topologyMessagesEn, "en", {bands: [5], at: 0}), "5 GHz only", "a device that announced no generation");
   assert.equal(deviceWifiText(topologyMessagesEn, "en", {bands: [], at: 0}), "");
   assert.equal(deviceWifiText(topologyMessagesEn, "en", undefined), "");
-  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"]) {
+  for (const language of languages) {
     const words = topologyLocale(language).messages.radios;
     assert.ok(words.device_wifi && words.only_band.includes("{band}") && words.device_wifi_note.includes("{ago}"), language);
   }

@@ -69,7 +69,7 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
       const load = radio.band_ghz == null ? undefined : radioHeardLoad(radio, node.heard_radios);
       if (load) {
         const line = document.createElement("small");
-        const parts = [load.stations == null ? "" : this.plural(words.load_clients_one, words.load_clients_other, load.stations),
+        const parts = [load.stations == null ? "" : this.plural(pluralForms(words, "load_clients"), load.stations),
           load.utilization == null ? "" : this.format(words.load_busy, {percent: percentText(language, load.utilization)})].filter(Boolean);
         line.textContent = load.loaded ? this.format(words.loaded, {load: parts.join(" · ")}) : parts.join(" · ");
         line.className = "record-radios-load";
@@ -144,7 +144,7 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
   if (waiting) {
     const proposed = document.createElement("p");
     proposed.className = "record-radios-proposed";
-    proposed.textContent = this.plural(words.proposals_one, words.proposals_other, waiting);
+    proposed.textContent = this.plural(pluralForms(words, "proposals"), waiting);
     block.append(proposed);
   }
   if (editable) {
@@ -187,9 +187,9 @@ function lanTopologyPortsBlock(this: LanTopologyView, node: TopologyNode, editab
     const free = ports.count - ports.used;
     if (ports.plugged > ports.count) chip(this.format(words.overflow, {plugged: ports.plugged, count: ports.count}), "warning");
     else {
-      chip(this.format(new Intl.PluralRules(language).select(ports.used) === "one" ? words.used_one : words.used_other,
+      chip(this.format(pluralText(pluralForms(words, "used"), language, ports.used),
         {used: ports.used, count: ports.count}));
-      if (free) chip(this.plural(words.free_one, words.free_other, free));
+      if (free) chip(this.plural(pluralForms(words, "free"), free));
     }
     const speeds = [ports.speed_mbps ? rateText(language, ports.speed_mbps) : "",
       ports.fast ? ports.fast.count.toLocaleString(language) + " × " + rateText(language, ports.fast.speed_mbps) : ""].filter(Boolean);
@@ -242,7 +242,7 @@ function lanTopologyPortsBlock(this: LanTopologyView, node: TopologyNode, editab
         }
         numbered.sort((a, b) => a[0] - b[0]);
         grid.replaceChildren(...numbered.map(([, item]) => item));
-      } else grid.append(cell(this.plural(words.free_one, words.free_other, free), "", "", "free"));
+      } else grid.append(cell(this.plural(pluralForms(words, "free"), free), "", "", "free"));
     }
     block.append(grid);
   }
@@ -314,7 +314,7 @@ function lanTopologyPathRateBlock(this: LanTopologyView, node: TopologyNode): HT
   const undeclared = hops.filter(hop => !hop.mbps).length;
   const note = document.createElement("p");
   note.className = "record-radios-none";
-  note.textContent = [limited, undeclared ? this.plural(words.undeclared_one, words.undeclared_other, undeclared) : "", words.path_note]
+  note.textContent = [limited, undeclared ? this.plural(pluralForms(words, "undeclared"), undeclared) : "", words.path_note]
     .filter(Boolean).join(" ");
   block.append(head, list, note);
   return block;

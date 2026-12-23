@@ -590,8 +590,8 @@ function lanTopologyRecordTrackingSummary(this: LanTopologyView, node: TopologyN
   const trackingWindow = this.trackingWindow;
   if (!trackingWindow) return undefined;
   const language = this.locale.language, r = this.messages.record, w = this.messages.workshop;
-  const counted = (count: number, one: string, other: string) =>
-    formatTopologyMessage(new Intl.PluralRules(language).select(count) === "one" ? one : other, language, {count});
+  const counted = (count: number, forms: PluralForms) =>
+    formatTopologyMessage(pluralText(forms, language, count), language, {count});
   const block = document.createElement("div");
   block.className = "record-tracking-summary";
   const name = document.createElement("span");
@@ -601,8 +601,8 @@ function lanTopologyRecordTrackingSummary(this: LanTopologyView, node: TopologyN
   state.textContent = {supervise: w.tracking_supervise, observe: w.tracking_observe, ignore: w.tracking_ignore}[node.setup?.tracking ?? "supervise"];
   const line = document.createElement("p");
   line.append(state, [
-    trackingFacts?.entities ? counted(trackingFacts.entities, r.entities_optional_one, r.entities_optional_other) : "",
-    trackingFacts?.reports ? counted(trackingFacts.reports, r.reports_attached_one, r.reports_attached_other) : "",
+    trackingFacts?.entities ? counted(trackingFacts.entities, pluralForms(r, "entities_optional")) : "",
+    trackingFacts?.reports ? counted(trackingFacts.reports, pluralForms(r, "reports_attached")) : "",
   ].filter(Boolean).map(text => " · " + text).join(""));
   const open = document.createElement("button");
   open.type = "button";

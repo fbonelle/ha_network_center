@@ -34,24 +34,18 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     const {online = 0, offline = 0, unreachable = 0, sleeping = 0, maintenance = 0, powered_off = 0, unknown = 0} = lan.counts ?? {};
     const intended = sleeping + maintenance + powered_off;
     const supervised = (lan.counts?.supervised ?? 0) + intended;
-    const plural = new Intl.PluralRules(this.locale.language);
-    const forms = this.messages.network_health;
     const status = lan.status === "ok" && openIncidents ? this.messages.lan_watch : lanStatus[health] ?? this.messages.unknown;
     const down = offline + unreachable;
-    const parts = [status, this.format(plural.select(supervised) === "one" ? forms.one : forms.other, {
+    const parts = [status, this.format(pluralText(this.messages.network_health, this.locale.language, supervised), {
       online: online.toLocaleString(this.locale.language), supervised: supervised.toLocaleString(this.locale.language)})];
-    if (down) parts.push(this.format(plural.select(down) === "one" ? this.messages.network_down.one : this.messages.network_down.other,
+    if (down) parts.push(this.format(pluralText(this.messages.network_down, this.locale.language, down),
       {count: down.toLocaleString(this.locale.language)}));
     // Equipment without news is counted apart, never among those that do not answer.
-    const silent = unknown ? this.format(plural.select(unknown) === "one" ? this.messages.silent.header_one
-      : this.messages.silent.header_other, {count: unknown.toLocaleString(this.locale.language)}) : "";
+    const silent = unknown ? this.format(pluralText(pluralForms(this.messages.silent, "header"), this.locale.language, unknown), {count: unknown.toLocaleString(this.locale.language)}) : "";
     if (silent) parts.push(silent);
     // Sleeping, maintained and powered-off equipment is named apart: the parts add up to the total.
-    if (intended) parts.push(this.format(plural.select(intended) === "one" ? this.messages.network_intended.one
-      : this.messages.network_intended.other, {count: intended.toLocaleString(this.locale.language)}));
-    const incidentForms = this.messages.incidents_in_progress;
-    const incidents = openIncidents ? this.format(new Intl.PluralRules(this.locale.language).select(openIncidents) === "one"
-      ? incidentForms.one : incidentForms.other, {count: openIncidents.toLocaleString(this.locale.language)}) : "";
+    if (intended) parts.push(this.format(pluralText(this.messages.network_intended, this.locale.language, intended), {count: intended.toLocaleString(this.locale.language)}));
+    const incidents = openIncidents ? this.format(pluralText(this.messages.incidents_in_progress, this.locale.language, openIncidents), {count: openIncidents.toLocaleString(this.locale.language)}) : "";
     // On a phone the same counts read in one short line (the Incidents tab carries its own count):
     // "À surveiller · 36/41 en ligne · 3 hors ligne · 2 en veille".
     const short = [status, this.format(this.messages.network_compact, {
@@ -59,7 +53,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     if (down) short.push(parts[2]);
     if (silent) short.push(silent);
     if (intended) short.push(intended === sleeping
-      ? this.format(plural.select(sleeping) === "one" ? this.messages.network_sleeping.one : this.messages.network_sleeping.other,
+      ? this.format(pluralText(this.messages.network_sleeping, this.locale.language, sleeping),
         {count: sleeping.toLocaleString(this.locale.language)})
       : parts[parts.length - 1]);
     // The count without news stands out in the warning colour, in both forms of the line.

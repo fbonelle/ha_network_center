@@ -79,16 +79,16 @@ function listenerNeedsAttention(listener: ListenerRow): boolean {
 /** What a listener hears: its bands, the radios it listens to and the clients it hears. */
 function listenerFacts(messages: TopologyMessages, language: string, listener: ListenerRow): string {
   const words = messages.listeners;
-  const count = (one: string, other: string, value: number) => listenerCount(language, one, other, value);
+  const count = (forms: PluralForms, value: number) => listenerCount(language, forms, value);
   const bands = [...(listener.bands ?? [])].sort((a, b) => a - b).map(band => band.toLocaleString(language) + " GHz");
   return [bands.length ? words.hears.replace("{bands}", new Intl.ListFormat(language, {type: "conjunction"}).format(bands)) : "",
-    listener.radios != null ? count(words.radios_one, words.radios_other, listener.radios) : "",
-    listener.clients != null ? count(words.clients_one, words.clients_other, listener.clients) : ""].filter(Boolean).join(" · ");
+    listener.radios != null ? count(pluralForms(words, "radios"), listener.radios) : "",
+    listener.clients != null ? count(pluralForms(words, "clients"), listener.clients) : ""].filter(Boolean).join(" · ");
 }
 
 /** A count in words, in the singular or the plural of the reader's language. */
-function listenerCount(language: string, one: string, other: string, value: number): string {
-  return (new Intl.PluralRules(language).select(value) === "one" ? one : other).replace("{count}", value.toLocaleString(language));
+function listenerCount(language: string, forms: PluralForms, value: number): string {
+  return pluralText(forms, language, value).replace("{count}", value.toLocaleString(language));
 }
 
 /** How well a listener hears the radios it is given: those heard well, fairly and weakly, then those it does not hear. */
@@ -100,11 +100,11 @@ function listenerReception(messages: TopologyMessages, language: string, listene
     // reads as a fault when they are counted as not heard.
     const followed = {good: words.followed_good, fair: words.followed_fair, weak: words.followed_weak}[heard.followed];
     const others = heard.silent ?? 0;
-    return others ? followed + " " + listenerCount(language, words.others_unheard_one, words.others_unheard_other, others) : followed;
+    return others ? followed + " " + listenerCount(language, pluralForms(words, "others_unheard"), others) : followed;
   }
-  const parts = ([["good", words.heard_good_one, words.heard_good_other], ["fair", words.heard_fair_one, words.heard_fair_other],
-    ["weak", words.heard_weak_one, words.heard_weak_other], ["silent", words.heard_silent_one, words.heard_silent_other]] as const)
-    .filter(([level]) => (heard[level] ?? 0) > 0).map(([level, one, other]) => listenerCount(language, one, other, heard[level] ?? 0));
+  const parts = ([["good", pluralForms(words, "heard_good")], ["fair", pluralForms(words, "heard_fair")],
+    ["weak", pluralForms(words, "heard_weak")], ["silent", pluralForms(words, "heard_silent")]] as const)
+    .filter(([level]) => (heard[level] ?? 0) > 0).map(([level, forms]) => listenerCount(language, forms, heard[level] ?? 0));
   return parts.length ? words.reception.replace("{parts}", parts.join(", ")) : "";
 }
 
@@ -119,10 +119,10 @@ function listenerWeakHint(messages: TopologyMessages, language: string, listener
 function listenerFrames(messages: TopologyMessages, language: string, listener: ListenerRow): string {
   const words = messages.listeners;
   if (listener.frames_per_minute == null) return "";
-  const frames = listenerCount(language, words.frames_one, words.frames_other, listener.frames_per_minute);
+  const frames = listenerCount(language, pluralForms(words, "frames"), listener.frames_per_minute);
   if (listener.dropped_per_minute == null) return frames;
   return words.frames_line.replace("{frames}", frames).replace("{dropped}", listener.dropped_per_minute > 0
-    ? listenerCount(language, words.dropped_one, words.dropped_other, listener.dropped_per_minute) : words.dropped_none);
+    ? listenerCount(language, pluralForms(words, "dropped"), listener.dropped_per_minute) : words.dropped_none);
 }
 
 /**
@@ -214,7 +214,7 @@ function listenersToCheck(messages: TopologyMessages, language: string, listener
   const count = listeners.filter(listenerNeedsAttention).length;
   if (!count) return "";
   const words = messages.listeners;
-  return (new Intl.PluralRules(language).select(count) === "one" ? words.to_check_one : words.to_check_other)
+  return pluralText(pluralForms(words, "to_check"), language, count)
     .replace("{count}", count.toLocaleString(language));
 }
 

@@ -1,0 +1,758 @@
+{
+  "title": "Hálózati központ",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hálózati központ",
+        "description": "A helyi hálózat topológiájának felügyelete."
+      }
+    },
+    "abort": {
+      "already_configured": "A Hálózati központ már be van állítva."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Kapcsolódás"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Állapot",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Nem érhető el",
+          "powered_off": "Kikapcsolva",
+          "sleeping": "Alszik",
+          "maintenance": "Karbantartás",
+          "unknown": "Ismeretlen"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Saját állapot",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Nem érhető el",
+              "powered_off": "Kikapcsolva",
+              "sleeping": "Alszik",
+              "maintenance": "Karbantartás",
+              "unknown": "Ismeretlen"
+            }
+          },
+          "source": {
+            "name": "Aktív forrás",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Belső ping",
+              "entity": "Home Assistant-entitás",
+              "children": "Az alatta lévő eszközök",
+              "device": "Eszköz",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Megbízhatóság",
+            "state": {
+              "confirmed": "Megerősítve",
+              "inferred": "Kikövetkeztetett",
+              "unknown": "Ismeretlen"
+            }
+          },
+          "reason": {
+            "name": "Ok",
+            "state": {
+              "insufficient_evidence": "Kevés megfigyelés",
+              "reachable": "Kapcsolat megerősítve",
+              "no_response": "Nincs válasz",
+              "pending": "Türelmi idő folyamatban",
+              "explicit_maintenance": "Karbantartás bekapcsolva",
+              "intentional_power_off": "Áramellátás kikapcsolva",
+              "reachable_child": "Az alatta lévő eszköz elérhető",
+              "contradictory_observations": "Ellentmondó megfigyelések",
+              "power_conflict": "Ellentmondó áram- és kapcsolati megfigyelések",
+              "weak_negative_evidence": "Kevés bizonyíték a hibára",
+              "absence_allowed": "Megengedett hiány",
+              "checkin_overdue": "Késik a bejelentkezés"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Örökölt karbantartás"
+          },
+          "power_watts": {
+            "name": "Teljesítmény (W)"
+          },
+          "pending_confirmation": {
+            "name": "Megerősítésre vár",
+            "state": {
+              "true": "Igen",
+              "false": "Nem"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Ág",
+        "state": {
+          "ok": "Működik",
+          "unknown": "Ismeretlen",
+          "degraded": "Romlott",
+          "down": "Nem működik",
+          "maintenance": "Karbantartás"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Állapot",
+            "state": {
+              "ok": "Működik",
+              "unknown": "Ismeretlen",
+              "degraded": "Romlott",
+              "down": "Nem működik",
+              "maintenance": "Karbantartás"
+            }
+          },
+          "counts": {
+            "name": "Felügyeleti számlálók"
+          },
+          "incident_count": {
+            "name": "Incidensek száma"
+          },
+          "primary_cause_id": {
+            "name": "Az elsődleges ok azonosítója"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Hálózati központ",
+        "state": {
+          "ok": "Működik",
+          "unknown": "Ismeretlen",
+          "degraded": "Romlott",
+          "down": "Nem működik",
+          "maintenance": "Karbantartás"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Állapot",
+            "state": {
+              "ok": "Működik",
+              "unknown": "Ismeretlen",
+              "degraded": "Romlott",
+              "down": "Nem működik",
+              "maintenance": "Karbantartás"
+            }
+          },
+          "counts": {
+            "name": "Felügyeleti számlálók"
+          },
+          "incident_count": {
+            "name": "Incidensek száma"
+          },
+          "primary_cause_id": {
+            "name": "Az elsődleges ok azonosítója"
+          },
+          "wan": {
+            "name": "Internetkapcsolat (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Hálózati központ: aktív incidensek"
+      },
+      "wan_status": {
+        "name": "Hálózati központ: WAN",
+        "state": {
+          "online": "Elérhető",
+          "offline": "Nem működik",
+          "unknown": "Ismeretlen",
+          "not_configured": "Nincs beállítva"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "A mérés minősége"
+          },
+          "metrics": {
+            "name": "Internetmérések"
+          }
+        }
+      },
+      "band": {
+        "name": "Wi-Fi-sáv"
+      },
+      "access_point": {
+        "name": "Megfigyelt hozzáférési pont"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Karbantartás"
+      },
+      "lan_maintenance": {
+        "name": "Hálózati központ: karbantartás"
+      },
+      "automatic_discovery": {
+        "name": "Automatikus felderítés"
+      },
+      "discovery_events": {
+        "name": "Felderítési események"
+      },
+      "discovery_notifications": {
+        "name": "Értesítések új eszközökről"
+      },
+      "supervision_enabled": {
+        "name": "Hálózatfelügyelet"
+      },
+      "address_sweep": {
+        "name": "Címpásztázás"
+      },
+      "reverse_dns": {
+        "name": "Nevek fordított DNS-sel"
+      },
+      "probe_mdns": {
+        "name": "Nevek mDNS-sel"
+      },
+      "probe_netbios": {
+        "name": "Nevek NetBIOS-szal"
+      },
+      "probe_snmp": {
+        "name": "Azonosítás SNMP-vel"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Hálózati jelenlét"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Hálózati változások",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Új eszköz",
+              "source_discovered": "Új forrás",
+              "ip_changed": "Megváltozott az IP-cím",
+              "identity_updated": "Gyártó vagy típus frissítve",
+              "announced_name_changed": "Megváltozott meghirdetett név",
+              "bssid_learned": "Megtudott BSSID egy megadott hálózathoz",
+              "infra_gateway": "Megváltozott az alapértelmezett átjáró",
+              "infra_gateway_mac": "Megváltozott az átjáró MAC-címe",
+              "infra_dhcp_server": "Megváltozott a DHCP-kiszolgáló",
+              "infra_new_radio": "Új BSSID egy ismert SSID-n",
+              "recurring_wan": "Visszatérő romlás · Internet",
+              "recurring_lan": "Visszatérő romlás · LAN",
+              "recurring_degraded": "Visszatérő romlás · LAN · Romlott",
+              "recurring_latency": "Visszatérő romlás · Medián késleltetés",
+              "ap_changed": "Megváltozott a hozzáférési pont",
+              "returned": "Visszatért legalább 24 óra offline után",
+              "review_confirmed": "Egyezés megerősítve",
+              "review_rejected": "Egyezés elutasítva",
+              "review_cleared": "Egyezés visszaállítva",
+              "absence_alert": "Hiányriasztás kiváltva",
+              "absence_recovered": "Hiányriasztás után újra online",
+              "band_changed": "Megváltozott a Wi-Fi-sáv",
+              "medium_changed": "Váltás kábel és Wi-Fi között",
+              "ap_named_changed": "Megváltozott a router által megnevezett hozzáférési pont",
+              "clients_reassigned": "A router által egyszerre jelentett kliensek",
+              "clients_reassigned_ended": "A router által egyszerre jelentett kliensek vége",
+              "setting_applied": "Állapot egy beállítás következtében",
+              "alert_rule_removed": "Riasztási szabály eltávolítva az eszközével együtt",
+              "entities_withdrawn": "Entitások visszavonva: nincs mit mérni",
+              "source_relinked": "A forrás újra létrejött a Home Assistantban: ismét olvasva",
+              "source_lost": "A forrás törölve a Home Assistantban: már nincs olvasva",
+              "device_relinked": "Újra összekapcsolva a Home Assistant-eszközével",
+              "equipment_added": "Eszköz hozzáadva",
+              "equipment_removed": "Eszköz eltávolítva",
+              "equipment_moved": "Eszköz áthelyezve",
+              "tracking_changed": "Megváltozott a követés",
+              "equipment_merged": "Adatlapok egyesítve",
+              "topology_imported": "Topológia importálva",
+              "switched_off": "Szándékosan kikapcsolva",
+              "switched_off_withdrawn": "A kikapcsoltság megadása visszavonva",
+              "switched_off_ended": "Kikapcsolás után újra válaszol",
+              "settings_changed": "Beállítások módosítva",
+              "discovery_run": "A panelről indított felderítés",
+              "interrogation_requested": "A panelről kért lekérdezés",
+              "discovery_failed": "Egy felderítési futás sikertelen"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "A tárolt LAN-topológia konfigurációja érvénytelen."
+    },
+    "address_alert_dependents": {
+      "message": "Tőle függő eszközök: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "A cím a DHCP-tartományban van: foglaljon le egyet a routeren, hogy többé ne változzon"
+    },
+    "new_device_title": {
+      "message": "Új eszköz: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} új eszköz"
+    },
+    "new_device_manufacturer": {
+      "message": "Gyártó: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Típus: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kábel"
+    },
+    "new_device_router": {
+      "message": "látta: {router}"
+    },
+    "new_device_network": {
+      "message": "{network} hálózat"
+    },
+    "new_device_announced": {
+      "message": "Az eszköz által meghirdetett név ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "A leltárban: {name}"
+    },
+    "new_device_interface": {
+      "message": "Valószínűleg {name} egyik interfésze"
+    },
+    "new_device_private": {
+      "message": "Privát MAC-cím: lehet, hogy olyan eszköz, amelyet már ismer"
+    },
+    "new_device_private_short": {
+      "message": "privát cím"
+    },
+    "new_device_seen": {
+      "message": "Először látva: {time}"
+    },
+    "new_device_more": {
+      "message": "… és még {count}"
+    },
+    "new_device_open": {
+      "message": "Adatlap megnyitása"
+    },
+    "new_device_open_all": {
+      "message": "Új eszközök megtekintése"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "A topológia beállítása",
+        "menu_options": {
+          "equipment": "Eszközök",
+          "wan": "Internet (WAN) beállítása",
+          "sidebar": "Megjelenítés",
+          "supervision": "Felügyelet",
+          "backup": "Mentés és visszaállítás",
+          "inventory_settings": "Hálózati leltár",
+          "alert_rules": "Riasztási szabályok"
+        }
+      },
+      "detect_trackers": {
+        "title": "Router-követők felismerése",
+        "data": {
+          "router_tracker": "Klienskövető"
+        }
+      },
+      "tracker_target": {
+        "title": "A követett eszköz párosítása",
+        "description": "Válasszon meglévő eszközt, vagy hagyja üresen a mezőt új létrehozásához. Mentés előtt ellenőrizze a javasolt beállításokat.",
+        "data": {
+          "tracker_router_id": "Jelentő router",
+          "node_id": "A topológia meglévő eszköze"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Rejtett eszközök kezelése",
+        "description": "Válassza ki a felderítés elől elrejtendő eszközöket. Törölje a kijelölésüket, hogy újra látszódjanak.",
+        "data": {
+          "discovery_excluded_devices": "Elrejtendő eszközök"
+        }
+      },
+      "discover": {
+        "title": "Felderített eszköz hozzáadása",
+        "data": {
+          "device_id": "Felderített eszköz"
+        }
+      },
+      "choose_node": {
+        "title": "Szerkesztendő eszköz",
+        "data": {
+          "node_id": "Eszköz"
+        }
+      },
+      "node": {
+        "title": "Eszköz és figyelési források",
+        "sections": {
+          "identity": {
+            "name": "Azonosság",
+            "data": {
+              "name": "Név",
+              "node_type": "Eszköztípus",
+              "area_id": "Terület",
+              "label_ids": "Címkék",
+              "icon": "Eszköz ikonja",
+              "family": "Család",
+              "device_id": "Home Assistant-eszköz",
+              "is_root": "Fizikai gyökér"
+            }
+          },
+          "position": {
+            "name": "Hely a hálózatban",
+            "data": {
+              "parent_id": "Fizikai szülő",
+              "link": "Kapcsolat",
+              "speed_mbps": "Megadott Ethernet-sebesség (Mbit/s)",
+              "link_confirmed": "Fizikai kapcsolat ellenőrizve"
+            },
+            "data_description": {
+              "link": "„A megfigyelések szerint” a források által észlelt kapcsolatot használja: ma {detected}. Csak az észlelt érték javításához válasszon kapcsolatot."
+            }
+          },
+          "presence": {
+            "name": "Jelenlét",
+            "data": {
+              "state_entity": "Kapcsolódás forrása",
+              "state_source": "Forrás típusa",
+              "connectivity_max_age": "A kapcsolódásolvasás legnagyobb kora (s)",
+              "mac_addresses": "MAC-címek",
+              "ip": "IPv4-cím",
+              "unmanaged": "Nincs hálózati címe (nem menedzselhető switch)",
+              "router_tracker": "A router által jelentett klienskövető",
+              "tracker_router_id": "A követőt jelentő router",
+              "grace_period": "Türelmi idő (s)",
+              "sleepy": "Alvó eszköz",
+              "expected_checkin_interval": "Várt bejelentkezési időköz (másodperc)",
+              "checkin_tolerance": "További tűrés (másodperc)",
+              "strict": "Szigorú forrás",
+              "ip_assignment": "IP-cím kiosztása"
+            },
+            "data_description": {
+              "state_entity": "Az eszköz MQTT-entitása jelenlétnek számít: friss üzenet = csatlakozva, nem elérhető entitás (végakarat) = lecsatlakozva.",
+              "mac_addresses": "A MAC-cím azonosítja az eszközt. A források töltik ki; csak olyan eszköznél írja be, amelyet egyetlen forrás sem jelent.",
+              "ip": "Azt a címet követi, amelyet a források a MAC-címhez jelentenek. A beírt cím lecserélődik, amint egy forrás címet jelent.",
+              "unmanaged": "Olyan eszközhöz, amelynek nincs saját MAC- vagy IP-címe: sosem szerepel cím nélküliként.",
+              "ip_assignment": "Bejelentés, nem olvasás. A foglalt cím mindig ugyanaz, bárhol is van a DHCP-tartományban."
+            }
+          },
+          "services": {
+            "name": "Szolgáltatások",
+            "data": {
+              "service_entities": "Uptime Kuma-szolgáltatások",
+              "kuma_mode": "Uptime Kuma figyelési módja"
+            },
+            "data_description": {
+              "kuma_mode": "Csak az Uptime Kumára vonatkozik. A hivatalos állapotérzékelők alapértelmezetten a szolgáltatást figyelik. A régebbi bináris érzékelők alapértelmezetten az állomás elérhetőségét."
+            }
+          },
+          "measurements": {
+            "name": "Mérések",
+            "data": {
+              "power_switch": "Megfigyelt tápkapcsoló",
+              "power_sensor": "Teljesítményérzékelő",
+              "traffic_sensor": "A szülőkapcsolat forgalmi sebességének érzékelője"
+            }
+          },
+          "alerts": {
+            "name": "Riasztások",
+            "data": {
+              "importance": "Fontosság",
+              "absence_alert_minutes": "Hiányriasztás",
+              "absence_notify_recovery": "Értesítés, ha újra online",
+              "absence_notify_target": "A hiányértesítés címzettje"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Késleltetés percben (0 = ki). Példa: NAS 5, fűnyíró 1440.",
+              "absence_notify_target": "Hagyja üresen a Home Assistant állandó értesítéséhez."
+            }
+          },
+          "wifi": {
+            "name": "Wi-Fi-kliens",
+            "data": {
+              "ssid_entity": "A kliens SSID-érzékelője",
+              "usual_ssid": "Szokásos SSID",
+              "bssid_entity": "A kliens BSSID-érzékelője",
+              "access_point_unknown": "Nem jelentett hozzáférési pont: ne kérdezze többé"
+            },
+            "data_description": {
+              "access_point_unknown": "Olyan klienshez, amely csak a routere hálózatán ismert. Kapcsolja be, ha egyetlen forrás sem nevezi meg a hozzáférési pontját; ha hozzáférési pont alá helyezi, ez kikapcsol."
+            }
+          },
+          "radios": {
+            "name": "Wi-Fi-rádiók",
+            "data": {
+              "broadcast_ssids": "Sugárzott SSID-k (soronként egy)",
+              "radio_bssids": "A rádiók BSSID-i (szóközzel elválasztva)",
+              "reported_ap_name": "A router által jelentett hozzáférésipont-név",
+              "network_max_age": "Egy hálózati megfigyelés érvényessége (másodperc)",
+              "wifi_subnets": "Wi-Fi-kliensek alhálózatai (IPv4 CIDR, szóközzel elválasztva)",
+              "lan_subnets": "Az eszköz által irányított LAN-alhálózatok (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Home Assistant megfigyelő",
+        "data": {
+          "observer_node_id": "Megfigyelő csomópont"
+        }
+      },
+      "sidebar": {
+        "title": "Megjelenítés",
+        "data": {
+          "show_sidebar_panel": "Hálózati központ megjelenítése az oldalsávon",
+          "status_animations": "Állapotjelzők animálása",
+          "appearance": "Színek"
+        },
+        "data_description": {
+          "appearance": "Az integráció saját színei vagy az aktív Home Assistant-témáé."
+        }
+      },
+      "wan": {
+        "title": "Internetfigyelés (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Internetkapcsolat",
+          "wan_download_entity": "Letöltési sebesség",
+          "wan_upload_entity": "Feltöltési sebesség",
+          "wan_latency_entity": "Késleltetés",
+          "wan_connectivity_max_age": "A kapcsolódás érvényessége (s)",
+          "wan_metrics_max_age": "A mérések érvényessége (s)",
+          "wan_line_entities": "Vonalmérések"
+        },
+        "data_description": {
+          "wan_line_entities": "A hozzáférési vonalat leíró választható entitások, például az üvegszálon vett teljesítmény. Az internet részleteinél jelennek meg, a Home Assistant formázásával."
+        }
+      },
+      "remove_node": {
+        "title": "Eszköz eltávolítása",
+        "data": {
+          "node_id": "Eszköz"
+        }
+      },
+      "confirm_remove": {
+        "title": "Az eltávolítás ellenőrzése",
+        "description": "Eszköz: {node}\n\nKözvetlen gyermekek: {children}\n\nJelenlegi megfigyelő: {observer}",
+        "data": {
+          "parent_id": "A közvetlen gyermekek új szülője"
+        }
+      },
+      "backup": {
+        "title": "Mentés és visszaállítás",
+        "menu_options": {
+          "export_graph": "Topológia exportálása",
+          "export_settings": "A felügyeleti konfiguráció exportálása",
+          "previous_backup": "Előző biztonsági mentés",
+          "restore_settings": "Visszaállítás YAML-ből"
+        }
+      },
+      "export_document": {
+        "title": "YAML másolása",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Visszaállítás YAML-ből",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "A csere ellenőrzése",
+        "description": "Hozzáadva: {added} · Eltávolítva: {removed} · Frissítve: {updated} · Megfigyelő változik: {observer} · Módosított beállítások: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "DHCP-társítások ellenőrzése",
+        "description": "Vesse össze a beállított IP-t és a gyorsítótárazott MAC-et a nyilvántartás eszközével. Küldjön be egy társítást a megerősítéshez. Kétértelmű: {ambiguous}. Nincs megfelelője a nyilvántartásban: {unmatched}. Kizárt vagy nem elérhető: {unavailable}.",
+        "data": {
+          "node_id": "Megerősítendő társítás"
+        }
+      },
+      "supervision": {
+        "title": "Felügyelet",
+        "description": "Közös felügyeleti beállítások. Egy eszköznek továbbra is lehet saját türelmi ideje és saját kapcsolódási kora.",
+        "data": {
+          "failure_grace_seconds": "Türelmi idő, mielőtt egy eszköz hiányzónak számít (másodperc)",
+          "connectivity_max_age_default": "A kapcsolódásolvasás alapértelmezett kora (másodperc)",
+          "incident_retention_days": "Lezárt incidensek megőrzése (nap)",
+          "incident_history_limit": "A lezárt incidensek előzményeinek korlátja",
+          "stale_fault_days": "Ennyi nap után lesz egy tartós hiba teendő",
+          "address_sweep_minutes": "Percek két címolvasás között",
+          "backbone_ip_alert": "Riasztás, ha egy gerinchálózati eszköz IP-címe megváltozik",
+          "backbone_ip_alert_target": "A címriasztás címzettje",
+          "probe_interval_hours": "Órák egy eszköz két lekérdezése között",
+          "probe_start_hour": "A lekérdezési ciklus kezdő órája"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Az az idő, ameddig egy eszköz nem válaszolhat, mielőtt hiányzónak számít és incidens nyílik.",
+          "connectivity_max_age_default": "Az a kor, amely után egy kapcsolódásolvasás már nem számít, a saját értékkel nem rendelkező eszközöknél.",
+          "incident_retention_days": "Az ennél régebbi lezárt incidensek kikerülnek az előzményekből.",
+          "incident_history_limit": "A megőrzött lezárt incidensek legnagyobb száma.",
+          "stale_fault_days": "Az ennyi napja nem válaszoló eszköz itt jelenik meg: Adminisztráció › Teendő.",
+          "address_sweep_minutes": "Milyen gyakran olvassuk újra a címeket, és bekapcsolt címpásztázásnál milyen gyakran pásztázzuk a hálózatot.",
+          "probe_interval_hours": "Milyen gyakran kérdezik meg újra az azonosító szondák és a fordított DNS az egyes ismert eszközöket (1 órától 30 napig, alapértelmezetten 24).",
+          "probe_start_hour": "A ciklus kezdő órája helyi idő szerint (0–23); az ekkor távol lévő eszközt a következő megjelenésekor kérdezzük meg. Hagyja üresen, hogy minden eszközt az időköz leteltével kérdezzünk újra."
+        }
+      },
+      "inventory_settings": {
+        "title": "Hálózati leltár",
+        "data": {
+          "disabled_network_sources": "A Hálózati központban kikapcsolt források",
+          "inventory_virtual_neighbors": "A belső konténerhálózatok ARP-szomszédainak beszámítása",
+          "automatic_discovery": "Automatikus felderítés",
+          "discovery_events": "Felderítési események",
+          "discovery_notifications": "Értesítések új eszközökről",
+          "supervision_enabled": "Hálózatfelügyelet",
+          "discovery_notify_targets": "Értesítések címzettjei (üresen a Home Assistant értesítései)",
+          "address_sweep": "Címpásztázás (a Home Assistant saját hálózatainak minden címét feloldja)",
+          "reverse_dns": "Nevek fordított DNS-sel (a hálózat privát névkiszolgálójától kérdezi a csak MAC-címük alapján ismert eszközök nevét)",
+          "probe_mdns": "Nevek mDNS-sel (minden eszköztől megkérdezi a saját címén, milyen nevet ad magának a helyi hálózaton)",
+          "probe_netbios": "Nevek NetBIOS-szal (számítógépektől, NAS-októl és nyomtatóktól kérdezi a NetBIOS-ban közzétett nevüket)",
+          "probe_snmp": "Azonosítás SNMP-vel (csak olvasásra, a „public” közösséggel olvassa az eszköz által megadott nevet, gyártót és típust)"
+        }
+      },
+      "alert_rules": {
+        "title": "Riasztási szabályok",
+        "data": {
+          "scope": "Hálózat, eszköz, terület vagy címke"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Riasztási szabályok",
+        "data": {
+          "connected": "Értesítés csatlakozáskor",
+          "digest": "Napi összegzés",
+          "quiet_start": "Csend ettől",
+          "quiet_end": "Csend eddig",
+          "remove": "Szabály eltávolítása",
+          "minutes": "Hiányriasztás",
+          "target": "A hiányértesítés címzettje",
+          "recovery": "Értesítés, ha újra online"
+        }
+      },
+      "equipment": {
+        "title": "Eszközök",
+        "description": "Adjon hozzá, szerkesszen vagy távolítson el eszközöket, és válassza ki a megfigyelőt.",
+        "menu_options": {
+          "add_node": "Eszköz hozzáadása",
+          "detect_trackers": "Router-követők felismerése",
+          "dhcp_preview": "DHCP-társítások ellenőrzése",
+          "discover": "Felderített eszköz hozzáadása",
+          "discovery_exclusions": "Rejtett eszközök kezelése",
+          "choose_node": "Eszköz szerkesztése",
+          "observer": "A megfigyelő kiválasztása",
+          "remove_node": "Eszköz eltávolítása"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "A konfiguráció megváltozott. Nyissa meg újra a beállításokat.",
+      "no_backup": "Nincs korábbi biztonsági mentés.",
+      "backup_failed": "A biztonsági mentés ellenőrzése sikertelen.",
+      "dhcp_no_matches": "Nincs megfelelő DHCP-társítás. Kétértelmű: {ambiguous}. Nincs megfelelője a nyilvántartásban: {unmatched}. Kizárt vagy nem elérhető: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Ez a Home Assistant-eszköz vagy az egyik MAC-címe már egy másik csomóponthoz kapcsolódik.",
+      "unknown_device": "Válasszon a Home Assistantban meglévő eszközt.",
+      "incompatible_source": "Válasszon a Hálózati központon kívüli, kompatibilis entitást.",
+      "invalid_speed": "Adjon meg pozitív egész sebességet (Mbit/s), és válassza az Ethernetet.",
+      "invalid_topology": "A szülőkapcsolat érvénytelen, vagy a konfiguráció éppen módosul.",
+      "missing_references": "Hiányzó vagy ismeretlen hivatkozások; javítsa a YAML-t, és nézze meg újra az előnézetet.",
+      "invalid_rule_hours": "Adja meg a csendes időszak mindkét végét.",
+      "router_required": "Válassza ki a követőt jelentő routert.",
+      "router_has_clients": "Más eszközök vannak ennek a routernek a hálózatán: a szerepe nem módosítható. Előbb csatolja őket másik routerhez itt: Adminisztráció › Eszközök.",
+      "retention_removes": "Ezeknek az értékeknek a mentése {removed} lezárt incidenst végleg eltávolít az előzményekből. Küldje be újra a megerősítéshez.",
+      "tracker_presence_lost": "Ennek az eszköznek a jelenléte egy router-követőből származik, amely az előző eszközhöz tartozik. A megtartásához válassza ki azt a követőt a Jelenlét alatt, vagy küldje be újra a nélküle való folytatáshoz.",
+      "invalid_mac": "A MAC-címeket hat pár hexadecimális számjegyként írja be, például 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Átjáró",
+        "router": "Router",
+        "switch": "Switch",
+        "access_point": "Hozzáférési pont",
+        "server": "Kiszolgáló",
+        "device": "Eszköz",
+        "observer": "Megfigyelő",
+        "wired": "Vezetékes",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "A megfigyelések szerint",
+        "entity": "Entitás",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normál",
+        "critical": "Kritikus",
+        "ignored": "Mellőzött",
+        "service": "Szolgáltatás figyelése",
+        "reachability": "Az állomás elérhetősége",
+        "integration": "Hálózati központ",
+        "home_assistant": "Home Assistant-téma",
+        "mqtt": "MQTT",
+        "dynamic": "Dinamikus (a DHCP adja, változhat)",
+        "reserved": "Foglalt (a DHCP rögzíti a routeren)",
+        "static": "Az eszközön beállított (a DHCP-n kívül)",
+        "detected_none": "még semmi sem észlelhető",
+        "detected_router": "a router észlelte",
+        "detected_radio": "a rádió által észlelve",
+        "detected_last_known": "az utolsó ismert"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Wi-Fi-figyelők"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Hálózati források társításainak ellenőrzése",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Ismétlődő eszköztársítások: {duplicate_devices}. Közös kapcsolódásérzékelők: {shared_sources}. Több lehetséges kapcsolódásforrással rendelkező eszközök: {ambiguous_devices}. Hivatkozások (legfeljebb 10): {references}. Szerkessze az érintett csomópontokat a Hálózati központ beállításaiban a megfelelő eszközök és érzékelők kiválasztásához.",
+            "data": {
+              "target": "Megnyitandó beállítások"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Az érintett beállítások megváltoztak. Nyissa meg újra a problémát a Javítások részben.",
+          "opening_settings": "Az érintett beállítások szerkeszthetők."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Hiányzó felügyeleti források",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "{count} beállított hivatkozás hiányzik a Home Assistantból. Hivatkozások (legfeljebb 10): {references}. Állítsa vissza a forrásokat, vagy válasszon helyettük másikat a Hálózati központ beállításaiban.",
+            "data": {
+              "target": "Megnyitandó beállítások"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Az érintett beállítások megváltoztak. Nyissa meg újra a problémát a Javítások részben.",
+          "opening_settings": "Az érintett beállítások szerkeszthetők."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "A Hálózati központ felügyelete nem frissül",
+      "description": "Egy váratlan olvasás megszakította a felügyelet frissítését ({error} itt: {location}). Az utolsó közzétett állapot megmarad, az integráció pedig 5 másodpercenként újra próbálkozik. Kapcsolja be a Hálózati központ hibakeresési naplózását, és jelentse a problémát, ha nem szűnik meg. Ez a probléma magától törlődik, amint egy frissítés sikerül."
+    }
+  }
+}

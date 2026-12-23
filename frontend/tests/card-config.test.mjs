@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { bundle } from "./bundle-source.mjs";
+import { bundle, languages } from "./bundle-source.mjs";
 const context = {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, URL};
 const {cardConfigError, cardConfigMessage, navigationTarget, tapFields, tapActionOf, topologyLocale} = runInNewContext(
   bundle + "\n({cardConfigError,cardConfigMessage,navigationTarget,tapFields,tapActionOf,topologyLocale})", context);
@@ -62,7 +62,7 @@ test("a navigation stays inside Home Assistant (#97)", () => {
     }
   }
   // The option named is the path, in a sentence of its own, in every language.
-  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"]) {
+  for (const language of languages) {
     const messages = topologyLocale(language).messages;
     assert.match(cardConfigMessage(messages, "navigation_path"), /navigation_path.*Home Assistant.*\/lovelace\/0.*#/, language);
     assert.equal(cardConfigMessage(messages, "root"), messages.card_config_invalid.replace("{option}", "root"), language);
@@ -84,7 +84,7 @@ test("doing nothing is a tap choice of its own, stored apart from the former non
     {action: "navigate", navigation_path: "/lovelace/0", navigation_replace: true}]) {
     assert.deepEqual(plain(tapActionOf(tapFields(action), action)), action);
   }
-  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"]) {
+  for (const language of languages) {
     const words = topologyLocale(language).messages.card_interactions;
     assert.ok(words.tap_nothing && new Set([words.tap_details, words.tap_more_info, words.tap_navigate, words.tap_nothing]).size === 4, language);
   }

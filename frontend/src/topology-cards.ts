@@ -337,7 +337,7 @@ class TopologyCardEditor extends HTMLElement {
       }).length;
       const words = m.card_editor;
       const advanced: EditorField = {type:"expandable", name:"advanced_section", flatten:true, expanded:active > 0, schema:filters,
-        title:active ? formatTopologyMessage(active === 1 ? words.advanced_active_one : words.advanced_active_other, this.current!.language, {count:active})
+        title:active ? formatTopologyMessage(pluralText(pluralForms(words, "advanced_active"), this.current!.language, active), this.current!.language, {count:active})
           : words.advanced};
       this.group(this.scopeForm,m.scope,[rootField, advanced],{...this.config},labels);
       const named = (name:string,keys:(keyof typeof m.card_controls)[]) => select(name,keys.map(value=>({value,label:m.card_controls[value]})));

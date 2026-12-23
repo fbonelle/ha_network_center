@@ -33,9 +33,8 @@ class NetworkInfrastructure {
     // Read the focus before the field moves into the new page: moving it drops the focus.
     const typing = (host.getRootNode() as ShadowRoot).activeElement === this.search;
     const m = locale.messages, a = m.addresses;
-    const plural = new Intl.PluralRules(locale.language);
-    const count = (one: string, other: string, value: number) =>
-      formatTopologyMessage(plural.select(value) === "one" ? one : other, locale.language, {count: value});
+    const count = (forms: PluralForms, value: number) =>
+      formatTopologyMessage(pluralText(forms, locale.language, value), locale.language, {count: value});
     const children = topologyChildren(nodes);
     const order = topologyOrder(children, locale.language, "name");
     const names = new Map(nodes.map(node => [node.node_id, node.name]));
@@ -164,7 +163,7 @@ class NetworkInfrastructure {
 
   private row(node: TopologyNode, depth: number, children: Map<string | null, TopologyNode[]>, names: Map<string, string>,
               locale: ReturnType<typeof topologyLocale>, handlers: InfrastructureHandlers,
-              count: (one: string, other: string, value: number) => string) {
+              count: (forms: PluralForms, value: number) => string) {
     const m = locale.messages, a = m.addresses;
     const statuses: Record<string, string> = m.statuses;
     const row = document.createElement("tr");
@@ -237,10 +236,10 @@ class NetworkInfrastructure {
     const carries = row.insertCell();
     carries.className = "infrastructure-carries";
     // A radio equipment first says its newest Wi-Fi standard and its bands.
-    carries.textContent = [radioSummary(m, locale.language, node), network ? count(m.addresses.equipment_one, m.addresses.equipment_other, network) : "",
-      wireless ? count(m.home.wifi_clients_one, m.home.wifi_clients_other, wireless) : "",
-      unknownAp ? count(m.home.unknown_ap_clients_one, m.home.unknown_ap_clients_other, unknownAp) : "",
-      wired ? count(m.home.wired_clients_one, m.home.wired_clients_other, wired) : ""]
+    carries.textContent = [radioSummary(m, locale.language, node), network ? count(pluralForms(m.addresses, "equipment"), network) : "",
+      wireless ? count(pluralForms(m.home, "wifi_clients"), wireless) : "",
+      unknownAp ? count(pluralForms(m.home, "unknown_ap_clients"), unknownAp) : "",
+      wired ? count(pluralForms(m.home, "wired_clients"), wired) : ""]
       .filter(Boolean).join(" · ") || a.nothing_below;
 
     open.setAttribute("aria-label", [node.name, status, missingAddressLabel(m, node)].filter(Boolean).join(" · "));

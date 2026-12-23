@@ -118,9 +118,9 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
   const menu = this.maintenanceMenu ??= new DialogShell("maintenance-menu", m.record.close);
   menu.setHeader({
     icon: "mdi:wrench-clock",
-    title: ids.length > 1 ? this.plural(a.maintenance_many_one, a.maintenance_many_other, ids.length)
+    title: ids.length > 1 ? this.plural(pluralForms(a, "maintenance_many"), ids.length)
       : a.maintenance_title.replace("{name}", node.name),
-    subtitle: below ? this.plural(a.covers_one, a.covers_other, below) : a.covers_none,
+    subtitle: below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
   });
   const list = document.createElement("div");
   list.className = "nc-menu-list";
@@ -142,7 +142,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
         const until = choice.seconds
           ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, timeOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
-        const subject = ids.length > 1 ? this.plural(a.devices_one, a.devices_other, ids.length) : node.name;
+        const subject = ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
         this.showToast((until ? a.maintenance_until : a.maintenance_open).replace("{name}", subject).replace("{time}", until), {
           label: m.record.undo, onClick: () => void (async () => {
             for (const id of ids) await hass.callWS({type: "ha_network_center/set_maintenance", enabled: false, node_id: id});

@@ -472,6 +472,12 @@ if (cardViews[view]) {
       const problems = layoutProblems({contrastOnly: view === "constellation"});
       document.body.dataset.problems = String(problems.length);
       if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
+      if (view === "tree-card") {
+        // However long a status reads, the name of the device keeps its room beside or above it.
+        const rows = [...gallery.querySelector("network-center-tree-card").shadowRoot.querySelectorAll(".device-row button.device-label")];
+        const squeezed = rows.filter(row => row.offsetWidth && row.offsetWidth < 120);
+        if (!rows.length || squeezed.length) throw new Error("A status takes the place of " + squeezed.length + " names out of " + rows.length);
+      }
     }
     const box = gallery.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});
@@ -500,7 +506,9 @@ if (cardViews[view]) {
     const loaded = [...document.querySelectorAll('script[src*="catalog-"]')].map(script => script.src.split("/").pop());
     if (loaded.join() !== (language === "en" ? "" : "catalog-" + language + ".js")) throw new Error("Languages loaded: " + loaded.join());
     const title = root.querySelector('nav [data-view="infrastructure"]').textContent;
-    if (title !== {en: "Infrastructure", fr: "Infrastructure", de: "Infrastruktur", nl: "Infrastructuur", es: "Infraestructura", it: "Infrastruttura", ca: "Infraestructura"}[language]) {
+    if (title !== {en: "Infrastructure", fr: "Infrastructure", de: "Infrastruktur", nl: "Infrastructuur", es: "Infraestructura", it: "Infrastruttura", ca: "Infraestructura",
+      pl: "Infrastruktura", "pt-BR": "Infraestrutura", hu: "Infrastruktúra", ro: "Infrastructură", sv: "Infrastruktur", cs: "Infrastruktura", da: "Infrastruktur", nb: "Infrastruktur",
+      fi: "Infrastruktuuri", uk: "Інфраструктура"}[language]) {
       throw new Error("The panel is not in its language: " + title);
     }
     // A reader who changes language gets the new one once it has arrived, and the old one until then.

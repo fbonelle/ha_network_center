@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.12";
+  static readonly integrationVersion = "2026.12.3.13";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -196,7 +196,7 @@ class LanTopologyView extends HTMLElement {
     if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
-  wifiInventory = new WifiInventory(() => this.current, (one, other, count) => this.plural(one, other, count));
+  wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
   configuration = document.createElement("div");
@@ -331,7 +331,7 @@ class LanTopologyView extends HTMLElement {
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
-    plural: (one, other, count) => this.plural(one, other, count),
+    plural: (forms, count) => this.plural(forms, count),
     openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
     openNode: nodeId => { this.showRecord(nodeId); },
     quickMaintenance: ids => this.quickMaintenance(ids),
@@ -599,8 +599,8 @@ class LanTopologyView extends HTMLElement {
   }
 
   // A closed Administration section still says whether something needs doing there.
-  plural(one: string, other: string, count: number) {
-    const form = new Intl.PluralRules(this.locale.language).select(count) === "one" ? one : other;
+  plural(forms: PluralForms, count: number) {
+    const form = pluralText(forms, this.locale.language, count);
     return form.replace("{count}", count.toLocaleString(this.locale.language));
   }
 

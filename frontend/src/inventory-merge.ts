@@ -12,7 +12,7 @@ declare const mergeFormCatalogs: Record<string,MergeFormCatalog>;
 
 /** The sources of a record by the name their field carries in the equipment form, each once. */
 function sourceFieldNames(language:string|undefined, fields:unknown[]) {
-  const catalog=mergeFormCatalogs[new Intl.Locale(topologyLocale(language).language).language] ?? mergeFormCatalogs.en;
+  const catalog=mergeFormCatalogs[topologyCatalogLanguage(topologyLocale(language).language) ?? "en"] ?? mergeFormCatalogs.en;
   // The tracker adopted with a record's device has no field of its own in the form: it reads as the router tracker.
   const label=(field:string) => catalog.node[field==="inventory_tracker" ? "router_tracker" : field] ?? field;
   return [...new Set(fields.map(field => label(String(field))))];
@@ -20,7 +20,7 @@ function sourceFieldNames(language:string|undefined, fields:unknown[]) {
 
 function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const locale=topologyLocale(language).language;
-  const catalog=mergeFormCatalogs[new Intl.Locale(locale).language];
+  const catalog=mergeFormCatalogs[topologyCatalogLanguage(locale) ?? "en"];
   const fields:Record<string,string>={...catalog.node,...m.merge_fields,hostname:m.insights.hostname,
     wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,...m.plan.fields,
     device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · LAN"};
@@ -71,8 +71,8 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
   const labels=mergePresentation(hass.language,m);
   const g=m.merge_dialog;
   const language=hass.language;
-  const plural=(count:number, one:string, other:string)=>
-    (new Intl.PluralRules(language).select(count)==="one" ? one : other).replace("{count}",count.toLocaleString(language));
+  const plural=(count:number, forms:PluralForms)=>
+    pluralText(forms, language, count).replace("{count}",count.toLocaleString(language));
   const shell=new DialogShell("inventory-compare",m.record.close);
   shell.dialog.setAttribute("aria-label",m.workflow.compare);
   let selection=0;
@@ -86,7 +86,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     name.textContent=row.name;
     const detail=document.createElement("small");
     const sources=row.sources.length+(row.providers?.length ?? 0);
-    detail.textContent=[row.ips[0] ?? "",plural(sources,g.sources_one,g.sources_other)].filter(Boolean).join(" · ");
+    detail.textContent=[row.ips[0] ?? "",plural(sources,pluralForms(g, "sources"))].filter(Boolean).join(" · ");
     box.append(small,name,detail);
     return box;
   };
@@ -172,7 +172,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
         if (conflicts.length) {
           const heading=document.createElement("h3");
           heading.className="nc-section-title";
-          heading.textContent=plural(conflicts.length,g.differences_one,g.differences_other);
+          heading.textContent=plural(conflicts.length,pluralForms(g, "differences"));
           parts.push(heading);
         }
         for (const [field,values] of conflicts) {
@@ -230,7 +230,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
             console.warn("[ha_network_center] Merging two configured records failed: code=%s", requestErrorCode(error));
             shell.showBanner("critical",m.record.failed_title,m.inventory.failed,{label:m.record.retry,onClick:()=>void preview()});
           } finally { shell.setBusy(false); }
-        }}],open ? plural(open,g.open_one,g.open_other) : g.note);
+        }}],open ? plural(open,pluralForms(g, "open")) : g.note);
       } catch (error) {
         if (selected===selection && current===seq) {
           console.warn("[ha_network_center] Merge preview failed: code=%s", requestErrorCode(error));

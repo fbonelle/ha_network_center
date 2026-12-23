@@ -52,7 +52,7 @@ Le paquet contient l’intégration, la carte et le panneau. Home Assistant char
 
 Une fois les fichiers installés et reconnus par Core, vous pouvez ajouter, recharger, supprimer puis recréer l’entrée dans **Paramètres → Appareils et services** pendant que Home Assistant fonctionne. La suppression efface la topologie et son historique. Exportez l’arbre au préalable si vous souhaitez le réutiliser. Actualisez les tableaux de bord ouverts pour prendre en compte le changement. Le Marketplace demande un redémarrage pour mettre à jour ou retirer les fichiers d’une intégration déjà chargée.
 
-Les formulaires, les entités, la carte et le panneau sont disponibles en français, anglais, espagnol, italien, allemand, catalan et néerlandais. La carte et le panneau adaptent les textes, les nombres et les dates à la langue du profil Home Assistant. L’anglais sert de langue de repli.
+Les formulaires, les entités, la carte et le panneau sont disponibles en français, anglais, espagnol, italien, allemand, catalan, néerlandais, polonais, portugais du Brésil, hongrois, roumain, suédois, tchèque, danois, norvégien (bokmål), finnois et ukrainien. La carte et le panneau adaptent les textes, les nombres et les dates à la langue du profil Home Assistant. L’anglais sert de langue de repli. Dans la carte et le panneau, un profil en portugais du Portugal lit les textes brésiliens, et un profil en nynorsk ceux du bokmål ; les formulaires et les noms d’entités restent en anglais pour ces deux-là. Aucun locuteur natif n’a encore relu les dix langues allant du polonais à l’ukrainien : [signalez ou corrigez une formulation](../development.md#add-a-language).
 
 ## Découvrir les équipements
 

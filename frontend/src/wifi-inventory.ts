@@ -31,7 +31,7 @@ class WifiInventory {
   private ascending = true;
   private messages?: TopologyMessages;
   private selected = new Set<string>();
-  constructor(private hass: () => TopologyHass | undefined, private plural: (one: string, other: string, count: number) => string) {
+  constructor(private hass: () => TopologyHass | undefined, private plural: (forms: PluralForms, count: number) => string) {
     this.list.className = "scroll-list";
     this.all.type = "checkbox";
     this.filter.add(new Option("SSID + BSSID",""));
@@ -184,7 +184,7 @@ class WifiInventory {
     if (!m) return;
     const words = m.source_settings;
     const found = new Set(this.rows.map(row => row.entity)).size;
-    summarize(this.title, m.wifi_sources, this.read ? this.plural(words.wifi_one, words.wifi_other, found) : "");
+    summarize(this.title, m.wifi_sources, this.read ? this.plural(pluralForms(words, "wifi"), found) : "");
     this.title.prepend(equipmentIcon("device", "mdi:wifi"));
   }
   async load(enable?: string[]) {

@@ -22,7 +22,7 @@ try {
     const emitted = relative(config.compilerOptions.rootDir, source).replace(/\.ts$/, ".js");
     // One strict-mode directive covers the entire assembled script.
     const script = (await readFile(join(staging, emitted), "utf8")).replace(/^"use strict";\r?\n/, "");
-    const language = /^messages-([a-z]{2})\.js$/.exec(emitted)?.[1];
+    const language = /^messages-([a-z]{2}(?:-[A-Z]{2})?)\.js$/.exec(emitted)?.[1];
     if (language && language !== "en") languages.set(language, script);
     else scripts.push(script);
   }
@@ -49,7 +49,7 @@ try {
   // A language script registers its messages and the names of the native form in that language.
   const delivered = new Set(["en"]);
   for (const [language, script] of languages) {
-    const name = /const (topologyMessages[A-Z][a-z]) =/.exec(script)?.[1];
+    const name = /const (topologyMessages[A-Z][A-Za-z]+) =/.exec(script)?.[1];
     if (!name || !catalogs[language]) throw new Error("No catalog to deliver for " + language);
     const { code: catalog } = await transform(
       '"use strict";\nhaNetworkCenterCatalog(' + JSON.stringify(language) + ", (() => {" + script + "\nreturn " + name + ";})(), "

@@ -226,14 +226,13 @@ class NetworkChanges {
     this.filterToggle.setAttribute("aria-expanded",String(this.filtersOpen));
     this.element.toggleAttribute("data-filters-open",this.filtersOpen);
     this.active.hidden=!used.length && !query;
-    this.activeText.textContent=[...used,formatTopologyMessage(new Intl.PluralRules(language).select(shown)==="one" ? m.journal.shown_of_one : m.journal.shown_of_other,
+    this.activeText.textContent=[...used,formatTopologyMessage(pluralText(pluralForms(m.journal, "shown_of"), language, shown),
       language,{shown,total:this.list.children.length})].join(" · ")+" · ";
     this.showAll.textContent=m.journal.show_all;
     this.routine.hidden=!routineCount || !!query;
     this.routine.setAttribute("aria-expanded",String(this.showRoutine));
     this.routine.textContent=this.showRoutine ? m.journal.routine_hide
-      : formatTopologyMessage(new Intl.PluralRules(this.hass()?.language).select(routineCount)==="one"
-        ? m.journal.routine_show_one : m.journal.routine_show_other, this.hass()?.language ?? "en", {count:routineCount});
+      : formatTopologyMessage(pluralText(pluralForms(m.journal, "routine_show"), this.hass()?.language ?? "en", routineCount), this.hass()?.language ?? "en", {count:routineCount});
     this.filtered.textContent=query && !shown && this.list.children.length
       ? formatTopologyMessage(m.journal.search_empty,this.hass()?.language ?? "en",{query:this.search.value.trim()}) : "";
   }

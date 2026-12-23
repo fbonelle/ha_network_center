@@ -106,9 +106,7 @@ function lanTopologyRenderTreeList(this: LanTopologyView, snapshot: Snapshot, st
       if (collapsed) {
         const hidden = document.createElement("small");
         const count = countDescendants(id);
-        const plural = new Intl.PluralRules(this.locale.language).select(count);
-        const forms = this.messages.hidden_devices;
-        hidden.textContent = ` · ${this.format(forms[plural] ?? forms.other, { count })}`;
+        hidden.textContent = ` · ${this.format(pluralText(this.messages.hidden_devices, this.locale.language, count), { count })}`;
         row.append(hidden);
       } else if (hasChildren) {
         const subtree = branch(id);

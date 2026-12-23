@@ -494,7 +494,12 @@ async def verify_native_localization(hass):
         "en": "Network Center", "fr": "Topologie réseau", "es": "Topología de red",
         "it": "Topologia di rete", "de": "Netzwerktopologie", "ca": "Topologia de xarxa",
         "nl": "Netwerktopologie",
+        "pl": "Centrum sieci", "pt-BR": "Central de rede", "hu": "Hálózati központ",
+        "ro": "Centru de rețea", "sv": "Nätverkscenter", "cs": "Centrum sítě",
+        "da": "Netværkscenter", "nb": "Nettverkssenter", "fi": "Verkkokeskus", "uk": "Центр мережі",
     }
+    from custom_components.ha_network_center.const import CATALOG_LANGUAGES
+    assert set(names) == {"en", *CATALOG_LANGUAGES}
     prefix = f"component.{DOMAIN}"
     for language, name in names.items():
         entities = await async_get_translations(hass, language, "entity", [DOMAIN])
@@ -520,7 +525,7 @@ async def verify_native_localization(hass):
         assert errors[f"{prefix}.exceptions.invalid_stored_configuration.message"]
         assert "{count}" in errors[f"{prefix}.exceptions.address_alert_dependents.message"]
         assert options[f"{prefix}.options.step.supervision.data.backbone_ip_alert"]
-    print("Home Assistant loaded native entity, options, exception and Repairs catalogs for seven locales")
+    print(f"Home Assistant loaded native entity, options, exception and Repairs catalogs for {len(names)} locales")
 
 
 async def verify_backup_and_removal(hass, entry):

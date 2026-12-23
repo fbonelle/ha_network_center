@@ -93,12 +93,12 @@ class JournalWording {
   private format(text: string, values: Record<string, string | number>) {
     return formatTopologyMessage(text, this.hass.language, values);
   }
-  private plural(one: string, other: string, count: number) {
-    return this.format(new Intl.PluralRules(this.hass.language).select(count) === "one" ? one : other, {count});
+  private plural(forms: PluralForms, count: number) {
+    return this.format(pluralText(forms, this.hass.language, count), {count});
   }
   /** A text whose words agree with one of its numbers (`by`), which need not be its `{count}`. */
-  private agreed(one: string, other: string, by: number, values: Record<string, string | number>) {
-    return this.format(new Intl.PluralRules(this.hass.language).select(by) === "one" ? one : other, values);
+  private agreed(forms: PluralForms, by: number, values: Record<string, string | number>) {
+    return this.format(pluralText(forms, this.hass.language, by), values);
   }
   /** The subject of a line: an equipment, or the Internet access, the whole network or Home Assistant. */
   subject(entry: JournalEntry): {label: string; link?: JournalSubject} {
@@ -131,15 +131,15 @@ class JournalWording {
     const lines = this.m.journal.lines as Record<string, string>;
     const count = Number(entry.detail.count ?? 0);
     const before = entry.detail.before, after = entry.detail.after;
-    if (entry.kind === "sleeps") return this.plural(lines.sleeps_one, lines.sleeps_other, count);
-    if (entry.kind === "devices_discovered") return this.plural(lines.devices_discovered_one, lines.devices_discovered_other, count);
+    if (entry.kind === "sleeps") return this.plural(pluralForms(this.m.journal.lines, "sleeps"), count);
+    if (entry.kind === "devices_discovered") return this.plural(pluralForms(this.m.journal.lines, "devices_discovered"), count);
     if (entry.kind === "announced_names_changed")
-      return this.plural(lines.announced_names_changed_one, lines.announced_names_changed_other, count);
+      return this.plural(pluralForms(this.m.journal.lines, "announced_names_changed"), count);
     if (entry.kind === "identities_updated") {
       // A reading whose every change came from SNMP says so: the probe is the one source to check.
       const snmp = Array.isArray(entry.detail.sources) && entry.detail.sources.length > 0 && entry.detail.sources.every(source => source === "snmp");
-      return snmp ? this.plural(lines.identities_snmp_one, lines.identities_snmp_other, count)
-        : this.plural(lines.identities_updated_one, lines.identities_updated_other, count);
+      return snmp ? this.plural(pluralForms(this.m.journal.lines, "identities_snmp"), count)
+        : this.plural(pluralForms(this.m.journal.lines, "identities_updated"), count);
     }
     // A fault that ended because a setting changed did not end by an answer.
     if (entry.kind === "fault_resolved" && entry.detail.resolution === "setting_changed") return lines.fault_closed_setting;
@@ -156,7 +156,7 @@ class JournalWording {
     if ((entry.kind === "source_relinked" || entry.kind === "source_lost") && Array.isArray(entry.detail.fields)) {
       return lines[entry.kind] + " · " + sourceFieldNames(this.hass.language, entry.detail.fields).join(", ");
     }
-    if (entry.kind === "ha_started") return this.plural(lines.ha_started_one, lines.ha_started_other, count);
+    if (entry.kind === "ha_started") return this.plural(pluralForms(this.m.journal.lines, "ha_started"), count);
     const system = this.m.journal.system;
     if (entry.kind === "settings_changed") {
       const changes = this.settingChanges(entry);
@@ -165,11 +165,11 @@ class JournalWording {
       const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds"
         : change.key.startsWith(journalListenerRadio) ? "sources" : journalSettingGroups[change.key] ?? "other"));
       const group = groups.size === 1 ? (system.groups as Record<string, string>)[[...groups][0]] : undefined;
-      return group ?? this.plural(system.settings_one, system.settings_other, changes.length);
+      return group ?? this.plural(pluralForms(system, "settings"), changes.length);
     }
     if (entry.kind === "discovery_run") {
       const found = Number(entry.detail.found ?? 0);
-      return this.plural(system.read_one, system.read_other, count) + ", " + this.plural(system.new_one, system.new_other, found);
+      return this.plural(pluralForms(system, "read"), count) + ", " + this.plural(pluralForms(system, "new"), found);
     }
     if (entry.kind === "discovery_failed") return (system.stages as Record<string, string>)[String(entry.detail.stage)] ?? system.stages.other;
     if (entry.kind === "interrogation_requested") {
@@ -182,8 +182,8 @@ class JournalWording {
       const counts = (entry.detail.counts ?? {}) as Record<string, number>, runs = Number(counts.runs ?? 0), failed = Number(counts.failed ?? 0);
       // The probes and reverse DNS count only the readings in which they asked something.
       const asked = entry.detail.mechanism === "probes" || entry.detail.mechanism === "reverse_dns";
-      const parts = runs ? [asked ? this.plural(system.asked_one, system.asked_other, runs) : this.plural(system.runs_one, system.runs_other, runs)] : [];
-      if (failed) parts.push(this.plural(system.failures_one, system.failures_other, failed));
+      const parts = runs ? [asked ? this.plural(pluralForms(system, "asked"), runs) : this.plural(pluralForms(system, "runs"), runs)] : [];
+      if (failed) parts.push(this.plural(pluralForms(system, "failures"), failed));
       return parts.join(", ");
     }
     // What a declared radio announces, as the Wi-Fi listeners hear it: another channel, or another
@@ -256,7 +256,7 @@ class JournalWording {
     if (raw === null || raw === undefined || raw === "") return key.startsWith("thresholds.") ? system.default : system.none;
     if (typeof raw === "boolean") return raw ? system.on : system.off;
     if (Array.isArray(raw)) return raw.length ? raw.map(item => this.settingItem(key, String(item))).join(", ") : system.none;
-    if (typeof raw === "object") return this.plural(system.rules_one, system.rules_other, Number((raw as {count?: unknown}).count ?? 0));
+    if (typeof raw === "object") return this.plural(pluralForms(system, "rules"), Number((raw as {count?: unknown}).count ?? 0));
     if (typeof raw === "number") {
       if (key.startsWith("thresholds.")) {
         const unit = thresholdGroups.flatMap(group => group.fields).find(([field]) => field === key.slice(11))?.[1];
@@ -331,13 +331,13 @@ class JournalWording {
     if (entry.kind === "clients_reassigned" && detail.open) {
       // Still in progress: how many clients remain, now or at the end of the day shown.
       const remaining = Number(detail.remaining ?? 0), now = dayEnd * 1000 > Date.now();
-      parts.push(this.agreed(now ? d.burst_open_one : d.burst_open_past_one, now ? d.burst_open_other : d.burst_open_past_other,
+      parts.push(this.agreed(pluralForms(d, now ? "burst_open" : "burst_open_past"),
         remaining, {remaining, count: total}));
     }
     if (entry.kind === "clients_reassigned_ended") {
       const returned = Number(detail.returned ?? 0), moved = Number(detail.moved ?? 0);
       if (typeof detail.started === "number") parts.push(this.format(d.burst_lasted, {duration: journalDuration(entry.at - detail.started, this.hass.language)}));
-      parts.push(this.plural(d.burst_clients_one, d.burst_clients_other, total));
+      parts.push(this.plural(pluralForms(d, "burst_clients"), total));
       parts.push(this.format(detail.field === "access_point" ? d.burst_back_ap : d.burst_back, {returned, moved}));
       // Clients the router no longer reports, or removed since, left without a line.
       if (total - returned - moved > 0) parts.push(this.format(d.burst_gone, {count: total - returned - moved}));
@@ -390,12 +390,12 @@ class JournalWording {
     const system = this.m.journal.system, counts = (entry.detail.counts ?? {}) as Record<string, number>, parts: string[] = [];
     const n = (name: string) => Number(counts[name] ?? 0);
     if (entry.detail.mechanism === "discovery") {
-      parts.push(n("new") ? this.plural(system.found_one, system.found_other, n("new")) : system.found_none);
+      parts.push(n("new") ? this.plural(pluralForms(system, "found"), n("new")) : system.found_none);
       parts.push(this.format(system.last_run, {time: this.time(entry.at)}));
     }
     if (entry.detail.mechanism === "addresses") {
       if (counts.sweep_addresses !== undefined) parts.push(this.format(system.sweep, {addresses: n("sweep_addresses"), answered: n("sweep_answered")}));
-      if (n("replaced")) parts.push(this.plural(system.replaced_one, system.replaced_other, n("replaced")));
+      if (n("replaced")) parts.push(this.plural(pluralForms(system, "replaced"), n("replaced")));
     }
     if (entry.detail.mechanism === "probes") {
       for (const [probe, label] of [["mdns", "mDNS"], ["netbios", "NetBIOS"], ["snmp", "SNMP"]] as const) {
@@ -403,7 +403,7 @@ class JournalWording {
       }
     }
     if (entry.detail.mechanism === "reverse_dns" && n("asked")) {
-      parts.push(this.plural(system.questions_one, system.questions_other, n("asked")) + ", " + this.plural(system.names_got_one, system.names_got_other, n("named")));
+      parts.push(this.plural(pluralForms(system, "questions"), n("asked")) + ", " + this.plural(pluralForms(system, "names_got"), n("named")));
     }
     return parts;
   }
@@ -413,7 +413,7 @@ class JournalWording {
     const subject = item.kind === "maintenance" && !item.node_id ? j.whole_network : item.name;
     if (item.kind === "clients_reassigned") {
       const remaining = item.remaining ?? 0;
-      return {subject, text: this.agreed(j.context_burst_one, j.context_burst_other, remaining, {count: item.count ?? 0, remaining,
+      return {subject, text: this.agreed(pluralForms(j, "context_burst"), remaining, {count: item.count ?? 0, remaining,
         value: this.reported(item.field ?? "", item.after), when: this.moment(item.since ?? 0)})};
     }
     const text = item.kind === "fault" ? this.format(j.context_fault, {when: this.moment(item.since ?? 0)})

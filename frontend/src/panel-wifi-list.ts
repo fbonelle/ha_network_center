@@ -60,7 +60,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "wifi-weak";
-      chip.textContent = this.format(new Intl.PluralRules(this.locale.language).select(weak) === "one" ? words.weak_one : words.weak_other, {count: weak});
+      chip.textContent = this.format(pluralText(pluralForms(words, "weak"), this.locale.language, weak), {count: weak});
       chip.setAttribute("aria-pressed", String(this.wifiWeakOnly));
       chip.onclick = () => {
         this.wifiWeakOnly = !this.wifiWeakOnly;
@@ -96,8 +96,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     // on a router's network, that network with its access point still to identify.
     const heading = document.createElement("h3");
     heading.className = "wifi-station-heading";
-    const plural = new Intl.PluralRules(this.locale.language).select(members.length) === "one";
-    const clients = this.format(plural ? this.messages.home.wifi_clients_one : this.messages.home.wifi_clients_other,
+    const clients = this.format(pluralText(pluralForms(this.messages.home, "wifi_clients"), this.locale.language, members.length),
       {count: members.length.toLocaleString(this.locale.language)});
     // An access point also names its newest Wi-Fi standard and its bands, once its radios are declared.
     const radios = parents.has(station) ? radioSummary(this.messages, this.locale.language, parents.get(station)!) : "";

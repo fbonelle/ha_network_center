@@ -14,14 +14,14 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.ha_network_center import discovery_notice, notifications
 from custom_components.ha_network_center import inventory_monitor as monitor
-from custom_components.ha_network_center.const import DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, PROBE_OPTIONS
+from custom_components.ha_network_center.const import CATALOG_LANGUAGES, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, PROBE_OPTIONS
 from custom_components.ha_network_center.discovery_notice import MOST_DEVICES, Words, compose, decode_facts, device_facts
 from custom_components.ha_network_center.listeners import LISTENER_SOURCE, Heard
 from custom_components.ha_network_center.probe_runner import ProbeRunner
 from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES
 
 TRANSLATIONS = Path(__file__).parents[1] / "custom_components/ha_network_center/translations"
-LANGUAGES = ("en", "fr", "es", "it", "de", "ca", "nl")
+LANGUAGES = ("en", *CATALOG_LANGUAGES)
 GLOBAL, PRIVATE = "00:00:5e:00:53:47", "02:00:5e:10:00:61"
 ROUTER, HALL = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
 

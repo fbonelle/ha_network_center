@@ -252,12 +252,11 @@ function showAttachmentOutcome(shell: DialogShell, outcomes: AttachmentOutcome[]
     shell.showResult(saved);
     return true;
   }
-  const rules = new Intl.PluralRules(locale.language);
-  const count = (value: number, one: string, other: string) =>
-    (rules.select(value) === "one" ? one : other).replace("{count}", value.toLocaleString(locale.language));
+  const count = (value: number, forms: PluralForms) =>
+    pluralText(forms, locale.language, value).replace("{count}", value.toLocaleString(locale.language));
   if (done) {
     shell.showBanner("warning", words.partial_title, formatTopologyMessage(words.partial_text, locale.language, {
-      saved: count(earlier + done, words.saved_one, words.saved_other), pending: count(pending, words.pending_one, words.pending_other)}));
+      saved: count(earlier + done, pluralForms(words, "saved")), pending: count(pending, pluralForms(words, "pending"))}));
     return false;
   }
   const whole = wholeRefusal(outcomes);
@@ -266,7 +265,7 @@ function showAttachmentOutcome(shell: DialogShell, outcomes: AttachmentOutcome[]
     shell.showBanner("warning", m.record.conflict_title, reason);
     return false;
   }
-  const already = formatTopologyMessage(rules.select(earlier) === "one" ? words.earlier_one : words.earlier_other, locale.language,
+  const already = formatTopologyMessage(pluralText(pluralForms(words, "earlier"), locale.language, earlier), locale.language,
     {saved: earlier, total: earlier + outcomes.length});
   shell.showBanner("warning", words.attempt_failed_title, already + " " + reason);
   return false;

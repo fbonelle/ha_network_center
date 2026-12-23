@@ -70,7 +70,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Use it your way**
 
-- **A sidebar panel and eleven Lovelace cards**, in seven languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
+- **A sidebar panel and eleven Lovelace cards**, in seventeen languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
 - **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, devices to place, missing addresses, declarations the network contradicts.
 - **Home Assistant entities and events** for your automations and dashboards. [What Network Center adds to Home Assistant](#what-network-center-adds-to-home-assistant)
 
