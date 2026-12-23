@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.10
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.11
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,7 +61,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.10`) est celle
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.11`) est celle
 qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
 et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
 publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
@@ -264,6 +264,22 @@ entend cette bande. Avec plus de canaux à parcourir, le passage qui cherche une
 plus longtemps (un quart de seconde par canal, 24 canaux de plus en Europe) ; **Radio à
 suivre** l'évite. Cette partie est couverte par des tests sur des trames synthétiques et n'a
 pas encore tourné sur une carte 6 GHz.
+
+## Ce qui a été vérifié sur une vraie carte
+
+Chaque partie de l'écouteur est couverte par des tests sur des trames synthétiques, avec une
+carte, une capture et un broker qui ne sont pas réels. Sur une vraie carte, voici ce qui a
+été vérifié, avec la version 2026.12.3.10, une carte Intel Wi-Fi 6 (pilote `iwlwifi`, 2,4 et
+5 GHz) sous Fedora, un broker Mosquitto et Home Assistant 2026.12.3 : la carte passe en mode
+moniteur et y reste, l'écouteur reçoit ses BSSID du Centre réseau, trouve les radios déclarées
+sur les deux bandes avec leur canal, leur largeur, leur génération et leur sécurité, publie
+les clients qu'il entend, et consomme environ 6 % d'un cœur de processeur et 50 Mo de mémoire.
+
+Pas encore vérifié sur une vraie carte : ce qu'ajoute la version 2026.12.3.11 (écoute sur un
+canal large, suivi d'un changement de canal annoncé, clients multi-liens, réseaux hébergés par
+une autre balise), le 6 GHz, la **Radio à suivre**, et les cartes d'autres fabricants. Si
+votre carte se comporte autrement, [ouvrez une fiche](https://github.com/fbonelle/ha_network_center/issues)
+avec le journal de l'écouteur en `DEBUG`, qui ne contient aucune adresse.
 
 ## Dans Centre réseau
 

@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.10
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.11
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -60,7 +60,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-The image is published under two tags. Its exact version (`2026.12.3.10`) is the one
+The image is published under two tags. Its exact version (`2026.12.3.11`) is the one
 qualified with the integration of the same number: use it to stay on a version you chose, and
 change it when you update the integration. `latest` follows the highest version released: use
 it to follow the releases without editing the file. A listener and an integration
@@ -250,6 +250,22 @@ it the 6 GHz radios only when it hears that band. With more channels to go throu
 that looks for a radio takes longer (a quarter of a second per channel, 24 more channels in
 Europe); **Radio to follow** avoids it. This part is covered by tests on synthetic frames and
 has not been run on a 6 GHz card yet.
+
+## What was checked on a real card
+
+Every part of the listener is covered by tests on synthetic frames, with a card, a capture and
+a broker that are not real. On a real card, this much was checked, with version 2026.12.3.10,
+an Intel Wi-Fi 6 card (`iwlwifi` driver, 2.4 and 5 GHz) on Fedora, a Mosquitto broker and Home
+Assistant 2026.12.3: the card enters monitor mode and stays in it, the listener receives its
+BSSIDs from Network Center, finds the declared radios on both bands with their channel, width,
+generation and protection, publishes the clients it hears, and uses about 6 % of one
+processor core and 50 MB of memory.
+
+Not checked on a real card yet: what version 2026.12.3.11 adds (listening on a wide channel,
+following an announced change of channel, multi-link clients, networks hosted by another
+beacon), 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
+otherwise, [open an issue](https://github.com/fbonelle/ha_network_center/issues) with the log
+of the listener at `DEBUG`, which carries no address.
 
 ## In Network Center
 
