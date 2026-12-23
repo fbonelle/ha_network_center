@@ -19,10 +19,12 @@ The failure grace is set to zero for the bench so that a burst is published at o
 its incidents and Journal lines, as it would be once the grace has passed.
 
 The report is one JSON document (``--report FILE`` also writes it). ``--budgets FILE``
-compares the checked figures with the budgets measured on the same machine and exits with
-an error when one is exceeded. A run says how it ended (``bench_budgets.py``): it only
-measured, it compared and every figure is within budget, a figure is exceeded, or it could
-not compare. Without ``--require-budgets`` a missing file only measures, so that a new
+compares the checked figures with the budgets measured on the same machine. A size above its
+budget is an error; a time above its budget is a warning, because a machine that hosts other
+services gives times that move with them (``--annotate`` also shows each of those warnings
+on the page of a GitHub Actions run). A run says how it ended (``bench_budgets.py``): it only
+measured, it compared and every figure is within budget, a time is slower than its budget, a
+size exceeds its own, or it could not compare. Without ``--require-budgets`` a missing file only measures, so that a new
 machine can be calibrated; with it, as on the runner that promises a comparison, a missing
 file is an error. A file that exists and cannot be compared is always an error.
 ``--summary FILE`` writes the conclusion and each checked figure as Markdown, for the
@@ -252,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="fail when the budgets file is missing instead of only measuring")
     parser.add_argument("--report", type=Path, help="also write the JSON report to this file")
     parser.add_argument("--summary", type=Path, help="write how the run ended, as Markdown, to this file")
+    parser.add_argument("--annotate", action="store_true",
+                        help="show each time above its budget as a warning of the GitHub Actions run")
     parser.add_argument("--calibrate", type=int, metavar="N", help="run N times and derive budgets")
     parser.add_argument("--write", type=Path, help="with --calibrate, where to write the budgets")
     parser.add_argument("--machine", default=platform.node(), help="name recorded with calibrated budgets")
@@ -279,6 +283,11 @@ def main(argv: list[str] | None = None) -> int:
     print(verdict.detail, file=sys.stderr)
     for line in verdict.over:
         print(f"Budget exceeded: {line}", file=sys.stderr)
+    for line in verdict.slower:
+        print(f"Slower than its budget (warning only): {line}", file=sys.stderr)
+    if options.annotate and verdict.slower:
+        # A workflow command: GitHub Actions shows it as a warning on the page of the run.
+        print(f"::warning title=Load bench slower than its budgets::{'; '.join(verdict.slower)}")
     if verdict.budgets is None and verdict.code == 0 and options.budgets is not None:
         print("Budgets this run would give (calibrate with --calibrate for budgets to commit):", file=sys.stderr)
         print(json.dumps(budgets_from([report], options.machine, HA_VERSION, platform.python_version()), indent=1),

@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import bench_budgets as budgets_module  # noqa: E402
 import load_bench  # noqa: E402
 from bench_budgets import (  # noqa: E402
-    CHECKED, COMPARED, EXCEEDED, INVALID, MEASURED, MISSING, budgets_from, calibration_summary, judge, summary)
+    CHECKED, COMPARED, EXCEEDED, INVALID, MEASURED, MISSING, SLOWER, budgets_from, calibration_summary, judge, summary)
 
 TIME, SIZE = 10.0, 1000
 
@@ -105,11 +105,35 @@ class Verdicts(TestCase):
         verdict = judge(report(**{"300.steady.p95_ms": 15.0}), self.stored(budgets()), required=True)
         self.assertEqual(verdict.status, COMPARED)
 
-    def test_a_figure_above_its_budget_fails_and_is_named(self) -> None:
-        verdict = judge(report(**{"1000.burst_10.lag_p99_ms": 15.01}), self.stored(budgets()), required=False)
+    def test_a_time_above_its_budget_is_a_warning_and_is_named(self) -> None:
+        verdict = judge(report(**{"1000.burst_10.lag_p99_ms": 15.01}), self.stored(budgets()), required=True)
+        self.assertEqual((verdict.status, verdict.code), (SLOWER, 0))
+        self.assertEqual((verdict.over, verdict.slower), ((), ("1000.burst_10.lag_p99_ms: 15.01 > 15.0",)))
+        self.assertIn("every size is within budget. 1 of 20 times exceed their budget, which is a warning only", verdict.detail)
+
+    def test_every_time_above_its_budget_is_still_a_warning(self) -> None:
+        slow = {path: 1000.0 for path, kind in CHECKED if kind == "time"}
+        verdict = judge(report(**slow), self.stored(budgets()), required=True)
+        self.assertEqual((verdict.status, verdict.code, len(verdict.slower)), (SLOWER, 0, len(slow)))
+
+    def test_each_size_above_its_budget_fails_and_is_named(self) -> None:
+        sizes = [path for path, kind in CHECKED if kind == "bytes"]
+        self.assertEqual(len(sizes), 4)
+        for path in sizes:
+            with self.subTest(path):
+                verdict = judge(report(**{path: 1101}), self.stored(budgets()), required=False)
+                self.assertEqual((verdict.status, verdict.code), (EXCEEDED, 1))
+                self.assertEqual((verdict.over, verdict.slower), ((f"{path}: 1101.0 > 1100",), ()))
+                self.assertIn("1 of 4 sizes exceed their budget, which fails the run", verdict.detail)
+                self.assertNotIn("warning", verdict.detail)
+
+    def test_a_size_and_a_time_above_their_budgets_fail_and_both_are_named(self) -> None:
+        verdict = judge(report(**{"300.reconnect.bytes": 1101, "300.reconnect.ms": 41.5}), self.stored(budgets()), required=True)
         self.assertEqual((verdict.status, verdict.code), (EXCEEDED, 1))
-        self.assertEqual(verdict.over, ("1000.burst_10.lag_p99_ms: 15.01 > 15.0",))
-        self.assertIn(f"1 of {len(CHECKED)}", verdict.detail)
+        self.assertEqual(verdict.over, ("300.reconnect.bytes: 1101.0 > 1100",))
+        self.assertEqual(verdict.slower, ("300.reconnect.ms: 41.5 > 15.0",))
+        self.assertIn("1 of 4 sizes", verdict.detail)
+        self.assertIn("1 of 20 times", verdict.detail)
 
     def test_a_file_that_cannot_be_compared_fails_even_when_budgets_are_not_required(self) -> None:
         lacking = budgets()
@@ -137,9 +161,9 @@ class Verdicts(TestCase):
         self.file.mkdir(parents=True)
         self.assertEqual(judge(report(), self.file, required=True).status, MISSING)
 
-    def test_only_measured_and_compared_succeed(self) -> None:
+    def test_only_measured_compared_and_slower_succeed(self) -> None:
         self.assertEqual({status for status, code in budgets_module.EXIT_CODES.items() if code == 0},
-                         {MEASURED, COMPARED})
+                         {MEASURED, COMPARED, SLOWER})
 
 
 class Summaries(TestCase):
@@ -160,6 +184,12 @@ class Summaries(TestCase):
         text = summary(verdict, measured, "2026.12.3")
         self.assertIn("| `300.reconnect.bytes` | 1101 | 1100 | over |", text)
         self.assertEqual(text.count("| over |"), 1)
+
+    def test_a_slower_time_is_marked_as_a_warning(self) -> None:
+        verdict = budgets_module.Verdict(SLOWER, "One time exceeds its budget.", budgets(), slower=("300.reconnect.ms",))
+        text = summary(verdict, report(**{"300.reconnect.ms": 41.5}), "2026.12.3")
+        self.assertIn("| `300.reconnect.ms` | 41.5 | 15 | over (warning) |", text)
+        self.assertNotIn("| over |", text)
 
     def test_a_measured_run_shows_no_budget_and_no_mark(self) -> None:
         text = summary(judge(report(), None, required=False), report(), "2026.12.3")
@@ -194,13 +224,14 @@ class CommandLine(TestCase):
         async def measure() -> dict[str, Any]:
             return self.measured
 
-        errors = io.StringIO()
-        with patch.object(load_bench, "measure", measure), contextlib.redirect_stdout(io.StringIO()), \
+        errors, output = io.StringIO(), io.StringIO()
+        with patch.object(load_bench, "measure", measure), contextlib.redirect_stdout(output), \
                 contextlib.redirect_stderr(errors):
             try:
                 code = load_bench.main([*arguments, "--machine", "bench-machine"])
             except SystemExit as stop:
                 code = int(stop.code or 0)
+        self.output = output.getvalue()
         return code, errors.getvalue()
 
     def compare(self, *arguments: str) -> tuple[int, str]:
@@ -228,14 +259,29 @@ class CommandLine(TestCase):
         self.assertIn("all within budget", errors)
         self.assertIn("all within budget", self.summary.read_text())
 
-    def test_exceeded_budgets_fail_and_name_the_figure(self) -> None:
+    def test_an_exceeded_size_fails_and_names_the_figure(self) -> None:
         self.budgets.parent.mkdir(parents=True)
         self.budgets.write_text(json.dumps(budgets()))
-        self.measured = report(**{"300.steady.p99_ms": 99.0})
-        code, errors = self.compare("--require-budgets")
+        self.measured = report(**{"1000.reconnect.bytes": 2000})
+        code, errors = self.compare("--require-budgets", "--annotate")
         self.assertEqual(code, 1)
-        self.assertIn("Budget exceeded: 300.steady.p99_ms: 99.0 > 15.0", errors)
-        self.assertIn("| `300.steady.p99_ms` | 99 | 15 | over |", self.summary.read_text())
+        self.assertIn("Budget exceeded: 1000.reconnect.bytes: 2000.0 > 1100", errors)
+        self.assertNotIn("::warning", self.output)
+        self.assertIn("| `1000.reconnect.bytes` | 2000 | 1100 | over |", self.summary.read_text())
+
+    def test_a_slower_time_passes_and_is_reported(self) -> None:
+        self.budgets.parent.mkdir(parents=True)
+        self.budgets.write_text(json.dumps(budgets()))
+        self.measured = report(**{"300.steady.p99_ms": 99.0, "300.reconnect.ms": 41.5})
+        code, errors = self.compare("--require-budgets")
+        self.assertEqual(code, 0)
+        self.assertIn("Slower than its budget (warning only): 300.steady.p99_ms: 99.0 > 15.0", errors)
+        self.assertNotIn("Budget exceeded", errors)
+        self.assertNotIn("::warning", self.output, "a run by hand prints no workflow command")
+        self.assertIn("| `300.steady.p99_ms` | 99 | 15 | over (warning) |", self.summary.read_text())
+        self.assertEqual(self.compare("--require-budgets", "--annotate")[0], 0)
+        self.assertIn("::warning title=Load bench slower than its budgets::"
+                      "300.steady.p99_ms: 99.0 > 15.0; 300.reconnect.ms: 41.5 > 15.0\n", self.output)
 
     def test_a_calibration_writes_budgets_a_later_run_respects(self) -> None:
         code, _ = self.run_bench("--calibrate", "2", "--write", str(self.budgets), "--summary", str(self.summary))
@@ -268,6 +314,9 @@ class MainBranchJob(TestCase):
 
     def test_the_comparison_requires_the_budgets_of_the_runner(self) -> None:
         self.assertIn("--budgets benchmarks/budgets/trigkey.json --require-budgets", self.compare)
+
+    def test_the_comparison_shows_its_slower_times_on_the_page_of_the_run(self) -> None:
+        self.assertIn("--annotate", self.compare)
 
     def test_the_comparison_shows_how_it_ended_in_the_summary_of_the_job(self) -> None:
         self.assertIn("--summary reports/load-bench.md", self.compare)

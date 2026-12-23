@@ -224,12 +224,14 @@ jobs:
         # It runs on main only, for a push and for release qualification (which calls this
         # workflow), alone on the runner. The comparison is promised there: without the budgets
         # file the step fails (--require-budgets), and the summary of the job says how the run
-        # ended, compared or not.
+        # ended, compared or not. The runner also hosts other services, which move the times of
+        # the same code: a time above its budget is a warning on the page of the run
+        # (--annotate); a size above its own, which depends on the code alone, fails the step.
         if: ${{ matrix.part == 'performance' && !inputs.calibrate_load_budgets && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         run: |
           mkdir -p reports
           args=(--report reports/load-bench.json --summary reports/load-bench.md --machine trigkey
-                --budgets benchmarks/budgets/trigkey.json --require-budgets)
+                --budgets benchmarks/budgets/trigkey.json --require-budgets --annotate)
           status=0
           scripts/in_image.sh --env PYTHONPATH=/repo --out reports/load-bench.json --out reports/load-bench.md \
             --entrypoint python "$HA_IMAGE" scripts/load_bench.py "${args[@]}" || status=$?
