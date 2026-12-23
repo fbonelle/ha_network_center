@@ -549,7 +549,7 @@ const topologyMessagesDe = {
     "today": "Heute",
     "maintain": "Wartung für diesen Bereich starten"
   },
-  "source_settings": {"internet": "Internetzugang", "sensors": "Gelesene Sensoren: {list}", "sensors_none": "Kein Sensor ausgewählt", "connectivity": "Verbindung", "rates": "Datenverkehr", "latency": "Latenz", "line_one": "{count} Leitungsmesswert", "line_other": "{count} Leitungsmesswerte", "observer": "Netzwerk überwacht von", "observer_none": "Kein Gerät ausgewählt", "change": "Ändern…", "enabled_one": "{count} eingeschaltet", "enabled_other": "{count} eingeschaltet", "unavailable_one": "{count} nicht verfügbar", "unavailable_other": "{count} nicht verfügbar", "wifi_one": "{count} Entität gefunden", "wifi_other": "{count} Entitäten gefunden"},
+  "source_settings": {"internet": "Internetzugang (WAN)", "sensors": "Gelesene Sensoren: {list}", "sensors_none": "Kein Sensor ausgewählt", "connectivity": "Verbindung", "rates": "Datenverkehr", "latency": "Latenz", "line_one": "{count} Leitungsmesswert", "line_other": "{count} Leitungsmesswerte", "observer": "Netzwerk überwacht von", "observer_is": "Beobachter: {name}", "observer_none": "Kein Beobachter ausgewählt", "change": "Ändern…", "enabled_one": "{count} eingeschaltet", "enabled_other": "{count} eingeschaltet", "unavailable_one": "{count} nicht verfügbar", "unavailable_other": "{count} nicht verfügbar", "wifi_one": "{count} Entität gefunden", "wifi_other": "{count} Entitäten gefunden"},
   "workflow": {
     "to_review": "Zu prüfen",
     "new_short": "Neu",

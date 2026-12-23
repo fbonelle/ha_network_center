@@ -3058,12 +3058,13 @@
         // which say what they hold while they are still closed.
         const sourceBlocks = [...settingsPanel("sources").querySelectorAll(".source-block")];
         const settingLines = [...sourceBlocks[0].querySelectorAll(".source-setting")];
-        const observerName = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id)?.name ?? "Aucun équipement choisi";
+        const observing = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id);
+        const observerName = observing ? "Observateur : "+observing.name : "Aucun observateur choisi";
         assert(sourceBlocks.length===3 && settingLines.length===2 &&
-          settingLines[0].querySelector(".network-switch-text span").textContent==="Accès Internet" &&
+          settingLines[0].querySelector(".network-switch-text span").textContent==="Accès Internet (WAN)" &&
           settingLines[1].querySelector(".network-switch-text span").textContent==="Réseau surveillé depuis" &&
           settingLines[1].querySelector("small").textContent===observerName &&
-          settingLines.map(line=>line.querySelector("button").getAttribute("aria-label")).join()==="Modifier… Accès Internet,Modifier… Réseau surveillé depuis",
+          settingLines.map(line=>line.querySelector("button").getAttribute("aria-label")).join()==="Modifier… Accès Internet (WAN),Modifier… Réseau surveillé depuis",
           "The network sources must start with their two settings: "+sourceBlocks[0]?.textContent);
         assert(!sourceBlocks[1].open && sourceBlocks[1].querySelector(".section-state").textContent==="3 activées" &&
           !sourceBlocks[2].open && sourceBlocks[2].querySelector(".section-state").textContent==="2 entités trouvées",
@@ -3094,6 +3095,30 @@
         await settle();
         const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
         assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
+        // The list says that its boxes act at once, and the box just answered keeps the focus, saved or refused.
+        assert(providerSection.querySelector(".nc-save-mode")?.textContent.includes("S’applique tout de suite"), "The list of sources must say how it is saved");
+        const arpBox = () => providerSection.querySelector('input[data-source="arp"]');
+        for (const refused of [false, true]) {
+          window.sourceFault = refused;
+          arpBox().focus();
+          arpBox().click();
+          await settle();
+          assert(panelRoot.activeElement===arpBox(), "The box just answered must keep the focus: refused="+refused);
+        }
+        window.sourceFault = false;
+        window.arpEnabled = true;
+        await panel.loadSourceControls();
+        // The words of the native forms find the section: the Internet sensors are the WAN, the point of view the observer.
+        const settingSearch = configPage.querySelector(".nc-settings-nav input");
+        for (const word of ["wan", "observateur"]) {
+          settingSearch.value = word;
+          settingSearch.dispatchEvent(new Event("input"));
+          assert(!configPage.querySelector('.nc-settings-list [data-section="sources"]').hidden, "The search must find the network sources by: "+word);
+        }
+        settingSearch.value = "";
+        settingSearch.dispatchEvent(new Event("input"));
+        settingsTab("sources").click();
+        await settle();
         // The Wi-Fi listeners are named in the reader's language; each has its block under the switch,
         // and the one that is offline is drawn in the warning tone with what it means.
         const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"));
@@ -3265,7 +3290,7 @@
         discovery.querySelector(".recipient-chip button").click();
         await settle();
         assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors,"Clearing recipients overwrote ARP");
-        const wan = [...configPage.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Modifier… Accès Internet");
+        const wan = [...configPage.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Modifier… Accès Internet (WAN)");
         wan.closest("details").open = true;
         wan.click();
         await settle();

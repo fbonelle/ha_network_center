@@ -549,7 +549,7 @@ const topologyMessagesCa = {
     "today": "Avui",
     "maintain": "Posa aquest àmbit en manteniment"
   },
-  "source_settings": {"internet": "Accés a Internet", "sensors": "Sensors llegits: {list}", "sensors_none": "Cap sensor triat", "connectivity": "connexió", "rates": "trànsit", "latency": "latència", "line_one": "{count} mesura de la línia", "line_other": "{count} mesures de la línia", "observer": "Xarxa vigilada des de", "observer_none": "Cap equip triat", "change": "Modifica…", "enabled_one": "{count} activada", "enabled_other": "{count} activades", "unavailable_one": "{count} no disponible", "unavailable_other": "{count} no disponibles", "wifi_one": "{count} entitat trobada", "wifi_other": "{count} entitats trobades"},
+  "source_settings": {"internet": "Accés a Internet (WAN)", "sensors": "Sensors llegits: {list}", "sensors_none": "Cap sensor triat", "connectivity": "connexió", "rates": "trànsit", "latency": "latència", "line_one": "{count} mesura de la línia", "line_other": "{count} mesures de la línia", "observer": "Xarxa vigilada des de", "observer_is": "Observador: {name}", "observer_none": "Cap observador triat", "change": "Modifica…", "enabled_one": "{count} activada", "enabled_other": "{count} activades", "unavailable_one": "{count} no disponible", "unavailable_other": "{count} no disponibles", "wifi_one": "{count} entitat trobada", "wifi_other": "{count} entitats trobades"},
   "workflow": {
     "to_review": "Per revisar",
     "new_short": "Nous",

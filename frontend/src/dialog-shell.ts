@@ -436,8 +436,8 @@ const dialogShellStyles = `
   .nc-dialog-subtitle {margin:0;font-size:var(--nc-font-m);line-height:20px;color:var(--secondary-text-color);overflow-wrap:anywhere}
   .nc-dialog-chips {display:inline-flex;gap:6px;flex-wrap:wrap}
   .nc-dialog-save-mode {display:flex;margin-top:6px}
-  .settings-window .discovery-settings legend .nc-save-mode {display:none}
-  :is(legend,h4,.nc-subtitle,.display-hint) > .nc-save-mode {margin-inline-start:4px;vertical-align:middle;font-weight:500}
+  .settings-window :is(.discovery-settings legend,.source-block) .nc-save-mode {display:none}
+  :is(legend,h4,.nc-subtitle,.display-hint,.source-block > p) > .nc-save-mode {margin-inline-start:4px;vertical-align:middle;font-weight:500}
   .nc-save-mode {display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 10px;border-radius:999px;box-sizing:border-box;
     font-size:var(--nc-font-s,12px);font-weight:500;line-height:16px;color:var(--primary-text-color);border:1px solid var(--divider-color)}
   .nc-save-mode[data-mode=now],.nc-save-mode[data-mode=rule] {background:color-mix(in srgb,var(--success-color,#43a047) 14%,transparent);

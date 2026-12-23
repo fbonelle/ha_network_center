@@ -549,7 +549,7 @@ const topologyMessagesEn = {
     "today": "Today",
     "maintain": "Put this scope into maintenance"
   },
-  "source_settings": {"internet": "Internet access", "sensors": "Sensors read: {list}", "sensors_none": "No sensor chosen", "connectivity": "connection", "rates": "traffic", "latency": "latency", "line_one": "{count} line measurement", "line_other": "{count} line measurements", "observer": "Network watched from", "observer_none": "No equipment chosen", "change": "Change…", "enabled_one": "{count} turned on", "enabled_other": "{count} turned on", "unavailable_one": "{count} unavailable", "unavailable_other": "{count} unavailable", "wifi_one": "{count} entity found", "wifi_other": "{count} entities found"},
+  "source_settings": {"internet": "Internet access (WAN)", "sensors": "Sensors read: {list}", "sensors_none": "No sensor chosen", "connectivity": "connection", "rates": "traffic", "latency": "latency", "line_one": "{count} line measurement", "line_other": "{count} line measurements", "observer": "Network watched from", "observer_is": "Observer: {name}", "observer_none": "No observer chosen", "change": "Change…", "enabled_one": "{count} turned on", "enabled_other": "{count} turned on", "unavailable_one": "{count} unavailable", "unavailable_other": "{count} unavailable", "wifi_one": "{count} entity found", "wifi_other": "{count} entities found"},
   "workflow": {
     "to_review": "To review",
     "new_short": "New",

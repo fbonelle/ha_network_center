@@ -549,7 +549,7 @@ const topologyMessagesNl = {
     "today": "Vandaag",
     "maintain": "Onderhoud starten voor dit bereik"
   },
-  "source_settings": {"internet": "Internettoegang", "sensors": "Gelezen sensoren: {list}", "sensors_none": "Geen sensor gekozen", "connectivity": "verbinding", "rates": "verkeer", "latency": "latentie", "line_one": "{count} lijnmeting", "line_other": "{count} lijnmetingen", "observer": "Netwerk bewaakt vanaf", "observer_none": "Geen apparaat gekozen", "change": "Wijzigen…", "enabled_one": "{count} ingeschakeld", "enabled_other": "{count} ingeschakeld", "unavailable_one": "{count} niet beschikbaar", "unavailable_other": "{count} niet beschikbaar", "wifi_one": "{count} entiteit gevonden", "wifi_other": "{count} entiteiten gevonden"},
+  "source_settings": {"internet": "Internettoegang (WAN)", "sensors": "Gelezen sensoren: {list}", "sensors_none": "Geen sensor gekozen", "connectivity": "verbinding", "rates": "verkeer", "latency": "latentie", "line_one": "{count} lijnmeting", "line_other": "{count} lijnmetingen", "observer": "Netwerk bewaakt vanaf", "observer_is": "Waarnemer: {name}", "observer_none": "Geen waarnemer gekozen", "change": "Wijzigen…", "enabled_one": "{count} ingeschakeld", "enabled_other": "{count} ingeschakeld", "unavailable_one": "{count} niet beschikbaar", "unavailable_other": "{count} niet beschikbaar", "wifi_one": "{count} entiteit gevonden", "wifi_other": "{count} entiteiten gevonden"},
   "workflow": {
     "to_review": "Te beoordelen",
     "new_short": "Nieuw",

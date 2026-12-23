@@ -153,6 +153,7 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
         const label = document.createElement("label"), input = document.createElement("input");
         label.className = "display-switch";
         input.type = "checkbox"; input.checked = row.enabled;
+        input.dataset.source = row.key;
         input.onchange = () => {
           const enabled=input.checked;
           input.checked=row.enabled;
@@ -204,7 +205,13 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
     this.sourceFeedback.append(change ? this.messages.setting_save_failed : this.messages.panel_tasks.unavailable_sources," ",
       inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
   }
-  finally { this.sourceControlsBody.inert = false; }
+  finally {
+    this.sourceControlsBody.inert = false;
+    // The box just answered keeps the focus, saved or refused, unless the reader went elsewhere meanwhile.
+    if (change && !this.shadowRoot?.activeElement) {
+      this.sourceControlsBody.querySelector<HTMLInputElement>(`input[data-source="${CSS.escape(change.key)}"]`)?.focus({preventScroll: true});
+    }
+  }
 }
 
 /**
@@ -305,7 +312,7 @@ function lanTopologyRenderSourceSettings(this: LanTopologyView) {
   this.internetSetting.update(words.internet, words.change, read.length
     ? this.format(words.sensors, {list: new Intl.ListFormat(this.locale.language, {type: "conjunction"}).format(read)}) : words.sensors_none);
   const observer = this.snapshot?.nodes.find(node => node.node_id === this.snapshot?.observer_node_id);
-  this.observerSetting.update(words.observer, words.change, observer?.name ?? words.observer_none);
+  this.observerSetting.update(words.observer, words.change, observer ? this.format(words.observer_is, {name: observer.name}) : words.observer_none);
   const counts = this.sourceCounts;
   summarize(this.sourceControlsTitle, this.messages.workflow.source_selection, counts ? [
     this.plural(words.enabled_one, words.enabled_other, counts.enabled),
@@ -326,7 +333,8 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
   // The block's title says that its switches take effect at once; thresholds keep their own Save button.
   summarize(this.operationTitle, this.messages.workflow.operation, this.messages.panel_tasks.immediate);
   this.renderSourceSettings();
-  this.sourceHint.textContent = this.messages.panel_tasks.source_hint;
+  // The list says that its boxes act at once: the two settings above it have a form to save.
+  this.sourceHint.replaceChildren(saveModeLabel("now", this.messages.settings.save_now), " ", this.messages.panel_tasks.source_hint);
   this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings);
   this.discoveryWindowSettings?.update(this.messages, this.snapshot?.discovery_settings);
   // The switches of Operation and those of the discovery window show one state.

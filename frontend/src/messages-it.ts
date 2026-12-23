@@ -549,7 +549,7 @@ const topologyMessagesIt = {
     "today": "Oggi",
     "maintain": "Attiva manutenzione per questo ambito"
   },
-  "source_settings": {"internet": "Accesso a Internet", "sensors": "Sensori letti: {list}", "sensors_none": "Nessun sensore scelto", "connectivity": "connessione", "rates": "traffico", "latency": "latenza", "line_one": "{count} misura della linea", "line_other": "{count} misure della linea", "observer": "Rete sorvegliata da", "observer_none": "Nessun dispositivo scelto", "change": "Modifica…", "enabled_one": "{count} attivata", "enabled_other": "{count} attivate", "unavailable_one": "{count} non disponibile", "unavailable_other": "{count} non disponibili", "wifi_one": "{count} entità trovata", "wifi_other": "{count} entità trovate"},
+  "source_settings": {"internet": "Accesso a Internet (WAN)", "sensors": "Sensori letti: {list}", "sensors_none": "Nessun sensore scelto", "connectivity": "connessione", "rates": "traffico", "latency": "latenza", "line_one": "{count} misura della linea", "line_other": "{count} misure della linea", "observer": "Rete sorvegliata da", "observer_is": "Osservatore: {name}", "observer_none": "Nessun osservatore scelto", "change": "Modifica…", "enabled_one": "{count} attivata", "enabled_other": "{count} attivate", "unavailable_one": "{count} non disponibile", "unavailable_other": "{count} non disponibili", "wifi_one": "{count} entità trovata", "wifi_other": "{count} entità trovate"},
   "workflow": {
     "to_review": "Da esaminare",
     "new_short": "Nuovi",
