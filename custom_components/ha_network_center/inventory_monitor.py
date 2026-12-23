@@ -29,7 +29,7 @@ from .notifications import send_notice
 from .provider_settings import DISABLED_SOURCES
 from .run_log import failure_line
 from .store_writes import GroupedWrites
-from .stored_records import decode_list, decode_pending_change
+from .stored_records import PHASES, decode_list, decode_pending_change
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -68,13 +68,14 @@ def sightings(rows: Iterable[Mapping[str, Any]], known: Collection[str]) -> tupl
     return seen, changes
 
 
-def valid_output(item: dict[str, Any]) -> bool:
+def valid_output(item: Any) -> bool:
+    """Whether a stored output can be delivered: each field is checked, whatever a damaged file holds in its place."""
     if not isinstance(item, dict) or not isinstance(item.get("id"), str):
         return False
     if item.get("kind") == "notification":
-        return (item.get("phase") in {"ready", "sending"} and isinstance(item.get("names"), list)
+        return (item.get("phase") in PHASES and isinstance(item.get("names"), list)
                 and all(isinstance(name, str) for name in item["names"]))
-    if item.get("kind") not in {"source_discovered", "device_discovered"}:
+    if item.get("kind") not in ("source_discovered", "device_discovered"):
         return False
     return (all(isinstance(item.get(k), str) for k in ("key", "name"))
             and isinstance(item.get("sources"), list) and all(isinstance(source, str) for source in item["sources"])

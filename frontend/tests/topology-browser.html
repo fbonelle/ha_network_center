@@ -1394,6 +1394,25 @@
         await followed(linked("mac:02:00:00:00:00:99"));
         assert(!panelRoot.querySelector("dialog.inventory-record")?.open && panelRoot.textContent.includes("Cet appareil n’est plus dans l’inventaire."),
           "The link of a device the inventory no longer holds must say so");
+        // With a window open over the panel, that answer stands above the window, inside it so that
+        // it is read and can be pressed, clear of its actions, and stays once the window closes.
+        const declaring = panelRoot.host.snapshot.nodes[0], declaredType = declaring.node_type;
+        declaring.node_type = "access_point";
+        panelRoot.host.openRadios(declaring.node_id);
+        await settle();
+        await followed(linked("mac:02:00:00:00:00:99"));
+        const radioWindow = panelRoot.querySelector("dialog.nc-radio-window"), strip = panelRoot.querySelector(".nc-toast");
+        const stripBox = strip.getBoundingClientRect(), footerBox = radioWindow.querySelector(".nc-dialog-footer").getBoundingClientRect();
+        const inFront = panelRoot.elementFromPoint(stripBox.left + stripBox.width / 2, stripBox.top + stripBox.height / 2);
+        assert(radioWindow.open && strip.closest("dialog") === radioWindow && strip.contains(inFront) &&
+          stripBox.bottom <= footerBox.top && stripBox.left >= 0 && stripBox.right <= innerWidth,
+          "A message must stand above the open window, clear of its actions");
+        radioWindow.close();
+        await settle();
+        radioWindow.remove();
+        assert(!strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
+          strip.textContent.includes("Cet appareil n’est plus dans l’inventaire."), "A message must stay once the window in front closes");
+        declaring.node_type = declaredType;
         // Several new devices open their category, whatever category was in view.
         inventoryAction(/^Configurés · /).click();
         await followed(linked("", "new_devices"));

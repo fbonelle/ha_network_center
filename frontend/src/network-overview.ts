@@ -233,9 +233,11 @@ class NetworkOverview {
       (counts.waiting ? asked : quiet).push(group);
     }
     points.append(...asked);
+    // A gateway or a router that declares its radios serves Wi-Fi like an access point: it is
+    // named even while no client is known on it.
     const radios = nodes
       .map(node => ({node, clients: (children.get(node.node_id) ?? []).filter(child => child.link === "wifi" && !isUnassigned(child))}))
-      .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0
+      .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0 || !!node.wifi_radios?.length
         || (node.node_type === "router" && nodes.some(other => other.observed_wifi_parent_id === node.node_id)))
       .sort((x, y) => y.clients.length - x.clients.length || order(x.node, y.node));
     // One line: each access point with its client count; its bands are read with its name.

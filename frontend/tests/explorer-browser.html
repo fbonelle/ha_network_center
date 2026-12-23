@@ -609,6 +609,15 @@ try {
     "with no client to place the overview says so in one quiet line: "+quietLine?.textContent);
   delta({phone1:{effective_status:"online"},phone3:{effective_status:"online"}});await settle();
   check(!homeRoot.querySelector(".overview-unplaced-quiet") && !!homeRoot.querySelector(".overview-unplaced [data-primary]"),"clients that answer again are asked for again");
+  // A gateway that declares its radios is one of the access points, even without a known client;
+  // without a declared radio it is not.
+  const gatewayPoint=()=>homeRoot.querySelector('.overview-point[data-live-node="gateway"]');
+  check(!gatewayPoint(),"a gateway without radios nor clients is not an access point");
+  delta({gateway:{wifi_radios:[{band_ghz:5,networks:[{ssid:"Demo"}]}]}});await settle();
+  check(gatewayPoint()?.querySelector(".overview-point-count")?.textContent==="0" && gatewayPoint().hasAttribute("data-idle"),
+    "a gateway that declares its radios is named among the access points with a count of zero");
+  delta({gateway:{wifi_radios:[]}});await settle();
+  check(!gatewayPoint(),"a gateway whose radios are withdrawn leaves the access points");
   // The Wi-Fi tab, reached through the tab bar, keeps its own filter on the same clients.
   tab("wifi").click();await settle();
   const wifiRoot=panelRoot.querySelector("network-center-wifi-card")?.shadowRoot;

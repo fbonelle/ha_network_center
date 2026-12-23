@@ -538,6 +538,8 @@ const dialogShellStyles = `
     border-radius:12px;display:flex;align-items:center;gap:12px;color:var(--card-background-color,Canvas);
     background:var(--primary-text-color);box-shadow:0 6px 24px rgb(0 0 0 / 24%)}
   .nc-toast[hidden] {display:none}
+  /* Over an open window: at the top, clear of the actions in its footer. */
+  .nc-toast[data-over] {top:16px;bottom:auto;width:auto;border:0}
   .nc-toast span {flex:1;font-size:var(--nc-font-m);line-height:20px}
   .nc-toast button {min-height:36px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:500;cursor:pointer;
     color:var(--card-background-color,Canvas);background:color-mix(in srgb,var(--card-background-color,Canvas) 18%,transparent)}

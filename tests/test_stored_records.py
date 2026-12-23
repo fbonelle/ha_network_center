@@ -54,6 +54,7 @@ class QueuedAlertTests(TestCase):
     def test_an_absence_alert_needs_its_equipment_and_fields_of_the_right_type(self):
         for broken in ({**ABSENCE, "node": "gone"}, {**ABSENCE, "minutes": "10"}, {**ABSENCE, "minutes": True},
                        {**ABSENCE, "elapsed": "1h"}, {**ABSENCE, "elapsed": float("nan")}, {**ABSENCE, "phase": "sent"},
+                       {**ABSENCE, "phase": ["ready"]}, {**ABSENCE, "phase": {}}, {**ABSENCE, "node": ["n1"]}, {**GROUP, "kind": ["group"]},
                        {**ABSENCE, "recovery": "yes"}, {**ABSENCE, "target": 3}, {**ABSENCE, "failures": "2"},
                        {k: v for k, v in ABSENCE.items() if k != "source"}):
             self.assertIsNone(decode_queued_alert(broken, {"n1"}), broken)
@@ -135,6 +136,27 @@ class RestoreTests(TestCase):
         self.assertEqual([item["change_id"] for item in monitor.pending], ["c1", "c3"])
         self.assertEqual(monitor.pending[0]["facts"], {"found": 2}, "a manual discovery keeps its figures across a restart")
         self.assertIn("count=1", logs.output[0])
+
+    def test_a_damaged_output_of_the_discovery_is_set_aside_alone(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from custom_components.ha_network_center.inventory_monitor import InventoryMonitor
+
+        told = {"kind": "notification", "id": "n", "phase": "ready", "names": ["a"]}
+        event = {"kind": "device_discovered", "id": "e", "key": "k", "name": "a", "sources": ["arp"], "node_id": None}
+        damaged = [{**record, field: value} for record in (told, event) for field in record for value in ([1], {"a": 1}, 5, True)
+                   if (record, field) != (event, "node_id")]
+        monitor = InventoryMonitor.__new__(InventoryMonitor)
+        monitor.store = SimpleNamespace(async_load=AsyncMock(return_value={
+            "seen": [], "last": "2026-12-20T10:00:00+00:00", "count": 0, "outputs": [*damaged, told, event]}))
+        monitor.pending, monitor.outputs, monitor.addresses = [], [], {}
+        monitor.writes = MagicMock()
+        with self.assertLogs("custom_components.ha_network_center.inventory_monitor", "WARNING") as logs:
+            asyncio.run(InventoryMonitor.restore(monitor))
+        self.assertEqual(monitor.outputs, [told, event])
+        self.assertIn(f"count={len(damaged)}", logs.output[0])
 
     def test_an_address_reading_that_failed_keeps_its_line_across_a_restart(self):
         import asyncio

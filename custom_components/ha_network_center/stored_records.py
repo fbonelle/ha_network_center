@@ -16,7 +16,8 @@ from typing import Any, Literal, NotRequired, TypedDict, cast
 from .finite import is_finite
 
 # How far a notification waiting in the queue went: ready to send, or being sent when it stopped.
-PHASES = frozenset({"ready", "sending"})
+# A tuple: a damaged value may be a list or a mapping, which a set refuses to look up.
+PHASES = ("ready", "sending")
 
 class PendingChange(TypedDict):
     """A Journal line waiting to be written, as ``event.record_change`` takes it."""
