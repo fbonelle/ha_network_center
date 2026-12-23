@@ -84,6 +84,12 @@ one line too, and an exit code that names the cause: 1 the card, 2 the settings,
 capture (most often the `NET_RAW` and `NET_ADMIN` capabilities are missing), 4 the broker
 (for `remove` only), 70 anything else.
 
+A card whose radio is blocked is told as such in that line, before anything is asked of it.
+Blocked by a hardware switch or by the firmware of the host (rfkill hard block), it has to be
+switched on there. Blocked by the host (rfkill soft block), `rfkill unblock wifi` on the host
+lifts it. The listener does not lift a block itself: it changes nothing on the host beyond
+the mode of its own card.
+
 **Removing a listener.** Stop the container, then clear what it retained on the broker:
 
 ```sh

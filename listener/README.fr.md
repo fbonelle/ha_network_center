@@ -86,6 +86,12 @@ s'arrête pour de bon finit lui aussi par une ligne, et par un code de sortie qu
 cause : 1 la carte, 2 les réglages, 3 la capture (le plus souvent, les capacités `NET_RAW` et
 `NET_ADMIN` manquent), 4 le serveur MQTT (pour `remove` seulement), 70 tout le reste.
 
+Une carte dont la radio est bloquée est annoncée comme telle dans cette ligne, avant qu'on ne
+lui demande quoi que ce soit. Bloquée par un interrupteur matériel ou par le micrologiciel de
+l'hôte (blocage rfkill matériel), elle doit y être rallumée. Bloquée par l'hôte (blocage
+rfkill logiciel), `rfkill unblock wifi` sur l'hôte la débloque. L'écouteur ne lève pas un
+blocage lui-même : il ne change rien sur l'hôte au-delà du mode de sa propre carte.
+
 **Retirer un écouteur.** Arrêtez le conteneur, puis effacez ce qu'il a laissé sur le serveur
 MQTT :
 
