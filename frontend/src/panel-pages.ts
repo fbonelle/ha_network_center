@@ -54,9 +54,13 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     // Under the probes, the line that asks every known device once more.
     this.interrogation = interrogateRow(() => void this.interrogateNow());
     switches.append(this.interrogation.row);
-    this.wanSettingsButton.onclick = () => this.openNativeOptions("wan",this.messages.discovery.wan);
-    this.observerButton.onclick = () => this.openNativeOptions("observer",this.messages.observer);
-    this.sourcesSection.append(this.sourcesTitle,this.wanSettingsButton,this.observerButton,this.wifiInventory.element);
+    // The settings that have one value each come first, then the lists, each in its own block.
+    const sourceSettings = document.createElement("div");
+    sourceSettings.className = "source-block source-settings";
+    sourceSettings.append(this.internetSetting.row, this.observerSetting.row);
+    this.sourceControls.classList.add("source-block");
+    this.wifiInventory.element.classList.add("source-block");
+    this.sourcesSection.append(this.sourcesTitle, sourceSettings, this.sourceControls, this.wifiInventory.element);
     this.operation.className = "operation";
     this.controlStatus.setAttribute("role","status");
     this.controlStatus.hidden = true;
@@ -67,8 +71,6 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     this.sourceFeedback.setAttribute("role","status");
     this.sourceControls.append(this.sourceControlsTitle,this.sourceHint,this.sourceSearch,this.sourceFeedback,this.sourceEmpty,this.sourceControlsBody);
     this.sourceControls.ontoggle = () => { if (this.sourceControls.open) void this.loadSourceControls(); };
-    this.sourcesSection.prepend(this.sourceControls);
-    this.sourcesSection.prepend(this.sourcesTitle);
     // Configuration in six sections; the alert rules follow the supervision delays.
     this.configuration.append(this.settingsLayout.element);
     this.settingsLayout.mount({

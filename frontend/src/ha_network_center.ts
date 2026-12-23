@@ -158,8 +158,12 @@ class LanTopologyView extends HTMLElement {
   alertRules = new AlertRulesList(() => this.current, (title, first, saved) => {
     if (this.current) void this.panelOptions.open(this.current, "alert_rules", title, this.messages, first, saved);
   });
-  wanSettingsButton = document.createElement("button");
-  observerButton = document.createElement("button");
+  // The two settings above the lists of sources: the Internet sensors and the point the network is watched from.
+  internetSetting = sourceSettingRow("mdi:web", () => this.openNativeOptions("wan", this.messages.source_settings.internet));
+  observerSetting = sourceSettingRow("mdi:eye-outline", () => this.openNativeOptions("observer", this.messages.source_settings.observer));
+  // What the closed list of sources says it holds, once the sources were read, and whether they were read for this visit.
+  sourceCounts?: {enabled: number; unavailable: number};
+  sourceCountsRead = false;
   editEquipment = document.createElement("button");
   networkChanges = new NetworkChanges(() => this.current, () => this.snapshot?.change_entity_id, id=>!!id && !!this.snapshot?.nodes.some(node=>node.node_id===id), async subject => {
     // An equipment named by the Journal opens over the Journal: its record when the topology
@@ -192,7 +196,7 @@ class LanTopologyView extends HTMLElement {
     if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
-  wifiInventory = new WifiInventory(() => this.current);
+  wifiInventory = new WifiInventory(() => this.current, (one, other, count) => this.plural(one, other, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
   configuration = document.createElement("div");
@@ -317,6 +321,7 @@ class LanTopologyView extends HTMLElement {
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     summary: section => this.settingsSummary(section),
     attention: section => section === "sources" && this.sourcesNeedAttention(),
+    shown: section => this.readSourceCounts(section === "sources"),
     openIntegration: () => this.optionsLink.click(),
     setAppearance: appearance => this.setAppearance(appearance),
     showToast: (text, follow) => this.showToast(text, follow),

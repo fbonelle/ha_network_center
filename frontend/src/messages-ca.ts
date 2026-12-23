@@ -547,10 +547,9 @@ const topologyMessagesCa = {
     "backup": "Desa l’arbre i els ajustos",
     "import_data": "Restaura o importa",
     "today": "Avui",
-    "maintain": "Posa aquest àmbit en manteniment",
-    "wan": "Sensors d’Internet (WAN)",
-    "observer": "Dispositiu observador"
+    "maintain": "Posa aquest àmbit en manteniment"
   },
+  "source_settings": {"internet": "Accés a Internet", "sensors": "Sensors llegits: {list}", "sensors_none": "Cap sensor triat", "connectivity": "connexió", "rates": "trànsit", "latency": "latència", "line_one": "{count} mesura de la línia", "line_other": "{count} mesures de la línia", "observer": "Xarxa vigilada des de", "observer_none": "Cap equip triat", "change": "Modifica…", "enabled_one": "{count} activada", "enabled_other": "{count} activades", "unavailable_one": "{count} no disponible", "unavailable_other": "{count} no disponibles", "wifi_one": "{count} entitat trobada", "wifi_other": "{count} entitats trobades"},
   "workflow": {
     "to_review": "Per revisar",
     "new_short": "Nous",
@@ -589,7 +588,6 @@ const topologyMessagesCa = {
     "remove_target": "Treu {name}",
     "targets_scope": "Destinataris de les notificacions de dispositius nous. Les alertes d’absència fan servir el destinatari de la seva regla.",
     "sources": "Fonts de xarxa",
-    "wan": "Fonts d’Internet (WAN)",
     "edit": "Edita el dispositiu",
     "title": "Descobriment i notificacions",
     "configure": "Configura la descoberta…",

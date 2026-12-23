@@ -394,6 +394,7 @@
           return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
+        if (type === "ha_network_center/wifi_sources" && window.sourceFault) throw Error("synthetic sources failure");
         if (type === "ha_network_center/wifi_sources") return {
           rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
                 {entity:"sensor.demo_bssid",name:"Zulu",kind:"bssid",source:"test",mapped:[],disabled:enable ? null : "integration",value:null,updated:null}],
@@ -3052,7 +3053,43 @@
           ...nodes.slice(2)]});
         await settle();
         settingsTab("sources").click();
-        const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector("summary")?.textContent==="Intégrations et protocoles réseau");
+        await settle();
+        // The two settings come first, each with what is set and its own button, then the two lists,
+        // which say what they hold while they are still closed.
+        const sourceBlocks = [...settingsPanel("sources").querySelectorAll(".source-block")];
+        const settingLines = [...sourceBlocks[0].querySelectorAll(".source-setting")];
+        const observerName = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id)?.name ?? "Aucun équipement choisi";
+        assert(sourceBlocks.length===3 && settingLines.length===2 &&
+          settingLines[0].querySelector(".network-switch-text span").textContent==="Accès Internet" &&
+          settingLines[1].querySelector(".network-switch-text span").textContent==="Réseau surveillé depuis" &&
+          settingLines[1].querySelector("small").textContent===observerName &&
+          settingLines.map(line=>line.querySelector("button").getAttribute("aria-label")).join()==="Modifier… Accès Internet,Modifier… Réseau surveillé depuis",
+          "The network sources must start with their two settings: "+sourceBlocks[0]?.textContent);
+        assert(!sourceBlocks[1].open && sourceBlocks[1].querySelector(".section-state").textContent==="3 activées" &&
+          !sourceBlocks[2].open && sourceBlocks[2].querySelector(".section-state").textContent==="2 entités trouvées",
+          "A closed list of sources must say what it holds: "+sourceBlocks.slice(1).map(block=>block.querySelector("summary").textContent).join(" | "));
+        // A list that can no longer be read says no count, until it is read again.
+        const closedCounts = () => sourceBlocks.slice(1).map(block=>block.querySelector(".section-state").textContent).join(" | ");
+        window.sourceFault = true;
+        await Promise.all([panel.loadSourceControls(), panel.wifiInventory.load()]);
+        assert(closedCounts()===" | ", "Sources that cannot be read must say no count: "+closedCounts());
+        window.sourceFault = false;
+        settingsTab("display").click();
+        settingsTab("sources").click();
+        await settle();
+        assert(closedCounts()==="3 activées | 2 entités trouvées", "Coming back to the section must read the sources again: "+closedCounts());
+        // The sensors read for the Internet access are named by kind, those that are not chosen left out.
+        const internetLine = wan => {
+          panel.renderSourceSettings.call(Object.create(panel, {snapshot:{value:{...panel.snapshot, wan}}}));
+          return settingLines[0].querySelector("small").textContent;
+        };
+        const quality = {connectivity:"observed", download:"observed", upload:"not_configured", latency:"failed_measurement"};
+        assert(internetLine({status:"online", quality, metrics:{}, line_entities:["sensor.demo_rx","sensor.demo_tx"]})==="Capteurs lus : connexion, débits, latence et 2 mesures de la ligne" &&
+          internetLine({status:"online", quality:{...quality, download:"not_configured", latency:"not_configured"}, metrics:{}})==="Capteurs lus : connexion" &&
+          internetLine({status:"not_configured", quality:{}, metrics:{}})==="Aucun capteur choisi",
+          "The Internet line must name the kinds of sensors read: "+settingLines[0].textContent);
+        panel.renderSourceSettings();
+        const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector(".section-name")?.textContent==="Intégrations et protocoles réseau");
         providerSection.open = true;
         await settle();
         const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
@@ -3228,7 +3265,7 @@
         discovery.querySelector(".recipient-chip button").click();
         await settle();
         assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors,"Clearing recipients overwrote ARP");
-        const wan = [...configPage.querySelectorAll("button")].find(b=>b.textContent.startsWith("Capteurs de la connexion"));
+        const wan = [...configPage.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Modifier… Accès Internet");
         wan.closest("details").open = true;
         wan.click();
         await settle();
@@ -3555,7 +3592,7 @@
         await settle();
         assert(!conflicts.open && !inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden,
           "Closing conflicts left its workspace visible");
-        const inventory = [...panelRoot.querySelector(".configuration").querySelectorAll("details")].find(el=>el.querySelector("summary")?.textContent === "Entités Wi-Fi de Home Assistant");
+        const inventory = [...panelRoot.querySelector(".configuration").querySelectorAll("details")].find(el=>el.querySelector(".section-name")?.textContent === "Entités Wi-Fi de Home Assistant");
         inventory.open = true;
         await settle();
         assert(inventory.textContent.includes("sensor.demo_bssid"), "Disabled Wi-Fi source missing");

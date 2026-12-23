@@ -319,7 +319,7 @@ try {
     // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-      "effect","bulkeffect","linkquestion","pasted",
+      "wifientities","effect","bulkeffect","linkquestion","pasted",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
       // constellation for its contrast, its stage and targets having their own check below).
       "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation"];

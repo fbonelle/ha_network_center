@@ -547,10 +547,9 @@ const topologyMessagesFr = {
     "backup": "Sauvegarder l’arbre et les réglages",
     "import_data": "Restaurer ou importer",
     "today": "Aujourd’hui",
-    "maintain": "Mettre ce périmètre en maintenance",
-    "wan": "Capteurs de la connexion Internet (WAN)",
-    "observer": "Équipement d’observation"
+    "maintain": "Mettre ce périmètre en maintenance"
   },
+  "source_settings": {"internet": "Accès Internet", "sensors": "Capteurs lus : {list}", "sensors_none": "Aucun capteur choisi", "connectivity": "connexion", "rates": "débits", "latency": "latence", "line_one": "{count} mesure de la ligne", "line_other": "{count} mesures de la ligne", "observer": "Réseau surveillé depuis", "observer_none": "Aucun équipement choisi", "change": "Modifier…", "enabled_one": "{count} activée", "enabled_other": "{count} activées", "unavailable_one": "{count} indisponible", "unavailable_other": "{count} indisponibles", "wifi_one": "{count} entité trouvée", "wifi_other": "{count} entités trouvées"},
   "workflow": {
     "to_review": "À examiner",
     "new_short": "Nouveaux",
@@ -589,7 +588,6 @@ const topologyMessagesFr = {
     "remove_target": "Retirer {name}",
     "targets_scope": "Destinataires des notifications de nouveaux appareils. Les alertes d’absence utilisent le destinataire de leur règle.",
     "sources": "Sources réseau",
-    "wan": "Sources Internet (WAN)",
     "edit": "Modifier l’équipement",
     "title": "Découverte et notifications",
     "configure": "Régler la découverte…",

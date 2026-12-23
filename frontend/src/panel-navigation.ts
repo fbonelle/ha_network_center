@@ -248,8 +248,8 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   summarize(this.sourcesTitle, this.messages.discovery.sources, this.sourcesSummary(), this.sourcesNeedAttention());
   if (settings) this.alertRules.update(this.messages, this.locale.language);
   if (settings) this.settingsLayout.update();
-  this.wanSettingsButton.textContent = this.messages.panel_tasks.wan;
-  this.observerButton.textContent = this.messages.panel_tasks.observer;
+  this.renderSourceSettings();
+  this.readSourceCounts(settings && this.settingsLayout.current === "sources");
   this.renderMaintenance();
   this.networkInventory.localize(this.messages);
   this.wifiInventory.localize(this.messages);
@@ -418,6 +418,7 @@ function lanTopologyShowSourcesWindow(this: LanTopologyView) {
   shell.setSaveMode("now", this.messages.settings.save_now);
   shell.body.replaceChildren(section);
   this.renderNetworkControls();
+  this.readSourceCounts(true);
   shell.show(this.shadowRoot!);
   shell.focusTitle();
   console.debug("[ha_network_center] Network sources shown as a window");

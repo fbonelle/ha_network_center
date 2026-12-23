@@ -30,6 +30,8 @@ function lanTopologyForgetConnection(this: LanTopologyView) {
   this.networkChanges.reset();
   this.networkInventory.reset();
   this.wifiInventory.reset();
+  this.sourceCounts = undefined;
+  this.sourceCountsRead = false;
   this.clearDetails();
   this.incidentPaging.offset = 0;
   this.incidentPaging.history = undefined;

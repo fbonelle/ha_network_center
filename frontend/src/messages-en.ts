@@ -547,10 +547,9 @@ const topologyMessagesEn = {
     "backup": "Back up the tree and settings",
     "import_data": "Restore or import",
     "today": "Today",
-    "maintain": "Put this scope into maintenance",
-    "wan": "Internet connection sensors (WAN)",
-    "observer": "Observer device"
+    "maintain": "Put this scope into maintenance"
   },
+  "source_settings": {"internet": "Internet access", "sensors": "Sensors read: {list}", "sensors_none": "No sensor chosen", "connectivity": "connection", "rates": "traffic", "latency": "latency", "line_one": "{count} line measurement", "line_other": "{count} line measurements", "observer": "Network watched from", "observer_none": "No equipment chosen", "change": "Change…", "enabled_one": "{count} turned on", "enabled_other": "{count} turned on", "unavailable_one": "{count} unavailable", "unavailable_other": "{count} unavailable", "wifi_one": "{count} entity found", "wifi_other": "{count} entities found"},
   "workflow": {
     "to_review": "To review",
     "new_short": "New",
@@ -589,7 +588,6 @@ const topologyMessagesEn = {
     "remove_target": "Remove {name}",
     "targets_scope": "Recipients of new-device notifications. Absence alerts use the recipient of their rule.",
     "sources": "Network sources",
-    "wan": "Internet sources (WAN)",
     "edit": "Edit equipment",
     "title": "Discovery and notifications",
     "configure": "Configure discovery…",

@@ -547,10 +547,9 @@ const topologyMessagesEs = {
     "backup": "Guardar el árbol y los ajustes",
     "import_data": "Restaurar o importar",
     "today": "Hoy",
-    "maintain": "Poner este ámbito en mantenimiento",
-    "wan": "Sensores de Internet (WAN)",
-    "observer": "Dispositivo observador"
+    "maintain": "Poner este ámbito en mantenimiento"
   },
+  "source_settings": {"internet": "Acceso a Internet", "sensors": "Sensores leídos: {list}", "sensors_none": "Ningún sensor elegido", "connectivity": "conexión", "rates": "tráfico", "latency": "latencia", "line_one": "{count} medición de la línea", "line_other": "{count} mediciones de la línea", "observer": "Red vigilada desde", "observer_none": "Ningún equipo elegido", "change": "Modificar…", "enabled_one": "{count} activada", "enabled_other": "{count} activadas", "unavailable_one": "{count} no disponible", "unavailable_other": "{count} no disponibles", "wifi_one": "{count} entidad encontrada", "wifi_other": "{count} entidades encontradas"},
   "workflow": {
     "to_review": "Por revisar",
     "new_short": "Nuevos",
@@ -589,7 +588,6 @@ const topologyMessagesEs = {
     "remove_target": "Quitar {name}",
     "targets_scope": "Destinatarios de las notificaciones de dispositivos nuevos. Las alertas de ausencia usan el destinatario de su regla.",
     "sources": "Fuentes de red",
-    "wan": "Fuentes de Internet (WAN)",
     "edit": "Editar equipo",
     "title": "Descubrimiento y notificaciones",
     "configure": "Configurar el descubrimiento…",
