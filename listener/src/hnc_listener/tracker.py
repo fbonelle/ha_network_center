@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 
 from .addresses import normalize
@@ -60,6 +60,8 @@ NEW_CLIENTS_A_MINUTE = 30
 # What a station said it can do when it asked to join waits this long for the station to be
 # seen joined, for this many stations at most.
 ASKED_FOR, ASKED_LIMIT = 60.0, 64
+# The link addresses of multi-link clients that are kept, and those one client may have.
+LINK_LIMIT, LINKS_A_CLIENT = 1024, 8
 # No time at all: a radio never heard, a measure never told. It lies before every reading of a
 # clock, whatever that clock counts from.
 NEVER = float("-inf")
@@ -95,6 +97,8 @@ class Client:
     last_seen: float
     home: bool = True
     placement: tuple[str, int, str | None] | None = None
+    # The addresses a multi-link client sends from, one per link, when they differ from its own.
+    links: tuple[str, ...] = ()
     # What the client said it can do when it asked to join: the newest Wi-Fi generation, its
     # bands, and when that was last learnt. Nothing until one of its requests was heard.
     standard: str | None = None
@@ -185,6 +189,9 @@ class Tracker:
     _asked: dict[str, tuple[str | None, tuple[str, ...], float]] = field(default_factory=dict)
     # The minute in progress for the new clients: when it began, and how many it admitted.
     _admitted: tuple[float, int] = (NEVER, 0)
+    # The address a multi-link client sends from on a link, and the address the network knows
+    # it by, as its request to join said: link address -> MLD address, the oldest first.
+    _links: dict[str, str] = field(default_factory=dict)
 
     # Frames ------------------------------------------------------------------------------
 
@@ -192,6 +199,34 @@ class Tracker:
         """Record a frame between a client and a declared BSSID."""
         if frame.bssid not in self.declared:
             return []
+        merged: list[Change] = []
+        if frame.mld is not None:
+            merged = self._link(frame.client, frame.mld)
+        if (known := self._links.get(frame.client)) is not None:
+            # A frame on one link of a multi-link client is a frame of that client.
+            frame = replace(frame, client=known)
+        return [*merged, *self._client_frame(frame, now)]
+
+    def _link(self, link: str, mld: str) -> list[Change]:
+        """Remember that ``link`` is an address of the multi-link client ``mld``; returns the removal of a client met under it.
+
+        A client heard before its request to join was met under its link address: it leaves,
+        and what follows is told under the address the network knows the device by.
+        """
+        self._links.pop(link, None)
+        while len(self._links) >= LINK_LIMIT:
+            del self._links[next(iter(self._links))]
+        self._links[link] = mld
+        changes: list[Change] = []
+        if link in self.clients:
+            del self.clients[link]
+            changes.append(Change(Kind.CLIENT, link, Action.REMOVE))
+        if (client := self.clients.get(mld)) is not None and link not in client.links and len(client.links) < LINKS_A_CLIENT:
+            client.links = tuple(sorted({*client.links, link}))
+            changes.append(Change(Kind.CLIENT, mld, Action.ATTRIBUTES))
+        return changes
+
+    def _client_frame(self, frame: ClientFrame, now: float) -> list[Change]:
         client = self.clients.get(frame.client)
         if not frame.present:
             # A request to join: what the station can do, and no presence.
@@ -205,6 +240,7 @@ class Tracker:
                 self.refused += 1
                 return []
             client = Client(frame.client, frame.bssid, self._frequency(frame), frame.rssi, now)
+            client.links = tuple(sorted(link for link, mld in self._links.items() if mld == frame.client))[:LINKS_A_CLIENT]
             self.clients[frame.client] = client
             client.placement = self._placement(client)
             self._learn(client, frame, now)
@@ -368,6 +404,13 @@ class Tracker:
                 # What cannot be dated is not told: a time that cannot be one leaves it undated.
                 learnt = _moment(heard, wall)
                 client.capabilities_at = None if learnt is None else learnt + shift
+        # The addresses a multi-link client sends from: its frames are its own again from the start.
+        links = attributes.get("links")
+        client.links = tuple(sorted({found for raw in (links if isinstance(links, list) else [])
+                                     if isinstance(raw, str) and (found := normalize(raw)) is not None and found != mac}))[:LINKS_A_CLIENT]
+        for link in client.links:
+            if len(self._links) < LINK_LIMIT:
+                self._links[link] = mac
         client.placement = self._placement(client)
         self.clients[mac] = client
 

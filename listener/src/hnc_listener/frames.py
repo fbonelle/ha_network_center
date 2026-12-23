@@ -84,6 +84,8 @@ _EXT_HE_OPERATION, _EXT_EHT_OPERATION = 36, 106
 # goes in its beacons until it does: the Channel Switch Announcement (mode, new channel,
 # count) and its extended form (mode, operating class, new channel, count).
 _EID_CHANNEL_SWITCH, _EID_EXTENDED_CHANNEL_SWITCH = 37, 60
+# The Multi-Link element of Wi-Fi 7 (IEEE 802.11be), an extension element.
+_EXT_MULTI_LINK = 107
 # EHT Operation channel width codes, in MHz.
 _EHT_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160, 4: 320}
 # HE Operation: the parameters (3 bytes), the BSS colour (1) and the basic MCS set (2) come
@@ -116,6 +118,9 @@ class ClientFrame:
     # False for a request to join: it says what the station can do, and does not make it
     # present. The access point's answer, or the first data frame, does.
     present: bool = True
+    # The address the network knows a multi-link (Wi-Fi 7) client by, when its request to join
+    # names one that differs from the address it sent the request from; None otherwise.
+    mld: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,8 +186,10 @@ def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon |
         if pair[0] != addr2:
             return None
         # The client's own request: what follows its fixed fields says what it can do.
-        standard, bands = _client_capabilities(_elements(frame[start + _ASSOCIATION_FIXED[subtype]:]), band_of(frequency))
-        return ClientFrame(pair[0], pair[1], frequency, own, standard, bands, present=False)
+        elements = _elements(frame[start + _ASSOCIATION_FIXED[subtype]:])
+        standard, bands = _client_capabilities(elements, band_of(frequency))
+        return ClientFrame(pair[0], pair[1], frequency, own, standard, bands, present=False,
+                           mld=_mld_address(elements, pair[0], declared))
     return ClientFrame(pair[0], pair[1], frequency, own)
 
 
@@ -400,6 +407,25 @@ def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0, rssi: i
         _security(elements, capability), _roaming(elements, capability), stations, utilization, rssi,
         _switch(elements, band, channel),
     )
+
+
+def _mld_address(elements: dict[int, bytes], link: str, declared: frozenset[str]) -> str | None:
+    """The MLD address a multi-link client names in its request to join, when it is another address than ``link``.
+
+    A Wi-Fi 7 client that joins on several links sends from one address per link, and is
+    known to the network (its router, its DHCP server) by the address of the device as a
+    whole, its MLD address. The Basic Multi-Link element carries it: a control field whose
+    first three bits say the type (0 for Basic), the length of the common information, then
+    the address. An address that names a group, the null address or a declared BSSID names
+    no client.
+    """
+    multi_link = elements.get(256 + _EXT_MULTI_LINK)
+    if multi_link is None or len(multi_link) < 9 or multi_link[0] & 0x07 or multi_link[2] < 7:
+        return None
+    address = multi_link[3:9].hex(":")
+    if address == link or address in declared or not is_unicast(address) or not any(multi_link[3:9]):
+        return None
+    return address
 
 
 def _switch(elements: dict[int, bytes], band: str | None, channel: int | None) -> int | None:

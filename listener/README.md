@@ -222,6 +222,10 @@ neighbour's phone that knows the network name) is not a client and is never publ
 address of every device that does exchange with a declared BSSID, a visitor's included, is
 kept on the broker and in Home Assistant until it has not been heard for `FORGET_AFTER_DAYS`
 (seven days by default); a phone that uses a private address is kept under that address.
+A Wi-Fi 7 device connected on several links at once sends from one address per link: the
+listener publishes it under the address your router knows it by, which the device names when
+it joins. A device that joined before the listener could hear it appears under the address
+of its link until it joins again.
 
 A listener reports what is on the air and identifies no sender: anyone within radio range can
 send a beacon that carries one of your BSSIDs, and the channel, the protection or the load such

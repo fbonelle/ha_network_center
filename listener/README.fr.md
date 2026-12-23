@@ -233,6 +233,10 @@ client et n'est jamais publié. L'adresse de chaque appareil qui échange bel et
 BSSID déclaré, celui d'un visiteur compris, est gardée sur le serveur MQTT et dans Home
 Assistant tant qu'il n'est pas resté `FORGET_AFTER_DAYS` sans être entendu (sept jours par
 défaut) ; un téléphone qui utilise une adresse privée est gardé sous cette adresse.
+Un appareil Wi-Fi 7 connecté sur plusieurs liens à la fois émet depuis une adresse par lien :
+l'écouteur le publie sous l'adresse que votre routeur lui connaît, que l'appareil nomme en se
+connectant. Un appareil connecté avant que l'écouteur ait pu l'entendre apparaît sous
+l'adresse de son lien jusqu'à sa prochaine connexion.
 
 Un écouteur rapporte ce qui passe sur les ondes et n'identifie aucun émetteur : toute personne
 à portée radio peut émettre une balise qui porte l'un de vos BSSID, et le canal, la sécurité ou

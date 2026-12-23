@@ -318,6 +318,7 @@ def client_attributes(client: Client, radio: Radio | None, wall: Callable[[float
             "last_seen": _iso(seen),
             "last_seen_ts": round(seen),
             "capabilities": _capabilities(client, wall),
+            "links": list(client.links),
         }
     )
 

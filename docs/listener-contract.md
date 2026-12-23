@@ -158,6 +158,7 @@ Attributes (`client/<mac>/attributes`):
 | `listener_rssi` | The signal of the last frame the client itself sent, **at the listener**, in dBm, or null (a client known only by what its access point sent it). It says how well the listener hears the client, never the quality of the client's link. |
 | `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). |
 | `capabilities` | What the client said it can do when it asked to join (its association or reassociation request), or null until one was heard: `standard`, the newest Wi-Fi generation whose capabilities it announced (`wifi4` to `wifi7`, `wifi6e` once it says it works on 6 GHz; null when it announced none), `bands`, those of the operating classes it listed (`2.4`, `5`, `6`; empty when it listed none), and `heard`, `heard_ts`, when that was learnt. A client announces on a band only what exists there, so the listener keeps the best of what it said and publishes it again only when it grows, never because the client joined again saying the same. |
+| `links` | For a multi-link (Wi-Fi 7) client, the addresses it sends from, one per link, when they differ from `mac`; an empty list otherwise. A listener that leaves the field out knows none. |
 
 Attributes are published when the BSSID, network name or frequency changes, and when the client
 leaves or comes back; never on a schedule. A client that stays where it is publishes nothing:
@@ -187,6 +188,16 @@ three bands, a channel that exists on that band): one outside is set aside alone
 client whose access point or frequency cannot be read is not taken back. A radio comes back
 with the channel it announced, wherever its last beacon was received. Once the slots and the radio
 to follow are taken back, the channel plan starts at once.
+
+A Wi-Fi 7 client that joins on several links (multi-link operation) sends from one address
+per link, while the network knows it, in its router's list and its leases, by the address of
+the device as a whole (its MLD address). Its request to join names that address (the Basic
+Multi-Link element): a listener that hears the request publishes the client under it, as
+`mac`, with the link addresses in `links`, and reads a frame on any of those links as a frame
+of that client. A client met under a link address before its request was heard is removed
+when the request names its own address. A listener that did not hear the request (the client
+joined before the listener started, or on a channel it was not on) knows the link address
+only, until the client joins again.
 
 ## Radios
 
