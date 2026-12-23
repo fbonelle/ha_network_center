@@ -1,7 +1,8 @@
 """The listener service: the card, the capture, the channel plan and the MQTT session.
 
 Logs carry counts, states and error types only: never an address, a network name, a host
-name or a user name.
+name, a user name or a topic. A radio is named by its place in the lists (``logs`` says how),
+a client by a number of the run in progress.
 """
 
 from __future__ import annotations
@@ -18,9 +19,10 @@ from pathlib import Path
 
 import aiomqtt
 
+from . import __version__, logs
 from .addresses import FOLLOW, SLOTS, colon, normalize, parse_slot
 from .capture import Capture, CaptureError, Event, threadsafe
-from .channels import band_of, frequency_of
+from .channels import WIDTHS, band_of, frequency_of, wide_centre
 from .clock import Clock
 from .config import Config
 from .contract import (
@@ -42,7 +44,7 @@ from .contract import (
 from .frames import ClientFrame
 from .hopper import HopPlan
 from .radio import Card, RadioError
-from .tracker import NEVER, Action, Change, Kind, Radio, Tracker
+from .tracker import NEVER, RADIO_SILENT, Action, Change, Kind, Radio, Tracker
 
 _LOGGER = logging.getLogger(__name__)
 _MODEL = "Wi-Fi listener (Docker)"
@@ -65,6 +67,12 @@ _RECOVER_FIRST, _RECOVER_LONGEST = 10.0, 300.0
 # at least this many: a steady listener publishes nothing, each publication being a state
 # write in Home Assistant's Recorder.
 _RATE_STEP, _RATE_FLOOR = 0.2, 20
+# The summary line of the log: a first one soon after the start, when it helps most, then at
+# a steady interval.
+_SUMMARY_FIRST, _SUMMARY_EVERY = 60.0, 900.0
+# A radio that announced a change of channel is also listened for where it said it goes, for
+# this long after its last announcement: a switch that was called off is then forgotten.
+_SWITCH_WATCH = 120.0
 # The slots, as the last part of their topic: nothing else names one, whatever reads as a digit.
 _SLOT_NUMBERS = {str(n): n for n in range(1, SLOTS + 1)}
 
@@ -109,7 +117,11 @@ class Service:
         self._client: aiomqtt.Client | None = None
         # Since when no broker is connected (the start counts as such).
         self._mqtt_down_since: float | None = self._time.now()
-        self._tuned: int | None = None
+        # The frequency and the width the card is tuned on; the width listened on for each
+        # frequency of the pass; and the wide channels the card refused, which are not asked again.
+        self._tuned: tuple[int, int] | None = None
+        self._widths: dict[int, int] = {}
+        self._width_refused: set[tuple[int, int]] = set()
         self._restored = False
         # Whether the session in progress reached the point where it listens to its commands.
         self._commanded = False
@@ -140,6 +152,14 @@ class Service:
         # One change is published at a time: the messages of a removal and those of an announcement
         # of the same client or radio never interleave, whichever loop asked for them.
         self._publishing = asyncio.Lock()
+        # What the log counts between two summary lines: the messages the broker received and
+        # the frames kept by the kernel filter; and when the next summary is due.
+        self._published = 0
+        self._frames_seen = 0
+        self._summary_due = self._time.now() + _SUMMARY_FIRST
+        # The numbers that name clients in the log: they mean nothing outside this run.
+        self._client_numbers: dict[str, int] = {}
+        self._client_count = 0
         self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
         self._hop_wake = asyncio.Event()
 
@@ -152,10 +172,33 @@ class Service:
         """The BSSIDs to follow that are declared: only the frames of a declared BSSID are kept."""
         return self._follow & self.declared
 
+    # What the log calls things ------------------------------------------------------------
+
+    def _place(self, bssid: str) -> str:
+        """How the log names a radio: its list and its position there, never its address.
+
+        ``1.3`` is the third BSSID of the first list, in the order the text entity of that
+        list shows them in Home Assistant; ``-`` is a BSSID that is no longer declared.
+        """
+        for number, slot in enumerate(self._slots, 1):
+            if bssid in slot:
+                return f"{number}.{sorted(slot).index(bssid) + 1}"
+        return "-"
+
+    def _client_number(self, mac: str) -> int:
+        """How the log names a client: a number given in the order clients are met in this run."""
+        number = self._client_numbers.get(mac)
+        if number is None:
+            self._client_count += 1
+            number = self._client_numbers[mac] = self._client_count
+        return number
+
     # Lifecycle ---------------------------------------------------------------------------
 
     async def run(self, stop: asyncio.Event) -> None:
         """Listen until ``stop`` is set, then give the card back."""
+        _LOGGER.info("Wi-Fi listener %s starting: language=%s away_after=%ds dwell=%dms level=%s", __version__,
+                     self._config.language, self._config.away_after, self._config.dwell * 1000, logs.current_level())
         try:
             listener_id = self._card.mac().replace(":", "")
             self._frequencies = await self._card.frequencies()
@@ -170,7 +213,8 @@ class Service:
             # The bands say at a glance whether the card hears 6 GHz: a band its regulatory
             # domain keeps disabled is simply absent.
             bands = sorted({band for band in map(band_of, self._frequencies) if band})
-            _LOGGER.info("Listening on %d frequencies, bands: %s GHz", len(self._frequencies), ", ".join(bands))
+            _LOGGER.info("The card is in monitor mode and the capture is open: frequencies=%d bands=%s (GHz) width=20MHz",
+                         len(self._frequencies), "/".join(bands))
             async with asyncio.TaskGroup() as group:
                 tasks = [
                     group.create_task(self._mqtt_loop()),
@@ -201,7 +245,7 @@ class Service:
         """
         self._contract = contract = Contract(
             self._card.mac().replace(":", ""), self._config.name, self._config.language, _MODEL, self._config.discovery_prefix)
-        topics = {topic for topic, _payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config()]}
+        topics = {topic for topic, _payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config(), contract.log_level_config()]}
         async with self._mqtt_client() as client:
             await client.subscribe(f"{contract.base}/#", qos=1)
             # A broker that only lets the listener write its discovery sends nothing for this
@@ -316,9 +360,11 @@ class Service:
         for n in range(1, SLOTS + 1):
             await client.subscribe(contract.slot_command_topic(n), qos=1)
         await client.subscribe(contract.follow_command_topic, qos=1)
+        await client.subscribe(contract.log_level_command_topic, qos=1)
         await client.subscribe(contract.birth_topic, qos=1)
         self._commanded = True
-        _LOGGER.info("Connected to the MQTT broker; %d BSSIDs declared", len(self.declared))
+        _LOGGER.info("Connected to the MQTT broker and announced to Home Assistant: declared=%d radios=%d clients=%d",
+                     len(self.declared), len(self._tracker.radios), len(self._tracker.clients))
         async for message in client.messages:
             payload = message.payload.decode("utf-8", errors="replace") if isinstance(message.payload, bytes) else str(message.payload or "")
             topic = str(message.topic)
@@ -330,6 +376,9 @@ class Service:
                 continue
             if topic == contract.follow_command_topic:
                 await self._set_follow(payload)
+                continue
+            if topic == contract.log_level_command_topic:
+                await self._set_log_level(payload)
                 continue
             for n in range(1, SLOTS + 1):
                 if topic == contract.slot_command_topic(n):
@@ -462,6 +511,23 @@ class Service:
         self._hop_wake.set()
         _LOGGER.info("The radio to follow changed: %d BSSIDs, %d of them declared", len(parsed), len(self.followed))
 
+    async def _set_log_level(self, payload: str) -> None:
+        """Apply the level chosen in Home Assistant; it holds until the listener restarts."""
+        contract = self._require_contract()
+        wanted, former = payload.strip().upper(), logs.current_level()
+        if wanted not in logs.LEVELS:
+            _LOGGER.warning("A log level was refused: it is none of the levels of the listener; the level stays %s", former)
+            await self._publish(contract.log_level_topic, former)
+            return
+        # The change is told while the more talkative of the two levels applies.
+        quieter = logs.LEVELS.index(wanted) > logs.LEVELS.index(former)
+        if not quieter:
+            logs.set_level(wanted)
+        if wanted != former:
+            _LOGGER.info("Log level changed: from=%s to=%s (until the next restart)", former, wanted)
+        logs.set_level(wanted)
+        await self._publish(contract.log_level_topic, wanted)
+
     def _apply_declared(self) -> list[Change]:
         declared = self.declared
         if self._capture is not None:
@@ -470,8 +536,10 @@ class Service:
 
     async def _announce_all(self) -> None:
         contract = self._require_contract()
-        for topic, payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config()]:
+        for topic, payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config(),
+                               contract.log_level_config()]:
             await self._publish(topic, payload)
+        await self._publish(contract.log_level_topic, logs.current_level())
         await self._publish_health(always=True)
         for n in range(1, SLOTS + 1):
             await self._publish(contract.slot_topic(n), _slot_text(self._slots[n - 1]))
@@ -557,6 +625,7 @@ class Service:
             declared=len(self.declared),
             frequencies=list(self._listening),
             usable=self._frequencies,
+            widths=[self._widths.get(frequency, 20) for frequency in self._listening],
             dropped=self._dropped_in_all(),
             follow=self._following,
             follow_since=None if self._follow_since is None else self._time.wall(self._follow_since),
@@ -608,6 +677,7 @@ class Service:
         except aiomqtt.MqttError as err:
             _LOGGER.debug("A publication was lost (%s); the next session publishes again", type(err).__name__)
             return False
+        self._published += 1
         return True
 
     # Capture, channels and time ----------------------------------------------------------
@@ -616,26 +686,74 @@ class Service:
         while True:
             event = await self._queue.get()
             now = self._time.now()
+            self._frames_seen += 1
             if isinstance(event, ClientFrame):
                 changes = self._tracker.client_frame(event, now)
             else:
+                known = self._tracker.radios.get(event.bssid)
+                channel, switching = (None, None) if known is None else (known.channel, known.switch_to)
                 changes = self._tracker.beacon(event, now)
+                self._tell_radio(event.bssid, channel, changes)
+                radio = self._tracker.radios.get(event.bssid)
+                if radio is not None and radio.switch_to is not None and radio.switch_to != switching:
+                    # The plan also listens where the radio says it goes, from the next pass on.
+                    _LOGGER.info("Radio announces a change of channel: radio=%s band=%s channel=%s to_frequency=%d",
+                                 self._place(event.bssid), band_of(radio.frequency) or "?", radio.channel or "?", radio.switch_to)
+                    self._hop_wake.set()
                 if any(c.action is Action.ANNOUNCE for c in changes) or (
                     self._following == "searching" and event.bssid in self._follow
                 ):
                     # A radio found, or the followed radio heard again: the plan may leave the sweep.
                     self._hop_wake.set()
             for change in changes:
+                self._tell_client(change)
                 await self._publish_change(change)
+
+    def _tell_radio(self, bssid: str, channel_before: int | None, changes: list[Change]) -> None:
+        """Say in the log that a radio was found, or is on another channel."""
+        radio = self._tracker.radios.get(bssid)
+        if radio is None:
+            return
+        band = band_of(radio.frequency) or "?"
+        if Change(Kind.RADIO, bssid, Action.ANNOUNCE) in changes:
+            _LOGGER.info("Radio found: radio=%s band=%s channel=%s width=%s standard=%s", self._place(bssid), band,
+                         radio.channel or "?", radio.channel_width or "?", radio.standard or "?")
+        elif channel_before is not None and radio.channel is not None and radio.channel != channel_before:
+            _LOGGER.info("Radio on another channel: radio=%s band=%s channel=%d was=%d width=%s", self._place(bssid), band,
+                         radio.channel, channel_before, radio.channel_width or "?")
+
+    def _tell_client(self, change: Change) -> None:
+        """Say at DEBUG what happens to a client, named by its number of this run."""
+        if change.kind is not Kind.CLIENT:
+            return
+        client = self._tracker.clients.get(change.key)
+        gone = change.action is Action.REMOVE or client is None
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            if gone:
+                self._client_numbers.pop(change.key, None)
+            return
+        number = self._client_number(change.key)
+        if gone or client is None:
+            self._client_numbers.pop(change.key, None)
+            _LOGGER.debug("Client forgotten: client=%d", number)
+            return
+        what = {Action.ANNOUNCE: "Client met", Action.ATTRIBUTES: "Client moved"}.get(
+            change.action, "Client present" if client.home else "Client away")
+        _LOGGER.debug("%s: client=%d radio=%s band=%s", what, number, self._place(client.bssid), band_of(client.frequency) or "?")
 
     async def _hop_loop(self) -> None:
         plan = HopPlan(self._frequencies)
         failed_until = self._failed_until
+        # The sweep in progress, as the log told it: why it runs and since when; None outside one.
+        sweep_told: tuple[str, float] | None = None
+        # What the last sweep told at INFO found, among which BSSIDs: a sweep that finds the same
+        # again is told at DEBUG, so that a listener out of reach of a radio does not repeat itself.
+        result_told: tuple[frozenset[str], frozenset[str]] | None = None
         while True:
             now = self._time.now()
             heard = {b: (self._home_frequency(r), r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon != NEVER}
             followed = self.followed
-            cycle, sweep = plan.cycle(now, self.declared, heard, followed)
+            cycle, sweep = plan.cycle(now, self.declared, heard, followed, self._announced_switches(now))
             wanted = bool(cycle)
             cycle = tuple(f for f in cycle if failed_until.get(f, NEVER) <= now)
             # Frequencies to listen on, and the card accepts none of them: the listener is deaf.
@@ -654,33 +772,136 @@ class Service:
                 self._listening = cycle
                 await self._publish_info()
             if not cycle:
+                sweep_told = None
                 self._hop_wake.clear()
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._hop_wake.wait(), 60.0)
                 continue
+            reason = plan.reason or "none"
+            if sweep and (sweep_told is None or sweep_told[0] != reason):
+                sweep_told = (reason, now)
+                _LOGGER.info("Sweep of every frequency: reason=%s frequencies=%d declared=%d", reason, len(cycle), len(self.declared))
+            elif not sweep and sweep_told is not None:
+                sweep_told = None
             completed = True
+            # What this pass heard on each frequency and what its hops cost, for the DEBUG line.
+            heard_on: list[str] = []
+            hops, hop_time = 0, 0.0
+            widths: dict[int, int] = {}
             for frequency in cycle:
-                if frequency != self._tuned:
-                    try:
-                        await self._card.tune(frequency)
-                    except RadioError as err:
-                        # A frequency the card refuses is left out for an hour.
-                        self._tuned = None
-                        failed_until[frequency] = self._time.now() + 3600.0
-                        _LOGGER.warning("Tuning failed (%s); the frequency is left out for an hour", err)
-                        continue
-                    self._tuned = frequency
-                self._hop_wake.clear()
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._hop_wake.wait(), self._config.dwell)
+                tuned_before, started = self._tuned, self._time.now()
+                try:
+                    widths[frequency] = await self._tune(frequency)
+                except RadioError as err:
+                    # A frequency the card refuses is left out for an hour.
+                    self._tuned = None
+                    failed_until[frequency] = self._time.now() + 3600.0
+                    _LOGGER.warning("Tuning failed (%s); the frequency is left out for an hour", err)
+                    continue
+                if self._tuned != tuned_before:
+                    hops, hop_time = hops + 1, hop_time + self._time.now() - started
+                frames_before = self._frames_seen
+                await self._listen(sweep, following == "searching", now)
+                heard_on.append(f"{frequency}/{widths[frequency]}:{self._frames_seen - frames_before}")
                 if following == "searching" and self._followed_heard_since(now):
                     # Found: the search ends here, and the next pass stays on its frequency.
                     completed = False
                     break
                 if self._hop_wake.is_set() and not sweep:
                     break
+            if not sweep and widths != self._widths:
+                # Outside a sweep the pass listens where declared radios are: the width of each
+                # channel is part of the listener's state, and told when it changes.
+                for frequency, width in sorted(widths.items()):
+                    if width != self._widths.get(frequency, 20):
+                        _LOGGER.info("Listening on a %d MHz channel: frequency=%d announced=%d", width, frequency,
+                                     self._announced_width(frequency))
+                self._widths = widths
+                await self._publish_info()
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug("Pass: sweep=%s reason=%s following=%s hops=%d hop_ms=%.1f frames=%s", sweep, reason, following, hops,
+                              1000 * hop_time / hops if hops else 0.0, ",".join(heard_on) or "-")
             if sweep and completed:
-                plan.swept(self._time.now(), self.declared)
+                result_told = self._sweep_done(plan, now, result_told)
+
+    def _announced_switches(self, now: float) -> dict[str, int]:
+        """The frequency each radio said it is about to move to, while that is recent and it is not there yet."""
+        return {bssid: radio.switch_to for bssid, radio in self._tracker.radios.items()
+                if radio.switch_to is not None and now - radio.switch_heard < _SWITCH_WATCH
+                and radio.switch_to != self._home_frequency(radio)}
+
+    async def _listen(self, sweep: bool, searching: bool, since: float) -> None:
+        """Stay on the frequency the card is tuned on for the time of a dwell.
+
+        Outside a sweep, a wake-up means the plan changed: the listening ends there. In a sweep
+        every frequency keeps its whole time, or the radios found first (each one wakes the plan)
+        would take it from the frequencies that follow; only the followed radio heard again
+        since ``since`` ends a search early. The time is counted on the clock the wait itself uses.
+        """
+        ticking = asyncio.get_running_loop().time
+        listen_until = ticking() + self._config.dwell
+        while (remaining := listen_until - ticking()) > 0:
+            self._hop_wake.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._hop_wake.wait(), remaining)
+            if not sweep or (searching and self._followed_heard_since(since)):
+                break
+
+    def _sweep_done(self, plan: HopPlan, started: float, told: tuple[frozenset[str], frozenset[str]] | None,
+                    ) -> tuple[frozenset[str], frozenset[str]]:
+        """Record a sweep that went through every frequency and say what it found; returns what was told.
+
+        A sweep that finds the same radios among the same BSSIDs as the last one told is said at
+        DEBUG only: a listener out of reach of a declared radio does not repeat itself.
+        """
+        ended = self._time.now()
+        declared = self.declared
+        found = frozenset(b for b in declared if (radio := self._tracker.radios.get(b)) is not None and radio.last_beacon >= started)
+        plan.swept(ended, declared, found)
+        level = logging.DEBUG if told == (found, declared) else logging.INFO
+        _LOGGER.log(level, "Sweep done: heard=%d of declared=%d on frequencies=%d in %.0f s", len(found), len(declared),
+                    len({self._home_frequency(self._tracker.radios[b]) for b in found}), ended - started)
+        if len(found) < len(declared):
+            _LOGGER.log(level, "Not heard in this sweep: %s", ", ".join(
+                f"radio={place}" for place in sorted(self._place(b) for b in declared - found)))
+        return found, declared
+
+    def _announced_width(self, frequency: int) -> int:
+        """The widest channel the declared radios heard on ``frequency`` announce, in MHz; 20 when none says more."""
+        declared = self.declared
+        return max((radio.channel_width or 20 for bssid, radio in self._tracker.radios.items()
+                    if bssid in declared and radio.last_beacon != NEVER and self._home_frequency(radio) == frequency), default=20)
+
+    async def _tune(self, frequency: int) -> int:
+        """Tune the card on ``frequency``, as wide as the radios there announce and the card accepts; returns the width.
+
+        A radio sends most of its data frames as wide as its channel, and a card on 20 MHz
+        does not decode them: its clients would then be heard through their narrow frames
+        only. The card is asked for the widest channel that is not wider than the radios
+        announce; a width it refuses on a frequency is not asked there again, and the next
+        narrower one is used, down to 20 MHz, which every card accepts.
+        """
+        announced = self._announced_width(frequency)
+        for width in WIDTHS:
+            if width > announced:
+                continue
+            centre = wide_centre(frequency, width)
+            if width > 20 and (centre is None or (frequency, width) in self._width_refused):
+                continue
+            if self._tuned == (frequency, width):
+                return width
+            try:
+                await self._card.tune(frequency, width, centre)
+            except RadioError:
+                if width == 20:
+                    raise
+                self._width_refused.add((frequency, width))
+                _LOGGER.warning("The card refused a %d MHz channel: frequency=%d; a narrower one is used, and clients that "
+                                "send wider may be heard less often", width, frequency)
+                continue
+            self._tuned = (frequency, width)
+            return width
+        raise RadioError("tuning: no channel width is left to try")
 
     def _home_frequency(self, radio: Radio) -> int:
         """The frequency of the channel a radio announces, when the card can listen on it.
@@ -700,6 +921,7 @@ class Service:
         while True:
             await asyncio.sleep(_TICK)
             for change in self._tracker.tick(self._time.now()):
+                self._tell_client(change)
                 await self._publish_change(change)
             # What the broker did not acknowledge is published again, whole, while the session holds.
             for kind, key in list(self._unsent):
@@ -735,7 +957,25 @@ class Service:
                     _LOGGER.warning("New clients refused, beyond the clients kept or the announcements a minute: count=%d",
                                     self._tracker.refused - self._refused_told)
                     self._refused_told = self._tracker.refused
+            if now >= self._summary_due:
+                self._summary_due = now + _SUMMARY_EVERY
+                self._tell_summary(now)
             await asyncio.sleep(_HEALTH_EVERY)
+
+    def _tell_summary(self, now: float) -> None:
+        """One line that says where the listener stands; the counts start again after it."""
+        radios = self._tracker.radios
+        declared = self.declared
+        heard = sum(1 for b in declared if (radio := radios.get(b)) is not None and now - radio.last_beacon < RADIO_SILENT)
+        clients = self._tracker.clients.values()
+        state = ERROR if (self._capture is not None and not self._capture.running) or self._deaf else LISTENING if declared else IDLE
+        _LOGGER.info(
+            "Summary: state=%s broker=%s radios_heard=%d of declared=%d clients_present=%d of known=%d frames_per_minute=%d "
+            "dropped_per_minute=%d frequencies=%d following=%s published=%d",
+            state, "connected" if self._client is not None else "disconnected", heard, len(declared),
+            sum(1 for client in clients if client.home), len(self._tracker.clients), self._rates[0], self._rates[1],
+            len(self._listening), self._following, self._published)
+        self._published = 0
 
     async def _recover_capture(self, now: float) -> bool:
         """Open again a capture that stopped; whether it reads again.

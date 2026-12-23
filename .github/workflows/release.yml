@@ -295,6 +295,8 @@ jobs:
       - name: Publish the qualified listener image
         # The archive checked above is loaded and pushed as it was qualified; the digest the
         # registry gives it is attached to the release, so that a deployment can pin it.
+        # The same image is also pushed as "latest" when this version is the highest one
+        # released: an older series published after a newer one does not move "latest" back.
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -306,6 +308,16 @@ jobs:
           printenv GH_TOKEN | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$VERSION"
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$VERSION" | grep -m1 "^$IMAGE@sha256:")
+          highest_released() { { grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1; }
+          highest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name' | highest_released)
+          printf '%s:%s\n' "$IMAGE" "$VERSION" > listener-image.txt
+          if [ "$highest" = "$VERSION" ]; then
+            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+            printf '%s:latest\n' "$IMAGE" >> listener-image.txt
+          else
+            echo "::notice::$VERSION is not the highest version released ($highest): the latest tag is left where it is."
+          fi
           docker logout ghcr.io
-          printf '%s:%s\n%s\n' "$IMAGE" "$VERSION" "$digest" > listener-image.txt
+          printf '%s\n' "$digest" >> listener-image.txt
           gh release upload "$VERSION" listener-image.txt --repo "$GITHUB_REPOSITORY"

@@ -47,6 +47,24 @@ class Card:
         except OSError:
             raise RadioError("the interface is not a Wi-Fi interface") from None
 
+    def blocked(self) -> str | None:
+        """How the radio of the card is blocked (rfkill): ``hard``, ``soft``, or None when it is not.
+
+        A hardware switch (``hard``) or the host (``soft``) can keep a radio off: the interface
+        then refuses to come up, whatever the listener asks. A state that cannot be read says
+        nothing, and the card is tried as it is.
+        """
+        found: str | None = None
+        for switch in sorted((self._sys / "phy80211").glob("rfkill*")):
+            for kind in ("hard", "soft"):
+                try:
+                    on = (switch / kind).read_text(encoding="ascii").strip() == "1"
+                except OSError:
+                    continue
+                if on and found != "hard":
+                    found = kind
+        return found
+
     async def frequencies(self) -> tuple[int, ...]:
         """The 2.4, 5 and 6 GHz frequencies the card may listen on, as the regulatory domain allows."""
         try:
@@ -63,8 +81,14 @@ class Card:
 
         Another program can still be handling the interface (NetworkManager just told to leave
         it, for instance) and undo a step: the mode actually reached is read back, and the
-        steps are tried again a few times before giving up.
+        steps are tried again a few times before giving up. A card whose radio is blocked is
+        not tried at all: the error says so, which no number of attempts would.
         """
+        blocked = self.blocked()
+        if blocked == "hard":
+            raise RadioError("the Wi-Fi card is switched off by a hardware switch or by the firmware of the host (rfkill hard block)")
+        if blocked == "soft":
+            raise RadioError("the Wi-Fi card is blocked by the host (rfkill soft block): `rfkill unblock wifi` on the host lifts it")
         for attempt in range(1, _MONITOR_ATTEMPTS + 1):
             try:
                 await asyncio.to_thread(self._set_state, "down")
@@ -94,9 +118,16 @@ class Card:
         await asyncio.to_thread(self._set_state, "down")
         await _run("station mode", _IW, "dev", self.interface, "set", "type", "managed")
 
-    async def tune(self, frequency: int) -> None:
-        """Listen on ``frequency`` (MHz), on a 20 MHz channel."""
-        await _run("tuning", _IW, "dev", self.interface, "set", "freq", str(frequency))
+    async def tune(self, frequency: int, width: int = 20, centre: int | None = None) -> None:
+        """Listen on the 20 MHz channel at ``frequency`` (MHz), or on the wider channel that holds it.
+
+        A radio sends most of its data frames as wide as its channel, and a card tuned on
+        20 MHz does not decode those. ``width`` (40, 80 or 160 MHz) and ``centre``, the centre
+        of that wide channel, tune the card on it; the 20 MHz channel at ``frequency`` stays its
+        primary one, where beacons are heard as before.
+        """
+        wide = [str(width), str(centre)] if width > 20 and centre is not None else []
+        await _run("tuning", _IW, "dev", self.interface, "set", "freq", str(frequency), *wide)
 
     def _set_state(self, state: str) -> None:
         with IPRoute() as ipr:

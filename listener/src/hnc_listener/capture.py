@@ -16,7 +16,7 @@ import threading
 from collections.abc import Callable
 
 from .capture_filter import NOTHING, FilterError, capture_filter, compile_filter
-from .frames import ClientFrame, RadioBeacon, decode
+from .frames import ClientFrame, RadioBeacon, decode_all
 
 _LOGGER = logging.getLogger(__name__)
 _ETH_P_ALL = 0x0003
@@ -126,6 +126,7 @@ class Capture:
         # The decoder checks every frame against the same list, which also covers the frames
         # queued under the former filter.
         self._declared = declared
+        _LOGGER.debug("Kernel filter set: declared=%d instructions=%d", len(declared), len(code) // 8)
 
     def _read(self) -> None:
         sock = self._socket
@@ -141,13 +142,13 @@ class Capture:
                 return
             self.frames += 1
             try:
-                event = decode(data, self._declared)
+                events = decode_all(data, self._declared)
             except Exception as err:  # noqa: BLE001 - a frame the decoder did not foresee never stops the capture
                 self.failed += 1
                 if self.failed in (1, 100, 10_000):
                     _LOGGER.debug("Frames that could not be decoded: %d (last %s)", self.failed, type(err).__name__)
                 continue
-            if event is not None:
+            for event in events:
                 self.decoded += 1
                 self._deliver(event)
 

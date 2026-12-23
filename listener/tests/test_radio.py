@@ -38,6 +38,38 @@ class MonitorMode(unittest.IsolatedAsyncioTestCase):
             await self.card.enter_monitor()
         return commands
 
+    def block(self, switch: str, **kinds: str) -> None:
+        folder = self.root / "wl0" / "phy80211" / switch
+        folder.mkdir(exist_ok=True)
+        for kind, value in kinds.items():
+            (folder / kind).write_text(value)
+
+    async def test_a_blocked_card_says_so_and_is_not_tried(self) -> None:
+        self.assertIsNone(self.card.blocked(), "no switch at all")
+        self.block("rfkill0", hard="0\n", soft="0\n")
+        self.assertIsNone(self.card.blocked())
+        self.assertTrue(await self.run_with(["monitor"]), "a card that is not blocked is used as before")
+        self.block("rfkill0", soft="1\n")
+        self.assertEqual(self.card.blocked(), "soft")
+        with self.assertRaisesRegex(RadioError, "blocked by the host .*rfkill unblock wifi") as raised:
+            await self.run_with(["monitor"])
+        self.assertNotIn("wl0", str(raised.exception), "the error names no interface")
+        # A hardware switch wins over the host's block, whichever switch of the card says so.
+        self.block("rfkill3", hard="1\n", soft="0\n")
+        self.assertEqual(self.card.blocked(), "hard")
+        commands: list[tuple[str, ...]] = []
+        with mock.patch.object(radio, "_run", mock.AsyncMock(side_effect=lambda *c: commands.append(c))), \
+                self.assertRaisesRegex(RadioError, "hardware switch"):
+            await self.card.enter_monitor()
+        self.assertEqual(commands, [], "nothing is asked of a blocked card")
+
+    async def test_a_block_that_cannot_be_read_says_nothing(self) -> None:
+        self.block("rfkill0", hard="yes", soft="")
+        (self.root / "wl0" / "phy80211" / "rfkill1").mkdir()
+        (self.root / "wl0" / "phy80211" / "rfkill1" / "soft").mkdir()
+        self.assertIsNone(self.card.blocked())
+        self.assertTrue(await self.run_with(["monitor"]))
+
     async def test_monitor_mode_that_holds(self) -> None:
         commands = await self.run_with(["monitor"])
         self.assertEqual(sum(1 for c in commands if c[-1] == "monitor"), 1)

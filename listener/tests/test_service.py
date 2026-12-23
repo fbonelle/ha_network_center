@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import logging
 import os
 import tempfile
 import time
@@ -18,6 +19,7 @@ from unittest import mock
 import aiomqtt
 
 from hnc_listener import __main__ as entry
+from hnc_listener import logs
 from hnc_listener import service as service_module
 from hnc_listener.capture import Event
 from hnc_listener.config import load
@@ -87,8 +89,11 @@ class _Broker:
 
 
 class _Card:
-    def __init__(self, refuse: frozenset[int] = frozenset(), broken: bool = False) -> None:
+    def __init__(self, refuse: frozenset[int] = frozenset(), broken: bool = False, widest: int = 160) -> None:
         self.tuned: list[int] = []
+        # Every tuning as it was asked (frequency, width, centre), and the widest channel the card accepts.
+        self.asked: list[tuple[int, int, int | None]] = []
+        self._widest = widest
         self.monitor: list[str] = []
         self._refuse, self._broken = refuse, broken
 
@@ -106,8 +111,9 @@ class _Card:
     async def leave_monitor(self) -> None:
         self.monitor.append("leave")
 
-    async def tune(self, frequency: int) -> None:
-        if frequency in self._refuse:
+    async def tune(self, frequency: int, width: int = 20, centre: int | None = None) -> None:
+        self.asked.append((frequency, width, centre))
+        if frequency in self._refuse or width > self._widest:
             raise RadioError("refused")
         self.tuned.append(frequency)
 
@@ -520,7 +526,9 @@ class Health(unittest.TestCase):
                 mock.patch.dict(os.environ, {"LOG_LEVEL": "verbose"}), mock.patch.object(entry.asyncio, "run", return_value=0) as run:
             run.side_effect = lambda coroutine: (coroutine.close(), 0)[1]
             self.assertEqual(entry.main(), 0)
-        self.assertEqual(logging_setup.call_args.kwargs["level"], "INFO", "an unknown level falls back to INFO")
+        self.addCleanup(logging.getLogger(logs.ROOT).setLevel, logging.NOTSET)
+        self.assertEqual(logs.current_level(), "INFO", "an unknown level falls back to INFO")
+        self.assertEqual(logging_setup.call_args.kwargs["level"], logging.WARNING, "the libraries stay at WARNING")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from unittest import TestCase
 
-from homeassistant.components.mqtt import device_tracker, sensor, text
+from homeassistant.components.mqtt import device_tracker, select, sensor, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "listener" / "src"))
 from hnc_listener.contract import STATES, Contract  # noqa: E402
@@ -20,12 +20,14 @@ from hnc_listener.strings import LANGUAGES  # noqa: E402
 
 LISTENER = "02005e00ff01"
 RADIO, CLIENT = "02:00:5e:00:00:01", "02:00:5e:10:00:01"
-SCHEMAS = {"sensor": sensor.DISCOVERY_SCHEMA, "text": text.DISCOVERY_SCHEMA, "device_tracker": device_tracker.DISCOVERY_SCHEMA}
+SCHEMAS = {"sensor": sensor.DISCOVERY_SCHEMA, "text": text.DISCOVERY_SCHEMA, "device_tracker": device_tracker.DISCOVERY_SCHEMA,
+           "select": select.DISCOVERY_SCHEMA}
 
 
 def payloads(language: str) -> list[tuple[str, str]]:
     contract = Contract(LISTENER, "", language, "Wi-Fi listener (Docker)")
-    return [contract.info_config(), *contract.health_configs(), contract.follow_config(), *contract.slot_configs(),
+    return [contract.info_config(), *contract.health_configs(), contract.follow_config(), contract.log_level_config(),
+            *contract.slot_configs(),
             contract.client_config(CLIENT), contract.radio_config(RADIO), *contract.radio_measure_configs(RADIO)]
 
 

@@ -89,6 +89,9 @@ class Filter(unittest.TestCase):
     def test_filter_of_the_largest_list_fits_the_kernel(self) -> None:
         bssids = {f"02:00:5e:00:00:{i:02x}" for i in range(SLOTS * PER_SLOT)}
         self.assertLessEqual(len(compile_filter(capture_filter(bssids))) // 8, 4096)
+        # The longest expression: every BSSID on a radio of its own, each with its own hosts.
+        apart = {f"02:00:5e:{i:02x}:00:01" for i in range(SLOTS * PER_SLOT)}
+        self.assertLessEqual(len(compile_filter(capture_filter(apart))) // 8, 4096)
         self.assertEqual(len(compile_filter(NOTHING)) // 8, 4)
 
     def test_refused_expression(self) -> None:
@@ -97,7 +100,13 @@ class Filter(unittest.TestCase):
 
     def test_expression(self) -> None:
         self.assertEqual(capture_filter(set()), NOTHING)
-        self.assertEqual(capture_filter({AP_5}), f"wlan addr1 {AP_5} or wlan addr2 {AP_5} or wlan addr3 {AP_5}")
+        announcements = "wlan type mgt subtype beacon or wlan type mgt subtype probe-resp"
+        self.assertEqual(
+            capture_filter({AP_5, AP_24}),
+            f"wlan addr1 {AP_5} or wlan addr2 {AP_5} or wlan addr3 {AP_5} or wlan addr1 {AP_24} or wlan addr2 {AP_24} or wlan addr3 {AP_24}"
+            f" or (({announcements}) and ((wlan[16:4] = 0x02005e00 and wlan[20] = 0x00)))",
+            "two BSSIDs of one radio share one host term",
+        )
 
 
 class Plan(unittest.TestCase):

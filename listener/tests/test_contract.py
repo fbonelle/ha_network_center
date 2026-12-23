@@ -338,7 +338,7 @@ class _Card:
     def __init__(self) -> None:
         self.tuned: list[int] = []
 
-    async def tune(self, frequency: int) -> None:
+    async def tune(self, frequency: int, width: int = 20, centre: int | None = None) -> None:
         self.tuned.append(frequency)
 
 
@@ -539,7 +539,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((tuned["follow"], tuned["follow_since_ts"], tuned["frequencies"]), ("tuned", 1010, [5240]))
             card.tuned.clear()
             await asyncio.sleep(0.05)
-            self.assertEqual((card.tuned, s._tuned), ([], 5240), "it stays on that frequency")
+            self.assertEqual((card.tuned, s._tuned), ([], (5240, 80)), "it stays on that frequency, as wide as the radio announces")
             # Thirty seconds without a beacon: the radio is searched again.
             now[0] = 1041.0
             lost = await info()

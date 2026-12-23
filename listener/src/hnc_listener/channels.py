@@ -18,6 +18,31 @@ FALLBACK_FREQUENCIES = tuple(
 )
 
 
+# The widths the card may be tuned on, in MHz, the widest first. 320 MHz channels overlap
+# (two plans share the band): a radio that announces one is listened to on 160 MHz.
+WIDTHS = (160, 80, 40, 20)
+# Channels wider than 20 MHz are fixed blocks of each range of the 5 and 6 GHz bands: the
+# lower and upper edges of those ranges, in MHz. On 2.4 GHz a wide channel is wherever its
+# access point puts it, and nearly none uses one: that band is listened to on 20 MHz.
+_WIDE_RANGES = ((5170, 5330), (5490, 5730), (5735, 5895), (5945, 7125))
+
+
+def wide_centre(frequency: int, width: int) -> int | None:
+    """The centre in MHz of the ``width`` MHz channel that holds the 20 MHz channel at ``frequency``.
+
+    None when there is none: a width that is not 40, 80 or 160 MHz, the 2.4 GHz band, a
+    frequency outside the ranges, or a block that would end beyond its range (channels 132
+    to 144 hold an 80 MHz channel and no 160 MHz one).
+    """
+    if width not in (40, 80, 160):
+        return None
+    for low, high in _WIDE_RANGES:
+        if low < frequency < high:
+            start = low + (frequency - low) // width * width
+            return start + width // 2 if start + width <= high else None
+    return None
+
+
 def band_of(frequency: int) -> str | None:
     """``2.4``, ``5`` or ``6`` for a frequency in MHz, None outside the three bands."""
     if 2400 <= frequency < 2500:

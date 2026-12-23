@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.10
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.11
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -60,6 +60,14 @@ secrets:
     file: ./mqtt_password
 ```
 
+The image is published under two tags. Its exact version (`2026.12.3.11`) is the one
+qualified with the integration of the same number: use it to stay on a version you chose, and
+change it when you update the integration. `latest` follows the highest version released: use
+it to follow the releases without editing the file. A listener and an integration
+of different releases work together while they share the version of the
+[listener contract](../docs/listener-contract.md) (1 today), within which a release only adds
+fields; update both before relying on what a release adds.
+
 `docker compose up -d`, then the **Wi-Fi listener** device appears in Home Assistant under
 Settings → Devices & services → MQTT. Stopping the container puts the card back in station
 mode. The image carries a health check: `docker ps` shows the container `unhealthy` when the
@@ -75,6 +83,12 @@ look at its log, which says by one line what fails. A listener that stops for go
 one line too, and an exit code that names the cause: 1 the card, 2 the settings, 3 the
 capture (most often the `NET_RAW` and `NET_ADMIN` capabilities are missing), 4 the broker
 (for `remove` only), 70 anything else.
+
+A card whose radio is blocked is told as such in that line, before anything is asked of it.
+Blocked by a hardware switch or by the firmware of the host (rfkill hard block), it has to be
+switched on there. Blocked by the host (rfkill soft block), `rfkill unblock wifi` on the host
+lifts it. The listener does not lift a block itself: it changes nothing on the host beyond
+the mode of its own card.
 
 **Removing a listener.** Stop the container, then clear what it retained on the broker:
 
@@ -103,7 +117,48 @@ broker.
 | `AWAY_AFTER_SECONDS` | `300` | A client not heard for this long is away (30–86,400). |
 | `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). The listener keeps at most 512 clients: beyond, the one away for the longest leaves first. |
 | `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Logs carry counts only, never an address or a name. |
+| `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. The **Log level** entity of the listener changes it while it runs. See [Reading the log](#reading-the-log). |
+
+## Reading the log
+
+`docker logs wifi-listener` (or your log viewer) shows what the listener does. One line is one
+fact: the fact in words, then its counts as `key=value`.
+
+| Level | What it says |
+| --- | --- |
+| `ERROR` | The listener cannot do its work: the card, the capture, no usable frequency, the broker. |
+| `WARNING` | It works, degraded: what is degraded, and what happens next. |
+| `INFO` | Its life: the start, the card, the broker, the lists it receives, each sweep, a radio found or on another channel, the radio it follows, and a summary line every 15 minutes. |
+| `DEBUG` | Its decisions: each pass over the frequencies with the frames heard on each and the time a hop takes, why a sweep is due, what happens to each client. |
+
+A start, at `INFO`:
+
+```text
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.11 starting: language=en away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
+2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
+2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
+2026-12-23 09:00:03 INFO    Sweep of every frequency: reason=no_radio_heard frequencies=38 declared=6
+2026-12-23 09:00:05 INFO    Radio found: radio=1.2 band=5 channel=36 width=80 standard=wifi6
+2026-12-23 09:00:13 INFO    Sweep done: heard=5 of declared=6 on frequencies=3 in 10 s
+2026-12-23 09:00:13 INFO    Not heard in this sweep: radio=1.4
+2026-12-23 09:01:03 INFO    Summary: state=listening broker=connected radios_heard=5 of declared=6 clients_present=7 of known=7 frames_per_minute=4210 dropped_per_minute=0 frequencies=3 following=off published=31
+```
+
+No line carries an address, a network name or a topic, at any level. A radio is named by its
+place in the lists Network Center writes: `radio=1.4` is the fourth BSSID of **BSSIDs to
+listen to 1**, in the order that entity shows them in Home Assistant. A client is named by a
+number (`client=12`) that only means something until the listener restarts.
+
+A sweep says why it runs: `first_sweep`, `no_radio_heard`, `radio_not_found` (a declared BSSID
+never heard, looked for again after one minute, then less and less often, up to every 30 minutes), `radio_silent` (a radio that stopped
+beaconing where it was, without having announced where it went), `periodic` (every six hours) or `followed_radio_silent`. A sweep that
+finds the same radios as the one before is only told at `DEBUG`, so a listener out of reach of
+a radio does not repeat itself.
+
+To look closer, choose `DEBUG` in the **Log level** entity of the listener's device in Home
+Assistant: it applies at once and no restart is needed. The listener returns to the level of
+`LOG_LEVEL` when it restarts, so a level raised for a diagnosis does not stay.
 
 ## The broker account
 
@@ -147,7 +202,18 @@ not made to publish anywhere else on the listener's behalf.
 ## What to expect
 
 One card hears one channel at a time: with access points on several channels, the listener
-goes from one to the other, so a client that sends little may be heard a few seconds late. It
+goes from one to the other, so a client that sends little may be heard a few seconds late. On
+the frequency of a declared radio it listens on a channel as wide as that radio announces
+(40, 80 or 160 MHz), when the card accepts it: a card left on 20 MHz hears only the narrow
+frames of a wider radio, and its clients less often. The log says when a width is refused,
+and the listener's status which width it listens on (`widths`). A card of an older Wi-Fi
+generation than your access points (a Wi-Fi 6 card and Wi-Fi 7 access points, for instance)
+does not decode the frames sent in the newer format: their clients are heard through the
+others. An access point may announce several of its networks with a single beacon (usual on
+6 GHz and with Wi-Fi 7): the listener reads in that beacon the networks you declared, so a
+network that never beacons itself is heard like the others, and it keeps nothing of the
+networks you did not declare. A radio that changes channel announces it beforehand: the listener then also listens
+where the radio says it goes, and hears it again as soon as it has moved. It
 hears 6 GHz when its card does (see below). To hear the clients of one radio all the time, choose that radio as the
 listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
 changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the
@@ -159,6 +225,10 @@ neighbour's phone that knows the network name) is not a client and is never publ
 address of every device that does exchange with a declared BSSID, a visitor's included, is
 kept on the broker and in Home Assistant until it has not been heard for `FORGET_AFTER_DAYS`
 (seven days by default); a phone that uses a private address is kept under that address.
+A Wi-Fi 7 device connected on several links at once sends from one address per link: the
+listener publishes it under the address your router knows it by, which the device names when
+it joins. A device that joined before the listener could hear it appears under the address
+of its link until it joins again.
 
 A listener reports what is on the air and identifies no sender: anyone within radio range can
 send a beacon that carries one of your BSSIDs, and the channel, the protection or the load such
@@ -180,6 +250,22 @@ it the 6 GHz radios only when it hears that band. With more channels to go throu
 that looks for a radio takes longer (a quarter of a second per channel, 24 more channels in
 Europe); **Radio to follow** avoids it. This part is covered by tests on synthetic frames and
 has not been run on a 6 GHz card yet.
+
+## What was checked on a real card
+
+Every part of the listener is covered by tests on synthetic frames, with a card, a capture and
+a broker that are not real. On a real card, this much was checked, with version 2026.12.3.10,
+an Intel Wi-Fi 6 card (`iwlwifi` driver, 2.4 and 5 GHz) on Fedora, a Mosquitto broker and Home
+Assistant 2026.12.3: the card enters monitor mode and stays in it, the listener receives its
+BSSIDs from Network Center, finds the declared radios on both bands with their channel, width,
+generation and protection, publishes the clients it hears, and uses about 6 % of one
+processor core and 50 MB of memory.
+
+Not checked on a real card yet: what version 2026.12.3.11 adds (listening on a wide channel,
+following an announced change of channel, multi-link clients, networks hosted by another
+beacon), 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
+otherwise, [open an issue](https://github.com/fbonelle/ha_network_center/issues) with the log
+of the listener at `DEBUG`, which carries no address.
 
 ## In Network Center
 

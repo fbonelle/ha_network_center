@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.10
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.11
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,6 +61,15 @@ secrets:
     file: ./mqtt_password
 ```
 
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.11`) est celle
+qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
+et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
+publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
+intégration de versions différentes fonctionnent ensemble tant qu'ils partagent la version du
+[contrat de l'écouteur](../docs/listener-contract.md) (1 aujourd'hui), au sein de laquelle une
+version ne fait qu'ajouter des champs ; mettez les deux à jour avant de compter sur ce qu'une
+version ajoute.
+
 `docker compose up -d`, puis l'appareil **Écouteur Wi-Fi** apparaît dans Home Assistant sous
 Paramètres → Appareils et services → MQTT. Arrêter le conteneur remet la carte en mode
 station. L'image porte un contrôle de santé : `docker ps` indique le conteneur `unhealthy`
@@ -76,6 +85,12 @@ demande un coup d'œil à son journal, qui dit en une ligne ce qui échoue. Un �
 s'arrête pour de bon finit lui aussi par une ligne, et par un code de sortie qui nomme la
 cause : 1 la carte, 2 les réglages, 3 la capture (le plus souvent, les capacités `NET_RAW` et
 `NET_ADMIN` manquent), 4 le serveur MQTT (pour `remove` seulement), 70 tout le reste.
+
+Une carte dont la radio est bloquée est annoncée comme telle dans cette ligne, avant qu'on ne
+lui demande quoi que ce soit. Bloquée par un interrupteur matériel ou par le micrologiciel de
+l'hôte (blocage rfkill matériel), elle doit y être rallumée. Bloquée par l'hôte (blocage
+rfkill logiciel), `rfkill unblock wifi` sur l'hôte la débloque. L'écouteur ne lève pas un
+blocage lui-même : il ne change rien sur l'hôte au-delà du mode de sa propre carte.
 
 **Retirer un écouteur.** Arrêtez le conteneur, puis effacez ce qu'il a laissé sur le serveur
 MQTT :
@@ -105,7 +120,52 @@ retenus sous `ha_network_center/listener/<id>/` et
 | `AWAY_AFTER_SECONDS` | `300` | Un client non entendu depuis ce délai est absent (30 à 86 400). |
 | `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). L'écouteur garde au plus 512 clients : au-delà, celui qui est absent depuis le plus longtemps part le premier. |
 | `DWELL_MS` | `250` | Temps passé sur chaque canal quand il y en a plusieurs (120 à 5 000). |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Les journaux ne portent que des comptes, jamais une adresse ni un nom. |
+| `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. L'entité **Niveau de journal** de l'écouteur le change pendant qu'il tourne. Voir [Lire le journal](#lire-le-journal). |
+
+## Lire le journal
+
+`docker logs wifi-listener` (ou votre visionneuse de journaux) montre ce que fait l'écouteur.
+Une ligne dit un fait : le fait en clair, puis ses chiffres sous la forme `clé=valeur`. Le
+journal est en anglais.
+
+| Niveau | Ce qu'il dit |
+| --- | --- |
+| `ERROR` | L'écouteur ne peut plus faire son travail : la carte, la capture, aucune fréquence utilisable, le broker. |
+| `WARNING` | Il fonctionne en dégradé : ce qui est dégradé, et ce qui va se passer. |
+| `INFO` | Sa vie : le démarrage, la carte, le broker, les listes reçues, chaque balayage, une radio trouvée ou passée sur un autre canal, la radio suivie, et une ligne de synthèse toutes les 15 minutes. |
+| `DEBUG` | Ses décisions : chaque passage sur les fréquences, avec les trames entendues sur chacune et la durée d'un saut, la raison d'un balayage, ce qui arrive à chaque client. |
+
+Un démarrage, au niveau `INFO` :
+
+```text
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.11 starting: language=fr away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
+2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
+2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
+2026-12-23 09:00:03 INFO    Sweep of every frequency: reason=no_radio_heard frequencies=38 declared=6
+2026-12-23 09:00:05 INFO    Radio found: radio=1.2 band=5 channel=36 width=80 standard=wifi6
+2026-12-23 09:00:13 INFO    Sweep done: heard=5 of declared=6 on frequencies=3 in 10 s
+2026-12-23 09:00:13 INFO    Not heard in this sweep: radio=1.4
+2026-12-23 09:01:03 INFO    Summary: state=listening broker=connected radios_heard=5 of declared=6 clients_present=7 of known=7 frames_per_minute=4210 dropped_per_minute=0 frequencies=3 following=off published=31
+```
+
+Aucune ligne ne porte d'adresse, de nom de réseau ni de sujet MQTT, à aucun niveau. Une radio
+est désignée par sa place dans les listes qu'écrit Centre réseau : `radio=1.4` est le
+quatrième BSSID de **BSSID à écouter 1**, dans l'ordre où cette entité les affiche dans Home
+Assistant. Un client est désigné par un numéro (`client=12`) qui n'a de sens que jusqu'au
+redémarrage de l'écouteur.
+
+Un balayage dit pourquoi il a lieu : `first_sweep` (le premier), `no_radio_heard` (aucune
+radio entendue), `radio_not_found` (un BSSID déclaré jamais entendu, recherché au bout d'une minute,
+puis de moins en moins souvent, jusqu'à toutes les 30 minutes), `radio_silent` (une radio qui n'émet plus là où elle était), `periodic` (toutes
+les six heures) ou `followed_radio_silent` (la radio suivie n'est plus entendue). Un balayage
+qui retrouve les mêmes radios que le précédent n'est dit qu'au niveau `DEBUG` : un écouteur
+hors de portée d'une radio ne se répète pas.
+
+Pour regarder de plus près, choisissez `DEBUG` dans l'entité **Niveau de journal** de
+l'appareil de l'écouteur dans Home Assistant : le changement s'applique aussitôt, sans
+redémarrage. L'écouteur revient au niveau de `LOG_LEVEL` à son redémarrage : un niveau relevé
+pour un diagnostic ne reste pas.
 
 ## Le compte MQTT de l'écouteur
 
@@ -152,7 +212,19 @@ Assistant n'est amené à publier nulle part ailleurs pour le compte de l'écout
 
 Une carte entend un canal à la fois : avec des bornes sur plusieurs canaux, l'écouteur passe
 de l'un à l'autre, et un client qui émet peu peut être entendu avec quelques secondes de
-retard. Il entend le 6 GHz quand sa carte l'entend (voir plus bas). Pour entendre en permanence les clients d'une radio,
+retard. Sur la fréquence d'une radio déclarée, il écoute un canal aussi large que celui
+qu'annonce cette radio (40, 80 ou 160 MHz), quand la carte l'accepte : une carte laissée en
+20 MHz n'entend que les trames étroites d'une radio plus large, et ses clients moins souvent.
+Le journal dit quand une largeur est refusée, et l'état de l'écouteur sur quelle largeur il
+écoute (`widths`). Une carte d'une génération Wi-Fi plus ancienne que vos bornes (une carte
+Wi-Fi 6 et des bornes Wi-Fi 7, par exemple) ne décode pas les trames émises dans le format
+plus récent : leurs clients sont entendus à travers les autres. Une borne peut annoncer
+plusieurs de ses réseaux par une seule balise (courant en 6 GHz et en Wi-Fi 7) : l'écouteur
+lit dans cette balise les réseaux que vous avez déclarés, si bien qu'un réseau qui n'émet
+jamais sa propre balise est entendu comme les autres, et il ne garde rien des réseaux que
+vous n'avez pas déclarés. Une radio qui change de canal
+l'annonce à l'avance : l'écouteur écoute alors aussi là où elle dit aller, et la réentend dès
+qu'elle a changé. Il entend le 6 GHz quand sa carte l'entend (voir plus bas). Pour entendre en permanence les clients d'une radio,
 choisissez-la comme **Radio à suivre** de l'écouteur dans Centre réseau : l'écouteur reste sur
 cette radio, la suit si elle change de canal, et laisse de côté les radios des autres canaux.
 Le signal qu'il publie (`listener_rssi`) dit comment
@@ -165,6 +237,10 @@ client et n'est jamais publié. L'adresse de chaque appareil qui échange bel et
 BSSID déclaré, celui d'un visiteur compris, est gardée sur le serveur MQTT et dans Home
 Assistant tant qu'il n'est pas resté `FORGET_AFTER_DAYS` sans être entendu (sept jours par
 défaut) ; un téléphone qui utilise une adresse privée est gardé sous cette adresse.
+Un appareil Wi-Fi 7 connecté sur plusieurs liens à la fois émet depuis une adresse par lien :
+l'écouteur le publie sous l'adresse que votre routeur lui connaît, que l'appareil nomme en se
+connectant. Un appareil connecté avant que l'écouteur ait pu l'entendre apparaît sous
+l'adresse de son lien jusqu'à sa prochaine connexion.
 
 Un écouteur rapporte ce qui passe sur les ondes et n'identifie aucun émetteur : toute personne
 à portée radio peut émettre une balise qui porte l'un de vos BSSID, et le canal, la sécurité ou
@@ -188,6 +264,22 @@ entend cette bande. Avec plus de canaux à parcourir, le passage qui cherche une
 plus longtemps (un quart de seconde par canal, 24 canaux de plus en Europe) ; **Radio à
 suivre** l'évite. Cette partie est couverte par des tests sur des trames synthétiques et n'a
 pas encore tourné sur une carte 6 GHz.
+
+## Ce qui a été vérifié sur une vraie carte
+
+Chaque partie de l'écouteur est couverte par des tests sur des trames synthétiques, avec une
+carte, une capture et un broker qui ne sont pas réels. Sur une vraie carte, voici ce qui a
+été vérifié, avec la version 2026.12.3.10, une carte Intel Wi-Fi 6 (pilote `iwlwifi`, 2,4 et
+5 GHz) sous Fedora, un broker Mosquitto et Home Assistant 2026.12.3 : la carte passe en mode
+moniteur et y reste, l'écouteur reçoit ses BSSID du Centre réseau, trouve les radios déclarées
+sur les deux bandes avec leur canal, leur largeur, leur génération et leur sécurité, publie
+les clients qu'il entend, et consomme environ 6 % d'un cœur de processeur et 50 Mo de mémoire.
+
+Pas encore vérifié sur une vraie carte : ce qu'ajoute la version 2026.12.3.11 (écoute sur un
+canal large, suivi d'un changement de canal annoncé, clients multi-liens, réseaux hébergés par
+une autre balise), le 6 GHz, la **Radio à suivre**, et les cartes d'autres fabricants. Si
+votre carte se comporte autrement, [ouvrez une fiche](https://github.com/fbonelle/ha_network_center/issues)
+avec le journal de l'écouteur en `DEBUG`, qui ne contient aucune adresse.
 
 ## Dans Centre réseau
 

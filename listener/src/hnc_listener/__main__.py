@@ -17,6 +17,7 @@ from pathlib import Path
 
 import aiomqtt
 
+from . import logs
 from .capture import CaptureError
 from .config import ConfigError, load
 from .radio import RadioError
@@ -109,11 +110,8 @@ async def _remove() -> int:
 def main() -> int:
     if sys.argv[1:] == ["health"]:
         return _health()
-    level = os.environ.get("LOG_LEVEL", "INFO").upper()
-    logging.basicConfig(
-        level=level if level in ("DEBUG", "INFO", "WARNING", "ERROR") else "INFO",
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    # The level of the start; the "Log level" entity of the listener changes it while it runs.
+    logs.configure(logs.level_of(os.environ.get("LOG_LEVEL")))
     if sys.argv[1:] == ["remove"]:
         return asyncio.run(_remove())
     return asyncio.run(_serve())

@@ -633,6 +633,13 @@ class FollowTests(TestCase):
         self.assertIsNone(index.listeners[SECOND].follow, "an older listener has none")
         self.assertEqual((index.listeners[LISTENER].slots, index.listeners[LISTENER].radios), ({}, []), "it is neither a slot nor a radio")
 
+    def test_the_entity_that_chooses_the_log_level_is_no_slot_no_radio_and_nothing_to_follow(self):
+        index = ListenerIndex.read(registry(entry("select.listener_log_level", "log_level"), entry("sensor.listener_status", "status"),
+                                            entry("text.listener_bssids_1", "bssids_1")))
+        found = index.listeners[LISTENER]
+        self.assertEqual((found.slots, found.radios, found.follow), ({1: "text.listener_bssids_1"}, [], None),
+                         "an entity of the listener that Network Center neither reads nor writes")
+
     def test_the_stored_choice_is_read_field_by_field(self):
         self.assertEqual(chosen_radios({LISTENER: " 5E-E9-31-7A-40-06 ", SECOND: "nothing", "wide": UP_5, 3: UP_5,
                                         "020000000003": "01:00:5e:00:00:01", "020000000004": None}), {LISTENER: UP_5})
