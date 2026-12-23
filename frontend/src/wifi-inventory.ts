@@ -26,11 +26,12 @@ class WifiInventory {
   private list = document.createElement("div");
   private rows: WifiSource[] = [];
   private busy = false;
+  private read = false;
   private sortColumn = 0;
   private ascending = true;
   private messages?: TopologyMessages;
   private selected = new Set<string>();
-  constructor(private hass: () => TopologyHass | undefined) {
+  constructor(private hass: () => TopologyHass | undefined, private plural: (forms: PluralForms, count: number) => string) {
     this.list.className = "scroll-list";
     this.all.type = "checkbox";
     this.filter.add(new Option("SSID + BSSID",""));
@@ -63,6 +64,8 @@ class WifiInventory {
   reset() {
     this.element.open = false;
     this.rows = [];
+    this.read = false;
+    this.summarize();
     this.selected.clear();
     this.status.textContent = "";
     this.list.replaceChildren();
@@ -70,7 +73,7 @@ class WifiInventory {
   localize(m: TopologyMessages) {
     if (this.messages === m) return;
     this.messages = m;
-    this.title.textContent = m.wifi_sources;
+    this.summarize();
     this.filter.setAttribute("aria-label",m.sources);
     this.pendingLabel.textContent = m.to_enable;
     this.refresh.textContent = m.refresh;
@@ -165,10 +168,26 @@ class WifiInventory {
         status.textContent = row.disabled ? m.source_quality.disabled : m.enabled;
       }
     }
+    // Drawn as blocks where three columns do not fit, the table is still read as a table.
+    table.setAttribute("role", "table");
+    for (const part of table.tHead ? [table.tHead, body] : [body]) part.setAttribute("role", "rowgroup");
+    for (const row of table.rows) {
+      row.setAttribute("role", "row");
+      for (const cell of row.cells) cell.setAttribute("role", cell.localName === "th" ? "columnheader" : "cell");
+    }
     this.list.replaceChildren(table);
     if (!rows.length && !this.busy) this.list.append(m.no_sources_found);
   }
-  private async load(enable?: string[]) {
+  /** The title of the closed list, with the entities it holds once they were read. */
+  private summarize() {
+    const m = this.messages;
+    if (!m) return;
+    const words = m.source_settings;
+    const found = new Set(this.rows.map(row => row.entity)).size;
+    summarize(this.title, m.wifi_sources, this.read ? this.plural(pluralForms(words, "wifi"), found) : "");
+    this.title.prepend(equipmentIcon("device", "mdi:wifi"));
+  }
+  async load(enable?: string[]) {
     const hass = this.hass();
     if (!hass || this.busy) return;
     this.busy = true;
@@ -178,10 +197,17 @@ class WifiInventory {
       const result = await hass.callWS<WifiInventoryResult>({type:"ha_network_center/wifi_sources", ...(enable ? {enable} : {})});
       if (this.hass()?.connection !== hass.connection) return;
       this.rows = result.rows;
+      this.read = true;
+      this.summarize();
       this.selected.clear();
       this.status.textContent = enable ? [m.enabled + " · " + result.enabled.length,
         m.skipped + " · " + result.skipped.length].join(" · ") : [m.enabled+" · "+new Set(result.rows.filter(row=>!row.disabled).map(row=>row.entity)).size, m.to_enable+" · "+new Set(result.rows.filter(row=>this.eligible(row)).map(row=>row.entity)).size].join(" | ");
-    } catch { this.status.textContent = m.monitoring_sources_unavailable; }
+    } catch {
+      this.status.textContent = m.monitoring_sources_unavailable;
+      // What could not be read again is no longer counted; a refused activation leaves the count as it was.
+      if (!enable) this.read = false;
+      this.summarize();
+    }
     finally { this.busy = false; this.draw(); }
   }
 }

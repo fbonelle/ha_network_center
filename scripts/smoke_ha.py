@@ -494,7 +494,12 @@ async def verify_native_localization(hass):
         "en": "Network Center", "fr": "Topologie réseau", "es": "Topología de red",
         "it": "Topologia di rete", "de": "Netzwerktopologie", "ca": "Topologia de xarxa",
         "nl": "Netwerktopologie",
+        "pl": "Centrum sieci", "pt-BR": "Central de rede", "hu": "Hálózati központ",
+        "ro": "Centru de rețea", "sv": "Nätverkscenter", "cs": "Centrum sítě",
+        "da": "Netværkscenter", "nb": "Nettverkssenter", "fi": "Verkkokeskus", "uk": "Центр мережі",
     }
+    from custom_components.ha_network_center.const import CATALOG_LANGUAGES
+    assert set(names) == {"en", *CATALOG_LANGUAGES}
     prefix = f"component.{DOMAIN}"
     for language, name in names.items():
         entities = await async_get_translations(hass, language, "entity", [DOMAIN])
@@ -520,7 +525,7 @@ async def verify_native_localization(hass):
         assert errors[f"{prefix}.exceptions.invalid_stored_configuration.message"]
         assert "{count}" in errors[f"{prefix}.exceptions.address_alert_dependents.message"]
         assert options[f"{prefix}.options.step.supervision.data.backbone_ip_alert"]
-    print("Home Assistant loaded native entity, options, exception and Repairs catalogs for seven locales")
+    print(f"Home Assistant loaded native entity, options, exception and Repairs catalogs for {len(names)} locales")
 
 
 async def verify_backup_and_removal(hass, entry):
@@ -1709,6 +1714,7 @@ nodes:
             await hass.services.async_call("switch", "turn_on", {"entity_id": control_ids["supervision_enabled"]}, blocking=True)
             await hass.async_block_till_done()
             assert entry.runtime_data.get_snapshot()["paused_since"] is None
+            await verify_damaged_stores(hass, entry)
             await hass.config_entries.async_remove(entry.entry_id)
             await hass.async_block_till_done()
             assert not async_panel_exists(hass, PANEL_PATH)
@@ -1725,6 +1731,39 @@ nodes:
                   "YAML transfer, WAN monitoring, registry discovery and source repairs passed")
         finally:
             await hass.async_stop(force=True)
+
+
+async def verify_damaged_stores(hass, entry):
+    """A damaged record of a store is set aside alone and the integration still starts.
+
+    Each store holds fourteen damaged records and a sound one; the log, checked at the end of this
+    script, counts the fourteen.
+    """
+    from custom_components.ha_network_center.absence_alerts import absence_store
+    from custom_components.ha_network_center.inventory_monitor import history_store
+
+    waiting = {"kind": "notification", "id": "sound", "phase": "ready", "names": ["Synthetic newcomer"]}
+    alert = {"kind": "group", "notification_id": "synthetic", "title": "Synthetic", "message": "Synthetic",
+             "at": "2026-01-01T00:00:00+00:00", "target": None, "phase": "ready"}
+    # The type of each field is wrong in every way JSON allows, a list and a mapping included.
+    damaged = ([], ["ready"], {}, {"ready": 1}, 5, True, None)
+    stores = {
+        "discovery": (history_store, {"seen": [], "last": "2026-01-01T00:00:00+00:00", "count": 0,
+                      "outputs": [*({**waiting, "phase": value} for value in damaged), *({**waiting, "kind": value} for value in damaged), waiting]}),
+        "alerts": (absence_store, {"pending": {**{f"phase{index}": {**alert, "phase": value} for index, value in enumerate(damaged)},
+                                               **{f"kind{index}": {**alert, "kind": value} for index, value in enumerate(damaged)}, "sound": alert}}),
+    }
+    for name, (open_store, content) in stores.items():
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        store = open_store(hass, entry.entry_id)
+        former = await store.async_load()
+        await store.async_save(content)
+        assert await hass.config_entries.async_setup(entry.entry_id), f"A damaged {name} store must not prevent the start"
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await store.async_save(former or {})
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 class CoreDeprecations(logging.Handler):
@@ -1756,7 +1795,8 @@ if __name__ == "__main__":
                      "WAN status changed", "Topology configuration form applied", "Prepared discovery form", "Discovery exclusions updated", "Missing supervision sources repair updated",
                      "Missing supervision sources repair resolved", "Source association conflicts repair resolved",
                      "Opened settings from source repair: scope=node", "Opened settings from source repair: scope=wan",
-                     "Topology configuration form rejected: reason=duplicate_device"):
+                     "Topology configuration form rejected: reason=duplicate_device",
+                     "Discarded malformed discovery delivery records: count=14", "Set aside unreadable queued alerts: count=14"):
         assert expected in messages, expected
     for private in ("Synthetic device", "Imported device", "binary_sensor.synthetic",
                     "02:00:00:00:00:01", "private_yaml_sentinel", "binary_sensor.synthetic_repair_missing", "sensor.synthetic_download", "Synthetic configured switch",

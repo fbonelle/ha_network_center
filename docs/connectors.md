@@ -75,7 +75,7 @@ Add code only for what the generic reading gets wrong. Each place below has one 
 | `discovery.py` | A router whose trackers do not declare `source_type: router`: add its platform where trackers are selected for the inventory, and skip trackers that describe the infrastructure itself. |
 | `source_repairs.py` | A known misconfiguration of the source that withholds evidence (for example an option to turn on): raise a repair that says what to change. |
 | `config_flow.py` | Entity selectors that should offer the new integration's entities, filtered by integration and device class. |
-| Translations | Every new user-facing text in the seven locales (`en`, `fr`, `es`, `it`, `de`, `ca`, `nl`), native strings under `translations/`, panel strings in the `messages-*.ts` catalogues. |
+| Translations | Every new user-facing text in every locale (`en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`), native strings under `translations/`, panel strings in the `messages-*.ts` catalogues. |
 
 ### Rules for the reading
 
@@ -188,5 +188,5 @@ Advertised services and device types enrich a device; they never create one.
 - [ ] Adapter profile row in the [network source contract](network-sources.md) for a router,
       access point or box.
 - [ ] Specification updated when the change alters what a kind of evidence may prove.
-- [ ] Translations in the seven locales for any new text.
+- [ ] Translations in every locale for any new text.
 - [ ] Logs checked for redaction on the new path.

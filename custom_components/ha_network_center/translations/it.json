@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "L’indirizzo è nell’intervallo DHCP: riservane uno sul router perché smetta di cambiare"
+    },
+    "new_device_title": {
+      "message": "Nuovo dispositivo: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} nuovi dispositivi"
+    },
+    "new_device_manufacturer": {
+      "message": "Produttore: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Modello: {model}"
+    },
+    "new_device_wired": {
+      "message": "Cavo"
+    },
+    "new_device_router": {
+      "message": "visto da {router}"
+    },
+    "new_device_network": {
+      "message": "rete {network}"
+    },
+    "new_device_announced": {
+      "message": "Nome annunciato dal dispositivo ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "Nell’inventario: {name}"
+    },
+    "new_device_interface": {
+      "message": "Probabilmente un’interfaccia di {name}"
+    },
+    "new_device_private": {
+      "message": "Indirizzo MAC privato: potrebbe essere un dispositivo che conosci già"
+    },
+    "new_device_private_short": {
+      "message": "indirizzo privato"
+    },
+    "new_device_seen": {
+      "message": "Visto per la prima volta alle {time}"
+    },
+    "new_device_more": {
+      "message": "… e altri {count}"
+    },
+    "new_device_open": {
+      "message": "Apri la scheda"
+    },
+    "new_device_open_all": {
+      "message": "Vedi i nuovi dispositivi"
     }
   },
   "options": {

@@ -86,9 +86,9 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
       || (!!this.selection && group.members.includes(this.selection));
     const silent = (node: TopologyNode) => node.effective_status === "offline" || node.effective_status === "unreachable";
     const result = diagramWithGroups(nodes, groups, unfolded, (group, members) => {
-      const [one, other] = group.medium === "wifi" ? [m.home.wifi_clients_one, m.home.wifi_clients_other]
-        : group.medium === "wired" ? [m.group_wired_one, m.group_wired_other] : [m.group_devices_one, m.group_devices_other];
-      const label = this.plural(one, other, members.length);
+      const forms = group.medium === "wifi" ? pluralForms(m.home, "wifi_clients")
+        : pluralForms(m, group.medium === "wired" ? "group_wired" : "group_devices");
+      const label = this.plural(forms, members.length);
       const down = members.filter(silent).length;
       groupInfo.set(group.id, {group, members, silent: down, label});
       // The handle stands in the tree as a device would: its wire lives while one member answers.
@@ -375,7 +375,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
       handle.style.top = `${point.y + 1}px`;
       handle.setAttribute("aria-expanded", String(open));
       const parentName = drawnDevices.find(item => item.node_id === info.group.parent)?.name ?? "";
-      const silentText = info.silent ? this.plural(this.messages.group_offline_one, this.messages.group_offline_other, info.silent) : "";
+      const silentText = info.silent ? this.plural(pluralForms(this.messages, "group_offline"), info.silent) : "";
       handle.setAttribute("aria-label", [this.format(open ? this.messages.group_collapse : this.messages.group_expand,
         {group: info.label, name: parentName}), silentText].filter(Boolean).join(" · "));
       handle.title = [info.label, silentText].filter(Boolean).join(" · ");

@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.11
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.12
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -60,7 +60,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-The image is published under two tags. Its exact version (`2026.12.3.11`) is the one
+The image is published under two tags. Its exact version (`2026.12.3.12`) is the one
 qualified with the integration of the same number: use it to stay on a version you chose, and
 change it when you update the integration. `latest` follows the highest version released: use
 it to follow the releases without editing the file. A listener and an integration
@@ -109,7 +109,7 @@ broker.
 | --- | --- | --- |
 | `LISTENER_INTERFACE` | required | The Wi-Fi interface to listen with. |
 | `LISTENER_NAME` | the translated "Wi-Fi listener" | Name of the device in Home Assistant. |
-| `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. The entity identifiers stay in English. |
+| `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. The entity identifiers stay in English. |
 | `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on the host of the broker itself, to avoid across a network you do not control. |
@@ -134,7 +134,7 @@ fact: the fact in words, then its counts as `key=value`.
 A start, at `INFO`:
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.11 starting: language=en away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.12 starting: language=en away_after=300s dwell=250ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -261,9 +261,12 @@ BSSIDs from Network Center, finds the declared radios on both bands with their c
 generation and protection, publishes the clients it hears, and uses about 6 % of one
 processor core and 50 MB of memory.
 
-Not checked on a real card yet: what version 2026.12.3.11 adds (listening on a wide channel,
-following an announced change of channel, multi-link clients, networks hosted by another
-beacon), 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
+With version 2026.12.3.11, the same card also listened on 80 MHz channels. It refused 160 MHz,
+and the listener went on with 80 MHz, as it does for any width a card refuses. It used about
+2 % of one processor core and 35 MB of memory, and dropped no frame.
+
+Not checked on a real card yet: following an announced change of channel, multi-link clients,
+networks hosted by another beacon, 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
 otherwise, [open an issue](https://github.com/fbonelle/ha_network_center/issues) with the log
 of the listener at `DEBUG`, which carries no address.
 

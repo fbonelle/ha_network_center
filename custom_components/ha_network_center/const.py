@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.11"
+VERSION = "2026.12.3.12"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -56,7 +56,7 @@ ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
 # The quality charts and their drawing library, loaded only when the Quality tab opens.
 CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"
 # The frontend's languages other than English, each a script the panel loads when a reader needs it.
-CATALOG_LANGUAGES = ("ca", "de", "es", "fr", "it", "nl")
+CATALOG_LANGUAGES = ("ca", "cs", "da", "de", "es", "fi", "fr", "hu", "it", "nb", "nl", "pl", "pt-BR", "ro", "sv", "uk")
 CATALOG_URL = f"/ha_network_center/{VERSION}/catalog-{{language}}.js"
 
 AUTO_DISCOVERY = "automatic_discovery"

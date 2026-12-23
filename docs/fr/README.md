@@ -70,7 +70,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **À votre façon**
 
-- **Un panneau latéral et onze cartes Lovelace**, en sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
+- **Un panneau latéral et onze cartes Lovelace**, en dix-sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
 - **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
 - **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
 

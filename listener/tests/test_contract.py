@@ -281,11 +281,17 @@ class Settings(unittest.TestCase):
                     self.assertEqual(load({**base, "MQTT_PASSWORD_FILE": str(secret)}).mqtt_password, read,
                                      "only the line ending after the password is taken off")
 
+    def test_a_language_is_recognised_whatever_its_case(self) -> None:
+        base = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
+        for written, read in (("pt-BR", "pt-BR"), ("pt-br", "pt-BR"), ("UK", "uk"), ("", "en")):
+            with self.subTest(written=written):
+                self.assertEqual(load({**base, "LISTENER_LANGUAGE": written}).language, read)
+
     def test_refusals_name_the_variable_only(self) -> None:
         cases = {
             "LISTENER_INTERFACE": {"MQTT_HOST": "broker.test"},
             "MQTT_PORT": {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "MQTT_PORT": "70000"},
-            "LISTENER_LANGUAGE": {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "LISTENER_LANGUAGE": "pt"},
+            "LISTENER_LANGUAGE": {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "LISTENER_LANGUAGE": "xx"},
             "MQTT_PASSWORD_FILE": {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "MQTT_PASSWORD_FILE": "/nonexistent/x"},
         }
         for variable, env in cases.items():

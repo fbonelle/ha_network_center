@@ -52,7 +52,7 @@ const privateAddress = (address: string) => {
 function planTools(nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: AddressPlanHandlers) {
   const words = locale.messages.plan, language = locale.language;
   const format = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
-  const plural = (one: string, other: string, count: number) => format(new Intl.PluralRules(language).select(count) === "one" ? one : other, {count});
+  const plural = (forms: PluralForms, count: number) => format(pluralText(forms, language, count), {count});
   const byId = new Map(nodes.map(node => [node.node_id, node]));
   const button = (label: string, kind: string, onClick: () => void) => {
     const control = document.createElement("button");
@@ -107,7 +107,7 @@ function planFindingCards(plan: AddressPlan, nodes: TopologyNode[], locale: Retu
   findings.className = "plan-findings";
   if (found.unreserved?.length) {
     findings.append(finding("warning", words.f_unreserved_title, words.f_unreserved_text, found.unreserved.map(id => equipment(id, ipOf(id))),
-      handlers.declareReserved ? button(plural(words.f_unreserved_action_one, words.f_unreserved_action_other, found.unreserved.length),
+      handlers.declareReserved ? button(plural(pluralForms(words, "f_unreserved_action"), found.unreserved.length),
         "secondary", () => handlers.declareReserved!(found.unreserved!)) : undefined));
   }
   if (found.changed?.length) {
@@ -152,7 +152,7 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
                           handlers: AddressPlanHandlers) {
   const {words, language, format, plural, byId, button, equipment} = planTools(nodes, locale, handlers);
   // What a count is a count of, in the singular or the plural.
-  const count = (kind: PlanCount, value: number) => plural(words[("fig_" + kind + "_one") as "fig_free_one"], words[("fig_" + kind + "_other") as "fig_free_other"], value);
+  const count = (kind: PlanCount, value: number) => plural(pluralForms(words, `fig_${kind}`), value);
   const intro = document.createElement("p");
   intro.className = "plan-intro";
   intro.textContent = plans === null ? words.waiting : plans.length ? words.intro : words.none;
@@ -202,9 +202,9 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
       // In the DHCP range, the addresses the router keeps for one equipment are told apart.
       const reserved = kind === "dhcp" ? plan.addresses.filter(entry => entry.kind === "reserved"
         && addressNumber(entry.ip) >= addressNumber(first) && addressNumber(entry.ip) <= addressNumber(last)).length : 0;
-      span.textContent = [format(words.span, {first, last}), plural(words.addresses_one, words.addresses_other, size),
+      span.textContent = [format(words.span, {first, last}), plural(pluralForms(words, "addresses"), size),
         used.toLocaleString(language) + " " + count("occupied", used),
-        ...(reserved ? [plural(words.of_reserved_one, words.of_reserved_other, reserved)] : []),
+        ...(reserved ? [plural(pluralForms(words, "of_reserved"), reserved)] : []),
         count("free", size - used)].join(" · ");
       item.append(name, span);
       ranges.append(item);
@@ -251,7 +251,7 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
     // An address stays counted for the equipment that held it last: those that do not answer now are told.
     const silent = plan.addresses.filter(entry => entry.node_id && planSilent(byId.get(entry.node_id))).length;
     figure(counts.occupied, "occupied", "", " · " + count("free", counts.free)
-      + (silent ? " · " + plural(words.silent_one, words.silent_other, silent) : ""));
+      + (silent ? " · " + plural(pluralForms(words, "silent"), silent) : ""));
     if (counts.reserved) figure(counts.reserved, "reserved");
     if (counts.static) figure(counts.static, "static");
     if (counts.dynamic) figure(counts.dynamic, "dynamic");
@@ -498,8 +498,8 @@ type AddressAssignment = "dynamic" | "reserved" | "static";
 function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
                               preset?: AddressAssignment, saved?: (text: string) => void) {
   const m = locale.messages, words = m.plan, language = locale.language;
-  const plural = (one: string, other: string, count: number) =>
-    formatTopologyMessage(new Intl.PluralRules(language).select(count) === "one" ? one : other, language, {count});
+  const plural = (forms: PluralForms, count: number) =>
+    formatTopologyMessage(pluralText(forms, language, count), language, {count});
   const chosen = new Set(nodes.map(node => node.node_id));
   let assignment: AddressAssignment | undefined = preset;
   // Nothing is typed here: a choice is applied or not, so closing has nothing to warn about.
@@ -552,14 +552,14 @@ function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNod
   }
   // One equipment needs no list to tick: the header names it.
   shell.body.replaceChildren(note, choices, ...(nodes.length > 1 ? [list] : []));
-  const footer = () => declaration.footer([{label: plural(words.assign_apply_one, words.assign_apply_other, chosen.size), kind: "primary",
+  const footer = () => declaration.footer([{label: plural(pluralForms(words, "assign_apply"), chosen.size), kind: "primary",
     disabled: !chosen.size || !assignment, onClick: () => void apply()}], assignment ? "" : words.assign_pick);
   function apply() {
     return declaration.send(hass, {type: "ha_network_center/update_nodes", node_ids: [...chosen], ip_assignment: assignment},
       "Address assignment", () => words.assign_failed,
       () => {
         console.info("[ha_network_center] Declared how addresses are assigned: count=%d, assignment=%s", chosen.size, assignment);
-        saved?.(plural(words.assign_done_one, words.assign_done_other, chosen.size));
+        saved?.(plural(pluralForms(words, "assign_done"), chosen.size));
       });
   }
   footer();
@@ -576,6 +576,8 @@ function showPlanFindingsWindow(root: Node, plans: AddressPlan[], nodes: Topolog
   const m = locale.messages, words = m.plan;
   const shell = new DialogShell("workshop-dialog nc-plan-window", m.record.close);
   shell.setHeader({icon: "mdi:ip-network-outline", title: words.findings_title});
+  // Built for one opening, the window leaves the page once closed.
+  shell.onClosed = () => shell.dialog.remove();
   const closing = <T extends unknown[]>(action?: (...values: T) => void) => action && ((...values: T) => { shell.dialog.close(); action(...values); });
   const within: AddressPlanHandlers = {
     inspect: closing(handlers.inspect)!, openRanges: closing(handlers.openRanges),

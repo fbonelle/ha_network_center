@@ -107,8 +107,8 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   if (!node) return;
   const m = locale.messages, words = m.radios, language = locale.language;
   const format = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
-  const plural = (one: string, other: string, count: number) =>
-    format(new Intl.PluralRules(language).select(count) === "one" ? one : other, {count: count.toLocaleString(language)});
+  const plural = (forms: PluralForms, count: number) =>
+    format(pluralText(forms, language, count), {count: count.toLocaleString(language)});
   const previous: WifiRadio[] = JSON.parse(JSON.stringify(node.wifi_radios ?? []));
   const {columns, rows} = radioGrid(previous);
   let nextId = columns.length;
@@ -174,7 +174,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     const strip = document.createElement("div");
     strip.className = "nc-radio-proposals";
     const text = document.createElement("p");
-    text.textContent = plural(words.proposals_one, words.proposals_other, proposals.length);
+    text.textContent = plural(pluralForms(words, "proposals"), proposals.length);
     const list = document.createElement("ul");
     for (const proposal of proposals) {
       const item = document.createElement("li");
@@ -212,7 +212,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       all.type = "button";
       all.className = "nc-button";
       all.dataset.kind = "secondary";
-      all.textContent = plural(words.accept_one, words.accept_other, proposals.length);
+      all.textContent = plural(pluralForms(words, "accept"), proposals.length);
       all.onclick = () => { for (const proposal of [...proposals]) addProposal(proposal); render(); };
       strip.append(all);
     }

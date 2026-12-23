@@ -27,10 +27,39 @@ Dans **Paramètres → Appareils et services → Centre réseau → Configurer �
 | --- | --- | --- |
 | Découverte automatique | Désactivée | Observe les sources au démarrage puis toutes les cinq minutes, même si le panneau est fermé. La recherche manuelle reste disponible. |
 | Événements de découverte | Désactivés | Publie `ha_network_center_device_discovered` pour un nouveau candidat et `ha_network_center_source_discovered` pour une nouvelle remontée d’un équipement configuré. Les événements contiennent `entry_id`, `key`, `name` et `sources`. Pour une nouvelle source, `node_id` identifie aussi le nœud de topologie concerné. |
-| Notifications de nouveaux équipements | Désactivées | Regroupe les nouveaux équipements d’une recherche en un message. Sélectionnez des entités de notification pour choisir les destinataires. Sans destinataire, le message apparaît dans les notifications de Home Assistant. |
+| Notifications de nouveaux équipements | Désactivées | Regroupe les nouveaux équipements d’une recherche en un message qui dit ce que l’on sait d’eux : voir [Notifications de nouveaux appareils](#notifications-de-nouveaux-appareils). Sélectionnez des entités de notification pour choisir les destinataires. Sans destinataire, le message apparaît dans les notifications de Home Assistant. |
 | Supervision du réseau | Activée | Suspend ou reprend l’évaluation et les incidents. Les sondes externes restent indépendantes. Le bandeau indique la suspension et son heure. |
 
 La première recherche établit une référence silencieuse. Les recherches ultérieures reconnaissent les identifiants du registre et les MAC déjà vus, y compris après un redémarrage. Un changement d’adresse IP seul ou le retour d’un appareil connu ne déclenche pas d’alerte. Une identité ambiguë reste à examiner. La recherche indique son dernier passage, le nombre de changements et le prochain passage automatique programmé. L’ajout et la supervision d’un équipement restent des décisions explicites.
+
+### Notifications de nouveaux appareils
+
+Un appareil trouvé par une recherche donne une notification ; plusieurs appareils trouvés par la même recherche en donnent une seule. Elle dit ce que vos sources savent à cet instant, dans la langue de Home Assistant ; ce que personne ne sait n’y figure pas.
+
+```text
+Nouvel appareil : prise-salon
+Fabricant : Exemple
+Wi-Fi 2,4 GHz · Borne Entrée · réseau Demo-IoT
+IP 192.0.2.47 · MAC 00:00:5E:00:53:47
+Nom annoncé par l’appareil (mDNS)
+Vu pour la première fois à 15:16
+```
+
+| Ligne | D’où elle vient |
+| --- | --- |
+| Nom, dans le titre | Le nom donné dans Home Assistant, sinon celui que l’appareil annonce à une sonde, sinon son nom d’hôte, son fabricant ou son adresse MAC |
+| Fabricant et modèle | Le registre de Home Assistant, un routeur, SNMP, sinon le fabricant du préfixe de l’adresse MAC |
+| Câble ou Wi-Fi, borne, réseau | Le routeur qui liste l’appareil, complété par l’[écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi) si vous en avez un |
+| Sans doute une interface de… | Une adresse MAC voisine de celle d’un routeur, d’un switch ou d’une borne que vous avez configurés |
+| Adresse MAC privée | L’adresse a été choisie par l’appareil, comme le font les téléphones : c’est peut-être un appareil que vous connaissez déjà |
+
+**Plus il y a de mécanismes de découverte activés, plus elle en dit.** Avec la sonde mDNS, NetBIOS ou SNMP activée (**Configuration → Fonctionnement**), le nouvel appareil est interrogé tout de suite et la notification attend sa réponse 10 secondes au plus. Un appareil qui ne répond pas est annoncé avec ce que l’on sait. Aucune sonde n’est activée pour une notification.
+
+Plusieurs appareils prennent une ligne chacun, dix au plus, suivies du nombre des autres.
+
+**Ce qui sort de chez vous.** Le message entier, adresses IP et MAC et nom de votre réseau Wi-Fi compris, part vers chaque destinataire que vous choisissez. Une boîte de courriel, un service de notification ou un serveur ntfy hors de chez vous le reçoit donc aussi : choisissez des destinataires à qui vous le laisseriez lire. Sans destinataire, le message reste dans Home Assistant.
+
+**Voir la fiche.** Sur un téléphone avec l’application Home Assistant, toucher la notification ouvre la fiche de l’appareil dans l’inventaire, tout comme son bouton **Voir la fiche**. La notification de Home Assistant porte le même lien. Si vous avez ajouté l’appareil entre-temps, le lien ouvre la fiche de son équipement ; si l’inventaire ne le contient plus, le panneau le dit. Un message sur plusieurs appareils ouvre la catégorie **Nouveaux**. Une fenêtre dont les changements ne sont pas enregistrés reste ouverte et vous prévient : ouvrez de nouveau le lien pour continuer sans enregistrer. Les autres destinataires (courriel, fichier, ntfy…) reçoivent le texte. Le panneau est réservé aux administrateurs : sur le téléphone d’un autre utilisateur, la page ne s’ouvre pas. Si deux téléphones portent le même nom dans Home Assistant, ils reçoivent le texte sans le bouton.
 
 ### Historique par équipement dans Home Assistant
 

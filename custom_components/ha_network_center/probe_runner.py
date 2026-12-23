@@ -257,8 +257,31 @@ class ProbeRunner(Interruptible):
             return
         records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
         targets = self.targets(rows, records, networks, enabled, now)
-        states: dict[str, tuple[str, str | None]] = {probe: ("ok", None) for probe in enabled}
-        if "snmp" in enabled and targets["snmp"]:
+        states = await self._ask(targets, now)
+        if states is None:
+            return
+        self.waiting = any(targets.values())
+        self.publish(states)
+
+    async def ask_new(self, rows: Sequence[Mapping[str, Any]], networks: Sequence[IPv4Network], now: float) -> None:
+        """Ask the devices a scan just found, before the next reading does, for the notification that tells them.
+
+        The rules are those of a reading: the probes turned on only, a private address a
+        network reading gave, once per cycle per device. The reading that follows does not
+        ask them again.
+        """
+        self.asked_now = {}
+        if not (enabled := self.enabled()) or not networks:
+            return
+        records = {record["node_id"]: record for record in self.entry.data.get("nodes", [])}
+        targets = self.targets(rows, records, networks, enabled, now)
+        if any(targets.values()) and (states := await self._ask(targets, now)) is not None:
+            self.publish(states)
+
+    async def _ask(self, targets: dict[str, list[tuple[str, str]]], now: float) -> dict[str, tuple[str, str | None]] | None:
+        """Ask each probe's targets and keep the answers; the state of each probe, or None once an unload ended the questions."""
+        states: dict[str, tuple[str, str | None]] = {probe: ("ok", None) for probe in targets}
+        if targets.get("snmp"):
             try:
                 await self.snmp.ready(self.hass.async_add_executor_job)
             except Exception as err:  # noqa: BLE001 - a library that cannot load leaves the other probes running
@@ -270,15 +293,15 @@ class ProbeRunner(Interruptible):
             if self.closed:
                 self.snmp.close()
                 _LOGGER.debug("Identification probes interrupted by the unload")
-                return
+                return None
         askers: dict[str, Callable[[str], Awaitable[tuple[Any, bool]]]] = {
             "mdns": mdns_name, "netbios": netbios_name, "snmp": self.snmp.identity}
-        asked = [probe for probe in enabled if targets[probe]]
+        asked = [probe for probe in targets if targets[probe]]
         results = await self.interruptible(
             asyncio.gather(*(ask_all(targets[probe], askers[probe]) for probe in asked)), None)
         if results is None:
             _LOGGER.debug("Identification probes interrupted by the unload")
-            return
+            return None
         for probe, (found, answered) in zip(asked, results, strict=True):
             for key, value in found.items():
                 self._keep(key, probe, value, now)
@@ -286,8 +309,7 @@ class ProbeRunner(Interruptible):
             self.counts[probe] = {"asked": len(found), "answered": answered, "at": now}
             _LOGGER.info("Identification probe asked: probe=%s, devices=%d, answered=%d, waiting=%d",
                          probe, len(found), answered, len(targets[probe]) - len(found))
-        self.waiting = any(targets[probe] for probe in enabled)
-        self.publish(states)
+        return states
 
     def _keep(self, key: str, probe: str, value: Any, now: float) -> None:
         """Keep what one device answered one probe, and note a name it announces differently.

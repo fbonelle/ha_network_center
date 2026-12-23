@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { bundle } from "./bundle-source.mjs";
+import { bundle, languages as LANGUAGES } from "./bundle-source.mjs";
 
 const quiet = {info() {}, debug() {}, warn() {}, error() {}, log() {}};
 const {commitAttachments, attachmentSeen, attachmentOutcomeLine, showAttachmentOutcome, topologyLocale} = runInNewContext(
   bundle + "\n({commitAttachments,attachmentSeen,attachmentOutcomeLine,showAttachmentOutcome,topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: quiet});
 
-const LANGUAGES = ["en", "fr", "es", "it", "de", "ca", "nl"];
 // Values built inside the bundle's context, compared as plain data.
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -223,7 +222,8 @@ test("a retry that fails says so, and counts what the window already saved", () 
     showAttachmentOutcome(shell, retry, locale, "OK", 2);
     assert.equal(shell.shown.title, words.attempt_failed_title, language);
     assert.notEqual(shell.shown.title, locale.messages.record.conflict_title, language + ": two devices are saved, so something was");
-    assert.match(shell.shown.text, /2\D+3/, language + ": two of the three answers of the window");
+    // Hungarian says the whole before the part.
+    assert.match(shell.shown.text, /2\D+3|3\D+2/, language + ": two of the three answers of the window");
     assert.ok(shell.shown.text.endsWith(words.none_text), language);
     assert.doesNotMatch(shell.shown.text, /\{/, language);
     showAttachmentOutcome(shell, [{node: "c", result: "refused", code: "unauthorized"}], locale, "OK", 1);

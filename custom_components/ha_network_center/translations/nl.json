@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "Het adres ligt in het DHCP-bereik: reserveer er een op de router zodat het niet meer verandert"
+    },
+    "new_device_title": {
+      "message": "Nieuw apparaat: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} nieuwe apparaten"
+    },
+    "new_device_manufacturer": {
+      "message": "Fabrikant: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Model: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kabel"
+    },
+    "new_device_router": {
+      "message": "gezien door {router}"
+    },
+    "new_device_network": {
+      "message": "netwerk {network}"
+    },
+    "new_device_announced": {
+      "message": "Naam die het apparaat aankondigt ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "In de inventaris: {name}"
+    },
+    "new_device_interface": {
+      "message": "Waarschijnlijk een interface van {name}"
+    },
+    "new_device_private": {
+      "message": "Privé-MAC-adres: mogelijk kent u dit apparaat al"
+    },
+    "new_device_private_short": {
+      "message": "privéadres"
+    },
+    "new_device_seen": {
+      "message": "Voor het eerst gezien om {time}"
+    },
+    "new_device_more": {
+      "message": "… en nog {count}"
+    },
+    "new_device_open": {
+      "message": "Fiche openen"
+    },
+    "new_device_open_all": {
+      "message": "Nieuwe apparaten bekijken"
     }
   },
   "options": {

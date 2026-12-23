@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { bundle, bundleAlone, catalogs } from "./bundle-source.mjs";
+import { bundle, bundleAlone, catalogs, languages } from "./bundle-source.mjs";
 
 const component = new URL("../../custom_components/ha_network_center/", import.meta.url);
 
-const { locale, format, bundles } = runInNewContext(
-  bundle + "\n({ locale: topologyLocale, format: formatTopologyMessage, bundles: topologyLanguages });",
+const { locale, format, bundles, text } = runInNewContext(
+  bundle + "\n({ locale: topologyLocale, format: formatTopologyMessage, bundles: topologyLanguages, text: pluralText });",
   { HTMLElement: class {}, customElements: { get() {}, define() {} } },
 );
 const translations = (file) => JSON.parse(readFileSync(new URL(file, component), "utf8"));
@@ -16,9 +16,25 @@ function messageSignatures(messages, prefix = "") {
   return Object.entries(messages).flatMap(([key, value]) => {
     const name = prefix + key;
     if (typeof value !== "string") return messageSignatures(value, name + ".");
-    const placeholders = (value.match(/\{[a-z_]+\}/g) ?? []).sort();
+    // A form a language adds for its own numbers has no English counterpart: the counted sentences have their own test.
+    if (/(^|[._])(few|many)$/.test(name)) return [];
+    // English may name a single thing without its number, where another language counts it (21 reads in the singular in Ukrainian).
+    const placeholders = (value.match(/\{[a-z_]+\}/g) ?? []).filter(word => word !== "{count}" || !/(^|[._])one$/.test(name)).sort();
     return [name + " " + placeholders.join(" ")];
   }).sort();
+}
+
+/** Every counted sentence of a catalog, by its name, in the forms the catalog gives. */
+function countedSentences(messages, prefix = "") {
+  return Object.entries(messages).flatMap(([key, value]) => {
+    if (typeof value !== "string") {
+      const nested = countedSentences(value, prefix + key + ".");
+      return typeof value.other === "string" && typeof value.one === "string" ? [[prefix + key, value], ...nested] : nested;
+    }
+    const stem = /^(.+)_other$/.exec(key)?.[1];
+    if (!stem || typeof messages[stem + "_one"] !== "string") return [];
+    return [[prefix + stem, Object.fromEntries(["one", "few", "many", "other"].map(form => [form, messages[stem + "_" + form]]))]];
+  });
 }
 
 test("uses Home Assistant language variants and falls back to English", () => {
@@ -31,7 +47,18 @@ test("uses Home Assistant language variants and falls back to English", () => {
   assert.equal(locale("de-CH").messages.ha_network_center, "Netzwerkzentrale");
   assert.equal(locale("ca").messages.ha_network_center, "Centre de xarxa");
   assert.equal(locale("nl-BE").messages.ha_network_center, "Netwerkcentrum");
-  for (const language of ["pt-BR", "franken", "invalid language", "toString", undefined]) {
+  for (const [language, name] of Object.entries({
+    pl: "Centrum sieci", "pt-BR": "Central de rede", hu: "Hálózati központ", ro: "Centru de rețea", sv: "Nätverkscenter",
+    cs: "Centrum sítě", da: "Netværkscenter", nb: "Nettverkssenter", fi: "Verkkokeskus", uk: "Центр мережі",
+  })) {
+    assert.equal(locale(language).messages.ha_network_center, name);
+    assert.equal(locale(language).language, language);
+  }
+  // A close language serves a reader whose own has no catalog, better than English would.
+  for (const language of ["pt", "pt-PT", "pt_BR"]) assert.equal(locale(language).messages.ha_network_center, "Central de rede", language);
+  for (const language of ["no", "nn", "nn-NO"]) assert.equal(locale(language).messages.ha_network_center, "Nettverkssenter", language);
+  assert.equal(locale("pt-PT").language, "pt-PT", "numbers and dates keep the reader's own conventions");
+  for (const language of ["ja", "franken", "invalid language", "toString", undefined]) {
     assert.equal(locale(language).language, "en");
     assert.equal(locale(language).messages.ha_network_center, "Network Center");
   }
@@ -45,7 +72,11 @@ test("delivers English with the bundle and each other language as its own script
   assert.equal(alone.locale("fr").messages.ha_network_center, "Network Center", "English serves until a language has arrived");
   assert.equal(alone.locale("fr").language, "en");
   assert.equal(alone.pending("fr"), undefined, "without a document there is nothing to wait for");
-  assert.deepEqual(Object.keys(catalogs), ["ca", "de", "es", "fr", "it", "nl"]);
+  assert.deepEqual(Object.keys(catalogs), ["ca", "cs", "da", "de", "es", "fi", "fr", "hu", "it", "nb", "nl", "pl", "pt-BR", "ro", "sv", "uk"]);
+  // The integration declares the scripts it serves, and Home Assistant gets a native catalog for each language.
+  const declared = /CATALOG_LANGUAGES = \(([^)]+)\)/.exec(readFileSync(new URL("const.py", component), "utf8"))[1].match(/[a-z]{2}(-[A-Z]{2})?/g);
+  assert.deepEqual(declared.sort(), Object.keys(catalogs));
+  for (const language of languages) assert.ok(existsSync(new URL(`translations/${language}.json`, component)), language);
   // A language script registers its messages and the names of the native form, and nothing else.
   runInNewContext(catalogs.fr, context);
   assert.deepEqual([...alone.languages.keys()], ["en", "fr"]);
@@ -55,24 +86,31 @@ test("delivers English with the bundle and each other language as its own script
   assert.ok(bundleAlone.length < 900_000, "the bundle must stay under 900 kB without the other languages: " + bundleAlone.length);
 });
 
-test("the button that unfolds a list names the device when there is one, in the seven languages", () => {
+test("the button that unfolds a list names the device when there is one, in every language", () => {
   const context = { HTMLElement: class {}, customElements: { get() {}, define() {} } };
-  const { view, locale: read } = runInNewContext(bundle + "\n({ view: LanTopologyView, locale: topologyLocale });", context);
+  const { view, locale: read, forms } = runInNewContext(bundle + "\n({ view: LanTopologyView, locale: topologyLocale, forms: pluralForms });", context);
   for (const script of Object.values(catalogs)) runInNewContext(script, context);
   const expected = {
     en: ["Show the device", "Show the 3"], fr: ["Voir l’équipement", "Voir les 3"], es: ["Ver el equipo", "Ver los 3"],
     it: ["Mostra il dispositivo", "Mostra i 3"], de: ["Das Gerät anzeigen", "Die 3 anzeigen"],
     ca: ["Mostra l’equip", "Mostra els 3"], nl: ["Toon het apparaat", "Toon de 3"],
+    pl: ["Pokaż urządzenie", "Pokaż 3"], "pt-BR": ["Mostrar o dispositivo", "Mostrar os 3"], hu: ["Az eszköz megjelenítése", "Mind a(z) 3 megjelenítése"],
+    ro: ["Afișați dispozitivul", "Afișați cele 3"], sv: ["Visa enheten", "Visa alla 3"], cs: ["Zobrazit zařízení", "Zobrazit všechna 3"],
+    da: ["Vis enheden", "Vis de 3"], nb: ["Vis enheten", "Vis alle 3"], fi: ["Näytä laite", "Näytä kaikki 3"],
+    // The singular of Ukrainian also tells 21 and 31: it carries the number.
+    uk: ["Показати 1 пристрій", "Показати 3"],
   };
+  assert.deepEqual(Object.keys(expected).sort(), [...languages].sort());
   for (const [language, [one, several]] of Object.entries(expected)) {
     const found = read(language);
     assert.equal(found.language, language);
     const words = found.messages.workshop;
     // As Administration → To do writes it: the panel's own plural, on the number of devices listed.
-    const label = count => view.prototype.plural.call({ locale: found }, words.show_list_one, words.show_list_other, count);
+    const label = count => view.prototype.plural.call({ locale: found }, forms(words, "show_list"), count);
     assert.equal(label(1), one, language);
     assert.equal(label(3), several, language);
-    assert.ok(!/\d/.test(label(1)), language + ": one device is named, never counted");
+    assert.equal(/\d/.test(label(1)), new Intl.PluralRules(language).select(21) === "one",
+      language + ": one device is named, and counted only where the singular tells more than one");
   }
 });
 
@@ -99,7 +137,37 @@ test("keeps locale keys and named placeholders aligned across the frontend and n
   assert.ok(!existsSync(new URL("../../custom_components/ha_network_center/strings.json", import.meta.url)));
 });
 
-test("every merge conflict and nested alert setting has a standalone label in all seven languages", () => {
+test("a counted sentence has the forms its language counts with", () => {
+  // Chosen by whether one radio changed alone, never by a number: no other form is needed.
+  const chosen = new Set(["journal.lines.radio_channel"]);
+  for (const [language, messages] of bundles) {
+    const rules = new Intl.PluralRules(language), numbers = Array.from({length: 200}, (_, index) => index + 1);
+    const used = new Set(numbers.map(number => rules.select(number)));
+    const singular = numbers.filter(number => rules.select(number) === "one");
+    const sentences = countedSentences(messages);
+    assert.ok(sentences.length > 150, language + ": " + sentences.length);
+    for (const [name, forms] of sentences) {
+      if (chosen.has(name)) continue;
+      const where = language + " " + name;
+      if (used.has("few")) assert.ok(forms.few?.trim(), where + " lacks the form of 2");
+      const placeholders = form => new Set(form.match(/\{[a-z_]+\}/g) ?? []);
+      for (const form of [forms.few, forms.many].filter(Boolean))
+        assert.deepEqual([...placeholders(form)].sort(), [...placeholders(forms.other)].sort(), where);
+      // Where the singular also tells 21 or 31, it says the number whenever the plural does.
+      if (singular.length > 1 && placeholders(forms.other).has("{count}")) assert.ok(placeholders(forms.one).has("{count}"), where);
+    }
+  }
+  const devices = language => count => format(text(Object.fromEntries(["one", "few", "other"].map(form =>
+    [form, bundles.get(language)["group_devices_" + form]])), language, count), language, {count});
+  assert.deepEqual([1, 2, 5, 12, 22, 25].map(devices("pl")),
+    ["1 urządzenie", "2 urządzenia", "5 urządzeń", "12 urządzeń", "22 urządzenia", "25 urządzeń"]);
+  assert.deepEqual([1, 2, 5, 11, 21, 22].map(devices("uk")),
+    ["1 пристрій", "2 пристрої", "5 пристроїв", "11 пристроїв", "21 пристрій", "22 пристрої"]);
+  assert.deepEqual([1, 2, 19, 20, 102].map(devices("ro")),
+    ["1 dispozitiv", "2 dispozitive", "19 dispozitive", "20 de dispozitive", "102 dispozitive"]);
+});
+
+test("every merge conflict and nested alert setting has a standalone label in every language", () => {
   const present = runInNewContext(bundle+"\nmergePresentation", {HTMLElement:class {}, customElements:{get(){},define(){}}});
   const schema = readFileSync(new URL("transfer.py", component),"utf8").split("NODE_FIELDS = vol.Schema({")[1].split("\n})")[0];
   const excluded = new Set(["node_id","yaml_key","name","label_ids","inventory_entities","mac_addresses","service_entities"]);
@@ -107,7 +175,12 @@ test("every merge conflict and nested alert setting has a standalone label in al
   assert.ok(fields.includes("absence_alert_minutes") && fields.includes("inventory_tracker"));
   const delays = {ca:"Temps d’espera per a l’alerta d’absència (minuts)",de:"Wartezeit bis zum Abwesenheitsalarm (Minuten)",
     en:"Absence alert delay (minutes)",es:"Tiempo de espera para la alerta de ausencia (minutos)",
-    fr:"Délai d’alerte d’absence (minutes)",it:"Ritardo dell’avviso di assenza (minuti)",nl:"Wachttijd voor afwezigheidsmelding (minuten)"};
+    fr:"Délai d’alerte d’absence (minutes)",it:"Ritardo dell’avviso di assenza (minuti)",nl:"Wachttijd voor afwezigheidsmelding (minuten)",
+    pl:"Opóźnienie alertu o nieobecności (minuty)","pt-BR":"Prazo do alerta de ausência (minutos)",hu:"A hiányriasztás késleltetése (perc)",
+    ro:"Întârzierea alertei de absență (minute)",sv:"Fördröjning för frånvarolarm (minuter)",cs:"Prodleva upozornění na nepřítomnost (minuty)",
+    da:"Forsinkelse for fraværsalarm (minutter)",nb:"Forsinkelse for fraværsvarsel (minutter)",fi:"Poissaolohälytyksen viive (minuuttia)",
+    uk:"Затримка сповіщення про відсутність (хвилини)"};
+  assert.deepEqual(Object.keys(delays).sort(), [...languages].sort());
   for (const [language,expected] of Object.entries(delays)) {
     const {fields:labels,ruleFields,value} = present(language,locale(language).messages);
     for (const field of [...fields,"device_alert_rule","network_alert_rule"]) {

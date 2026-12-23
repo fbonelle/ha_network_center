@@ -1,0 +1,758 @@
+{
+  "title": "Centru de rețea",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Centru de rețea",
+        "description": "Configurați supravegherea topologiei rețelei locale."
+      }
+    },
+    "abort": {
+      "already_configured": "Centru de rețea este deja configurat."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Conectivitate"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Stare",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Inaccesibil",
+          "powered_off": "Oprit",
+          "sleeping": "În repaus",
+          "maintenance": "Mentenanță",
+          "unknown": "Necunoscut"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Stare proprie",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Inaccesibil",
+              "powered_off": "Oprit",
+              "sleeping": "În repaus",
+              "maintenance": "Mentenanță",
+              "unknown": "Necunoscut"
+            }
+          },
+          "source": {
+            "name": "Sursă activă",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Ping intern",
+              "entity": "Entitate Home Assistant",
+              "children": "Dispozitive din aval",
+              "device": "Dispozitiv",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Încredere",
+            "state": {
+              "confirmed": "Confirmat",
+              "inferred": "Dedus",
+              "unknown": "Necunoscut"
+            }
+          },
+          "reason": {
+            "name": "Motiv",
+            "state": {
+              "insufficient_evidence": "Observații insuficiente",
+              "reachable": "Conectivitate confirmată",
+              "no_response": "Niciun răspuns",
+              "pending": "Răgaz în curs",
+              "explicit_maintenance": "Mentenanță activată",
+              "intentional_power_off": "Alimentare oprită",
+              "reachable_child": "Dispozitiv din aval accesibil",
+              "contradictory_observations": "Observații contradictorii",
+              "power_conflict": "Observații contradictorii privind alimentarea și conectivitatea",
+              "weak_negative_evidence": "Dovezi insuficiente de defecțiune",
+              "absence_allowed": "Absență permisă",
+              "checkin_overdue": "Contact întârziat"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Mentenanță moștenită"
+          },
+          "power_watts": {
+            "name": "Putere (W)"
+          },
+          "pending_confirmation": {
+            "name": "Confirmare în așteptare",
+            "state": {
+              "true": "Da",
+              "false": "Nu"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Ramură",
+        "state": {
+          "ok": "Funcțional",
+          "unknown": "Necunoscut",
+          "degraded": "Degradat",
+          "down": "Nefuncțional",
+          "maintenance": "Mentenanță"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Stare",
+            "state": {
+              "ok": "Funcțional",
+              "unknown": "Necunoscut",
+              "degraded": "Degradat",
+              "down": "Nefuncțional",
+              "maintenance": "Mentenanță"
+            }
+          },
+          "counts": {
+            "name": "Contoarele supravegherii"
+          },
+          "incident_count": {
+            "name": "Numărul de incidente"
+          },
+          "primary_cause_id": {
+            "name": "ID-ul cauzei principale"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Centru de rețea",
+        "state": {
+          "ok": "Funcțional",
+          "unknown": "Necunoscut",
+          "degraded": "Degradat",
+          "down": "Nefuncțional",
+          "maintenance": "Mentenanță"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Stare",
+            "state": {
+              "ok": "Funcțional",
+              "unknown": "Necunoscut",
+              "degraded": "Degradat",
+              "down": "Nefuncțional",
+              "maintenance": "Mentenanță"
+            }
+          },
+          "counts": {
+            "name": "Contoarele supravegherii"
+          },
+          "incident_count": {
+            "name": "Numărul de incidente"
+          },
+          "primary_cause_id": {
+            "name": "ID-ul cauzei principale"
+          },
+          "wan": {
+            "name": "Conexiune la Internet (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Centru de rețea: incidente active"
+      },
+      "wan_status": {
+        "name": "Centru de rețea: WAN",
+        "state": {
+          "online": "Disponibil",
+          "offline": "Nefuncțional",
+          "unknown": "Necunoscut",
+          "not_configured": "Neconfigurat"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Calitatea măsurării"
+          },
+          "metrics": {
+            "name": "Măsurările Internetului"
+          }
+        }
+      },
+      "band": {
+        "name": "Bandă Wi-Fi"
+      },
+      "access_point": {
+        "name": "Punct de acces observat"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Mentenanță"
+      },
+      "lan_maintenance": {
+        "name": "Centru de rețea: mentenanță"
+      },
+      "automatic_discovery": {
+        "name": "Descoperire automată"
+      },
+      "discovery_events": {
+        "name": "Evenimente de descoperire"
+      },
+      "discovery_notifications": {
+        "name": "Notificări despre dispozitive noi"
+      },
+      "supervision_enabled": {
+        "name": "Supravegherea rețelei"
+      },
+      "address_sweep": {
+        "name": "Scanarea adreselor"
+      },
+      "reverse_dns": {
+        "name": "Nume prin DNS invers"
+      },
+      "probe_mdns": {
+        "name": "Nume prin mDNS"
+      },
+      "probe_netbios": {
+        "name": "Nume prin NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identificare prin SNMP"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Prezență în rețea"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Modificările rețelei",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Dispozitiv nou",
+              "source_discovered": "Sursă nouă",
+              "ip_changed": "Adresă IP schimbată",
+              "identity_updated": "Producător sau model actualizat",
+              "announced_name_changed": "Nume anunțat schimbat",
+              "bssid_learned": "BSSID aflat pentru o rețea declarată",
+              "infra_gateway": "Gateway implicit schimbat",
+              "infra_gateway_mac": "MAC-ul gateway-ului s-a schimbat",
+              "infra_dhcp_server": "Server DHCP schimbat",
+              "infra_new_radio": "BSSID nou observat într-un SSID cunoscut",
+              "recurring_wan": "Degradare recurentă · Internet",
+              "recurring_lan": "Degradare recurentă · LAN",
+              "recurring_degraded": "Degradare recurentă · LAN · Degradat",
+              "recurring_latency": "Degradare recurentă · Latență mediană",
+              "ap_changed": "Punct de acces schimbat",
+              "returned": "Revenit după cel puțin 24 de ore offline",
+              "review_confirmed": "Potrivire confirmată",
+              "review_rejected": "Potrivire respinsă",
+              "review_cleared": "Potrivire resetată",
+              "absence_alert": "Alertă de absență declanșată",
+              "absence_recovered": "Din nou online după alerta de absență",
+              "band_changed": "Banda Wi-Fi s-a schimbat",
+              "medium_changed": "Trecere între cablu și Wi-Fi",
+              "ap_named_changed": "Punctul de acces indicat de router s-a schimbat",
+              "clients_reassigned": "Clienți raportați deodată de router",
+              "clients_reassigned_ended": "Sfârșitul clienților raportați deodată de router",
+              "setting_applied": "Stare în urma unei setări",
+              "alert_rule_removed": "Regulă de alertă eliminată odată cu dispozitivul său",
+              "entities_withdrawn": "Entități retrase: nimic de măsurat",
+              "source_relinked": "Sursă creată din nou în Home Assistant: citită din nou",
+              "source_lost": "Sursă ștearsă din Home Assistant: nu mai este citită",
+              "device_relinked": "Legat din nou de dispozitivul său Home Assistant",
+              "equipment_added": "Dispozitiv adăugat",
+              "equipment_removed": "Dispozitiv eliminat",
+              "equipment_moved": "Dispozitiv mutat",
+              "tracking_changed": "Urmărire schimbată",
+              "equipment_merged": "Fișe îmbinate",
+              "topology_imported": "Topologie importată",
+              "switched_off": "Oprit intenționat",
+              "switched_off_withdrawn": "Declarația de oprire retrasă",
+              "switched_off_ended": "Răspunde din nou după o oprire",
+              "settings_changed": "Setări modificate",
+              "discovery_run": "Descoperire pornită din panou",
+              "interrogation_requested": "Interogare cerută din panou",
+              "discovery_failed": "O trecere de descoperire a eșuat"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "Configurația stocată a topologiei LAN nu este validă."
+    },
+    "address_alert_dependents": {
+      "message": "Dispozitive care depind de el: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Adresa este în intervalul DHCP: rezervați una pe router ca să nu se mai schimbe"
+    },
+    "new_device_title": {
+      "message": "Dispozitiv nou: {name}"
+    },
+    "new_device_titles": {
+      "message": "Dispozitive noi: {count}"
+    },
+    "new_device_manufacturer": {
+      "message": "Producător: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Model: {model}"
+    },
+    "new_device_wired": {
+      "message": "Cablu"
+    },
+    "new_device_router": {
+      "message": "văzut de {router}"
+    },
+    "new_device_network": {
+      "message": "rețeaua {network}"
+    },
+    "new_device_announced": {
+      "message": "Nume anunțat de dispozitiv ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "În inventar: {name}"
+    },
+    "new_device_interface": {
+      "message": "Probabil o interfață a {name}"
+    },
+    "new_device_private": {
+      "message": "Adresă MAC privată: poate fi un dispozitiv pe care îl cunoașteți deja"
+    },
+    "new_device_private_short": {
+      "message": "adresă privată"
+    },
+    "new_device_seen": {
+      "message": "Văzut prima dată la {time}"
+    },
+    "new_device_more": {
+      "message": "… și încă {count}"
+    },
+    "new_device_open": {
+      "message": "Deschideți fișa"
+    },
+    "new_device_open_all": {
+      "message": "Vedeți dispozitivele noi"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurarea topologiei",
+        "menu_options": {
+          "equipment": "Dispozitive",
+          "wan": "Configurați Internetul (WAN)",
+          "sidebar": "Afișare",
+          "supervision": "Supraveghere",
+          "backup": "Salvați și restaurați",
+          "inventory_settings": "Inventarul rețelei",
+          "alert_rules": "Reguli de alertă"
+        }
+      },
+      "detect_trackers": {
+        "title": "Detectați trackerele routerului",
+        "data": {
+          "router_tracker": "Trackerul clientului"
+        }
+      },
+      "tracker_target": {
+        "title": "Potriviți dispozitivul urmărit",
+        "description": "Selectați un dispozitiv existent sau lăsați câmpul gol pentru a crea unul. Verificați setările propuse înainte de a salva.",
+        "data": {
+          "tracker_router_id": "Routerul care raportează",
+          "node_id": "Dispozitiv existent al topologiei"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Gestionați dispozitivele ascunse",
+        "description": "Selectați dispozitivele de ascuns din descoperire. Deselectați-le pentru a le afișa din nou.",
+        "data": {
+          "discovery_excluded_devices": "Dispozitive de ascuns"
+        }
+      },
+      "discover": {
+        "title": "Adăugați un dispozitiv descoperit",
+        "data": {
+          "device_id": "Dispozitiv descoperit"
+        }
+      },
+      "choose_node": {
+        "title": "Dispozitiv de editat",
+        "data": {
+          "node_id": "Dispozitiv"
+        }
+      },
+      "node": {
+        "title": "Dispozitiv și surse de monitorizare",
+        "sections": {
+          "identity": {
+            "name": "Identitate",
+            "data": {
+              "name": "Nume",
+              "node_type": "Tip de dispozitiv",
+              "area_id": "Zonă",
+              "label_ids": "Etichete",
+              "icon": "Pictograma dispozitivului",
+              "family": "Familie",
+              "device_id": "Dispozitiv Home Assistant",
+              "is_root": "Rădăcină fizică"
+            }
+          },
+          "position": {
+            "name": "Poziția în rețea",
+            "data": {
+              "parent_id": "Părinte fizic",
+              "link": "Legătură",
+              "speed_mbps": "Viteză Ethernet declarată (Mbit/s)",
+              "link_confirmed": "Conexiune fizică verificată"
+            },
+            "data_description": {
+              "link": "„După observații” ia legătura detectată de surse: astăzi {detected}. Alegeți o legătură numai pentru a corecta ce este detectat."
+            }
+          },
+          "presence": {
+            "name": "Prezență",
+            "data": {
+              "state_entity": "Sursa conectivității",
+              "state_source": "Tipul sursei",
+              "connectivity_max_age": "Vechimea maximă a citirii de conectivitate (s)",
+              "mac_addresses": "Adrese MAC",
+              "ip": "Adresă IPv4",
+              "unmanaged": "Fără adresă de rețea (switch neadministrabil)",
+              "router_tracker": "Trackerul clientului raportat de router",
+              "tracker_router_id": "Routerul care raportează acest tracker",
+              "grace_period": "Răgaz (s)",
+              "sleepy": "Dispozitiv care intră în repaus",
+              "expected_checkin_interval": "Intervalul așteptat între contacte (secunde)",
+              "checkin_tolerance": "Toleranță suplimentară (secunde)",
+              "strict": "Sursă strictă",
+              "ip_assignment": "Atribuirea adresei IP"
+            },
+            "data_description": {
+              "state_entity": "O entitate MQTT a dispozitivului contează ca prezență: un mesaj recent înseamnă conectat, o entitate indisponibilă (last will) înseamnă deconectat.",
+              "mac_addresses": "Adresa MAC identifică dispozitivul. Este completată din surse; introduceți una numai pentru un dispozitiv pe care nicio sursă nu îl raportează.",
+              "ip": "Urmează adresa pe care sursele o raportează pentru adresa MAC. O adresă introdusă este înlocuită de îndată ce o sursă raportează una.",
+              "unmanaged": "Pentru un dispozitiv fără adresă MAC sau IP proprie: nu este niciodată trecut ca fiind fără adresă.",
+              "ip_assignment": "O declarație, nu o citire. O adresă rezervată este mereu aceeași, oriunde s-ar afla în intervalul DHCP."
+            }
+          },
+          "services": {
+            "name": "Servicii",
+            "data": {
+              "service_entities": "Servicii Uptime Kuma",
+              "kuma_mode": "Modul de monitorizare Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Se aplică numai la Uptime Kuma. Senzorii de stare oficiali monitorizează implicit serviciul. Senzorii binari mai vechi verifică implicit accesibilitatea gazdei."
+            }
+          },
+          "measurements": {
+            "name": "Măsurări",
+            "data": {
+              "power_switch": "Întrerupător de alimentare observat",
+              "power_sensor": "Senzor de putere",
+              "traffic_sensor": "Senzorul vitezei traficului pe legătura cu părintele"
+            }
+          },
+          "alerts": {
+            "name": "Alerte",
+            "data": {
+              "importance": "Importanță",
+              "absence_alert_minutes": "Alertă de absență",
+              "absence_notify_recovery": "Notificare când revine online",
+              "absence_notify_target": "Destinatarul notificării de absență"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Întârziere în minute (0 = dezactivat). Exemplu: NAS 5, mașină de tuns iarba 1440.",
+              "absence_notify_target": "Lăsați gol pentru o notificare persistentă Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Client Wi-Fi",
+            "data": {
+              "ssid_entity": "Senzorul SSID al clientului",
+              "usual_ssid": "SSID obișnuit",
+              "bssid_entity": "Senzorul BSSID al clientului",
+              "access_point_unknown": "Punct de acces neraportat: nu mai întrebați"
+            },
+            "data_description": {
+              "access_point_unknown": "Pentru un client cunoscut numai în rețeaua routerului său. Activați când nicio sursă nu îi numește punctul de acces; plasarea sub un punct de acces dezactivează această opțiune."
+            }
+          },
+          "radios": {
+            "name": "Radiouri Wi-Fi",
+            "data": {
+              "broadcast_ssids": "SSID-uri difuzate (câte unul pe linie)",
+              "radio_bssids": "BSSID-urile radiourilor (separate prin spații)",
+              "reported_ap_name": "Numele punctului de acces raportat de router",
+              "network_max_age": "Valabilitatea unei observații de rețea (secunde)",
+              "wifi_subnets": "Subrețelele clienților Wi-Fi (IPv4 CIDR, separate prin spații)",
+              "lan_subnets": "Subrețelele LAN rutate de acest dispozitiv (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Observatorul Home Assistant",
+        "data": {
+          "observer_node_id": "Nodul observator"
+        }
+      },
+      "sidebar": {
+        "title": "Afișare",
+        "data": {
+          "show_sidebar_panel": "Afișați Centru de rețea în bara laterală",
+          "status_animations": "Animați indicatorii de stare",
+          "appearance": "Culori"
+        },
+        "data_description": {
+          "appearance": "Culorile proprii ale integrării sau cele ale temei Home Assistant active."
+        }
+      },
+      "wan": {
+        "title": "Monitorizarea Internetului (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Conectivitate la Internet",
+          "wan_download_entity": "Viteză de descărcare",
+          "wan_upload_entity": "Viteză de încărcare",
+          "wan_latency_entity": "Latență",
+          "wan_connectivity_max_age": "Valabilitatea conectivității (s)",
+          "wan_metrics_max_age": "Valabilitatea măsurărilor (s)",
+          "wan_line_entities": "Măsurări ale liniei"
+        },
+        "data_description": {
+          "wan_line_entities": "Entități opționale care descriu linia de acces, precum puterea primită pe fibră. Sunt afișate la detaliile Internetului așa cum le formatează Home Assistant."
+        }
+      },
+      "remove_node": {
+        "title": "Eliminați un dispozitiv",
+        "data": {
+          "node_id": "Dispozitiv"
+        }
+      },
+      "confirm_remove": {
+        "title": "Verificați eliminarea",
+        "description": "Dispozitiv: {node}\n\nCopii direcți: {children}\n\nObservatorul curent: {observer}",
+        "data": {
+          "parent_id": "Noul părinte al copiilor direcți"
+        }
+      },
+      "backup": {
+        "title": "Salvați și restaurați",
+        "menu_options": {
+          "export_graph": "Exportați topologia",
+          "export_settings": "Exportați configurația supravegherii",
+          "previous_backup": "Copia de rezervă anterioară",
+          "restore_settings": "Restaurați din YAML"
+        }
+      },
+      "export_document": {
+        "title": "Copiați YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Restaurați din YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Verificați înlocuirea",
+        "description": "Adăugate: {added} · Eliminate: {removed} · Actualizate: {updated} · Schimbarea observatorului: {observer} · Setări modificate: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Verificați asocierile DHCP",
+        "description": "Comparați IP-ul configurat și MAC-ul din cache cu dispozitivul din registru. Trimiteți o asociere pentru a o confirma. Ambigue: {ambiguous}. Fără corespondent în registru: {unmatched}. Excluse sau indisponibile: {unavailable}.",
+        "data": {
+          "node_id": "Asociere de confirmat"
+        }
+      },
+      "supervision": {
+        "title": "Supraveghere",
+        "description": "Setări comune ale supravegherii. Un dispozitiv își poate seta în continuare propriul răgaz și propria vechime a conectivității.",
+        "data": {
+          "failure_grace_seconds": "Răgaz înainte ca un dispozitiv să fie declarat absent (secunde)",
+          "connectivity_max_age_default": "Vechimea implicită a citirii de conectivitate (secunde)",
+          "incident_retention_days": "Păstrarea incidentelor rezolvate (zile)",
+          "incident_history_limit": "Limita istoricului de incidente rezolvate",
+          "stale_fault_days": "Zile până când o defecțiune persistentă trece la De făcut",
+          "address_sweep_minutes": "Minute între două citiri ale adreselor",
+          "backbone_ip_alert": "Alertă când se schimbă adresa IP a unui dispozitiv de infrastructură",
+          "backbone_ip_alert_target": "Destinatarul alertei de adresă",
+          "probe_interval_hours": "Ore între două interogări ale unui dispozitiv",
+          "probe_start_hour": "Ora la care se deschide ciclul de interogare"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Timpul în care un dispozitiv poate să nu răspundă înainte de a fi socotit absent și de a se deschide un incident.",
+          "connectivity_max_age_default": "Vechimea după care o citire de conectivitate nu mai contează, pentru dispozitivele fără valoare proprie.",
+          "incident_retention_days": "Incidentele rezolvate mai vechi de atât ies din istoric.",
+          "incident_history_limit": "Numărul maxim de incidente rezolvate păstrate.",
+          "stale_fault_days": "Un dispozitiv care nu răspunde de atâtea zile apare la Administrare › De făcut.",
+          "address_sweep_minutes": "Cât de des sunt recitite adresele și, când scanarea adreselor este activată, cât de des este scanată rețeaua.",
+          "probe_interval_hours": "Cât de des sondele de identificare și DNS-ul invers întreabă din nou fiecare dispozitiv cunoscut (de la 1 oră la 30 de zile, implicit 24).",
+          "probe_start_hour": "Ora locală (0–23) la care se deschide un ciclu; un dispozitiv absent atunci este întrebat de îndată ce este văzut din nou. Lăsați gol pentru a întreba din nou fiecare dispozitiv după trecerea intervalului."
+        }
+      },
+      "inventory_settings": {
+        "title": "Inventarul rețelei",
+        "data": {
+          "disabled_network_sources": "Surse dezactivate în Centru de rețea",
+          "inventory_virtual_neighbors": "Includeți vecinii ARP din rețelele interne ale containerelor",
+          "automatic_discovery": "Descoperire automată",
+          "discovery_events": "Evenimente de descoperire",
+          "discovery_notifications": "Notificări despre dispozitive noi",
+          "supervision_enabled": "Supravegherea rețelei",
+          "discovery_notify_targets": "Destinatarii notificărilor (gol pentru notificările Home Assistant)",
+          "address_sweep": "Scanarea adreselor (rezolvă fiecare adresă din rețelele proprii ale lui Home Assistant)",
+          "reverse_dns": "Nume prin DNS invers (întreabă serverul de nume privat al rețelei numele dispozitivelor cunoscute doar după adresa MAC)",
+          "probe_mdns": "Nume prin mDNS (întreabă fiecare dispozitiv, la adresa sa, ce nume își dă în rețeaua locală)",
+          "probe_netbios": "Nume prin NetBIOS (întreabă calculatoarele, NAS-urile și imprimantele ce nume publică în NetBIOS)",
+          "probe_snmp": "Identificare prin SNMP (citește, numai citire și cu comunitatea „public”, numele, producătorul și modelul declarate de un dispozitiv)"
+        }
+      },
+      "alert_rules": {
+        "title": "Reguli de alertă",
+        "data": {
+          "scope": "Rețea, dispozitiv, zonă sau etichetă"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Reguli de alertă",
+        "data": {
+          "connected": "Notificare la conectare",
+          "digest": "Rezumat zilnic",
+          "quiet_start": "Liniște de la",
+          "quiet_end": "Liniște până la",
+          "remove": "Eliminați această regulă",
+          "minutes": "Alertă de absență",
+          "target": "Destinatarul notificării de absență",
+          "recovery": "Notificare când revine online"
+        }
+      },
+      "equipment": {
+        "title": "Dispozitive",
+        "description": "Adăugați, editați sau eliminați dispozitive și alegeți observatorul.",
+        "menu_options": {
+          "add_node": "Adăugați un dispozitiv",
+          "detect_trackers": "Detectați trackerele routerului",
+          "dhcp_preview": "Verificați asocierile DHCP",
+          "discover": "Adăugați un dispozitiv descoperit",
+          "discovery_exclusions": "Gestionați dispozitivele ascunse",
+          "choose_node": "Editați un dispozitiv",
+          "observer": "Selectați observatorul",
+          "remove_node": "Eliminați un dispozitiv"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "Configurația s-a schimbat. Deschideți din nou opțiunile.",
+      "no_backup": "Nicio copie de rezervă anterioară disponibilă.",
+      "backup_failed": "Verificarea copiei de rezervă a eșuat.",
+      "dhcp_no_matches": "Nicio asociere DHCP potrivită. Ambigue: {ambiguous}. Fără corespondent în registru: {unmatched}. Excluse sau indisponibile: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Acest dispozitiv Home Assistant sau una dintre adresele sale MAC este deja legat de alt nod.",
+      "unknown_device": "Alegeți un dispozitiv prezent în Home Assistant.",
+      "incompatible_source": "Alegeți o entitate compatibilă din afara Centru de rețea.",
+      "invalid_speed": "Introduceți o viteză întreagă pozitivă (Mbit/s) și selectați Ethernet.",
+      "invalid_topology": "Relația cu părintele nu este validă sau configurația este în curs de modificare.",
+      "missing_references": "Referințe lipsă sau necunoscute; corectați YAML-ul și previzualizați din nou.",
+      "invalid_rule_hours": "Setați ambele capete ale perioadei de liniște.",
+      "router_required": "Alegeți routerul care raportează acest tracker.",
+      "router_has_clients": "Alte dispozitive sunt în rețeaua acestui router: rolul său nu se poate schimba. Conectați-le mai întâi la alt router, în Administrare › Dispozitive.",
+      "retention_removes": "Salvarea acestor valori elimină definitiv {removed} incidente rezolvate din istoric. Trimiteți din nou pentru a confirma.",
+      "tracker_presence_lost": "Prezența acestui dispozitiv provine de la un tracker al routerului care aparține dispozitivului anterior. Alegeți acel tracker la Prezență pentru a o păstra sau trimiteți din nou pentru a continua fără el.",
+      "invalid_mac": "Introduceți adresele MAC ca șase perechi de cifre hexazecimale, de exemplu 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Gateway",
+        "router": "Router",
+        "switch": "Switch",
+        "access_point": "Punct de acces",
+        "server": "Server",
+        "device": "Dispozitiv",
+        "observer": "Observator",
+        "wired": "Prin cablu",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "După observații",
+        "entity": "Entitate",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normală",
+        "critical": "Critic",
+        "ignored": "Ignorat",
+        "service": "Monitorizarea serviciului",
+        "reachability": "Accesibilitatea gazdei",
+        "integration": "Centru de rețea",
+        "home_assistant": "Tema Home Assistant",
+        "mqtt": "MQTT",
+        "dynamic": "Dinamică (dată de DHCP, se poate schimba)",
+        "reserved": "Rezervată (fixată de DHCP pe router)",
+        "static": "Setată pe dispozitiv (în afara DHCP)",
+        "detected_none": "nimic detectat încă",
+        "detected_router": "detectată de router",
+        "detected_radio": "detectată de radio",
+        "detected_last_known": "ultima cunoscută"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Ascultători Wi-Fi"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Verificați asocierile surselor de rețea",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Asocieri de dispozitive duplicate: {duplicate_devices}. Senzori de conectivitate comuni: {shared_sources}. Dispozitive cu mai multe surse de conectivitate posibile: {ambiguous_devices}. Referințe (până la 10): {references}. Editați nodurile afectate în opțiunile Centru de rețea pentru a selecta dispozitivele și senzorii corecți.",
+            "data": {
+              "target": "Setări de deschis"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Setările afectate s-au schimbat. Redeschideți problema din Reparații.",
+          "opening_settings": "Setările afectate sunt gata de editat."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Surse de supraveghere lipsă",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Referințe configurate care lipsesc din Home Assistant: {count}. Referințe (până la 10): {references}. Restabiliți sursele sau selectați înlocuitoare în opțiunile Centru de rețea.",
+            "data": {
+              "target": "Setări de deschis"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Setările afectate s-au schimbat. Redeschideți problema din Reparații.",
+          "opening_settings": "Setările afectate sunt gata de editat."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Supravegherea Centru de rețea nu se mai actualizează",
+      "description": "O citire neașteptată a întrerupt actualizarea supravegherii ({error} în {location}). Ultima stare publicată este păstrată, iar integrarea reîncearcă la fiecare 5 secunde. Activați jurnalizarea de depanare pentru Centru de rețea și raportați problema dacă persistă. Această problemă dispare singură când o actualizare reușește."
+    }
+  }
+}

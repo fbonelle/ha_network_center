@@ -1,0 +1,758 @@
+{
+  "title": "Nätverkscenter",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nätverkscenter",
+        "description": "Konfigurera övervakning av det lokala nätverkets topologi."
+      }
+    },
+    "abort": {
+      "already_configured": "Nätverkscenter är redan konfigurerat."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Anslutning"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Status",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Onåbar",
+          "powered_off": "Avstängd",
+          "sleeping": "I viloläge",
+          "maintenance": "Underhåll",
+          "unknown": "Okänd"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Egen status",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Onåbar",
+              "powered_off": "Avstängd",
+              "sleeping": "I viloläge",
+              "maintenance": "Underhåll",
+              "unknown": "Okänd"
+            }
+          },
+          "source": {
+            "name": "Aktiv källa",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Intern ping",
+              "entity": "Home Assistant-entitet",
+              "children": "Enheter nedströms",
+              "device": "Enhet",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Tillförlitlighet",
+            "state": {
+              "confirmed": "Bekräftad",
+              "inferred": "Härledd",
+              "unknown": "Okänd"
+            }
+          },
+          "reason": {
+            "name": "Orsak",
+            "state": {
+              "insufficient_evidence": "Otillräckliga observationer",
+              "reachable": "Anslutning bekräftad",
+              "no_response": "Inget svar",
+              "pending": "Respit pågår",
+              "explicit_maintenance": "Underhåll på",
+              "intentional_power_off": "Strömmen avstängd",
+              "reachable_child": "Nåbar enhet nedströms",
+              "contradictory_observations": "Motstridiga observationer",
+              "power_conflict": "Motstridiga observationer av ström och anslutning",
+              "weak_negative_evidence": "Otillräckliga belägg för fel",
+              "absence_allowed": "Frånvaro tillåten",
+              "checkin_overdue": "Försenad incheckning"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Ärvt underhåll"
+          },
+          "power_watts": {
+            "name": "Effekt (W)"
+          },
+          "pending_confirmation": {
+            "name": "Väntar på bekräftelse",
+            "state": {
+              "true": "Ja",
+              "false": "Nej"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Gren",
+        "state": {
+          "ok": "Fungerar",
+          "unknown": "Okänd",
+          "degraded": "Försämrad",
+          "down": "Nere",
+          "maintenance": "Underhåll"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Fungerar",
+              "unknown": "Okänd",
+              "degraded": "Försämrad",
+              "down": "Nere",
+              "maintenance": "Underhåll"
+            }
+          },
+          "counts": {
+            "name": "Övervakningens räknare"
+          },
+          "incident_count": {
+            "name": "Antal incidenter"
+          },
+          "primary_cause_id": {
+            "name": "Huvudorsakens ID"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Nätverkscenter",
+        "state": {
+          "ok": "Fungerar",
+          "unknown": "Okänd",
+          "degraded": "Försämrad",
+          "down": "Nere",
+          "maintenance": "Underhåll"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "ok": "Fungerar",
+              "unknown": "Okänd",
+              "degraded": "Försämrad",
+              "down": "Nere",
+              "maintenance": "Underhåll"
+            }
+          },
+          "counts": {
+            "name": "Övervakningens räknare"
+          },
+          "incident_count": {
+            "name": "Antal incidenter"
+          },
+          "primary_cause_id": {
+            "name": "Huvudorsakens ID"
+          },
+          "wan": {
+            "name": "Internetanslutning (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Nätverkscenter: aktiva incidenter"
+      },
+      "wan_status": {
+        "name": "Nätverkscenter: WAN",
+        "state": {
+          "online": "Tillgänglig",
+          "offline": "Nere",
+          "unknown": "Okänd",
+          "not_configured": "Inte konfigurerad"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Mätningens kvalitet"
+          },
+          "metrics": {
+            "name": "Internetmätningar"
+          }
+        }
+      },
+      "band": {
+        "name": "Wi-Fi-band"
+      },
+      "access_point": {
+        "name": "Observerad åtkomstpunkt"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Underhåll"
+      },
+      "lan_maintenance": {
+        "name": "Nätverkscenter: underhåll"
+      },
+      "automatic_discovery": {
+        "name": "Automatisk upptäckt"
+      },
+      "discovery_events": {
+        "name": "Upptäcktshändelser"
+      },
+      "discovery_notifications": {
+        "name": "Aviseringar om nya enheter"
+      },
+      "supervision_enabled": {
+        "name": "Nätverksövervakning"
+      },
+      "address_sweep": {
+        "name": "Adressvepning"
+      },
+      "reverse_dns": {
+        "name": "Namn via omvänd DNS"
+      },
+      "probe_mdns": {
+        "name": "Namn via mDNS"
+      },
+      "probe_netbios": {
+        "name": "Namn via NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identifiering via SNMP"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Nätverksnärvaro"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Nätverksändringar",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Ny enhet",
+              "source_discovered": "Ny källa",
+              "ip_changed": "IP-adress ändrad",
+              "identity_updated": "Tillverkare eller modell uppdaterad",
+              "announced_name_changed": "Meddelat namn ändrat",
+              "bssid_learned": "BSSID inlärt för ett angivet nätverk",
+              "infra_gateway": "Standardgateway ändrad",
+              "infra_gateway_mac": "Gatewayens MAC ändrades",
+              "infra_dhcp_server": "DHCP-server ändrad",
+              "infra_new_radio": "Nytt BSSID observerat på ett känt SSID",
+              "recurring_wan": "Återkommande försämring · Internet",
+              "recurring_lan": "Återkommande försämring · LAN",
+              "recurring_degraded": "Återkommande försämring · LAN · Försämrad",
+              "recurring_latency": "Återkommande försämring · Medianlatens",
+              "ap_changed": "Åtkomstpunkt ändrad",
+              "returned": "Tillbaka efter minst 24 timmar offline",
+              "review_confirmed": "Matchning bekräftad",
+              "review_rejected": "Matchning avvisad",
+              "review_cleared": "Matchning återställd",
+              "absence_alert": "Frånvarolarm utlöst",
+              "absence_recovered": "Online igen efter frånvarolarm",
+              "band_changed": "Wi-Fi-bandet ändrades",
+              "medium_changed": "Byte mellan kabel och Wi-Fi",
+              "ap_named_changed": "Åtkomstpunkten som routern anger ändrades",
+              "clients_reassigned": "Klienter rapporterade på en gång av routern",
+              "clients_reassigned_ended": "Slut på klienterna som routern rapporterade på en gång",
+              "setting_applied": "Status till följd av en inställning",
+              "alert_rule_removed": "Larmregel borttagen tillsammans med sin enhet",
+              "entities_withdrawn": "Entiteter indragna: inget att mäta",
+              "source_relinked": "Källan skapad på nytt i Home Assistant: läses igen",
+              "source_lost": "Källan borttagen i Home Assistant: läses inte längre",
+              "device_relinked": "Åter länkad till sin Home Assistant-enhet",
+              "equipment_added": "Enhet tillagd",
+              "equipment_removed": "Enhet borttagen",
+              "equipment_moved": "Enhet flyttad",
+              "tracking_changed": "Uppföljning ändrad",
+              "equipment_merged": "Kort sammanslagna",
+              "topology_imported": "Topologi importerad",
+              "switched_off": "Avsiktligt avstängd",
+              "switched_off_withdrawn": "Uppgift om avstängning tillbakadragen",
+              "switched_off_ended": "Svarar igen efter en avstängning",
+              "settings_changed": "Inställningar ändrade",
+              "discovery_run": "Upptäckt körd från panelen",
+              "interrogation_requested": "Utfrågning begärd från panelen",
+              "discovery_failed": "En upptäcktskörning misslyckades"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "Den lagrade konfigurationen för LAN-topologin är ogiltig."
+    },
+    "address_alert_dependents": {
+      "message": "Enheter som är beroende av den: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Adressen ligger i DHCP-intervallet: reservera en på routern så att den slutar ändras"
+    },
+    "new_device_title": {
+      "message": "Ny enhet: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} nya enheter"
+    },
+    "new_device_manufacturer": {
+      "message": "Tillverkare: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Modell: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kabel-tv-nät"
+    },
+    "new_device_router": {
+      "message": "sedd av {router}"
+    },
+    "new_device_network": {
+      "message": "nätverket {network}"
+    },
+    "new_device_announced": {
+      "message": "Namn som enheten meddelar ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "I inventariet: {name}"
+    },
+    "new_device_interface": {
+      "message": "Troligen ett gränssnitt på {name}"
+    },
+    "new_device_private": {
+      "message": "Privat MAC-adress: det kan vara en enhet du redan känner till"
+    },
+    "new_device_private_short": {
+      "message": "privat adress"
+    },
+    "new_device_seen": {
+      "message": "Först sedd {time}"
+    },
+    "new_device_more": {
+      "message": "… och {count} till"
+    },
+    "new_device_open": {
+      "message": "Öppna kortet"
+    },
+    "new_device_open_all": {
+      "message": "Se de nya enheterna"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Konfiguration av topologin",
+        "menu_options": {
+          "equipment": "Enheter",
+          "wan": "Konfigurera internet (WAN)",
+          "sidebar": "Visning",
+          "supervision": "Övervakning",
+          "backup": "Spara och återställ",
+          "inventory_settings": "Nätverksinventarium",
+          "alert_rules": "Larmregler"
+        }
+      },
+      "detect_trackers": {
+        "title": "Hitta routerspårare",
+        "data": {
+          "router_tracker": "Klientspårare"
+        }
+      },
+      "tracker_target": {
+        "title": "Matcha den spårade enheten",
+        "description": "Välj en befintlig enhet, eller lämna fältet tomt för att skapa en. Granska de föreslagna inställningarna innan du sparar.",
+        "data": {
+          "tracker_router_id": "Rapporterande router",
+          "node_id": "Befintlig enhet i topologin"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Hantera dolda enheter",
+        "description": "Välj enheter att dölja från upptäckten. Avmarkera dem för att visa dem igen.",
+        "data": {
+          "discovery_excluded_devices": "Enheter att dölja"
+        }
+      },
+      "discover": {
+        "title": "Lägg till en upptäckt enhet",
+        "data": {
+          "device_id": "Upptäckt enhet"
+        }
+      },
+      "choose_node": {
+        "title": "Enhet att redigera",
+        "data": {
+          "node_id": "Enhet"
+        }
+      },
+      "node": {
+        "title": "Enhet och övervakningskällor",
+        "sections": {
+          "identity": {
+            "name": "Identitet",
+            "data": {
+              "name": "Namn",
+              "node_type": "Enhetstyp",
+              "area_id": "Område",
+              "label_ids": "Etiketter",
+              "icon": "Enhetens ikon",
+              "family": "Familj",
+              "device_id": "Home Assistant-enhet",
+              "is_root": "Fysisk rot"
+            }
+          },
+          "position": {
+            "name": "Plats i nätverket",
+            "data": {
+              "parent_id": "Fysisk överordnad",
+              "link": "Länk",
+              "speed_mbps": "Angiven Ethernet-hastighet (Mbit/s)",
+              "link_confirmed": "Fysisk anslutning kontrollerad"
+            },
+            "data_description": {
+              "link": "”Enligt observationerna” tar den länk som källorna hittar: i dag {detected}. Välj en länk bara för att rätta det som hittats."
+            }
+          },
+          "presence": {
+            "name": "Närvaro",
+            "data": {
+              "state_entity": "Källa för anslutning",
+              "state_source": "Källtyp",
+              "connectivity_max_age": "Högsta ålder för anslutningsavläsning (s)",
+              "mac_addresses": "MAC-adresser",
+              "ip": "IPv4-adress",
+              "unmanaged": "Ingen nätverksadress (ohanterad switch)",
+              "router_tracker": "Klientspårare som routern rapporterar",
+              "tracker_router_id": "Router som rapporterar spåraren",
+              "grace_period": "Respit (s)",
+              "sleepy": "Enhet som går i viloläge",
+              "expected_checkin_interval": "Förväntat incheckningsintervall (sekunder)",
+              "checkin_tolerance": "Extra tolerans (sekunder)",
+              "strict": "Strikt källa",
+              "ip_assignment": "Tilldelning av IP-adress"
+            },
+            "data_description": {
+              "state_entity": "En MQTT-entitet på enheten räknas som närvaro: ett färskt meddelande betyder ansluten, en otillgänglig entitet (sista vilja) betyder frånkopplad.",
+              "mac_addresses": "MAC-adressen identifierar enheten. Den fylls i från källorna; skriv in en endast för en enhet som ingen källa rapporterar.",
+              "ip": "Följer adressen som källorna rapporterar för MAC-adressen. En inskriven adress ersätts så snart en källa rapporterar en.",
+              "unmanaged": "För en enhet utan egen MAC- eller IP-adress: den listas aldrig som att den saknar en.",
+              "ip_assignment": "En uppgift, inte en avläsning. En reserverad adress är alltid densamma, var den än ligger i DHCP-intervallet."
+            }
+          },
+          "services": {
+            "name": "Tjänster",
+            "data": {
+              "service_entities": "Uptime Kuma-tjänster",
+              "kuma_mode": "Övervakningsläge för Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Gäller endast Uptime Kuma. Officiella statussensorer övervakar tjänsten som standard. Äldre binära sensorer kontrollerar värdens nåbarhet som standard."
+            }
+          },
+          "measurements": {
+            "name": "Mätningar",
+            "data": {
+              "power_switch": "Observerad strömbrytare",
+              "power_sensor": "Effektsensor",
+              "traffic_sensor": "Sensor för trafikhastighet på länken till överordnad"
+            }
+          },
+          "alerts": {
+            "name": "Larm",
+            "data": {
+              "importance": "Vikt",
+              "absence_alert_minutes": "Frånvarolarm",
+              "absence_notify_recovery": "Avisera när den är online igen",
+              "absence_notify_target": "Mottagare av frånvaroavisering"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Fördröjning i minuter (0 = av). Exempel: NAS 5, gräsklippare 1440.",
+              "absence_notify_target": "Lämna tomt för en bestående avisering i Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Wi-Fi-klient",
+            "data": {
+              "ssid_entity": "Sensor för klientens SSID",
+              "usual_ssid": "Vanligt SSID",
+              "bssid_entity": "Sensor för klientens BSSID",
+              "access_point_unknown": "Åtkomstpunkt ej rapporterad: sluta fråga"
+            },
+            "data_description": {
+              "access_point_unknown": "För en klient som bara är känd i sin routers nätverk. Slå på när ingen källa anger dess åtkomstpunkt; placeras den under en åtkomstpunkt slås detta av."
+            }
+          },
+          "radios": {
+            "name": "Wi-Fi-radior",
+            "data": {
+              "broadcast_ssids": "Sända SSID (ett per rad)",
+              "radio_bssids": "Radiornas BSSID (åtskilda med blanksteg)",
+              "reported_ap_name": "Åtkomstpunktens namn som routern rapporterar",
+              "network_max_age": "Giltighet för en nätverksobservation (sekunder)",
+              "wifi_subnets": "Wi-Fi-klienternas delnät (IPv4 CIDR, åtskilda med blanksteg)",
+              "lan_subnets": "LAN-delnät som enheten routar (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Home Assistants observatör",
+        "data": {
+          "observer_node_id": "Observatörsnod"
+        }
+      },
+      "sidebar": {
+        "title": "Visning",
+        "data": {
+          "show_sidebar_panel": "Visa Nätverkscenter i sidofältet",
+          "status_animations": "Animera statusindikatorerna",
+          "appearance": "Färger"
+        },
+        "data_description": {
+          "appearance": "Integrationens egna färger, eller de från det aktiva Home Assistant-temat."
+        }
+      },
+      "wan": {
+        "title": "Internetövervakning (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Internetanslutning",
+          "wan_download_entity": "Nedladdningshastighet",
+          "wan_upload_entity": "Uppladdningshastighet",
+          "wan_latency_entity": "Latens",
+          "wan_connectivity_max_age": "Anslutningens giltighet (s)",
+          "wan_metrics_max_age": "Mätningarnas giltighet (s)",
+          "wan_line_entities": "Linjemätningar"
+        },
+        "data_description": {
+          "wan_line_entities": "Valfria entiteter som beskriver accesslinjen, till exempel den mottagna fibereffekten. De visas bland internetdetaljerna så som Home Assistant formaterar dem."
+        }
+      },
+      "remove_node": {
+        "title": "Ta bort en enhet",
+        "data": {
+          "node_id": "Enhet"
+        }
+      },
+      "confirm_remove": {
+        "title": "Granska borttagningen",
+        "description": "Enhet: {node}\n\nDirekt underordnade: {children}\n\nNuvarande observatör: {observer}",
+        "data": {
+          "parent_id": "Ny överordnad för de direkt underordnade"
+        }
+      },
+      "backup": {
+        "title": "Spara och återställ",
+        "menu_options": {
+          "export_graph": "Exportera topologin",
+          "export_settings": "Exportera övervakningens konfiguration",
+          "previous_backup": "Föregående säkerhetskopia",
+          "restore_settings": "Återställ från YAML"
+        }
+      },
+      "export_document": {
+        "title": "Kopiera YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Återställ från YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Granska ersättningen",
+        "description": "Tillagda: {added} · Borttagna: {removed} · Uppdaterade: {updated} · Observatören ändras: {observer} · Ändrade inställningar: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Granska DHCP-kopplingar",
+        "description": "Jämför den konfigurerade IP-adressen och den cachade MAC-adressen med enheten i registret. Skicka in en koppling för att bekräfta den. Tvetydiga: {ambiguous}. Utan motsvarighet i registret: {unmatched}. Undantagna eller otillgängliga: {unavailable}.",
+        "data": {
+          "node_id": "Koppling att bekräfta"
+        }
+      },
+      "supervision": {
+        "title": "Övervakning",
+        "description": "Gemensamma övervakningsinställningar. En enhet kan fortfarande ha sin egen respit och sin egen anslutningsålder.",
+        "data": {
+          "failure_grace_seconds": "Respit innan en enhet anses frånvarande (sekunder)",
+          "connectivity_max_age_default": "Standardålder för anslutningsavläsning (sekunder)",
+          "incident_retention_days": "Hur länge lösta incidenter behålls (dagar)",
+          "incident_history_limit": "Gräns för historiken över lösta incidenter",
+          "stale_fault_days": "Dagar innan ett ihållande fel listas under Att göra",
+          "address_sweep_minutes": "Minuter mellan två adressavläsningar",
+          "backbone_ip_alert": "Larma när IP-adressen för en enhet i stomnätet ändras",
+          "backbone_ip_alert_target": "Mottagare av adresslarmet",
+          "probe_interval_hours": "Timmar mellan två utfrågningar av en enhet",
+          "probe_start_hour": "Timme då utfrågningscykeln börjar"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Den tid en enhet får låta bli att svara innan den är frånvarande och en incident öppnas.",
+          "connectivity_max_age_default": "Åldern då en anslutningsavläsning inte längre räknas, för enheter utan eget värde.",
+          "incident_retention_days": "Lösta incidenter som är äldre än så lämnar historiken.",
+          "incident_history_limit": "Högst antal lösta incidenter som behålls.",
+          "stale_fault_days": "En enhet som inte svarat på så här många dagar listas under Administration › Att göra.",
+          "address_sweep_minutes": "Hur ofta adresserna läses på nytt och, när adressvepningen är på, hur ofta nätverket sveps.",
+          "probe_interval_hours": "Hur ofta identifieringssonderna och omvänd DNS frågar varje känd enhet på nytt (1 timme till 30 dagar, 24 som standard).",
+          "probe_start_hour": "Lokal timme (0–23) då en cykel börjar; en enhet som är borta då frågas så snart den syns igen. Lämna tomt för att fråga varje enhet på nytt när intervallet har gått."
+        }
+      },
+      "inventory_settings": {
+        "title": "Nätverksinventarium",
+        "data": {
+          "disabled_network_sources": "Källor som är av i Nätverkscenter",
+          "inventory_virtual_neighbors": "Ta med ARP-grannar i interna containernätverk",
+          "automatic_discovery": "Automatisk upptäckt",
+          "discovery_events": "Upptäcktshändelser",
+          "discovery_notifications": "Aviseringar om nya enheter",
+          "supervision_enabled": "Nätverksövervakning",
+          "discovery_notify_targets": "Mottagare av aviseringar (tomt för Home Assistants aviseringar)",
+          "address_sweep": "Adressvepning (slår upp varje adress i Home Assistants egna nätverk)",
+          "reverse_dns": "Namn via omvänd DNS (frågar nätverkets privata namnserver om namnet på enheter som bara är kända via sin MAC-adress)",
+          "probe_mdns": "Namn via mDNS (frågar varje enhet, på dess adress, vilket namn den ger sig själv i det lokala nätverket)",
+          "probe_netbios": "Namn via NetBIOS (frågar datorer, NAS och skrivare om namnet de publicerar i NetBIOS)",
+          "probe_snmp": "Identifiering via SNMP (läser, skrivskyddat och med gemenskapen ”public”, namnet, tillverkaren och modellen som en enhet uppger)"
+        }
+      },
+      "alert_rules": {
+        "title": "Larmregler",
+        "data": {
+          "scope": "Nätverk, enhet, område eller etikett"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Larmregler",
+        "data": {
+          "connected": "Avisera vid anslutning",
+          "digest": "Daglig sammanfattning",
+          "quiet_start": "Tyst från",
+          "quiet_end": "Tyst till",
+          "remove": "Ta bort den här regeln",
+          "minutes": "Frånvarolarm",
+          "target": "Mottagare av frånvaroavisering",
+          "recovery": "Avisera när den är online igen"
+        }
+      },
+      "equipment": {
+        "title": "Enheter",
+        "description": "Lägg till, redigera eller ta bort enheter och välj observatör.",
+        "menu_options": {
+          "add_node": "Lägg till en enhet",
+          "detect_trackers": "Hitta routerspårare",
+          "dhcp_preview": "Granska DHCP-kopplingar",
+          "discover": "Lägg till en upptäckt enhet",
+          "discovery_exclusions": "Hantera dolda enheter",
+          "choose_node": "Redigera en enhet",
+          "observer": "Välj observatör",
+          "remove_node": "Ta bort en enhet"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "Konfigurationen ändrades. Öppna alternativen igen.",
+      "no_backup": "Ingen tidigare säkerhetskopia finns.",
+      "backup_failed": "Kontrollen av säkerhetskopian misslyckades.",
+      "dhcp_no_matches": "Ingen lämplig DHCP-koppling. Tvetydiga: {ambiguous}. Utan motsvarighet i registret: {unmatched}. Undantagna eller otillgängliga: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Home Assistant-enheten, eller en av dess MAC-adresser, är redan länkad till en annan nod.",
+      "unknown_device": "Välj en enhet som finns i Home Assistant.",
+      "incompatible_source": "Välj en kompatibel entitet utanför Nätverkscenter.",
+      "invalid_speed": "Ange en positiv heltalshastighet (Mbit/s) och välj Ethernet.",
+      "invalid_topology": "Relationen till den överordnade är ogiltig, eller så håller konfigurationen på att ändras.",
+      "missing_references": "Referenser saknas eller är okända; rätta YAML och förhandsvisa igen.",
+      "invalid_rule_hours": "Ange båda ändarna av den tysta perioden.",
+      "router_required": "Välj routern som rapporterar spåraren.",
+      "router_has_clients": "Andra enheter finns i den här routerns nätverk: dess roll kan inte ändras. Anslut dem först till en annan router, under Administration › Enheter.",
+      "retention_removes": "Sparas värdena tas {removed} lösta incidenter bort från historiken för gott. Skicka in igen för att bekräfta.",
+      "tracker_presence_lost": "Enhetens närvaro kommer från en routerspårare som hör till den tidigare enheten. Välj den spåraren under Närvaro för att behålla den, eller skicka in igen för att fortsätta utan den.",
+      "invalid_mac": "Skriv MAC-adresser som sex par hexadecimala siffror, till exempel 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Gateway",
+        "router": "Router",
+        "switch": "Switch",
+        "access_point": "Åtkomstpunkt",
+        "server": "Server",
+        "device": "Enhet",
+        "observer": "Observatör",
+        "wired": "Kabel",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "Enligt observationerna",
+        "entity": "Entitet",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normal",
+        "critical": "Kritisk",
+        "ignored": "Ignorerad",
+        "service": "Tjänsteövervakning",
+        "reachability": "Värdens nåbarhet",
+        "integration": "Nätverkscenter",
+        "home_assistant": "Home Assistant-temat",
+        "mqtt": "MQTT",
+        "dynamic": "Dynamisk (ges av DHCP, kan ändras)",
+        "reserved": "Reserverad (fast via DHCP på routern)",
+        "static": "Inställd på enheten (utanför DHCP)",
+        "detected_none": "inget hittat än",
+        "detected_router": "upptäckt av routern",
+        "detected_radio": "hittad av radion",
+        "detected_last_known": "den senast kända"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Wi-Fi-lyssnare"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Granska nätverkskällornas kopplingar",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Dubbla enhetskopplingar: {duplicate_devices}. Delade anslutningssensorer: {shared_sources}. Enheter med flera möjliga anslutningskällor: {ambiguous_devices}. Referenser (högst 10): {references}. Redigera de berörda noderna i Nätverkscenters alternativ för att välja rätt enheter och sensorer.",
+            "data": {
+              "target": "Inställningar att öppna"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "De berörda inställningarna har ändrats. Öppna problemet igen från Reparationer.",
+          "opening_settings": "De berörda inställningarna är klara att redigera."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Övervakningskällor saknas",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "{count} konfigurerade referenser saknas i Home Assistant. Referenser (högst 10): {references}. Återställ källorna eller välj ersättare i Nätverkscenters alternativ.",
+            "data": {
+              "target": "Inställningar att öppna"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "De berörda inställningarna har ändrats. Öppna problemet igen från Reparationer.",
+          "opening_settings": "De berörda inställningarna är klara att redigera."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Nätverkscenters övervakning uppdateras inte längre",
+      "description": "En oväntad avläsning avbröt övervakningens uppdatering ({error} i {location}). Senast publicerad status behålls och integrationen försöker igen var femte sekund. Slå på felsökningsloggning för Nätverkscenter och rapportera problemet om det kvarstår. Problemet försvinner av sig självt när en uppdatering lyckas."
+    }
+  }
+}

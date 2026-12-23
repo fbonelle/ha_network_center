@@ -1,0 +1,758 @@
+{
+  "title": "Центр мережі",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Центр мережі",
+        "description": "Налаштуйте нагляд за топологією локальної мережі."
+      }
+    },
+    "abort": {
+      "already_configured": "Центр мережі вже налаштовано."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "З’єднання"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Стан",
+        "state": {
+          "online": "У мережі",
+          "offline": "Не в мережі",
+          "unreachable": "Недосяжний",
+          "powered_off": "Вимкнений",
+          "sleeping": "Спить",
+          "maintenance": "Обслуговування",
+          "unknown": "Невідомо"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Власний стан",
+            "state": {
+              "online": "У мережі",
+              "offline": "Не в мережі",
+              "unreachable": "Недосяжний",
+              "powered_off": "Вимкнений",
+              "sleeping": "Спить",
+              "maintenance": "Обслуговування",
+              "unknown": "Невідомо"
+            }
+          },
+          "source": {
+            "name": "Активне джерело",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Внутрішній ping",
+              "entity": "Сутність Home Assistant",
+              "children": "Нижчі пристрої",
+              "device": "Пристрій",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Достовірність",
+            "state": {
+              "confirmed": "Підтверджено",
+              "inferred": "Виведено",
+              "unknown": "Невідомо"
+            }
+          },
+          "reason": {
+            "name": "Причина",
+            "state": {
+              "insufficient_evidence": "Недостатньо спостережень",
+              "reachable": "З’єднання підтверджено",
+              "no_response": "Немає відповіді",
+              "pending": "Триває відстрочка",
+              "explicit_maintenance": "Обслуговування ввімкнено",
+              "intentional_power_off": "Живлення вимкнено",
+              "reachable_child": "Нижчий пристрій досяжний",
+              "contradictory_observations": "Суперечливі спостереження",
+              "power_conflict": "Суперечливі спостереження живлення та з’єднання",
+              "weak_negative_evidence": "Недостатньо ознак збою",
+              "absence_allowed": "Відсутність дозволена",
+              "checkin_overdue": "Звернення запізнюється"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Успадковане обслуговування"
+          },
+          "power_watts": {
+            "name": "Потужність (W)"
+          },
+          "pending_confirmation": {
+            "name": "Очікує підтвердження",
+            "state": {
+              "true": "Так",
+              "false": "Ні"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Гілка",
+        "state": {
+          "ok": "Працює",
+          "unknown": "Невідомо",
+          "degraded": "Погіршено",
+          "down": "Не працює",
+          "maintenance": "Обслуговування"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Стан",
+            "state": {
+              "ok": "Працює",
+              "unknown": "Невідомо",
+              "degraded": "Погіршено",
+              "down": "Не працює",
+              "maintenance": "Обслуговування"
+            }
+          },
+          "counts": {
+            "name": "Лічильники нагляду"
+          },
+          "incident_count": {
+            "name": "Кількість інцидентів"
+          },
+          "primary_cause_id": {
+            "name": "ID основної причини"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Центр мережі",
+        "state": {
+          "ok": "Працює",
+          "unknown": "Невідомо",
+          "degraded": "Погіршено",
+          "down": "Не працює",
+          "maintenance": "Обслуговування"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Стан",
+            "state": {
+              "ok": "Працює",
+              "unknown": "Невідомо",
+              "degraded": "Погіршено",
+              "down": "Не працює",
+              "maintenance": "Обслуговування"
+            }
+          },
+          "counts": {
+            "name": "Лічильники нагляду"
+          },
+          "incident_count": {
+            "name": "Кількість інцидентів"
+          },
+          "primary_cause_id": {
+            "name": "ID основної причини"
+          },
+          "wan": {
+            "name": "З’єднання з Інтернетом (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Центр мережі: активні інциденти"
+      },
+      "wan_status": {
+        "name": "Центр мережі: WAN",
+        "state": {
+          "online": "Доступно",
+          "offline": "Не працює",
+          "unknown": "Невідомо",
+          "not_configured": "Не налаштовано"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Якість виміру"
+          },
+          "metrics": {
+            "name": "Виміри Інтернету"
+          }
+        }
+      },
+      "band": {
+        "name": "Діапазон Wi-Fi"
+      },
+      "access_point": {
+        "name": "Спостережена точка доступу"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Обслуговування"
+      },
+      "lan_maintenance": {
+        "name": "Центр мережі: обслуговування"
+      },
+      "automatic_discovery": {
+        "name": "Автоматичне виявлення"
+      },
+      "discovery_events": {
+        "name": "Події виявлення"
+      },
+      "discovery_notifications": {
+        "name": "Сповіщення про нові пристрої"
+      },
+      "supervision_enabled": {
+        "name": "Нагляд за мережею"
+      },
+      "address_sweep": {
+        "name": "Опитування адрес"
+      },
+      "reverse_dns": {
+        "name": "Назви через зворотний DNS"
+      },
+      "probe_mdns": {
+        "name": "Назви через mDNS"
+      },
+      "probe_netbios": {
+        "name": "Назви через NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Ідентифікація через SNMP"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Присутність у мережі"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Зміни мережі",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Новий пристрій",
+              "source_discovered": "Нове джерело",
+              "ip_changed": "IP-адреса змінилася",
+              "identity_updated": "Оновлено виробника або модель",
+              "announced_name_changed": "Змінилася оголошена назва",
+              "bssid_learned": "Дізнались BSSID заявленої мережі",
+              "infra_gateway": "Типовий шлюз змінився",
+              "infra_gateway_mac": "MAC шлюзу змінилася",
+              "infra_dhcp_server": "Сервер DHCP змінився",
+              "infra_new_radio": "Новий BSSID у відомому SSID",
+              "recurring_wan": "Повторюване погіршення · Інтернет",
+              "recurring_lan": "Повторюване погіршення · LAN",
+              "recurring_degraded": "Повторюване погіршення · LAN · Погіршено",
+              "recurring_latency": "Повторюване погіршення · Медіана затримки",
+              "ap_changed": "Точка доступу змінилася",
+              "returned": "Повернувся після щонайменше 24 годин поза мережею",
+              "review_confirmed": "Збіг підтверджено",
+              "review_rejected": "Збіг відхилено",
+              "review_cleared": "Збіг скинуто",
+              "absence_alert": "Спрацювало сповіщення про відсутність",
+              "absence_recovered": "Знову в мережі після сповіщення про відсутність",
+              "band_changed": "Змінився діапазон Wi-Fi",
+              "medium_changed": "Перехід між кабелем і Wi-Fi",
+              "ap_named_changed": "Змінилася точка доступу, яку називає роутер",
+              "clients_reassigned": "Клієнти, про яких роутер повідомив одночасно",
+              "clients_reassigned_ended": "Кінець повідомлення про клієнтів, названих роутером одночасно",
+              "setting_applied": "Стан внаслідок налаштування",
+              "alert_rule_removed": "Правило сповіщень вилучено разом із його пристроєм",
+              "entities_withdrawn": "Сутності відкликано: нічого вимірювати",
+              "source_relinked": "Джерело знову створено в Home Assistant: знову читається",
+              "source_lost": "Джерело видалено в Home Assistant: більше не читається",
+              "device_relinked": "Знову пов’язано зі своїм пристроєм Home Assistant",
+              "equipment_added": "Пристрій додано",
+              "equipment_removed": "Пристрій вилучено",
+              "equipment_moved": "Пристрій переміщено",
+              "tracking_changed": "Змінено стеження",
+              "equipment_merged": "Картки об’єднано",
+              "topology_imported": "Топологію імпортовано",
+              "switched_off": "Навмисно вимкнено",
+              "switched_off_withdrawn": "Заяву про вимкнення відкликано",
+              "switched_off_ended": "Знову відповідає після вимкнення",
+              "settings_changed": "Налаштування змінено",
+              "discovery_run": "Виявлення, запущене з панелі",
+              "interrogation_requested": "Опитування, запитане з панелі",
+              "discovery_failed": "Не вдалося виконати прохід виявлення"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "Збережена конфігурація топології LAN недійсна."
+    },
+    "address_alert_dependents": {
+      "message": "Пристрої, що від нього залежать: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Адреса в діапазоні DHCP: зарезервуйте її на роутері, щоб вона перестала змінюватися"
+    },
+    "new_device_title": {
+      "message": "Новий пристрій: {name}"
+    },
+    "new_device_titles": {
+      "message": "Нові пристрої: {count}"
+    },
+    "new_device_manufacturer": {
+      "message": "Виробник: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Модель: {model}"
+    },
+    "new_device_wired": {
+      "message": "Кабельна мережа"
+    },
+    "new_device_router": {
+      "message": "бачить {router}"
+    },
+    "new_device_network": {
+      "message": "мережа {network}"
+    },
+    "new_device_announced": {
+      "message": "Назва, оголошена пристроєм ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "В інвентарі: {name}"
+    },
+    "new_device_interface": {
+      "message": "Імовірно, інтерфейс пристрою {name}"
+    },
+    "new_device_private": {
+      "message": "Приватна MAC-адреса: можливо, це пристрій, який ви вже знаєте"
+    },
+    "new_device_private_short": {
+      "message": "приватна адреса"
+    },
+    "new_device_seen": {
+      "message": "Уперше помічено о {time}"
+    },
+    "new_device_more": {
+      "message": "… і ще {count}"
+    },
+    "new_device_open": {
+      "message": "Відкрити картку"
+    },
+    "new_device_open_all": {
+      "message": "Переглянути нові пристрої"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Налаштування топології",
+        "menu_options": {
+          "equipment": "Пристрої",
+          "wan": "Налаштувати Інтернет (WAN)",
+          "sidebar": "Показ",
+          "supervision": "Нагляд",
+          "backup": "Зберегти та відновити",
+          "inventory_settings": "Інвентар мережі",
+          "alert_rules": "Правила сповіщень"
+        }
+      },
+      "detect_trackers": {
+        "title": "Виявити трекери роутера",
+        "data": {
+          "router_tracker": "Трекер клієнта"
+        }
+      },
+      "tracker_target": {
+        "title": "Зіставити відстежуваний пристрій",
+        "description": "Виберіть наявний пристрій або залиште поле порожнім, щоб створити новий. Перевірте запропоновані налаштування перед збереженням.",
+        "data": {
+          "tracker_router_id": "Роутер, що повідомляє",
+          "node_id": "Наявний пристрій топології"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Керувати прихованими пристроями",
+        "description": "Виберіть пристрої, які слід приховати від виявлення. Зніміть вибір, щоб знову їх показати.",
+        "data": {
+          "discovery_excluded_devices": "Пристрої, які приховати"
+        }
+      },
+      "discover": {
+        "title": "Додати виявлений пристрій",
+        "data": {
+          "device_id": "Виявлений пристрій"
+        }
+      },
+      "choose_node": {
+        "title": "Пристрій для зміни",
+        "data": {
+          "node_id": "Пристрій"
+        }
+      },
+      "node": {
+        "title": "Пристрій і джерела спостереження",
+        "sections": {
+          "identity": {
+            "name": "Тотожність",
+            "data": {
+              "name": "Назва",
+              "node_type": "Тип пристрою",
+              "area_id": "Зона",
+              "label_ids": "Мітки",
+              "icon": "Значок пристрою",
+              "family": "Родина",
+              "device_id": "Пристрій Home Assistant",
+              "is_root": "Фізичний корінь"
+            }
+          },
+          "position": {
+            "name": "Місце в мережі",
+            "data": {
+              "parent_id": "Фізичний батьківський пристрій",
+              "link": "З’єднання",
+              "speed_mbps": "Заявлена швидкість Ethernet (Mbit/s)",
+              "link_confirmed": "Фізичне з’єднання перевірено"
+            },
+            "data_description": {
+              "link": "«За спостереженнями» бере з’єднання, яке виявляють джерела: сьогодні {detected}. Вибирайте з’єднання лише для виправлення виявленого."
+            }
+          },
+          "presence": {
+            "name": "Присутність",
+            "data": {
+              "state_entity": "Джерело з’єднання",
+              "state_source": "Тип джерела",
+              "connectivity_max_age": "Найбільший вік читання з’єднання (с)",
+              "mac_addresses": "MAC-адреси",
+              "ip": "Адреса IPv4",
+              "unmanaged": "Без мережевої адреси (некерований комутатор)",
+              "router_tracker": "Трекер клієнта, про який повідомляє роутер",
+              "tracker_router_id": "Роутер, що повідомляє про цей трекер",
+              "grace_period": "Відстрочка (с)",
+              "sleepy": "Пристрій, що засинає",
+              "expected_checkin_interval": "Очікуваний проміжок звернень (секунди)",
+              "checkin_tolerance": "Додатковий допуск (секунди)",
+              "strict": "Суворе джерело",
+              "ip_assignment": "Призначення IP-адреси"
+            },
+            "data_description": {
+              "state_entity": "Сутність MQTT пристрою вважається присутністю: свіже повідомлення означає під’єднано, недоступна сутність (last will) — від’єднано.",
+              "mac_addresses": "MAC-адреса ідентифікує пристрій. Її заповнюють джерела; вводьте її лише для пристрою, про який не повідомляє жодне джерело.",
+              "ip": "Відповідає адресі, яку джерела повідомляють для MAC-адреси. Введена адреса замінюється, щойно джерело повідомить іншу.",
+              "unmanaged": "Для пристрою без власної MAC- чи IP-адреси: його ніколи не показують як такий, що її не має.",
+              "ip_assignment": "Це заява, а не читання. Зарезервована адреса завжди та сама, хоч де б вона була в діапазоні DHCP."
+            }
+          },
+          "services": {
+            "name": "Служби",
+            "data": {
+              "service_entities": "Служби Uptime Kuma",
+              "kuma_mode": "Режим спостереження Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Стосується лише Uptime Kuma. Офіційні датчики стану типово спостерігають за службою. Старіші двійкові датчики типово перевіряють досяжність хоста."
+            }
+          },
+          "measurements": {
+            "name": "Виміри",
+            "data": {
+              "power_switch": "Спостережуваний вимикач живлення",
+              "power_sensor": "Датчик потужності",
+              "traffic_sensor": "Датчик швидкості трафіку на з’єднанні з батьківським пристроєм"
+            }
+          },
+          "alerts": {
+            "name": "Сповіщення",
+            "data": {
+              "importance": "Важливість",
+              "absence_alert_minutes": "Сповіщення про відсутність",
+              "absence_notify_recovery": "Сповістити про повернення в мережу",
+              "absence_notify_target": "Одержувач сповіщення про відсутність"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Затримка у хвилинах (0 = вимкнено). Приклад: NAS 5, газонокосарка 1440.",
+              "absence_notify_target": "Залиште порожнім для постійного сповіщення Home Assistant."
+            }
+          },
+          "wifi": {
+            "name": "Клієнт Wi-Fi",
+            "data": {
+              "ssid_entity": "Датчик SSID клієнта",
+              "usual_ssid": "Звичний SSID",
+              "bssid_entity": "Датчик BSSID клієнта",
+              "access_point_unknown": "Точку доступу не повідомлено: більше не питати"
+            },
+            "data_description": {
+              "access_point_unknown": "Для клієнта, відомого лише в мережі свого роутера. Увімкніть, коли жодне джерело не називає його точки доступу; розміщення під точкою доступу вимикає цей параметр."
+            }
+          },
+          "radios": {
+            "name": "Радіо Wi-Fi",
+            "data": {
+              "broadcast_ssids": "SSID, що транслюються (по одному на рядок)",
+              "radio_bssids": "BSSID радіо (через пробіл)",
+              "reported_ap_name": "Назва точки доступу, яку повідомляє роутер",
+              "network_max_age": "Дійсність мережевого спостереження (секунди)",
+              "wifi_subnets": "Підмережі клієнтів Wi-Fi (IPv4 CIDR, через пробіл)",
+              "lan_subnets": "Підмережі LAN, які маршрутизує цей пристрій (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Спостерігач Home Assistant",
+        "data": {
+          "observer_node_id": "Вузол спостерігача"
+        }
+      },
+      "sidebar": {
+        "title": "Показ",
+        "data": {
+          "show_sidebar_panel": "Показувати Центр мережі на бічній панелі",
+          "status_animations": "Анімувати індикатори стану",
+          "appearance": "Кольори"
+        },
+        "data_description": {
+          "appearance": "Власні кольори інтеграції або кольори активної теми Home Assistant."
+        }
+      },
+      "wan": {
+        "title": "Спостереження за Інтернетом (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Доступність Інтернету",
+          "wan_download_entity": "Швидкість завантаження",
+          "wan_upload_entity": "Швидкість вивантаження",
+          "wan_latency_entity": "Затримка",
+          "wan_connectivity_max_age": "Дійсність з’єднання (с)",
+          "wan_metrics_max_age": "Дійсність вимірів (с)",
+          "wan_line_entities": "Виміри лінії"
+        },
+        "data_description": {
+          "wan_line_entities": "Необов’язкові сутності, що описують лінію доступу, наприклад прийману потужність оптоволокна. Вони показуються в подробицях Інтернету так, як їх форматує Home Assistant."
+        }
+      },
+      "remove_node": {
+        "title": "Вилучити пристрій",
+        "data": {
+          "node_id": "Пристрій"
+        }
+      },
+      "confirm_remove": {
+        "title": "Перевірити вилучення",
+        "description": "Пристрій: {node}\n\nБезпосередньо підпорядковані: {children}\n\nПоточний спостерігач: {observer}",
+        "data": {
+          "parent_id": "Новий батьківський пристрій для безпосередньо підпорядкованих"
+        }
+      },
+      "backup": {
+        "title": "Зберегти та відновити",
+        "menu_options": {
+          "export_graph": "Експортувати топологію",
+          "export_settings": "Експортувати конфігурацію нагляду",
+          "previous_backup": "Попередня резервна копія",
+          "restore_settings": "Відновити з YAML"
+        }
+      },
+      "export_document": {
+        "title": "Копіювати YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Відновити з YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Перевірити заміну",
+        "description": "Додано: {added} · Вилучено: {removed} · Оновлено: {updated} · Зміна спостерігача: {observer} · Змінені налаштування: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Перевірити пов’язання DHCP",
+        "description": "Порівняйте налаштовану IP і кешовану MAC із пристроєм реєстру. Надішліть одне пов’язання, щоб підтвердити його. Неоднозначні: {ambiguous}. Без відповідника в реєстрі: {unmatched}. Вилучені або недоступні: {unavailable}.",
+        "data": {
+          "node_id": "Пов’язання для підтвердження"
+        }
+      },
+      "supervision": {
+        "title": "Нагляд",
+        "description": "Спільні налаштування нагляду. Пристрій і далі може мати власну відстрочку та власний вік з’єднання.",
+        "data": {
+          "failure_grace_seconds": "Відстрочка, перш ніж пристрій визнають відсутнім (секунди)",
+          "connectivity_max_age_default": "Типовий вік читання з’єднання (секунди)",
+          "incident_retention_days": "Зберігання вирішених інцидентів (дні)",
+          "incident_history_limit": "Обмеження історії вирішених інцидентів",
+          "stale_fault_days": "Днів до потрапляння тривалого збою до виконання",
+          "address_sweep_minutes": "Хвилин між двома читаннями адрес",
+          "backbone_ip_alert": "Сповіщати, коли змінюється IP-адреса пристрою магістралі",
+          "backbone_ip_alert_target": "Одержувач сповіщення про адресу",
+          "probe_interval_hours": "Годин між двома опитуваннями пристрою",
+          "probe_start_hour": "Година, коли відкривається цикл опитування"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Час, протягом якого пристрій може не відповідати, перш ніж його визнають відсутнім і відкриється інцидент.",
+          "connectivity_max_age_default": "Вік, після якого читання з’єднання більше не враховується, для пристроїв без власного значення.",
+          "incident_retention_days": "Вирішені інциденти, старші за цей термін, зникають з історії.",
+          "incident_history_limit": "Найбільша кількість збережених вирішених інцидентів.",
+          "stale_fault_days": "Пристрій, який не відповідає стільки днів, показано в «Адміністрування › До виконання».",
+          "address_sweep_minutes": "Як часто знову читаються адреси, а коли опитування адрес увімкнено, як часто опитується мережа.",
+          "probe_interval_hours": "Як часто зонди ідентифікації та зворотний DNS знову запитують кожен відомий пристрій (від 1 години до 30 днів, типово 24).",
+          "probe_start_hour": "Місцева година (0–23), коли відкривається цикл; відсутній тоді пристрій запитують, щойно його знову видно. Залиште порожнім, щоб знову запитувати кожен пристрій після проміжку."
+        }
+      },
+      "inventory_settings": {
+        "title": "Інвентар мережі",
+        "data": {
+          "disabled_network_sources": "Джерела, вимкнені в Центрі мережі",
+          "inventory_virtual_neighbors": "Враховувати ARP-сусідів у внутрішніх мережах контейнерів",
+          "automatic_discovery": "Автоматичне виявлення",
+          "discovery_events": "Події виявлення",
+          "discovery_notifications": "Сповіщення про нові пристрої",
+          "supervision_enabled": "Нагляд за мережею",
+          "discovery_notify_targets": "Одержувачі сповіщень (порожньо для сповіщень Home Assistant)",
+          "address_sweep": "Опитування адрес (розпізнає кожну адресу власних мереж Home Assistant)",
+          "reverse_dns": "Назви через зворотний DNS (запитує в приватного сервера імен мережі назву пристроїв, відомих лише за MAC-адресою)",
+          "probe_mdns": "Назви через mDNS (запитує кожен пристрій за його адресою, як він називає себе в локальній мережі)",
+          "probe_netbios": "Назви через NetBIOS (запитує в комп’ютерів, NAS і принтерів назву, яку вони публікують у NetBIOS)",
+          "probe_snmp": "Ідентифікація через SNMP (читає, лише для читання й зі спільнотою «public», назву, виробника та модель, які повідомляє пристрій)"
+        }
+      },
+      "alert_rules": {
+        "title": "Правила сповіщень",
+        "data": {
+          "scope": "Мережа, пристрій, зона або мітка"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Правила сповіщень",
+        "data": {
+          "connected": "Сповіщати про під’єднання",
+          "digest": "Щоденний підсумок",
+          "quiet_start": "Тиша від",
+          "quiet_end": "Тиша до",
+          "remove": "Вилучити це правило",
+          "minutes": "Сповіщення про відсутність",
+          "target": "Одержувач сповіщення про відсутність",
+          "recovery": "Сповістити про повернення в мережу"
+        }
+      },
+      "equipment": {
+        "title": "Пристрої",
+        "description": "Додавайте, змінюйте або вилучайте пристрої та виберіть спостерігача.",
+        "menu_options": {
+          "add_node": "Додати пристрій",
+          "detect_trackers": "Виявити трекери роутера",
+          "dhcp_preview": "Перевірити пов’язання DHCP",
+          "discover": "Додати виявлений пристрій",
+          "discovery_exclusions": "Керувати прихованими пристроями",
+          "choose_node": "Змінити пристрій",
+          "observer": "Вибрати спостерігача",
+          "remove_node": "Вилучити пристрій"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "Конфігурація змінилася. Відкрийте параметри знову.",
+      "no_backup": "Попередньої резервної копії немає.",
+      "backup_failed": "Не вдалося перевірити резервну копію.",
+      "dhcp_no_matches": "Немає придатного пов’язання DHCP. Неоднозначні: {ambiguous}. Без відповідника в реєстрі: {unmatched}. Вилучені або недоступні: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Цей пристрій Home Assistant або одна з його MAC-адрес уже пов’язані з іншим вузлом.",
+      "unknown_device": "Виберіть пристрій, наявний у Home Assistant.",
+      "incompatible_source": "Виберіть сумісну сутність поза Центром мережі.",
+      "invalid_speed": "Введіть додатну цілу швидкість (Mbit/s) і виберіть Ethernet.",
+      "invalid_topology": "Зв’язок із батьківським пристроєм недійсний, або конфігурація саме змінюється.",
+      "missing_references": "Відсутні або невідомі посилання; виправте YAML і перегляньте ще раз.",
+      "invalid_rule_hours": "Задайте обидва кінці періоду тиші.",
+      "router_required": "Виберіть роутер, що повідомляє про цей трекер.",
+      "router_has_clients": "У мережі цього роутера є інші пристрої: його роль не можна змінити. Спершу під’єднайте їх до іншого роутера в «Адміністрування › Пристрої».",
+      "retention_removes": "Збереження цих значень назавжди вилучить з історії вирішені інциденти ({removed}). Надішліть ще раз, щоб підтвердити.",
+      "tracker_presence_lost": "Присутність цього пристрою надходить від трекера роутера, що належить попередньому пристрою. Виберіть цей трекер у «Присутності», щоб зберегти її, або надішліть ще раз, щоб продовжити без нього.",
+      "invalid_mac": "Вводьте MAC-адреси шістьма парами шістнадцяткових цифр, наприклад 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Шлюз",
+        "router": "Роутер",
+        "switch": "Комутатор",
+        "access_point": "Точка доступу",
+        "server": "Сервер",
+        "device": "Пристрій",
+        "observer": "Спостерігач",
+        "wired": "Кабель",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "За спостереженнями",
+        "entity": "Сутність",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Звичайна",
+        "critical": "Критичний",
+        "ignored": "Проігнорований",
+        "service": "Нагляд за службою",
+        "reachability": "Досяжність хоста",
+        "integration": "Центр мережі",
+        "home_assistant": "Тема Home Assistant",
+        "mqtt": "MQTT",
+        "dynamic": "Динамічна (дає DHCP, може змінюватися)",
+        "reserved": "Зарезервована (закріплена DHCP на роутері)",
+        "static": "Задана на пристрої (поза DHCP)",
+        "detected_none": "ще нічого не виявлено",
+        "detected_router": "виявлене роутером",
+        "detected_radio": "виявлено радіо",
+        "detected_last_known": "останнє відоме"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Слухачі Wi-Fi"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Перевірте пов’язання мережевих джерел",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Повторювані пов’язання пристроїв: {duplicate_devices}. Спільні датчики з’єднання: {shared_sources}. Пристрої з кількома можливими джерелами з’єднання: {ambiguous_devices}. Посилання (до 10): {references}. Змініть відповідні вузли в параметрах Центру мережі, щоб вибрати правильні пристрої та датчики.",
+            "data": {
+              "target": "Налаштування, які відкрити"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Відповідні налаштування змінилися. Відкрийте проблему знову в «Ремонті».",
+          "opening_settings": "Відповідні налаштування готові до зміни."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Відсутні джерела нагляду",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Налаштовані посилання, яких немає в Home Assistant: {count}. Посилання (до 10): {references}. Відновіть джерела або виберіть заміну в параметрах Центру мережі.",
+            "data": {
+              "target": "Налаштування, які відкрити"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Відповідні налаштування змінилися. Відкрийте проблему знову в «Ремонті».",
+          "opening_settings": "Відповідні налаштування готові до зміни."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Нагляд Центру мережі перестав оновлюватися",
+      "description": "Неочікуване читання перервало оновлення нагляду ({error} у {location}). Останній опублікований стан зберігається, а інтеграція повторює спробу кожні 5 секунд. Увімкніть журнал налагодження для Центру мережі й повідомте про проблему, якщо вона триває. Ця проблема зникне сама, щойно оновлення вдасться."
+    }
+  }
+}

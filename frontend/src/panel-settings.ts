@@ -9,6 +9,8 @@ interface LanTopologyView {
   loadSourceControls: typeof lanTopologyLoadSourceControls;
   setListenerRadio: typeof lanTopologySetListenerRadio;
   renderNetworkControls: typeof lanTopologyRenderNetworkControls;
+  renderSourceSettings: typeof lanTopologyRenderSourceSettings;
+  readSourceCounts: typeof lanTopologyReadSourceCounts;
   setNetworkControl: typeof lanTopologySetNetworkControl;
   interrogateNow: typeof lanTopologyInterrogateNow;
   nearMoment: typeof lanTopologyNearMoment;
@@ -29,6 +31,8 @@ LanTopologyView.prototype.filterSourceControls = lanTopologyFilterSourceControls
 LanTopologyView.prototype.loadSourceControls = lanTopologyLoadSourceControls;
 LanTopologyView.prototype.setListenerRadio = lanTopologySetListenerRadio;
 LanTopologyView.prototype.renderNetworkControls = lanTopologyRenderNetworkControls;
+LanTopologyView.prototype.renderSourceSettings = lanTopologyRenderSourceSettings;
+LanTopologyView.prototype.readSourceCounts = lanTopologyReadSourceCounts;
 LanTopologyView.prototype.setNetworkControl = lanTopologySetNetworkControl;
 LanTopologyView.prototype.interrogateNow = lanTopologyInterrogateNow;
 LanTopologyView.prototype.nearMoment = lanTopologyNearMoment;
@@ -138,6 +142,9 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
     this.sourceControlsBody.replaceChildren();
     // The listeners are a source of their own: without any listener there is nothing to turn on or off.
     const absent = (row: {key: string; listeners?: ListenerRow[]}) => row.key === "wifi_listener" && !row.listeners?.length;
+    this.sourceCounts = {enabled: rows.filter(row => row.enabled && row.state !== "unavailable").length,
+      unavailable: rows.filter(row => row.state === "unavailable" && !absent(row)).length};
+    this.renderSourceSettings();
     for (const category of ["used","native","available","unavailable"] as const) {
       const group = document.createElement("fieldset"), legend = document.createElement("legend");
       legend.textContent = this.messages.workflow[category];
@@ -146,6 +153,7 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
         const label = document.createElement("label"), input = document.createElement("input");
         label.className = "display-switch";
         input.type = "checkbox"; input.checked = row.enabled;
+        input.dataset.source = row.key;
         input.onchange = () => {
           const enabled=input.checked;
           input.checked=row.enabled;
@@ -189,10 +197,21 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
     if (!rows.length) this.sourceFeedback.textContent = this.messages.panel_tasks.no_sources;
   } catch (error) {
     console.warn("[ha_network_center] Network source request failed: code=%s", requestErrorCode(error));
+    // What could not be read again is no longer counted; a refused change leaves the counts as they were.
+    if (!change) {
+      this.sourceCounts = undefined;
+      this.renderSourceSettings();
+    }
     this.sourceFeedback.append(change ? this.messages.setting_save_failed : this.messages.panel_tasks.unavailable_sources," ",
       inventoryButton(this.messages.panel_tasks.retry,()=>void this.loadSourceControls(change)));
   }
-  finally { this.sourceControlsBody.inert = false; }
+  finally {
+    this.sourceControlsBody.inert = false;
+    // The box just answered keeps the focus, saved or refused, unless the reader went elsewhere meanwhile.
+    if (change && !this.shadowRoot?.activeElement) {
+      this.sourceControlsBody.querySelector<HTMLInputElement>(`input[data-source="${CSS.escape(change.key)}"]`)?.focus({preventScroll: true});
+    }
+  }
 }
 
 /**
@@ -235,6 +254,31 @@ function networkControlRow(key: NetworkControlKey, changed: (input: HTMLInputEle
   return {label, input, caption, hint};
 }
 
+// A setting of the network sources: its icon, its name and what is chosen now on the left, and
+// on the right the button that opens its form.
+function sourceSettingRow(icon: string, change: () => void) {
+  const row = document.createElement("div");
+  row.className = "source-setting";
+  const text = document.createElement("span");
+  text.className = "network-switch-text";
+  const caption = document.createElement("span");
+  const hint = document.createElement("small");
+  text.append(caption, hint);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "nc-button";
+  button.dataset.kind = "secondary";
+  button.onclick = change;
+  row.append(equipmentIcon("device", icon), text, button);
+  return {row, button, update(name: string, action: string, state: string) {
+    caption.textContent = name;
+    hint.textContent = state;
+    button.textContent = action;
+    // Two rows offer the same action: each button is named with its setting.
+    button.setAttribute("aria-label", action + " " + name);
+  }};
+}
+
 // The line under the probes that asks every known device once more: its name, what it does
 // and when the next cycle opens on the left, its button on the right.
 function interrogateRow(asked: () => void) {
@@ -253,11 +297,44 @@ function interrogateRow(asked: () => void) {
   return {row, caption, hint, button};
 }
 
+/**
+ * The settings above the lists of sources: the Internet sensors that are read, and the equipment
+ * the network is watched from; then what the closed list of sources holds, once it was read.
+ */
+function lanTopologyRenderSourceSettings(this: LanTopologyView) {
+  const words = this.messages.source_settings, wan = this.snapshot?.wan;
+  const chosen = (role: string) => !!wan && (wan.quality[role] ?? "not_configured") !== "not_configured";
+  const line = wan?.line_entities?.length ?? 0;
+  const read = [...(chosen("connectivity") ? [words.connectivity] : []),
+    ...(chosen("download") || chosen("upload") ? [words.rates] : []),
+    ...(chosen("latency") ? [words.latency] : []),
+    ...(line ? [this.plural(pluralForms(words, "line"), line)] : [])];
+  this.internetSetting.update(words.internet, words.change, read.length
+    ? this.format(words.sensors, {list: new Intl.ListFormat(this.locale.language, {type: "conjunction"}).format(read)}) : words.sensors_none);
+  const observer = this.snapshot?.nodes.find(node => node.node_id === this.snapshot?.observer_node_id);
+  this.observerSetting.update(words.observer, words.change, observer ? this.format(words.observer_is, {name: observer.name}) : words.observer_none);
+  const counts = this.sourceCounts;
+  summarize(this.sourceControlsTitle, this.messages.workflow.source_selection, counts ? [
+    this.plural(pluralForms(words, "enabled"), counts.enabled),
+    ...(counts.unavailable ? [this.plural(pluralForms(words, "unavailable"), counts.unavailable)] : [])].join(" · ") : "");
+  this.sourceControlsTitle.prepend(equipmentIcon("device", "mdi:lan-connect"));
+}
+
+/** Reads what the two lists of sources hold each time their section comes into view: closed, they say their counts. */
+function lanTopologyReadSourceCounts(this: LanTopologyView, shown: boolean) {
+  if (!shown) this.sourceCountsRead = false;
+  if (!shown || this.sourceCountsRead || !this.current) return;
+  this.sourceCountsRead = true;
+  void this.loadSourceControls();
+  void this.wifiInventory.load();
+}
+
 function lanTopologyRenderNetworkControls(this: LanTopologyView) {
   // The block's title says that its switches take effect at once; thresholds keep their own Save button.
   summarize(this.operationTitle, this.messages.workflow.operation, this.messages.panel_tasks.immediate);
-  this.sourceControlsTitle.textContent = this.messages.workflow.source_selection;
-  this.sourceHint.textContent = this.messages.panel_tasks.source_hint;
+  this.renderSourceSettings();
+  // The list says that its boxes act at once: the two settings above it have a form to save.
+  this.sourceHint.replaceChildren(saveModeLabel("now", this.messages.settings.save_now), " ", this.messages.panel_tasks.source_hint);
   this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings);
   this.discoveryWindowSettings?.update(this.messages, this.snapshot?.discovery_settings);
   // The switches of Operation and those of the discovery window show one state.
@@ -269,14 +346,14 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
     // The sweep says what it covers, or why it covers nothing, once it has run.
     if (key === "address_sweep" && state) {
       const sweep = this.snapshot?.address_sweep, a = this.messages.addresses;
-      const covered = sweep?.state === "ok" ? this.plural(a.sweep_ok_one, a.sweep_ok_other, sweep.addresses)
+      const covered = sweep?.state === "ok" ? this.plural(pluralForms(a, "sweep_ok"), sweep.addresses)
         : sweep?.state === "too_large" ? a.sweep_too_large : sweep?.state === "no_network" ? a.sweep_no_network
         : sweep?.state === "unavailable" ? a.sweep_unavailable : "";
       // Once a sweep has run it also says how many addresses answered, and whether a device
       // among them is unknown to the inventory.
       const heard = sweep?.state === "ok" && sweep.answered != null ? [
-        this.plural(a.sweep_answered_one, a.sweep_answered_other, sweep.answered),
-        sweep.unknown ? this.plural(a.sweep_unknown_one, a.sweep_unknown_other, sweep.unknown) : a.sweep_unknown_none] : [];
+        this.plural(pluralForms(a, "sweep_answered"), sweep.answered),
+        sweep.unknown ? this.plural(pluralForms(a, "sweep_unknown"), sweep.unknown) : a.sweep_unknown_none] : [];
       // Declared address ranges bound what the sweep asks.
       const bounded = sweep?.state === "ok" && sweep.limited ? [this.messages.plan.sweep_limited] : [];
       if (covered) hint.textContent += " · " + [covered, ...bounded, ...heard].join(" · ");
@@ -290,8 +367,8 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
         : probe?.state !== "ok" ? "" : probe.unnamed === 0 ? a.reverse_all_named
         : probe.asked == null || probe.at == null ? a.reverse_idle
         : this.format(a.reverse_last, {when: moment(probe.at),
-          asked: this.plural(a.reverse_names_one, a.reverse_names_other, probe.asked),
-          named: probe.named ? this.plural(a.reverse_named_one, a.reverse_named_other, probe.named) : a.reverse_named_none});
+          asked: this.plural(pluralForms(a, "reverse_names"), probe.asked),
+          named: probe.named ? this.plural(pluralForms(a, "reverse_named"), probe.named) : a.reverse_named_none});
       if (said) hint.textContent += " · " + said;
     }
     // Each identification probe says when it last asked, how many devices and how many answered,
@@ -301,8 +378,8 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
       const said = probe?.state === "unavailable" ? (probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable)
         : probe?.state !== "ok" ? "" : probe.asked == null || probe.at == null ? a.probe_idle
         : this.format(a.probe_last, {when: moment(probe.at),
-          asked: this.plural(a.probe_devices_one, a.probe_devices_other, probe.asked),
-          answered: probe.answered ? this.plural(a.probe_answered_one, a.probe_answered_other, probe.answered) : a.probe_answered_none});
+          asked: this.plural(pluralForms(a, "probe_devices"), probe.asked),
+          answered: probe.answered ? this.plural(pluralForms(a, "probe_answered"), probe.answered) : a.probe_answered_none});
       if (said) hint.textContent += " · " + said;
     }
     input.disabled = input.dataset.pending === "true" || state === undefined;

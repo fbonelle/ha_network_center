@@ -274,7 +274,7 @@ try {
       assert.equal(result,"passed",`Quality charts (${language}): ${result}`);
     }
     // The panel loads the reader's language before it draws, and no other language.
-    for (const language of ["en","fr","it"]) {
+    for (const language of ["en","fr","it","pt-BR","uk"]) {
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
       url.searchParams.set("language",language);
       url.searchParams.set("shot","overview");
@@ -319,7 +319,7 @@ try {
     // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-      "effect","bulkeffect","linkquestion","pasted",
+      "wifientities","effect","bulkeffect","linkquestion","pasted",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
       // constellation for its contrast, its stage and targets having their own check below).
       "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation"];
@@ -359,6 +359,24 @@ try {
           expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
           returnByValue:true})).result.value,"enlarged text",60_000);
         assert.equal(result,"passed",`Layout of ${screen} with larger text (${language}, ${width} px, ${scheme}): ${result}`);
+      }
+    }
+    // The languages with the longest words, on the screens where words have the least room, at the
+    // narrowest width with text twice as large; German for the statuses of the device list.
+    await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
+    for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]]]) {
+      for (const language of languages) {
+        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+        url.searchParams.set("language",language);
+        url.searchParams.set("shot",screen);
+        url.searchParams.set("check","layout");
+        url.searchParams.set("text","large");
+        await command("Page.navigate",{url:url.href});
+        const result = await untilReady(async () => (await command("Runtime.evaluate",{
+          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
+          returnByValue:true})).result.value,"long words",60_000);
+        assert.equal(result,"passed",`Layout of ${screen} in ${language} with larger text: ${result}`);
       }
     }
     // The constellation card on a phone: devices keep a target of 24 px at least, the names of

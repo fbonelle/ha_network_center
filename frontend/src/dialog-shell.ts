@@ -436,8 +436,8 @@ const dialogShellStyles = `
   .nc-dialog-subtitle {margin:0;font-size:var(--nc-font-m);line-height:20px;color:var(--secondary-text-color);overflow-wrap:anywhere}
   .nc-dialog-chips {display:inline-flex;gap:6px;flex-wrap:wrap}
   .nc-dialog-save-mode {display:flex;margin-top:6px}
-  .settings-window .discovery-settings legend .nc-save-mode {display:none}
-  :is(legend,h4,.nc-subtitle,.display-hint) > .nc-save-mode {margin-inline-start:4px;vertical-align:middle;font-weight:500}
+  .settings-window :is(.discovery-settings legend,.source-block) .nc-save-mode {display:none}
+  :is(legend,h4,.nc-subtitle,.display-hint,.source-block > p) > .nc-save-mode {margin-inline-start:4px;vertical-align:middle;font-weight:500}
   .nc-save-mode {display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 10px;border-radius:999px;box-sizing:border-box;
     font-size:var(--nc-font-s,12px);font-weight:500;line-height:16px;color:var(--primary-text-color);border:1px solid var(--divider-color)}
   .nc-save-mode[data-mode=now],.nc-save-mode[data-mode=rule] {background:color-mix(in srgb,var(--success-color,#43a047) 14%,transparent);
@@ -538,6 +538,8 @@ const dialogShellStyles = `
     border-radius:12px;display:flex;align-items:center;gap:12px;color:var(--card-background-color,Canvas);
     background:var(--primary-text-color);box-shadow:0 6px 24px rgb(0 0 0 / 24%)}
   .nc-toast[hidden] {display:none}
+  /* Over an open window: at the top, clear of the actions in its footer. */
+  .nc-toast[data-over] {top:16px;bottom:auto;width:auto;border:0}
   .nc-toast span {flex:1;font-size:var(--nc-font-m);line-height:20px}
   .nc-toast button {min-height:36px;border:0;border-radius:8px;padding:0 10px;font:inherit;font-weight:500;cursor:pointer;
     color:var(--card-background-color,Canvas);background:color-mix(in srgb,var(--card-background-color,Canvas) 18%,transparent)}

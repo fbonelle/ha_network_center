@@ -1,0 +1,758 @@
+{
+  "title": "Verkkokeskus",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Verkkokeskus",
+        "description": "Määritä lähiverkon topologian valvonta."
+      }
+    },
+    "abort": {
+      "already_configured": "Verkkokeskus on jo määritetty."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Yhteys"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Tila",
+        "state": {
+          "online": "Verkossa",
+          "offline": "Poissa verkosta",
+          "unreachable": "Ei tavoitettavissa",
+          "powered_off": "Sammutettu",
+          "sleeping": "Lepotilassa",
+          "maintenance": "Huolto",
+          "unknown": "Tuntematon"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Oma tila",
+            "state": {
+              "online": "Verkossa",
+              "offline": "Poissa verkosta",
+              "unreachable": "Ei tavoitettavissa",
+              "powered_off": "Sammutettu",
+              "sleeping": "Lepotilassa",
+              "maintenance": "Huolto",
+              "unknown": "Tuntematon"
+            }
+          },
+          "source": {
+            "name": "Aktiivinen lähde",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Sisäinen ping",
+              "entity": "Home Assistant -entiteetti",
+              "children": "Alemmat laitteet",
+              "device": "Laite",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Luotettavuus",
+            "state": {
+              "confirmed": "Vahvistettu",
+              "inferred": "Päätelty",
+              "unknown": "Tuntematon"
+            }
+          },
+          "reason": {
+            "name": "Syy",
+            "state": {
+              "insufficient_evidence": "Liian vähän havaintoja",
+              "reachable": "Yhteys vahvistettu",
+              "no_response": "Ei vastausta",
+              "pending": "Viive käynnissä",
+              "explicit_maintenance": "Huolto käytössä",
+              "intentional_power_off": "Virta katkaistu",
+              "reachable_child": "Alempi laite tavoitettavissa",
+              "contradictory_observations": "Ristiriitaisia havaintoja",
+              "power_conflict": "Ristiriitaisia havaintoja virrasta ja yhteydestä",
+              "weak_negative_evidence": "Liian vähän näyttöä viasta",
+              "absence_allowed": "Poissaolo sallittu",
+              "checkin_overdue": "Ilmoittautuminen myöhässä"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Peritty huolto"
+          },
+          "power_watts": {
+            "name": "Teho (W)"
+          },
+          "pending_confirmation": {
+            "name": "Odottaa vahvistusta",
+            "state": {
+              "true": "Kyllä",
+              "false": "Ei"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Haara",
+        "state": {
+          "ok": "Toimii",
+          "unknown": "Tuntematon",
+          "degraded": "Heikentynyt",
+          "down": "Ei toimi",
+          "maintenance": "Huolto"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Tila",
+            "state": {
+              "ok": "Toimii",
+              "unknown": "Tuntematon",
+              "degraded": "Heikentynyt",
+              "down": "Ei toimi",
+              "maintenance": "Huolto"
+            }
+          },
+          "counts": {
+            "name": "Valvonnan laskurit"
+          },
+          "incident_count": {
+            "name": "Häiriöiden määrä"
+          },
+          "primary_cause_id": {
+            "name": "Pääsyyn tunnus"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Verkkokeskus",
+        "state": {
+          "ok": "Toimii",
+          "unknown": "Tuntematon",
+          "degraded": "Heikentynyt",
+          "down": "Ei toimi",
+          "maintenance": "Huolto"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Tila",
+            "state": {
+              "ok": "Toimii",
+              "unknown": "Tuntematon",
+              "degraded": "Heikentynyt",
+              "down": "Ei toimi",
+              "maintenance": "Huolto"
+            }
+          },
+          "counts": {
+            "name": "Valvonnan laskurit"
+          },
+          "incident_count": {
+            "name": "Häiriöiden määrä"
+          },
+          "primary_cause_id": {
+            "name": "Pääsyyn tunnus"
+          },
+          "wan": {
+            "name": "Internetyhteys (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Verkkokeskus: aktiiviset häiriöt"
+      },
+      "wan_status": {
+        "name": "Verkkokeskus: WAN",
+        "state": {
+          "online": "Käytettävissä",
+          "offline": "Ei toimi",
+          "unknown": "Tuntematon",
+          "not_configured": "Ei määritetty"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Mittauksen laatu"
+          },
+          "metrics": {
+            "name": "Internetmittaukset"
+          }
+        }
+      },
+      "band": {
+        "name": "Wi-Fi-kaista"
+      },
+      "access_point": {
+        "name": "Havaittu tukiasema"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Huolto"
+      },
+      "lan_maintenance": {
+        "name": "Verkkokeskus: huolto"
+      },
+      "automatic_discovery": {
+        "name": "Automaattinen etsintä"
+      },
+      "discovery_events": {
+        "name": "Etsintätapahtumat"
+      },
+      "discovery_notifications": {
+        "name": "Ilmoitukset uusista laitteista"
+      },
+      "supervision_enabled": {
+        "name": "Verkon valvonta"
+      },
+      "address_sweep": {
+        "name": "Osoitehaku"
+      },
+      "reverse_dns": {
+        "name": "Nimet käänteisellä DNS:llä"
+      },
+      "probe_mdns": {
+        "name": "Nimet mDNS:llä"
+      },
+      "probe_netbios": {
+        "name": "Nimet NetBIOSilla"
+      },
+      "probe_snmp": {
+        "name": "Tunnistus SNMP:llä"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Verkkoläsnäolo"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Verkon muutokset",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Uusi laite",
+              "source_discovered": "Uusi lähde",
+              "ip_changed": "IP-osoite vaihtui",
+              "identity_updated": "Valmistaja tai malli päivitetty",
+              "announced_name_changed": "Ilmoitettu nimi muuttunut",
+              "bssid_learned": "Ilmoitetun verkon BSSID opittu",
+              "infra_gateway": "Oletusyhdyskäytävä vaihtui",
+              "infra_gateway_mac": "Yhdyskäytävän MAC vaihtui",
+              "infra_dhcp_server": "DHCP-palvelin vaihtui",
+              "infra_new_radio": "Uusi BSSID havaittu tunnetussa SSID:ssä",
+              "recurring_wan": "Toistuva heikentyminen · Internet",
+              "recurring_lan": "Toistuva heikentyminen · LAN",
+              "recurring_degraded": "Toistuva heikentyminen · LAN · Heikentynyt",
+              "recurring_latency": "Toistuva heikentyminen · Viiveen mediaani",
+              "ap_changed": "Tukiasema vaihtui",
+              "returned": "Palasi oltuaan vähintään 24 tuntia poissa verkosta",
+              "review_confirmed": "Vastaavuus vahvistettu",
+              "review_rejected": "Vastaavuus hylätty",
+              "review_cleared": "Vastaavuus nollattu",
+              "absence_alert": "Poissaolohälytys lauennut",
+              "absence_recovered": "Jälleen verkossa poissaolohälytyksen jälkeen",
+              "band_changed": "Wi-Fi-kaista vaihtui",
+              "medium_changed": "Vaihto kaapelin ja Wi-Fin välillä",
+              "ap_named_changed": "Reitittimen nimeämä tukiasema vaihtui",
+              "clients_reassigned": "Reitittimen yhdellä kertaa ilmoittamat asiakkaat",
+              "clients_reassigned_ended": "Reitittimen yhdellä kertaa ilmoittamien asiakkaiden loppu",
+              "setting_applied": "Tila asetuksen seurauksena",
+              "alert_rule_removed": "Hälytyssääntö poistettu laitteensa mukana",
+              "entities_withdrawn": "Entiteetit poistettu käytöstä: ei mitään mitattavaa",
+              "source_relinked": "Lähde luotu uudelleen Home Assistantissa: luetaan jälleen",
+              "source_lost": "Lähde poistettu Home Assistantista: ei enää lueta",
+              "device_relinked": "Linkitetty uudelleen Home Assistant -laitteeseensa",
+              "equipment_added": "Laite lisätty",
+              "equipment_removed": "Laite poistettu",
+              "equipment_moved": "Laite siirretty",
+              "tracking_changed": "Seuranta muutettu",
+              "equipment_merged": "Kortit yhdistetty",
+              "topology_imported": "Topologia tuotu",
+              "switched_off": "Sammutettu tarkoituksella",
+              "switched_off_withdrawn": "Sammutusilmoitus peruttu",
+              "switched_off_ended": "Vastaa jälleen sammutuksen jälkeen",
+              "settings_changed": "Asetukset muutettu",
+              "discovery_run": "Etsintä käynnistetty paneelista",
+              "interrogation_requested": "Kysely pyydetty paneelista",
+              "discovery_failed": "Etsintäkierros epäonnistui"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "Tallennettu LAN-topologian määritys on virheellinen."
+    },
+    "address_alert_dependents": {
+      "message": "Siitä riippuvat laitteet: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Osoite on DHCP-alueella: varaa se reitittimessä, jotta se ei enää vaihdu"
+    },
+    "new_device_title": {
+      "message": "Uusi laite: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} uutta laitetta"
+    },
+    "new_device_manufacturer": {
+      "message": "Valmistaja: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Malli: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kaapeli-tv-verkko"
+    },
+    "new_device_router": {
+      "message": "nähnyt {router}"
+    },
+    "new_device_network": {
+      "message": "verkko {network}"
+    },
+    "new_device_announced": {
+      "message": "Laitteen ilmoittama nimi ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "Luettelossa: {name}"
+    },
+    "new_device_interface": {
+      "message": "Luultavasti laitteen {name} liitäntä"
+    },
+    "new_device_private": {
+      "message": "Yksityinen MAC-osoite: tämä voi olla laite, jonka jo tunnet"
+    },
+    "new_device_private_short": {
+      "message": "yksityinen osoite"
+    },
+    "new_device_seen": {
+      "message": "Nähty ensi kerran klo {time}"
+    },
+    "new_device_more": {
+      "message": "… ja vielä {count}"
+    },
+    "new_device_open": {
+      "message": "Avaa kortti"
+    },
+    "new_device_open_all": {
+      "message": "Näytä uudet laitteet"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Topologian määritys",
+        "menu_options": {
+          "equipment": "Laitteet",
+          "wan": "Määritä internet (WAN)",
+          "sidebar": "Näyttö",
+          "supervision": "Valvonta",
+          "backup": "Tallenna ja palauta",
+          "inventory_settings": "Verkon luettelo",
+          "alert_rules": "Hälytyssäännöt"
+        }
+      },
+      "detect_trackers": {
+        "title": "Etsi reitittimen seuraimet",
+        "data": {
+          "router_tracker": "Asiakkaan seurain"
+        }
+      },
+      "tracker_target": {
+        "title": "Yhdistä seurattu laite",
+        "description": "Valitse olemassa oleva laite tai jätä kenttä tyhjäksi, jolloin luodaan uusi. Tarkista ehdotetut asetukset ennen tallennusta.",
+        "data": {
+          "tracker_router_id": "Ilmoittava reititin",
+          "node_id": "Topologian olemassa oleva laite"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Hallitse piilotettuja laitteita",
+        "description": "Valitse laitteet, jotka piilotetaan etsinnältä. Poista valinta näyttääksesi ne taas.",
+        "data": {
+          "discovery_excluded_devices": "Piilotettavat laitteet"
+        }
+      },
+      "discover": {
+        "title": "Lisää löydetty laite",
+        "data": {
+          "device_id": "Löydetty laite"
+        }
+      },
+      "choose_node": {
+        "title": "Muokattava laite",
+        "data": {
+          "node_id": "Laite"
+        }
+      },
+      "node": {
+        "title": "Laite ja valvontalähteet",
+        "sections": {
+          "identity": {
+            "name": "Tunnistetiedot",
+            "data": {
+              "name": "Nimi",
+              "node_type": "Laitetyyppi",
+              "area_id": "Alue",
+              "label_ids": "Tunnisteet",
+              "icon": "Laitteen kuvake",
+              "family": "Perhe",
+              "device_id": "Home Assistant -laite",
+              "is_root": "Fyysinen juuri"
+            }
+          },
+          "position": {
+            "name": "Sijainti verkossa",
+            "data": {
+              "parent_id": "Fyysinen ylempi laite",
+              "link": "Yhteys",
+              "speed_mbps": "Ilmoitettu Ethernet-nopeus (Mbit/s)",
+              "link_confirmed": "Fyysinen yhteys tarkistettu"
+            },
+            "data_description": {
+              "link": "”Havaintojen mukaan” käyttää lähteiden tunnistamaa yhteyttä: nyt {detected}. Valitse yhteys vain, jos haluat korjata tunnistetun."
+            }
+          },
+          "presence": {
+            "name": "Läsnäolo",
+            "data": {
+              "state_entity": "Yhteyden lähde",
+              "state_source": "Lähteen tyyppi",
+              "connectivity_max_age": "Yhteyslukeman enimmäisikä (s)",
+              "mac_addresses": "MAC-osoitteet",
+              "ip": "IPv4-osoite",
+              "unmanaged": "Ei verkko-osoitetta (hallitsematon kytkin)",
+              "router_tracker": "Reitittimen ilmoittama asiakkaan seurain",
+              "tracker_router_id": "Tämän seuraimen ilmoittava reititin",
+              "grace_period": "Viive (s)",
+              "sleepy": "Lepotilaan menevä laite",
+              "expected_checkin_interval": "Odotettu ilmoittautumisväli (sekuntia)",
+              "checkin_tolerance": "Lisätoleranssi (sekuntia)",
+              "strict": "Tiukka lähde",
+              "ip_assignment": "IP-osoitteen määräytyminen"
+            },
+            "data_description": {
+              "state_entity": "Laitteen MQTT-entiteetti lasketaan läsnäoloksi: tuore viesti tarkoittaa yhdistettyä, entiteetti ei käytettävissä (viimeinen tahto) katkennutta.",
+              "mac_addresses": "MAC-osoite tunnistaa laitteen. Lähteet täyttävät sen; kirjoita se vain laitteelle, jota mikään lähde ei raportoi.",
+              "ip": "Seuraa osoitetta, jonka lähteet ilmoittavat MAC-osoitteelle. Kirjoitettu osoite korvataan heti, kun lähde ilmoittaa sellaisen.",
+              "unmanaged": "Laitteelle, jolla ei ole omaa MAC- eikä IP-osoitetta: sitä ei koskaan luetella osoitteettomana.",
+              "ip_assignment": "Ilmoitus, ei lukema. Varattu osoite on aina sama, missä kohtaa DHCP-aluetta se onkin."
+            }
+          },
+          "services": {
+            "name": "Palvelut",
+            "data": {
+              "service_entities": "Uptime Kuma -palvelut",
+              "kuma_mode": "Uptime Kuma -valvontatapa"
+            },
+            "data_description": {
+              "kuma_mode": "Koskee vain Uptime Kumaa. Viralliset tila-anturit valvovat oletuksena palvelua. Vanhemmat binäärianturit tarkistavat oletuksena isäntälaitteen tavoitettavuuden."
+            }
+          },
+          "measurements": {
+            "name": "Mittaukset",
+            "data": {
+              "power_switch": "Tarkkailtu virtakytkin",
+              "power_sensor": "Tehoanturi",
+              "traffic_sensor": "Ylemmän yhteyden liikennenopeuden anturi"
+            }
+          },
+          "alerts": {
+            "name": "Hälytykset",
+            "data": {
+              "importance": "Tärkeys",
+              "absence_alert_minutes": "Poissaolohälytys",
+              "absence_notify_recovery": "Ilmoita, kun se on jälleen verkossa",
+              "absence_notify_target": "Poissaoloilmoituksen vastaanottaja"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Viive minuutteina (0 = pois). Esimerkki: NAS 5, ruohonleikkuri 1440.",
+              "absence_notify_target": "Jätä tyhjäksi, niin käytetään Home Assistantin pysyvää ilmoitusta."
+            }
+          },
+          "wifi": {
+            "name": "Wi-Fi-asiakas",
+            "data": {
+              "ssid_entity": "Asiakkaan SSID-anturi",
+              "usual_ssid": "Tavallinen SSID",
+              "bssid_entity": "Asiakkaan BSSID-anturi",
+              "access_point_unknown": "Tukiasemaa ei ilmoitettu: älä kysy enää"
+            },
+            "data_description": {
+              "access_point_unknown": "Asiakkaalle, joka tunnetaan vain reitittimensä verkossa. Ota käyttöön, kun mikään lähde ei nimeä sen tukiasemaa; tukiasemaan sijoittaminen poistaa tämän käytöstä."
+            }
+          },
+          "radios": {
+            "name": "Wi-Fi-radiot",
+            "data": {
+              "broadcast_ssids": "Lähetettävät SSID:t (yksi riville)",
+              "radio_bssids": "Radioiden BSSID:t (välilyönnein erotettuina)",
+              "reported_ap_name": "Reitittimen ilmoittama tukiaseman nimi",
+              "network_max_age": "Verkkohavainnon voimassaolo (sekuntia)",
+              "wifi_subnets": "Wi-Fi-asiakkaiden aliverkot (IPv4 CIDR, välilyönnein erotettuina)",
+              "lan_subnets": "Tämän laitteen reitittämät LAN-aliverkot (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Home Assistantin tarkkailija",
+        "data": {
+          "observer_node_id": "Tarkkailijasolmu"
+        }
+      },
+      "sidebar": {
+        "title": "Näyttö",
+        "data": {
+          "show_sidebar_panel": "Näytä Verkkokeskus sivupalkissa",
+          "status_animations": "Animoi tilamerkit",
+          "appearance": "Värit"
+        },
+        "data_description": {
+          "appearance": "Integraation omat värit tai käytössä olevan Home Assistant -teeman värit."
+        }
+      },
+      "wan": {
+        "title": "Internetin valvonta (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Internetyhteys",
+          "wan_download_entity": "Latausnopeus",
+          "wan_upload_entity": "Lähetysnopeus",
+          "wan_latency_entity": "Viive",
+          "wan_connectivity_max_age": "Yhteyden voimassaolo (s)",
+          "wan_metrics_max_age": "Mittausten voimassaolo (s)",
+          "wan_line_entities": "Linjamittaukset"
+        },
+        "data_description": {
+          "wan_line_entities": "Valinnaiset entiteetit, jotka kuvaavat liittymälinjaa, kuten kuidun vastaanottoteho. Ne näkyvät internetin tiedoissa Home Assistantin muotoilemina."
+        }
+      },
+      "remove_node": {
+        "title": "Poista laite",
+        "data": {
+          "node_id": "Laite"
+        }
+      },
+      "confirm_remove": {
+        "title": "Tarkista poisto",
+        "description": "Laite: {node}\n\nSuoraan alaiset: {children}\n\nNykyinen tarkkailija: {observer}",
+        "data": {
+          "parent_id": "Suoraan alaisten uusi ylempi laite"
+        }
+      },
+      "backup": {
+        "title": "Tallenna ja palauta",
+        "menu_options": {
+          "export_graph": "Vie topologia",
+          "export_settings": "Vie valvonnan määritys",
+          "previous_backup": "Edellinen varmuuskopio",
+          "restore_settings": "Palauta YAML-tiedostosta"
+        }
+      },
+      "export_document": {
+        "title": "Kopioi YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Palauta YAML-tiedostosta",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Tarkista korvaaminen",
+        "description": "Lisätty: {added} · Poistettu: {removed} · Päivitetty: {updated} · Tarkkailija vaihtuu: {observer} · Muutetut asetukset: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Tarkista DHCP-yhdistämiset",
+        "description": "Vertaa määritettyä IP:tä ja välimuistin MAC-osoitetta rekisterin laitteeseen. Vahvista yksi yhdistäminen lähettämällä se. Moniselitteisiä: {ambiguous}. Ilman vastinetta rekisterissä: {unmatched}. Pois jätettyjä tai ei käytettävissä: {unavailable}.",
+        "data": {
+          "node_id": "Vahvistettava yhdistäminen"
+        }
+      },
+      "supervision": {
+        "title": "Valvonta",
+        "description": "Yhteiset valvonnan asetukset. Laitteella voi silti olla oma viiveensä ja oma yhteyden ikänsä.",
+        "data": {
+          "failure_grace_seconds": "Viive ennen kuin laite todetaan poissa olevaksi (sekuntia)",
+          "connectivity_max_age_default": "Yhteyslukeman oletusikä (sekuntia)",
+          "incident_retention_days": "Ratkaistujen häiriöiden säilytys (päivää)",
+          "incident_history_limit": "Ratkaistujen häiriöiden historian raja",
+          "stale_fault_days": "Päiviä, ennen kuin jatkuva vika näkyy tehtävissä",
+          "address_sweep_minutes": "Minuutteja kahden osoitelukeman välillä",
+          "backbone_ip_alert": "Hälytä, kun runkoverkon laitteen IP-osoite vaihtuu",
+          "backbone_ip_alert_target": "Osoitehälytyksen vastaanottaja",
+          "probe_interval_hours": "Tunteja laitteen kahden kyselyn välillä",
+          "probe_start_hour": "Tunti, jolloin kyselyjakso alkaa"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Aika, jonka laite voi olla vastaamatta, ennen kuin se on poissa ja häiriö avataan.",
+          "connectivity_max_age_default": "Ikä, jonka jälkeen yhteyslukemaa ei enää lasketa, laitteille ilman omaa arvoa.",
+          "incident_retention_days": "Tätä vanhemmat ratkaistut häiriöt poistuvat historiasta.",
+          "incident_history_limit": "Säilytettävien ratkaistujen häiriöiden enimmäismäärä.",
+          "stale_fault_days": "Laite, joka ei ole vastannut näin moneen päivään, näkyy kohdassa Hallinta › Tehtävää.",
+          "address_sweep_minutes": "Kuinka usein osoitteet luetaan uudelleen ja, kun osoitehaku on käytössä, kuinka usein verkko haetaan läpi.",
+          "probe_interval_hours": "Kuinka usein tunnistusluotaimet ja käänteinen DNS kysyvät uudelleen jokaiselta tunnetulta laitteelta (1 tunnista 30 päivään, oletus 24).",
+          "probe_start_hour": "Paikallinen tunti (0–23), jolloin jakso alkaa; silloin poissa olevalta laitteelta kysytään heti, kun se nähdään taas. Jätä tyhjäksi, niin jokaiselta laitteelta kysytään uudelleen välin kuluttua."
+        }
+      },
+      "inventory_settings": {
+        "title": "Verkon luettelo",
+        "data": {
+          "disabled_network_sources": "Verkkokeskuksessa käytöstä poistetut lähteet",
+          "inventory_virtual_neighbors": "Ota mukaan sisäisten säiliöverkkojen ARP-naapurit",
+          "automatic_discovery": "Automaattinen etsintä",
+          "discovery_events": "Etsintätapahtumat",
+          "discovery_notifications": "Ilmoitukset uusista laitteista",
+          "supervision_enabled": "Verkon valvonta",
+          "discovery_notify_targets": "Ilmoitusten vastaanottajat (tyhjä = Home Assistantin ilmoitukset)",
+          "address_sweep": "Osoitehaku (selvittää jokaisen osoitteen Home Assistantin omista verkoista)",
+          "reverse_dns": "Nimet käänteisellä DNS:llä (kysyy verkon yksityiseltä nimipalvelimelta vain MAC-osoitteellaan tunnettujen laitteiden nimeä)",
+          "probe_mdns": "Nimet mDNS:llä (kysyy jokaiselta laitteelta sen osoitteesta nimeä, jota se käyttää itsestään lähiverkossa)",
+          "probe_netbios": "Nimet NetBIOSilla (kysyy tietokoneilta, NAS-laitteilta ja tulostimilta nimeä, jonka ne julkaisevat NetBIOSissa)",
+          "probe_snmp": "Tunnistus SNMP:llä (lukee, vain lukuoikeudella ja yhteisöllä ”public”, laitteen ilmoittaman nimen, valmistajan ja mallin)"
+        }
+      },
+      "alert_rules": {
+        "title": "Hälytyssäännöt",
+        "data": {
+          "scope": "Verkko, laite, alue tai tunniste"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Hälytyssäännöt",
+        "data": {
+          "connected": "Ilmoita yhdistymisestä",
+          "digest": "Päivittäinen yhteenveto",
+          "quiet_start": "Hiljaisuus alkaen",
+          "quiet_end": "Hiljaisuus asti",
+          "remove": "Poista tämä sääntö",
+          "minutes": "Poissaolohälytys",
+          "target": "Poissaoloilmoituksen vastaanottaja",
+          "recovery": "Ilmoita, kun se on jälleen verkossa"
+        }
+      },
+      "equipment": {
+        "title": "Laitteet",
+        "description": "Lisää, muokkaa tai poista laitteita ja valitse tarkkailija.",
+        "menu_options": {
+          "add_node": "Lisää laite",
+          "detect_trackers": "Etsi reitittimen seuraimet",
+          "dhcp_preview": "Tarkista DHCP-yhdistämiset",
+          "discover": "Lisää löydetty laite",
+          "discovery_exclusions": "Hallitse piilotettuja laitteita",
+          "choose_node": "Muokkaa laitetta",
+          "observer": "Valitse tarkkailija",
+          "remove_node": "Poista laite"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "Määritys muuttui. Avaa asetukset uudelleen.",
+      "no_backup": "Aiempaa varmuuskopiota ei ole.",
+      "backup_failed": "Varmuuskopion tarkistus epäonnistui.",
+      "dhcp_no_matches": "Ei sopivaa DHCP-yhdistämistä. Moniselitteisiä: {ambiguous}. Ilman vastinetta rekisterissä: {unmatched}. Pois jätettyjä tai ei käytettävissä: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Tämä Home Assistant -laite tai jokin sen MAC-osoitteista on jo linkitetty toiseen solmuun.",
+      "unknown_device": "Valitse laite, joka on Home Assistantissa.",
+      "incompatible_source": "Valitse yhteensopiva entiteetti Verkkokeskuksen ulkopuolelta.",
+      "invalid_speed": "Anna positiivinen kokonaislukunopeus (Mbit/s) ja valitse Ethernet.",
+      "invalid_topology": "Suhde ylempään on virheellinen, tai määritystä muutetaan parhaillaan.",
+      "missing_references": "Puuttuvia tai tuntemattomia viittauksia; korjaa YAML ja esikatsele uudelleen.",
+      "invalid_rule_hours": "Aseta hiljaisen jakson molemmat päät.",
+      "router_required": "Valitse reititin, joka ilmoittaa tämän seuraimen.",
+      "router_has_clients": "Tämän reitittimen verkossa on muita laitteita: sen roolia ei voi vaihtaa. Liitä ne ensin toiseen reitittimeen kohdassa Hallinta › Laitteet.",
+      "retention_removes": "Näiden arvojen tallentaminen poistaa historiasta lopullisesti {removed} ratkaistua häiriötä. Vahvista lähettämällä uudelleen.",
+      "tracker_presence_lost": "Tämän laitteen läsnäolo tulee reitittimen seuraimesta, joka kuuluu edelliselle laitteelle. Säilytä se valitsemalla seurain kohdassa Läsnäolo tai jatka ilman sitä lähettämällä uudelleen.",
+      "invalid_mac": "Kirjoita MAC-osoitteet kuutena heksadesimaalinumeroparina, esimerkiksi 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Yhdyskäytävä",
+        "router": "Reititin",
+        "switch": "Kytkin",
+        "access_point": "Tukiasema",
+        "server": "Palvelin",
+        "device": "Laite",
+        "observer": "Tarkkailija",
+        "wired": "Langallinen",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "Havaintojen mukaan",
+        "entity": "Entiteetti",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normaali",
+        "critical": "Kriittinen",
+        "ignored": "Ohitettu",
+        "service": "Palvelun valvonta",
+        "reachability": "Isäntälaitteen tavoitettavuus",
+        "integration": "Verkkokeskus",
+        "home_assistant": "Home Assistantin teema",
+        "mqtt": "MQTT",
+        "dynamic": "Dynaaminen (DHCP antaa, voi vaihtua)",
+        "reserved": "Varattu (reitittimen DHCP pitää sen kiinteänä)",
+        "static": "Laitteessa asetettu (DHCP:n ulkopuolella)",
+        "detected_none": "ei vielä tunnistettu",
+        "detected_router": "reitittimen havaitsema",
+        "detected_radio": "radion tunnistama",
+        "detected_last_known": "viimeksi tunnettu"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Wi-Fi-kuuntelijat"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Tarkista verkkolähteiden yhdistämiset",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Toistuvat laiteyhdistämiset: {duplicate_devices}. Jaetut yhteysanturit: {shared_sources}. Laitteet, joilla on useita mahdollisia yhteyslähteitä: {ambiguous_devices}. Viittaukset (enintään 10): {references}. Muokkaa kyseisiä solmuja Verkkokeskuksen asetuksissa ja valitse oikeat laitteet ja anturit.",
+            "data": {
+              "target": "Avattavat asetukset"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Kyseiset asetukset ovat muuttuneet. Avaa ongelma uudelleen kohdasta Korjaukset.",
+          "opening_settings": "Kyseiset asetukset ovat valmiina muokattaviksi."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Puuttuvia valvontalähteitä",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Home Assistantista puuttuu {count} määritettyä viittausta. Viittaukset (enintään 10): {references}. Palauta lähteet tai valitse korvaajat Verkkokeskuksen asetuksissa.",
+            "data": {
+              "target": "Avattavat asetukset"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Kyseiset asetukset ovat muuttuneet. Avaa ongelma uudelleen kohdasta Korjaukset.",
+          "opening_settings": "Kyseiset asetukset ovat valmiina muokattaviksi."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Verkkokeskuksen valvonta ei enää päivity",
+      "description": "Odottamaton lukema keskeytti valvonnan päivityksen ({error} kohdassa {location}). Viimeksi julkaistu tila säilyy, ja integraatio yrittää uudelleen 5 sekunnin välein. Ota Verkkokeskuksen vianetsintäloki käyttöön ja ilmoita ongelmasta, jos se jatkuu. Ongelma poistuu itsestään, kun päivitys onnistuu."
+    }
+  }
+}

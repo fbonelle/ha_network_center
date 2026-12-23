@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.11
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.12
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,7 +61,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.11`) est celle
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.12`) est celle
 qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
 et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
 publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
@@ -112,7 +112,7 @@ retenus sous `ha_network_center/listener/<id>/` et
 | --- | --- | --- |
 | `LISTENER_INTERFACE` | obligatoire | L'interface Wi-Fi qui écoute. |
 | `LISTENER_NAME` | « Écouteur Wi-Fi » traduit | Nom de l'appareil dans Home Assistant. |
-| `LISTENER_LANGUAGE` | `en` | Langue des noms d'entités : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. Les identifiants d'entité restent en anglais. |
+| `LISTENER_LANGUAGE` | `en` | Langue des noms d'entités : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Les identifiants d'entité restent en anglais. |
 | `MQTT_HOST`, `MQTT_PORT` | obligatoire, `1883` | Le serveur MQTT. Avec TLS, donnez le port sur lequel le serveur l'écoute (en général `8883`) : la valeur par défaut reste `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. Sans TLS, le mot de passe et tout ce qui est publié traversent le réseau en clair : sans conséquence sur la machine du serveur MQTT lui-même, à éviter à travers un réseau que vous ne maîtrisez pas. |
@@ -138,7 +138,7 @@ journal est en anglais.
 Un démarrage, au niveau `INFO` :
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.11 starting: language=fr away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.12 starting: language=fr away_after=300s dwell=250ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -275,9 +275,12 @@ moniteur et y reste, l'écouteur reçoit ses BSSID du Centre réseau, trouve les
 sur les deux bandes avec leur canal, leur largeur, leur génération et leur sécurité, publie
 les clients qu'il entend, et consomme environ 6 % d'un cœur de processeur et 50 Mo de mémoire.
 
-Pas encore vérifié sur une vraie carte : ce qu'ajoute la version 2026.12.3.11 (écoute sur un
-canal large, suivi d'un changement de canal annoncé, clients multi-liens, réseaux hébergés par
-une autre balise), le 6 GHz, la **Radio à suivre**, et les cartes d'autres fabricants. Si
+Avec la version 2026.12.3.11, la même carte a aussi écouté des canaux de 80 MHz. Elle a refusé
+le 160 MHz, et l'écouteur a continué en 80 MHz, comme pour toute largeur qu'une carte refuse.
+Il a consommé environ 2 % d'un cœur de processeur et 35 Mo de mémoire, sans perdre de trame.
+
+Pas encore vérifié sur une vraie carte : le suivi d'un changement de canal annoncé, les clients
+multi-liens, les réseaux hébergés par une autre balise, le 6 GHz, la **Radio à suivre**, et les cartes d'autres fabricants. Si
 votre carte se comporte autrement, [ouvrez une fiche](https://github.com/fbonelle/ha_network_center/issues)
 avec le journal de l'écouteur en `DEBUG`, qui ne contient aucune adresse.
 

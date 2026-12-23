@@ -61,11 +61,10 @@ class NetworkExplorer {
       totals.set(id,count);
       return count;
     };
-    const plural = new Intl.PluralRules(locale.language);
     const span = (id: string) => {
       const direct = children.get(id)?.length ?? 0, all = total(id);
       const counts = m.explorer_counts;
-      const first = formatTopologyMessage(plural.select(direct) === "one" ? counts.direct_one : counts.direct_other,
+      const first = formatTopologyMessage(pluralText(pluralForms(counts, "direct"), locale.language, direct),
         locale.language,{count:direct});
       return all > direct ? first + " · " + formatTopologyMessage(counts.total,locale.language,{count:all}) : first;
     };

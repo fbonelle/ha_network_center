@@ -95,8 +95,10 @@ def load(env: Mapping[str, str] | None = None) -> Config:
     interface = required("LISTENER_INTERFACE")
     if not _INTERFACE.match(interface):
         raise ConfigError("LISTENER_INTERFACE is not an interface name")
-    language = (text("LISTENER_LANGUAGE", "en") or "en").lower()
-    if language not in LANGUAGES:
+    wanted = (text("LISTENER_LANGUAGE", "en") or "en").lower()
+    # A code is recognised whatever its case: pt-br is pt-BR.
+    language = next((code for code in LANGUAGES if code.lower() == wanted), None)
+    if language is None:
         raise ConfigError(f"LISTENER_LANGUAGE must be one of {', '.join(LANGUAGES)}")
     name = text("LISTENER_NAME") or ""
     if len(name) > 64:

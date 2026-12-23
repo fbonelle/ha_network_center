@@ -128,7 +128,8 @@ export function layoutProblems({contrastOnly = false} = {}) {
         range.setStart(node, word.index);
         range.setEnd(node, word.index + word[0].length);
         const lines = new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
-        if (lines.size > 1) problems.add("word cut in two: “" + word[0] + "” in " + named(element));
+        // After a soft hyphen the browser counts the hyphen it draws, on the line above, with the word.
+        if (lines.size > (node.data[word.index - 1] === "\u00ad" ? 2 : 1)) problems.add("word cut in two: “" + word[0] + "” in " + named(element));
       }
     }
   }

@@ -383,6 +383,32 @@ class InventoryTests(TestCase):
                          (None, []), "a Bluetooth tracker says nothing of the network")
         self.assertIsNone(tracker_silence([]))
 
+    def test_two_trackers_of_one_kind_that_disagree_do_not_take_turns(self):
+        # Two routers polled in turn, each listing its own clients only; two scans; two positions.
+        platforms = {"router": "synthetic_router", "scan": "nmap_tracker", "gps": "mobile_app"}
+        node = Node(UUID(self.node), "Tablet", network_max_age=300)
+
+        def read(*trackers, now=1000):
+            """Each tracker as (kind, state, time of its report), named by its place."""
+            names = [f"device_tracker.t{n}" for n in range(len(trackers))]
+            states = {name: Obj(state=value, last_reported=Obj(timestamp=lambda at=at: at),
+                                attributes={"source_type": "gps" if kind == "gps" else "router"})
+                      for name, (kind, value, at) in zip(names, trackers, strict=True)}
+            entries = {name: Obj(platform=platforms[kind], disabled_by=None, device_id=name)
+                       for name, (kind, _value, _at) in zip(names, trackers, strict=True)}
+            observation, listed = read_trackers(node, Obj(get=states.get, disabled=()), Obj(async_get=entries.get), now, names)
+            return observation.reachable, [n for n, item in enumerate(listed) if item.get("decides")]
+
+        for kind in ("router", "scan"):
+            with self.subTest(kind=kind):
+                self.assertEqual(read((kind, "home", 970), (kind, "not_home", 995)), (True, [0]), "the other one spoke last")
+                self.assertEqual(read((kind, "home", 996), (kind, "not_home", 995)), (True, [0]))
+                self.assertEqual(read((kind, "not_home", 970), (kind, "not_home", 995)), (False, [1]), "neither sees it")
+                self.assertEqual(read((kind, "home", 970), (kind, "home", 995)), (True, [1]), "the most recent of two that agree")
+                self.assertEqual(read((kind, "home", 600), (kind, "not_home", 995)), (False, [1]), "a stale presence does not count")
+        self.assertEqual(read(("router", "not_home", 970), ("scan", "home", 995)), (False, [0]), "the router still decides before a scan")
+        self.assertEqual(read(("gps", "home", 970), ("gps", "not_home", 995)), (False, [1]), "the most recent position is the right one")
+
     def test_an_attached_tracker_another_record_declares_is_that_records(self):
         from custom_components.ha_network_center.source_reading import SourceReading
         mine, other = UUID(int=21), UUID(int=22)

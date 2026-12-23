@@ -132,8 +132,28 @@ const panelStyleSheet = `
       .discovery-settings fieldset {margin:10px 0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;min-width:0;overflow-wrap:anywhere}
       .discovery-settings fieldset > div {max-height:16rem;overflow:auto}
       .display-switch {display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
-      [data-providers] .display-switch {display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px}
-      [data-providers] small {grid-column:2;color:var(--secondary-text-color);overflow-wrap:anywhere}
+      /* The network sources: the settings that have one value, then each list in its own block, closed or open. */
+      .source-block {margin:0;border:1px solid var(--divider-color);border-radius:12px;padding:0 16px}
+      .source-block + .source-block {margin-top:12px}
+      .source-block[open] {padding-bottom:12px}
+      .source-block ha-icon {--mdc-icon-size:20px;color:var(--secondary-text-color)}
+      .source-setting {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0}
+      .source-setting + .source-setting {border-block-start:1px solid var(--divider-color)}
+      .source-setting .network-switch-text {flex:1 1 9rem;overflow-wrap:anywhere}
+      .source-setting .nc-button {margin-inline-start:auto}
+      details.source-block > summary {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:12px 0}
+      details.source-block > summary > ha-icon {grid-row:1 / span 2}
+      details.source-block > summary > .section-name {grid-column:2;overflow-wrap:break-word}
+      details.source-block > summary > .section-state {grid-column:2;margin-inline:0;overflow-wrap:anywhere}
+      details.source-block > summary > .section-state:empty {display:none}
+      details.source-block > summary::after {grid-column:3;grid-row:1 / span 2}
+      /* A source: its name and what it gives on the left, its box on the right, one source per line. */
+      [data-providers] fieldset {min-width:0;margin:12px 0 0;padding:0;border:0}
+      [data-providers] legend {padding:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+      [data-providers] .display-switch {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;overflow-wrap:anywhere}
+      [data-providers] .display-switch > input {grid-column:2;grid-row:1 / span 2;margin:0}
+      [data-providers] .display-switch + .display-switch, [data-providers] .source-listeners + .display-switch {border-block-start:1px solid var(--divider-color)}
+      [data-providers] small {grid-column:1;color:var(--secondary-text-color);overflow-wrap:anywhere}
       [data-providers] .display-switch small[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       /* The listeners of a source, one block each, and the block shown while none is installed. */
       .source-listeners {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0 0 8px}
@@ -310,7 +330,14 @@ const panelStyleSheet = `
       .wifi-inventory small {display:block;color:var(--secondary-text-color)}
       .wifi-inventory td details {margin:0;padding:0;border:0}
       .wifi-inventory td summary {cursor:pointer;font-weight:600}
-      @media(max-width:540px){.wifi-inventory td,.wifi-inventory th {padding:.45rem .25rem}.wifi-inventory table {font-size:var(--nc-font-s)}}
+      /* Too narrow for three columns: each source takes a block, its name over its value and its state. */
+      @container (max-width:34rem) {
+        .wifi-inventory :is(table,thead,tbody) {display:block}
+        .wifi-inventory :is(thead tr,tr.source-row) {display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;padding:8px 0;border-bottom:1px solid var(--divider-color)}
+        .wifi-inventory :is(th,td) {position:static;padding:0;border:0;overflow-wrap:normal}
+        .wifi-inventory td:first-child {flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+        .wifi-inventory td:nth-child(2) {flex:1 1 auto}
+      }
       .scroll-list {max-block-size:clamp(12rem,48dvh,48rem);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
       /* On a phone the overview reads as one page: its blocks follow the page scroll instead of
          scrolling inside it. Lists of equipment keep their own scroll. */

@@ -1,0 +1,758 @@
+{
+  "title": "Centrum sítě",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Centrum sítě",
+        "description": "Nastavte dohled nad topologií místní sítě."
+      }
+    },
+    "abort": {
+      "already_configured": "Centrum sítě je už nastaveno."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "node_connectivity": {
+        "name": "Připojení"
+      }
+    },
+    "sensor": {
+      "node_status": {
+        "name": "Stav",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unreachable": "Nedosažitelné",
+          "powered_off": "Vypnuté",
+          "sleeping": "Spí",
+          "maintenance": "Údržba",
+          "unknown": "Neznámý"
+        },
+        "state_attributes": {
+          "own_status": {
+            "name": "Vlastní stav",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unreachable": "Nedosažitelné",
+              "powered_off": "Vypnuté",
+              "sleeping": "Spí",
+              "maintenance": "Údržba",
+              "unknown": "Neznámý"
+            }
+          },
+          "source": {
+            "name": "Aktivní zdroj",
+            "state": {
+              "uptime_kuma": "Uptime Kuma",
+              "ping_entity": "Ping",
+              "internal_ping": "Interní ping",
+              "entity": "Entita Home Assistantu",
+              "children": "Zařízení níže",
+              "device": "Zařízení",
+              "mqtt": "MQTT"
+            }
+          },
+          "confidence": {
+            "name": "Spolehlivost",
+            "state": {
+              "confirmed": "Potvrzeno",
+              "inferred": "Odvozeno",
+              "unknown": "Neznámý"
+            }
+          },
+          "reason": {
+            "name": "Důvod",
+            "state": {
+              "insufficient_evidence": "Málo pozorování",
+              "reachable": "Připojení potvrzeno",
+              "no_response": "Žádná odpověď",
+              "pending": "Probíhá odklad",
+              "explicit_maintenance": "Údržba zapnuta",
+              "intentional_power_off": "Napájení vypnuto",
+              "reachable_child": "Zařízení níže je dosažitelné",
+              "contradictory_observations": "Rozporná pozorování",
+              "power_conflict": "Rozporná pozorování napájení a připojení",
+              "weak_negative_evidence": "Málo důkazů o poruše",
+              "absence_allowed": "Nepřítomnost povolena",
+              "checkin_overdue": "Zpožděné ohlášení"
+            }
+          },
+          "maintenance_inherited": {
+            "name": "Zděděná údržba"
+          },
+          "power_watts": {
+            "name": "Příkon (W)"
+          },
+          "pending_confirmation": {
+            "name": "Čeká na potvrzení",
+            "state": {
+              "true": "Ano",
+              "false": "Ne"
+            }
+          }
+        }
+      },
+      "node_branch": {
+        "name": "Větev",
+        "state": {
+          "ok": "V provozu",
+          "unknown": "Neznámý",
+          "degraded": "Zhoršeno",
+          "down": "Nefunkční",
+          "maintenance": "Údržba"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Stav",
+            "state": {
+              "ok": "V provozu",
+              "unknown": "Neznámý",
+              "degraded": "Zhoršeno",
+              "down": "Nefunkční",
+              "maintenance": "Údržba"
+            }
+          },
+          "counts": {
+            "name": "Počty dohledu"
+          },
+          "incident_count": {
+            "name": "Počet incidentů"
+          },
+          "primary_cause_id": {
+            "name": "ID hlavní příčiny"
+          }
+        }
+      },
+      "lan_status": {
+        "name": "Centrum sítě",
+        "state": {
+          "ok": "V provozu",
+          "unknown": "Neznámý",
+          "degraded": "Zhoršeno",
+          "down": "Nefunkční",
+          "maintenance": "Údržba"
+        },
+        "state_attributes": {
+          "status": {
+            "name": "Stav",
+            "state": {
+              "ok": "V provozu",
+              "unknown": "Neznámý",
+              "degraded": "Zhoršeno",
+              "down": "Nefunkční",
+              "maintenance": "Údržba"
+            }
+          },
+          "counts": {
+            "name": "Počty dohledu"
+          },
+          "incident_count": {
+            "name": "Počet incidentů"
+          },
+          "primary_cause_id": {
+            "name": "ID hlavní příčiny"
+          },
+          "wan": {
+            "name": "Připojení k internetu (WAN)"
+          }
+        }
+      },
+      "active_incidents": {
+        "name": "Centrum sítě: aktivní incidenty"
+      },
+      "wan_status": {
+        "name": "Centrum sítě: WAN",
+        "state": {
+          "online": "Dostupný",
+          "offline": "Nefunkční",
+          "unknown": "Neznámý",
+          "not_configured": "Nenastaveno"
+        },
+        "state_attributes": {
+          "quality": {
+            "name": "Kvalita měření"
+          },
+          "metrics": {
+            "name": "Měření internetu"
+          }
+        }
+      },
+      "band": {
+        "name": "Pásmo Wi-Fi"
+      },
+      "access_point": {
+        "name": "Pozorovaný přístupový bod"
+      }
+    },
+    "switch": {
+      "node_maintenance": {
+        "name": "Údržba"
+      },
+      "lan_maintenance": {
+        "name": "Centrum sítě: údržba"
+      },
+      "automatic_discovery": {
+        "name": "Automatické objevování"
+      },
+      "discovery_events": {
+        "name": "Události objevování"
+      },
+      "discovery_notifications": {
+        "name": "Oznámení o nových zařízeních"
+      },
+      "supervision_enabled": {
+        "name": "Dohled nad sítí"
+      },
+      "address_sweep": {
+        "name": "Prohledání adres"
+      },
+      "reverse_dns": {
+        "name": "Názvy přes reverzní DNS"
+      },
+      "probe_mdns": {
+        "name": "Názvy přes mDNS"
+      },
+      "probe_netbios": {
+        "name": "Názvy přes NetBIOS"
+      },
+      "probe_snmp": {
+        "name": "Identifikace přes SNMP"
+      }
+    },
+    "device_tracker": {
+      "presence": {
+        "name": "Přítomnost v síti"
+      }
+    },
+    "event": {
+      "network_changes": {
+        "name": "Změny v síti",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "device_discovered": "Nové zařízení",
+              "source_discovered": "Nový zdroj",
+              "ip_changed": "Změnila se IP adresa",
+              "identity_updated": "Výrobce nebo model aktualizován",
+              "announced_name_changed": "Změněný oznamovaný název",
+              "bssid_learned": "Zjištěný BSSID deklarované sítě",
+              "infra_gateway": "Změnila se výchozí brána",
+              "infra_gateway_mac": "Změnila se MAC brány",
+              "infra_dhcp_server": "Změnil se server DHCP",
+              "infra_new_radio": "Nový BSSID pozorovaný ve známém SSID",
+              "recurring_wan": "Opakované zhoršení · Internet",
+              "recurring_lan": "Opakované zhoršení · LAN",
+              "recurring_degraded": "Opakované zhoršení · LAN · Zhoršeno",
+              "recurring_latency": "Opakované zhoršení · Medián latence",
+              "ap_changed": "Změnil se přístupový bod",
+              "returned": "Návrat po nejméně 24 hodinách offline",
+              "review_confirmed": "Shoda potvrzena",
+              "review_rejected": "Shoda zamítnuta",
+              "review_cleared": "Shoda vynulována",
+              "absence_alert": "Spuštěno upozornění na nepřítomnost",
+              "absence_recovered": "Po upozornění na nepřítomnost opět online",
+              "band_changed": "Změnilo se pásmo Wi-Fi",
+              "medium_changed": "Změna mezi kabelem a Wi-Fi",
+              "ap_named_changed": "Změnil se přístupový bod uváděný routerem",
+              "clients_reassigned": "Klienti hlášení najednou routerem",
+              "clients_reassigned_ended": "Konec hromadného hlášení klientů routerem",
+              "setting_applied": "Stav v důsledku nastavení",
+              "alert_rule_removed": "Pravidlo upozornění odebráno spolu se zařízením",
+              "entities_withdrawn": "Entity staženy: není co měřit",
+              "source_relinked": "Zdroj v Home Assistantu znovu vytvořen: opět se čte",
+              "source_lost": "Zdroj v Home Assistantu smazán: už se nečte",
+              "device_relinked": "Znovu propojeno se svým zařízením v Home Assistantu",
+              "equipment_added": "Zařízení přidáno",
+              "equipment_removed": "Zařízení odebráno",
+              "equipment_moved": "Zařízení přesunuto",
+              "tracking_changed": "Změněno sledování",
+              "equipment_merged": "Karty sloučeny",
+              "topology_imported": "Topologie importována",
+              "switched_off": "Záměrně vypnuto",
+              "switched_off_withdrawn": "Deklarace vypnutí stažena",
+              "switched_off_ended": "Po vypnutí opět odpovídá",
+              "settings_changed": "Nastavení změněna",
+              "discovery_run": "Objevování spuštěno z panelu",
+              "interrogation_requested": "Dotazování vyžádáno z panelu",
+              "discovery_failed": "Průchod objevování selhal"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_configuration": {
+      "message": "Uložená konfigurace topologie LAN není platná."
+    },
+    "address_alert_dependents": {
+      "message": "Zařízení, která na něm závisejí: {count}"
+    },
+    "address_alert_reserve": {
+      "message": "Adresa je v rozsahu DHCP: rezervujte ji na routeru, aby se přestala měnit"
+    },
+    "new_device_title": {
+      "message": "Nové zařízení: {name}"
+    },
+    "new_device_titles": {
+      "message": "Nová zařízení: {count}"
+    },
+    "new_device_manufacturer": {
+      "message": "Výrobce: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Model: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kabelová síť"
+    },
+    "new_device_router": {
+      "message": "vidí ho {router}"
+    },
+    "new_device_network": {
+      "message": "síť {network}"
+    },
+    "new_device_announced": {
+      "message": "Název oznámený zařízením ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "V inventáři: {name}"
+    },
+    "new_device_interface": {
+      "message": "Pravděpodobně rozhraní zařízení {name}"
+    },
+    "new_device_private": {
+      "message": "Soukromá MAC adresa: může to být zařízení, které už znáte"
+    },
+    "new_device_private_short": {
+      "message": "soukromá adresa"
+    },
+    "new_device_seen": {
+      "message": "Poprvé viděno v {time}"
+    },
+    "new_device_more": {
+      "message": "… a dalších {count}"
+    },
+    "new_device_open": {
+      "message": "Otevřít kartu"
+    },
+    "new_device_open_all": {
+      "message": "Zobrazit nová zařízení"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nastavení topologie",
+        "menu_options": {
+          "equipment": "Zařízení",
+          "wan": "Nastavit internet (WAN)",
+          "sidebar": "Zobrazení",
+          "supervision": "Dohled",
+          "backup": "Uložit a obnovit",
+          "inventory_settings": "Inventář sítě",
+          "alert_rules": "Pravidla upozornění"
+        }
+      },
+      "detect_trackers": {
+        "title": "Zjistit sledovače routeru",
+        "data": {
+          "router_tracker": "Sledovač klienta"
+        }
+      },
+      "tracker_target": {
+        "title": "Spárovat sledované zařízení",
+        "description": "Vyberte existující zařízení, nebo pole nechte prázdné a vytvoří se nové. Před uložením zkontrolujte navržená nastavení.",
+        "data": {
+          "tracker_router_id": "Hlásící router",
+          "node_id": "Existující zařízení topologie"
+        }
+      },
+      "discovery_exclusions": {
+        "title": "Spravovat skrytá zařízení",
+        "description": "Vyberte zařízení, která se mají před objevováním skrýt. Zrušením výběru je znovu zobrazíte.",
+        "data": {
+          "discovery_excluded_devices": "Zařízení ke skrytí"
+        }
+      },
+      "discover": {
+        "title": "Přidat objevené zařízení",
+        "data": {
+          "device_id": "Objevené zařízení"
+        }
+      },
+      "choose_node": {
+        "title": "Zařízení k úpravě",
+        "data": {
+          "node_id": "Zařízení"
+        }
+      },
+      "node": {
+        "title": "Zařízení a zdroje sledování",
+        "sections": {
+          "identity": {
+            "name": "Identita",
+            "data": {
+              "name": "Název",
+              "node_type": "Typ zařízení",
+              "area_id": "Oblast",
+              "label_ids": "Štítky",
+              "icon": "Ikona zařízení",
+              "family": "Rodina",
+              "device_id": "Zařízení Home Assistantu",
+              "is_root": "Fyzický kořen"
+            }
+          },
+          "position": {
+            "name": "Umístění v síti",
+            "data": {
+              "parent_id": "Fyzicky nadřazené",
+              "link": "Spojení",
+              "speed_mbps": "Deklarovaná rychlost Ethernetu (Mbit/s)",
+              "link_confirmed": "Fyzické připojení ověřeno"
+            },
+            "data_description": {
+              "link": "„Podle pozorování“ převezme spojení, které zjistí zdroje: dnes {detected}. Spojení vyberte jen tehdy, chcete-li opravit, co bylo zjištěno."
+            }
+          },
+          "presence": {
+            "name": "Přítomnost",
+            "data": {
+              "state_entity": "Zdroj připojení",
+              "state_source": "Typ zdroje",
+              "connectivity_max_age": "Nejvyšší stáří čtení připojení (s)",
+              "mac_addresses": "MAC adresy",
+              "ip": "Adresa IPv4",
+              "unmanaged": "Bez síťové adresy (nespravovaný switch)",
+              "router_tracker": "Sledovač klienta hlášený routerem",
+              "tracker_router_id": "Router, který tento sledovač hlásí",
+              "grace_period": "Odklad (s)",
+              "sleepy": "Zařízení, které spí",
+              "expected_checkin_interval": "Očekávaný interval ohlášení (sekundy)",
+              "checkin_tolerance": "Další tolerance (sekundy)",
+              "strict": "Přísný zdroj",
+              "ip_assignment": "Přidělení IP adresy"
+            },
+            "data_description": {
+              "state_entity": "Entita MQTT zařízení se počítá jako přítomnost: čerstvá zpráva znamená připojeno, nedostupná entita (poslední vůle) odpojeno.",
+              "mac_addresses": "MAC adresa identifikuje zařízení. Doplňují ji zdroje; zadejte ji jen u zařízení, které žádný zdroj nehlásí.",
+              "ip": "Sleduje adresu, kterou zdroje hlásí pro MAC adresu. Zadaná adresa se nahradí, jakmile ji některý zdroj ohlásí.",
+              "unmanaged": "Pro zařízení bez vlastní MAC i IP adresy: nikdy se neuvádí jako zařízení, kterému adresa chybí.",
+              "ip_assignment": "Deklarace, nikoli čtení. Rezervovaná adresa je vždy stejná, ať leží v rozsahu DHCP kdekoli."
+            }
+          },
+          "services": {
+            "name": "Služby",
+            "data": {
+              "service_entities": "Služby Uptime Kuma",
+              "kuma_mode": "Režim sledování Uptime Kuma"
+            },
+            "data_description": {
+              "kuma_mode": "Platí jen pro Uptime Kuma. Oficiální senzory stavu ve výchozím nastavení sledují službu. Starší binární senzory ověřují dosažitelnost hostitele."
+            }
+          },
+          "measurements": {
+            "name": "Měření",
+            "data": {
+              "power_switch": "Pozorovaný vypínač napájení",
+              "power_sensor": "Senzor příkonu",
+              "traffic_sensor": "Senzor rychlosti provozu na spojení s nadřazeným"
+            }
+          },
+          "alerts": {
+            "name": "Upozornění",
+            "data": {
+              "importance": "Důležitost",
+              "absence_alert_minutes": "Upozornění na nepřítomnost",
+              "absence_notify_recovery": "Oznámit návrat online",
+              "absence_notify_target": "Příjemce oznámení o nepřítomnosti"
+            },
+            "data_description": {
+              "absence_alert_minutes": "Prodleva v minutách (0 = vypnuto). Příklad: NAS 5, sekačka 1440.",
+              "absence_notify_target": "Pro trvalé oznámení Home Assistantu nechte prázdné."
+            }
+          },
+          "wifi": {
+            "name": "Klient Wi-Fi",
+            "data": {
+              "ssid_entity": "Senzor SSID klienta",
+              "usual_ssid": "Obvyklé SSID",
+              "bssid_entity": "Senzor BSSID klienta",
+              "access_point_unknown": "Přístupový bod nehlášen: už se neptat"
+            },
+            "data_description": {
+              "access_point_unknown": "Pro klienta známého jen v síti svého routeru. Zapněte, když žádný zdroj neuvádí jeho přístupový bod; umístěním pod přístupový bod se tato volba vypne."
+            }
+          },
+          "radios": {
+            "name": "Rádia Wi-Fi",
+            "data": {
+              "broadcast_ssids": "Vysílaná SSID (jedno na řádek)",
+              "radio_bssids": "BSSID rádií (oddělená mezerami)",
+              "reported_ap_name": "Název přístupového bodu hlášený routerem",
+              "network_max_age": "Platnost síťového pozorování (sekundy)",
+              "wifi_subnets": "Podsítě klientů Wi-Fi (IPv4 CIDR, oddělené mezerami)",
+              "lan_subnets": "Podsítě LAN směrované tímto zařízením (IPv4 CIDR)"
+            }
+          }
+        }
+      },
+      "observer": {
+        "title": "Pozorovatel Home Assistantu",
+        "data": {
+          "observer_node_id": "Uzel pozorovatele"
+        }
+      },
+      "sidebar": {
+        "title": "Zobrazení",
+        "data": {
+          "show_sidebar_panel": "Zobrazit Centrum sítě v postranním panelu",
+          "status_animations": "Animovat ukazatele stavu",
+          "appearance": "Barvy"
+        },
+        "data_description": {
+          "appearance": "Vlastní barvy integrace, nebo barvy aktivního motivu Home Assistantu."
+        }
+      },
+      "wan": {
+        "title": "Sledování internetu (WAN)",
+        "data": {
+          "wan_connectivity_entity": "Připojení k internetu",
+          "wan_download_entity": "Rychlost stahování",
+          "wan_upload_entity": "Rychlost odesílání",
+          "wan_latency_entity": "Latence",
+          "wan_connectivity_max_age": "Platnost připojení (s)",
+          "wan_metrics_max_age": "Platnost měření (s)",
+          "wan_line_entities": "Měření linky"
+        },
+        "data_description": {
+          "wan_line_entities": "Volitelné entity, které popisují přípojku, například přijímaný výkon na optice. Zobrazují se v podrobnostech internetu tak, jak je formátuje Home Assistant."
+        }
+      },
+      "remove_node": {
+        "title": "Odebrat zařízení",
+        "data": {
+          "node_id": "Zařízení"
+        }
+      },
+      "confirm_remove": {
+        "title": "Zkontrolovat odebrání",
+        "description": "Zařízení: {node}\n\nPřímo podřízená: {children}\n\nSoučasný pozorovatel: {observer}",
+        "data": {
+          "parent_id": "Nové nadřazené zařízení pro přímo podřízená"
+        }
+      },
+      "backup": {
+        "title": "Uložit a obnovit",
+        "menu_options": {
+          "export_graph": "Exportovat topologii",
+          "export_settings": "Exportovat konfiguraci dohledu",
+          "previous_backup": "Předchozí záloha",
+          "restore_settings": "Obnovit z YAML"
+        }
+      },
+      "export_document": {
+        "title": "Kopírovat YAML",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "restore_settings": {
+        "title": "Obnovit z YAML",
+        "description": "{missing}",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "confirm_restore": {
+        "title": "Zkontrolovat nahrazení",
+        "description": "Přidáno: {added} · Odebráno: {removed} · Aktualizováno: {updated} · Změna pozorovatele: {observer} · Změněná nastavení: {settings}"
+      },
+      "dhcp_preview": {
+        "title": "Zkontrolovat přiřazení DHCP",
+        "description": "Porovnejte nastavenou IP a MAC z mezipaměti se zařízením v registru. Odesláním jedno přiřazení potvrdíte. Nejednoznačné: {ambiguous}. Bez protějšku v registru: {unmatched}. Vyloučené nebo nedostupné: {unavailable}.",
+        "data": {
+          "node_id": "Přiřazení k potvrzení"
+        }
+      },
+      "supervision": {
+        "title": "Dohled",
+        "description": "Společná nastavení dohledu. Zařízení může mít stále vlastní odklad a vlastní stáří připojení.",
+        "data": {
+          "failure_grace_seconds": "Odklad, než je zařízení prohlášeno za nepřítomné (sekundy)",
+          "connectivity_max_age_default": "Výchozí stáří čtení připojení (sekundy)",
+          "incident_retention_days": "Uchování vyřešených incidentů (dny)",
+          "incident_history_limit": "Limit historie vyřešených incidentů",
+          "stale_fault_days": "Po kolika dnech se trvalá porucha uvede k vyřízení",
+          "address_sweep_minutes": "Minuty mezi dvěma čteními adres",
+          "backbone_ip_alert": "Upozornit, když se změní IP adresa zařízení páteře",
+          "backbone_ip_alert_target": "Příjemce upozornění na adresu",
+          "probe_interval_hours": "Hodiny mezi dvěma dotazováními zařízení",
+          "probe_start_hour": "Hodina, kdy začíná cyklus dotazování"
+        },
+        "data_description": {
+          "failure_grace_seconds": "Doba, po kterou zařízení nemusí odpovídat, než je považováno za nepřítomné a otevře se incident.",
+          "connectivity_max_age_default": "Stáří, po kterém se čtení připojení přestává počítat, u zařízení bez vlastní hodnoty.",
+          "incident_retention_days": "Vyřešené incidenty starší než tato doba z historie zmizí.",
+          "incident_history_limit": "Nejvyšší počet uchovaných vyřešených incidentů.",
+          "stale_fault_days": "Zařízení, které neodpovídá tolik dnů, se uvádí v Správa › K vyřízení.",
+          "address_sweep_minutes": "Jak často se adresy znovu čtou, a když je prohledání adres zapnuté, jak často se prohledává síť.",
+          "probe_interval_hours": "Jak často se identifikační sondy a reverzní DNS znovu ptají každého známého zařízení (od 1 hodiny do 30 dnů, výchozí 24).",
+          "probe_start_hour": "Místní hodina (0–23), kdy cyklus začíná; zařízení, které tehdy chybí, se dotáže, jakmile se zase objeví. Nechte prázdné a každé zařízení se znovu dotáže po uplynutí intervalu."
+        }
+      },
+      "inventory_settings": {
+        "title": "Inventář sítě",
+        "data": {
+          "disabled_network_sources": "Zdroje vypnuté v Centru sítě",
+          "inventory_virtual_neighbors": "Zahrnout ARP sousedy z interních sítí kontejnerů",
+          "automatic_discovery": "Automatické objevování",
+          "discovery_events": "Události objevování",
+          "discovery_notifications": "Oznámení o nových zařízeních",
+          "supervision_enabled": "Dohled nad sítí",
+          "discovery_notify_targets": "Příjemci oznámení (prázdné pro oznámení Home Assistantu)",
+          "address_sweep": "Prohledání adres (překládá každou adresu vlastních sítí Home Assistantu)",
+          "reverse_dns": "Názvy přes reverzní DNS (ptá se soukromého jmenného serveru sítě na název zařízení známých jen podle MAC adresy)",
+          "probe_mdns": "Názvy přes mDNS (ptá se každého zařízení na jeho adrese, jaký název si dává v místní síti)",
+          "probe_netbios": "Názvy přes NetBIOS (ptá se počítačů, NAS a tiskáren na název, který zveřejňují v NetBIOS)",
+          "probe_snmp": "Identifikace přes SNMP (čte, jen pro čtení a s komunitou „public“, název, výrobce a model, které zařízení uvádí)"
+        }
+      },
+      "alert_rules": {
+        "title": "Pravidla upozornění",
+        "data": {
+          "scope": "Síť, zařízení, oblast nebo štítek"
+        }
+      },
+      "edit_alert_rule": {
+        "title": "Pravidla upozornění",
+        "data": {
+          "connected": "Oznámit připojení",
+          "digest": "Denní souhrn",
+          "quiet_start": "Ticho od",
+          "quiet_end": "Ticho do",
+          "remove": "Odebrat toto pravidlo",
+          "minutes": "Upozornění na nepřítomnost",
+          "target": "Příjemce oznámení o nepřítomnosti",
+          "recovery": "Oznámit návrat online"
+        }
+      },
+      "equipment": {
+        "title": "Zařízení",
+        "description": "Přidejte, upravte nebo odeberte zařízení a vyberte pozorovatele.",
+        "menu_options": {
+          "add_node": "Přidat zařízení",
+          "detect_trackers": "Zjistit sledovače routeru",
+          "dhcp_preview": "Zkontrolovat přiřazení DHCP",
+          "discover": "Přidat objevené zařízení",
+          "discovery_exclusions": "Spravovat skrytá zařízení",
+          "choose_node": "Upravit zařízení",
+          "observer": "Vybrat pozorovatele",
+          "remove_node": "Odebrat zařízení"
+        }
+      }
+    },
+    "abort": {
+      "configuration_changed": "Konfigurace se změnila. Otevřete možnosti znovu.",
+      "no_backup": "Není k dispozici žádná předchozí záloha.",
+      "backup_failed": "Ověření zálohy selhalo.",
+      "dhcp_no_matches": "Žádné vhodné přiřazení DHCP. Nejednoznačné: {ambiguous}. Bez protějšku v registru: {unmatched}. Vyloučené nebo nedostupné: {unavailable}."
+    },
+    "error": {
+      "duplicate_device": "Toto zařízení Home Assistantu nebo některá z jeho MAC adres je už propojena s jiným uzlem.",
+      "unknown_device": "Vyberte zařízení, které je v Home Assistantu.",
+      "incompatible_source": "Vyberte slučitelnou entitu mimo Centrum sítě.",
+      "invalid_speed": "Zadejte kladnou celočíselnou rychlost (Mbit/s) a vyberte Ethernet.",
+      "invalid_topology": "Vztah k nadřazenému je neplatný, nebo se konfigurace právě mění.",
+      "missing_references": "Chybějící nebo neznámé odkazy; opravte YAML a zobrazte náhled znovu.",
+      "invalid_rule_hours": "Nastavte oba konce období ticha.",
+      "router_required": "Vyberte router, který tento sledovač hlásí.",
+      "router_has_clients": "V síti tohoto routeru jsou jiná zařízení: jeho roli nelze změnit. Nejprve je připojte k jinému routeru v Správa › Zařízení.",
+      "retention_removes": "Uložením těchto hodnot se z historie natrvalo odeberou vyřešené incidenty ({removed}). Potvrďte dalším odesláním.",
+      "tracker_presence_lost": "Přítomnost tohoto zařízení pochází ze sledovače routeru, který patří předchozímu zařízení. Chcete-li ho ponechat, vyberte ho v části Přítomnost, nebo odešlete znovu a pokračujte bez něj.",
+      "invalid_mac": "MAC adresy zadávejte jako šest dvojic šestnáctkových číslic, například 3c:52:a1:0b:7e:f4."
+    }
+  },
+  "selector": {
+    "node": {
+      "options": {
+        "gateway": "Brána",
+        "router": "Router",
+        "switch": "Switch",
+        "access_point": "Přístupový bod",
+        "server": "Server",
+        "device": "Zařízení",
+        "observer": "Pozorovatel",
+        "wired": "Kabel",
+        "wifi": "Wi-Fi",
+        "mesh": "Mesh",
+        "unknown": "Podle pozorování",
+        "entity": "Entita",
+        "ping_entity": "Ping",
+        "uptime_kuma": "Uptime Kuma",
+        "normal": "Normální",
+        "critical": "Kritický",
+        "ignored": "Ignorované",
+        "service": "Sledování služby",
+        "reachability": "Dosažitelnost hostitele",
+        "integration": "Centrum sítě",
+        "home_assistant": "Motiv Home Assistantu",
+        "mqtt": "MQTT",
+        "dynamic": "Dynamická (přiděluje ji DHCP, může se změnit)",
+        "reserved": "Rezervovaná (pevná přes DHCP na routeru)",
+        "static": "Nastavená na zařízení (mimo DHCP)",
+        "detected_none": "zatím nic nezjištěno",
+        "detected_router": "zjištěné routerem",
+        "detected_radio": "zjištěno rádiem",
+        "detected_last_known": "poslední známé"
+      }
+    },
+    "source": {
+      "options": {
+        "wifi_listener": "Naslouchače Wi-Fi"
+      }
+    }
+  },
+  "issues": {
+    "source_association_conflicts": {
+      "title": "Zkontrolujte přiřazení síťových zdrojů",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Opakovaná přiřazení zařízení: {duplicate_devices}. Sdílené senzory připojení: {shared_sources}. Zařízení s více možnými zdroji připojení: {ambiguous_devices}. Odkazy (nejvýše 10): {references}. Upravte dotčené uzly v možnostech Centra sítě a vyberte správná zařízení a senzory.",
+            "data": {
+              "target": "Nastavení k otevření"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Dotčená nastavení se změnila. Otevřete problém znovu v Opravách.",
+          "opening_settings": "Dotčená nastavení jsou připravena k úpravě."
+        }
+      }
+    },
+    "missing_sources": {
+      "title": "Chybějící zdroje dohledu",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Nastavené odkazy, které v Home Assistantu chybí: {count}. Odkazy (nejvýše 10): {references}. Obnovte zdroje, nebo vyberte náhradu v možnostech Centra sítě.",
+            "data": {
+              "target": "Nastavení k otevření"
+            }
+          }
+        },
+        "abort": {
+          "settings_changed": "Dotčená nastavení se změnila. Otevřete problém znovu v Opravách.",
+          "opening_settings": "Dotčená nastavení jsou připravena k úpravě."
+        }
+      }
+    },
+    "supervision_refresh_failed": {
+      "title": "Dohled Centra sítě se přestal aktualizovat",
+      "description": "Neočekávané čtení přerušilo aktualizaci dohledu ({error} v {location}). Poslední zveřejněný stav zůstává a integrace to zkouší znovu každých 5 sekund. Zapněte ladicí protokolování Centra sítě a problém nahlaste, pokud přetrvává. Tento problém zmizí sám, jakmile se aktualizace podaří."
+    }
+  }
+}

@@ -233,6 +233,10 @@ SCAN_TRACKER_PLATFORMS = frozenset({"nmap_tracker", "ping"})
 # When the trackers of an equipment disagree, the most direct one decides: the router that
 # serves the client, then a scan of the network, then a position (a phone's GPS).
 TRACKER_RANK = {"router": 0, "scan": 1, "gps": 2}
+# The kinds that list the clients they see: two routers, or two scans, each see their own part of
+# the network, so one that does not see the equipment says nothing against one that sees it. Two
+# positions are statements about one place, where the most recent is right.
+LISTING_KINDS = frozenset({"router", "scan"})
 
 
 def _tracker_kind(entry: Any, state: State | None) -> str | None:
@@ -259,9 +263,11 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
     found them) count too. A tracker read within the record's reading age counts; a stale,
     unavailable or disabled one counts neither way. A Wi-Fi listener's tracker that says
     home counts whatever its age while its listener listens (``current``): the listener
-    publishes on change only. Among those that count the most direct
-    decides (``TRACKER_RANK``), the most recent between two of one kind, even when it says
-    absent. Returns the decision and each tracker read, the one that decides marked.
+    publishes on change only. Among those that count the most direct kind
+    decides (``TRACKER_RANK``), even when it says absent. Between two routers or two scans,
+    one that sees the equipment decides over one that does not (``LISTING_KINDS``), then the
+    most recent; between two positions, the most recent. Returns the decision and each
+    tracker read, the one that decides marked.
     """
     candidates: dict[str, str | None] = {}
     if node.inventory_tracker and node.device_id:
@@ -306,7 +312,11 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
         """When the tracker's statement holds: now for one that is current, else its last report."""
         return now if item.get("current") else item["at"]
 
-    chosen = min(counted, key=lambda item: (TRACKER_RANK[item["kind"]], -moment(item)))
+    def order(item: Mapping[str, Any]) -> tuple[int, bool, float]:
+        """The most direct kind, then a tracker that sees the equipment, then the most recent."""
+        return TRACKER_RANK[item["kind"]], item["kind"] in LISTING_KINDS and not item["home"], -moment(item)
+
+    chosen = min(counted, key=order)
     chosen["decides"] = True
     seen = moment(chosen)
     return Observation(chosen["entity_id"], "registry_tracker", node.node_id, Source.DEVICE,

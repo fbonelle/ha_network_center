@@ -195,9 +195,9 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       item.append(name, when, this.button(w.switch_off_one, "quiet", () => void this.switchOff([node])));
       list.append(item);
     }
-    cards.push(this.card("critical", this.host.plural(w.stale_title_one, w.stale_title_other, days),
-      this.host.plural(w.stale_one, w.stale_other, stale.length).replace("{date}", date) + " " + w.stale_hint, [
-        this.button(this.expandedStale ? w.hide_list : this.host.plural(w.show_list_one, w.show_list_other, stale.length),
+    cards.push(this.card("critical", this.host.plural(pluralForms(w, "stale_title"), days),
+      this.host.plural(pluralForms(w, "stale"), stale.length).replace("{date}", date) + " " + w.stale_hint, [
+        this.button(this.expandedStale ? w.hide_list : this.host.plural(pluralForms(w, "show_list"), stale.length),
           "secondary", () => { this.expandedStale = !this.expandedStale; this.renderTodo(); }),
         this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
       ], list));
@@ -215,9 +215,9 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const wired = waiting.filter(id => { const node = byId.get(id); return !!node && seenWired(node); }).length;
     const days = (snapshot.thresholds?.link_unknown_days ?? 3).toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
     const parts = [
-      waiting.length - wired ? this.host.plural(w2.todo_ap_one, w2.todo_ap_other, waiting.length - wired) : "",
-      wired ? this.host.plural(w2.todo_wired_one, w2.todo_wired_other, wired) : "",
-      unlinked.length ? this.host.plural(w2.todo_link_one, w2.todo_link_other, unlinked.length).replace("{days}", days) : "",
+      waiting.length - wired ? this.host.plural(pluralForms(w2, "todo_ap"), waiting.length - wired) : "",
+      wired ? this.host.plural(pluralForms(w2, "todo_wired"), wired) : "",
+      unlinked.length ? this.host.plural(pluralForms(w2, "todo_link"), unlinked.length).replace("{days}", days) : "",
     ].filter(Boolean);
     // An absent client is never asked: counted apart, so the card says why it is not in the window.
     const counts = countUnplaced(snapshot.nodes.map(displayNode));
@@ -230,14 +230,14 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   }
   const contradictions = this.contradictions(snapshot);
   if (contradictions) {
-    cards.push(this.card("warning", w.coherence_title, this.host.plural(w.coherence_one, w.coherence_other, contradictions),
+    cards.push(this.card("warning", w.coherence_title, this.host.plural(pluralForms(w, "coherence"), contradictions),
       [this.button(w.coherence_action, "secondary", () => this.host.openInconsistencies())]));
   }
   if (this.inventory) {
     const {review, fresh} = this.inventory;
     const parts = [
-      fresh ? this.host.plural(w.fresh_one, w.fresh_other, fresh) : "",
-      review ? this.host.plural(w.review_one, w.review_other, review) : "",
+      fresh ? this.host.plural(pluralForms(w, "fresh"), fresh) : "",
+      review ? this.host.plural(pluralForms(w, "review"), review) : "",
     ].filter(Boolean);
     if (parts.length) {
       cards.push(this.card("info", w.inventory_title, parts.join(" · "),
@@ -273,7 +273,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       list.append(item);
     }
     const toggle = this.button(this.expandedLists.has(key) ? w.hide_list
-      : this.host.plural(w.show_list_one, w.show_list_other, nodes.length), "secondary", () => {
+      : this.host.plural(pluralForms(w, "show_list"), nodes.length), "secondary", () => {
       if (!this.expandedLists.delete(key)) this.expandedLists.add(key);
       this.renderTodo();
     });
@@ -288,9 +288,9 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const switches = lacking.filter(node => node.node_type === "switch" && node.address_missing?.length === 2);
     const routed = lacking.filter(node => node.mac_off_link).length;
     cards.push(this.card("warning", a.todo_address_title,
-      [this.host.plural(a.todo_address_one, a.todo_address_other, lacking.length), a.todo_address_hint,
-        routed ? this.host.plural(a.todo_off_link_one, a.todo_off_link_other, routed) : ""].filter(Boolean).join(" "),
-      [toggle, ...(switches.length ? [this.button(this.host.plural(a.unmanaged_action_one, a.unmanaged_action_other, switches.length),
+      [this.host.plural(pluralForms(a, "todo_address"), lacking.length), a.todo_address_hint,
+        routed ? this.host.plural(pluralForms(a, "todo_off_link"), routed) : ""].filter(Boolean).join(" "),
+      [toggle, ...(switches.length ? [this.button(this.host.plural(pluralForms(a, "unmanaged_action"), switches.length),
         "quiet", () => this.confirmUnmanaged(switches))] : [])], list));
   }
   // A source that lists equipment as present without the address it normally gives.
@@ -302,11 +302,11 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const lost = gaps.reduce((count, gap) => count + gap.lost, 0);
     const sources = [...new Set(gaps.map(gap => addressSourceLabel(m, gap.source)))].join(", ");
     cards.push(this.card("warning", a.todo_gap_title,
-      [this.host.plural(a.todo_gap_one, a.todo_gap_other, silent.length).replace("{source}", sources)
+      [this.host.plural(pluralForms(a, "todo_gap"), silent.length).replace("{source}", sources)
           // "24 hours" reads better than "1 day" after "more than"; whole days are named from two days on.
           .replace("{period}", limits.address_gap_hours % 24 || limits.address_gap_hours < 48
             ? periodText(language, limits.address_gap_hours, "hour") : periodText(language, limits.address_gap_hours / 24, "day")),
-        lost ? this.host.plural(a.todo_gap_lost_one, a.todo_gap_lost_other, lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
+        lost ? this.host.plural(pluralForms(a, "todo_gap_lost"), lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
       [toggle, this.button(m.open_sources, "quiet", () => this.host.openSources())], list));
   }
   // Backbone equipment whose address changed: probes and bookmarks may still aim at the old one.
@@ -318,7 +318,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       return change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone());
     });
     cards.push(this.card("warning", a.todo_backbone_title,
-      this.host.plural(a.todo_backbone_one, a.todo_backbone_other, moved.length)
+      this.host.plural(pluralForms(a, "todo_backbone"), moved.length)
         .replace("{period}", periodText(language, limits.backbone_review_days, "day")) + " " + a.todo_backbone_hint,
       [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
   }
@@ -327,7 +327,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   if (points) {
     const open = this.button(m.plan.todo_action, "secondary", () => this.host.openPlanFindings());
     open.setAttribute("aria-haspopup", "dialog");
-    cards.push(this.card("warning", this.host.plural(m.plan.todo_title_one, m.plan.todo_title_other, points), m.plan.todo_text, [open]));
+    cards.push(this.card("warning", this.host.plural(pluralForms(m.plan, "todo_title"), points), m.plan.todo_text, [open]));
   }
   // Radio equipment whose declaration the clients' readings can complete.
   const radios = this.radiosToComplete(snapshot);
@@ -344,12 +344,12 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       name.onclick = () => this.host.openNode(node.node_id);
       const detail = document.createElement("small");
       const waiting = proposals.filter(proposal => proposal.node_id === node.node_id).length;
-      detail.textContent = waiting ? this.host.plural(m.radios.proposals_short_one, m.radios.proposals_short_other, waiting)
+      detail.textContent = waiting ? this.host.plural(pluralForms(m.radios, "proposals_short"), waiting)
         : radiosLackBand(node) ? m.radios.band_missing : m.radios.heard_todo;
       item.append(name, detail, this.button(m.radios.todo_action, "quiet", () => this.host.openRadios(node.node_id)));
       list.append(item);
     }
-    cards.push(this.card("info", m.radios.todo_title, this.host.plural(m.radios.todo_one, m.radios.todo_other, radios.length),
+    cards.push(this.card("info", m.radios.todo_title, this.host.plural(pluralForms(m.radios, "todo"), radios.length),
       [], list));
   }
   // Records linked to a Home Assistant device that no longer exists, when no single device replaces it.
@@ -357,7 +357,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     .filter((node): node is TopologyNode => !!node);
   if (dead.length) {
     const {list, toggle} = listed("dead", dead, node => node.ip ?? macText(node));
-    cards.push(this.card("warning", a.todo_dead_title, this.host.plural(a.todo_dead_one, a.todo_dead_other, dead.length), [toggle], list));
+    cards.push(this.card("warning", a.todo_dead_title, this.host.plural(pluralForms(a, "todo_dead"), dead.length), [toggle], list));
   }
   // Records that read an entity Home Assistant deleted, while no entity certainly replaces it.
   const lost = this.lostSources(snapshot);
@@ -365,13 +365,13 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const fields = new Map(lost.map(({node, fields}) => [node.node_id, fields]));
     const {list, toggle} = listed("lost", lost.map(item => item.node),
       node => sourceFieldNames(language, fields.get(node.node_id) ?? []).join(", "));
-    cards.push(this.card("warning", a.todo_lost_title, this.host.plural(a.todo_lost_one, a.todo_lost_other, lost.length),
+    cards.push(this.card("warning", a.todo_lost_title, this.host.plural(pluralForms(a, "todo_lost"), lost.length),
       [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeLostSources([...fields.keys()]))], list));
   }
   // Ignored records no source has seen for the time set in the thresholds (thirty days by default).
   const unseen = snapshot.address_findings?.stale_ignored ?? [];
   if (unseen.length) {
-    cards.push(this.card("info", a.todo_stale_title, this.host.plural(a.todo_stale_one, a.todo_stale_other, unseen.length)
+    cards.push(this.card("info", a.todo_stale_title, this.host.plural(pluralForms(a, "todo_stale"), unseen.length)
         .replace("{period}", periodText(language, limits.stale_ignored_days, "day")),
       [this.button(a.todo_stale_action, "secondary", () => this.confirmRemoveIgnored(unseen))]));
   }
@@ -384,8 +384,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       ? node.suggested_name + (node.suggested_name_source ? " · " + suggestedNameNote(m, node.suggested_name_source) : "")
       : node.ip ?? "");
     cards.push(this.card("info", a.todo_names_title, [
-      unnamed.length ? this.host.plural(a.todo_names_one, a.todo_names_other, unnamed.length) : "",
-      anonymous.length ? this.host.plural(a.todo_anonymous_one, a.todo_anonymous_other, anonymous.length) : "",
+      unnamed.length ? this.host.plural(pluralForms(a, "todo_names"), unnamed.length) : "",
+      anonymous.length ? this.host.plural(pluralForms(a, "todo_anonymous"), anonymous.length) : "",
       anonymous.length && namesOff.probes ? a.todo_anonymous_probes_hint : "",
       anonymous.length && namesOff.reverse ? a.todo_anonymous_hint : "",
     ].filter(Boolean).join(" "), [toggle,
@@ -448,9 +448,9 @@ function adminWorkshopConfirmSwitchOff(this: AdminWorkshop, nodes: TopologyNode[
   const w = this.host.messages().workshop;
   const shell = this.dialogShell();
   adminWorkshopConfirmList(this, {icon: "mdi:power-plug-off-outline", title: w.switch_title,
-    subtitle: this.host.plural(w.switch_subtitle_one, w.switch_subtitle_other, nodes.length)},
+    subtitle: this.host.plural(pluralForms(w, "switch_subtitle"), nodes.length)},
   adminWorkshopNameList(nodes), w.switch_text, () => ({
-    label: this.host.plural(w.switch_action_one, w.switch_action_other, nodes.length), kind: "primary",
+    label: this.host.plural(pluralForms(w, "switch_action"), nodes.length), kind: "primary",
     onClick: () => { shell.dialog.close(); void this.switchOff(nodes); },
   }));
 }
@@ -472,9 +472,9 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
     }
   };
   adminWorkshopConfirmList(this, {icon: "mdi:switch", title: a.unmanaged_title,
-    subtitle: this.host.plural(a.unmanaged_subtitle_one, a.unmanaged_subtitle_other, nodes.length)},
+    subtitle: this.host.plural(pluralForms(a, "unmanaged_subtitle"), nodes.length)},
   adminWorkshopNameList(nodes), a.unmanaged_text, () => ({
-    label: this.host.plural(a.unmanaged_action_one, a.unmanaged_action_other, nodes.length), kind: "primary", onClick: () => void (async () => {
+    label: this.host.plural(pluralForms(a, "unmanaged_action"), nodes.length), kind: "primary", onClick: () => void (async () => {
       shell.setBusy(true);
       const done = await apply(true);
       shell.setBusy(false);
@@ -483,7 +483,7 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
         return;
       }
       shell.dialog.close();
-      this.host.showToast(this.host.plural(a.unmanaged_done_one, a.unmanaged_done_other, nodes.length),
+      this.host.showToast(this.host.plural(pluralForms(a, "unmanaged_done"), nodes.length),
         {label: m.record.undo, onClick: () => void apply(false)});
     })(),
   }));
@@ -530,7 +530,7 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
       await hass.callWS({type: "ha_network_center/remove_ignored", node_ids: [...chosen]});
       console.info("[ha_network_center] Removed stale ignored records: count=%d", chosen.size);
       shell.dialog.close();
-      this.host.showToast(this.host.plural(a.stale_done_one, a.stale_done_other, chosen.size));
+      this.host.showToast(this.host.plural(pluralForms(a, "stale_done"), chosen.size));
       this.update();
     } catch (error) {
       const code = requestErrorCode(error);
@@ -539,10 +539,10 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
     } finally { shell.setBusy(false); }
   };
   actions = adminWorkshopConfirmList(this, {icon: "mdi:broom", title: a.todo_stale_title,
-    subtitle: this.host.plural(a.todo_stale_one, a.todo_stale_other, stale.length)
+    subtitle: this.host.plural(pluralForms(a, "todo_stale"), stale.length)
       .replace("{period}", periodText(language, this.host.snapshot()?.thresholds.stale_ignored_days ?? 0, "day"))},
   list, a.stale_text, () => ({
-    label: this.host.plural(a.stale_remove_one, a.stale_remove_other, chosen.size), kind: "destructive", disabled: !chosen.size,
+    label: this.host.plural(pluralForms(a, "stale_remove"), chosen.size), kind: "destructive", disabled: !chosen.size,
     onClick: () => void remove(),
   }));
 }
@@ -557,7 +557,7 @@ async function adminWorkshopSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]
   console.info("[ha_network_center] Declared stale faults switched off: count=%d", applied);
   if (!applied) return;
   const done = nodes.slice(0, applied);
-  this.host.showToast(this.host.plural(w.switched_one, w.switched_other, applied), {
+  this.host.showToast(this.host.plural(pluralForms(w, "switched"), applied), {
     label: this.host.messages().record.undo,
     onClick: () => void (async () => { for (const node of done) await this.host.setSwitchedOff(node.node_id, false); })(),
   });

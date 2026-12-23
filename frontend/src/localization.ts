@@ -1,14 +1,35 @@
+/** The stems of the sentences a group of messages counts: each has a form in `_one` and one in `_other`. */
+type PluralStem<T> = {[Key in keyof T & string]: Key extends `${infer Stem}_other` ? `${Stem}_one` extends keyof T ? Stem : never : never}[keyof T & string];
+// A catalog has the keys of the English one. A language that counts with more than two forms
+// adds the ones it needs beside them, in `_few` and `_many`.
 type LocalizedMessages<T> = {
   readonly [Key in keyof T]: T[Key] extends string ? string : LocalizedMessages<T[Key]>;
-};
+} & {readonly [Key in `${PluralStem<T>}_${"few" | "many"}`]?: string}
+  & (T extends {one: string; other: string} ? {readonly few?: string; readonly many?: string} : unknown);
 type TopologyMessages = Omit<LocalizedMessages<typeof topologyMessagesEn>, "hidden_devices"> & {
   readonly hidden_devices: Partial<Record<Intl.LDMLPluralRule, string>> & { readonly other: string };
 };
 
+/** One counted sentence in the forms its language has; a form it lacks reads as `other`. */
+type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & {readonly other: string};
+
+/** The forms of a counted sentence, found by its stem in a group of messages. */
+function pluralForms<T extends object>(words: T, stem: PluralStem<T>): PluralForms {
+  const found = words as Record<string, string | undefined>;
+  return {one: found[stem + "_one"], few: found[stem + "_few"], many: found[stem + "_many"], other: found[stem + "_other"]!};
+}
+
+/** The form of a counted sentence for a number, by the rules of the reader's language. */
+function pluralText(forms: PluralForms, language: string | undefined, count: number): string {
+  return forms[new Intl.PluralRules(language).select(count)] ?? forms.other;
+}
+
 // English is the fallback and comes with the bundle. Each other language is a script served
-// beside it, loaded when a reader first needs it: a reader downloads one language, not seven.
+// beside it, loaded when a reader first needs it: a reader downloads one language, not all of them.
 const topologyLanguages = new Map<string, TopologyMessages>([["en", topologyMessagesEn]]);
-const topologyCatalogLanguages: readonly string[] = ["ca", "de", "es", "fr", "it", "nl"];
+const topologyCatalogLanguages: readonly string[] = ["ca", "cs", "da", "de", "es", "fi", "fr", "hu", "it", "nb", "nl", "pl", "pt-BR", "ro", "sv", "uk"];
+// A language without a catalog of its own that reads the one of a close language, rather than English.
+const topologyCloseLanguages: Readonly<Record<string, string>> = {pt: "pt-BR", no: "nb", nn: "nb"};
 const topologyCatalogLoads = new Map<string, Promise<void>>();
 const topologyCatalogFailures = new Set<string>();
 
@@ -33,8 +54,10 @@ function topologyCatalogWait(language: string | undefined, draw: () => void): bo
 function topologyCatalogLanguage(preferredLanguage?: string): string | undefined {
   if (!preferredLanguage) return undefined;
   try {
-    const language = new Intl.Locale(preferredLanguage.replaceAll("_", "-")).language;
-    return topologyCatalogLanguages.includes(language) ? language : undefined;
+    const {language, region} = new Intl.Locale(preferredLanguage.replaceAll("_", "-"));
+    // The region first (pt-BR), then the language alone, then the close one that serves it.
+    return [`${language}-${region}`, language, Object.hasOwn(topologyCloseLanguages, language) ? topologyCloseLanguages[language] : ""]
+      .find(code => topologyCatalogLanguages.includes(code));
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return undefined;
@@ -80,7 +103,7 @@ function topologyLocale(preferredLanguage?: string): { language: string; message
   if (preferredLanguage) {
     try {
       const locale = new Intl.Locale(preferredLanguage.replaceAll("_", "-"));
-      const messages = topologyLanguages.get(locale.language);
+      const messages = topologyLanguages.get(topologyCatalogLanguage(preferredLanguage) ?? locale.language);
       if (messages) return { language: locale.toString(), messages };
       // Asked before its script arrived (the card picker names the cards): English now, the language next time.
       void topologyCatalogPending(preferredLanguage);

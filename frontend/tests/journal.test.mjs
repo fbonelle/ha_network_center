@@ -109,8 +109,8 @@ test("a burst reads as in progress, then as ended with its duration and what its
   assert.equal(topologyMessagesFr,undefined,"the bundle carries English alone: the other languages are tested with their catalogs below");
 });
 
-test("the clients a burst still holds agree in number in the seven languages",async()=>{
-  const {catalogs}=await import("./bundle-source.mjs");
+test("the clients a burst still holds agree in number in every language",async()=>{
+  const {catalogs,languages}=await import("./bundle-source.mjs");
   const context={HTMLElement:class {},customElements:{get(){},define(){}}};
   const {JournalWording,topologyLocale}=runInNewContext(bundle+"\n({JournalWording,topologyLocale})",context);
   for (const script of Object.values(catalogs)) runInNewContext(script,context);
@@ -123,7 +123,18 @@ test("the clients a burst still holds agree in number in the seven languages",as
     de:["1 von 20 noch so gemeldet","14 von 20 noch so gemeldet"],
     ca:["1 de 20 encara indicat així","14 de 20 encara indicats així"],
     nl:["1 van 20 nog zo gemeld","14 van 20 nog zo gemeld"],
+    pl:["nadal tak zgłaszanych: 1 z 20","nadal tak zgłaszanych: 14 z 20"],
+    "pt-BR":["1 de 20 ainda informado assim","14 de 20 ainda informados assim"],
+    hu:["20 közül 1 még mindig így van jelentve","20 közül 14 még mindig így van jelentve"],
+    ro:["1 din 20 încă raportat așa","14 din 20 încă raportați așa"],
+    sv:["1 av 20 rapporteras fortfarande så","14 av 20 rapporteras fortfarande så"],
+    cs:["takto stále hlášeno 1 z 20","takto stále hlášeno 14 z 20"],
+    da:["1 af 20 meldes stadig sådan","14 af 20 meldes stadig sådan"],
+    nb:["1 av 20 meldes fortsatt slik","14 av 20 meldes fortsatt slik"],
+    fi:["yhä näin ilmoitettuna 1/20","yhä näin ilmoitettuna 14/20"],
+    uk:["досі так повідомляється 1 з 20","досі так повідомляється 14 з 20"],
   };
+  assert.deepEqual(Object.keys(expected).sort(),[...languages].sort());
   const future=Date.now()/1000+3600;
   for (const [language,[one,several]] of Object.entries(expected)) {
     const found=topologyLocale(language);

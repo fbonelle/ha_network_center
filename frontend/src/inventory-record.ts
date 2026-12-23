@@ -106,6 +106,18 @@ class InventoryRecordDialog {
   close() { if (this.shell?.open) this.shell.dialog.close(); }
 
   /**
+   * Closes for another record an address names, as its own close button does: unsaved changes
+   * keep the window and warn once. A window that stands behind the record of its equipment
+   * keeps its changes without a warning nobody could see. Whether the way is free.
+   */
+  leave() {
+    if (!this.shell?.open) return true;
+    if (this.shell.dialog.inert && this.dirty()) return false;
+    this.shell.requestClose();
+    return !this.isOpen;
+  }
+
+  /**
    * Steps aside while the record of its equipment stands in the same place: the window stays
    * open, its staged changes kept, but is neither seen nor reached until it comes back.
    */
@@ -183,9 +195,9 @@ class InventoryRecordDialog {
     return count;
   }
 
-  private plural(count: number, one: string, other: string) {
+  private plural(count: number, forms: PluralForms) {
     const language = this.host.hass()?.language;
-    return (new Intl.PluralRules(language).select(count) === "one" ? one : other)
+    return pluralText(forms, language, count)
       .replace("{count}", count.toLocaleString(language));
   }
 
@@ -263,7 +275,7 @@ class InventoryRecordDialog {
     return {
       position: m.record.position.replace("{position}", (index + 1).toLocaleString(language))
         .replace("{total}", live.length.toLocaleString(language)),
-      detail: this.handled.size ? this.plural(this.handled.size, m.record.handled_one, m.record.handled_other) : "",
+      detail: this.handled.size ? this.plural(this.handled.size, pluralForms(m.record, "handled")) : "",
       previousLabel: m.record.previous, nextLabel: m.record.next,
       onPrevious: index > 0 ? () => this.move(-1) : undefined,
       onNext: index >= 0 && index < live.length - 1 ? () => this.move(1) : undefined,
@@ -508,7 +520,7 @@ class InventoryRecordDialog {
     if (others > 0) {
       const more = document.createElement("p");
       more.className = "nc-field-help";
-      more.textContent = this.plural(others, r.more_reports_one, r.more_reports_other);
+      more.textContent = this.plural(others, pluralForms(r, "more_reports"));
       parts.push(more);
     }
     parts.push(this.details(row, m));
@@ -709,6 +721,6 @@ class InventoryRecordDialog {
           this.shell?.showResult(r.saved);
         });
       }},
-    ], count ? this.plural(count, r.changes_one, r.changes_other) : "");
+    ], count ? this.plural(count, pluralForms(r, "changes")) : "");
   }
 }

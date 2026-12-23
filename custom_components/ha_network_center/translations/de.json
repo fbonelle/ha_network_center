@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "Die Adresse liegt im DHCP-Bereich: Reservieren Sie eine am Router, damit sie sich nicht mehr ändert"
+    },
+    "new_device_title": {
+      "message": "Neues Gerät: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} neue Geräte"
+    },
+    "new_device_manufacturer": {
+      "message": "Hersteller: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Modell: {model}"
+    },
+    "new_device_wired": {
+      "message": "Kabel"
+    },
+    "new_device_router": {
+      "message": "gesehen von {router}"
+    },
+    "new_device_network": {
+      "message": "Netzwerk {network}"
+    },
+    "new_device_announced": {
+      "message": "Vom Gerät angekündigter Name ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "Im Inventar: {name}"
+    },
+    "new_device_interface": {
+      "message": "Wahrscheinlich eine Schnittstelle von {name}"
+    },
+    "new_device_private": {
+      "message": "Private MAC-Adresse: Möglicherweise kennen Sie dieses Gerät bereits"
+    },
+    "new_device_private_short": {
+      "message": "private Adresse"
+    },
+    "new_device_seen": {
+      "message": "Zum ersten Mal gesehen: {time}"
+    },
+    "new_device_more": {
+      "message": "… und {count} weitere"
+    },
+    "new_device_open": {
+      "message": "Datenblatt öffnen"
+    },
+    "new_device_open_all": {
+      "message": "Neue Geräte ansehen"
     }
   },
   "options": {

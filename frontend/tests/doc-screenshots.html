@@ -197,6 +197,13 @@ const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{
   lan: {status: "ok", counts: {online: 20, offline: 1, unknown: 1, sleeping: 1, known: 22, supervised: 23}},
   thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])),
   wan: {status: "online", access: "gpon", quality: {}, metrics: {}, line_entities: []}};
+// The two settings above the lists of sources name the sensors read and the equipment the network is watched from.
+if (["providers", "wifientities"].includes(params.get("shot"))) {
+  snapshot.observer_node_id = "nas";
+  Object.assign(snapshot.wan, {quality: {connectivity: "observed", download: "observed", upload: "observed", latency: "observed"},
+    metrics: {download: {value: 24, unit: "Mbit/s"}, upload: {value: 8, unit: "Mbit/s"}, latency: {value: 12, unit: "ms"}},
+    line_entities: ["sensor.demo_rx", "sensor.demo_tx"]});
+}
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.
 if (params.get("check") === "noexit") {
@@ -465,6 +472,12 @@ if (cardViews[view]) {
       const problems = layoutProblems({contrastOnly: view === "constellation"});
       document.body.dataset.problems = String(problems.length);
       if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
+      if (view === "tree-card") {
+        // However long a status reads, the name of the device keeps its room beside or above it.
+        const rows = [...gallery.querySelector("network-center-tree-card").shadowRoot.querySelectorAll(".device-row button.device-label")];
+        const squeezed = rows.filter(row => row.offsetWidth && row.offsetWidth < 120);
+        if (!rows.length || squeezed.length) throw new Error("A status takes the place of " + squeezed.length + " names out of " + rows.length);
+      }
     }
     const box = gallery.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});
@@ -493,7 +506,9 @@ if (cardViews[view]) {
     const loaded = [...document.querySelectorAll('script[src*="catalog-"]')].map(script => script.src.split("/").pop());
     if (loaded.join() !== (language === "en" ? "" : "catalog-" + language + ".js")) throw new Error("Languages loaded: " + loaded.join());
     const title = root.querySelector('nav [data-view="infrastructure"]').textContent;
-    if (title !== {en: "Infrastructure", fr: "Infrastructure", de: "Infrastruktur", nl: "Infrastructuur", es: "Infraestructura", it: "Infrastruttura", ca: "Infraestructura"}[language]) {
+    if (title !== {en: "Infrastructure", fr: "Infrastructure", de: "Infrastruktur", nl: "Infrastructuur", es: "Infraestructura", it: "Infrastruttura", ca: "Infraestructura",
+      pl: "Infrastruktura", "pt-BR": "Infraestrutura", hu: "Infrastruktúra", ro: "Infrastructură", sv: "Infrastruktur", cs: "Infrastruktura", da: "Infrastruktur", nb: "Infrastruktur",
+      fi: "Infrastruktuuri", uk: "Інфраструктура"}[language]) {
       throw new Error("The panel is not in its language: " + title);
     }
     // A reader who changes language gets the new one once it has arrived, and the old one until then.
@@ -534,7 +549,7 @@ if (cardViews[view]) {
     const section = root.querySelector(sections[view]);
     for (let parent = section; parent && parent !== root; parent = parent.parentElement) if (parent.localName === "details") parent.open = true;
     await settle(300);
-    (view === "controls" ? root.querySelector(".operation") : section).scrollIntoView({block: "start"});
+    (view === "controls" ? root.querySelector(".operation") : view === "providers" ? root.querySelector(".source-settings") : section).scrollIntoView({block: "start"});
   }
   if (view === "inventory") {
     const inventoryView = root.querySelector(".inventory-page .wifi-inventory");

@@ -516,6 +516,7 @@ const topologyMessagesNl = {
     "no_results": "Geen resultaten",
     "clear": "Zoekopdracht wissen",
     "none_pending": "Geen openstaande koppelingen",
+    "device_gone": "Dit apparaat staat niet meer in de inventaris.",
     "publish": "Aan te maken entiteiten in Home Assistant",
     "save_thresholds": "Bewakingsinstellingen opslaan",
     "end_maintenance": "Onderhoud beëindigen",
@@ -546,10 +547,9 @@ const topologyMessagesNl = {
     "backup": "Boom en instellingen opslaan",
     "import_data": "Herstellen of importeren",
     "today": "Vandaag",
-    "maintain": "Onderhoud starten voor dit bereik",
-    "wan": "Internetsensoren (WAN)",
-    "observer": "Waarnemend apparaat"
+    "maintain": "Onderhoud starten voor dit bereik"
   },
+  "source_settings": {"internet": "Internettoegang (WAN)", "sensors": "Gelezen sensoren: {list}", "sensors_none": "Geen sensor gekozen", "connectivity": "verbinding", "rates": "verkeer", "latency": "latentie", "line_one": "{count} lijnmeting", "line_other": "{count} lijnmetingen", "observer": "Netwerk bewaakt vanaf", "observer_is": "Waarnemer: {name}", "observer_none": "Geen waarnemer gekozen", "change": "Wijzigen…", "enabled_one": "{count} ingeschakeld", "enabled_other": "{count} ingeschakeld", "unavailable_one": "{count} niet beschikbaar", "unavailable_other": "{count} niet beschikbaar", "wifi_one": "{count} entiteit gevonden", "wifi_other": "{count} entiteiten gevonden"},
   "workflow": {
     "to_review": "Te beoordelen",
     "new_short": "Nieuw",
@@ -588,7 +588,6 @@ const topologyMessagesNl = {
     "remove_target": "{name} verwijderen",
     "targets_scope": "Ontvangers van meldingen over nieuwe apparaten. Afwezigheidswaarschuwingen gebruiken de ontvanger van hun regel.",
     "sources": "Netwerkbronnen",
-    "wan": "Internetbronnen (WAN)",
     "edit": "Apparaat bewerken",
     "title": "Detectie en meldingen",
     "configure": "Detectie instellen…",

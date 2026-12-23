@@ -238,6 +238,11 @@ const designStyles = `
     .card-tree ul {margin-inline-start:13px;padding-inline-start:4px}
     .device-row:not(:has(> button[data-tree-control^="branch:"])) {padding-inline-start:38px}
     .device-row > .radio-band {display:none}
+    /* Deep in a branch, a long status goes under the name instead of taking its place,
+       and the name stays beside the control that folds its branch. */
+    .device-row {flex-wrap:wrap}
+    .device-row button.device-label {flex-basis:min(120px,calc(100% - 36px))}
+    .device-row > .status-pill {margin-inline-start:auto}
   }
 
   /* Wi-Fi: fixed-height tiles, one status line, status words only for exceptions. */

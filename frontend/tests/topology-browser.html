@@ -34,6 +34,8 @@
 <script src="../../custom_components/ha_network_center/frontend/catalog-fr.js" defer></script>
 <script src="../../custom_components/ha_network_center/frontend/catalog-it.js" defer></script>
 <script src="../../custom_components/ha_network_center/frontend/catalog-nl.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-pt-BR.js" defer></script>
+<script src="../../custom_components/ha_network_center/frontend/catalog-uk.js" defer></script>
 <network-center-overview-card></network-center-overview-card>
 <script type="module">
   const params = new URLSearchParams(location.search);
@@ -391,9 +393,10 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]},
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
+        if (type === "ha_network_center/wifi_sources" && window.sourceFault) throw Error("synthetic sources failure");
         if (type === "ha_network_center/wifi_sources") return {
           rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
                 {entity:"sensor.demo_bssid",name:"Zulu",kind:"bssid",source:"test",mapped:[],disabled:enable ? null : "integration",value:null,updated:null}],
@@ -1240,7 +1243,7 @@
         assert(rows() === 2, "Active incidents should come from the live snapshot");
         choose(severity, "normal");
         assert(rows() === 1 && /Minor|Mineur/.test(root.querySelector("li:not(.constellation-legend > li)")?.textContent), "Active incident severity was ignored");
-        card.hass = { ...hass, language: "pt-BR" };
+        card.hass = { ...hass, language: "ja" };
         assert(active.firstElementChild?.textContent === "Active", "Unsupported locale did not fall back to English");
         assert(active.querySelector("small")?.textContent === "2", "The active filter should count the open incidents");
         card.hass = { ...hass, language: "fr-CA" };
@@ -1248,7 +1251,7 @@
         assert(root.querySelector("h2").textContent === "Réseau", "Card heading did not update");
         for (const [locale, heading] of [
           ["es-419", "Red"], ["it", "Rete"], ["de-CH", "Netzwerk"],
-          ["ca", "Xarxa"], ["nl-BE", "Netwerk"],
+          ["ca", "Xarxa"], ["nl-BE", "Netwerk"], ["pt", "Rede"], ["uk", "Мережа"],
         ]) {
           card.hass = { ...hass, language: locale };
           assert(root.querySelector("h2").textContent === heading, `Missing card heading for ${locale}`);
@@ -1349,6 +1352,96 @@
         assert(window.inventoryDecision?.key==="iface" && window.inventoryDecision.owner==="sample" &&
           window.inventoryDecision.report_action==="attach", "Attaching the interface must name its equipment");
         proposalDialog.close();
+        await settle();
+        // The link of a notification reaches the panel while it is already open: Home Assistant
+        // changes the address and announces it. The view and the record it names open, from
+        // another tab, then again from the same one; an address of another page opens nothing.
+        const followed = async address => {
+          history.pushState(null, "", address);
+          window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
+          await settle();
+          return panelRoot.querySelector("dialog.inventory-record");
+        };
+        const notice = new URL(location.href);
+        notice.searchParams.set("view", "inventory");
+        const inventoryAddress = notice.href;
+        notice.searchParams.set("equipment", "iface");
+        journalTab.click();
+        await settle();
+        for (const from of ["the Journal", "the Inventory"]) {
+          const noticed = await followed(notice.href);
+          assert(noticed?.open && noticed.textContent.includes("Uplink interface") && !inventoryPage.hidden &&
+            inventoryTab.getAttribute("aria-pressed") === "true", "The link of a notification must open its record from " + from);
+          noticed.close();
+          await settle();
+        }
+        // The device was added since: its key changed, its address stands for it, and its equipment
+        // record opens. One the inventory no longer holds is told, and nothing opens.
+        const linked = (equipment, category) => {
+          const link = new URL(inventoryAddress);
+          if (equipment) link.searchParams.set("equipment", equipment);
+          if (category) link.searchParams.set("category", category);
+          return link.href;
+        };
+        window.wiredRecord = true;
+        await followed(linked("mac:02:00:00:00:00:30"));
+        const addedWindow = panelRoot.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+        assert(addedWindow?.querySelector("dialog.detail-dialog").open && addedWindow.querySelector("#lan-node-details").textContent === devices[3] &&
+          !panelRoot.querySelector("dialog.inventory-record")?.open, "The link of an added device must open the record of its equipment");
+        addedWindow.querySelector(".inspector-close").click();
+        await settle();
+        // An equipment without a record in view, an ignored one, opens in the inventory.
+        assert((await followed(linked("mac:02:00:00:00:00:10")))?.open, "The link of an added device without a record must open its inventory record");
+        panelRoot.querySelector("dialog.inventory-record").close();
+        await settle();
+        await followed(linked("mac:02:00:00:00:00:99"));
+        assert(!panelRoot.querySelector("dialog.inventory-record")?.open && panelRoot.textContent.includes("Cet appareil n’est plus dans l’inventaire."),
+          "The link of a device the inventory no longer holds must say so");
+        // With a window open over the panel, that answer stands above the window, inside it so that
+        // it is read and can be pressed, clear of its actions, and stays once the window closes.
+        const declaring = panelRoot.host.snapshot.nodes[0], declaredType = declaring.node_type;
+        declaring.node_type = "access_point";
+        panelRoot.host.openRadios(declaring.node_id);
+        await settle();
+        await followed(linked("mac:02:00:00:00:00:99"));
+        const radioWindow = panelRoot.querySelector("dialog.nc-radio-window"), strip = panelRoot.querySelector(".nc-toast");
+        const stripBox = strip.getBoundingClientRect(), footerBox = radioWindow.querySelector(".nc-dialog-footer").getBoundingClientRect();
+        const inFront = panelRoot.elementFromPoint(stripBox.left + stripBox.width / 2, stripBox.top + stripBox.height / 2);
+        assert(radioWindow.open && strip.closest("dialog") === radioWindow && strip.contains(inFront) &&
+          stripBox.bottom <= footerBox.top && stripBox.left >= 0 && stripBox.right <= innerWidth,
+          "A message must stand above the open window, clear of its actions");
+        radioWindow.close();
+        await settle();
+        assert(!radioWindow.isConnected && !strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
+          strip.textContent.includes("Cet appareil n’est plus dans l’inventaire."), "A message must stay once the window in front closes");
+        declaring.node_type = declaredType;
+        // Several new devices open their category, whatever category was in view.
+        inventoryAction(/^Configurés · /).click();
+        await followed(linked("", "new_devices"));
+        assert(inventoryAction(/^Nouveaux · /).getAttribute("aria-pressed") === "true", "The link of several devices must open the new ones");
+        window.wiredRecord = false;
+        // Unsaved changes keep their window and warn once, as its close button does; the link
+        // opened again goes on.
+        const inventoryView = panelRoot.host.networkInventory;
+        inventoryView.record.open(["sample"], "sample", "known");
+        await settle();
+        const editedDialog = panelRoot.querySelector("dialog.inventory-record");
+        editedDialog.querySelector('.nc-segmented [data-value="observe"]').click();
+        await settle();
+        await followed(notice.href);
+        assert(editedDialog.open && !editedDialog.textContent.includes("Uplink interface") &&
+          editedDialog.querySelector('[role="alert"]')?.textContent.includes("Modifications non enregistrées"), "A link must not drop unsaved changes without a warning");
+        const goneOn = await followed(notice.href);
+        assert(goneOn?.open && goneOn.textContent.includes("Uplink interface"), "The link opened again must go on");
+        goneOn.close();
+        await settle();
+        // A page opened from a file cannot change its path: the panel is told it stands at another one.
+        const panelPath = panelRoot.host.panelPath;
+        panelRoot.host.panelPath = "/another-page";
+        assert(!(await followed(notice.href))?.open && !inventoryPage.hidden,
+          "An address of another page must leave the panel as it is");
+        panelRoot.host.panelPath = panelPath;
+        history.replaceState(null, "", inventoryAddress);
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
         // The inconsistencies category shows their review in place of the list, and another
@@ -2885,6 +2978,10 @@
         await settle();
         assert(!assignDialog.open && window.bulkUpdate?.ip_assignment==="static" && window.bulkUpdate.node_ids.length===1 && panel.view==="administration",
           "The assignment must be one write for the ticked equipment: "+JSON.stringify(window.bulkUpdate));
+        // Each of these windows was built for one opening: closed, none stays behind in the page.
+        const leftBehind = [panelRoot, infraView].flatMap(root => [...root.querySelectorAll("dialog:not([open])")]).map(dialog => dialog.className)
+          .filter(name => /nc-(radio|port|range|assign|plan)-window/.test(name));
+        assert(!leftBehind.length, "A closed declaration window must leave the page: "+leftBehind.join(", "));
         untick();
         workshopTab("todo").click();
         publishAll({...waitingSnapshot, revision: 93});
@@ -2958,11 +3055,72 @@
           ...nodes.slice(2)]});
         await settle();
         settingsTab("sources").click();
-        const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector("summary")?.textContent==="Intégrations et protocoles réseau");
+        await settle();
+        // The two settings come first, each with what is set and its own button, then the two lists,
+        // which say what they hold while they are still closed.
+        const sourceBlocks = [...settingsPanel("sources").querySelectorAll(".source-block")];
+        const settingLines = [...sourceBlocks[0].querySelectorAll(".source-setting")];
+        const observing = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id);
+        const observerName = observing ? "Observateur : "+observing.name : "Aucun observateur choisi";
+        assert(sourceBlocks.length===3 && settingLines.length===2 &&
+          settingLines[0].querySelector(".network-switch-text span").textContent==="Accès Internet (WAN)" &&
+          settingLines[1].querySelector(".network-switch-text span").textContent==="Réseau surveillé depuis" &&
+          settingLines[1].querySelector("small").textContent===observerName &&
+          settingLines.map(line=>line.querySelector("button").getAttribute("aria-label")).join()==="Modifier… Accès Internet (WAN),Modifier… Réseau surveillé depuis",
+          "The network sources must start with their two settings: "+sourceBlocks[0]?.textContent);
+        assert(!sourceBlocks[1].open && sourceBlocks[1].querySelector(".section-state").textContent==="3 activées" &&
+          !sourceBlocks[2].open && sourceBlocks[2].querySelector(".section-state").textContent==="2 entités trouvées",
+          "A closed list of sources must say what it holds: "+sourceBlocks.slice(1).map(block=>block.querySelector("summary").textContent).join(" | "));
+        // A list that can no longer be read says no count, until it is read again.
+        const closedCounts = () => sourceBlocks.slice(1).map(block=>block.querySelector(".section-state").textContent).join(" | ");
+        window.sourceFault = true;
+        await Promise.all([panel.loadSourceControls(), panel.wifiInventory.load()]);
+        assert(closedCounts()===" | ", "Sources that cannot be read must say no count: "+closedCounts());
+        window.sourceFault = false;
+        settingsTab("display").click();
+        settingsTab("sources").click();
+        await settle();
+        assert(closedCounts()==="3 activées | 2 entités trouvées", "Coming back to the section must read the sources again: "+closedCounts());
+        // The sensors read for the Internet access are named by kind, those that are not chosen left out.
+        const internetLine = wan => {
+          panel.renderSourceSettings.call(Object.create(panel, {snapshot:{value:{...panel.snapshot, wan}}}));
+          return settingLines[0].querySelector("small").textContent;
+        };
+        const quality = {connectivity:"observed", download:"observed", upload:"not_configured", latency:"failed_measurement"};
+        assert(internetLine({status:"online", quality, metrics:{}, line_entities:["sensor.demo_rx","sensor.demo_tx"]})==="Capteurs lus : connexion, débits, latence et 2 mesures de la ligne" &&
+          internetLine({status:"online", quality:{...quality, download:"not_configured", latency:"not_configured"}, metrics:{}})==="Capteurs lus : connexion" &&
+          internetLine({status:"not_configured", quality:{}, metrics:{}})==="Aucun capteur choisi",
+          "The Internet line must name the kinds of sensors read: "+settingLines[0].textContent);
+        panel.renderSourceSettings();
+        const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector(".section-name")?.textContent==="Intégrations et protocoles réseau");
         providerSection.open = true;
         await settle();
         const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
         assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
+        // The list says that its boxes act at once, and the box just answered keeps the focus, saved or refused.
+        assert(providerSection.querySelector(".nc-save-mode")?.textContent.includes("S’applique tout de suite"), "The list of sources must say how it is saved");
+        const arpBox = () => providerSection.querySelector('input[data-source="arp"]');
+        for (const refused of [false, true]) {
+          window.sourceFault = refused;
+          arpBox().focus();
+          arpBox().click();
+          await settle();
+          assert(panelRoot.activeElement===arpBox(), "The box just answered must keep the focus: refused="+refused);
+        }
+        window.sourceFault = false;
+        window.arpEnabled = true;
+        await panel.loadSourceControls();
+        // The words of the native forms find the section: the Internet sensors are the WAN, the point of view the observer.
+        const settingSearch = configPage.querySelector(".nc-settings-nav input");
+        for (const word of ["wan", "observateur"]) {
+          settingSearch.value = word;
+          settingSearch.dispatchEvent(new Event("input"));
+          assert(!configPage.querySelector('.nc-settings-list [data-section="sources"]').hidden, "The search must find the network sources by: "+word);
+        }
+        settingSearch.value = "";
+        settingSearch.dispatchEvent(new Event("input"));
+        settingsTab("sources").click();
+        await settle();
         // The Wi-Fi listeners are named in the reader's language; each has its block under the switch,
         // and the one that is offline is drawn in the warning tone with what it means.
         const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"));
@@ -3134,7 +3292,7 @@
         discovery.querySelector(".recipient-chip button").click();
         await settle();
         assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors,"Clearing recipients overwrote ARP");
-        const wan = [...configPage.querySelectorAll("button")].find(b=>b.textContent.startsWith("Capteurs de la connexion"));
+        const wan = [...configPage.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Modifier… Accès Internet (WAN)");
         wan.closest("details").open = true;
         wan.click();
         await settle();
@@ -3461,7 +3619,7 @@
         await settle();
         assert(!conflicts.open && !inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden,
           "Closing conflicts left its workspace visible");
-        const inventory = [...panelRoot.querySelector(".configuration").querySelectorAll("details")].find(el=>el.querySelector("summary")?.textContent === "Entités Wi-Fi de Home Assistant");
+        const inventory = [...panelRoot.querySelector(".configuration").querySelectorAll("details")].find(el=>el.querySelector(".section-name")?.textContent === "Entités Wi-Fi de Home Assistant");
         inventory.open = true;
         await settle();
         assert(inventory.textContent.includes("sensor.demo_bssid"), "Disabled Wi-Fi source missing");

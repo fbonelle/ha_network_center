@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.11";
+  static readonly integrationVersion = "2026.12.3.12";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -158,8 +158,12 @@ class LanTopologyView extends HTMLElement {
   alertRules = new AlertRulesList(() => this.current, (title, first, saved) => {
     if (this.current) void this.panelOptions.open(this.current, "alert_rules", title, this.messages, first, saved);
   });
-  wanSettingsButton = document.createElement("button");
-  observerButton = document.createElement("button");
+  // The two settings above the lists of sources: the Internet sensors and the point the network is watched from.
+  internetSetting = sourceSettingRow("mdi:web", () => this.openNativeOptions("wan", this.messages.source_settings.internet));
+  observerSetting = sourceSettingRow("mdi:eye-outline", () => this.openNativeOptions("observer", this.messages.source_settings.observer));
+  // What the closed list of sources says it holds, once the sources were read, and whether they were read for this visit.
+  sourceCounts?: {enabled: number; unavailable: number};
+  sourceCountsRead = false;
   editEquipment = document.createElement("button");
   networkChanges = new NetworkChanges(() => this.current, () => this.snapshot?.change_entity_id, id=>!!id && !!this.snapshot?.nodes.some(node=>node.node_id===id), async subject => {
     // An equipment named by the Journal opens over the Journal: its record when the topology
@@ -167,7 +171,7 @@ class LanTopologyView extends HTMLElement {
     if (subject.node_id && this.snapshot?.nodes.some(n => n.node_id === subject.node_id)) return this.showRecord(subject.node_id);
     if (!subject.key) return false;
     this.networkInventory.localize(this.messages);
-    return this.networkInventory.openEquipment(subject.key);
+    return await this.networkInventory.openEquipment(subject.key) ?? false;
   });
   discoverySettings = new DiscoverySettings(() => this.current);
   // The discovery settings shown as a window: a second set of the same controls.
@@ -192,7 +196,7 @@ class LanTopologyView extends HTMLElement {
     if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
-  wifiInventory = new WifiInventory(() => this.current);
+  wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
   configuration = document.createElement("div");
@@ -317,6 +321,7 @@ class LanTopologyView extends HTMLElement {
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     summary: section => this.settingsSummary(section),
     attention: section => section === "sources" && this.sourcesNeedAttention(),
+    shown: section => this.readSourceCounts(section === "sources"),
     openIntegration: () => this.optionsLink.click(),
     setAppearance: appearance => this.setAppearance(appearance),
     showToast: (text, follow) => this.showToast(text, follow),
@@ -326,7 +331,7 @@ class LanTopologyView extends HTMLElement {
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
-    plural: (one, other, count) => this.plural(one, other, count),
+    plural: (forms, count) => this.plural(forms, count),
     openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
     openNode: nodeId => { this.showRecord(nodeId); },
     quickMaintenance: ids => this.quickMaintenance(ids),
@@ -548,7 +553,9 @@ class LanTopologyView extends HTMLElement {
       // opens that view instead of the overview.
       const requested = this.navigation.fromAddress();
       if (requested) this.navigation.go(requested);
+      this.panelPath = location.pathname;
       window.addEventListener("popstate", this.followPanelAddress);
+      window.addEventListener("location-changed", this.followPanelNavigation);
       this.sizePanel();
       window.addEventListener("resize",this.sizePanel);
       window.visualViewport?.addEventListener("resize",this.sizePanel);
@@ -580,6 +587,7 @@ class LanTopologyView extends HTMLElement {
     this.equipmentDiagnostic.reset();
     this.panelOptions.close();
     window.removeEventListener("popstate", this.followPanelAddress);
+    window.removeEventListener("location-changed", this.followPanelNavigation);
     this.navigation.forgetAddress();
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
@@ -591,8 +599,8 @@ class LanTopologyView extends HTMLElement {
   }
 
   // A closed Administration section still says whether something needs doing there.
-  plural(one: string, other: string, count: number) {
-    const form = new Intl.PluralRules(this.locale.language).select(count) === "one" ? one : other;
+  plural(forms: PluralForms, count: number) {
+    const form = pluralText(forms, this.locale.language, count);
     return form.replace("{count}", count.toLocaleString(this.locale.language));
   }
 
@@ -607,6 +615,19 @@ class LanTopologyView extends HTMLElement {
     else if (view === "journal") this.openJournal();
     else if (view === "configuration") this.openConfiguration();
     else this.openPanelView?.(view);
+  };
+
+  // Home Assistant went to an address of the panel while the panel is open (the link of a
+  // notification): the view it names, then the record it names. An address of another page
+  // says nothing here. Before the first revision, that revision reads the address. An
+  // inventory window with unsaved changes stays and warns: the link opened again goes on.
+  panelPath = "";
+  readonly followPanelNavigation = () => {
+    if (location.pathname !== this.panelPath) return;
+    const names = this.navigation.fromAddress() ?? new URLSearchParams(location.search).get("equipment");
+    if (!names || !this.networkInventory.leaveRecord()) return;
+    this.followPanelAddress();
+    if (this.snapshot) this.openAddressedEquipment(this.snapshot);
   };
 
   readonly followSharedSelection = (event: Event) => {

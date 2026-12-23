@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "La dirección está en el rango DHCP: reserve una en el router para que deje de cambiar"
+    },
+    "new_device_title": {
+      "message": "Nuevo equipo: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} equipos nuevos"
+    },
+    "new_device_manufacturer": {
+      "message": "Fabricante: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Modelo: {model}"
+    },
+    "new_device_wired": {
+      "message": "Cable"
+    },
+    "new_device_router": {
+      "message": "visto por {router}"
+    },
+    "new_device_network": {
+      "message": "red {network}"
+    },
+    "new_device_announced": {
+      "message": "Nombre anunciado por el equipo ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "En el inventario: {name}"
+    },
+    "new_device_interface": {
+      "message": "Probablemente una interfaz de {name}"
+    },
+    "new_device_private": {
+      "message": "Dirección MAC privada: puede ser un equipo que ya conoce"
+    },
+    "new_device_private_short": {
+      "message": "dirección privada"
+    },
+    "new_device_seen": {
+      "message": "Visto por primera vez a las {time}"
+    },
+    "new_device_more": {
+      "message": "… y {count} más"
+    },
+    "new_device_open": {
+      "message": "Abrir la ficha"
+    },
+    "new_device_open_all": {
+      "message": "Ver los equipos nuevos"
     }
   },
   "options": {

@@ -516,6 +516,7 @@ const topologyMessagesIt = {
     "no_results": "Nessun risultato",
     "clear": "Cancella ricerca",
     "none_pending": "Nessuna associazione in attesa",
+    "device_gone": "Questo dispositivo non è più nell’inventario.",
     "publish": "Entità da creare in Home Assistant",
     "save_thresholds": "Salva impostazioni di monitoraggio",
     "end_maintenance": "Termina manutenzione",
@@ -546,10 +547,9 @@ const topologyMessagesIt = {
     "backup": "Salva albero e impostazioni",
     "import_data": "Ripristina o importa",
     "today": "Oggi",
-    "maintain": "Attiva manutenzione per questo ambito",
-    "wan": "Sensori Internet (WAN)",
-    "observer": "Dispositivo osservatore"
+    "maintain": "Attiva manutenzione per questo ambito"
   },
+  "source_settings": {"internet": "Accesso a Internet (WAN)", "sensors": "Sensori letti: {list}", "sensors_none": "Nessun sensore scelto", "connectivity": "connessione", "rates": "traffico", "latency": "latenza", "line_one": "{count} misura della linea", "line_other": "{count} misure della linea", "observer": "Rete sorvegliata da", "observer_is": "Osservatore: {name}", "observer_none": "Nessun osservatore scelto", "change": "Modifica…", "enabled_one": "{count} attivata", "enabled_other": "{count} attivate", "unavailable_one": "{count} non disponibile", "unavailable_other": "{count} non disponibili", "wifi_one": "{count} entità trovata", "wifi_other": "{count} entità trovate"},
   "workflow": {
     "to_review": "Da esaminare",
     "new_short": "Nuovi",
@@ -588,7 +588,6 @@ const topologyMessagesIt = {
     "remove_target": "Rimuovi {name}",
     "targets_scope": "Destinatari delle notifiche di nuovi dispositivi. Gli avvisi di assenza usano il destinatario della loro regola.",
     "sources": "Fonti di rete",
-    "wan": "Fonti Internet (WAN)",
     "edit": "Modifica dispositivo",
     "title": "Rilevamento e notifiche",
     "configure": "Configura il rilevamento…",

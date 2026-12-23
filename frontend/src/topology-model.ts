@@ -592,12 +592,9 @@ function countUnplaced(nodes: TopologyNode[]): UnplacedCounts {
 // "3 offline, 1 sleeping or in maintenance": the absent unplaced clients by state; empty
 // when every unplaced client answers.
 function absentUnplacedParts(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
-  const plural = new Intl.PluralRules(language);
   const parts: string[] = [];
-  if (counts.offline) parts.push(formatTopologyMessage(plural.select(counts.offline) === "one"
-    ? home.unplaced_offline_one : home.unplaced_offline_other, language, {count: counts.offline}));
-  if (counts.resting) parts.push(formatTopologyMessage(plural.select(counts.resting) === "one"
-    ? home.unplaced_resting_one : home.unplaced_resting_other, language, {count: counts.resting}));
+  if (counts.offline) parts.push(formatTopologyMessage(pluralText(pluralForms(home, "unplaced_offline"), language, counts.offline), language, {count: counts.offline}));
+  if (counts.resting) parts.push(formatTopologyMessage(pluralText(pluralForms(home, "unplaced_resting"), language, counts.resting), language, {count: counts.resting}));
   return parts.join(", ");
 }
 
@@ -612,9 +609,8 @@ function absentUnplacedText(home: TopologyMessages["home"], language: string, co
 // how many can be placed, then the absent ones. Empty when the router reports none.
 function unplacedSummary(home: TopologyMessages["home"], language: string, counts: UnplacedCounts): string {
   if (!counts.waiting && !counts.offline && !counts.resting) return "";
-  const plural = new Intl.PluralRules(language);
   const head = counts.waiting
-    ? formatTopologyMessage(plural.select(counts.waiting) === "one" ? home.unassigned_one : home.unassigned_other,
+    ? formatTopologyMessage(pluralText(pluralForms(home, "unassigned"), language, counts.waiting),
       language, {count: counts.waiting})
     : home.unplaced_none;
   return [head, absentUnplacedText(home, language, counts)].filter(Boolean).join(" · ");

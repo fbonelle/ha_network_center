@@ -44,7 +44,7 @@ class DiscoverySettings {
     // Closed, each section says what it holds: the recipients, then the scope of the search.
     const count = settings?.targets?.length ?? 0;
     const summary = messages.config_summary;
-    summarize(this.title, messages.discovery.title, count ? (count === 1 ? summary.recipients_one : summary.recipients_other)
+    summarize(this.title, messages.discovery.title, count ? pluralText(pluralForms(summary, "recipients"), this.hass()?.language ?? "en", count)
       .replace("{count}", count.toLocaleString(this.hass()?.language)) : summary.recipients_none);
     // Saved as they change; the discovery window says it once under its title instead.
     this.legend.replaceChildren(messages.discovery.targets, " ", saveModeLabel("now", messages.settings.save_now));

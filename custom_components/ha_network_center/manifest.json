@@ -5,6 +5,7 @@
     "dhcp",
     "mqtt",
     "network",
+    "notify",
     "recorder",
     "ssdp",
     "zeroconf"
@@ -33,5 +34,5 @@
     "dbus-fast>=5.0.22,<6",
     "pysnmp>=7.1.27,<8"
   ],
-  "version": "2026.12.3.11"
+  "version": "2026.12.3.12"
 }

@@ -51,9 +51,8 @@ class NetworkOverview {
   draw(host: HTMLElement, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: OverviewHandlers) {
     const m = locale.messages;
     const home = m.home, a = m.addresses;
-    const plural = new Intl.PluralRules(locale.language);
-    const count = (one: string, other: string, value: number) =>
-      formatTopologyMessage(plural.select(value) === "one" ? one : other, locale.language, {count: value});
+    const count = (forms: PluralForms, value: number) =>
+      formatTopologyMessage(pluralText(forms, locale.language, value), locale.language, {count: value});
     const statuses: Record<string, string> = m.statuses;
     const children = topologyChildren(nodes);
     const order = topologyOrder(children, locale.language, "name");
@@ -181,22 +180,22 @@ class NetworkOverview {
       text.className = "overview-unplaced-text";
       if (counts.waiting) {
         const title = document.createElement("strong");
-        title.textContent = count(home.unplaced_title_one, home.unplaced_title_other, counts.waiting);
+        title.textContent = count(pluralForms(home, "unplaced_title"), counts.waiting);
         const network = document.createElement("span");
         network.className = "overview-unplaced-network";
         network.textContent = " · " + formatTopologyMessage(home.unplaced_network, locale.language, {router: routerName});
         const head = document.createElement("span");
         head.append(title, network);
         const explained = document.createElement("small");
-        explained.textContent = [plural.select(counts.waiting) === "one" ? home.unplaced_explained_one : home.unplaced_explained_other,
-          absent ? formatTopologyMessage(plural.select(absent) === "one" ? home.unplaced_others_absent_one : home.unplaced_others_absent_other,
+        explained.textContent = [pluralText(pluralForms(home, "unplaced_explained"), locale.language, counts.waiting),
+          absent ? formatTopologyMessage(pluralText(pluralForms(home, "unplaced_others_absent"), locale.language, absent),
             locale.language, {count: absent, absent: breakdown}) : ""].filter(Boolean).join(" ");
         text.append(head, explained);
       } else {
         group.classList.add("overview-unplaced-quiet");
         const line = document.createElement("small");
         line.textContent = [formatTopologyMessage(home.unplaced_quiet_none, locale.language, {router: routerName}),
-          absent ? formatTopologyMessage(plural.select(absent) === "one" ? home.unplaced_quiet_absent_one : home.unplaced_quiet_absent_other,
+          absent ? formatTopologyMessage(pluralText(pluralForms(home, "unplaced_quiet_absent"), locale.language, absent),
             locale.language, {count: absent, absent: breakdown}) : ""].filter(Boolean).join(" ");
         text.append(line);
       }
@@ -233,9 +232,11 @@ class NetworkOverview {
       (counts.waiting ? asked : quiet).push(group);
     }
     points.append(...asked);
+    // A gateway or a router that declares its radios serves Wi-Fi like an access point: it is
+    // named even while no client is known on it.
     const radios = nodes
       .map(node => ({node, clients: (children.get(node.node_id) ?? []).filter(child => child.link === "wifi" && !isUnassigned(child))}))
-      .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0
+      .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0 || !!node.wifi_radios?.length
         || (node.node_type === "router" && nodes.some(other => other.observed_wifi_parent_id === node.node_id)))
       .sort((x, y) => y.clients.length - x.clients.length || order(x.node, y.node));
     // One line: each access point with its client count; its bands are read with its name.
@@ -267,7 +268,7 @@ class NetworkOverview {
       const detail = [...bands].map(([band, value]) => band + " · " + value.toLocaleString(locale.language)).join(", ");
       point.title = detail;
       point.setAttribute("aria-label", [node.name, statuses[node.effective_status] ?? m.unknown,
-        count(home.wifi_clients_one, home.wifi_clients_other, clients.length), detail].filter(Boolean).join(" · "));
+        count(pluralForms(home, "wifi_clients"), clients.length), detail].filter(Boolean).join(" · "));
       point.append(name, total);
       line.append(point);
     }

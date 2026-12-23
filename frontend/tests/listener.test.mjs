@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { bundle } from "./bundle-source.mjs";
+import { bundle, languages } from "./bundle-source.mjs";
 
 const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, listenersToCheck, lanTopologySourcesSummary,
   lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
@@ -165,7 +165,7 @@ test("a listener says the frames it hears a minute, and those it drops", () => {
   assert.equal(listenerFrames(fr, "fr", {state: "listening", frames_per_minute: 1, dropped_per_minute: 12}), "1 trame entendue par minute, 12 perdues par minute");
   assert.equal(listenerFrames(m, "en", {state: "listening", frames_per_minute: 30}), "30 frames heard a minute", "without the count of drops");
   assert.equal(listenerFrames(m, "en", {state: "listening"}), "");
-  for (const language of ["en", "fr", "es", "it", "de", "ca", "nl"]) {
+  for (const language of languages) {
     const words = topologyLocale(language).messages.listeners;
     for (const key of ["reception", "heard_good_other", "heard_fair_one", "heard_weak_other", "heard_silent_one", "weak_hint", "frames_other",
       "dropped_none", "dropped_other", "frames_line"]) assert.ok(words[key], language + " " + key);

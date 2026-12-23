@@ -29,6 +29,8 @@ interface SettingsLayoutHost {
   /** The summary of each section, as its closed details state it. */
   summary(section: SettingsSection): string;
   attention(section: SettingsSection): boolean;
+  /** A section was chosen: what it reads only while in view can be read now. */
+  shown(section: SettingsSection): void;
   openIntegration(): void;
   setAppearance(appearance: "integration" | "home_assistant"): Promise<void>;
   showToast(text: string, follow?: {label: string; onClick: () => void}): void;
@@ -125,6 +127,7 @@ class SettingsLayout {
     this.reveal();
     // Its own details stay open: the section is the whole content.
     for (const details of this.panels.get(section)!.querySelectorAll<HTMLDetailsElement>(":scope > details")) details.open = true;
+    this.host.shown(section);
   }
 
   /**

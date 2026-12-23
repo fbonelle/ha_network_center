@@ -123,21 +123,36 @@ class NetworkInventory {
       else this.closeDialog();
     };
   }
-  async openEquipment(key:string, compare=false) {
+  /** Whether another record can take the place of the one in view, whose unsaved changes warn once. */
+  leaveRecord() { return this.record.leave(); }
+  /**
+   * Opens the record a key names; false when the inventory holds it no more, undefined when it
+   * cannot be read. A device known by its MAC address changes key once it is added: the row
+   * that carries that address then stands for it. `added` opens the record of its equipment; an
+   * equipment without one in view (an ignored one) opens in the inventory.
+   */
+  async openEquipment(key:string, compare=false, added?: (nodeId: string) => boolean): Promise<boolean|undefined> {
+    const mac = key.startsWith("mac:") ? key.slice(4) : "";
     const find = (data?:NetworkInventoryResult) => {
       const canonical = data?.aliases?.[key] ?? key;
-      return data?.rows.find(owner=>[owner,...(owner.reports ?? [])].some(item=>
-        [item.key,item.node,item.device].some(id=>id===canonical)));
+      const items = (owner:InventoryRow) => [owner,...(owner.reports ?? [])];
+      const carrying = mac ? data?.rows.filter(owner=>items(owner).some(item=>item.macs.includes(mac))) ?? [] : [];
+      return data?.rows.find(owner=>items(owner).some(item=>[item.key,item.node,item.device].some(id=>id===canonical)))
+        ?? carrying.find(owner=>owner.node) ?? carrying[0];
     };
     const data = await this.load();
+    if (!data) return undefined;
     let row = find(data);
-    if (data && !row && !this.includeOptional) {
+    if (!row && !this.includeOptional) {
       row = find(await this.load(undefined,false,true));
       if (row) this.includeOptional = true;
       else await this.load();
     }
     if (!row) return false;
     this.closeDialog();
+    // A report of the equipment keeps its own window, where its question is asked.
+    if (added && row.node && row.key !== key && !row.reports?.some(item=>[item.key,item.device].includes(key))
+        && added(row.node)) return true;
     // A record opened from elsewhere (the Journal, an address) opens alone, in the category it
     // belongs to. Over another tab the list of the Inventory tab keeps its category and its
     // selection: the reader finds the inventory as it was left.
@@ -341,12 +356,11 @@ class NetworkInventory {
         : Math.abs(minutes) < 1440 ? relative.format(Math.round(minutes / 60), "hour")
         : relative.format(Math.round(minutes / 1440), "day");
     };
-    const plural = new Intl.PluralRules(language).select(scan.changes) === "one";
     return [
       scan.error ? m.scan_error : "",
       scan.last ? m.last_scan.replace("{when}", ago(scan.last)) : m.never_scanned,
       scan.next ? m.next_scan.replace("{when}", ago(scan.next)) : "",
-      scan.last ? (scan.changes ? (plural ? m.changes_one : m.changes_other).replace("{count}", scan.changes.toLocaleString(language)) : m.no_changes) : "",
+      scan.last ? (scan.changes ? pluralText(pluralForms(m, "changes"), language, scan.changes).replace("{count}", scan.changes.toLocaleString(language)) : m.no_changes) : "",
     ].filter(Boolean).join(" · ");
   }
   private draw() {

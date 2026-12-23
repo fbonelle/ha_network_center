@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "The address is in the DHCP range: reserve one on the router so that it stops changing"
+    },
+    "new_device_title": {
+      "message": "New device: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} new devices"
+    },
+    "new_device_manufacturer": {
+      "message": "Manufacturer: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Model: {model}"
+    },
+    "new_device_wired": {
+      "message": "Cable"
+    },
+    "new_device_router": {
+      "message": "seen by {router}"
+    },
+    "new_device_network": {
+      "message": "network {network}"
+    },
+    "new_device_announced": {
+      "message": "Name announced by the device ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "In the inventory: {name}"
+    },
+    "new_device_interface": {
+      "message": "Probably an interface of {name}"
+    },
+    "new_device_private": {
+      "message": "Private MAC address: this may be a device you already know"
+    },
+    "new_device_private_short": {
+      "message": "private address"
+    },
+    "new_device_seen": {
+      "message": "First seen at {time}"
+    },
+    "new_device_more": {
+      "message": "… and {count} more"
+    },
+    "new_device_open": {
+      "message": "Open the record"
+    },
+    "new_device_open_all": {
+      "message": "See the new devices"
     }
   },
   "options": {

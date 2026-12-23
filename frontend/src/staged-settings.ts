@@ -93,7 +93,7 @@ class StagedBar {
       state.append(m.settings.modified.replace("{default}", setting.describe(fallback)) + " ", restore);
     }
     showSaveBar(this.element, changes > 0);
-    this.text.textContent = (new Intl.PluralRules(language).select(changes) === "one" ? m.settings.unsaved_one : m.settings.unsaved_other)
+    this.text.textContent = pluralText(pluralForms(m.settings, "unsaved"), language, changes)
       .replace("{count}", changes.toLocaleString(language));
     return changes;
   }

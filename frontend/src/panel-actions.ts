@@ -16,13 +16,42 @@ LanTopologyView.prototype.quickMaintenance = lanTopologyQuickMaintenance;
 LanTopologyView.prototype.quickSwitchedOff = lanTopologyQuickSwitchedOff;
 LanTopologyView.prototype.descendants = lanTopologyDescendants;
 
-/** A strip at the bottom of the view, read by assistive technology, kept ten seconds. */
+/** The window in front of the page: the open one that holds the focus, else the last one opened over the panel. */
+function windowInFront(root: ShadowRoot): HTMLDialogElement | undefined {
+  let focused: Element | null = root.activeElement, front: HTMLDialogElement | null = null;
+  while (focused) {
+    front = focused.closest<HTMLDialogElement>("dialog[open]") ?? front;
+    focused = focused.shadowRoot?.activeElement ?? null;
+  }
+  return front ?? [...root.querySelectorAll<HTMLDialogElement>("dialog[open]:not([inert])")].at(-1);
+}
+
+/**
+ * Puts the strip where it is seen and read. An open window hides and silences the page behind it:
+ * the strip then joins that window, above it and at the top of the screen, clear of the actions of
+ * the window, and goes back to the page when the window closes.
+ */
+function placeToast(toast: HTMLDivElement, root: ShadowRoot) {
+  const front = windowInFront(root);
+  toast.toggleAttribute("data-over", !!front);
+  if (!front) {
+    toast.removeAttribute("popover");
+    root.append(toast);
+    return;
+  }
+  toast.setAttribute("popover", "manual");
+  front.append(toast);
+  // A browser without popovers draws the strip inside the window, where it is read all the same.
+  toast.showPopover?.();
+  front.addEventListener("close", () => { if (toast.parentNode === front) placeToast(toast, root); }, {once: true});
+}
+
+/** A strip at the bottom of the view, or over the window in front, read by assistive technology, kept ten seconds. */
 function lanTopologyShowToast(this: LanTopologyView, text: string, follow?: {label: string; onClick: () => void}) {
   if (!this.pageToast) {
     this.pageToast = document.createElement("div");
     this.pageToast.className = "nc-toast";
     this.pageToast.setAttribute("role", "status");
-    this.shadowRoot?.append(this.pageToast);
   }
   const toast = this.pageToast;
   window.clearTimeout(this.toastTimer);
@@ -37,6 +66,7 @@ function lanTopologyShowToast(this: LanTopologyView, text: string, follow?: {lab
     toast.append(button);
   }
   toast.hidden = false;
+  placeToast(toast, this.shadowRoot!);
   this.toastTimer = window.setTimeout(() => { toast.hidden = true; }, 10000);
 }
 
@@ -88,9 +118,9 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
   const menu = this.maintenanceMenu ??= new DialogShell("maintenance-menu", m.record.close);
   menu.setHeader({
     icon: "mdi:wrench-clock",
-    title: ids.length > 1 ? this.plural(a.maintenance_many_one, a.maintenance_many_other, ids.length)
+    title: ids.length > 1 ? this.plural(pluralForms(a, "maintenance_many"), ids.length)
       : a.maintenance_title.replace("{name}", node.name),
-    subtitle: below ? this.plural(a.covers_one, a.covers_other, below) : a.covers_none,
+    subtitle: below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
   });
   const list = document.createElement("div");
   list.className = "nc-menu-list";
@@ -112,7 +142,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
         const until = choice.seconds
           ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, timeOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
-        const subject = ids.length > 1 ? this.plural(a.devices_one, a.devices_other, ids.length) : node.name;
+        const subject = ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
         this.showToast((until ? a.maintenance_until : a.maintenance_open).replace("{name}", subject).replace("{time}", until), {
           label: m.record.undo, onClick: () => void (async () => {
             for (const id of ids) await hass.callWS({type: "ha_network_center/set_maintenance", enabled: false, node_id: id});

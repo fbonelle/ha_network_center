@@ -103,9 +103,9 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
 /** The block that tells what a tracking applied to a selection will do to its incidents. */
 function trackingEffectBlocks(preview: {closes?: string[]; opens?: string[]}, tracking: string, selected: number,
   name: (nodeId: string) => string, m: TopologyMessages, language: string) {
-  const e = m.effect as Record<string, string>;
-  const counted = (key: string, count: number, values: Record<string, string | number> = {}) => formatTopologyMessage(
-    e[key + (new Intl.PluralRules(language).select(count) === "one" ? "_one" : "_other")], language, {count, ...values});
+  const e = m.effect;
+  const counted = (stem: PluralStem<TopologyMessages["effect"]>, count: number, values: Record<string, string | number> = {}) => formatTopologyMessage(
+    pluralText(pluralForms(e, stem), language, count), language, {count, ...values});
   // Up to three names, in the reader's order, then how many more.
   const named = (ids: string[]) => {
     const names = ids.map(name).sort((a, b) => a.localeCompare(b, language, {numeric: true}));
