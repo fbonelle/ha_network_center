@@ -21,7 +21,11 @@ from dataclasses import dataclass, field
 FULL_SWEEP_EVERY = 6 * 3600.0
 # A radio whose last beacon is older than this is looked for again by a sweep.
 STALE_AFTER = 600.0
-# A BSSID a sweep did not find is looked for again after this long.
+# A BSSID a sweep did not find is looked for again soon, then less and less often: after this
+# long the first time, twice as long after each sweep that misses it again, up to the longest
+# wait. A radio that was only missed (a beacon lost, an access point that was starting) is then
+# back within minutes, and one that is out of reach costs a sweep every half hour.
+RETRY_UNHEARD_FIRST = 60.0
 RETRY_UNHEARD_AFTER = 1800.0
 # A followed radio whose last beacon is older than this is searched on every frequency.
 # A radio beacons about ten times a second: thirty seconds of silence is no missed beacon.
@@ -35,6 +39,8 @@ class HopPlan:
     frequencies: tuple[int, ...]
     last_full_sweep: float | None = None
     searched_at: dict[str, float] = field(default_factory=dict)
+    # How many sweeps in a row did not find each BSSID.
+    missed: dict[str, int] = field(default_factory=dict)
     # Why the pass last asked for is a sweep of every frequency, for the log; None when it is none.
     reason: str | None = None
 
@@ -84,14 +90,23 @@ class HopPlan:
         ]
         return max(fresh)[1] if fresh else None
 
-    def swept(self, now: float, declared: frozenset[str]) -> None:
-        """Record a completed sweep of every frequency."""
+    def swept(self, now: float, declared: frozenset[str], found: frozenset[str] = frozenset()) -> None:
+        """Record a completed sweep of every frequency, and the declared BSSIDs it heard."""
         self.last_full_sweep = now
         for bssid in declared:
             self.searched_at[bssid] = now
+            if bssid in found:
+                self.missed.pop(bssid, None)
+            else:
+                self.missed[bssid] = self.missed.get(bssid, 0) + 1
         for bssid in list(self.searched_at):
             if bssid not in declared:
                 del self.searched_at[bssid]
+                self.missed.pop(bssid, None)
+
+    def retry_after(self, bssid: str) -> float:
+        """How long after a sweep that did not find ``bssid`` the next one looks for it."""
+        return min(RETRY_UNHEARD_FIRST * 2 ** max(self.missed.get(bssid, 1) - 1, 0), RETRY_UNHEARD_AFTER)
 
     def _sweep_due(self, now: float, declared: frozenset[str], heard: Mapping[str, tuple[int, float]]) -> str | None:
         """Why a sweep of every frequency is due, None when none is."""
@@ -104,6 +119,6 @@ class HopPlan:
             if found is not None and now - found[1] < STALE_AFTER:
                 continue
             searched = self.searched_at.get(bssid)
-            if searched is None or now - searched >= RETRY_UNHEARD_AFTER:
+            if searched is None or now - searched >= self.retry_after(bssid):
                 return "radio_silent" if found is not None else "radio_not_found"
         return None

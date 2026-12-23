@@ -333,7 +333,7 @@ What a client said it can do (`capabilities`) is shown on its record, as a fact 
 One card hears one channel at a time. While a declared BSSID has not been found, or its
 beacons stopped where it was, the listener goes through every usable 2.4 and 5 GHz frequency;
 otherwise it stays on the frequencies of the declared radios, 250 ms each (`DWELL_MS`). A
-BSSID a sweep did not find is looked for again after 30 minutes, and every frequency is swept
+BSSID a sweep did not find is looked for again after one minute, then twice as long after each sweep that misses it again, up to 30 minutes; every frequency keeps its whole time in a sweep, whatever is found meanwhile; and every frequency is swept
 every six hours. With a radio to follow (see above) the listener stays on that radio instead,
 and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
 away from its own: the listener goes by the channel the beacon announces. The listener

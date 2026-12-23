@@ -156,8 +156,8 @@ Assistant. Un client est désigné par un numéro (`client=12`) qui n'a de sens 
 redémarrage de l'écouteur.
 
 Un balayage dit pourquoi il a lieu : `first_sweep` (le premier), `no_radio_heard` (aucune
-radio entendue), `radio_not_found` (un BSSID déclaré jamais entendu, recherché toutes les
-30 minutes), `radio_silent` (une radio qui n'émet plus là où elle était), `periodic` (toutes
+radio entendue), `radio_not_found` (un BSSID déclaré jamais entendu, recherché au bout d'une minute,
+puis de moins en moins souvent, jusqu'à toutes les 30 minutes), `radio_silent` (une radio qui n'émet plus là où elle était), `periodic` (toutes
 les six heures) ou `followed_radio_silent` (la radio suivie n'est plus entendue). Un balayage
 qui retrouve les mêmes radios que le précédent n'est dit qu'au niveau `DEBUG` : un écouteur
 hors de portée d'une radio ne se répète pas.

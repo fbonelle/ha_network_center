@@ -151,7 +151,7 @@ listen to 1**, in the order that entity shows them in Home Assistant. A client i
 number (`client=12`) that only means something until the listener restarts.
 
 A sweep says why it runs: `first_sweep`, `no_radio_heard`, `radio_not_found` (a declared BSSID
-never heard, looked for again every 30 minutes), `radio_silent` (a radio that stopped
+never heard, looked for again after one minute, then less and less often, up to every 30 minutes), `radio_silent` (a radio that stopped
 beaconing where it was, without having announced where it went), `periodic` (every six hours) or `followed_radio_silent`. A sweep that
 finds the same radios as the one before is only told at `DEBUG`, so a listener out of reach of
 a radio does not repeat itself.

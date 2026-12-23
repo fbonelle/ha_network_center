@@ -753,9 +753,7 @@ class Service:
             now = self._time.now()
             heard = {b: (self._home_frequency(r), r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon != NEVER}
             followed = self.followed
-            announced = {b: r.switch_to for b, r in self._tracker.radios.items()
-                         if r.switch_to is not None and now - r.switch_heard < _SWITCH_WATCH and r.switch_to != self._home_frequency(r)}
-            cycle, sweep = plan.cycle(now, self.declared, heard, followed, announced)
+            cycle, sweep = plan.cycle(now, self.declared, heard, followed, self._announced_switches(now))
             wanted = bool(cycle)
             cycle = tuple(f for f in cycle if failed_until.get(f, NEVER) <= now)
             # Frequencies to listen on, and the card accepts none of them: the listener is deaf.
@@ -802,10 +800,8 @@ class Service:
                     continue
                 if self._tuned != tuned_before:
                     hops, hop_time = hops + 1, hop_time + self._time.now() - started
-                self._hop_wake.clear()
                 frames_before = self._frames_seen
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._hop_wake.wait(), self._config.dwell)
+                await self._listen(sweep, following == "searching", now)
                 heard_on.append(f"{frequency}/{widths[frequency]}:{self._frames_seen - frames_before}")
                 if following == "searching" and self._followed_heard_since(now):
                     # Found: the search ends here, and the next pass stays on its frequency.
@@ -826,17 +822,49 @@ class Service:
                 _LOGGER.debug("Pass: sweep=%s reason=%s following=%s hops=%d hop_ms=%.1f frames=%s", sweep, reason, following, hops,
                               1000 * hop_time / hops if hops else 0.0, ",".join(heard_on) or "-")
             if sweep and completed:
-                ended = self._time.now()
-                plan.swept(ended, self.declared)
-                declared = self.declared
-                found = frozenset(b for b in declared if (radio := self._tracker.radios.get(b)) is not None and radio.last_beacon >= now)
-                level = logging.DEBUG if result_told == (found, declared) else logging.INFO
-                result_told = (found, declared)
-                _LOGGER.log(level, "Sweep done: heard=%d of declared=%d on frequencies=%d in %.0f s", len(found), len(declared),
-                            len({self._home_frequency(self._tracker.radios[b]) for b in found}), ended - now)
-                if len(found) < len(declared):
-                    _LOGGER.log(level, "Not heard in this sweep: %s", ", ".join(
-                        f"radio={place}" for place in sorted(self._place(b) for b in declared - found)))
+                result_told = self._sweep_done(plan, now, result_told)
+
+    def _announced_switches(self, now: float) -> dict[str, int]:
+        """The frequency each radio said it is about to move to, while that is recent and it is not there yet."""
+        return {bssid: radio.switch_to for bssid, radio in self._tracker.radios.items()
+                if radio.switch_to is not None and now - radio.switch_heard < _SWITCH_WATCH
+                and radio.switch_to != self._home_frequency(radio)}
+
+    async def _listen(self, sweep: bool, searching: bool, since: float) -> None:
+        """Stay on the frequency the card is tuned on for the time of a dwell.
+
+        Outside a sweep, a wake-up means the plan changed: the listening ends there. In a sweep
+        every frequency keeps its whole time, or the radios found first (each one wakes the plan)
+        would take it from the frequencies that follow; only the followed radio heard again
+        since ``since`` ends a search early. The time is counted on the clock the wait itself uses.
+        """
+        ticking = asyncio.get_running_loop().time
+        listen_until = ticking() + self._config.dwell
+        while (remaining := listen_until - ticking()) > 0:
+            self._hop_wake.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._hop_wake.wait(), remaining)
+            if not sweep or (searching and self._followed_heard_since(since)):
+                break
+
+    def _sweep_done(self, plan: HopPlan, started: float, told: tuple[frozenset[str], frozenset[str]] | None,
+                    ) -> tuple[frozenset[str], frozenset[str]]:
+        """Record a sweep that went through every frequency and say what it found; returns what was told.
+
+        A sweep that finds the same radios among the same BSSIDs as the last one told is said at
+        DEBUG only: a listener out of reach of a declared radio does not repeat itself.
+        """
+        ended = self._time.now()
+        declared = self.declared
+        found = frozenset(b for b in declared if (radio := self._tracker.radios.get(b)) is not None and radio.last_beacon >= started)
+        plan.swept(ended, declared, found)
+        level = logging.DEBUG if told == (found, declared) else logging.INFO
+        _LOGGER.log(level, "Sweep done: heard=%d of declared=%d on frequencies=%d in %.0f s", len(found), len(declared),
+                    len({self._home_frequency(self._tracker.radios[b]) for b in found}), ended - started)
+        if len(found) < len(declared):
+            _LOGGER.log(level, "Not heard in this sweep: %s", ", ".join(
+                f"radio={place}" for place in sorted(self._place(b) for b in declared - found)))
+        return found, declared
 
     def _announced_width(self, frequency: int) -> int:
         """The widest channel the declared radios heard on ``frequency`` announce, in MHz; 20 when none says more."""
