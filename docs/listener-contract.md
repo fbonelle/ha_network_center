@@ -261,6 +261,7 @@ every session.
 | `supported_bands` | Bands the listener can listen on (`2.4`, `5`, `6`), whatever it listens to now: those of the frequencies its card and regulatory domain allow. A listener that leaves the field out, or names no band, is read as `2.4` and `5`. Network Center sends a listener the 6 GHz radios only when it names `6`. |
 | `declared` | Number of declared BSSIDs. |
 | `frequencies` | Frequencies (MHz) listened to now, in turn. |
+| `widths` | For each of `frequencies`, in the same order, the width in MHz of the channel the card listens on there: 20, or the width the radios on that frequency announce (40, 80 or 160) when the card accepts it. A listener that leaves the field out listens on 20 MHz. |
 | `dropped` | Frames lost since the listener started because it could not keep up, in the kernel and in its own queue. |
 | `follow` | What the listener does with the radio to follow: `off` without one (or with none of its BSSIDs declared), `tuned` while it stays on that radio, `searching` while the radio is silent and looked for on every frequency. |
 | `follow_since`, `follow_since_ts` | Since when `follow` holds that value (ISO 8601 UTC, Unix seconds); null while `off`. |
@@ -337,6 +338,16 @@ every six hours. With a radio to follow (see above) the listener stays on that r
 and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
 away from its own: the listener goes by the channel the beacon announces. The listener
 transmits nothing: monitor mode only receives.
+
+A radio sends most of its data frames as wide as its channel, and a card tuned on 20 MHz does
+not decode those: the clients of a wide radio would be heard through their narrow frames only.
+On the frequency of a declared radio the Docker service therefore tunes its card on the
+channel that radio announces (40, 80 or 160 MHz; a 320 MHz radio is listened to on 160 MHz),
+whose 20 MHz primary channel stays where beacons are heard. A width the card refuses on a
+frequency is not asked there again, and the next narrower one is used, down to 20 MHz. A
+sweep, and the 2.4 GHz band, use 20 MHz. `widths` in `info` says what is listened to. A card
+of an older Wi-Fi generation than a radio does not decode the frames that radio sends in the
+newer format, whatever the width: such clients are heard through the frames it can decode.
 
 ## Log
 

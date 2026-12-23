@@ -118,9 +118,16 @@ class Card:
         await asyncio.to_thread(self._set_state, "down")
         await _run("station mode", _IW, "dev", self.interface, "set", "type", "managed")
 
-    async def tune(self, frequency: int) -> None:
-        """Listen on ``frequency`` (MHz), on a 20 MHz channel."""
-        await _run("tuning", _IW, "dev", self.interface, "set", "freq", str(frequency))
+    async def tune(self, frequency: int, width: int = 20, centre: int | None = None) -> None:
+        """Listen on the 20 MHz channel at ``frequency`` (MHz), or on the wider channel that holds it.
+
+        A radio sends most of its data frames as wide as its channel, and a card tuned on
+        20 MHz does not decode those. ``width`` (40, 80 or 160 MHz) and ``centre``, the centre
+        of that wide channel, tune the card on it; the 20 MHz channel at ``frequency`` stays its
+        primary one, where beacons are heard as before.
+        """
+        wide = [str(width), str(centre)] if width > 20 and centre is not None else []
+        await _run("tuning", _IW, "dev", self.interface, "set", "freq", str(frequency), *wide)
 
     def _set_state(self, state: str) -> None:
         with IPRoute() as ipr:

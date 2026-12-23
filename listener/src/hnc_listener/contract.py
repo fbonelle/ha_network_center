@@ -384,6 +384,7 @@ def info_payload(
     declared: int,
     frequencies: list[int],
     usable: Iterable[int],
+    widths: Iterable[int] = (),
     dropped: int,
     follow: str = "off",
     follow_since: float | None = None,
@@ -394,7 +395,10 @@ def info_payload(
     Network Center sends a listener only the BSSIDs of the radios it declares on those bands.
     ``follow`` says what the listener does with the radio it was told to follow: ``off``
     without one, ``tuned`` while it stays on that radio, ``searching`` while the radio is
-    silent and looked for on every frequency; ``follow_since`` is when that began.
+    silent and looked for on every frequency; ``follow_since`` is when that began. ``widths``
+    gives, for each of ``frequencies`` in the same order, the width in MHz of the channel the
+    card listens on there: 20, or the width the radios on that frequency announce when the
+    card accepts it.
     """
     return _dump(
         {
@@ -406,6 +410,7 @@ def info_payload(
             "supported_bands": sorted({b for b in (band_of(f) for f in usable) if b}),
             "declared": declared,
             "frequencies": frequencies,
+            "widths": list(widths),
             "dropped": dropped,
             "follow": follow,
             "follow_since": _iso(follow_since) if follow_since is not None and follow != "off" else None,

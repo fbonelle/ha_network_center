@@ -202,7 +202,14 @@ not made to publish anywhere else on the listener's behalf.
 ## What to expect
 
 One card hears one channel at a time: with access points on several channels, the listener
-goes from one to the other, so a client that sends little may be heard a few seconds late. It
+goes from one to the other, so a client that sends little may be heard a few seconds late. On
+the frequency of a declared radio it listens on a channel as wide as that radio announces
+(40, 80 or 160 MHz), when the card accepts it: a card left on 20 MHz hears only the narrow
+frames of a wider radio, and its clients less often. The log says when a width is refused,
+and the listener's status which width it listens on (`widths`). A card of an older Wi-Fi
+generation than your access points (a Wi-Fi 6 card and Wi-Fi 7 access points, for instance)
+does not decode the frames sent in the newer format: their clients are heard through the
+others. It
 hears 6 GHz when its card does (see below). To hear the clients of one radio all the time, choose that radio as the
 listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
 changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the

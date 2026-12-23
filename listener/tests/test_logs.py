@@ -173,7 +173,7 @@ class Told(unittest.IsolatedAsyncioTestCase):
                          "Summary: state=listening broker=connected radios_heard=1 of declared=2 clients_present=1 of known=1",
                          "Stopped; the card is back in station mode"):
             self.assertTrue(any(line.startswith(expected) for line in lines), expected)
-        self.assertTrue(any(re.fullmatch(r"Pass: sweep=\w+ reason=\w+ following=\w+ hops=\d+ hop_ms=[\d.]+ frames=[\d:,-]+", line)
+        self.assertTrue(any(re.fullmatch(r"Pass: sweep=\w+ reason=\w+ following=\w+ hops=\d+ hop_ms=[\d.]+ frames=[\d:,/-]+", line)
                             for line in lines), "a pass says its frequencies, its hops and its frames")
         # And nothing that the log must not hold, the lines of the library included.
         self.assertFalse([line for line in lines if _ADDRESS.search(line)], "an address in the log")

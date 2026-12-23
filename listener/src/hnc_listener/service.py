@@ -22,7 +22,7 @@ import aiomqtt
 from . import __version__, logs
 from .addresses import FOLLOW, SLOTS, colon, normalize, parse_slot
 from .capture import Capture, CaptureError, Event, threadsafe
-from .channels import band_of, frequency_of
+from .channels import WIDTHS, band_of, frequency_of, wide_centre
 from .clock import Clock
 from .config import Config
 from .contract import (
@@ -114,7 +114,11 @@ class Service:
         self._client: aiomqtt.Client | None = None
         # Since when no broker is connected (the start counts as such).
         self._mqtt_down_since: float | None = self._time.now()
-        self._tuned: int | None = None
+        # The frequency and the width the card is tuned on; the width listened on for each
+        # frequency of the pass; and the wide channels the card refused, which are not asked again.
+        self._tuned: tuple[int, int] | None = None
+        self._widths: dict[int, int] = {}
+        self._width_refused: set[tuple[int, int]] = set()
         self._restored = False
         # Whether the session in progress reached the point where it listens to its commands.
         self._commanded = False
@@ -618,6 +622,7 @@ class Service:
             declared=len(self.declared),
             frequencies=list(self._listening),
             usable=self._frequencies,
+            widths=[self._widths.get(frequency, 20) for frequency in self._listening],
             dropped=self._dropped_in_all(),
             follow=self._following,
             follow_since=None if self._follow_since is None else self._time.wall(self._follow_since),
@@ -773,30 +778,39 @@ class Service:
             # What this pass heard on each frequency and what its hops cost, for the DEBUG line.
             heard_on: list[str] = []
             hops, hop_time = 0, 0.0
+            widths: dict[int, int] = {}
             for frequency in cycle:
-                if frequency != self._tuned:
-                    started = self._time.now()
-                    try:
-                        await self._card.tune(frequency)
-                    except RadioError as err:
-                        # A frequency the card refuses is left out for an hour.
-                        self._tuned = None
-                        failed_until[frequency] = self._time.now() + 3600.0
-                        _LOGGER.warning("Tuning failed (%s); the frequency is left out for an hour", err)
-                        continue
-                    self._tuned = frequency
+                tuned_before, started = self._tuned, self._time.now()
+                try:
+                    widths[frequency] = await self._tune(frequency)
+                except RadioError as err:
+                    # A frequency the card refuses is left out for an hour.
+                    self._tuned = None
+                    failed_until[frequency] = self._time.now() + 3600.0
+                    _LOGGER.warning("Tuning failed (%s); the frequency is left out for an hour", err)
+                    continue
+                if self._tuned != tuned_before:
                     hops, hop_time = hops + 1, hop_time + self._time.now() - started
                 self._hop_wake.clear()
                 frames_before = self._frames_seen
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._hop_wake.wait(), self._config.dwell)
-                heard_on.append(f"{frequency}:{self._frames_seen - frames_before}")
+                heard_on.append(f"{frequency}/{widths[frequency]}:{self._frames_seen - frames_before}")
                 if following == "searching" and self._followed_heard_since(now):
                     # Found: the search ends here, and the next pass stays on its frequency.
                     completed = False
                     break
                 if self._hop_wake.is_set() and not sweep:
                     break
+            if not sweep and widths != self._widths:
+                # Outside a sweep the pass listens where declared radios are: the width of each
+                # channel is part of the listener's state, and told when it changes.
+                for frequency, width in sorted(widths.items()):
+                    if width != self._widths.get(frequency, 20):
+                        _LOGGER.info("Listening on a %d MHz channel: frequency=%d announced=%d", width, frequency,
+                                     self._announced_width(frequency))
+                self._widths = widths
+                await self._publish_info()
             if _LOGGER.isEnabledFor(logging.DEBUG):
                 _LOGGER.debug("Pass: sweep=%s reason=%s following=%s hops=%d hop_ms=%.1f frames=%s", sweep, reason, following, hops,
                               1000 * hop_time / hops if hops else 0.0, ",".join(heard_on) or "-")
@@ -812,6 +826,43 @@ class Service:
                 if len(found) < len(declared):
                     _LOGGER.log(level, "Not heard in this sweep: %s", ", ".join(
                         f"radio={place}" for place in sorted(self._place(b) for b in declared - found)))
+
+    def _announced_width(self, frequency: int) -> int:
+        """The widest channel the declared radios heard on ``frequency`` announce, in MHz; 20 when none says more."""
+        declared = self.declared
+        return max((radio.channel_width or 20 for bssid, radio in self._tracker.radios.items()
+                    if bssid in declared and radio.last_beacon != NEVER and self._home_frequency(radio) == frequency), default=20)
+
+    async def _tune(self, frequency: int) -> int:
+        """Tune the card on ``frequency``, as wide as the radios there announce and the card accepts; returns the width.
+
+        A radio sends most of its data frames as wide as its channel, and a card on 20 MHz
+        does not decode them: its clients would then be heard through their narrow frames
+        only. The card is asked for the widest channel that is not wider than the radios
+        announce; a width it refuses on a frequency is not asked there again, and the next
+        narrower one is used, down to 20 MHz, which every card accepts.
+        """
+        announced = self._announced_width(frequency)
+        for width in WIDTHS:
+            if width > announced:
+                continue
+            centre = wide_centre(frequency, width)
+            if width > 20 and (centre is None or (frequency, width) in self._width_refused):
+                continue
+            if self._tuned == (frequency, width):
+                return width
+            try:
+                await self._card.tune(frequency, width, centre)
+            except RadioError:
+                if width == 20:
+                    raise
+                self._width_refused.add((frequency, width))
+                _LOGGER.warning("The card refused a %d MHz channel: frequency=%d; a narrower one is used, and clients that "
+                                "send wider may be heard less often", width, frequency)
+                continue
+            self._tuned = (frequency, width)
+            return width
+        raise RadioError("tuning: no channel width is left to try")
 
     def _home_frequency(self, radio: Radio) -> int:
         """The frequency of the channel a radio announces, when the card can listen on it.

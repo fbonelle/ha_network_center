@@ -89,8 +89,11 @@ class _Broker:
 
 
 class _Card:
-    def __init__(self, refuse: frozenset[int] = frozenset(), broken: bool = False) -> None:
+    def __init__(self, refuse: frozenset[int] = frozenset(), broken: bool = False, widest: int = 160) -> None:
         self.tuned: list[int] = []
+        # Every tuning as it was asked (frequency, width, centre), and the widest channel the card accepts.
+        self.asked: list[tuple[int, int, int | None]] = []
+        self._widest = widest
         self.monitor: list[str] = []
         self._refuse, self._broken = refuse, broken
 
@@ -108,8 +111,9 @@ class _Card:
     async def leave_monitor(self) -> None:
         self.monitor.append("leave")
 
-    async def tune(self, frequency: int) -> None:
-        if frequency in self._refuse:
+    async def tune(self, frequency: int, width: int = 20, centre: int | None = None) -> None:
+        self.asked.append((frequency, width, centre))
+        if frequency in self._refuse or width > self._widest:
             raise RadioError("refused")
         self.tuned.append(frequency)
 
