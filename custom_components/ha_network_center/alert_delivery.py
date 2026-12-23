@@ -1,43 +1,48 @@
-"""Alert queue of the runtime: absence timers, scoped alert rules and their durable delivery.
+"""Alerts of the runtime: absence timers, outages of the Internet access, scoped rules, and their delivery.
 
-The runtime evaluates absences on each supervision tick and queues the notifications that are
-due. This module holds that part: which alert rule applies to each equipment, the open absence
-episodes, and the queue that delivers notifications one durable step at a time, with a local
-notification when an external one may have been interrupted.
+The runtime evaluates absences on each supervision tick. What an alert has to say is kept as
+an ``Outage`` until everybody it concerns knows of it (see ``alert_outages``); a message is
+written from the outages when it leaves, one per recipient, with everything there is to tell
+at that moment. A recipient out of reach is tried again for a day, while Home Assistant shows
+the alert. Nothing is sent during the silent hours: one message follows them.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from asyncio import Lock, Task
-from collections.abc import Mapping
-from dataclasses import replace
-from typing import Any, cast
+from collections.abc import Collection, Iterable, Mapping
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from homeassistant.components import persistent_notification
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .absence_alerts import Absence, checkpoint, deliver_alert, due_alerts
-from .alert_rules import DailyDigests, effective_rule, quiet_now
+from .absence_alerts import Absence, checkpoint, due_alerts
+from .alert_messages import Item, Writer, escaped
+from .alert_outages import DEFAULT_ORIGIN, GIVE_UP_SECONDS, INTERNET_ORIGIN, LOCAL, Outage, Reach
+from .alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
+from .alert_settings import AlertSettings, important_nodes
 from .event import journal_committed, record_change
 from .models import Node
-from .notifications import send_message
+from .notifications import send_alert
 from .organization import organization
-from .stored_records import AbsenceIntent, GroupIntent, QueuedAlert
+from .stored_records import Notice
 from .topology import Topology
 
 
 _LOGGER = logging.getLogger(__name__)
 
-# Unexpected delivery failures after which an alert is given up rather than retried forever.
-MAX_ALERT_FAILURES = 5
+# How long the first alert of a message waits for the others: equipment that stop together
+# are seen to stop a few readings apart.
+GROUP_SECONDS = 30
 
 
 class AlertQueue:
-    """Absence and alert-rule notifications of one runtime; mixed into the runtime class."""
+    """Alerts of one runtime; mixed into the runtime class."""
 
     hass: HomeAssistant
     entry_id: str
@@ -47,33 +52,79 @@ class AlertQueue:
     node_evidence: dict[str, dict[str, Any]]
     setting_changes: frozenset[UUID]
     offline_since: dict[str, float]
+    paused_since: float | None
+    global_maintenance: bool
+    wan: dict[str, Any] | None
+    lan_summary: Any
     alert_rules: dict[str, Any]
+    alerts: AlertSettings
     address_alert: dict[str, Any]
     rule_scopes: dict[UUID, str]
     rule_text: dict[str, str]
+    alert_writer: Writer
     digests: DailyDigests
     absences: dict[UUID, Absence]
-    absence_label: str
-    recovery_label: str
     absence_store: Any
     absence_boot: float
     absence_last_tick: float
     absence_saved_at: float
     absence_signature: dict[UUID, dict[str, Any]]
     alert_delivery_lock: Lock
-    pending_absences: dict[str, QueuedAlert]
+    # What there is to tell, and the notifications of the rules and of the address alert, already written.
+    outages: list[Outage]
+    pending_notices: dict[str, Notice]
+    # The recipients out of reach, and the start of the Internet outage being observed.
+    reaches: dict[str, Reach]
+    internet_since: float | None
+    # What Home Assistant shows of the outages now, so that it is written only when it changes.
+    alert_shown: tuple[str, str] | None
+    # The equipment named by the last notification of what came back.
+    alert_returned: set[str]
     delivery_task: Task[None] | None
     alerts_ready: bool
     # Set at unload: the alert being sent finishes, the others stay queued for the next start.
     delivery_closing: bool = False
+    # Whether the alert store could not be written: said once, and the alerts leave all the same.
+    alert_store_failed: bool = False
+    # The equipment an alert covers, by its delay in minutes, and the key they were computed for.
+    covered: dict[UUID, tuple[int, str | None]]
+    _alert_cache: tuple[tuple[Any, ...], Mapping[UUID, Node]] | None = None
+
+    # The common settings as the panel reads them, and the recipients that did not get their alerts.
+    alert_settings: dict[str, Any]
+    alerts_unreached: list[dict[str, Any]]
+    _settings_key: tuple[Any, ...] | None = None
+
+    if TYPE_CHECKING:
+        # Defined by the runtime class this is mixed into.
+        def publish_fields(self, **fields: Any) -> None: ...
 
     def absence_payload(self) -> dict[str, Any]:
-        return {**checkpoint(self.absences, self.absence_last_tick), "pending": {k: dict(v) for k,v in self.pending_absences.items()}}
+        return {**checkpoint(self.absences, self.absence_last_tick), "outages": [outage.stored() for outage in self.outages],
+                "notices": {token: dict(notice) for token, notice in self.pending_notices.items()},
+                "recipients": {target: reach.stored() for target, reach in self.reaches.items()}, "internet_since": self.internet_since}
 
-    def _alert_nodes(self, networks: Mapping[UUID, str] | None=None) -> Mapping[UUID, Node]:
-        self.rule_scopes = {}
+    # Which equipment alerts, after how long, and whom -------------------------------------
+
+    def _alert_nodes(self, networks: Mapping[UUID, str] | None = None) -> Mapping[UUID, Node]:
+        """The equipment with the delay that applies to each: its own, a rule's, or the one of the important ones."""
+        default = self.alerts.outage_minutes if self.alerts.outage else None
         if not self.alert_rules:
-            return self.topology.nodes
+            # Without a rule nothing but the tree and the settings decides: computed once for both.
+            computed = (self.topology, self.alerts)
+            if self._alert_cache is None or self._alert_cache[0] != computed:
+                self.rule_scopes = {}
+                nodes = dict(self.topology.nodes)
+                for node_id in important_nodes(self.topology) if default else ():
+                    nodes[node_id], scope = effective_rule(nodes[node_id], {}, {}, None, default)
+                    if scope:
+                        self.rule_scopes[node_id] = scope
+                self._alert_cache = (computed, nodes)
+                self._cover(nodes)
+            return self._alert_cache[1]
+        self._alert_cache = None
+        self.rule_scopes = {}
+        important = important_nodes(self.topology) if default else frozenset()
         effective = {}
         for key, node in self.topology.nodes.items():
             organization_data = organization(self.hass, node, self.entry_id)
@@ -81,12 +132,55 @@ class AlertQueue:
             if not network:
                 network = node.assigned_router_id or next((parent for parent in self.topology.path(key, self.topology.roots[key])
                     if self.topology.nodes[parent].node_type in {"gateway", "router"}), None)
-            effective[key], scope = effective_rule(node, self.alert_rules, organization_data, network)
+            effective[key], scope = effective_rule(node, self.alert_rules, organization_data, network, default if key in important else None)
             if scope:
                 self.rule_scopes[key] = scope
+        self._cover(effective)
         return effective
 
-    def _advance_absences(self, now: float, observations: list[Any], networks: Mapping[UUID, str] | None=None) -> None:
+    def _cover(self, effective: Mapping[UUID, Node]) -> None:
+        self.covered = {key: (node.absence_alert_minutes, self._origin(key)) for key, node in effective.items()
+                        if node.absence_alert_minutes and node.importance != "ignored"}
+
+    def _origin(self, node_id: UUID) -> str | None:
+        """Where the recipients of an equipment come from: a rule, the default, or None for its own delay."""
+        node = self.topology.nodes[node_id]
+        return None if node.individual_delay or node.absence_alert_minutes else self.rule_scopes.get(node_id)
+
+    def read_alert_settings(self) -> dict[str, Any]:
+        """The common settings for the panel, with the equipment they tell of by default."""
+        if self._settings_key != (key := (self.topology, self.alerts)):
+            self._settings_key = key
+            self.alert_settings = {**self.alerts.payload(), "important": sorted(map(str, important_nodes(self.topology)))}
+        return self.alert_settings
+
+    def alert_payload(self, node: Node) -> dict[str, Any]:
+        """The alert of an equipment as its row says it, or nothing: after how long, whom, and why."""
+        if (found := self.covered.get(node.node_id)) is None:
+            return {}
+        minutes, origin = found
+        targets = [target for target in self.recipients(origin, node) if target != LOCAL]
+        reason = "own" if origin is None else "important" if origin == DEFAULT_SCOPE else "rule"
+        return {"alert": {"minutes": minutes, "targets": targets, "reason": reason}}
+
+    def recipients(self, origin: str | None, node: Node | None = None) -> tuple[str, ...]:
+        """Who is told, as set now: the recipient of the rule or of the record, else the common ones, else Home Assistant."""
+        if origin == "address":
+            own = self.address_alert.get("target")
+        elif origin is None:
+            own = node.absence_notify_target if node is not None else None
+        else:
+            own = self.alert_rules.get(origin, {}).get("target")
+        return (own,) if own else self.alerts.targets or (LOCAL,)
+
+    def _quiet(self, origin: str | None) -> bool:
+        """Whether the silent hours of an alert hold it back now: those of its rule, else the common ones."""
+        rule = self.alert_rules.get(origin, {}) if origin else {}
+        return quiet_now(self.alerts.quiet_hours(rule), dt_util.now())
+
+    # What happened -----------------------------------------------------------------------
+
+    def _advance_absences(self, now: float, observations: list[Any], networks: Mapping[UUID, str] | None = None) -> None:
         recovered: list[tuple[Node, float]] = []
         fresh = {obs.node_id for obs in observations if self.absence_boot <= obs.observed_at <= now < obs.expires_at
                  and obs.node_id in self.health
@@ -97,183 +191,403 @@ class AlertQueue:
         self.absence_last_tick = now
         local_time = dt_util.now()
         day = local_time.date().isoformat()
-        for scope, stamp, counts in self.digests.roll(self.alert_rules, day, local_time):
+        quiet = {scope: {**rule, **self.alerts.quiet_hours(rule)} for scope, rule in self.alert_rules.items()}
+        for scope, stamp, counts in self.digests.roll(quiet, day, local_time):
             self._deliver_group(scope, f"ha_network_center_{self.entry_id}_{scope}_{stamp}",
                 self.rule_text["digest"] + " · " + self.scope_name(scope),
                 stamp + " · " + " · ".join(f"{self.rule_text[key]}: {count}" for key, count in counts.items()))
         alerts = due_alerts(self.absences, self.topology, self.health, now, recovered, fresh, self._alert_nodes(networks))
+        for node in alerts:
+            self._absence_started(node, now)
+        for node, started in recovered:
+            self._absence_ended(node, started, now)
+        self._drop_orphans()
+        self._advance_internet(now)
         signature = {key: episode.snapshot() for key, episode in self.absences.items()}
         if signature != self.absence_signature or (signature and now - self.absence_saved_at >= 60):
             self.absence_signature = signature
             self.absence_saved_at = now
             self.absence_store.async_delay_save(self.absence_payload, 1)
-        for node in alerts:
-            self._absence_change(node, None)
-        for node, elapsed in recovered:
-            self._absence_change(node, elapsed)
+        self.schedule_delivery(now)
+
+    def _open(self, node_id: str | None) -> Outage | None:
+        return next((outage for outage in self.outages if outage.node == node_id and outage.until is None), None)
+
+    def _absence_started(self, node: Node, now: float) -> None:
+        episode, origin = self.absences[node.node_id], self._origin(node.node_id)
+        outage = Outage(str(node.node_id), origin, episode.started if episode.started is not None else now, now,
+                        self.health[node.node_id].source or "supervision", recovery=node.absence_notify_recovery)
+        outage.line("absence_alert")
+        self._news(outage)
+        self._count(origin, "minutes")
+        _LOGGER.info("Equipment absence transition: kind=absence_alert, delay_minutes=%d", node.absence_alert_minutes)
+
+    def _absence_ended(self, node: Node, started: float, now: float) -> None:
+        origin = self._origin(node.node_id)
+        outage = self._open(str(node.node_id))
+        if outage is None:
+            # Told by a version that kept no trace of whom: those it would have told are.
+            outage = Outage(str(node.node_id), origin, started, now, told=set(self.recipients(origin, node)))
+            self.outages.append(outage)
+        outage.recovery = node.absence_notify_recovery
+        outage.source = self.health[node.node_id].source or "supervision"
+        outage.end(now)
+        outage.line("absence_recovered")
+        self._sooner(now)
+        self._count(origin, "recovery")
+        _LOGGER.info("Equipment absence transition: kind=absence_recovered, delay_minutes=%d", node.absence_alert_minutes)
+
+    def _count(self, origin: str | None, kind: str) -> None:
+        if origin and self.alert_rules.get(origin, {}).get("digest"):
+            self.digests.record(origin, kind, dt_util.now().date().isoformat())
+
+    def _news(self, outage: Outage) -> None:
+        self.outages.append(outage)
+        self._sooner(outage.at)
+
+    def _sooner(self, now: float) -> None:
+        """Something new to tell: a recipient out of reach is tried again without waiting for its hour."""
+        for reach in self.reaches.values():
+            reach.next = min(reach.next, now + GROUP_SECONDS)
+
+    def _drop_orphans(self) -> None:
+        """An absence that ended without a return is told nobody: maintenance, a setting, an equipment removed or no longer covered."""
+        self.outages = [outage for outage in self.outages if outage.until is not None or outage.node is None
+                        or (UUID(outage.node) in self.absences and self.absences[UUID(outage.node)].notified_at is not None)]
+
+    @callback
+    def drop_open_outages(self) -> None:
+        """Supervision is suspended: what was going on is no longer followed, and Home Assistant stops showing it."""
+        self.outages = [outage for outage in self.outages if outage.until is not None]
+        self.internet_since = None
+        self._show_open(())
+
+    def forget_outages(self, present: Collection[str]) -> None:
+        """Drop what there was to tell of the equipment that left the topology."""
+        self.outages = [outage for outage in self.outages if outage.node is None or outage.node in present]
+        self._show_open(self._shown_open())
+        if not self.alert_returned <= set(present):
+            self.alert_returned = set()
+            persistent_notification.async_dismiss(self.hass, f"ha_network_center_returns_{self.entry_id}")
+        self.absence_store.async_delay_save(self.absence_payload, 1)
+
+    def _internet_down(self) -> bool:
+        return bool(self.wan) and self.wan is not None and self.wan.get("status") == "offline"
+
+    def _advance_internet(self, now: float) -> None:
+        """Follow the Internet access: an outage that lasts, then its end. An unknown state proves neither."""
+        status = self.wan.get("status") if self.wan else None
+        outage = self._open(None)
+        if not self.alerts.internet or self.global_maintenance or status == "not_configured":
+            self.internet_since = None
+            if outage is not None:
+                self.outages.remove(outage)
+        elif status == "offline":
+            if self.internet_since is None:
+                self.internet_since = now
+            if outage is None and now - self.internet_since >= self.alerts.internet_minutes * 60:
+                self._news(Outage(None, INTERNET_ORIGIN, self.internet_since, now, "wan"))
+                _LOGGER.info("Internet outage to tell: delay_minutes=%d", self.alerts.internet_minutes)
+        elif status == "online":
+            self.internet_since = None
+            if outage is not None:
+                outage.end(now)
+                _LOGGER.info("Internet outage over: seconds=%d", round(now - outage.since))
+        if status == "online" and any(item.unsure for item in self.outages):
+            # Nothing said whether what was sent without the Internet access arrived: it is told
+            # again, as things stand now, with the end of the outage.
+            for item in self.outages:
+                item.doubt()
+            self._sooner(now)
+
+    # Delivery ----------------------------------------------------------------------------
+
+    def _items(self, target: str) -> list[tuple[Outage, Item]]:
+        """What a recipient is to be told now, silent hours excepted."""
+        found = []
+        for outage in self.outages:
+            node = self.topology.nodes.get(UUID(outage.node)) if outage.node else None
+            if outage.node and node is None or target not in self._told_to(outage, node):
+                continue
+            if (kind := outage.to_tell(target)) is None:
+                continue
+            if self._quiet(outage.origin):
+                outage.held = True
+                continue
+            found.append((outage, self._item(outage, node, kind)))
+        return found
+
+    def _told_to(self, outage: Outage, node: Node | None) -> tuple[str, ...]:
+        """The recipients of an outage, Home Assistant among them while one of them is out of reach."""
+        recipients = self.recipients(outage.origin, node)
+        return (*recipients, LOCAL) if outage.failed and LOCAL not in recipients else recipients
+
+    def _item(self, outage: Outage, node: Node | None, kind: Any) -> Item:
+        if node is None:
+            return Item(kind, None, outage.since, outage.until)
+        parent = self.topology.nodes.get(node.parent_id) if node.parent_id else None
+        return Item(kind, node.name, outage.since, outage.until, parent.name if parent else None, self._behind(node.node_id) if kind == "down" else 0)
+
+    def _behind(self, node_id: UUID) -> int:
+        """How many equipment lie under one, at any depth."""
+        below, count = [node_id], 0
+        while below:
+            children = self.topology.children.get(below.pop(), ())
+            count += len(children)
+            below.extend(children)
+        return count
+
+    def _due(self, target: str, items: Iterable[tuple[Outage, Item]], now: float) -> bool:
+        """Whether a recipient is written to now: once the first alert waited for the others, or at its next attempt."""
+        if (reach := self.reaches.get(target)) is not None:
+            return now >= reach.next
+        return any(outage.held or now >= outage.at + GROUP_SECONDS for outage, _ in items)
+
+    def _targets(self) -> set[str]:
+        return {target for outage in self.outages for target in self._told_to(
+            outage, self.topology.nodes.get(UUID(outage.node)) if outage.node else None) if target != LOCAL}
+
+    def _work(self, now: float) -> bool:
+        """Whether there is anything to do: a line to write, a message to send, something to show or to settle."""
+        if self.pending_notices and any(self._notice_due(notice, now) for notice in self.pending_notices.values()):
+            return True
+        if not self.outages:
+            return self.alert_shown is not None
+        if any(outage.lines or outage.settled(self._recipients_of(outage), now) for outage in self.outages) or self._items(LOCAL):
+            return True
+        if self._shown_text(self._shown_open(), now) != self.alert_shown:
+            return True
+        return any(items and self._due(target, items, now) for target in self._targets() for items in (self._items(target),))
+
+    def _recipients_of(self, outage: Outage) -> tuple[str, ...]:
+        return self._told_to(outage, self.topology.nodes.get(UUID(outage.node)) if outage.node else None)
+
+    def schedule_delivery(self, now: float | None = None) -> None:
+        if self.delivery_closing or self.delivery_task is not None and not self.delivery_task.done():
+            return
+        if self._work(now if now is not None else dt_util.utcnow().timestamp()):
+            self.delivery_task = self.hass.async_create_task(self.flush_alerts())
+
+    async def flush_alerts(self) -> None:
+        """Write the Journal lines, then tell each recipient what it does not know yet, one durable step at a time."""
+        async with self.alert_delivery_lock:
+            await self._write_lines()
+            now = dt_util.utcnow().timestamp()
+            for target in sorted(self._targets()):
+                if self.delivery_closing:
+                    return
+                items = self._items(target)
+                if items and self._due(target, items, now):
+                    await self._write_to(target, items, now)
+            for token in list(self.pending_notices):
+                if self.delivery_closing:
+                    return
+                if (notice := self.pending_notices.get(token)) is not None and self._notice_due(notice, now):
+                    await self._send_notice(token, notice, now)
+            self._show(now)
+            self._settle(now)
+            await self._save_alerts()
+
+    async def _write_lines(self) -> None:
+        """Write the Journal lines, each kept until Recorder has it: a stop in between writes it again, under the same identifier."""
+        waiting = [(outage, token, kind) for outage in self.outages for token, kind in outage.lines.items()]
+        if not waiting:
+            return
+        await self._save_alerts()
+        for outage, token, kind in waiting:
+            node = self.topology.nodes.get(UUID(outage.node)) if outage.node else None
+            if node is not None:
+                moment = dt_util.utc_from_timestamp(outage.until if kind == "absence_recovered" and outage.until is not None else outage.at)
+                record_change(self.hass, self.entry_id, kind, key=str(node.node_id), name=node.name, node=str(node.node_id),
+                              device=node.device_id, sources=[outage.source], change_id=token, occurred_at=moment.isoformat())
+        await journal_committed(self.hass)
+        for outage, token, _ in waiting:
+            outage.lines.pop(token, None)
+
+    async def _write_to(self, target: str, items: list[tuple[Outage, Item]], now: float) -> None:
+        """Send one recipient one message with everything it is to be told."""
+        outages = [outage for outage, _ in items]
+        title, text = self.alert_writer.compose([item for _, item in items], now, lan=self._lan_works(),
+                                                late=any(target in outage.failed for outage in outages), held=any(outage.held for outage in outages))
+        for outage in outages:
+            outage.sending.add(target)
+        await self._save_alerts()
+        sent = await self._send(target, title, text, "absence")
+        for outage in outages:
+            outage.sending.discard(target)
+            if sent:
+                outage.tell(target, not self._internet_down())
+            else:
+                outage.failed.add(target)
+        self._reached(target, sent, now)
+
+    async def _send(self, target: str, title: str, text: str, purpose: str) -> bool:
+        """Send one message; whatever a notify platform raises is a failure of that recipient, told by its type only."""
+        try:
+            return await send_alert(self.hass, target, title, text, purpose)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 - its text can quote a recipient, and the others are still to be told
+            _LOGGER.warning("Alert not delivered after an unexpected failure: error=%s", type(err).__name__)
+            return False
+
+    def _reached(self, target: str, sent: bool, now: float) -> None:
+        if sent:
+            if self.reaches.pop(target, None) is not None:
+                _LOGGER.info("A recipient of the alerts is within reach again")
+            return
+        if target not in self.reaches:
+            self.reaches[target] = Reach(now)
+        self.reaches[target].failed_at(now)
+
+    def _lan_works(self) -> bool:
+        return self.lan_summary is not None and self.lan_summary.status == "ok"
+
+    def _shown_open(self) -> list[tuple[Outage, Item]]:
+        """The outages in progress Home Assistant shows: those nobody else is told of, or could not be."""
+        shown = []
+        for outage in self.outages:
+            node = self.topology.nodes.get(UUID(outage.node)) if outage.node else None
+            if (outage.until is None and (node is not None or outage.node is None) and outage.shown(self.recipients(outage.origin, node))
+                    and (LOCAL in outage.told or not self._quiet(outage.origin))):
+                shown.append((outage, self._item(outage, node, "down")))
+        return shown
+
+    def _shown_text(self, shown: Collection[tuple[Outage, Item]], now: float) -> tuple[str, str] | None:
+        return self.alert_writer.compose([item for _, item in shown], now, lan=self._lan_works()) if shown else None
+
+    def _show_open(self, shown: Collection[tuple[Outage, Item]], now: float | None = None) -> None:
+        """Keep one notification of Home Assistant with everything that is down, and take it away with the last of it."""
+        text = self._shown_text(shown, now if now is not None else dt_util.utcnow().timestamp())
+        if text == self.alert_shown:
+            return
+        self.alert_shown = text
+        notification_id = f"ha_network_center_outages_{self.entry_id}"
+        if text is None:
+            persistent_notification.async_dismiss(self.hass, notification_id)
+        else:
+            persistent_notification.async_create(self.hass, escaped(text[1]), title=text[0], notification_id=notification_id)
+
+    def _show(self, now: float) -> None:
+        """Show in Home Assistant what is down, then what came back since."""
+        shown = self._shown_open()
+        for outage, _ in shown:
+            outage.tell(LOCAL, True)
+        self._show_open(shown, now)
+        back = [(outage, item) for outage, item in self._items(LOCAL) if outage.until is not None]
+        if back:
+            title, text = self.alert_writer.compose([item for _, item in back], now, held=any(outage.held for outage, _ in back))
+            persistent_notification.async_create(self.hass, escaped(text), title=title, notification_id=f"ha_network_center_returns_{self.entry_id}")
+            self.alert_returned = {outage.node for outage, _ in back if outage.node}
+            for outage, _ in back:
+                outage.tell(LOCAL, True)
+
+    def _settle(self, now: float) -> None:
+        """Forget what everybody knows, and give up after a day what somebody could not be told."""
+        for outage in self.outages:
+            if outage.until is None and now - outage.at >= GIVE_UP_SECONDS:
+                for target in self._recipients_of(outage):
+                    outage.told.add(target)
+        self.outages = [outage for outage in self.outages if not outage.settled(self._recipients_of(outage), now)]
+        waiting = self._targets() | {target for notice in self.pending_notices.values() for target in self._notice_targets(notice)}
+        for target in [target for target in self.reaches if target not in waiting]:
+            del self.reaches[target]
+        self.publish_unreached()
+
+    def publish_unreached(self) -> None:
+        """Tell the panel which recipients did not get their alerts, since when, and how many alerts."""
+        unreached = []
+        for target, reach in sorted(self.reaches.items()):
+            missed = sum(target in outage.failed for outage in self.outages) + sum(target in notice["failed"] for notice in self.pending_notices.values())
+            if missed:
+                unreached.append({"target": target, "since": reach.since, "count": missed})
+        if unreached != self.alerts_unreached:
+            self.publish_fields(alerts_unreached=unreached)
+
+    async def _save_alerts(self) -> None:
+        """Save what is left to tell. An alert leaves all the same when the store cannot be written: it is said once."""
+        try:
+            await self.absence_store.async_save(self.absence_payload())
+        except (OSError, HomeAssistantError) as err:
+            if not self.alert_store_failed:
+                _LOGGER.warning("Alerts are sent without being saved first: error=%s", type(err).__name__)
+            self.alert_store_failed = True
+        else:
+            self.alert_store_failed = False
+
+    # Notifications already written: the rules' summaries and reconnections, the address alert -----------
+
+    def _deliver_group(self, scope: str, notification_id: str, title: str, message: str) -> None:
+        """Queue an alert-rule notification with the absence alerts, so that it survives a restart."""
+        self.queue_notification(notification_id, title, message, origin=scope)
+
+    def queue_notification(self, notification_id: str, title: str, message: str, purpose: str = "group", origin: str = DEFAULT_ORIGIN) -> None:
+        """Queue one notification.
+
+        ``purpose`` names its flow in the delivery record; ``origin`` names where its recipients
+        are set (an alert rule's scope, or ``address`` for the backbone address alert), so that
+        they are read again when the notification is sent.
+        """
+        self.pending_notices[uuid4().hex] = {
+            "notification_id": notification_id, "purpose": "address" if purpose == "address" else "group", "title": title,
+            "message": message, "at": dt_util.utcnow().timestamp(), "origin": origin, "told": [], "failed": [], "sending": [], "shown": False}
         self.schedule_delivery()
 
-    def _absence_change(self, node: Node, elapsed: float | None) -> None:
-        key = str(node.node_id)
-        kind = "absence_alert" if elapsed is None else "absence_recovered"
-        state = self.health[node.node_id]
-        _LOGGER.info("Equipment absence transition: kind=%s, delay_minutes=%d", kind, node.absence_alert_minutes)
-        scope = self.rule_scopes.get(node.node_id)
-        rule = self.alert_rules.get(scope, {}) if scope else {}
-        if scope and rule.get("digest"):
-            self.digests.record(scope, "minutes" if elapsed is None else "recovery", dt_util.now().date().isoformat())
-        if node.individual_delay:
-            rule = {}
-        # Where the recipient comes from: a rule, or the record itself. It is read again when the
-        # alert is sent, so an alert that waited goes to the recipient in place then.
-        own = self.topology.nodes[node.node_id]
-        origin = scope if scope and not (own.individual_delay or own.absence_alert_minutes) else None
-        self.pending_absences[uuid4().hex] = {
-            "origin": origin,
-            "node": key, "elapsed": elapsed, "at": dt_util.utcnow().isoformat(),
-            "source": state.source or "supervision", "minutes": node.absence_alert_minutes,
-            "target": node.absence_notify_target, "recovery": node.absence_notify_recovery,
-            "quiet": quiet_now(rule, dt_util.now()), "phase": "ready",
-        }
+    def _notice_targets(self, notice: Notice) -> list[str]:
+        return [target for target in self.recipients(notice["origin"]) if target not in notice["told"]]
 
-    def schedule_delivery(self) -> None:
-        if self.delivery_closing:
-            return
-        if self.pending_absences and (self.delivery_task is None or self.delivery_task.done()):
-            self.delivery_task = self.hass.async_create_task(self.flush_absences())
+    def _notice_due(self, notice: Notice, now: float) -> bool:
+        if now - notice["at"] >= GIVE_UP_SECONDS or not (targets := self._notice_targets(notice)):
+            return True
+        if self._internet_down():
+            return LOCAL in targets or not notice["shown"]
+        return any(target == LOCAL or target not in self.reaches or now >= self.reaches[target].next for target in targets)
 
-    async def flush_absences(self) -> None:
-        """Deliver the saved absence and alert-rule notifications in order, one durable step at a time."""
-        async with self.alert_delivery_lock:
-            token = None
-            try:
-                while self.pending_absences and not self.delivery_closing:
-                    token, intent = next(iter(self.pending_absences.items()))
-                    await self.absence_store.async_save(self.absence_payload())
-                    if intent.get("kind") == "group":
-                        await self.deliver_group_intent(cast(GroupIntent, intent))
-                    elif node := self.topology.nodes.get(UUID(cast(AbsenceIntent, intent)["node"])):
-                        await self.deliver_intent(token, cast(AbsenceIntent, intent), node)
-                    del self.pending_absences[token]
-                    try:
-                        await self.absence_store.async_save(self.absence_payload())
-                    except (OSError, HomeAssistantError):
-                        self.pending_absences[token] = intent
-                        raise
-            except (OSError, HomeAssistantError) as err:
-                _LOGGER.warning("Deferred alert delivery until retry: error=%s", type(err).__name__)
-            except Exception as err:  # noqa: BLE001 - a notify platform failure keeps the intent for the next retry; its text can quote recipients
-                _LOGGER.warning("Deferred alert delivery after an unexpected failure: error=%s", type(err).__name__)
-                if token is not None:
-                    self.set_aside(token)
-                    # The new count of failures, or the alert given up, is kept at once: a stop of
-                    # Home Assistant before the next save would otherwise bring the old one back.
-                    try:
-                        await self.absence_store.async_save(self.absence_payload())
-                    except (OSError, HomeAssistantError) as save_err:
-                        _LOGGER.warning("Alert queue not saved after a failure: error=%s", type(save_err).__name__)
+    async def _send_notice(self, token: str, notice: Notice, now: float) -> None:
+        """Tell each recipient that does not have it; Home Assistant shows it as soon as one is out of reach.
 
-    def set_aside(self, token: str) -> None:
-        """Move an alert that failed unexpectedly behind the others, and give it up after repeated failures.
-
-        A malformed or permanently failing intent would otherwise stay first in the queue and hold
-        back every alert behind it.
+        Without the Internet access nothing would say whether it arrived: it waits for it.
         """
-        if (intent := self.pending_absences.pop(token, None)) is None:
-            return
-        failures = int(intent.get("failures", 0)) + 1
-        if failures >= MAX_ALERT_FAILURES:
-            _LOGGER.warning("Gave up an alert after repeated unexpected failures: kind=%s, failures=%d",
-                            intent.get("kind", "absence"), failures)
-            return
-        intent["failures"] = failures
-        self.pending_absences[token] = intent
+        if notice["failed"]:
+            self._show_notice(notice)
+        for target in self._notice_targets(notice) if now - notice["at"] < GIVE_UP_SECONDS else ():
+            if target == LOCAL or self._internet_down():
+                self._show_notice(notice)
+                if target == LOCAL:
+                    notice["told"].append(target)
+                continue
+            if (reach := self.reaches.get(target)) is not None and now < reach.next:
+                continue
+            notice["sending"] = [target]
+            await self._save_alerts()
+            sent = await self._send(target, notice["title"], notice["message"], notice["purpose"])
+            notice["sending"] = []
+            self._reached(target, sent, now)
+            if sent:
+                notice["told"].append(target)
+                notice["failed"] = [other for other in notice["failed"] if other != target]
+            elif target not in notice["failed"]:
+                notice["failed"].append(target)
+                self._show_notice(notice)
+        if now - notice["at"] >= GIVE_UP_SECONDS or not self._notice_targets(notice):
+            self.pending_notices.pop(token, None)
 
-    async def deliver_intent(self, token: str, intent: AbsenceIntent, node: Node) -> None:
-        elapsed = intent["elapsed"]
-        kind = "absence_alert" if elapsed is None else "absence_recovered"
-        record_change(self.hass, self.entry_id, kind, key=intent["node"], name=node.name, node=intent["node"],
-                      device=node.device_id, sources=[intent["source"]], change_id=token, occurred_at=intent["at"])
-        await journal_committed(self.hass)
-        if intent["quiet"]:
-            if elapsed is not None:
-                persistent_notification.async_dismiss(self.hass, f"ha_network_center_absence_{self.entry_id}_{node.node_id}")
-            return
-        target = self._recipient(intent, node)
-        if target and intent["phase"] == "sending":
-            # The external recipient may already have received the message. Recover locally.
-            target = None
-        elif target:
-            intent["phase"] = "sending"
-            await self.absence_store.async_save(self.absence_payload())
-        effective = replace(node, absence_notify_target=target, absence_alert_minutes=intent["minutes"],
-                            absence_notify_recovery=intent.get("recovery", False))
-        await deliver_alert(self.hass, self.entry_id, effective, self.absence_label if elapsed is None else self.recovery_label, elapsed)
-
-    def _recipient(self, intent: Mapping[str, Any], node: Node | None = None) -> str | None:
-        """The recipient of a queued notification as it is set now.
-
-        A notification can wait in the queue (an unavailable recipient, a restart): the
-        recipient changed meanwhile is the one that gets it. An intent queued before the
-        origin of its recipient was kept, or already being sent, keeps the recipient it has.
-        """
-        if intent.get("phase") != "ready" or "origin" not in intent:
-            return intent.get("target")
-        origin = intent["origin"]
-        if origin == "address":
-            return self.address_alert.get("target")
-        if origin is None:
-            return node.absence_notify_target if node is not None else intent.get("target")
-        if not isinstance(origin, str):
-            return intent.get("target")
-        return self.alert_rules.get(origin, {}).get("target")
+    def _show_notice(self, notice: Notice) -> None:
+        if not notice["shown"]:
+            notice["shown"] = True
+            persistent_notification.async_create(self.hass, notice["message"], title=notice["title"], notification_id=notice["notification_id"])
 
     def scope_name(self, scope: str) -> str:
         from homeassistant.helpers import area_registry as ar
         from homeassistant.helpers import label_registry as lr
-        kind, key = scope.split(":", 1)
+        kind, _, key = scope.partition(":")
+        if not key:
+            return kind
         if kind in {"device", "network"}:
             node = self.topology.nodes.get(UUID(key))
             return node.name if node else kind
         item = ar.async_get(self.hass).async_get_area(key) if kind == "area" else lr.async_get(self.hass).async_get_label(key)
         return item.name if item else kind
-
-    def _deliver_group(self, scope: str, notification_id: str, title: str, message: str) -> None:
-        """Queue an alert-rule notification with the absence alerts, so that it survives a restart."""
-        self.queue_notification(self.alert_rules[scope].get("target"), notification_id, title, message, origin=scope)
-
-    def queue_notification(self, target: str | None, notification_id: str, title: str, message: str,
-                           purpose: str = "group", origin: str | None = None) -> None:
-        """Queue one notification behind the alerts already waiting.
-
-        ``purpose`` names its flow in the delivery record; ``origin`` names where its recipient
-        is set (an alert rule's scope, or ``address`` for the backbone address alert), so that
-        it is read again when the notification is sent.
-        """
-        intent: GroupIntent = {
-            "kind": "group", "target": target, "notification_id": notification_id,
-            "purpose": "address" if purpose == "address" else "group",
-            "title": title, "message": message, "at": dt_util.utcnow().isoformat(), "phase": "ready",
-        }
-        if origin:
-            intent["origin"] = origin
-        self.pending_absences[uuid4().hex] = intent
-        self.schedule_delivery()
-
-    async def deliver_group_intent(self, intent: GroupIntent) -> None:
-        """Send one queued alert-rule notification, or post it locally when the recipient is unavailable or uncertain."""
-        target = self._recipient(intent)
-        if target and intent["phase"] == "sending":
-            # The recipient may already have received it before the interruption: recover locally.
-            target = None
-        elif target:
-            intent["phase"] = "sending"
-            await self.absence_store.async_save(self.absence_payload())
-        purpose = "address" if intent.get("purpose") == "address" else "group"
-        if target and await send_message(self.hass, target, f"{intent['title']} · {intent['message']}", purpose):
-            return
-        persistent_notification.async_create(self.hass, intent["message"], title=intent["title"],
-                                             notification_id=intent["notification_id"])
 
     def _record_transitions(self, payload: dict[str, Any], now: float) -> None:
         previous = {row["node_id"]: row for row in self.snapshot.get("nodes", ())}
@@ -286,7 +600,7 @@ class AlertQueue:
                 continue
             identity = {"key": key, "name": node.name, "node": key, "device": node.device_id}
             scope = self.rule_scopes.get(node.node_id)
-            rule = self.alert_rules.get(scope, {}) if scope else {} if scope else {}
+            rule = self.alert_rules.get(scope, {}) if scope else {}
             # A state a changed setting gave is neither a reconnection nor a return.
             by_setting = node.node_id in self.setting_changes
             if (scope and rule.get("connected") and self.alerts_ready and row["own_status"] == "online" and not by_setting
@@ -295,7 +609,7 @@ class AlertQueue:
                     and not row.get("maintenance_inherited") and not self.snapshot.get("paused_since")):
                 if rule.get("digest"):
                     self.digests.record(scope, "connected", dt_util.now().date().isoformat())
-                if not quiet_now(rule, dt_util.now()):
+                if not self._quiet(scope):
                     self._deliver_group(scope, f"ha_network_center_connected_{self.entry_id}_{key}", node.name,
                                         self.rule_text["connected"] + " · " + self.scope_name(scope))
             if row["own_status"] == "offline":

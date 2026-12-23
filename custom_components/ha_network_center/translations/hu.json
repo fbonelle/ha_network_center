@@ -340,6 +340,96 @@
     },
     "new_device_open_all": {
       "message": "Új eszközök megtekintése"
+    },
+    "alert_down": {
+      "message": "{name} már nem válaszol"
+    },
+    "alert_downs": {
+      "message": "{count} eszköz már nem válaszol"
+    },
+    "alert_back": {
+      "message": "{name} újra válaszol"
+    },
+    "alert_backs": {
+      "message": "{count} eszköz újra válaszol"
+    },
+    "alert_was": {
+      "message": "{name} {duration} át nem volt elérhető"
+    },
+    "alert_changes": {
+      "message": "{count} változás a hálózaton"
+    },
+    "alert_morning": {
+      "message": "Ma reggel: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "A csendes órák vége: {title}"
+    },
+    "alert_since": {
+      "message": "{time} óta"
+    },
+    "alert_under": {
+      "message": "fölötte: {parent}"
+    },
+    "alert_behind": {
+      "message": "mögötte lévő eszközök: {count}"
+    },
+    "alert_absent": {
+      "message": "Távollét: {duration}, {start} és {end} között"
+    },
+    "alert_from_to": {
+      "message": "{start} és {end} között"
+    },
+    "alert_down_line": {
+      "message": "{name} {time} óta nem válaszol."
+    },
+    "alert_back_line": {
+      "message": "{name} {time} óta újra válaszol."
+    },
+    "alert_was_line": {
+      "message": "{name} távolléte: {duration}, {start} és {end} között."
+    },
+    "alert_internet_down": {
+      "message": "Nincs internet"
+    },
+    "alert_internet_back": {
+      "message": "Újra van internet"
+    },
+    "alert_internet_lan": {
+      "message": "Az otthoni hálózat működik."
+    },
+    "alert_internet_was": {
+      "message": "Kiesés: {duration}, {start} és {end} között."
+    },
+    "alert_internet_was_line": {
+      "message": "Internetkiesés: {duration}, {start} és {end} között."
+    },
+    "alert_internet_down_line": {
+      "message": "{time} óta nincs internet."
+    },
+    "alert_meanwhile": {
+      "message": "Közben:"
+    },
+    "alert_late": {
+      "message": "késve elküldve"
+    },
+    "alert_more": {
+      "message": "… és még {count}"
+    },
+    "alert_minutes": {
+      "message": "{minutes} perc"
+    },
+    "alert_hours": {
+      "message": "{hours} ó {minutes} perc"
+    },
+    "alert_days": {
+      "message": "{days} nap {hours} ó"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{month}.{day}. {time}"
     }
   },
   "options": {
@@ -753,6 +843,10 @@
     "supervision_refresh_failed": {
       "title": "A Hálózati központ felügyelete nem frissül",
       "description": "Egy váratlan olvasás megszakította a felügyelet frissítését ({error} itt: {location}). Az utolsó közzétett állapot megmarad, az integráció pedig 5 másodpercenként újra próbálkozik. Kapcsolja be a Hálózati központ hibakeresési naplózását, és jelentse a problémát, ha nem szűnik meg. Ez a probléma magától törlődik, amint egy frissítés sikerül."
+    },
+    "storage_unwritable": {
+      "title": "A Home Assistant már nem tud a lemezére írni",
+      "description": "A Home Assistant lemeze megtelt vagy csak olvasható. A riasztások továbbra is elmennek, de a beállítások és az előzmények már nem őrződnek meg, és az azóta történt változások a következő újraindításkor elvesznek. Szabadítson fel helyet, vagy ellenőrizze a lemezt. Ez a jelzés eltűnik, amint újra lehet írni."
     }
   }
 }

@@ -340,6 +340,96 @@
     },
     "new_device_open_all": {
       "message": "Nieuwe apparaten bekijken"
+    },
+    "alert_down": {
+      "message": "{name} antwoordt niet meer"
+    },
+    "alert_downs": {
+      "message": "{count} apparaten antwoorden niet meer"
+    },
+    "alert_back": {
+      "message": "{name} antwoordt weer"
+    },
+    "alert_backs": {
+      "message": "{count} apparaten antwoorden weer"
+    },
+    "alert_was": {
+      "message": "{name} was {duration} afwezig"
+    },
+    "alert_changes": {
+      "message": "{count} wijzigingen op het netwerk"
+    },
+    "alert_morning": {
+      "message": "Vanmorgen: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Einde van de stille uren: {title}"
+    },
+    "alert_since": {
+      "message": "Sinds {time}"
+    },
+    "alert_under": {
+      "message": "onder {parent}"
+    },
+    "alert_behind": {
+      "message": "apparaten erachter: {count}"
+    },
+    "alert_absent": {
+      "message": "{duration} afwezig, van {start} tot {end}"
+    },
+    "alert_from_to": {
+      "message": "Van {start} tot {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} antwoordt niet meer sinds {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} antwoordt weer sinds {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} was {duration} afwezig, van {start} tot {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internet is uitgevallen"
+    },
+    "alert_internet_back": {
+      "message": "Internet is terug"
+    },
+    "alert_internet_lan": {
+      "message": "Het thuisnetwerk werkt."
+    },
+    "alert_internet_was": {
+      "message": "Storing van {duration}, van {start} tot {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Internet was {duration} uitgevallen, van {start} tot {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internet is uitgevallen sinds {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Ondertussen:"
+    },
+    "alert_late": {
+      "message": "te laat verzonden"
+    },
+    "alert_more": {
+      "message": "… en nog {count}"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} u {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} u"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}-{month} {time}"
     }
   },
   "options": {
@@ -753,6 +843,10 @@
     "supervision_refresh_failed": {
       "title": "Netwerkcentrum-bewaking wordt niet meer bijgewerkt",
       "description": "Een onverwachte meting heeft het bijwerken van de bewaking onderbroken ({error} in {location}). De laatst gepubliceerde status blijft behouden en de integratie probeert het elke 5 seconden opnieuw. Schakel debuglogboek in voor Netwerkcentrum en meld het probleem als het blijft bestaan. Deze melding verdwijnt zodra een update slaagt."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant kan niet meer naar zijn schijf schrijven",
+      "description": "De schijf van Home Assistant is vol of alleen-lezen. De waarschuwingen worden nog verzonden, maar instellingen en geschiedenis worden niet meer bewaard, en wat sindsdien is gewijzigd gaat bij de volgende herstart verloren. Maak ruimte vrij of controleer de schijf. Deze melding verdwijnt zodra er weer geschreven kan worden."
     }
   }
 }

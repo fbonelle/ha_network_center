@@ -271,14 +271,14 @@ async def erase_departed(hass: HomeAssistant, runtime: Any, erased: Erased, remo
 def _dismiss(hass: HomeAssistant, entry_id: str, removed: Collection[str]) -> None:
     """Take away what Home Assistant still shows of an equipment that is gone.
 
-    Its absence, its return, its address that changed, its reconnection, and the daily
-    summaries of its own alert rule, which are named by their day.
+    Its address that changed, its reconnection, and the daily summaries of its own alert rule,
+    which are named by their day. Its absence and its return leave with the outages
+    (``AlertQueue.forget_outages``).
     """
     today = dt_util.now().date()
     days = [(today - timedelta(days=age)).isoformat() for age in range(DIGEST_DAYS)]
     for node in removed:
-        for shown in (f"absence_{entry_id}_{node}", f"absence_{entry_id}_{node}_recovery", f"address_{entry_id}_{node}",
-                      f"connected_{entry_id}_{node}",
+        for shown in (f"address_{entry_id}_{node}", f"connected_{entry_id}_{node}",
                       *(f"{entry_id}_{kind}:{node}_{day}" for kind in ("device", "network") for day in days)):
             persistent_notification.async_dismiss(hass, f"ha_network_center_{shown}")
 

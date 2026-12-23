@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
+from .alert_outages import Outage
+from .alert_settings import AlertSettings
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -63,6 +65,8 @@ class OptionUpdates:
 
     absence_store: Any
     absences: dict[UUID, Absence]
+    alerts: AlertSettings
+    outages: list[Outage]
     animations: bool
     appearance: str
     attachments: AttachmentTracker
@@ -89,6 +93,8 @@ class OptionUpdates:
         # Defined by the runtime class this is mixed into, and by its other parts.
         def publish_fields(self, **fields: Any) -> None: ...
         def absence_payload(self) -> dict[str, Any]: ...
+        def read_alert_settings(self) -> dict[str, Any]: ...
+        def drop_open_outages(self) -> None: ...
         def sync_listener_clearing(self) -> None: ...
         def refresh(self, _event: Any = None) -> None: ...
         def request_refresh(self, _event: Any) -> None: ...
@@ -134,6 +140,21 @@ class OptionUpdates:
             if refresh:
                 self.request_refresh(None)
 
+    def _apply_alerts(self, options: Mapping[str, Any], refresh: bool) -> None:
+        """Follow the common alert settings: the rows say which equipment alerts, and whom."""
+        alerts = AlertSettings.read(options)
+        if alerts != self.alerts:
+            self.alerts = alerts
+            if refresh:
+                self.request_refresh(None)
+
+    def _suspend_alerts(self) -> bool:
+        """Supervision is suspended: the absences in progress are no longer followed. Whether there were any."""
+        followed = bool(self.absences or self.outages)
+        self.absences.clear()
+        self.drop_open_outages()
+        return followed
+
     @callback
     def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:
         """Apply the supervision settings shared by every equipment.
@@ -142,6 +163,7 @@ class OptionUpdates:
         never stops supervision.
         """
         self.alert_rules = options.get("alert_rules", {})
+        self._apply_alerts(options, refresh)
         limits = resolve_thresholds(options.get(THRESHOLDS))
         if limits != self.thresholds:
             # A threshold applies from the next reading. It changes how readings are told, never
@@ -181,16 +203,14 @@ class OptionUpdates:
         self.address_alert = {"enabled": options.get(BACKBONE_IP_ALERT) is True,
                               "target": target if isinstance(target, str) else None}
         panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls,
-                          "address_alert": self.address_alert}
+                          "address_alert": self.address_alert, "alert_settings": self.read_alert_settings()}
         enabled = self.network_controls[SUPERVISION_ENABLED]
         if enabled and not refresh:
             self.resumed_at = options.get(SUPERVISION_CHANGED_AT, 0)
         toggled = enabled != (self.paused_since is None)
         if toggled:
             now = options.get(SUPERVISION_CHANGED_AT) or dt_util.utcnow().timestamp()
-            had_absences = bool(self.absences)
-            self.absences.clear()
-            if refresh and had_absences:
+            if self._suspend_alerts() and refresh:
                 self.absence_store.async_delay_save(self.absence_payload, 1)
             self.offline_since.clear()
             self.paused_since = None if enabled else now

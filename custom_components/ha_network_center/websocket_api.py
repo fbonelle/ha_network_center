@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
+from .alert_rules import DEFAULT_SCOPE
 from .command_payloads import UpdateNodes
 from .const import (
     DOMAIN,
@@ -280,9 +281,10 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
             if runtime.address_monitor else [],
             "diagnostic_sources": _diagnostic_sources(hass, runtime, node),
             "hop_times": hops,
-            "absence_alert_minutes": (node.absence_alert_minutes if node.individual_delay else
-                runtime.alert_rules.get(runtime.rule_scopes.get(node_id), {}).get("minutes", node.absence_alert_minutes)),
-            "alert_scope": (runtime.scope_name(scope) if not node.individual_delay and (scope := runtime.rule_scopes.get(node_id)) else None),
+            # The delay in force: the record's own, a rule's, or the one of the important equipment.
+            "absence_alert_minutes": runtime.covered[node_id][0] if node_id in runtime.covered else 0,
+            "alert_scope": (runtime.scope_name(scope) if not node.individual_delay and (scope := runtime.rule_scopes.get(node_id))
+                            and scope != DEFAULT_SCOPE else None),
             "status_entity": er.async_get(hass).async_get_entity_id(
                 "sensor", DOMAIN, f"{node_identifier(entry.entry_id, node_id)}_status"
             ),
@@ -647,7 +649,7 @@ def register(hass: HomeAssistant) -> None:
     )
     from .equipment_commands import (
         acknowledge_address_changes, acknowledge_lost_sources, link_history, remove_ignored, set_address_alert,
-        setting_preview, tracking_preview,
+        set_alerts, setting_preview, tracking_preview,
     )
     from .inventory_commands import (
         diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, set_listener_radio,
@@ -663,7 +665,7 @@ def register(hass: HomeAssistant) -> None:
 
     for command in (
         removal_preview, remove_equipment,
-        set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
+        set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,

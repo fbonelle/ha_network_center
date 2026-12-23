@@ -340,6 +340,96 @@
     },
     "new_device_open_all": {
       "message": "See the new devices"
+    },
+    "alert_down": {
+      "message": "{name} no longer answers"
+    },
+    "alert_downs": {
+      "message": "{count} devices no longer answer"
+    },
+    "alert_back": {
+      "message": "{name} answers again"
+    },
+    "alert_backs": {
+      "message": "{count} devices answer again"
+    },
+    "alert_was": {
+      "message": "{name} was away for {duration}"
+    },
+    "alert_changes": {
+      "message": "{count} network changes"
+    },
+    "alert_morning": {
+      "message": "This morning: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Silent hours over: {title}"
+    },
+    "alert_since": {
+      "message": "Since {time}"
+    },
+    "alert_under": {
+      "message": "under {parent}"
+    },
+    "alert_behind": {
+      "message": "devices behind it: {count}"
+    },
+    "alert_absent": {
+      "message": "Away for {duration}, from {start} to {end}"
+    },
+    "alert_from_to": {
+      "message": "From {start} to {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} has not answered since {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} has answered again since {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} was away for {duration}, from {start} to {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internet is down"
+    },
+    "alert_internet_back": {
+      "message": "Internet is back"
+    },
+    "alert_internet_lan": {
+      "message": "The home network works."
+    },
+    "alert_internet_was": {
+      "message": "Down for {duration}, from {start} to {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Internet was down for {duration}, from {start} to {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internet has been down since {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Meanwhile:"
+    },
+    "alert_late": {
+      "message": "sent late"
+    },
+    "alert_more": {
+      "message": "… and {count} more"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} h {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} h"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{month}-{day} {time}"
     }
   },
   "options": {
@@ -753,6 +843,10 @@
     "supervision_refresh_failed": {
       "title": "Network Center supervision stopped updating",
       "description": "An unexpected reading interrupted the supervision refresh ({error} in {location}). The last published state is kept and the integration retries every 5 seconds. Enable debug logging for Network Center and report the issue if it persists. This issue clears itself when a refresh succeeds."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant can no longer write to its disk",
+      "description": "The disk of Home Assistant is full or read-only. The alerts of Network Center still leave, but settings and history are no longer kept, and what was changed since is lost at the next restart. Free some space, or check the disk. This issue goes away as soon as the disk can be written again."
     }
   }
 }

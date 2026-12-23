@@ -7,7 +7,7 @@ operational state saved beside it. Mixed into the runtime class.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -53,6 +53,7 @@ class MaintenanceState:
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into.
         def publish_fields(self, **fields: Any) -> None: ...
+        def forget_outages(self, present: Collection[str]) -> None: ...
         def refresh(self, _event: Any = None) -> None: ...
 
     def restore_maintenance(self, data: Mapping[str, Any]) -> None:
@@ -250,6 +251,7 @@ class MaintenanceState:
         present = {str(node_id) for node_id in self.topology.nodes}
         self.radio_changes.forget({key for key in (*self.radio_changes.held, *self.radio_changes.candidate) if key[1] in present})
         self.digests.forget_removed(present)
+        self.forget_outages(present)
         self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
 
     @callback

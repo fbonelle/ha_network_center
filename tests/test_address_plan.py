@@ -331,7 +331,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime.hass.async_create_task = MagicMock(side_effect=lambda job, *args: job.close())
         runtime.address_alert = {"enabled": True, "target": None}
         self.assertTrue(runtime.alert_address_change(SWITCH, "Switch", "192.168.1.3", "192.168.1.60", 0, True))
-        message = next(iter(runtime.pending_absences.values()))["message"]
+        message = next(iter(runtime.pending_notices.values()))["message"]
         self.assertEqual(message, "192.168.1.3 → 192.168.1.60 · The address is in the DHCP range: reserve one on the router so that it stops changing")
 
 

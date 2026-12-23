@@ -17,6 +17,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
+from .alert_settings import (
+    ALERT_DEFAULTS, ALERT_QUIET_END, ALERT_QUIET_START, ALERT_SCHEMA, ALERT_SETTINGS, ALERT_TARGETS, ALERTS_LOCAL_ACCEPTED,
+    INTERNET_ALERT, INTERNET_ALERT_MINUTES, OUTAGE_ALERT, OUTAGE_ALERT_MINUTES, AlertSettings,
+)
 from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
 from .coordinator import parse_nodes
 from .equipment_edits import edited_record, still_referenced, tracking, with_setting
@@ -95,6 +99,52 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
     await erase_departed(hass, runtime, erased, selected)
     _LOGGER.info("Removed ignored records: count=%d", len(selected))
     connection.send_result(msg["id"], {"removed": len(selected)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_alerts",
+    vol.Optional("targets"): ALERT_SCHEMA[ALERT_TARGETS],
+    # Both hours, or null for no silent hours.
+    vol.Optional("quiet"): vol.Any(None, vol.All([ALERT_SCHEMA[ALERT_QUIET_START]], vol.Length(min=2, max=2))),
+    vol.Optional("outage"): bool,
+    vol.Optional("outage_minutes"): ALERT_SCHEMA[OUTAGE_ALERT_MINUTES],
+    vol.Optional("internet"): bool,
+    vol.Optional("internet_minutes"): ALERT_SCHEMA[INTERNET_ALERT_MINUTES],
+    vol.Optional("accepted"): bool,
+})
+@websocket_api.require_admin
+@callback
+def set_alerts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Change the common alert settings: who is told, the silent hours, and what is told without a rule.
+
+    Only the settings named are written. A recipient Home Assistant does not hold is refused as
+    ``unknown_recipient``, unless it was already chosen; two equal hours as ``invalid_format``.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    options = dict(entry.options)
+    if any(target not in entry.options.get(ALERT_TARGETS, ()) and not hass.states.get(target) for target in msg.get("targets", ())):
+        connection.send_error(msg["id"], "unknown_recipient", "Unknown notification recipient")
+        return
+    if "quiet" in msg:
+        if msg["quiet"] and msg["quiet"][0] == msg["quiet"][1]:
+            connection.send_error(msg["id"], "invalid_format", "Silent hours start and end at the same time")
+            return
+        for key, hour in zip((ALERT_QUIET_START, ALERT_QUIET_END), msg["quiet"] or (None, None), strict=True):
+            options[key] = hour
+    options.update({key: msg[name] for name, key in (
+        ("targets", ALERT_TARGETS), ("outage", OUTAGE_ALERT), ("outage_minutes", OUTAGE_ALERT_MINUTES), ("internet", INTERNET_ALERT),
+        ("internet_minutes", INTERNET_ALERT_MINUTES), ("accepted", ALERTS_LOCAL_ACCEPTED)) if name in msg})
+    # What equals its default is not stored: a later version may change the default for whoever never touched it.
+    options = {key: value for key, value in options.items()
+               if key not in ALERT_SETTINGS or value not in (None, []) and value != ALERT_DEFAULTS.get(key)}
+    if options != dict(entry.options):
+        # The options listener publishes the settings to every open panel.
+        hass.config_entries.async_update_entry(entry, options=options)
+        settings = AlertSettings.read(options)
+        _LOGGER.info("Alert settings saved: recipients=%d, silent_hours=%s, important=%s, internet=%s",
+                     len(settings.targets), settings.quiet_start is not None, settings.outage, settings.internet)
+    connection.send_result(msg["id"], AlertSettings.read(options).payload())
 
 
 @websocket_api.websocket_command({

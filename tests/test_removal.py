@@ -570,7 +570,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.entry.options["merged_node_aliases"], {"former": ROUTER})
         self.runtime.journal.forget.assert_called_once_with({UUID(key) for key in keys})
         dismissed = {call.args[1] for call in self.dismissed.call_args_list}
-        for shown in ("absence_test_{}", "absence_test_{}_recovery", "address_test_{}", "connected_test_{}"):
+        for shown in ("address_test_{}", "connected_test_{}"):
             self.assertIn("ha_network_center_" + shown.format(NAS), dismissed)
         today = dt_util.now().date().isoformat()
         self.assertIn(f"ha_network_center_test_device:{NAS}_{today}", dismissed, "the daily summary of its own rule")

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from ipaddress import IPv4Address
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.core import HomeAssistant, callback
@@ -71,6 +71,10 @@ class NodeRows:
     thresholds: dict[str, float]
     topology: Topology
 
+    if TYPE_CHECKING:
+        # Defined by the runtime class this is mixed into.
+        def alert_payload(self, node: Node) -> dict[str, Any]: ...
+
     def _node_payload(self, node: Node, entities: Any, now: float, wifi: dict[UUID, dict[str, Any]], wifi_bands: dict[UUID, tuple[Any, Any]], observed_wifi: dict[UUID, str], network_routers: dict[Any, str],
                       estimated_wifi: dict[Any, str], node_traffic: dict[UUID, float],
                       last_wifi: Mapping[UUID, tuple[str, float]]) -> dict[str, Any]:
@@ -101,6 +105,7 @@ class NodeRows:
             "checkin_due": (health.last_checkin + node.expected_checkin_interval + node.checkin_tolerance
                             if health.last_checkin is not None else None),
             **({"absence": self.absences[node.node_id].snapshot()} if node.node_id in self.absences else {}),
+            **self.alert_payload(node),
             "own_status": health.own,
             "effective_status": health.effective,
             "confidence": health.confidence,

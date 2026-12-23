@@ -34,6 +34,9 @@ class SnapshotInputs:
     last_export: float | None
     discovery_settings: dict[str, Any]
     address_alert: dict[str, Any]
+    alert_settings: dict[str, Any]
+    alerts_unreached: list[dict[str, Any]]
+    storage_failed_at: float | None
     network_controls: dict[str, Any]
     address_sweep: dict[str, Any]
     reverse_dns: dict[str, Any]
@@ -81,6 +84,9 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "last_export": inputs.last_export,
         "discovery_settings": inputs.discovery_settings,
         "address_alert": inputs.address_alert,
+        "alert_settings": inputs.alert_settings,
+        "alerts_unreached": inputs.alerts_unreached,
+        "storage_failed_at": inputs.storage_failed_at,
         "network_controls": inputs.network_controls,
         "address_sweep": inputs.address_sweep,
         "reverse_dns": inputs.reverse_dns,
