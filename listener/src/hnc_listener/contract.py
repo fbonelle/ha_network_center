@@ -27,6 +27,7 @@ from typing import Any
 from . import CONTRACT_VERSION, __version__
 from .addresses import FOLLOW, SLOT_PATTERN, SLOTS, compact
 from .channels import band_of, channel_of
+from .logs import LEVELS
 from .strings import text
 from .tracker import NEVER, Client, Radio
 
@@ -39,6 +40,8 @@ LISTENING, IDLE, ERROR = "listening", "idle", "error"
 STATES = (LISTENING, IDLE, ERROR)
 # The unit of what the listener counts in a minute.
 RATE_UNIT = "frames/min"
+# The entity that chooses the level of the log while the listener runs, as the last part of its identifier.
+LOG_LEVEL = "log_level"
 
 
 def _iso(timestamp: float) -> str:
@@ -96,6 +99,14 @@ class Contract:
     @property
     def follow_command_topic(self) -> str:
         return f"{self.base}/{FOLLOW}/set"
+
+    @property
+    def log_level_topic(self) -> str:
+        return f"{self.base}/log_level"
+
+    @property
+    def log_level_command_topic(self) -> str:
+        return f"{self.base}/log_level/set"
 
     def client_topic(self, mac: str, leaf: str) -> str:
         return f"{self.base}/client/{compact(mac)}/{leaf}"
@@ -177,6 +188,18 @@ class Contract:
             "icon": "mdi:radio-tower",
         }
         return self.config_topic("text", FOLLOW), _dump(payload)
+
+    def log_level_config(self) -> tuple[str, str]:
+        """The level the listener logs at, to change while it runs; a restart returns to the level of its settings."""
+        payload = self._common("select", LOG_LEVEL) | {
+            "name": text(self.language, "log_level"),
+            "command_topic": self.log_level_command_topic,
+            "state_topic": self.log_level_topic,
+            "options": list(LEVELS),
+            "entity_category": "config",
+            "icon": "mdi:math-log",
+        }
+        return self.config_topic("select", LOG_LEVEL), _dump(payload)
 
     def client_config(self, mac: str) -> tuple[str, str]:
         object_id = f"client_{compact(mac)}"

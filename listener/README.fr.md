@@ -105,7 +105,52 @@ retenus sous `ha_network_center/listener/<id>/` et
 | `AWAY_AFTER_SECONDS` | `300` | Un client non entendu depuis ce délai est absent (30 à 86 400). |
 | `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). L'écouteur garde au plus 512 clients : au-delà, celui qui est absent depuis le plus longtemps part le premier. |
 | `DWELL_MS` | `250` | Temps passé sur chaque canal quand il y en a plusieurs (120 à 5 000). |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Les journaux ne portent que des comptes, jamais une adresse ni un nom. |
+| `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. L'entité **Niveau de journal** de l'écouteur le change pendant qu'il tourne. Voir [Lire le journal](#lire-le-journal). |
+
+## Lire le journal
+
+`docker logs wifi-listener` (ou votre visionneuse de journaux) montre ce que fait l'écouteur.
+Une ligne dit un fait : le fait en clair, puis ses chiffres sous la forme `clé=valeur`. Le
+journal est en anglais.
+
+| Niveau | Ce qu'il dit |
+| --- | --- |
+| `ERROR` | L'écouteur ne peut plus faire son travail : la carte, la capture, aucune fréquence utilisable, le broker. |
+| `WARNING` | Il fonctionne en dégradé : ce qui est dégradé, et ce qui va se passer. |
+| `INFO` | Sa vie : le démarrage, la carte, le broker, les listes reçues, chaque balayage, une radio trouvée ou passée sur un autre canal, la radio suivie, et une ligne de synthèse toutes les 15 minutes. |
+| `DEBUG` | Ses décisions : chaque passage sur les fréquences, avec les trames entendues sur chacune et la durée d'un saut, la raison d'un balayage, ce qui arrive à chaque client. |
+
+Un démarrage, au niveau `INFO` :
+
+```text
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.11 starting: language=fr away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
+2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
+2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
+2026-12-23 09:00:03 INFO    Sweep of every frequency: reason=no_radio_heard frequencies=38 declared=6
+2026-12-23 09:00:05 INFO    Radio found: radio=1.2 band=5 channel=36 width=80 standard=wifi6
+2026-12-23 09:00:13 INFO    Sweep done: heard=5 of declared=6 on frequencies=3 in 10 s
+2026-12-23 09:00:13 INFO    Not heard in this sweep: radio=1.4
+2026-12-23 09:01:03 INFO    Summary: state=listening broker=connected radios_heard=5 of declared=6 clients_present=7 of known=7 frames_per_minute=4210 dropped_per_minute=0 frequencies=3 following=off published=31
+```
+
+Aucune ligne ne porte d'adresse, de nom de réseau ni de sujet MQTT, à aucun niveau. Une radio
+est désignée par sa place dans les listes qu'écrit Centre réseau : `radio=1.4` est le
+quatrième BSSID de **BSSID à écouter 1**, dans l'ordre où cette entité les affiche dans Home
+Assistant. Un client est désigné par un numéro (`client=12`) qui n'a de sens que jusqu'au
+redémarrage de l'écouteur.
+
+Un balayage dit pourquoi il a lieu : `first_sweep` (le premier), `no_radio_heard` (aucune
+radio entendue), `radio_not_found` (un BSSID déclaré jamais entendu, recherché toutes les
+30 minutes), `radio_silent` (une radio qui n'émet plus là où elle était), `periodic` (toutes
+les six heures) ou `followed_radio_silent` (la radio suivie n'est plus entendue). Un balayage
+qui retrouve les mêmes radios que le précédent n'est dit qu'au niveau `DEBUG` : un écouteur
+hors de portée d'une radio ne se répète pas.
+
+Pour regarder de plus près, choisissez `DEBUG` dans l'entité **Niveau de journal** de
+l'appareil de l'écouteur dans Home Assistant : le changement s'applique aussitôt, sans
+redémarrage. L'écouteur revient au niveau de `LOG_LEVEL` à son redémarrage : un niveau relevé
+pour un diagnostic ne reste pas.
 
 ## Le compte MQTT de l'écouteur
 

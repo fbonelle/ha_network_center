@@ -103,7 +103,48 @@ broker.
 | `AWAY_AFTER_SECONDS` | `300` | A client not heard for this long is away (30–86,400). |
 | `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). The listener keeps at most 512 clients: beyond, the one away for the longest leaves first. |
 | `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Logs carry counts only, never an address or a name. |
+| `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. The **Log level** entity of the listener changes it while it runs. See [Reading the log](#reading-the-log). |
+
+## Reading the log
+
+`docker logs wifi-listener` (or your log viewer) shows what the listener does. One line is one
+fact: the fact in words, then its counts as `key=value`.
+
+| Level | What it says |
+| --- | --- |
+| `ERROR` | The listener cannot do its work: the card, the capture, no usable frequency, the broker. |
+| `WARNING` | It works, degraded: what is degraded, and what happens next. |
+| `INFO` | Its life: the start, the card, the broker, the lists it receives, each sweep, a radio found or on another channel, the radio it follows, and a summary line every 15 minutes. |
+| `DEBUG` | Its decisions: each pass over the frequencies with the frames heard on each and the time a hop takes, why a sweep is due, what happens to each client. |
+
+A start, at `INFO`:
+
+```text
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.11 starting: language=en away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
+2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
+2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
+2026-12-23 09:00:03 INFO    Sweep of every frequency: reason=no_radio_heard frequencies=38 declared=6
+2026-12-23 09:00:05 INFO    Radio found: radio=1.2 band=5 channel=36 width=80 standard=wifi6
+2026-12-23 09:00:13 INFO    Sweep done: heard=5 of declared=6 on frequencies=3 in 10 s
+2026-12-23 09:00:13 INFO    Not heard in this sweep: radio=1.4
+2026-12-23 09:01:03 INFO    Summary: state=listening broker=connected radios_heard=5 of declared=6 clients_present=7 of known=7 frames_per_minute=4210 dropped_per_minute=0 frequencies=3 following=off published=31
+```
+
+No line carries an address, a network name or a topic, at any level. A radio is named by its
+place in the lists Network Center writes: `radio=1.4` is the fourth BSSID of **BSSIDs to
+listen to 1**, in the order that entity shows them in Home Assistant. A client is named by a
+number (`client=12`) that only means something until the listener restarts.
+
+A sweep says why it runs: `first_sweep`, `no_radio_heard`, `radio_not_found` (a declared BSSID
+never heard, looked for again every 30 minutes), `radio_silent` (a radio that stopped
+beaconing where it was), `periodic` (every six hours) or `followed_radio_silent`. A sweep that
+finds the same radios as the one before is only told at `DEBUG`, so a listener out of reach of
+a radio does not repeat itself.
+
+To look closer, choose `DEBUG` in the **Log level** entity of the listener's device in Home
+Assistant: it applies at once and no restart is needed. The listener returns to the level of
+`LOG_LEVEL` when it restarts, so a level raised for a diagnosis does not stay.
 
 ## The broker account
 

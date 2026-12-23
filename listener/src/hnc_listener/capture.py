@@ -126,6 +126,7 @@ class Capture:
         # The decoder checks every frame against the same list, which also covers the frames
         # queued under the former filter.
         self._declared = declared
+        _LOGGER.debug("Kernel filter set: declared=%d instructions=%d", len(declared), len(code) // 8)
 
     def _read(self) -> None:
         sock = self._socket

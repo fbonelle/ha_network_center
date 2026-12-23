@@ -35,6 +35,8 @@ class HopPlan:
     frequencies: tuple[int, ...]
     last_full_sweep: float | None = None
     searched_at: dict[str, float] = field(default_factory=dict)
+    # Why the pass last asked for is a sweep of every frequency, for the log; None when it is none.
+    reason: str | None = None
 
     def cycle(
         self,
@@ -49,13 +51,18 @@ class HopPlan:
         the BSSIDs of the radio to follow, those that are declared: the pass is then the one
         frequency of that radio while it is heard, and a sweep that searches it otherwise.
         """
+        self.reason = None
         if not declared or not self.frequencies:
             return (), False
         if follow:
             found = self.followed_frequency(now, heard, follow)
-            return ((found,), False) if found is not None else (self.frequencies, True)
+            if found is not None:
+                return (found,), False
+            self.reason = "followed_radio_silent"
+            return self.frequencies, True
         focus = sorted({heard[b][0] for b in declared if b in heard and heard[b][0] in self.frequencies})
-        if not focus or self._sweep_due(now, declared, heard):
+        self.reason = self._sweep_due(now, declared, heard) if focus else "no_radio_heard"
+        if self.reason is not None:
             return self.frequencies, True
         return tuple(focus), False
 
@@ -77,14 +84,17 @@ class HopPlan:
             if bssid not in declared:
                 del self.searched_at[bssid]
 
-    def _sweep_due(self, now: float, declared: frozenset[str], heard: Mapping[str, tuple[int, float]]) -> bool:
-        if self.last_full_sweep is None or now - self.last_full_sweep >= FULL_SWEEP_EVERY:
-            return True
+    def _sweep_due(self, now: float, declared: frozenset[str], heard: Mapping[str, tuple[int, float]]) -> str | None:
+        """Why a sweep of every frequency is due, None when none is."""
+        if self.last_full_sweep is None:
+            return "first_sweep"
+        if now - self.last_full_sweep >= FULL_SWEEP_EVERY:
+            return "periodic"
         for bssid in declared:
             found = heard.get(bssid)
             if found is not None and now - found[1] < STALE_AFTER:
                 continue
             searched = self.searched_at.get(bssid)
             if searched is None or now - searched >= RETRY_UNHEARD_AFTER:
-                return True
-        return False
+                return "radio_silent" if found is not None else "radio_not_found"
+        return None

@@ -35,6 +35,8 @@ QoS 1 and retained, except the commands.
 | `bssids/<n>/set` | Command: a new value for slot `n`. Not retained. |
 | `follow` | The BSSIDs of the radio to follow, as the listener applies them; empty for none. |
 | `follow/set` | Command: a new radio to follow. Not retained. |
+| `log_level` | The level the listener logs at: `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
+| `log_level/set` | Command: another level, until the listener restarts. Not retained. |
 | `client/<mac>/state` | `home` or `not_home`. |
 | `client/<mac>/attributes` | Where and when the client was heard (JSON). |
 | `radio/<bssid>/state` | The radio's primary channel number. |
@@ -56,6 +58,7 @@ Home Assistant keeps an identifier a user changed.
 | --- | --- | --- |
 | `text` ×4, configuration | `bssids_1` … `bssids_4` | Pattern `^$\|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$`, at most 255 characters. |
 | `text`, configuration, optional | `follow` | The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none. |
+| `select`, configuration, optional | `log_level` | The level of the listener's log (`DEBUG`, `INFO`, `WARNING`, `ERROR`), chosen in Home Assistant. See [Log](#log). |
 | `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (the capture stopped, or the card accepts none of the frequencies to listen on), declared as the options of an `enum` sensor; attributes from `info`. |
 | `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
 | `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
@@ -334,6 +337,29 @@ every six hours. With a radio to follow (see above) the listener stays on that r
 and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
 away from its own: the listener goes by the channel the beacon announces. The listener
 transmits nothing: monitor mode only receives.
+
+## Log
+
+A listener keeps a log for the person who runs it. Whatever its level, a line carries no
+address, no BSSID, no network name, no host or user name and no topic: counts, states, bands,
+channels and error types only. A radio is named by its place in the slots (`1.3` is the third
+BSSID of slot 1, in the order its `text` entity shows them), a client by a number that only
+means something for the run in progress. The libraries a listener uses stay at `WARNING`
+whatever its level: an MQTT library that logs each message writes its topic, and the topics
+carry the addresses.
+
+| Level | What it says |
+| --- | --- |
+| `ERROR` | The listener cannot do its work: the card, the capture, no usable frequency, the broker. |
+| `WARNING` | It works, degraded: what is degraded, and what happens next. |
+| `INFO` | Its life: the start, the card, the broker session, the lists received, each sweep, a radio found or on another channel, the radio it follows, each recovery, the stop, and a summary line at a steady interval. |
+| `DEBUG` | Its decisions and their counts: each pass over the frequencies, why a sweep is due, the kernel filter, what happens to each client. |
+
+A listener that offers it announces a `select` entity, `log_level`, whose command
+(`log_level/set`, one of the four levels) changes the level while it runs. The level of its
+settings applies again at the next start, when the listener publishes it on `log_level`: a
+level raised for a diagnosis does not outlive it. Home Assistant writes that command when a
+person chooses a level; Network Center neither reads nor writes this entity.
 
 ## What is never published
 

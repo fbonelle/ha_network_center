@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import logging
 import os
 import tempfile
 import time
@@ -18,6 +19,7 @@ from unittest import mock
 import aiomqtt
 
 from hnc_listener import __main__ as entry
+from hnc_listener import logs
 from hnc_listener import service as service_module
 from hnc_listener.capture import Event
 from hnc_listener.config import load
@@ -520,7 +522,9 @@ class Health(unittest.TestCase):
                 mock.patch.dict(os.environ, {"LOG_LEVEL": "verbose"}), mock.patch.object(entry.asyncio, "run", return_value=0) as run:
             run.side_effect = lambda coroutine: (coroutine.close(), 0)[1]
             self.assertEqual(entry.main(), 0)
-        self.assertEqual(logging_setup.call_args.kwargs["level"], "INFO", "an unknown level falls back to INFO")
+        self.addCleanup(logging.getLogger(logs.ROOT).setLevel, logging.NOTSET)
+        self.assertEqual(logs.current_level(), "INFO", "an unknown level falls back to INFO")
+        self.assertEqual(logging_setup.call_args.kwargs["level"], logging.WARNING, "the libraries stay at WARNING")
 
 
 if __name__ == "__main__":
