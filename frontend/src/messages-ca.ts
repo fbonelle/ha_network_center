@@ -516,6 +516,7 @@ const topologyMessagesCa = {
     "no_results": "Cap resultat",
     "clear": "Esborra la cerca",
     "none_pending": "Cap associació pendent",
+    "device_gone": "Aquest equip ja no és a l’inventari.",
     "publish": "Entitats per crear a Home Assistant",
     "save_thresholds": "Desa els paràmetres de supervisió",
     "end_maintenance": "Acaba el manteniment",

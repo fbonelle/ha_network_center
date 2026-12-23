@@ -1,5 +1,6 @@
 """The notification of a new device: its facts, its wording, what the probes add and how it is sent."""
 import asyncio
+import gc
 import json
 import string
 from pathlib import Path
@@ -171,7 +172,7 @@ class WordingTests(TestCase):
         self.assertEqual(notice.title, "3 new devices")
         self.assertEqual(notice.lines, ("• plug-living — Example Devices, Wi-Fi 2.4\u00a0GHz, Hall access point, 192.0.2.47",
                                         "• android-7 — private address, Wi-Fi, Attic, 192.0.2.61", f"• Example Devices — {GLOBAL.upper()}"))
-        self.assertEqual((notice.path, notice.action), ("/ha_network_center?view=inventory", "See the new devices"))
+        self.assertEqual((notice.path, notice.action), ("/ha_network_center?view=inventory&category=new_devices", "See the new devices"))
         many = compose([{"name": f"Device {n}"} for n in range(MOST_DEVICES + 4)], words())
         self.assertEqual((len(many.lines), many.lines[-1]), (MOST_DEVICES + 1, "… and 4 more"))
 
@@ -202,7 +203,12 @@ class WordingTests(TestCase):
                          {key: value for key, value in self.plug.items() if key not in ("band", "at")})
         for damaged in (None, [], "x", {}, {"name": 5}, {"key": "mac"}):
             self.assertIsNone(decode_facts(damaged))
-        self.assertNotIn("at", decode_facts({"name": "x", "at": 10**400}))
+        # A time no calendar holds, before the epoch or far ahead of the clock is no time.
+        now = dt_util.utcnow().timestamp()
+        for at in (10**400, 1e18, 1e12, -1e18, -1, 0, float("nan"), float("inf"), True, "x", now + 86_400 * 2):
+            with self.subTest(at=at):
+                self.assertEqual(decode_facts({"name": "x", "at": at}), {"name": "x"})
+        self.assertEqual(decode_facts({"name": "x", "at": now + 60}), {"name": "x", "at": now + 60})
 
 
 class SendTests(IsolatedAsyncioTestCase):
@@ -340,6 +346,61 @@ class IdentifyTests(IsolatedAsyncioTestCase):
             await self.target.flush_pending()
         self.assertEqual(self.sent.await_count, 2)
         self.assertNotIn("private text", str(logs.output))
+
+    async def test_an_error_after_the_wait_is_told_by_its_type_and_never_by_its_text(self):
+        release = asyncio.Event()
+
+        async def late(_rows):
+            await release.wait()
+            raise OSError("private text")
+
+        self.addresses.identify_new = late
+        unread = []
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, context: unread.append(context))
+        self.queue()
+        with patch.object(monitor, "IDENTIFY_SECONDS", 0.01):
+            await self.target.flush_pending()
+        self.assertEqual(self.sent.await_count, 1)
+        with self.assertLogs(monitor._LOGGER, "WARNING") as logs:
+            release.set()
+            await asyncio.sleep(0.01)
+        gc.collect()
+        await asyncio.sleep(0)
+        self.assertEqual(logs.records[0].getMessage(), "New device identification failed: error=OSError")
+        self.assertEqual(unread, [], "an error nobody reads is written by Python with its whole text")
+
+    async def test_a_scan_asked_by_hand_answers_before_its_notification_leaves(self):
+        self.release = asyncio.Event()
+        self.target.store.async_save = AsyncMock()
+        self.queue()
+        with patch.object(self.target, "_scan", AsyncMock(return_value={"rows": []})):
+            self.assertEqual(await asyncio.wait_for(self.target.scan_now(), 0.5), {"rows": []})
+            await asyncio.sleep(0.01)
+            self.assertEqual((len(self.asked), self.sent.await_count), (1, 0), "asked in the background, still waited for")
+            self.release.set()
+            await asyncio.sleep(0.01)
+            self.assertEqual((self.sent.await_count, self.target.outputs), (1, []))
+            # A delivery that fails is told by its type, and what it held stays saved.
+            with patch.object(self.target, "flush_pending", side_effect=OSError("private text")), \
+                    self.assertLogs(monitor._LOGGER, "WARNING") as logs:
+                await self.target.scan_now()
+                await asyncio.sleep(0.01)
+            self.assertNotIn("private text", str(logs.output))
+            # An unload meanwhile leaves the delivery to the next start.
+            self.target.stop()
+            with patch.object(self.target, "flush_pending") as flush:
+                await self.target.scan_now()
+                await asyncio.sleep(0)
+                flush.assert_not_called()
+
+    async def test_a_notification_that_cannot_be_written_holds_none_behind_it(self):
+        self.queue()
+        self.target.found.clear()
+        self.target.outputs[0]["devices"][0]["at"] = 1e18
+        with self.assertLogs(monitor._LOGGER, "WARNING"):
+            await self.target.flush_pending()
+        self.assertEqual(self.sent.await_args.args[2], f"New device: {GLOBAL}")
+        self.assertEqual(self.target.outputs, [])
 
     async def test_a_notification_kept_over_a_restart_tells_its_facts_and_damaged_ones_its_names(self):
         self.queue()

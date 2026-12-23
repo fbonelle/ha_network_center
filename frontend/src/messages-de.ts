@@ -516,6 +516,7 @@ const topologyMessagesDe = {
     "no_results": "Keine Treffer",
     "clear": "Suche löschen",
     "none_pending": "Keine offenen Zuordnungen",
+    "device_gone": "Dieses Gerät ist nicht mehr im Inventar.",
     "publish": "In Home Assistant anzulegende Entitäten",
     "save_thresholds": "Überwachungseinstellungen speichern",
     "end_maintenance": "Wartung beenden",

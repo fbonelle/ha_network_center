@@ -516,6 +516,7 @@ const topologyMessagesNl = {
     "no_results": "Geen resultaten",
     "clear": "Zoekopdracht wissen",
     "none_pending": "Geen openstaande koppelingen",
+    "device_gone": "Dit apparaat staat niet meer in de inventaris.",
     "publish": "Aan te maken entiteiten in Home Assistant",
     "save_thresholds": "Bewakingsinstellingen opslaan",
     "end_maintenance": "Onderhoud beëindigen",

@@ -57,7 +57,9 @@ First seen at 15:16
 
 Several devices take one line each, ten at most, followed by the count of the others.
 
-**Open the record.** On a phone with the Home Assistant companion app, touching the notification opens the record of the device in the inventory, and so does its **Open the record** button. The Home Assistant notification carries the same link. The other recipients (mail, file, ntfy…) receive the text. The panel is reserved for administrators: on the phone of another user, the page does not open. When two phones carry the same name in Home Assistant, they receive the text without the button.
+**What leaves your home.** The whole message, the IP and MAC addresses and the name of your Wi-Fi network included, goes to every recipient you choose. An email account, a push service or an ntfy server outside your home receives it too: choose recipients you would let read it. Without a recipient, the message stays in Home Assistant.
+
+**Open the record.** On a phone with the Home Assistant companion app, touching the notification opens the record of the device in the inventory, and so does its **Open the record** button. The Home Assistant notification carries the same link. If you added the device meanwhile, the link opens the record of its equipment; if the inventory no longer holds it, the panel says so. A message about several devices opens the **New** category. A window with unsaved changes stays open and warns you: open the link again to go on without saving. The other recipients (mail, file, ntfy…) receive the text. The panel is reserved for administrators: on the phone of another user, the page does not open. When two phones carry the same name in Home Assistant, they receive the text without the button.
 
 ### Device history in Home Assistant
 

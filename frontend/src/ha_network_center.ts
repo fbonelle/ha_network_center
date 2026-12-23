@@ -167,7 +167,7 @@ class LanTopologyView extends HTMLElement {
     if (subject.node_id && this.snapshot?.nodes.some(n => n.node_id === subject.node_id)) return this.showRecord(subject.node_id);
     if (!subject.key) return false;
     this.networkInventory.localize(this.messages);
-    return this.networkInventory.openEquipment(subject.key);
+    return await this.networkInventory.openEquipment(subject.key) ?? false;
   });
   discoverySettings = new DiscoverySettings(() => this.current);
   // The discovery settings shown as a window: a second set of the same controls.
@@ -614,10 +614,13 @@ class LanTopologyView extends HTMLElement {
 
   // Home Assistant went to an address of the panel while the panel is open (the link of a
   // notification): the view it names, then the record it names. An address of another page
-  // says nothing here. Before the first revision, that revision reads the address.
+  // says nothing here. Before the first revision, that revision reads the address. An
+  // inventory window with unsaved changes stays and warns: the link opened again goes on.
   panelPath = "";
   readonly followPanelNavigation = () => {
     if (location.pathname !== this.panelPath) return;
+    const names = this.navigation.fromAddress() ?? new URLSearchParams(location.search).get("equipment");
+    if (!names || !this.networkInventory.leaveRecord()) return;
     this.followPanelAddress();
     if (this.snapshot) this.openAddressedEquipment(this.snapshot);
   };

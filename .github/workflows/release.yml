@@ -286,11 +286,15 @@ jobs:
           fi
           tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)
           test "$tagged_commit" = "$GITHUB_SHA"
+          # The bundle holds the archive of the listener image, verified above; the release does not,
+          # since the image goes to the registry: its checksums name only the files it carries.
+          mkdir "$RUNNER_TEMP/published"
+          grep -v '  listener-image\.tar\.gz$' SHA256SUMS > "$RUNNER_TEMP/published/SHA256SUMS"
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes \
             "ha_network_center-$VERSION.zip" "ha_network_center-$VERSION.zip.sha256" \
             ha_network_center.zip ha_network_center.zip.sha256 \
-            frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml qualification.json SHA256SUMS \
+            frontend-sbom.cdx.json runtime-sbom.cdx.json frontend-coverage.json backend-coverage.xml qualification.json "$RUNNER_TEMP/published/SHA256SUMS" \
             listener-sbom.cdx.json
       - name: Publish the qualified listener image
         # The archive checked above is loaded and pushed as it was qualified; the digest the

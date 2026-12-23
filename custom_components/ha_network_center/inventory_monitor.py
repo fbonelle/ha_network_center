@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+    from .addresses import AddressMonitor
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(minutes=5)
@@ -264,10 +265,41 @@ class InventoryMonitor:
             self.error = True
 
     async def scan(self, *, automatic: bool = False) -> dict[str, Any]:
-        """Scan the inventory; a failure is told in the Journal (once per episode for the scheduled scans)."""
+        """Scan the inventory, then deliver what it found; a failure is told in the Journal (once per episode for the scheduled scans)."""
+        return await self._told(automatic, deliver=True)
+
+    async def scan_now(self) -> dict[str, Any]:
+        """The scan an administrator asks: the inventory is given as soon as it is saved.
+
+        What the scan found is delivered in the background: neither a device asked before its
+        notification nor a slow recipient makes the administrator wait.
+        """
+        snapshot = await self._told(False, deliver=False)
+        if not self.closed:
+            self.entry.async_create_background_task(self.hass, self._deliver_found(), "ha_network_center discovery delivery")
+        return snapshot
+
+    async def _deliver_found(self) -> None:
+        """Deliver what a scan saved; what cannot be delivered now stays saved for the next scan."""
+        try:
+            await self.flush_pending()
+        except Exception as err:  # noqa: BLE001 - nobody waits for this task: its error is told here, by its type
+            _LOGGER.warning("Discovery delivery failed: error=%s", type(err).__name__)
+
+    def _stopped(self, automatic: bool) -> bool:
+        """Whether the scan in progress no longer has to go on: an unload, or its switch turned off for a scheduled one."""
+        return self.closed or (automatic and not self.entry.options.get(AUTO_DISCOVERY))
+
+    async def _told(self, automatic: bool, *, deliver: bool) -> dict[str, Any]:
+        """Run one scan, with the Journal line of its failure."""
         self.stage = "inventory"
         try:
-            return await self._scan(automatic=automatic)
+            snapshot = await self._scan(automatic=automatic)
+            if deliver and not self._stopped(automatic):
+                # Outside the scan lock: a slow recipient delays only this caller, never other
+                # scans, reports or the unload, and the saved records are replayed after an interruption.
+                await self.flush_pending()
+            return snapshot
         except Exception as err:
             if automatic:
                 runtime = getattr(self.entry, "runtime_data", None)
@@ -293,7 +325,7 @@ class InventoryMonitor:
                 arp_neighbors, include_virtual=self.entry.options.get(VIRTUAL_NEIGHBORS, False)))
             self.stage = "inventory"
             snapshot = preview(self.hass, self.entry, neighbors)
-            if self.closed or (automatic and not self.entry.options.get(AUTO_DISCOVERY)):
+            if self._stopped(automatic):
                 return snapshot
             rows = presentation(snapshot)["rows"]
             seen, changes = sightings(rows, self.seen or ())
@@ -370,7 +402,7 @@ class InventoryMonitor:
             self.error = False
             if automatic and runtime is not None:
                 runtime.run_log.add("discovery", now.timestamp(), {"runs": 1, "new": found})
-            if self.closed or (automatic and not self.entry.options.get(AUTO_DISCOVERY)):
+            if self._stopped(automatic):
                 return snapshot
             if changes:
                 _LOGGER.info("Inventory changes detected: equipment=%d, sources=%d, duration_ms=%d",
@@ -378,9 +410,6 @@ class InventoryMonitor:
             elif not automatic:
                 # A manual scan is a lifecycle event worth timing; scheduled scans stay quiet.
                 _LOGGER.debug("Manual inventory scan completed: rows=%d, duration_ms=%d", len(rows), (monotonic() - started) * 1000)
-        # Deliver outside the scan lock: a slow recipient delays only this caller, never other
-        # scans, reports or the unload, and the saved records are replayed after an interruption.
-        await self.flush_pending()
         return snapshot
 
     async def flush_pending(self) -> None:
@@ -449,6 +478,13 @@ class InventoryMonitor:
             _LOGGER.warning("Details of a new device unavailable: error=%s", type(err).__name__)
             return {"key": row["key"], "name": " ".join(row["name"].splitlines()), "at": now}
 
+    async def _ask(self, addresses: AddressMonitor, rows: list[dict[str, Any]]) -> None:
+        """Ask new devices; a failure is told by its type, whether the notification still waits for it or not."""
+        try:
+            await addresses.identify_new(rows)
+        except Exception as err:  # noqa: BLE001 - what the probes cannot say withholds no notification
+            _LOGGER.warning("New device identification failed: error=%s", type(err).__name__)
+
     async def identify(self, item: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
         """Ask new devices with the probes turned on before they are told, and complete their facts.
 
@@ -459,15 +495,13 @@ class InventoryMonitor:
         addresses = getattr(getattr(self.entry, "runtime_data", None), "address_monitor", None)
         if addresses is None or not addresses.probes.enabled() or not self.entry.options.get(DISCOVERY_NOTIFICATIONS):
             return item
-        asked = self.entry.async_create_background_task(self.hass, addresses.identify_new(rows), "ha_network_center new device identification")
+        asked = self.entry.async_create_background_task(self.hass, self._ask(addresses, rows), "ha_network_center new device identification")
         stopped = create_task(self.stopping.wait())
         try:
             done, _ = await wait({asked, stopped}, timeout=IDENTIFY_SECONDS, return_when=FIRST_COMPLETED)
         finally:
             stopped.cancel()
-        if asked in done and not asked.cancelled() and (error := asked.exception()) is not None:
-            _LOGGER.warning("New device identification failed: error=%s", type(error).__name__)
-        elif asked not in done:
+        if asked not in done:
             _LOGGER.debug("New device identification still running: the notification leaves without it")
         found = item.get("devices") or [{} for _row in rows]
         return {**item, "devices": [self.describe(row, facts.get("at", dt_util.utcnow().timestamp()))
@@ -481,8 +515,13 @@ class InventoryMonitor:
         """
         language = self.hass.config.language
         words = Words(await async_get_translations(self.hass, language, "exceptions", [DOMAIN]), language)
-        # A record an earlier version queued holds the names alone.
-        notice = compose(item.get("devices") or [{"name": name} for name in item["names"]], words)
+        # A record an earlier version queued holds the names alone; so is one told whose facts no sentence can hold.
+        names = [{"name": name} for name in item["names"]]
+        try:
+            notice = compose(item.get("devices") or names, words)
+        except Exception as err:  # noqa: BLE001 - a notification that cannot be written must not hold those behind it
+            _LOGGER.warning("New device notification told by its names only: error=%s", type(err).__name__)
+            notice = compose(names, words)
         targets = self.entry.options.get(DISCOVERY_NOTIFY_TARGETS, [])
         if external and targets and await send_notice(self.hass, targets, notice.title, notice.text, notice.path, notice.action, "discovery"):
             return

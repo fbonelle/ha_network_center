@@ -261,9 +261,12 @@ BSSIDs from Network Center, finds the declared radios on both bands with their c
 generation and protection, publishes the clients it hears, and uses about 6 % of one
 processor core and 50 MB of memory.
 
-Not checked on a real card yet: what version 2026.12.3.11 adds (listening on a wide channel,
-following an announced change of channel, multi-link clients, networks hosted by another
-beacon), 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
+With version 2026.12.3.11, the same card also listened on 80 MHz channels. It refused 160 MHz,
+and the listener went on with 80 MHz, as it does for any width a card refuses. It used about
+2 % of one processor core and 35 MB of memory, and dropped no frame.
+
+Not checked on a real card yet: following an announced change of channel, multi-link clients,
+networks hosted by another beacon, 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
 otherwise, [open an issue](https://github.com/fbonelle/ha_network_center/issues) with the log
 of the listener at `DEBUG`, which carries no address.
 

@@ -70,8 +70,9 @@ class ViewNavigation {
    * Writes the view shown into the page address. The first writing rewrites the address the
    * panel opened with, so that Back leaves the panel; each later change of view is a history
    * step, so that Back and Forward move between views. An equipment the opening address named
-   * is read once, and leaves the address at the first change of view. An address naming a
-   * view the panel does not have opens the default view, and `takeNotice` says so once.
+   * is read once, as is a category of the inventory: both leave the address at the first
+   * change of view. An address naming a view the panel does not have opens the default view,
+   * and `takeNotice` says so once.
    */
   writeAddress() {
     if (this.shown === this.written) return;
@@ -82,7 +83,7 @@ class ViewNavigation {
       this.unknownNamed = true;
     }
     url.searchParams.set("view", this.shown);
-    if (this.written !== undefined) url.searchParams.delete("equipment");
+    if (this.written !== undefined) for (const opening of ["equipment", "category"]) url.searchParams.delete(opening);
     if (this.written === undefined) this.address.replace(url.href);
     else this.address.push(url.href);
     this.written = this.shown;

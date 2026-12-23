@@ -106,6 +106,18 @@ class InventoryRecordDialog {
   close() { if (this.shell?.open) this.shell.dialog.close(); }
 
   /**
+   * Closes for another record an address names, as its own close button does: unsaved changes
+   * keep the window and warn once. A window that stands behind the record of its equipment
+   * keeps its changes without a warning nobody could see. Whether the way is free.
+   */
+  leave() {
+    if (!this.shell?.open) return true;
+    if (this.shell.dialog.inert && this.dirty()) return false;
+    this.shell.requestClose();
+    return !this.isOpen;
+  }
+
+  /**
    * Steps aside while the record of its equipment stands in the same place: the window stays
    * open, its staged changes kept, but is neither seen nor reached until it comes back.
    */

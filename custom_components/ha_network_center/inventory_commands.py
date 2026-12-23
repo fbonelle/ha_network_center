@@ -225,7 +225,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
     if not (entry := _entry(hass, connection, msg)):
         return
     monitor = entry.runtime_data.inventory_monitor
-    scanned = await monitor.scan() if msg["scan"] and not msg.get("decision") else None
+    scanned = await monitor.scan_now() if msg["scan"] and not msg.get("decision") else None
     neighbors = None if scanned or "arp" in entry.options.get(DISABLED_SOURCES, ()) else await hass.async_add_executor_job(partial(
         arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
     if entry.state is not ConfigEntryState.LOADED:

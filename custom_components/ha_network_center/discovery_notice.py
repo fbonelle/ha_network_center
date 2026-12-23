@@ -40,6 +40,8 @@ if TYPE_CHECKING:
 # The devices one notification describes; the others of the scan are counted. A push service cuts a longer text.
 MOST_DEVICES = 10
 _LONGEST_TEXT = 80
+# How far ahead of the clock the time of a discovery may lie: the clock of the host can have been set back since.
+_CLOCK_TOLERANCE_SECONDS = 86_400.0
 # The facts kept with a waiting notification, all texts but the time of the discovery and the private address.
 _TEXTS = ("key", "name", "inventory_name", "named_by", "manufacturer", "model", "mac", "ip", "link", "band",
           "access_point", "network", "router", "interface_of")
@@ -180,8 +182,9 @@ def decode_facts(value: Any) -> dict[str, Any] | None:
     facts: dict[str, Any] = {field: text for field in _TEXTS if isinstance(text := value.get(field), str) and text}
     if value.get("private") is True:
         facts["private"] = True
-    if is_finite(value.get("at")):
-        facts["at"] = float(value["at"])
+    # A time a calendar cannot hold, or later than now, is none: the notice then leaves its line out.
+    if is_finite(at := value.get("at")) and 0 < at <= dt_util.utcnow().timestamp() + _CLOCK_TOLERANCE_SECONDS:
+        facts["at"] = float(at)
     return facts if "name" in facts else None
 
 
@@ -261,5 +264,6 @@ def compose(devices: Sequence[Mapping[str, Any]], words: Words) -> Notice:
         lines = [_summary(facts, words) for facts in devices[:MOST_DEVICES]]
         if len(devices) > MOST_DEVICES:
             lines.append(words.say("more", count=len(devices) - MOST_DEVICES))
+        query["category"] = "new_devices"
         title, action = words.say("titles", count=len(devices)), words.say("open_all")
     return Notice(title, tuple(lines), f"/{DOMAIN}?{urlencode(query)}", action or DOMAIN)

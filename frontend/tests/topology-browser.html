@@ -391,7 +391,7 @@
           if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",publish:["band"]},
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources") return {
@@ -1372,6 +1372,48 @@
           noticed.close();
           await settle();
         }
+        // The device was added since: its key changed, its address stands for it, and its equipment
+        // record opens. One the inventory no longer holds is told, and nothing opens.
+        const linked = (equipment, category) => {
+          const link = new URL(inventoryAddress);
+          if (equipment) link.searchParams.set("equipment", equipment);
+          if (category) link.searchParams.set("category", category);
+          return link.href;
+        };
+        window.wiredRecord = true;
+        await followed(linked("mac:02:00:00:00:00:30"));
+        const addedWindow = panelRoot.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+        assert(addedWindow?.querySelector("dialog.detail-dialog").open && addedWindow.querySelector("#lan-node-details").textContent === devices[3] &&
+          !panelRoot.querySelector("dialog.inventory-record")?.open, "The link of an added device must open the record of its equipment");
+        addedWindow.querySelector(".inspector-close").click();
+        await settle();
+        // An equipment without a record in view, an ignored one, opens in the inventory.
+        assert((await followed(linked("mac:02:00:00:00:00:10")))?.open, "The link of an added device without a record must open its inventory record");
+        panelRoot.querySelector("dialog.inventory-record").close();
+        await settle();
+        await followed(linked("mac:02:00:00:00:00:99"));
+        assert(!panelRoot.querySelector("dialog.inventory-record")?.open && panelRoot.textContent.includes("Cet appareil n’est plus dans l’inventaire."),
+          "The link of a device the inventory no longer holds must say so");
+        // Several new devices open their category, whatever category was in view.
+        inventoryAction(/^Configurés · /).click();
+        await followed(linked("", "new_devices"));
+        assert(inventoryAction(/^Nouveaux · /).getAttribute("aria-pressed") === "true", "The link of several devices must open the new ones");
+        window.wiredRecord = false;
+        // Unsaved changes keep their window and warn once, as its close button does; the link
+        // opened again goes on.
+        const inventoryView = panelRoot.host.networkInventory;
+        inventoryView.record.open(["sample"], "sample", "known");
+        await settle();
+        const editedDialog = panelRoot.querySelector("dialog.inventory-record");
+        editedDialog.querySelector('.nc-segmented [data-value="observe"]').click();
+        await settle();
+        await followed(notice.href);
+        assert(editedDialog.open && !editedDialog.textContent.includes("Uplink interface") &&
+          editedDialog.querySelector('[role="alert"]')?.textContent.includes("Modifications non enregistrées"), "A link must not drop unsaved changes without a warning");
+        const goneOn = await followed(notice.href);
+        assert(goneOn?.open && goneOn.textContent.includes("Uplink interface"), "The link opened again must go on");
+        goneOn.close();
+        await settle();
         // A page opened from a file cannot change its path: the panel is told it stands at another one.
         const panelPath = panelRoot.host.panelPath;
         panelRoot.host.panelPath = "/another-page";

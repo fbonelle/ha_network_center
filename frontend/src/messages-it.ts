@@ -516,6 +516,7 @@ const topologyMessagesIt = {
     "no_results": "Nessun risultato",
     "clear": "Cancella ricerca",
     "none_pending": "Nessuna associazione in attesa",
+    "device_gone": "Questo dispositivo non è più nell’inventario.",
     "publish": "Entità da creare in Home Assistant",
     "save_thresholds": "Salva impostazioni di monitoraggio",
     "end_maintenance": "Termina manutenzione",

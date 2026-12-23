@@ -38,7 +38,7 @@ test("a change of view is told, and the tab of several views opens the last one 
 });
 
 test("the first writing rewrites the opening address, each later change is one history step", () => {
-  const {address, steps} = page("https://ha.example/ha_network_center?equipment=n1");
+  const {address, steps} = page("https://ha.example/ha_network_center?equipment=n1&category=new_devices");
   const navigation = new ViewNavigation("overview", views, address);
   navigation.writeAddress();
   assert.equal(steps.length, 1);
@@ -51,6 +51,7 @@ test("the first writing rewrites the opening address, each later change is one h
   assert.equal(steps[1][0], "push");
   assert.equal(viewOf(steps[1][1]), "wifi");
   assert.equal(new URL(steps[1][1]).searchParams.get("equipment"), null, "the equipment leaves at the first change");
+  assert.equal(new URL(steps[1][1]).searchParams.get("category"), null, "so does the category of the inventory");
 });
 
 test("an address naming a view the panel has opens it; an unknown one is said once", () => {

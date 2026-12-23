@@ -57,15 +57,22 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
   }
 }
 
-// The record the panel's address names, over the view it names: read with the first revision,
-// then each time Home Assistant brings the open panel to such an address.
+// The record the panel's address names, over the view it names, or the new devices of the
+// inventory: read with the first revision, then each time Home Assistant brings the open panel
+// to such an address. A device added since opens the record of its equipment, and one the
+// inventory no longer holds is told.
 function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snapshot) {
-  const key = new URLSearchParams(location.search).get("equipment");
-  if (!key) return;
+  const named = new URLSearchParams(location.search), key = named.get("equipment");
+  if (!key) {
+    if (this.view === "inventory" && named.get("category") === "new_devices") this.networkInventory.showCategory("new_devices");
+    return;
+  }
   const configured = snapshot.nodes.some(n => n.node_id === key);
   if (this.view === "administration" || !configured) {
     this.networkInventory.localize(this.messages);
-    void this.networkInventory.openEquipment(key);
+    void this.networkInventory.openEquipment(key, false, nodeId => this.showRecord(nodeId)).then(found => {
+      if (found === false) this.showToast(this.messages.panel_tasks.device_gone);
+    });
   }
   if (this.view === "topology" && configured) {
     this.render();

@@ -57,7 +57,9 @@ Vu pour la première fois à 15:16
 
 Plusieurs appareils prennent une ligne chacun, dix au plus, suivies du nombre des autres.
 
-**Voir la fiche.** Sur un téléphone avec l’application Home Assistant, toucher la notification ouvre la fiche de l’appareil dans l’inventaire, tout comme son bouton **Voir la fiche**. La notification de Home Assistant porte le même lien. Les autres destinataires (courriel, fichier, ntfy…) reçoivent le texte. Le panneau est réservé aux administrateurs : sur le téléphone d’un autre utilisateur, la page ne s’ouvre pas. Si deux téléphones portent le même nom dans Home Assistant, ils reçoivent le texte sans le bouton.
+**Ce qui sort de chez vous.** Le message entier, adresses IP et MAC et nom de votre réseau Wi-Fi compris, part vers chaque destinataire que vous choisissez. Une boîte de courriel, un service de notification ou un serveur ntfy hors de chez vous le reçoit donc aussi : choisissez des destinataires à qui vous le laisseriez lire. Sans destinataire, le message reste dans Home Assistant.
+
+**Voir la fiche.** Sur un téléphone avec l’application Home Assistant, toucher la notification ouvre la fiche de l’appareil dans l’inventaire, tout comme son bouton **Voir la fiche**. La notification de Home Assistant porte le même lien. Si vous avez ajouté l’appareil entre-temps, le lien ouvre la fiche de son équipement ; si l’inventaire ne le contient plus, le panneau le dit. Un message sur plusieurs appareils ouvre la catégorie **Nouveaux**. Une fenêtre dont les changements ne sont pas enregistrés reste ouverte et vous prévient : ouvrez de nouveau le lien pour continuer sans enregistrer. Les autres destinataires (courriel, fichier, ntfy…) reçoivent le texte. Le panneau est réservé aux administrateurs : sur le téléphone d’un autre utilisateur, la page ne s’ouvre pas. Si deux téléphones portent le même nom dans Home Assistant, ils reçoivent le texte sans le bouton.
 
 ### Historique par équipement dans Home Assistant
 
