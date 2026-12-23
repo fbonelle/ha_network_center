@@ -60,6 +60,14 @@ secrets:
     file: ./mqtt_password
 ```
 
+The image is published under two tags. Its exact version (`2026.12.3.10`) is the one
+qualified with the integration of the same number: use it to stay on a version you chose, and
+change it when you update the integration. `latest` follows the highest version released: use
+it to follow the releases without editing the file. A listener and an integration
+of different releases work together while they share the version of the
+[listener contract](../docs/listener-contract.md) (1 today), within which a release only adds
+fields; update both before relying on what a release adds.
+
 `docker compose up -d`, then the **Wi-Fi listener** device appears in Home Assistant under
 Settings → Devices & services → MQTT. Stopping the container puts the card back in station
 mode. The image carries a health check: `docker ps` shows the container `unhealthy` when the

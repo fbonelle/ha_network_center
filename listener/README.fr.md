@@ -61,6 +61,15 @@ secrets:
     file: ./mqtt_password
 ```
 
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.10`) est celle
+qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
+et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
+publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
+intégration de versions différentes fonctionnent ensemble tant qu'ils partagent la version du
+[contrat de l'écouteur](../docs/listener-contract.md) (1 aujourd'hui), au sein de laquelle une
+version ne fait qu'ajouter des champs ; mettez les deux à jour avant de compter sur ce qu'une
+version ajoute.
+
 `docker compose up -d`, puis l'appareil **Écouteur Wi-Fi** apparaît dans Home Assistant sous
 Paramètres → Appareils et services → MQTT. Arrêter le conteneur remet la carte en mode
 station. L'image porte un contrôle de santé : `docker ps` indique le conteneur `unhealthy`
