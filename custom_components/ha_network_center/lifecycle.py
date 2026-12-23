@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from asyncio import Task
@@ -35,6 +36,8 @@ DEPENDENT_FIELDS = tuple(key for keys in DEPENDENTS.values() for key in keys)
 # How long a record may get back what it lost: as long as Home Assistant itself keeps what it deleted.
 LOST_KEEP_SECONDS = 30 * 86400
 IDENTITIES = "source_registry_ids"
+# How long the registry changes that follow a reconciliation are gathered before the next one.
+SETTLE_SECONDS = 1
 
 
 def _follow_fields(record: dict[str, Any], fields: Collection[str], entity: Callable[[str], str | None]) -> None:
@@ -406,6 +409,8 @@ class RegistryLifecycle:
         self.hass = hass
         self.entry = entry
         self.pending: Task[None] | None = None
+        # Something changed since the last reconciliation started.
+        self.again = False
 
     @callback
     def start(self) -> None:
@@ -438,8 +443,20 @@ class RegistryLifecycle:
 
     @callback
     def schedule(self) -> None:
+        self.again = True
         if self.pending is None or self.pending.done():
-            self.pending = self.entry.async_create_background_task(self.hass, self.apply(), "Reconcile topology registry bindings")
+            self.pending = self.entry.async_create_background_task(self.hass, self.run(), "Reconcile topology registry bindings")
+
+    async def run(self) -> None:
+        """Reconcile at once, then once for everything that changed within the settle time.
+
+        Removing a branch, or an integration, removes its entities one by one, and each is a
+        change of the registry: read apart, each would cost a whole reconciliation.
+        """
+        while self.again:
+            self.again = False
+            await self.apply()
+            await asyncio.sleep(SETTLE_SECONDS)
 
     async def apply(self) -> None:
         from .coordinator import parse_nodes

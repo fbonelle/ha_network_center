@@ -14,6 +14,7 @@ from uuid import UUID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
+from .alert_rules import DailyDigests
 from .attachment_changes import AttachmentTracker
 from .finite import is_finite
 from .radio_changes import RadioChangeTracker
@@ -32,6 +33,7 @@ class MaintenanceState:
     attachments: AttachmentTracker
     radio_changes: RadioChangeTracker
     entry_id: str
+    digests: DailyDigests
     global_maintenance: bool
     global_maintenance_until: float | None
     hass: HomeAssistant
@@ -236,6 +238,19 @@ class MaintenanceState:
                 self.global_maintenance = False
                 self.global_maintenance_until = None
             self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+
+    @callback
+    def forget_removed(self) -> None:
+        """Drop at once what is kept of the equipment that left the topology, and save it.
+
+        A refresh does it too, but none runs while supervision is paused.
+        """
+        self.expire_maintenance(dt_util.utcnow().timestamp())
+        self.attachments.forget(self.topology.nodes)
+        present = {str(node_id) for node_id in self.topology.nodes}
+        self.radio_changes.forget({key for key in (*self.radio_changes.held, *self.radio_changes.candidate) if key[1] in present})
+        self.digests.forget_removed(present)
+        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
 
     @callback
     def set_maintenance(

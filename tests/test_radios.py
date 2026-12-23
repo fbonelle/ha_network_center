@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import probatio as vol
@@ -456,10 +457,10 @@ class CommandTests(TestCase):
         runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None, publish_fields=MagicMock(),
                                   address_findings={"address_gaps": [], "stale_ignored": [{"node_id": PUMP, "name": "Heat pump"}]})
         self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="entry",
-                                     data={"nodes": nodes or records(), "observer_node_id": observer})
+                                     data={"nodes": nodes or records(), "observer_node_id": observer}, options={})
         self.hass = MagicMock()
         self.hass.config_entries.async_entries.return_value = [self.entry]
-        self.hass.config_entries.async_update_entry.side_effect = lambda entry, data: setattr(entry, "data", data)
+        self.hass.config_entries.async_update_entry.side_effect = lambda entry, **values: vars(entry).update(values)
         target = MagicMock()
         target.user.is_admin = True
         return target
@@ -508,13 +509,19 @@ class CommandTests(TestCase):
 
         nodes = records(PUMP={"inventory_hidden": True}, CELLAR={"inventory_hidden": True})
         target = self.setup(nodes, observer=CELLAR)
-        with patch.object(commands, "record_change") as journal:
+        run = commands.remove_ignored.__wrapped__.__wrapped__
+        erased = object()
+        with (patch.object(commands, "record_change") as journal, patch.object(commands, "read_neighbors", AsyncMock(return_value=())),
+              patch.object(commands, "departing", return_value=(erased, {"alert_rules": {}})) as departing,
+              patch.object(commands, "erase_departed", AsyncMock(return_value=True)) as erase):
             for number, (ids, code) in enumerate((([CLIENT], "invalid_format"), ([CELLAR], "in_use"),
                                                   ([str(UUID(int=99))], "not_found")), 1):
-                commands.remove_ignored.__wrapped__(self.hass, target, {"id": number, "node_ids": ids})
+                asyncio.run(run(self.hass, target, {"id": number, "node_ids": ids}))
                 self.assertEqual(target.send_error.call_args.args[1], code)
             self.assertEqual(len(self.entry.data["nodes"]), 6)
-            commands.remove_ignored.__wrapped__(self.hass, target, {"id": 5, "node_ids": [PUMP]})
+            asyncio.run(run(self.hass, target, {"id": 5, "node_ids": [PUMP]}))
+        self.assertEqual(departing.call_args.args[2], [PUMP])
+        self.assertEqual((erase.await_args.args[2:], self.entry.options["alert_rules"]), ((erased, [PUMP]), {}), "what goes with the record goes too")
         self.assertEqual([node["node_id"] for node in self.entry.data["nodes"] if node["node_id"] == PUMP], [])
         target.send_result.assert_called_once_with(5, {"removed": 1})
         self.assertEqual((journal.call_args.args[2], journal.call_args.kwargs["sources"]), ("equipment_removed", ["panel"]))

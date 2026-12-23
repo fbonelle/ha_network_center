@@ -36,7 +36,7 @@ from .backup_steps import BackupSteps
 from .discovery_steps import DiscoverySteps
 from .equipment_edits import parent_choices
 from .equipment_form import EquipmentForm
-from .equipment_removal import Removal, erase, read_neighbors
+from .equipment_removal import Removal, erase_departed, read_neighbors
 from .event import record_change
 from .flow_base import entity_field, seconds_field, select_field
 from .provider_settings import DISABLED_SOURCES, source_catalog
@@ -180,21 +180,21 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             erased = removal.erased([self.removing], dt_util.utcnow().timestamp())
             try:
                 left, observer_left = removal.without([self.removing], user_input.get("parent_id") or None)
-                options = removal.options([self.removing], left)
-                self._apply_graph(left, observer_left)
+                # The records and the options in one write: what follows waits for the discovery
+                # and the broker, and a setting saved meanwhile must not be written over.
+                self._apply_graph(left, observer_left, removal.options([self.removing], left))
             except ValueError:
                 return self.async_abort(reason="configuration_changed")
             if (runtime := getattr(entry, "runtime_data", None)) is not None:
                 # The removal has its own Journal line: the rule that goes with it is no setting saved.
-                runtime.settings_seen = watched(options, entry.data)
-                await runtime.inventory_monitor.erase(erased.keys, erased.macs, erased.traces)
-                await erase(self.hass, runtime, erased, [self.removing])
+                runtime.settings_seen = watched(entry.options, entry.data)
+                await erase_departed(self.hass, runtime, erased, [self.removing])
             _LOGGER.info("Removed topology node: direct_children=%d, observer_cleared=%s",
                          len(children), observer == self.removing)
             gone: dict[str, Any] = next((r for r in records if r["node_id"] == self.removing), {})
             record_change(self.hass, entry.entry_id, "equipment_removed", key=self.removing, name=gone.get("name", ""),
                           sources=["options"], node=self.removing)
-            return self.async_create_entry(title="", data=options)
+            return self.async_create_entry(title="", data=dict(entry.options))
         return self.async_show_form(step_id="confirm_remove", data_schema=vol.Schema({
             vol.Optional("parent_id"): select_field(parents),
         } if children and parents else {}), description_placeholders={

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -86,6 +86,14 @@ class DailyDigests:
                               and type(v) is int and v > 0}
                     if values:
                         self.rows.setdefault(scope, {})[day] = values
+
+    def forget_removed(self, present: Collection[str]) -> None:
+        """Drop the counters of the equipment that is no longer in the topology."""
+        gone = [scope for scope in self.rows if scope.partition(":")[0] in ("device", "network") and scope.partition(":")[2] not in present]
+        for scope in gone:
+            del self.rows[scope]
+        if gone:
+            self.store.async_delay_save(lambda: self.rows, 1)
 
     def record(self, scope: str, kind: str, day: str) -> None:
         row = self.rows.setdefault(scope, {}).setdefault(day, {})

@@ -314,6 +314,24 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(remaining[PRINTER]["parent_id"], ROUTER)
         self.assertIsNone(entry.data["observer_node_id"])
 
+    def test_a_setting_saved_while_the_broker_is_told_is_kept(self):
+        """The records and the options go in one write, before anything is awaited."""
+        flow, entry = options_flow()
+        entry.options = {"alert_rules": {f"device:{PRINTER}": {}}, "failure_grace_seconds": 60}
+        run(flow.async_step_remove_node({"node_id": PRINTER}))
+
+        async def meanwhile(*_args):
+            self.assertEqual(entry.options["alert_rules"], {}, "already written")
+            entry.options = {**entry.options, "failure_grace_seconds": 777}
+
+        entry.runtime_data = MagicMock()
+        entry.runtime_data.import_lock.locked.return_value = False
+        with patch.object(removal, "presentation", return_value={"rows": []}), patch.object(removal, "preview"), \
+                patch.object(removal.er, "async_get"), patch.object(config_flow, "read_neighbors", AsyncMock(return_value=[])), \
+                patch.object(config_flow, "erase_departed", side_effect=meanwhile):
+            saved = run(flow.async_step_confirm_remove({}))
+        self.assertEqual(saved["data"], {"alert_rules": {}, "failure_grace_seconds": 777})
+
     def test_removal_aborts_after_a_concurrent_change(self):
         flow, entry = options_flow()
         run(flow.async_step_remove_node({"node_id": PRINTER}))

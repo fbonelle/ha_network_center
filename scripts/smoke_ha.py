@@ -750,6 +750,9 @@ async def main():
         # Use a dedicated container with no published port.
         await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}}, hass)
         await hass.async_start()
+        from custom_components.ha_network_center import lifecycle
+        # Each registry change is checked right after it: nothing is gathered here.
+        lifecycle.SETTLE_SECONDS = 0
         try:
             result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
             assert result["type"] == FlowResultType.FORM, result

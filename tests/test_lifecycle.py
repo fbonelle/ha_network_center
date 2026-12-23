@@ -1,8 +1,9 @@
 """Verify offline and live binding reconciliation without modifying external entities."""
 
+import asyncio
 from types import SimpleNamespace
-from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.ha_network_center import lifecycle
 
@@ -265,6 +266,28 @@ class LifecycleTests(TestCase):
             {"kind": "alert_rule_removed", "key": "former", "name": "Former router", "node": "former", "facts": {"scope": "network"}}])
         self.assertEqual(rules.keys() - updated["alert_rules"].keys(), {"device:removed", "network:former"}, "the stored rules are not edited in place")
 
+
+
+class SettleTests(IsolatedAsyncioTestCase):
+    """Removing a branch removes its entities one by one: that is not one reconciliation each."""
+
+    async def test_what_changes_together_is_reconciled_twice_at_most(self):
+        entry = MagicMock()
+        entry.async_create_background_task.side_effect = lambda hass, work, name: asyncio.create_task(work)
+        target = lifecycle.RegistryLifecycle(MagicMock(), entry)
+        target.apply = AsyncMock()
+        with patch.object(lifecycle, "SETTLE_SECONDS", 0.02):
+            target.schedule()
+            await asyncio.sleep(0)
+            target.apply.assert_awaited_once()
+            for _ in range(300):
+                target.schedule()
+                await asyncio.sleep(0)
+            await target.pending
+            self.assertEqual(target.apply.await_count, 2, "at once, then once for all that followed")
+            target.schedule()
+            await target.pending
+        self.assertEqual(target.apply.await_count, 3, "a later change is reconciled again")
 
 
 class LostSourceReviewTests(TestCase):

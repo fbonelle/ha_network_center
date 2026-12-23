@@ -22,7 +22,7 @@ import random
 import unittest
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
@@ -178,6 +178,40 @@ def import_setup(nodes=()):
     connection = MagicMock()
     connection.user.is_admin = True
     return hass, entry, connection
+
+
+class ImportRemovalTests(unittest.IsolatedAsyncioTestCase):
+    """A record an import leaves out is removed for good, except from the copy the import has just made."""
+
+    async def test_a_record_left_out_is_erased_with_what_was_decided_about_it(self):
+        kept, gone = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
+        hass, entry, connection = import_setup([{"node_id": kept, "yaml_key": "router", "name": "Router", "node_type": "router"},
+                                                {"node_id": gone, "yaml_key": "nas", "name": "NAS", "parent_id": kept}])
+        entry.options = {"identity_profiles": {gone: {"model": "Synthetic"}}}
+        hass.config_entries.async_update_entry.side_effect = lambda target, data, options: vars(target).update(data=data, options=options)
+        text = f"schema_version: 1\nnodes:\n  router:\n    id: {kept}\n    name: Router\n    role: router\n"
+        copy = SimpleNamespace(async_save=AsyncMock(), async_load=AsyncMock())
+        copy.async_save.side_effect = lambda document: setattr(copy.async_load, "return_value", document)
+        erased = object()
+
+        def departing(_hass, target, removed, records, _neighbors):
+            self.assertEqual((removed, [record["node_id"] for record in records]), ([gone], [kept]))
+            return erased, {**target.options, "identity_profiles": {}}
+
+        with (patch.object(transfer_commands, "_serves", return_value=True), patch.object(transfer_commands, "import_backup", return_value=copy),
+              patch.object(transfer_commands, "read_neighbors", AsyncMock(return_value=())), patch.object(transfer_commands, "record_change"),
+              patch.object(transfer_commands, "departing", side_effect=departing),
+              patch.object(transfer_commands, "erase_departed", AsyncMock(return_value=True)) as erase):
+            message = {"id": 1, "yaml": text, "mode": "replace"}
+            await _run(transfer_commands.import_topology, hass, connection, message)
+            erase.assert_not_awaited()
+            confirmation = connection.send_result.call_args.args[1]["confirmation"]
+            hass.started.clear()
+            await _run(transfer_commands.import_topology, hass, connection, {**message, "confirmation": confirmation})
+        self.assertTrue(connection.send_result.call_args.args[1]["applied"])
+        self.assertEqual(entry.options, {"identity_profiles": {}})
+        erase.assert_awaited_once_with(hass, entry.runtime_data, erased, [gone], backups=False)
+        self.assertFalse(entry.runtime_data.import_lock.locked())
 
 
 class ImportBoundaryTests(unittest.IsolatedAsyncioTestCase):

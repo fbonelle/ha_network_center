@@ -57,33 +57,61 @@ def identifiers(parts: Iterable[Mapping[str, Any]], keys: Iterable[str]) -> tupl
     return names, {mac for part in parts for mac in part.get("macs", ())}
 
 
-def trace(salt: str, parts: Iterable[Mapping[str, Any]], keys: Iterable[str], at: float) -> dict[str, Any] | None:
-    """The trace of a removed device; None when nothing identifies it, a record typed by hand for instance."""
+def trace(salt: str, parts: Iterable[Mapping[str, Any]], keys: Iterable[str], at: float,
+          shared: Collection[str] = ()) -> dict[str, Any] | None:
+    """The trace of a removed device; None when nothing identifies it, a record typed by hand for instance.
+
+    A MAC address it shares with an equipment that stays (``shared``) says nothing of which is
+    which: it is left out.
+    """
     parts = list(parts)
     names, macs = identifiers(parts, keys)
+    macs = macs.difference(shared)
     if not names and not macs:
         return None
     return {"keys": sorted(_digests(salt, names)), "macs": sorted(_digests(salt, macs)), "at": at,
             "held": sorted(set().union(*(_cached(salt, part) for part in parts)))}
 
 
-def _names(salt: str, item: Mapping[str, Any], row: Mapping[str, Any]) -> bool:
-    """Whether a row is this removed device: one of its keys, or no other MAC address than its own."""
-    keys = _digests(salt, filter(None, (row["key"], row.get("device"))))
-    return not keys.isdisjoint(item["keys"]) or (bool(row["macs"]) and _digests(salt, row["macs"]) <= set(item["macs"]))
+class Traces:
+    """The traces of the removed devices, found from an inventory row by its identifiers.
 
+    An inventory holds hundreds of rows and up to ``MAX_REMOVED`` traces: each identifier is
+    digested once and looked up, never compared with every trace.
+    """
 
-def _seen_again(salt: str, item: Mapping[str, Any], row: Mapping[str, Any]) -> bool:
-    """Whether a row of a removed device shows it on the network again."""
-    return bool(row.get("seen_now")) or not _cached(salt, row) <= set(item["held"])
+    def __init__(self, salt: str, removed: Iterable[Mapping[str, Any]]) -> None:
+        self.salt = salt
+        self.removed = list(removed)
+        self.by_key: dict[str, list[int]] = {}
+        self.by_mac: dict[str, list[int]] = {}
+        for index, item in enumerate(self.removed):
+            for key in item["keys"]:
+                self.by_key.setdefault(key, []).append(index)
+            for mac in item["macs"]:
+                self.by_mac.setdefault(mac, []).append(index)
 
+    def names(self, key: str) -> bool:
+        """Whether a registry or inventory key is the one of a removed device."""
+        return bool(self.by_key) and digest(self.salt, key) in self.by_key
 
-def left_out(salt: str, row: Mapping[str, Any], removed: Collection[Mapping[str, Any]]) -> bool:
-    """Whether a row stays out of the inventory: a removed device, without a record, that nothing sees."""
-    if row["node"]:
-        return False
-    mine = [item for item in removed if _names(salt, item, row)]
-    return bool(mine) and not any(_seen_again(salt, item, row) for item in mine)
+    def of(self, row: Mapping[str, Any]) -> list[int]:
+        """The traces a row is the device of: one of its keys, or no other MAC address than its own."""
+        found = {index for key in _digests(self.salt, filter(None, (row["key"], row.get("device")))) for index in self.by_key.get(key, ())}
+        if macs := _digests(self.salt, row["macs"]):
+            found.update(set.intersection(*(set(self.by_mac.get(mac, ())) for mac in macs)))
+        return sorted(found)
+
+    def seen_again(self, index: int, row: Mapping[str, Any], cached: Collection[str]) -> bool:
+        """Whether a row of a removed device shows it on the network again; ``cached`` are the addresses the caches give for it."""
+        return bool(row.get("seen_now")) or not set(cached) <= set(self.removed[index]["held"])
+
+    def leaves_out(self, row: Mapping[str, Any]) -> bool:
+        """Whether a row stays out of the inventory: a removed device, without a record, that nothing sees."""
+        if row["node"] or not (mine := self.of(row)):
+            return False
+        cached = _cached(self.salt, row)
+        return not any(self.seen_again(index, row, cached) for index in mine)
 
 
 def settle(salt: str, removed: Iterable[Mapping[str, Any]], rows: Collection[Mapping[str, Any]], unread: Collection[str],
@@ -95,15 +123,24 @@ def settle(salt: str, removed: Iterable[Mapping[str, Any]], rows: Collection[Map
     more leaves no trace. An address that is no longer cached stops counting as held, unless
     its source was not read (``unread``): once it comes back, so does the device.
     """
+    traces = Traces(salt, removed)
     listed = _digests(salt, registered)
-    kept = []
-    for item in removed:
-        mine = [row for row in rows if _names(salt, item, row)]
-        if any(row["node"] or _seen_again(salt, item, row) for row in mine):
+    current: dict[int, set[str]] = {}
+    ended = set()
+    for row in rows:
+        if not (mine := traces.of(row)):
             continue
-        current = set().union(*(_cached(salt, row) for row in mine))
-        held = [value for value in item["held"] if value in current or value.partition(" ")[0] in unread]
-        if mine or held or not listed.isdisjoint(item["keys"]):
+        cached = _cached(salt, row)
+        for index in mine:
+            current.setdefault(index, set()).update(cached)
+            if row["node"] or traces.seen_again(index, row, cached):
+                ended.add(index)
+    kept = []
+    for index, item in enumerate(traces.removed):
+        if index in ended:
+            continue
+        held = [value for value in item["held"] if value in current.get(index, ()) or value.partition(" ")[0] in unread]
+        if index in current or held or not listed.isdisjoint(item["keys"]):
             kept.append({**item, "held": held})
     return kept
 

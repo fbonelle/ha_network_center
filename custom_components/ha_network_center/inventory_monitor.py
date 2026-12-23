@@ -30,6 +30,8 @@ from .network_info import add_vendors
 from .network_inventory import arp_neighbors, presentation, preview
 from .notifications import send_notice
 from .provider_settings import DISABLED_SOURCES
+from .listener_forget import forget_clients
+from .network_sources import bssid
 from .removed_devices import MAX_REMOVED, decode_trace, settle
 from .run_log import failure_line
 from .store_writes import GroupedWrites
@@ -196,6 +198,8 @@ class InventoryMonitor:
         self.recognized: set[str] = set()
         # The traces of the removed devices a source still names, until something sees them again.
         self.removed: list[dict[str, Any]] = []
+        # The MAC addresses of removed clients whose listener messages the broker could not clear yet.
+        self.to_forget: set[str] = set()
         self.next: str | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
@@ -215,6 +219,8 @@ class InventoryMonitor:
                 self.removed, unreadable = decode_list(data.get("removed"), decode_trace)
                 if unreadable:
                     _LOGGER.warning("Set aside unreadable traces of removed devices: count=%d", unreadable)
+                waiting = data.get("to_forget")
+                self.to_forget = {mac for raw in waiting if isinstance(raw, str) and (mac := bssid(raw))} if isinstance(waiting, list) else set()
                 if data.get("seen", ()) is None:
                     # Devices were removed before the first scan: the baseline is still to establish.
                     self.writes.loaded(self.current())
@@ -557,7 +563,8 @@ class InventoryMonitor:
         return self.payload(self.seen, self.addresses, self.last, self.count, self.days, self.recognized)
 
     def payload(self, seen: Collection[str] | None, addresses: dict[str, Any], last: str | None, count: int, days: dict[str, Any], recognized: Collection[str]) -> dict[str, Any]:
-        return {"seen": None if seen is None else sorted(seen), "removed": self.removed, "addresses": addresses, "last": last, "count": count,
+        return {"seen": None if seen is None else sorted(seen), "removed": self.removed,
+                **({"to_forget": sorted(self.to_forget)} if self.to_forget else {}), "addresses": addresses, "last": last, "count": count,
                 "days": days, "recognized": sorted(recognized), "pending": self.pending, "outputs": self.outputs}
 
     def _still_removed(self, snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -574,6 +581,7 @@ class InventoryMonitor:
 
     async def follow_removed(self, snapshot: Mapping[str, Any]) -> None:
         """Follow the removed devices in an address reading, whatever the discovery switch."""
+        await self._finish_forgetting()
         if not self.removed:
             return
         async with self.lock:
@@ -581,6 +589,26 @@ class InventoryMonitor:
             if kept != self.removed and not self.closed:
                 self.removed = kept
                 await self.writes.save()
+
+    async def forget_later(self, macs: Collection[str]) -> None:
+        """Keep the clients whose listener messages the broker could not clear, for the next readings to try again."""
+        async with self.lock:
+            self.to_forget.update(macs)
+            await self.keep_erased()
+
+    async def _finish_forgetting(self) -> None:
+        """Clear from the broker what it was out of reach for when a device was removed.
+
+        A device added again since then is one of the equipment: what its listener says of it stays.
+        """
+        if not self.to_forget or self.closed:
+            return
+        declared = {mac for record in self.entry.data.get("nodes", []) for mac in record.get("mac_addresses", ())}
+        if not await forget_clients(self.hass, self.to_forget - declared) or self.closed:
+            return
+        async with self.lock:
+            self.to_forget = set()
+            await self.keep_erased()
 
     @callback
     def forget(self, keys: Collection[str], macs: Collection[str], traces: Sequence[dict[str, Any]]) -> None:

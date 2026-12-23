@@ -136,6 +136,8 @@ class Service:
         # The removals the broker has not received yet, in order: a client or a radio forgotten
         # while no broker was connected stays to remove, or its entity would outlive it.
         self._removals: dict[tuple[Kind, str], None] = {}
+        # The clients whose announcement the broker acknowledged: one it holds no more was removed.
+        self._received: set[str] = set()
         # The clients and radios one of whose messages the broker did not acknowledge: they
         # are published again, whole, until it does.
         self._unsent: dict[tuple[Kind, str], None] = {}
@@ -347,6 +349,8 @@ class Service:
         if not self._restored:
             pending = await self._restore(client)
             self._restored = True
+        else:
+            await self._forget_withdrawn(client)
         self._client = client
         self._mqtt_down_since = None
         # Everything is announced again below: nothing is left to publish again from the last session.
@@ -402,7 +406,15 @@ class Service:
 
         Returns the removals of the radios kept for BSSIDs no longer declared.
         """
-        found = await self._read_retained(client)
+        contract = self._require_contract()
+        found = await self._read_retained(client, [
+            f"{contract.base}/bssids/+",
+            contract.follow_topic,
+            f"{contract.base}/client/+/attributes",
+            f"{contract.base}/client/+/state",
+            f"{contract.base}/radio/+/attributes",
+            f"{contract.base}/radio/+/measures",
+        ])
         self._take_back(found)
         # A client taken back was placed by the last run: its first move is told from there.
         self._client_places = {mac: _client_place(known) for mac, known in self._tracker.clients.items()}
@@ -424,21 +436,43 @@ class Service:
                             found.set_aside, withdrawn, found.cut)
         return removals
 
-    async def _read_retained(self, client: aiomqtt.Client) -> _Retained:
-        """Read what the broker retained under the listener's topics, until it falls silent.
+    async def _forget_withdrawn(self, client: aiomqtt.Client) -> None:
+        """Forget the clients removed from Network Center while this listener had no session.
+
+        The command to forget them is not retained and was lost, but their messages were cleared
+        from the broker. A client the broker had received and holds no more was therefore
+        removed: announced again from memory, it would come back without having been heard. One
+        that is still there is met again at its next frame. A broker that lost everything,
+        the BSSID lists included, says nothing: all is then announced again.
+        """
+        if not self._received:
+            return
+        base = self._require_contract().base
+        found = await self._read_retained(client, [f"{base}/bssids/+", f"{base}/client/+/state"])
+        if found.cut or not found.slots:
+            return
+        gone = sorted((self._received & self._tracker.clients.keys()) - found.seen_clients)
+        for mac in gone:
+            self._drop_client(mac)
+            # Cleared once more: whatever is left of it goes too.
+            self._removals[Kind.CLIENT, mac] = None
+        if gone:
+            _LOGGER.info("Forgot clients removed from Network Center while the broker was out of reach: count=%d", len(gone))
+
+    def _drop_client(self, mac: str) -> None:
+        """Erase one client from the memory of the listener, its number and its place in the log included."""
+        self._tracker.forget(mac)
+        self._received.discard(mac)
+        self._client_numbers.pop(mac, None)
+        self._client_places.pop(mac, None)
+
+    async def _read_retained(self, client: aiomqtt.Client, topics: list[str]) -> _Retained:
+        """Read what the broker retained under ``topics``, until it falls silent.
 
         Retained messages arrive right after a subscription: the reading ends after
         ``_RESTORE_QUIET`` without one, and is cut after ``_RESTORE_LONGEST`` whatever arrives.
         """
         contract = self._require_contract()
-        topics = [
-            f"{contract.base}/bssids/+",
-            contract.follow_topic,
-            f"{contract.base}/client/+/attributes",
-            f"{contract.base}/client/+/state",
-            f"{contract.base}/radio/+/attributes",
-            f"{contract.base}/radio/+/measures",
-        ]
         for topic in topics:
             await client.subscribe(topic, qos=1)
         found = _Retained()
@@ -531,9 +565,7 @@ class Service:
             _LOGGER.warning("A list of clients to forget was refused: it does not follow the slot form")
             return
         for mac in sorted(clients):
-            self._tracker.forget(mac)
-            self._client_numbers.pop(mac, None)
-            self._client_places.pop(mac, None)
+            self._drop_client(mac)
             await self._publish_change(Change(Kind.CLIENT, mac, Action.REMOVE))
         _LOGGER.info("Forgot clients removed from Network Center: count=%d", len(clients))
 
@@ -606,6 +638,8 @@ class Service:
             # Kept until every message of the removal has reached the broker: the next session sends it again.
             self._removals[change.kind, change.key] = None
             self._unsent.pop((change.kind, change.key), None)
+            if change.kind is Kind.CLIENT:
+                self._received.discard(change.key)
             topics = contract.client_removal(change.key) if change.kind is Kind.CLIENT else contract.radio_removal(change.key)
             if all([await self._publish(topic, "") for topic in topics]):
                 del self._removals[change.kind, change.key]
@@ -625,7 +659,10 @@ class Service:
                 sent.append((contract.client_topic(change.key, "state"), HOME if client.home else NOT_HOME))
             if change.action in (Action.ANNOUNCE, Action.ATTRIBUTES):
                 sent.append((contract.client_topic(change.key, "attributes"), client_attributes(client, radio, self._time.wall)))
-            return all([await self._publish(topic, payload) for topic, payload in sent])
+            received = all([await self._publish(topic, payload) for topic, payload in sent])
+            if received and change.action is Action.ANNOUNCE:
+                self._received.add(change.key)
+            return received
         found = self._tracker.radios.get(change.key)
         if found is None:
             return True

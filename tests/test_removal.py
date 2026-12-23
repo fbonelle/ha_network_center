@@ -9,16 +9,17 @@ from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import State
+from homeassistant.util import dt as dt_util
 
 from custom_components.ha_network_center import equipment_removal as removal
-from custom_components.ha_network_center import inventory_monitor, listener_forget, network_inventory
+from custom_components.ha_network_center import inventory_monitor, listener_forget, network_inventory, removed_devices
 from custom_components.ha_network_center import removal_commands as commands
 from custom_components.ha_network_center.coordinator import parse_nodes
 from custom_components.ha_network_center.equipment_edits import branch_of, parent_choices, without_records
 from custom_components.ha_network_center.inventory_monitor import InventoryMonitor
 from custom_components.ha_network_center.listeners import given_bssids
 from custom_components.ha_network_center.network_inventory import inventory_rows, presentation, preview
-from custom_components.ha_network_center.removed_devices import decode_trace, left_out, settle, trace
+from custom_components.ha_network_center.removed_devices import Traces, decode_trace, settle, trace
 from custom_components.ha_network_center.setting_changes import setting_changes, watched
 from custom_components.ha_network_center.storage import IncidentJournal
 
@@ -90,6 +91,10 @@ def item(*parts, keys=(), at=100.0):
     return trace(SALT, parts or [row()], keys, at)
 
 
+def left_out(salt, found, removed):
+    return Traces(salt, removed).leaves_out(found)
+
+
 class TraceTests(TestCase):
     def test_a_trace_reads_as_nothing(self):
         kept = item(row(device="registry", ip_sources={"192.0.2.5": ["arp"]}))
@@ -129,6 +134,24 @@ class TraceTests(TestCase):
         self.assertEqual(settle(SALT, [item()], [row(NAS, node=NAS)], (), ["device"]), [])
         self.assertEqual(settle(SALT, [item()], [], (), []), [])
         self.assertEqual(settle(SALT, [item()], [], (), ["device"]), [item()], "Home Assistant still holds the device")
+
+    def test_an_address_shared_with_an_equipment_that_stays_is_no_part_of_the_trace(self):
+        kept = trace(SALT, [row(macs=[MACS["nas"], MACS["phone"]])], (), 100.0, {MACS["phone"]})
+        self.assertEqual(len(kept["macs"]), 1)
+        self.assertIsNotNone(settle(SALT, [kept], [row(PHONE, node=PHONE, macs=[MACS["phone"]]), row()], (), []),
+                             "the equipment that stays does not end it")
+        self.assertEqual(len(settle(SALT, [kept], [row(PHONE, node=PHONE, macs=[MACS["phone"]]), row()], (), [])), 1)
+
+    def test_the_traces_are_looked_up_and_never_compared_one_by_one(self):
+        """600 rows against 500 traces once took half a second of Home Assistant's loop."""
+        kept = [item(row(f"gone{number}", macs=[f"02:00:00:01:{number // 256:02x}:{number % 256:02x}"])) for number in range(500)]
+        traces = Traces(SALT, kept)
+        with patch.object(removed_devices, "digest", wraps=removed_devices.digest) as digested:
+            self.assertEqual(sum(traces.leaves_out(row(f"row{number}", macs=[f"02:00:00:02:00:{number:02x}"])) for number in range(200)), 0)
+        self.assertLessEqual(digested.call_count, 400, "each identifier of a row is digested once, whatever the number of traces")
+        self.assertTrue(traces.names("gone7"))
+        self.assertFalse(traces.names("row7"))
+        self.assertFalse(Traces("", ()).names("row7"))
 
     def test_a_record_typed_by_hand_leaves_no_trace(self):
         self.assertIsNone(trace(SALT, [row(NAS, node=NAS, macs=[])], (), 1.0))
@@ -183,6 +206,33 @@ class InventoryTests(TestCase):
         self.assertNotIn("set_aside", presentation(view), "the rows set aside never leave the backend")
         self.states["device_tracker.phone"] = State("device_tracker.phone", "home", {"source_type": "router"})
         self.assertEqual([row["key"] for row in preview(self.hass, self.entry)["rows"]], ["phone"])
+
+    def test_a_router_tracker_without_a_device_brings_a_removed_device_back(self):
+        """Some router integrations publish their clients without a device: they see them all the same."""
+        lone = Obj(entity_id="device_tracker.lone", unique_id="lone", platform="tplink_router", device_id=None, disabled_by=None)
+        neighbour = [(MACS["tablet"], "192.0.2.42")]
+        with patch.object(network_inventory.er, "async_get", return_value=Obj(entities={"lone": lone}, async_get=lambda key: None)):
+            self.states["device_tracker.lone"] = State("device_tracker.lone", "not_home", {"source_type": "router", "mac": MACS["tablet"].upper()})
+            key = "mac:" + MACS["tablet"]
+            self.monitor.removed = [item({**inventory_rows(self.hass, self.entry, neighbour)[key], "reports": []})]
+            self.assertNotIn(key, inventory_rows(self.hass, self.entry, neighbour))
+            for state, attributes, seen in (("home", {"source_type": "gps", "mac": MACS["tablet"]}, False), ("home", {"source_type": "router"}, False),
+                                            ("home", {"source_type": "router", "mac": "nothing"}, False),
+                                            ("home", {"source_type": "router", "mac": MACS["tablet"].upper()}, True)):
+                self.states["device_tracker.lone"] = State("device_tracker.lone", state, attributes)
+                self.assertEqual(key in inventory_rows(self.hass, self.entry, neighbour), seen, attributes)
+            self.entry.options = {"disabled_network_sources": ["tplink_router"]}
+            self.assertNotIn(key, inventory_rows(self.hass, self.entry, neighbour), "a source turned off sees nothing")
+
+    def test_a_removed_report_is_not_attached_again_by_its_address(self):
+        """An administrator had said it is another device than the equipment of the same address, then removed it."""
+        self.states["device_tracker.phone"] = State("device_tracker.phone", "not_home", {"source_type": "router"})
+        self.entry.data = {"nodes": [{"node_id": NAS, "name": "NAS", "mac_addresses": [MACS["phone"]]}]}
+        self.assertEqual(list(inventory_rows(self.hass, self.entry)), [NAS], "a new report of that address is attached")
+        self.monitor.removed = [trace(SALT, [row("phone", device="phone", macs=[MACS["phone"]])], (), 100.0, {MACS["phone"]})]
+        aside = []
+        rows = inventory_rows(self.hass, self.entry, (), aside)
+        self.assertEqual((list(rows), [found["key"] for found in aside], rows[NAS]["trackers"]), ([NAS], ["phone"], []))
 
     def test_a_retained_listener_tracker_brings_nothing_back_until_the_client_is_heard(self):
         """A listener's discovery message stays on the broker long after the client left."""
@@ -297,6 +347,29 @@ class MonitorTests(IsolatedAsyncioTestCase):
         self.store.async_save.assert_awaited_once()
 
 
+    async def test_what_the_broker_could_not_clear_is_tried_again_at_the_next_readings(self):
+        target = self.monitor()
+        target.entry.data = {"nodes": [{"node_id": NAS, "mac_addresses": [MACS["nas"]]}]}
+        await target.forget_later([MACS["nas"], MACS["phone"]])
+        stored = self.store.async_save.call_args.args[0]
+        self.assertEqual(stored["to_forget"], [MACS["nas"], MACS["phone"]])
+        self.store.async_load.return_value = {**stored, "to_forget": [*stored["to_forget"], 5, "phone"]}
+        again = self.monitor()
+        again.entry.data = target.entry.data
+        await again.restore()
+        self.assertEqual(again.to_forget, {MACS["nas"], MACS["phone"]}, "kept across a restart, what is no address set aside")
+        reading = {"rows": [], "set_aside": [], "arp_available": True}
+        with patch.object(inventory_monitor, "forget_clients", AsyncMock(return_value=False)) as clear:
+            await again.follow_removed(reading)
+            self.assertEqual(again.to_forget, {MACS["nas"], MACS["phone"]})
+            clear.return_value = True
+            await again.follow_removed(reading)
+            clear.assert_awaited_with(self.hass, {MACS["phone"]})
+            await again.follow_removed(reading)
+        self.assertEqual(clear.await_count, 2, "nothing is left to clear, and a device added again keeps its listener's messages")
+        self.assertNotIn("to_forget", self.store.async_save.call_args.args[0])
+
+
 class ListenerTests(IsolatedAsyncioTestCase):
     """What the Wi-Fi listeners hold of a removed client on the broker."""
     LISTENER, OTHER = "020000005301", "020000005302"
@@ -375,11 +448,14 @@ class CommandTests(IsolatedAsyncioTestCase):
             async_get=lambda key: Obj(id=key) if key == "stray" else None)))
         self.enterContext(patch.object(removal.er, "async_get", return_value=Obj()))
         self.listeners = self.enterContext(patch.object(removal, "forget_clients", AsyncMock(return_value=True)))
+        self.backups = {name: Obj(async_load=AsyncMock(return_value=None), async_save=AsyncMock()) for name in ("import_backup", "recovery_store")}
+        for name, store in self.backups.items():
+            self.enterContext(patch.object(removal, name, return_value=store))
         self.dismissed = self.enterContext(patch.object(removal.persistent_notification, "async_dismiss"))
         self.enterContext(patch.object(removal.er, "async_entries_for_device", return_value=[Obj(platform="mqtt")]))
         self.journal = self.enterContext(patch.object(commands, "record_change"))
         self.monitor = MagicMock(removed=[])
-        self.monitor.lock, self.monitor.keep_erased = inventory_monitor.Lock(), AsyncMock()
+        self.monitor.lock, self.monitor.keep_erased, self.monitor.forget_later = inventory_monitor.Lock(), AsyncMock(), AsyncMock()
         self.nodes = [{"node_id": NAS, "own_status": "online"}, {"node_id": TABLET, "detected_link": "wifi"}]
         self.runtime = MagicMock(entry_id="test", snapshot={"nodes": self.nodes}, inventory_monitor=self.monitor, address_findings={
             "stale_ignored": [{"node_id": NAS}, {"node_id": PHONE}], "address_gaps": [{"source": "x", "node_ids": [NAS, ROUTER]}, {"source": "y", "node_ids": [NAS]}]})
@@ -493,7 +569,12 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.entry.options["alert_rules"], {f"network:{ROUTER}": {}, f"label:{NAS}": {}})
         self.assertEqual(self.entry.options["merged_node_aliases"], {"former": ROUTER})
         self.runtime.journal.forget.assert_called_once_with({UUID(key) for key in keys})
-        self.assertEqual(self.dismissed.call_count, 15)
+        dismissed = {call.args[1] for call in self.dismissed.call_args_list}
+        for shown in ("absence_test_{}", "absence_test_{}_recovery", "address_test_{}", "connected_test_{}"):
+            self.assertIn("ha_network_center_" + shown.format(NAS), dismissed)
+        today = dt_util.now().date().isoformat()
+        self.assertIn(f"ha_network_center_test_device:{NAS}_{today}", dismissed, "the daily summary of its own rule")
+        self.runtime.forget_removed.assert_called_once_with()
         self.runtime.publish_fields.assert_called_once_with(address_findings={"stale_ignored": [], "address_gaps": [{"source": "x", "node_ids": [ROUTER]}]})
         self.assertEqual((self.journal.call_args.kwargs["count"], self.journal.call_args.kwargs["after"]), (4, None))
 
@@ -511,3 +592,46 @@ class CommandTests(IsolatedAsyncioTestCase):
         token = (await self.call(commands.removal_preview, keys=["stray"]))["token"]
         self.assertEqual(await self.call(commands.remove_equipment, keys=["stray"], token=token),
                          {"removed": 1, "returning": 0, "broker_failed": True})
+        self.monitor.forget_later.assert_awaited_once_with({"02:00:00:00:00:09"})
+
+    async def test_a_radio_declared_by_its_name_alone_does_not_stop_a_removal(self):
+        """A network without a BSSID, in either form of the declaration, once made every removal fail."""
+        by_name = {"band_ghz": 5, "networks": [{"ssid": "Demo"}, {"ssid": "Guests", "bssid": BSSID}]}
+        for declared in ({"wifi_radios": [by_name]}, {"broadcast_ssids": "Demo"}, {"wifi_radios": [{"band_ghz": 5, "networks": []}]}):
+            nodes = [{**record, "wifi_radios": None, **declared} if record["node_id"] == POINT else record for record in records()]
+            self.entry.data = {"nodes": [{key: value for key, value in record.items() if value is not None} for record in nodes], "observer_node_id": None}
+            token = (await self.call(commands.removal_preview, node_ids=[NAS]))["token"]
+            self.assertEqual(await self.call(commands.remove_equipment, node_ids=[NAS], token=token), {"removed": 1, "returning": 1}, declared)
+
+    async def test_an_address_an_equipment_that_stays_declares_is_left_alone(self):
+        self.rows[-1]["macs"] = [MACS["phone"], "02:00:00:00:00:09"]
+        token = (await self.call(commands.removal_preview, keys=["stray"]))["token"]
+        await self.call(commands.remove_equipment, keys=["stray"], token=token)
+        self.listeners.assert_awaited_once_with(self.hass, {"02:00:00:00:00:09"})
+        self.assertEqual(self.monitor.forget.call_args.args[1], {"02:00:00:00:00:09"})
+        self.assertEqual(len(self.monitor.forget.call_args.args[2][0]["macs"]), 1)
+
+    async def test_the_recovery_copies_lose_the_device_too(self):
+        """Before the last import the device was known under another identifier: its MAC address tells it."""
+        async def run(job, *args):
+            return job(*args)
+        self.hass.async_add_executor_job.side_effect = run
+        before = [{**record, "node_id": str(UUID(int=77))} if record["node_id"] == NAS else record for record in records()]
+        graph = {"schema_version": 1, "nodes": [*before, {"node_id": str(UUID(int=78)), "name": "Camera", "parent_id": str(UUID(int=77))}],
+                 "observer_node_id": str(UUID(int=77))}
+        self.backups["import_backup"].async_load.return_value = graph
+        self.backups["recovery_store"].async_load.return_value = {"backup_version": 1, "topology": graph, "supervision": {
+            "alert_rules": {f"device:{UUID(int=77)}": {}, f"device:{PHONE}": {}}, "wan_connectivity_max_age": 300}}
+        with patch.object(removal, "read_neighbors", AsyncMock(return_value=())), patch.object(commands, "read_neighbors", AsyncMock(return_value=())):
+            token = (await self.call(commands.removal_preview, node_ids=[NAS]))["token"]
+            await self.call(commands.remove_equipment, node_ids=[NAS], token=token)
+        saved = self.backups["import_backup"].async_save.await_args.args[0]
+        self.assertNotIn(MACS["nas"], str(saved))
+        self.assertEqual((saved["nodes"][-1]["parent_id"], saved["observer_node_id"]), (SWITCH, None), "what it carried goes under the record above it")
+        full = self.backups["recovery_store"].async_save.await_args.args[0]
+        self.assertEqual((full["topology"], full["supervision"]), (saved, {"alert_rules": {f"device:{PHONE}": {}}, "wan_connectivity_max_age": 300,
+                                                                          }))
+        self.backups["recovery_store"].async_load.side_effect = OSError
+        with self.assertLogs(removal._LOGGER, "WARNING") as logs:
+            await removal._forget_in_backups(self.hass, "test", [PHONE], ())
+        self.assertIn("error=OSError", logs.output[0])

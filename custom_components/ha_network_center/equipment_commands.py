@@ -13,14 +13,17 @@ from uuid import UUID
 
 import probatio as vol
 from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from .const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
 from .coordinator import parse_nodes
 from .equipment_edits import edited_record, still_referenced, tracking, with_setting
+from .equipment_removal import departing, erase_departed, read_neighbors
 from .event import record_change
 from .link_quality import response_history, response_sensor
+from .setting_changes import watched
 from .transfer import NODE, configuration
 from .websocket_api import _entry
 
@@ -43,8 +46,8 @@ def _uuid(value: Any) -> str:
     vol.Required("node_ids"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
 })
 @websocket_api.require_admin
-@callback
-def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Remove ignored records the administrator confirmed, in one write.
 
     Only records whose tracking is `ignore` are accepted (`invalid_format` otherwise), and a
@@ -52,6 +55,10 @@ def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     lists comes back among the new devices of the inventory.
     """
     if not (entry := _entry(hass, connection, msg)):
+        return
+    neighbors = await read_neighbors(hass, entry)
+    if entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_loaded", "Network Center is not loaded")
         return
     current = configuration(entry.data)
     records = {node["node_id"]: node for node in current["nodes"]}
@@ -74,14 +81,18 @@ def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     except (ValueError, vol.Invalid):
         connection.send_error(msg["id"], "invalid_topology", "The change would make the topology invalid")
         return
-    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": kept})
     runtime = entry.runtime_data
+    erased, options = departing(hass, entry, selected, kept, neighbors)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": kept}, options=options)
+    # The removal has its own Journal line: what goes with the record is no setting saved.
+    runtime.settings_seen = watched(entry.options, entry.data)
     runtime.update_topology(topology, runtime.observer_id)
     runtime.publish_fields(address_findings={**runtime.address_findings, "stale_ignored": [
         item for item in runtime.address_findings["stale_ignored"] if item["node_id"] not in selected]})
     for uid in selected:
         record_change(hass, entry.entry_id, "equipment_removed", key=uid, name=records[uid]["name"], sources=["panel"],
                       node=uid)
+    await erase_departed(hass, runtime, erased, selected)
     _LOGGER.info("Removed ignored records: count=%d", len(selected))
     connection.send_result(msg["id"], {"removed": len(selected)})
 

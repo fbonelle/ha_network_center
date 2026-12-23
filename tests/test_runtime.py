@@ -84,6 +84,20 @@ class SwitchedOffTests(unittest.TestCase):
         target.expire_maintenance(0)
         self.assertEqual(target.last_answer, {}, "an answer time leaves with its equipment")
 
+    def test_what_is_kept_of_a_removed_equipment_goes_at_once_even_while_paused(self):
+        target = runtime()
+        gone = UUID(int=99)
+        target.last_answer = {gone: 99}
+        target.maintenance = {gone: None}
+        target.switched_off = {gone: 5}
+        target.attachments.held = {(str(gone), "band"): "5"}
+        target.radio_changes.held = {("channel", str(gone), "aa"): "1"}
+        target.digests.rows = {f"device:{gone}": {"2026-12-24": {"minutes": 1}}, "area:cave": {"2026-12-24": {"minutes": 1}}}
+        target.forget_removed()
+        self.assertNotIn(str(gone), str(target.maintenance_payload()))
+        self.assertEqual(list(target.digests.rows), ["area:cave"])
+        target.maintenance_store.async_delay_save.assert_called_with(target.maintenance_payload, 1)
+
     def test_last_export_is_published_saved_and_restored(self):
         target = runtime()
         target.snapshot = {"configuration_revision": 1, "nodes": [], "last_export": None}
