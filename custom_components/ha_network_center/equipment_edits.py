@@ -9,11 +9,14 @@ validates the resulting graph and writes the configuration entry.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 # The fields of a bulk change, as the update_nodes command accepts them.
 CHANGE_FIELDS = frozenset({"parent_id", "link", "tracking", "access_point_unknown", "link_unknown", "name", "unmanaged", "ip_assignment"})
+
+# The equipment that serves Wi-Fi clients.
+RADIO_HUBS = frozenset({"gateway", "router", "access_point"})
 
 
 def tracking(record: Mapping[str, Any]) -> str:
@@ -29,6 +32,80 @@ def still_referenced(observer: str | None, records: Mapping[str, Mapping[str, An
     return observer in moved or any(
         record.get(key) in moved for uid, record in records.items() if uid not in moved
         for key in ("parent_id", "tracker_router_id", "assigned_router_id"))
+
+
+def branch_of(records: Iterable[Mapping[str, Any]], roots: Collection[str]) -> list[tuple[str, int]]:
+    """The records declared under some records, at every level, each with its depth under them.
+
+    In the order of the tree: each record comes before what it carries. A root that lies
+    under another one is not listed again.
+    """
+    children: dict[str, list[str]] = {}
+    for record in records:
+        if parent := record.get("parent_id"):
+            children.setdefault(parent, []).append(record["node_id"])
+    found: list[tuple[str, int]] = []
+    seen = set(roots)
+    # A stack rather than a recursion: a tree of a thousand records may be one long chain.
+    waiting = [(child, 1) for root in reversed(list(roots)) for child in reversed(children.get(root, []))]
+    while waiting:
+        node, depth = waiting.pop()
+        if node not in seen:
+            seen.add(node)
+            found.append((node, depth))
+            waiting.extend((child, depth + 1) for child in reversed(children.get(node, [])))
+    return found
+
+
+def parent_choices(records: Collection[Mapping[str, Any]], removed: Collection[str]) -> list[str]:
+    """The records that can take what the removed ones carry: neither removed nor under one of them."""
+    below = {*removed, *(node for node, _ in branch_of(records, removed))}
+    return [record["node_id"] for record in records if record["node_id"] not in below and not record.get("inventory_hidden")]
+
+
+def _router_above(records: Mapping[str, Mapping[str, Any]], node: str | None, gone: Collection[str]) -> str | None:
+    """The first router or gateway left above a record."""
+    seen = set()
+    while node and node in records and node not in seen:
+        if node not in gone and records[node].get("node_type") in ("gateway", "router"):
+            return node
+        seen.add(node)
+        node = records[node].get("parent_id")
+    return None
+
+
+def without_records(records: Collection[Mapping[str, Any]], observer: str | None, removed: Collection[str],
+                    parent: str | None, wireless: Collection[str] = ()) -> tuple[list[dict[str, Any]], str | None]:
+    """The records left once some are removed, and the observer left.
+
+    What the removed ones carried directly goes under ``parent``, or under nothing. A Wi-Fi
+    client (``wireless``) never goes under equipment without a radio: it stays on the network of
+    the router above and waits for an access point. A record on the network of a removed router
+    leaves it, and stops reading the tracker that router reported. Raises ``ValueError`` for a
+    parent that cannot take them.
+    """
+    gone = set(removed)
+    if parent is not None and parent not in parent_choices(records, gone):
+        raise ValueError("invalid_placement")
+    by_id = {record["node_id"]: record for record in records}
+    radio = parent is not None and by_id[parent].get("node_type") in RADIO_HUBS
+    kept = []
+    for record in records:
+        if record["node_id"] in gone:
+            continue
+        left = dict(record)
+        if left.get("parent_id") in gone:
+            waiting = parent is not None and not radio and left["node_id"] in wireless
+            left = edited_record(left, {"parent_id": None if waiting else parent})
+            if waiting and (router := _router_above(by_id, parent, gone)):
+                left["assigned_router_id"] = router
+        if left.get("tracker_router_id") in gone:
+            for field in ("tracker_router_id", "router_tracker"):
+                left.pop(field, None)
+        if left.get("assigned_router_id") in gone:
+            left.pop("assigned_router_id")
+        kept.append(left)
+    return kept, None if observer in gone else observer
 
 
 def edited_record(record: Mapping[str, Any], change: Mapping[str, Any]) -> dict[str, Any]:

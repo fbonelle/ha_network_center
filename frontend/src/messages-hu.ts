@@ -621,14 +621,14 @@ const topologyMessagesHu = {
     "todo_stale_one": "{count} mellőzött adatlapot {period} óta egyetlen forrás sem látott.",
     "todo_stale_other": "{count} mellőzött adatlapot {period} óta egyetlen forrás sem látott.",
     "todo_stale_action": "Ellenőrzés és eltávolítás…",
-    "stale_remove_one": "{count} adatlap eltávolítása",
-    "stale_remove_other": "{count} adatlap eltávolítása",
+    
+    
     "stale_seen": "utoljára látva {when}",
     "stale_never": "a követése óta sosem látva",
-    "stale_listed": "A Home Assistant még tartalmazza: visszakerülne az új eszközök közé",
-    "stale_text": "Egy eltávolított adatlapból itt semmi sem marad. Az az eszköz, amelyet a Home Assistant még tartalmaz, visszakerül a leltár új eszközei közé: előbb a Home Assistantból távolítsa el, vagy hagyja mellőzve.",
-    "stale_done_one": "{count} mellőzött adatlap eltávolítva",
-    "stale_done_other": "{count} mellőzött adatlap eltávolítva",
+    
+    
+    
+    
     "sweep_answered_one": "{count} válaszolt",
     "sweep_answered_other": "{count} válaszolt",
     "sweep_unknown_none": "nincs ismeretlen eszköz",
@@ -1032,6 +1032,7 @@ const topologyMessagesHu = {
     "summary_discovery_auto": "automatikus felderítés",
     "summary_discovery_manual": "felderítés kérésre"
   },
+  "removal": {"menu": "Eltávolítás…", "title": "Eltávolítás: {name}", "title_many_one": "{count} eszköz eltávolítása", "title_many_other": "{count} eszköz eltávolítása", "cancel": "Mégse", "found": "Felfedezett eszköz", "connected": "most csatlakozik", "absent": "most nem látható", "goes_title": "Ami eltűnik", "found_goes": "Minden törlődik, amit a Hálózati központ tud róla.", "records_one": "{count} adatlap, az entitásai, a beállításai és az előzményei", "records_other": "{count} adatlap, az entitásaik, a beállításaik és az előzményeik", "rules_one": "{count} riasztási szabály", "rules_other": "{count} riasztási szabály", "bssids_one": "{count} megadott BSSID: a Wi-Fi-figyelők többé nem hallgatják", "bssids_other": "{count} megadott BSSID: a Wi-Fi-figyelők többé nem hallgatják őket", "ranges": "a megadott címtartományok", "network_one": "{count} eszköz routerhálózata", "network_other": "{count} eszköz routerhálózata", "observer": "a hely, ahonnan a hálózat felügyelete történik; a Konfigurációban újra ki kell választani", "below_one": "Alatta: {count} eszköz", "below_other": "Alatta: {count} eszköz", "levels_one": "{count} szint", "levels_other": "{count} szint", "line_removed": "eltávolítva", "line_stays": "itt marad: {name}", "line_moves": "ide kerül: {name}", "line_loose": "csatolás nélkül marad", "line_waits": "elveszti a hozzáférési pontját, utána el kell helyezni", "line_observer": "innen történik a hálózat felügyelete", "returns": "újra felfedezve", "question_one": "Mi legyen az alatta lévő eszközzel?", "question_other": "Mi legyen az alatta lévő {count} eszközzel?", "attach": "Csatolás máshová", "attach_hint": "A követés, a beállítások és az előzmények megmaradnak.", "attach_to": "Csatolás ehhez", "above": "közvetlenül felette", "nowhere": "Csatolás nélkül", "remove_too": "A teljes ág eltávolítása", "remove_too_hint_one": "Az alatta lévő eszköz is el lesz távolítva.", "remove_too_hint_other": "Az alatta lévő {count} eszköz is el lesz távolítva.", "connected_title": "Most csatlakozik", "connected_text": "Látja: {sources}. Törlés után a felfedezés azonnal újra megtalálja. Ha nem akarja többé látni, mellőzze.", "own_presence": "a saját jelenlétforrása", "connected_many_one": "{count} eszköz most csatlakozik", "connected_many_other": "{count} eszköz most csatlakozik", "connected_many_text": "A felfedezés azonnal újra megtalálja: {names}.", "back": "Ha egyszer visszatér a hálózatra, újra átmegy a felfedezésen, mint egy sosem látott eszköz.", "back_many": "Amelyek egyszer visszatérnek a hálózatra, újra átmennek a felfedezésen, mint sosem látott eszközök.", "kept_home": "A Home Assistant, a router és a többi integráció érintetlen marad.", "kept_mqtt": "A Home Assistant és az MQTT-üzenete érintetlen marad: egy másik integrációhoz tartoznak.", "open_device": "Az oldala megnyitása", "apply": "Eltávolítás", "apply_many_one": "{count} eszköz eltávolítása", "apply_many_other": "Mind a(z) {count} eltávolítása", "ignore_instead": "Inkább mellőzés", "answer_first": "Előbb mondja meg, mi legyen az alatta lévő eszközökkel.", "done_one": "{count} eszköz eltávolítva.", "done_other": "{count} eszköz eltávolítva.", "failed": "Az eltávolítást nem sikerült menteni. Semmi sem lett eltávolítva.", "changed": "A hálózat időközben megváltozott. Az ablak most a jelenlegi állapotát mutatja.", "came_back": "Az eszköz időközben visszatért a hálózatra.", "gone_already": "Ez az eszköz már nincs a listában.", "fate": "Eltávolítás", "fate_hint": "Eltűnik, és csak akkor tér vissza, ha újra csatlakozik.", "log_removed_one": "alatta {count} eszközzel", "log_removed_other": "alatta {count} eszközzel", "log_attached_one": "{count} alatta lévő eszköz ide csatolva: {name}", "log_attached_other": "{count} alatta lévő eszköz ide csatolva: {name}", "log_loose_one": "{count} alatta lévő eszköz csatolás nélkül", "log_loose_other": "{count} alatta lévő eszköz csatolás nélkül", "broker_failed": "A Wi-Fi-figyelő üzeneteit nem sikerült törölni az MQTT-kiszolgálóról."},
   "workshop": {
     "tabs": {
       "todo": "Teendő",
@@ -1085,7 +1086,6 @@ const topologyMessagesHu = {
     "add_inventory": "A leltárból",
     "add_inventory_hint": "A hálózaton látott új eszközök",
     "observer": "Megfigyelő kiválasztása…",
-    "remove": "Eszköz eltávolítása…",
     "exclusions": "A felderítésből kihagyott eszközök…",
     "col_device": "Eszköz",
     "col_parent": "Csatolva ehhez",
@@ -1127,7 +1127,6 @@ const topologyMessagesHu = {
     "move_link": "Kapcsolat",
     "keep_link": "Megtartás",
     "move_hint": "A kijelölt eszközök és az alattuk lévők nem választhatók szülőként.",
-    "remove_selected": "Eltávolítás…",
     "move_wired_only": "Switch alatt a kapcsolat vezetékes.",
     "move_action": "Csatolás",
     "moved_one": "{count} eszköz csatolva.",

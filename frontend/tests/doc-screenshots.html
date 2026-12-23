@@ -249,6 +249,19 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
       case "ha_network_center/network_inventory": return inventory;
+      // What a removal changes: every device below at each level, those that answer coming back at once.
+      case "ha_network_center/removal_preview": {
+        const below = (ids, depth) => nodes.filter(node => ids.includes(node.parent_id) && !message.node_ids.includes(node.node_id))
+          .flatMap(node => [{...removed(node), depth}, ...below([node.node_id], depth + 1)]);
+        const removed = node => ({node_id: node.node_id, name: node.name, seen: node.effective_status === "online" ? ["tplink_router"] : [],
+          returns: node.effective_status === "online", wireless: node.link === "wifi", observer: false, alert_rules: node.node_id === "client2" ? 1 : 0,
+          bssids: node.node_id === "ap" ? 4 : 0, network: 0, ranges: false, device_id: "demo-" + node.node_id});
+        const chosen = nodes.filter(node => message.node_ids.includes(node.node_id)), branch = below(message.node_ids, 1);
+        const gone = new Set([...message.node_ids, ...branch.map(item => item.node_id)]);
+        return {devices: [...chosen.map(removed), ...message.keys.map(key => ({key, name: inventory.rows.find(row => row.key === key).name, seen: [], returns: false}))],
+          branch, parents: branch.length ? nodes.filter(node => !gone.has(node.node_id)).map(node => node.node_id) : [],
+          parent: chosen.length === 1 ? chosen[0].parent_id : null, token: "synthetic"};
+      }
       // Observing the printer that does not answer ends its incident and leaves its state as it is.
       case "ha_network_center/setting_preview": return {before: "offline", after: "offline", incident: "closes"};
       // Observing a selection ends the incident of the one that does not answer.
@@ -525,7 +538,8 @@ if (cardViews[view]) {
     pasted: "administration", comparison: "inventory",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration"};
+    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
+    removal: "administration", removebranch: "administration"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -751,6 +765,27 @@ if (cardViews[view]) {
     input.click();
     await settle(100);
     if (input.closest("label").querySelector("select").hidden) throw new Error("A cable must ask where it is plugged in");
+    const box = dialog.getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+  }
+  if (view === "removal" || view === "removebranch") {
+    // One device that carries others is removed from the selection of the equipment table: its
+    // branch is attached elsewhere, or removed with it.
+    const workshop = root.querySelector(".nc-workshop") ?? root, target = nodes.find(node => node.node_id === (view === "removal" ? "hall" : "ap"));
+    workshop.querySelector('[role="tab"][data-tab="equipment"]').click();
+    await settle(300);
+    const row = [...workshop.querySelectorAll('.nc-workshop-panel[data-tab="equipment"] .nc-row:not(.nc-row-head)')]
+      .find(item => item.querySelector("button")?.textContent === target.name);
+    row.querySelector("input").click();
+    await settle(100);
+    workshop.querySelector('.nc-selection-bar [data-kind="danger"]').click();
+    await settle(300);
+    const dialog = root.querySelector("dialog.nc-removal-window[open]");
+    if (!dialog) throw new Error("The removal window did not open");
+    if (!dialog.querySelector('.nc-dialog-footer [data-kind="destructive"]').disabled) throw new Error("A branch must wait for its answer");
+    dialog.querySelector('input[value="' + (view === "removal" ? "attach" : "remove") + '"]').click();
+    await settle(100);
+    dialog.querySelector(".nc-dialog-body").scrollTop = 0;
     const box = dialog.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }

@@ -668,16 +668,16 @@ const topologyMessagesRo = {
     "todo_stale_few": "{count} fișe ignorate nu au mai fost văzute de nicio sursă de {period}.",
     "todo_stale_other": "{count} de fișe ignorate nu au mai fost văzute de nicio sursă de {period}.",
     "todo_stale_action": "Verificați și eliminați…",
-    "stale_remove_one": "Eliminați {count} fișă",
-    "stale_remove_few": "Eliminați {count} fișe",
-    "stale_remove_other": "Eliminați {count} de fișe",
+    
+    
+    
     "stale_seen": "văzut ultima dată {when}",
     "stale_never": "niciodată văzut de când este urmărit",
-    "stale_listed": "Home Assistant încă îl afișează: ar reveni printre dispozitivele noi",
-    "stale_text": "O fișă eliminată nu lasă nimic aici. Un dispozitiv pe care Home Assistant încă îl afișează revine printre dispozitivele noi din inventar: eliminați-l mai întâi din Home Assistant sau lăsați-l ignorat.",
-    "stale_done_one": "{count} fișă ignorată eliminată",
-    "stale_done_few": "{count} fișe ignorate eliminate",
-    "stale_done_other": "{count} de fișe ignorate eliminate",
+    
+    
+    
+    
+    
     "sweep_answered_one": "{count} a răspuns",
     "sweep_answered_few": "{count} au răspuns",
     "sweep_answered_other": "{count} au răspuns",
@@ -1112,6 +1112,7 @@ const topologyMessagesRo = {
     "summary_discovery_auto": "descoperire automată",
     "summary_discovery_manual": "descoperire la cerere"
   },
+  "removal": {"menu": "Eliminați…", "title": "Eliminați {name}", "title_many_one": "Eliminați {count} dispozitiv", "title_many_few": "Eliminați {count} dispozitive", "title_many_other": "Eliminați {count} de dispozitive", "cancel": "Anulați", "found": "Dispozitiv descoperit", "connected": "conectat acum", "absent": "absent acum", "goes_title": "Ce dispare", "found_goes": "Se șterge tot ce știe Centrul de rețea despre el.", "records_one": "{count} fișă, entitățile, setările și istoricul ei", "records_few": "{count} fișe, entitățile, setările și istoricul lor", "records_other": "{count} de fișe, entitățile, setările și istoricul lor", "rules_one": "{count} regulă de alertă", "rules_few": "{count} reguli de alertă", "rules_other": "{count} de reguli de alertă", "bssids_one": "{count} BSSID declarat: ascultătorii Wi-Fi nu îl mai ascultă", "bssids_few": "{count} BSSID-uri declarate: ascultătorii Wi-Fi nu le mai ascultă", "bssids_other": "{count} de BSSID-uri declarate: ascultătorii Wi-Fi nu le mai ascultă", "ranges": "intervalele de adrese declarate", "network_one": "rețeaua de router a {count} dispozitiv", "network_few": "rețeaua de router a {count} dispozitive", "network_other": "rețeaua de router a {count} de dispozitive", "observer": "locul din care este supravegheată rețeaua, de ales din nou în Configurație", "below_one": "Dedesubt: {count} dispozitiv", "below_few": "Dedesubt: {count} dispozitive", "below_other": "Dedesubt: {count} de dispozitive", "levels_one": "{count} nivel", "levels_few": "{count} niveluri", "levels_other": "{count} de niveluri", "line_removed": "eliminat", "line_stays": "rămâne sub {name}", "line_moves": "trece sub {name}", "line_loose": "rămâne neconectat", "line_waits": "își pierde punctul de acces, de plasat ulterior", "line_observer": "rețeaua este supravegheată de aici", "returns": "redescoperit", "question_one": "Ce facem cu dispozitivul de dedesubt?", "question_few": "Ce facem cu cele {count} dispozitive de dedesubt?", "question_other": "Ce facem cu cele {count} de dispozitive de dedesubt?", "attach": "Conectați în altă parte", "attach_hint": "Supravegherea, setările și istoricul se păstrează.", "attach_to": "Conectați la", "above": "chiar deasupra", "nowhere": "Neconectat", "remove_too": "Eliminați toată ramura", "remove_too_hint_one": "Se elimină și dispozitivul de dedesubt.", "remove_too_hint_few": "Se elimină și cele {count} dispozitive de dedesubt.", "remove_too_hint_other": "Se elimină și cele {count} de dispozitive de dedesubt.", "connected_title": "Conectat acum", "connected_text": "Văzut de: {sources}. Odată șters, descoperirea îl găsește imediat din nou. Ca să nu îl mai vedeți, ignorați-l.", "own_presence": "sursa sa de prezență", "connected_many_one": "{count} dispozitiv este conectat acum", "connected_many_few": "{count} dispozitive sunt conectate acum", "connected_many_other": "{count} de dispozitive sunt conectate acum", "connected_many_text": "Descoperirea va găsi imediat din nou: {names}.", "back": "Dacă revine într-o zi în rețea, trece din nou prin descoperire, ca un dispozitiv nemaivăzut.", "back_many": "Cele care revin într-o zi în rețea trec din nou prin descoperire, ca dispozitive nemaivăzute.", "kept_home": "Home Assistant, routerul și celelalte integrări rămân neatinse.", "kept_mqtt": "Home Assistant și mesajul său MQTT rămân neatinse: aparțin altei integrări.", "open_device": "Deschideți pagina sa", "apply": "Eliminați", "apply_many_one": "Eliminați {count} dispozitiv", "apply_many_few": "Eliminați toate cele {count}", "apply_many_other": "Eliminați toate cele {count}", "ignore_instead": "Mai bine ignorați", "answer_first": "Spuneți mai întâi ce facem cu dispozitivele de dedesubt.", "done_one": "{count} dispozitiv eliminat.", "done_few": "{count} dispozitive eliminate.", "done_other": "{count} de dispozitive eliminate.", "failed": "Eliminarea nu a putut fi salvată. Nimic nu a fost eliminat.", "changed": "Rețeaua s-a schimbat între timp. Fereastra arată acum starea ei actuală.", "came_back": "Dispozitivul a revenit între timp în rețea.", "gone_already": "Acest dispozitiv nu mai este în listă.", "fate": "Eliminați-l", "fate_hint": "Dispare și revine doar dacă se conectează din nou.", "log_removed_one": "cu {count} dispozitiv dedesubt", "log_removed_few": "cu {count} dispozitive dedesubt", "log_removed_other": "cu {count} de dispozitive dedesubt", "log_attached_one": "{count} dispozitiv de dedesubt conectat la {name}", "log_attached_few": "{count} dispozitive de dedesubt conectate la {name}", "log_attached_other": "{count} de dispozitive de dedesubt conectate la {name}", "log_loose_one": "{count} dispozitiv de dedesubt neconectat", "log_loose_few": "{count} dispozitive de dedesubt neconectate", "log_loose_other": "{count} de dispozitive de dedesubt neconectate", "broker_failed": "Mesajele ascultătorului Wi-Fi nu au putut fi șterse de pe serverul MQTT."},
   "workshop": {
     "tabs": {
       "todo": "De făcut",
@@ -1174,7 +1175,6 @@ const topologyMessagesRo = {
     "add_inventory": "Din inventar",
     "add_inventory_hint": "Dispozitivele noi văzute în rețea",
     "observer": "Alegeți observatorul…",
-    "remove": "Eliminați un dispozitiv…",
     "exclusions": "Dispozitive lăsate în afara descoperirii…",
     "col_device": "Dispozitiv",
     "col_parent": "Conectat la",
@@ -1219,7 +1219,6 @@ const topologyMessagesRo = {
     "move_link": "Legătură",
     "keep_link": "Păstrați",
     "move_hint": "Dispozitivele selectate și cele de sub ele nu sunt oferite drept părinte.",
-    "remove_selected": "Eliminați…",
     "move_wired_only": "Sub un switch, legătura este prin cablu.",
     "move_action": "Conectați",
     "moved_one": "{count} dispozitiv conectat.",

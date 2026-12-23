@@ -9,7 +9,7 @@
 // another category never breaks Previous and Next.
 
 type RecordKind = "triage" | "review" | "configured" | "ignored";
-type RecordFate = "add" | "associate" | "ignore";
+type RecordFate = "add" | "associate" | "ignore" | "remove";
 
 interface StagedRecord {
   fate: RecordFate;
@@ -27,6 +27,8 @@ interface InventoryRecordHost {
   sourceNames(row: InventoryRow): string[];
   providerName(key: string): string;
   compare(row: InventoryRow): void;
+  /** Opens the window that removes the device of a row, or its record. */
+  remove(row: InventoryRow): void;
   /** Shows the record of a configured equipment as a window over this one, which stays open under it. */
   openNode(nodeId: string): void;
   /** How many records are declared under this equipment. */
@@ -346,6 +348,15 @@ class InventoryRecordDialog {
     } else this.render();
   }
 
+  /** The device of a record was removed from its own window: the next record of the queue takes its place, or the dialog closes. */
+  gone(key: string) {
+    if (!this.shell?.open || key !== this.key) return;
+    const live = this.live();
+    this.staged.delete(key);
+    if (live.slice(live.indexOf(key) + 1).some(candidate => !this.handled.has(candidate))) this.advance(key);
+    else this.shell.dialog.close();
+  }
+
   private renderTriage(row: InventoryRow, m: TopologyMessages) {
     const r = m.record;
     const shell = this.shell!;
@@ -414,11 +425,20 @@ class InventoryRecordDialog {
     choice("associate", r.fate_associate, candidates.length ? r.fate_associate_hint : r.fate_associate_none,
       associateDetail, !candidates.length);
     choice("ignore", r.fate_ignore, r.fate_ignore_hint);
+    // A device something sees now would come back at once: only ignoring it keeps it out.
+    const seen = [row, ...row.reports ?? []].some(part => part.seen_now?.length);
+    if (seen && staged.fate === "remove") staged.fate = "add";
+    if (!seen) choice("remove", m.removal.fate, m.removal.fate_hint);
     shell.body.replaceChildren(this.facts(row, m), choices, this.details(row, m));
     const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
     const label = staged.fate === "add" ? (last ? r.add : r.add_next)
       : staged.fate === "associate" ? (last ? r.associate : r.associate_next) : (last ? r.ignore : r.ignore_next);
     const target = candidates.find(other => other.key === staged.target);
+    // Its own window says what the removal changes; the record stays open under it.
+    if (staged.fate === "remove") {
+      shell.setActions([{label: m.removal.menu, kind: "danger", onClick: () => this.host.remove(row)}]);
+      return;
+    }
     shell.setActions([{
       label, kind: "primary", trailingIcon: last ? undefined : "mdi:chevron-right",
       disabled: staged.fate === "associate" && !target,
@@ -554,11 +574,12 @@ class InventoryRecordDialog {
     text.style.fontSize = "var(--nc-font-m)";
     text.textContent = r.ignored_text;
     shell.body.replaceChildren(this.facts(row, m), text, ...this.rejection(row, m), this.details(row, m));
-    shell.setActions([{label: r.unignore, kind: "secondary", onClick: () => {
-      this.unignoring.add(row.key);
-      this.staged.delete(row.key);
-      this.render();
-    }}]);
+    shell.setActions([{label: m.removal.menu, kind: "danger", onClick: () => this.host.remove(row)},
+      {label: r.unignore, kind: "secondary", onClick: () => {
+        this.unignoring.add(row.key);
+        this.staged.delete(row.key);
+        this.render();
+      }}]);
   }
 
   /** A record kept apart from an owner, with the way back. */

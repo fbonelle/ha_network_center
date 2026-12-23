@@ -55,6 +55,17 @@ class Clients(unittest.TestCase):
         t.client_frame(frame(), 1000)
         self.assertEqual(t.client_frame(frame(AP_24, 2412), 1005), [Change(Kind.CLIENT, CLIENT, Action.ATTRIBUTES)])
 
+    def test_a_forgotten_client_is_met_again_as_one_never_heard(self) -> None:
+        t = tracker()
+        t.client_frame(frame(standard="wifi6", bands=("5",)), 1000)
+        t._link("02:00:5e:10:00:0a", CLIENT)
+        t._link("02:00:5e:10:00:0b", CLIENT_2)
+        t.forget(CLIENT)
+        t.forget(OTHER_AP)
+        self.assertEqual((t.clients, t._links), ({}, {"02:00:5e:10:00:0b": CLIENT_2}), "another client is untouched")
+        self.assertEqual(t.client_frame(frame(), 1005), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
+        self.assertIsNone(t.clients[CLIENT].standard, "nothing of what it said before is taken back")
+
     def test_away_then_back(self) -> None:
         t = tracker()
         t.client_frame(frame(), 1000)

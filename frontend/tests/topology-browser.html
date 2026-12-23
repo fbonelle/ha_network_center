@@ -91,10 +91,6 @@
               {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
-        if (data?.node_id) {
-          window.removalFirst = data.node_id;
-          return {type:"form",step_id:"confirm_remove",data_schema:[]};
-        }
         if (data?.scope) {
           window.firstRuleAnswer = data.scope;
           return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
@@ -257,7 +253,27 @@
           if (window.radioRefusal) throw {code:window.radioRefusal};
           return {radios:message.radios};
         }
-        if (type === "ha_network_center/remove_ignored") {window.ignoredRemoval=message;return {removed:message.node_ids.length};}
+        // What a removal changes, as the synthetic network stands; a device answers when it is online.
+        if (type === "ha_network_center/removal_preview") {
+          window.removalReads = (window.removalReads ?? 0) + 1;
+          if (window.removalGone) throw {code:"not_found"};
+          const chosen = message.node_ids, records = window.removalNodes ?? nodes;
+          const item = node => ({node_id:node.node_id, name:node.name, seen:node.effective_status==="online" ? ["tplink_router"] : [],
+            returns:node.effective_status==="online", wireless:node.link==="wifi", observer:false, alert_rules:node.node_id==="2" ? 1 : 0,
+            bssids:node.node_type==="access_point" ? 2 : 0, network:0, ranges:false});
+          const below = (ids, depth) => records.filter(node => ids.includes(node.parent_id) && !chosen.includes(node.node_id))
+            .flatMap(node => [{...item(node), depth}, ...below([node.node_id], depth + 1)]);
+          const branch = below(chosen, 1), gone = [...chosen, ...branch.map(node => node.node_id)];
+          return {devices:[...chosen.map(id => item(records.find(node => node.node_id===id) ?? {node_id:id, name:id, effective_status:"offline"})),
+              ...message.keys.map(key => ({key, name:"Prise connectée", seen:window.removalSeen ?? [], returns:!!window.removalSeen}))],
+            branch, parents:branch.length ? records.filter(node => !gone.includes(node.node_id)).map(node => node.node_id) : [],
+            parent:records.find(node => node.node_id===chosen[0])?.parent_id ?? null, token:"removal-" + window.removalReads};
+        }
+        if (type === "ha_network_center/remove_equipment") {
+          (window.removals ??= []).push(message);
+          if (window.removalRefusal) throw {code:window.removalRefusal};
+          return {removed:message.node_ids.length + message.keys.length, returning:0, ...(window.brokerFailed ? {broker_failed:true} : {})};
+        }
         if (type === "ha_network_center/set_switch_ports") {
           window.portWrite=message;
           if (window.portRefusal) throw {code:window.portRefusal};
@@ -1415,6 +1431,33 @@
         assert(!radioWindow.isConnected && !strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
           strip.textContent.includes("Cet appareil n’est plus dans l’inventaire."), "A message must stay once the window in front closes");
         declaring.node_type = declaredType;
+        // A device nothing sees can be removed from its record, in the window of every removal; one that
+        // is connected can only be ignored.
+        const removalInventory = panelRoot.host.networkInventory, strayRow = removalInventory.data.rows.find(item => !item.node && item.policy === "review");
+        removalInventory.record.open([strayRow.key], strayRow.key, "new_devices");
+        await settle();
+        const strayRecord = panelRoot.querySelector("dialog.inventory-record");
+        const strayFates = () => [...strayRecord.querySelectorAll(".nc-choice > label input")];
+        assert(strayFates().length===4, "A device nothing sees offers four answers: "+strayRecord.textContent);
+        strayFates()[3].click();
+        strayRecord.querySelector(".nc-dialog-footer [data-kind=danger]").click();
+        await settle();
+        const strayWindow = panelRoot.querySelector("dialog.nc-removal-window");
+        assert(strayWindow?.open && /Tout ce que Centre réseau en connaît est effacé/.test(strayWindow.textContent) && /Appareil découvert/.test(strayWindow.textContent),
+          "Removing a discovered device opens the same window: "+strayWindow?.textContent);
+        strayWindow.querySelector(".nc-dialog-footer [data-kind=destructive]").click();
+        await settle();
+        assert(!strayWindow.isConnected && !strayRecord.open && window.removals.at(-1).keys.join()===strayRow.key && !("branch" in window.removals.at(-1)),
+          "Once removed, the device gives way to the next one, or its record closes: "+JSON.stringify(window.removals.at(-1)));
+        window.removalSeen = ["wifi_listener"];
+        removalInventory.remove(strayRow);
+        await settle();
+        const seenWindow = panelRoot.querySelector("dialog.nc-removal-window");
+        assert(!seenWindow.querySelector("[data-kind=destructive]") && /Vu par : /.test(seenWindow.textContent) &&
+          seenWindow.querySelector(".nc-dialog-footer [data-kind=primary]").textContent==="Ignorer", "A connected device can only be ignored: "+seenWindow.textContent);
+        seenWindow.querySelector(".nc-dialog-close").click();
+        window.removalSeen = undefined;
+        await settle();
         // Several new devices open their category, whatever category was in view.
         inventoryAction(/^Configurés · /).click();
         await followed(linked("", "new_devices"));
@@ -1704,8 +1747,8 @@
         inventoryAction(/^Nouveaux · 1$/).click();
         await settle();
         networkInventory.querySelector("[data-item]").click();
-        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===3 &&
-          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer three answers, Add first");
+        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===4 &&
+          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer four answers, Add first");
         assert(recordDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="observe","A new device must default to observe");
         recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
         recordAction(/^Ajouter$/).click();
@@ -1943,18 +1986,87 @@
         equipmentRow(3).click();
         equipmentRow(2).click();
         assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
-        // One selected record can be removed from the bar: the native removal opens on it.
-        equipmentRow(3).click();
-        assert(!barActions().some(b=>b.textContent==="Retirer…"), "Removal from the bar is for a single record");
-        equipmentRow(3).click();
-        barActions().find(b=>b.textContent==="Retirer…").click();
+        // Removal: the window says what goes and what lies below, waits for the answer that says what
+        // becomes of it, then sends one request.
+        const removalWindow = () => panelRoot.querySelector("dialog.nc-removal-window");
+        const removalText = () => removalWindow().textContent.replace(/\s+/g," ");
+        const removalAct = () => removalWindow().querySelector('.nc-dialog-footer [data-kind="destructive"]');
+        const removalOpen = async () => { barActions().find(b=>b.textContent==="Supprimer…").click(); await settle(); };
+        window.removalNodes = [
+          {node_id:"0", name:devices[0], node_type:"router", effective_status:"online"},
+          {node_id:"1", name:devices[1], node_type:"access_point", parent_id:"0", link:"wired", effective_status:"offline"},
+          {node_id:"3", name:devices[3], node_type:"switch", parent_id:"1", link:"wired", effective_status:"offline"},
+          {node_id:"2", name:devices[2], parent_id:"3", link:"wifi", effective_status:"online"}];
+        publishAll({...snapshot, revision: 8501, nodes: window.removalNodes.map(node => ({...nodes[+node.node_id], ...node}))});
         await settle();
-        const removal = panelRoot.querySelector("dialog.panel-options");
-        assert(removal?.open && window.optionsTarget==="remove_node" && window.removalFirst==="2",
-          "Removing the selected record must open the native removal on that record");
-        removal.querySelector("footer button").click();
+        for (const row of [0, 1, 2, 3]) if (equipmentRow(row).checked) equipmentRow(row).click();
+        equipmentRow(1).click();
+        window.removalReads = 0;
+        window.removals = [];
+        const removalFocus = barActions().find(b=>b.textContent==="Supprimer…");
+        removalFocus.focus();
+        await removalOpen();
+        assert(removalWindow().open && removalWindow().querySelector(".nc-dialog-title").textContent==="Supprimer " + devices[1] &&
+          /Dessous : 2 équipements · 2 niveaux/.test(removalText()) && /2 BSSID déclarés/.test(removalText()) &&
+          removalWindow().querySelectorAll(".nc-removal-list li").length===2, "The window must name every device below: "+removalText());
+        assert(!removalWindow().querySelector("input:checked") && removalAct().disabled && /Dites d’abord quoi faire/.test(removalText()),
+          "Nothing is chosen in advance, and the removal waits for the answer");
+        removalWindow().querySelector('input[value="attach"]').click();
+        assert(removalWindow().querySelector(".nc-choice select").value==="0" && !removalAct().disabled &&
+          panelRoot.activeElement===removalWindow().querySelector('input[value="attach"]') &&
+          removalText().includes("passe sous " + devices[0]) && removalText().includes("reste sous " + devices[3]),
+          "Attaching proposes the device just above and says where each one goes: "+removalText());
+        const nowhere = removalWindow().querySelector(".nc-choice select");
+        nowhere.value = "";
+        nowhere.dispatchEvent(new Event("change"));
+        assert(removalText().includes("reste sans rattachement"), "A device may be left without a parent");
+        removalWindow().querySelector('input[value="remove"]').click();
+        assert(removalAct().textContent==="Supprimer les 3" && /3 fiches/.test(removalText()) && /1 règle d’alerte/.test(removalText()) &&
+          /redécouvert/.test(removalText()) && removalText().includes("De retour aussitôt par la découverte : " + devices[2]),
+          "Removing the branch counts what goes and names what is found again: "+removalText());
+        // The network changed meanwhile: the reason is told and the window is read again, the answer kept.
+        window.removalRefusal = "settings_changed";
+        removalAct().click();
         await settle();
-        assert(!removal.open, "The removal must close when cancelled");
+        assert(removalWindow().open && /Le réseau a changé entre-temps/.test(removalText()) && window.removals.at(-1).token==="removal-1" &&
+          window.removalReads===2 && removalWindow().querySelector('input[value="remove"]').checked, "A change must read the window again: "+removalText());
+        window.removalRefusal = "unauthorized";
+        removalAct().click();
+        await settle();
+        assert(/Rien n’a été supprimé/.test(removalText()) && window.removalReads===2, "Another refusal reads nothing again");
+        window.removalRefusal = undefined;
+        removalWindow().querySelector('input[value="attach"]').click();
+        removalAct().click();
+        await settle();
+        assert(!removalWindow() && JSON.stringify(window.removals.at(-1))===JSON.stringify({type:"ha_network_center/remove_equipment", node_ids:["1"], keys:[],
+          token:"removal-2", branch:"attach", parent_id:null}) && panelRoot.textContent.includes("1 équipement supprimé."),
+          "One request removes the device and says what becomes of the others: "+JSON.stringify(window.removals.at(-1)));
+        // Several at once: one line each, and a device still answering can be ignored instead only alone.
+        equipmentRow(3).click();
+        await removalOpen();
+        assert(removalWindow().querySelector(".nc-dialog-title").textContent==="Supprimer 2 équipements" && removalText().includes(devices[1]) &&
+          !removalWindow().querySelector('.nc-dialog-footer [data-kind="secondary"]'), "A selection is named line by line: "+removalText());
+        removalWindow().querySelector('.nc-dialog-footer [data-kind="quiet"]').click();
+        await settle();
+        assert(!removalWindow() && window.removals.length===3, "Cancelling removes nothing");
+        equipmentRow(1).click();
+        await removalOpen();
+        assert(/Connecté en ce moment/.test(removalText()) && /TP-Link|tplink/i.test(removalText()), "A device that answers says who sees it: "+removalText());
+        [...removalWindow().querySelectorAll(".nc-dialog-footer button")].find(b=>b.textContent==="Ignorer plutôt").click();
+        await settle();
+        assert(!removalWindow() && window.bulkUpdate.tracking==="ignore" && window.bulkUpdate.node_ids.join()==="2", "It can be ignored instead");
+        // What cannot be read offers no removal.
+        window.removalGone = true;
+        await removalOpen();
+        assert(!removalAct() && /n’est plus dans la liste/.test(removalText()), "Without its impact nothing can be removed: "+removalText());
+        removalWindow().querySelector(".nc-dialog-close").click();
+        window.removalGone = undefined;
+        await settle();
+        equipmentRow(3).click();
+        publishAll({...snapshot, revision: 8502, nodes: nodes.map(node => node.node_id==="3" ? {...node, node_type:"switch", setup:{tracking:"observe"}} : node)});
+        await settle();
+        window.removalNodes = undefined;
+        for (const row of [0, 1, 2, 3]) if (equipmentRow(row).checked !== (row === 2)) equipmentRow(row).click();
         barActions().find(b=>b.textContent==="Rattacher à…").click();
         const moveDialog = panelRoot.querySelector("dialog.workshop-dialog");
         const moveParent = moveDialog.querySelector("select");
@@ -2502,19 +2614,25 @@
         assert(staleIgnored?.querySelector("p").textContent.replace(/\s/g," ")==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
           "The ignored records no longer seen must be counted: "+staleIgnored?.textContent);
         staleIgnored.querySelector("button").click();
-        const staleDialog = panelRoot.querySelector("dialog.workshop-dialog");
-        const staleTicks = [...staleDialog.querySelectorAll(".nc-stale-list input")];
-        const staleRemove = () => [...staleDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
-        assert(staleDialog.open && staleTicks.map(tick=>tick.checked).join()==="true,false" && staleRemove().textContent==="Retirer 1 fiche" &&
-          /Home Assistant la liste encore/.test(staleDialog.querySelectorAll(".nc-stale-list small")[1].textContent) &&
-          /^vue pour la dernière fois le 2 oct\.? 2026$/.test(staleDialog.querySelectorAll(".nc-stale-list small")[0].textContent),
-          "A record Home Assistant still lists must not be ticked in advance: "+staleDialog.querySelector(".nc-stale-list").textContent);
-        staleTicks[0].click();
-        assert(staleRemove().disabled, "Nothing ticked leaves nothing to remove");
-        staleTicks[0].click();
-        staleRemove().click();
         await settle();
-        assert(!staleDialog.open && window.ignoredRemoval.node_ids.join()==="old1", "Only the ticked record is removed: "+JSON.stringify(window.ignoredRemoval));
+        const staleTicks = () => [...removalWindow().querySelectorAll(".nc-stale-list input")];
+        assert(staleTicks().map(tick=>tick.checked).join()==="true,true" && removalAct().textContent==="Supprimer les 2" &&
+          /^vue pour la dernière fois le 2 oct\.? 2026$/.test(removalWindow().querySelectorAll(".nc-stale-list small")[0].textContent),
+          "Every ignored record is offered, ticked: "+removalText());
+        staleTicks()[1].click();
+        assert(removalAct().disabled, "Nothing can be sent until the choice left is read again");
+        await settle();
+        staleTicks()[0].click();
+        await settle();
+        assert(removalAct().disabled, "Nothing ticked leaves nothing to remove");
+        staleTicks()[0].click();
+        await settle();
+        window.brokerFailed = true;
+        removalAct().click();
+        await settle();
+        window.brokerFailed = undefined;
+        assert(!removalWindow() && window.removals.at(-1).node_ids.join()==="old1" &&
+          panelRoot.textContent.includes("n’ont pas pu être effacés du serveur MQTT"), "Only the ticked record is removed: "+JSON.stringify(window.removals.at(-1)));
         // A switch declares its ports in a window; its record shows those in use, and an equipment the capacity of its path.
         const portNodes = findingNodes.map(node => node.node_id==="sw1" ? {...node, ports:{count:4, used:2, plugged:2, speed_mbps:1000, uplink_port:1}}
           : node.node_id===findingNodes[2].node_id ? {...node, parent_id:"sw1", link:"wired", speed_mbps:1000,

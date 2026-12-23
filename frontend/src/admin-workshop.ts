@@ -29,6 +29,8 @@ interface AdminWorkshopHost {
   openPlanFindings(): void;
   /** Opens the window that says how the given equipment get their address. */
   openAssignment(nodeIds: string[]): void;
+  /** Opens the window that removes equipment, with what depends on it. */
+  removeEquipment(request: RemovalRequest): void;
   openPlacement(): void;
   openInventory(category: InventoryCategory): void;
   openInconsistencies(): void;
@@ -319,9 +321,7 @@ class AdminWorkshop {
       // How the selected equipment get their address: reserved on the router, set on the equipment, or dynamic.
       this.button(m.plan.assign_action, "secondary", () => this.host.openAssignment([...this.selected])),
       ...(pausable.length ? [this.button(w.maintenance, "secondary", () => this.host.quickMaintenance(pausable))] : []),
-      // One selected record can be removed from here: the native removal opens on it.
-      ...(this.selected.size === 1 ? [this.button(w.remove_selected, "secondary",
-        () => this.host.openOptions("remove_node", w.remove, undefined, {node_id: [...this.selected][0]}))] : []),
+      this.button(m.removal.menu, "danger", () => this.host.removeEquipment({nodeIds: [...this.selected]})),
       this.button(w.clear, "quiet", () => { this.selected.clear(); this.renderEquipment(); }));
     // The table: one row per record, selection first; the name opens the editor.
     const table = document.createElement("div");

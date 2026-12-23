@@ -467,6 +467,36 @@ async def verify_addresses(request, entry, client):
     assert "link_quality" not in next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
     # Only an ignored record nothing refers to is removed by the cleanup of ignored records.
     assert (await request("remove_ignored", node_ids=[node_id]))["error"]["code"] == "invalid_format"
+    # A removal is refused when the preview no longer describes it, and a device nobody lists is not found.
+    preview = (await request("removal_preview", node_ids=[node_id]))["result"]
+    assert preview["devices"][0]["node_id"] == node_id and preview["token"], preview
+    below = {"branch": "remove"} if preview["branch"] else {}
+    assert (await request("remove_equipment", node_ids=[node_id], token="older", **below))["error"]["code"] == "settings_changed"
+    assert (await request("remove_equipment", keys=["absent"], token=preview["token"]))["error"]["code"] == "not_found"
+    # A device the inventory found is removed from Network Center alone: Home Assistant keeps it, no reading
+    # lists it again while nothing sees it, and a router that sees it brings it back as a new device.
+    stray = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, name="Synthetic stray",
+                                                   connections={(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:00:77")})
+
+    async def listed():
+        return stray.id in {row["key"] for row in (await request("network_inventory", scan=True))["result"]["rows"]}
+    assert await listed()
+    preview = (await request("removal_preview", keys=[stray.id]))["result"]
+    assert preview["devices"][0]["seen"] == [] and preview["devices"][0]["device_id"] == stray.id, preview
+    assert (await request("remove_equipment", keys=[stray.id], token=preview["token"]))["result"] == {"removed": 1, "returning": 0}
+    await hass.async_block_till_done()
+    assert not await listed() and dr.async_get(hass).async_get(stray.id) is not None
+    kept = str(runtime.inventory_monitor.current())
+    assert "Synthetic stray" not in kept.partition("'pending'")[0] and stray.id not in kept.partition("'pending'")[0] and "02:00:00:00:00:77" not in kept
+    tracker = er.async_get(hass).async_get_or_create("device_tracker", "nmap_tracker", "synthetic_stray", device_id=stray.id)
+    hass.states.async_set(tracker.entity_id, "home", {"source_type": "router"})
+    assert await listed() and runtime.inventory_monitor.removed == []
+    preview = (await request("removal_preview", keys=[stray.id]))["result"]
+    assert preview["devices"][0]["seen"] == ["nmap_tracker"], preview
+    assert (await request("remove_equipment", keys=[stray.id], token=preview["token"]))["error"]["code"] == "still_seen"
+    hass.states.async_remove(tracker.entity_id)
+    er.async_get(hass).async_remove(tracker.entity_id)
+    dr.async_get(hass).async_remove_device(stray.id)
     # The backbone address alert is off until an administrator turns it on, and each part is saved on its own.
     assert runtime.get_snapshot()["address_alert"] == {"enabled": False, "target": None}
     assert runtime.get_snapshot()["address_findings"]["backbone_changes"] == []
@@ -584,7 +614,7 @@ async def verify_backup_and_removal(hass, entry):
     assert "Synthetic child" in form["description_placeholders"]["children"]
     assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
     assert entry.data["observer_node_id"] is None and len(entry.data["nodes"]) == 1
-    assert entry.data["nodes"][0]["parent_id"] is None
+    assert entry.data["nodes"][0].get("parent_id") is None
     # The native supervision form asks once before a lower retention cuts the incident history.
     from unittest.mock import patch
     answers = {"failure_grace_seconds": 120, "connectivity_max_age_default": 300, "incident_retention_days": 1,

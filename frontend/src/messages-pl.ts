@@ -668,16 +668,16 @@ const topologyMessagesPl = {
     "todo_stale_few": "{count} ignorowanych kart od {period} nie widziało żadne źródło.",
     "todo_stale_other": "{count} ignorowanych kart od {period} nie widziało żadne źródło.",
     "todo_stale_action": "Sprawdź i usuń…",
-    "stale_remove_one": "Usuń {count} kartę",
-    "stale_remove_few": "Usuń {count} karty",
-    "stale_remove_other": "Usuń {count} kart",
+    
+    
+    
     "stale_seen": "ostatnio widziano {when}",
     "stale_never": "nie widziano od początku śledzenia",
-    "stale_listed": "Home Assistant nadal je wymienia: wróciłoby między nowe urządzenia",
-    "stale_text": "Po usuniętej karcie nic tu nie zostaje. Urządzenie, które Home Assistant nadal wymienia, wraca między nowe urządzenia inwentarza: najpierw usuń je z Home Assistant albo pozostaw ignorowane.",
-    "stale_done_one": "Usunięto {count} ignorowaną kartę",
-    "stale_done_few": "Usunięto {count} ignorowane karty",
-    "stale_done_other": "Usunięto {count} ignorowanych kart",
+    
+    
+    
+    
+    
     "sweep_answered_one": "{count} odpowiedziało",
     "sweep_answered_few": "{count} odpowiedziały",
     "sweep_answered_other": "{count} odpowiedziało",
@@ -1112,6 +1112,7 @@ const topologyMessagesPl = {
     "summary_discovery_auto": "automatyczne wykrywanie",
     "summary_discovery_manual": "wykrywanie na żądanie"
   },
+  "removal": {"menu": "Usuń…", "title": "Usuń: {name}", "title_many_one": "Usuń {count} urządzenie", "title_many_few": "Usuń {count} urządzenia", "title_many_other": "Usuń {count} urządzeń", "cancel": "Anuluj", "found": "Wykryte urządzenie", "connected": "teraz połączone", "absent": "teraz niewidoczne", "goes_title": "Co zniknie", "found_goes": "Wszystko, co Centrum sieci o nim wie, zostanie wymazane.", "records_one": "{count} karta, jej encje, ustawienia i historia", "records_few": "{count} karty, ich encje, ustawienia i historia", "records_other": "{count} kart, ich encje, ustawienia i historia", "rules_one": "{count} reguła alertu", "rules_few": "{count} reguły alertu", "rules_other": "{count} reguł alertu", "bssids_one": "{count} zadeklarowany BSSID: nasłuchy Wi-Fi przestaną go słuchać", "bssids_few": "{count} zadeklarowane BSSID: nasłuchy Wi-Fi przestaną ich słuchać", "bssids_other": "{count} zadeklarowanych BSSID: nasłuchy Wi-Fi przestaną ich słuchać", "ranges": "zadeklarowane zakresy adresów", "network_one": "sieć routera dla {count} urządzenia", "network_few": "sieć routera dla {count} urządzeń", "network_other": "sieć routera dla {count} urządzeń", "observer": "miejsce, z którego sieć jest nadzorowana, do ponownego wyboru w Konfiguracji", "below_one": "Poniżej: {count} urządzenie", "below_few": "Poniżej: {count} urządzenia", "below_other": "Poniżej: {count} urządzeń", "levels_one": "{count} poziom", "levels_few": "{count} poziomy", "levels_other": "{count} poziomów", "line_removed": "do usunięcia", "line_stays": "zostaje pod: {name}", "line_moves": "przechodzi pod: {name}", "line_loose": "zostaje bez przyłączenia", "line_waits": "traci swój punkt dostępowy, do umieszczenia później", "line_observer": "sieć jest nadzorowana z tego miejsca", "returns": "wykryte ponownie", "question_one": "Co zrobić z urządzeniem poniżej?", "question_few": "Co zrobić z {count} urządzeniami poniżej?", "question_other": "Co zrobić z {count} urządzeniami poniżej?", "attach": "Przyłącz gdzie indziej", "attach_hint": "Nadzór, ustawienia i historia pozostają.", "attach_to": "Przyłącz do", "above": "tuż powyżej", "nowhere": "Bez przyłączenia", "remove_too": "Usuń całą gałąź", "remove_too_hint_one": "Urządzenie poniżej też zostanie usunięte.", "remove_too_hint_few": "{count} urządzenia poniżej też zostaną usunięte.", "remove_too_hint_other": "{count} urządzeń poniżej też zostanie usuniętych.", "connected_title": "Teraz połączone", "connected_text": "Widziane przez: {sources}. Po wymazaniu wykrywanie od razu znajdzie je ponownie. Aby go więcej nie widzieć, zignoruj je.", "own_presence": "jego źródło obecności", "connected_many_one": "{count} urządzenie jest teraz połączone", "connected_many_few": "{count} urządzenia są teraz połączone", "connected_many_other": "{count} urządzeń jest teraz połączonych", "connected_many_text": "Wykrywanie od razu znajdzie ponownie: {names}.", "back": "Jeśli kiedyś wróci do sieci, przejdzie ponownie przez wykrywanie, jak urządzenie nigdy niewidziane.", "back_many": "Te, które kiedyś wrócą do sieci, przejdą ponownie przez wykrywanie, jak urządzenia nigdy niewidziane.", "kept_home": "Home Assistant, router i inne integracje pozostają nietknięte.", "kept_mqtt": "Home Assistant i jego wiadomość MQTT pozostają nietknięte: należą do innej integracji.", "open_device": "Otwórz jego stronę", "apply": "Usuń", "apply_many_one": "Usuń {count} urządzenie", "apply_many_few": "Usuń wszystkie {count}", "apply_many_other": "Usuń wszystkie {count}", "ignore_instead": "Raczej zignoruj", "answer_first": "Najpierw powiedz, co zrobić z urządzeniami poniżej.", "done_one": "Usunięto {count} urządzenie.", "done_few": "Usunięto {count} urządzenia.", "done_other": "Usunięto {count} urządzeń.", "failed": "Nie udało się zapisać usunięcia. Nic nie zostało usunięte.", "changed": "Sieć w międzyczasie się zmieniła. Okno pokazuje teraz jej bieżący stan.", "came_back": "Urządzenie w międzyczasie wróciło do sieci.", "gone_already": "Tego urządzenia nie ma już na liście.", "fate": "Usuń je", "fate_hint": "Zniknie i wróci tylko wtedy, gdy znów się połączy.", "log_removed_one": "z {count} urządzeniem poniżej", "log_removed_few": "z {count} urządzeniami poniżej", "log_removed_other": "z {count} urządzeniami poniżej", "log_attached_one": "{count} urządzenie poniżej przyłączone do: {name}", "log_attached_few": "{count} urządzenia poniżej przyłączone do: {name}", "log_attached_other": "{count} urządzeń poniżej przyłączonych do: {name}", "log_loose_one": "{count} urządzenie poniżej bez przyłączenia", "log_loose_few": "{count} urządzenia poniżej bez przyłączenia", "log_loose_other": "{count} urządzeń poniżej bez przyłączenia", "broker_failed": "Nie udało się wymazać z serwera MQTT wiadomości nasłuchu Wi-Fi."},
   "workshop": {
     "tabs": {
       "todo": "Do zrobienia",
@@ -1174,7 +1175,6 @@ const topologyMessagesPl = {
     "add_inventory": "Z inwentarza",
     "add_inventory_hint": "Nowe urządzenia widziane w sieci",
     "observer": "Wybierz obserwatora…",
-    "remove": "Usuń urządzenie…",
     "exclusions": "Urządzenia pominięte przy wykrywaniu…",
     "col_device": "Urządzenie",
     "col_parent": "Przyłączone do",
@@ -1219,7 +1219,6 @@ const topologyMessagesPl = {
     "move_link": "Połączenie",
     "keep_link": "Zachowaj",
     "move_hint": "Zaznaczone urządzenia i te znajdujące się pod nimi nie są proponowane jako nadrzędne.",
-    "remove_selected": "Usuń…",
     "move_wired_only": "Pod switchem połączenie jest kablowe.",
     "move_action": "Przyłącz",
     "moved_one": "Przyłączono {count} urządzenie.",

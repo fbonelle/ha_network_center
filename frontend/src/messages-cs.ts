@@ -668,16 +668,16 @@ const topologyMessagesCs = {
     "todo_stale_few": "{count} ignorované karty žádný zdroj neviděl už {period}.",
     "todo_stale_other": "{count} ignorovaných karet žádný zdroj neviděl už {period}.",
     "todo_stale_action": "Zkontrolovat a odebrat…",
-    "stale_remove_one": "Odebrat {count} kartu",
-    "stale_remove_few": "Odebrat {count} karty",
-    "stale_remove_other": "Odebrat {count} karet",
+    
+    
+    
     "stale_seen": "naposledy viděno {when}",
     "stale_never": "od začátku sledování nikdy neviděno",
-    "stale_listed": "Home Assistant ho stále uvádí: vrátilo by se mezi nová zařízení",
-    "stale_text": "Po odebrané kartě zde nic nezůstane. Zařízení, které Home Assistant stále uvádí, se vrátí mezi nová zařízení inventáře: nejprve ho odeberte z Home Assistantu, nebo ho nechte ignorované.",
-    "stale_done_one": "{count} ignorovaná karta odebrána",
-    "stale_done_few": "{count} ignorované karty odebrány",
-    "stale_done_other": "{count} ignorovaných karet odebráno",
+    
+    
+    
+    
+    
     "sweep_answered_one": "{count} odpovědělo",
     "sweep_answered_few": "{count} odpověděla",
     "sweep_answered_other": "{count} odpovědělo",
@@ -1112,6 +1112,7 @@ const topologyMessagesCs = {
     "summary_discovery_auto": "automatické objevování",
     "summary_discovery_manual": "objevování na vyžádání"
   },
+  "removal": {"menu": "Odebrat…", "title": "Odebrat {name}", "title_many_one": "Odebrat {count} zařízení", "title_many_few": "Odebrat {count} zařízení", "title_many_other": "Odebrat {count} zařízení", "cancel": "Zrušit", "found": "Nalezené zařízení", "connected": "právě připojeno", "absent": "právě není vidět", "goes_title": "Co zmizí", "found_goes": "Vymaže se vše, co o něm Centrum sítě ví.", "records_one": "{count} karta, její entity, nastavení a historie", "records_few": "{count} karty, jejich entity, nastavení a historie", "records_other": "{count} karet, jejich entity, nastavení a historie", "rules_one": "{count} pravidlo upozornění", "rules_few": "{count} pravidla upozornění", "rules_other": "{count} pravidel upozornění", "bssids_one": "{count} deklarované BSSID: naslouchače Wi-Fi ho přestanou poslouchat", "bssids_few": "{count} deklarovaná BSSID: naslouchače Wi-Fi je přestanou poslouchat", "bssids_other": "{count} deklarovaných BSSID: naslouchače Wi-Fi je přestanou poslouchat", "ranges": "deklarované rozsahy adres", "network_one": "síť routeru pro {count} zařízení", "network_few": "síť routeru pro {count} zařízení", "network_other": "síť routeru pro {count} zařízení", "observer": "místo, odkud je síť sledována; v Konfiguraci bude třeba vybrat nové", "below_one": "Níže: {count} zařízení", "below_few": "Níže: {count} zařízení", "below_other": "Níže: {count} zařízení", "levels_one": "{count} úroveň", "levels_few": "{count} úrovně", "levels_other": "{count} úrovní", "line_removed": "odebere se", "line_stays": "zůstává pod: {name}", "line_moves": "přejde pod: {name}", "line_loose": "zůstane bez připojení", "line_waits": "ztratí svůj přístupový bod, pak ho bude třeba znovu umístit", "line_observer": "síť je sledována odtud", "returns": "znovu objeveno", "question_one": "Co se zařízením níže?", "question_few": "Co se {count} zařízeními níže?", "question_other": "Co s {count} zařízeními níže?", "attach": "Připojit jinam", "attach_hint": "Sledování, nastavení a historie zůstanou zachovány.", "attach_to": "Připojit k", "above": "hned nad ním", "nowhere": "Bez připojení", "remove_too": "Odebrat celou větev", "remove_too_hint_one": "Zařízení níže se odebere také.", "remove_too_hint_few": "{count} zařízení níže se odeberou také.", "remove_too_hint_other": "{count} zařízení níže se odebere také.", "connected_title": "Právě připojeno", "connected_text": "Vidí ho: {sources}. Po vymazání ho objevování hned znovu najde. Pokud ho už nechcete vídat, ignorujte ho.", "own_presence": "jeho zdroj přítomnosti", "connected_many_one": "{count} zařízení je právě připojeno", "connected_many_few": "{count} zařízení jsou právě připojena", "connected_many_other": "{count} zařízení je právě připojeno", "connected_many_text": "Objevování hned znovu najde: {names}.", "back": "Pokud se jednou vrátí do sítě, projde znovu objevováním jako dosud neviděné zařízení.", "back_many": "Ta, která se jednou vrátí do sítě, projdou znovu objevováním jako dosud neviděná zařízení.", "kept_home": "Home Assistant, router ani jiné integrace se nemění.", "kept_mqtt": "Home Assistant ani jeho zpráva MQTT se nemění: patří jiné integraci.", "open_device": "Otevřít jeho stránku", "apply": "Odebrat", "apply_many_one": "Odebrat {count} zařízení", "apply_many_few": "Odebrat všechna {count}", "apply_many_other": "Odebrat všech {count}", "ignore_instead": "Raději ignorovat", "answer_first": "Nejprve řekněte, co se zařízeními níže.", "done_one": "Odebráno {count} zařízení.", "done_few": "Odebrána {count} zařízení.", "done_other": "Odebráno {count} zařízení.", "failed": "Odebrání se nepodařilo uložit. Nic nebylo odebráno.", "changed": "Síť se mezitím změnila. Okno teď ukazuje její současný stav.", "came_back": "Zařízení se mezitím vrátilo do sítě.", "gone_already": "Toto zařízení už není v seznamu.", "fate": "Odebrat ho", "fate_hint": "Zmizí a vrátí se, jen když se znovu připojí.", "log_removed_one": "s {count} zařízením níže", "log_removed_few": "se {count} zařízeními níže", "log_removed_other": "s {count} zařízeními níže", "log_attached_one": "{count} zařízení níže připojeno k: {name}", "log_attached_few": "{count} zařízení níže připojena k: {name}", "log_attached_other": "{count} zařízení níže připojeno k: {name}", "log_loose_one": "{count} zařízení níže bez připojení", "log_loose_few": "{count} zařízení níže bez připojení", "log_loose_other": "{count} zařízení níže bez připojení", "broker_failed": "Zprávy naslouchače Wi-Fi se nepodařilo vymazat ze serveru MQTT."},
   "workshop": {
     "tabs": {
       "todo": "K vyřízení",
@@ -1174,7 +1175,6 @@ const topologyMessagesCs = {
     "add_inventory": "Z inventáře",
     "add_inventory_hint": "Nová zařízení viděná v síti",
     "observer": "Vybrat pozorovatele…",
-    "remove": "Odebrat zařízení…",
     "exclusions": "Zařízení vynechaná z objevování…",
     "col_device": "Zařízení",
     "col_parent": "Připojeno k",
@@ -1219,7 +1219,6 @@ const topologyMessagesCs = {
     "move_link": "Spojení",
     "keep_link": "Ponechat",
     "move_hint": "Vybraná zařízení a ta pod nimi se jako nadřazená nenabízejí.",
-    "remove_selected": "Odebrat…",
     "move_wired_only": "Pod switchem je spojení kabelové.",
     "move_action": "Připojit",
     "moved_one": "{count} zařízení připojeno.",

@@ -9,6 +9,8 @@ interface InventoryRow {
   sources: string[]; ip_conflict?: boolean; ips: string[]; macs: string[]; trackers: string[]; conflict: boolean; publish: InventoryRole[];
   // Reported identity facts (manufacturer, model, type) with the source of each.
   identity?: {field: string; value: string; source: string}[];
+  // The sources that see the device on the network now.
+  seen_now?: string[];
   // Vendor of the MAC prefix, given only when the record reports no manufacturer.
   vendor?: string;
   // A name an identification probe obtained, when no source reports a host name.
@@ -91,7 +93,8 @@ class NetworkInventory {
               private inconsistencies: () => {count:number; element?:HTMLElement; show:(visible:boolean) => void} = () => ({count:0, show:() => {}}),
               private openNode: (nodeId: string) => void = () => {},
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
-              private carried: (nodeId: string) => number = () => 0) {
+              private carried: (nodeId: string) => number = () => 0,
+              private removal: (request: RemovalRequest) => void = () => {}) {
     this.element.className = "wifi-inventory";
     this.status.setAttribute("role","status");
     this.record = new InventoryRecordDialog({
@@ -105,6 +108,7 @@ class NetworkInventory {
       sourceNames: row => this.sourceNames(row),
       providerName: key => this.providerName(key),
       compare: row => this.compare(row),
+      remove: row => this.remove(row),
       identity: key => { const hass = this.hass(); return hass && this.messages ? inventoryIdentity(hass, this.messages, key) : undefined; },
       closed: key => {
         console.debug("[ha_network_center] Closed an inventory record dialog");
@@ -235,6 +239,21 @@ class NetworkInventory {
   private compare(row:InventoryRow) {
     const hass = this.hass();
     if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,this.data.rows,this.data.token,()=>void this.load());
+  }
+  /** Opens the window that removes the equipment or the device of a row, over the list. */
+  private remove(row: InventoryRow) {
+    const m = this.messages;
+    if (!m) return;
+    // The record in view gives way to the next one of its queue, or closes.
+    const removed = () => this.record.gone(row.key);
+    this.removal(row.node ? {nodeIds: [row.node], removed} : {removed, keys: [row.key], name: macLike(row.name) ? m.record.unidentified : row.name,
+      detail: [m.removal.found, row.ips[0] ?? row.macs[0]].filter(Boolean).join(" · "),
+      // An ignored device is already kept out: there is nothing else to offer it.
+      ignore: row.policy === "ignore" ? undefined : () => this.decide({key: row.key, policy: "ignore", publish: []})});
+  }
+  /** Reads the inventory again after a change made elsewhere, when it is in view or was read. */
+  changed() {
+    if (this.data) void this.load();
   }
   private closeDialog() {
     this.record.close();
@@ -487,6 +506,10 @@ class NetworkInventory {
             this.returnScroll = list.scrollTop;
             this.selected = item.key;
             this.record.open(this.visible.slice(), item.key, category, true);
+          }), inventoryButton(labels.removal.menu, () => {
+            this.returnScroll = list.scrollTop;
+            this.selected = item.key;
+            this.remove(item);
           }));
           line.append(first);
           const info = document.createElement("small");

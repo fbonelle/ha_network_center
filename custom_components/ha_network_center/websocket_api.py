@@ -653,6 +653,7 @@ def register(hass: HomeAssistant) -> None:
         diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, set_listener_radio,
         wifi_sources,
     )
+    from .removal_commands import remove_equipment, removal_preview
     from .report_commands import inventory_report, journal_day, network_quality
     from .transfer_commands import export_topology, import_topology
     from .settings_commands import (
@@ -661,6 +662,7 @@ def register(hass: HomeAssistant) -> None:
     )
 
     for command in (
+        removal_preview, remove_equipment,
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,

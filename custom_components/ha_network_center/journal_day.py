@@ -341,7 +341,8 @@ FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_
          "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
          "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic"),
          "interrogation_requested": ("probes",),
-         "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others")}
+         "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others"),
+         "equipment_removed": ("branch",)}
 
 
 def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:

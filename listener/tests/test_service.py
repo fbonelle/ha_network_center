@@ -205,6 +205,21 @@ class Run(unittest.IsolatedAsyncioTestCase):
             await _until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client")
             self.assertEqual(broker.last(f"{BASE}/radio/02005e000001/state"), "48")
 
+            # Network Center removed two devices: what the broker holds of them is cleared, the one this run
+            # never heard included, and the first is announced again only once it is heard.
+            sent = len(broker.published)
+            broker.send(f"{BASE}/forget/set", "ffffffffffff")
+            broker.send(f"{BASE}/forget/set", "")
+            broker.send(f"{BASE}/forget/set", "02005e100001 02005e100002")
+            await _until(lambda: broker.last(f"{BASE}/client/02005e100002/attributes") == "", "the forgotten clients")
+            cleared = [topic for topic, payload in broker.published[sent:] if not payload]
+            self.assertEqual(cleared, [topic for mac in ("02005e100001", "02005e100002") for topic in (
+                f"homeassistant/device_tracker/hnc_listener_{LISTENER}/client_{mac}/config",
+                f"{BASE}/client/{mac}/state", f"{BASE}/client/{mac}/attributes")], "refused lists clear nothing")
+            self.assertEqual(s._tracker.clients, {})
+            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+            await _until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client heard again")
+
             # The radio to follow, a payload that is no text, and a topic the service does not know.
             broker.send(f"{BASE}/follow/set", "02005e000001")
             await _until(lambda: broker.last(f"{BASE}/follow") == "02005e000001", "the radio to follow")

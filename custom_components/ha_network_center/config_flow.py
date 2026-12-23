@@ -31,14 +31,16 @@ from .const import (
     VIRTUAL_NEIGHBORS,
     network_options,
 )
-from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES
 from .backup_steps import BackupSteps
 from .discovery_steps import DiscoverySteps
+from .equipment_edits import parent_choices
 from .equipment_form import EquipmentForm
+from .equipment_removal import Removal, erase, read_neighbors
 from .event import record_change
 from .flow_base import entity_field, seconds_field, select_field
 from .provider_settings import DISABLED_SOURCES, source_catalog
+from .setting_changes import watched
 from .source_repairs import REPAIR_TARGET
 from .transfer import configuration
 from .tree_yaml import keyed
@@ -166,35 +168,33 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
         if self.removing not in by_id:
             return self.async_abort(reason="configuration_changed")
         children = [r for r in records if r.get("parent_id") == self.removing]
-        blocked = {self.removing}
         records = keyed(records)
-        topology = parse_nodes(records)
-        for node_id in topology.order:
-            if str(topology.nodes[node_id].parent_id) in blocked:
-                blocked.add(str(node_id))
-        parents = [item for item in self._node_choices() if item["value"] not in blocked]
+        allowed = set(parent_choices(records, [self.removing]))
+        parents = [item for item in self._node_choices() if item["value"] in allowed]
         observer = entry.data.get("observer_node_id")
         if user_input is not None:
-            parent = user_input.get("parent_id")
-            if parent and parent not in {item["value"] for item in parents}:
+            # The same removal as the panel's: what it forgets stays out of the inventory until something sees it again.
+            removal = Removal(self.hass, entry, [self.removing], [], await read_neighbors(self.hass, entry))
+            if configuration(entry.data) != self.before_remove:
                 return self.async_abort(reason="configuration_changed")
-            updated = [{**r, "parent_id": parent} if r.get("parent_id") == self.removing else r for r in records
-                       if r["node_id"] != self.removing]
-            updated = [{k: v for k, v in r.items() if k not in {"tracker_router_id", "router_tracker"}}
-                       if r.get("tracker_router_id") == self.removing else r for r in updated]
-            for record in updated:
-                if record.get("assigned_router_id") == self.removing:
-                    record.pop("assigned_router_id")
+            erased = removal.erased([self.removing], dt_util.utcnow().timestamp())
             try:
-                self._apply_graph(updated, None if observer == self.removing else observer)
+                left, observer_left = removal.without([self.removing], user_input.get("parent_id") or None)
+                options = removal.options([self.removing], left)
+                self._apply_graph(left, observer_left)
             except ValueError:
                 return self.async_abort(reason="configuration_changed")
+            if (runtime := getattr(entry, "runtime_data", None)) is not None:
+                # The removal has its own Journal line: the rule that goes with it is no setting saved.
+                runtime.settings_seen = watched(options, entry.data)
+                await runtime.inventory_monitor.erase(erased.keys, erased.macs, erased.traces)
+                await erase(self.hass, runtime, erased, [self.removing])
             _LOGGER.info("Removed topology node: direct_children=%d, observer_cleared=%s",
                          len(children), observer == self.removing)
             gone: dict[str, Any] = next((r for r in records if r["node_id"] == self.removing), {})
             record_change(self.hass, entry.entry_id, "equipment_removed", key=self.removing, name=gone.get("name", ""),
                           sources=["options"], node=self.removing)
-            return self.async_create_entry(title="", data=dict(entry.options))
+            return self.async_create_entry(title="", data=options)
         return self.async_show_form(step_id="confirm_remove", data_schema=vol.Schema({
             vol.Optional("parent_id"): select_field(parents),
         } if children and parents else {}), description_placeholders={

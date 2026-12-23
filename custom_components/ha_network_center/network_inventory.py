@@ -22,6 +22,7 @@ from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_li
 from .network_sources import bssid as parse_bssid
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
+from .removed_devices import left_out
 from .sources import kuma_host_binding
 from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
@@ -108,6 +109,12 @@ def _note_address(item: dict[str, Any], ip: str, source: str, rank: int = NETWOR
     if source not in sources:
         sources.append(source)
     item["ip_rank"][ip] = min(rank, item["ip_rank"].get(ip, rank))
+
+
+def _note_seen(item: dict[str, Any], source: str) -> None:
+    """Note that a source sees the device of a row on the network now."""
+    if source not in item["seen_now"]:
+        item["seen_now"].append(source)
 
 
 def handed_out(holder: Collection[str], own: Collection[str], owner: Mapping[str, Any]) -> bool:
@@ -224,6 +231,9 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
                 # A tracker that places the device has seen it, with or without an address: at home for a
                 # router or a radio, anywhere for a GPS. One that says "away" has only failed to see it.
                 item["located_at"] = max(item.get("located_at", 0.0), state.last_reported.timestamp())
+            if state.state == "home" and state.attributes.get("source_type") != "gps":
+                # A position says nothing of the network: a phone switched off for good keeps its last one.
+                _note_seen(item, entity.platform)
     if not isinstance(dev, dr.ChildDeviceEntry):
         for ip, source in declared_addresses(hass, dev, members):
             item["declared"].append((DEVICE if source == "device" else PAGE, ip, source))
@@ -252,7 +262,7 @@ def _registry_owner(device_id: str, macs: set[str], trackers: list[str], key: st
     return key, companion
 
 
-def _source_devices(record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> set[str]:
+def source_devices(record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> set[str]:
     """Registry devices whose router tracker or Ping probe identifies this configured equipment."""
     devices = set()
     for field in ("router_tracker", "inventory_tracker", "state_entity"):
@@ -326,6 +336,7 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
                 item["trackers"] = sorted({*item["trackers"], tracker})
             if heard_now:
                 item["located_at"] = max(float(item.get("located_at") or 0.0), time.time())
+                _note_seen(item, LISTENER_SOURCE)
 
 
 def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
@@ -338,8 +349,17 @@ def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], 
     return item
 
 
-def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, dict[str, Any]]:
-    """Match only registry identities or unique MACs. Never join two IPs or names."""
+def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = (),
+                   aside: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
+    """Match only registry identities or unique MACs. Never join two IPs or names.
+
+    The devices an administrator removed stay out until something sees them again; ``aside``
+    receives their rows.
+    """
+    runtime = getattr(entry, "runtime_data", None)
+    removed = getattr(getattr(runtime, "inventory_monitor", None), "removed", ())
+    # The addresses the last sweep asked: the host's neighbour table then tells who answers now.
+    swept: Collection[str] = getattr(getattr(runtime, "address_monitor", None), "swept", frozenset())
     records = entry.data.get("nodes", [])
     disabled = set(entry.options.get(DISABLED_SOURCES, ()))
     rows = {}
@@ -353,7 +373,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
         item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
                     device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False,
-                    publish=[], providers=[], identity=[], observations={}, address_gaps=[])
+                    publish=[], providers=[], identity=[], observations={}, address_gaps=[], seen_now=[])
         rows[key] = item
         for mac in macs:
             owners[mac].add(key)
@@ -364,17 +384,10 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         device = r.get("device_id")
         if device:
             by_device[device] = key
-        for device_id in _source_devices(r, entities, disabled):
+        for device_id in source_devices(r, entities, disabled):
             source_nodes[device_id].add(key)
         item = row(key, r["name"], tracking(r), "topology", key, device, r.get("mac_addresses", ()))
-        if r.get("node_type"):
-            item["identity"].append({"field": "type", "value": r["node_type"], "source": "topology"})
-        if r.get("node_type") in INTERFACE_OWNER_TYPES:
-            # The BSSIDs a radio equipment declares let a radio interface its router reports
-            # as a client be recognised, whatever its distance from the equipment's own MAC.
-            item["bssids"] = sorted({network["bssid"] for radio in radios_of(r)
-                                     for network in radio.get("networks", ()) if network.get("bssid")})
-        item["publish"] = list(r.get("inventory_entities", ()))
+        _describe_record(item, r)
         item["declared"].extend((MONITOR, host, "uptime_kuma") for host in _monitored_hosts(hass, r, entities, disabled))
 
     registry_mac_counts = Counter(m for dev in devices.devices if not dev.disabled_by for m in device_macs(dev, hass, disabled))
@@ -410,13 +423,40 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
             if source not in item["sources"]:
                 item["sources"].append(source)
             _note_address(item, ip, source)
+            if source == "arp" and ip in swept:
+                _note_seen(item, source)
 
     for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
         observe(mac, ip, name, source)
     _join_heard_clients(hass, entities, disabled, rows, owners,
                         lambda mac: row("mac:" + mac, mac, "review", LISTENER_SOURCE, macs=[mac]))
+    if removed:
+        _leave_out(rows, owners, entry.entry_id, removed, aside)
     _mark_conflicts(hass, rows, owners)
     return rows
+
+
+def _describe_record(item: dict[str, Any], record: Mapping[str, Any]) -> None:
+    """Add what a record declares to its row: its role, the BSSIDs it broadcasts, the entities it publishes."""
+    if record.get("node_type"):
+        item["identity"].append({"field": "type", "value": record["node_type"], "source": "topology"})
+    if record.get("node_type") in INTERFACE_OWNER_TYPES:
+        # The BSSIDs a radio equipment declares let a radio interface its router reports
+        # as a client be recognised, whatever its distance from the equipment's own MAC.
+        item["bssids"] = sorted({network["bssid"] for radio in radios_of(record)
+                                 for network in radio.get("networks", ()) if network.get("bssid")})
+    item["publish"] = list(record.get("inventory_entities", ()))
+
+
+def _leave_out(rows: dict[str, dict[str, Any]], owners: Mapping[str, set[str]], salt: str, removed: Collection[Mapping[str, Any]],
+               aside: list[dict[str, Any]] | None) -> None:
+    """Take the devices an administrator removed out of the rows, until something sees them again."""
+    for key in [key for key, item in rows.items() if left_out(salt, item, removed)]:
+        item = rows.pop(key)
+        for mac in item["macs"]:
+            owners[mac].discard(key)
+        if aside is not None:
+            aside.append(item)
 
 
 def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]]) -> None:
@@ -443,7 +483,8 @@ def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], own
 
 
 def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, Any]:
-    rows = inventory_rows(hass, entry, neighbors)
+    aside: list[dict[str, Any]] = []
+    rows = inventory_rows(hass, entry, neighbors, aside)
     records = entry.data.get("nodes", [])
     reviews = entry.options.get(REPORT_REVIEWS, {})
     for key, review in reviews.items():
@@ -451,7 +492,9 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
             rows[key]["report_review"] = review
     return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
             "arp_available": neighbors is not None,
-            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps", "located_at"}}
+            # The rows of the removed devices, for the monitor alone: no view shows them.
+            "set_aside": aside,
+            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps", "located_at", "seen_now"}}
                                            for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
 
 
@@ -511,7 +554,7 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
         for r in group.values():
             r["mac_group"] = ", ".join(sorted(addresses))
     _suggest_interfaces(rows)
-    return {**snapshot, "rows": rows}
+    return {**{key: value for key, value in snapshot.items() if key != "set_aside"}, "rows": rows}
 
 
 INFRASTRUCTURE_TYPES = frozenset({"gateway", "router", "switch", "access_point"})

@@ -621,14 +621,14 @@ const topologyMessagesSv = {
     "todo_stale_one": "{count} ignorerat kort har inte setts av någon källa på {period}.",
     "todo_stale_other": "{count} ignorerade kort har inte setts av någon källa på {period}.",
     "todo_stale_action": "Granska och ta bort…",
-    "stale_remove_one": "Ta bort {count} kort",
-    "stale_remove_other": "Ta bort {count} kort",
+    
+    
     "stale_seen": "senast sedd {when}",
     "stale_never": "aldrig sedd sedan den börjat följas",
-    "stale_listed": "Home Assistant listar den fortfarande: den skulle komma tillbaka bland de nya enheterna",
-    "stale_text": "Ett borttaget kort lämnar inget kvar här. En enhet som Home Assistant fortfarande listar kommer tillbaka bland de nya enheterna i inventariet: ta först bort den från Home Assistant eller låt den vara ignorerad.",
-    "stale_done_one": "{count} ignorerat kort borttaget",
-    "stale_done_other": "{count} ignorerade kort borttagna",
+    
+    
+    
+    
     "sweep_answered_one": "{count} svarade",
     "sweep_answered_other": "{count} svarade",
     "sweep_unknown_none": "ingen okänd enhet",
@@ -1032,6 +1032,7 @@ const topologyMessagesSv = {
     "summary_discovery_auto": "automatisk upptäckt",
     "summary_discovery_manual": "upptäckt på begäran"
   },
+  "removal": {"menu": "Ta bort…", "title": "Ta bort {name}", "title_many_one": "Ta bort {count} enhet", "title_many_other": "Ta bort {count} enheter", "cancel": "Avbryt", "found": "Upptäckt enhet", "connected": "ansluten just nu", "absent": "syns inte just nu", "goes_title": "Det som försvinner", "found_goes": "Allt Nätverkscenter vet om den raderas.", "records_one": "{count} kort, dess entiteter, inställningar och historik", "records_other": "{count} kort, deras entiteter, inställningar och historik", "rules_one": "{count} larmregel", "rules_other": "{count} larmregler", "bssids_one": "{count} angivet BSSID: Wi-Fi-lyssnarna slutar lyssna på det", "bssids_other": "{count} angivna BSSID: Wi-Fi-lyssnarna slutar lyssna på dem", "ranges": "de angivna adressintervallen", "network_one": "routernätverket för {count} enhet", "network_other": "routernätverket för {count} enheter", "observer": "platsen nätverket övervakas från, att välja på nytt i Konfiguration", "below_one": "Under: {count} enhet", "below_other": "Under: {count} enheter", "levels_one": "{count} nivå", "levels_other": "{count} nivåer", "line_removed": "tas bort", "line_stays": "stannar under {name}", "line_moves": "hamnar under {name}", "line_loose": "lämnas utan anslutning", "line_waits": "förlorar sin åtkomstpunkt, placeras sedan på nytt", "line_observer": "nätverket övervakas härifrån", "returns": "hittas igen", "question_one": "Vad händer med enheten under?", "question_other": "Vad händer med de {count} enheterna under?", "attach": "Anslut någon annanstans", "attach_hint": "Övervakning, inställningar och historik behålls.", "attach_to": "Anslut till", "above": "närmast ovanför", "nowhere": "Utan anslutning", "remove_too": "Ta bort hela grenen", "remove_too_hint_one": "Enheten under tas också bort.", "remove_too_hint_other": "De {count} enheterna under tas också bort.", "connected_title": "Ansluten just nu", "connected_text": "Sedd av: {sources}. När den raderats hittar upptäckten den genast igen. Ignorera den för att slippa se den.", "own_presence": "dess närvarokälla", "connected_many_one": "{count} enhet är ansluten just nu", "connected_many_other": "{count} enheter är anslutna just nu", "connected_many_text": "Hittas genast igen av upptäckten: {names}.", "back": "Om den en dag kommer tillbaka till nätverket går den genom upptäckten igen, som en aldrig sedd enhet.", "back_many": "De som en dag kommer tillbaka går genom upptäckten igen, som aldrig sedda enheter.", "kept_home": "Home Assistant, routern och andra integrationer rörs inte.", "kept_mqtt": "Home Assistant och MQTT-meddelandet rörs inte: de hör till en annan integration.", "open_device": "Öppna dess sida", "apply": "Ta bort", "apply_many_one": "Ta bort {count} enhet", "apply_many_other": "Ta bort alla {count}", "ignore_instead": "Ignorera i stället", "answer_first": "Säg först vad som händer med enheterna under.", "done_one": "{count} enhet borttagen.", "done_other": "{count} enheter borttagna.", "failed": "Borttagningen kunde inte sparas. Ingenting har tagits bort.", "changed": "Nätverket har ändrats under tiden. Fönstret visar nu dess aktuella läge.", "came_back": "Enheten har kommit tillbaka till nätverket under tiden.", "gone_already": "Den här enheten finns inte längre i listan.", "fate": "Ta bort den", "fate_hint": "Den försvinner och kommer bara tillbaka om den ansluter igen.", "log_removed_one": "med {count} enhet under", "log_removed_other": "med {count} enheter under", "log_attached_one": "{count} enhet under ansluten till {name}", "log_attached_other": "{count} enheter under anslutna till {name}", "log_loose_one": "{count} enhet under utan anslutning", "log_loose_other": "{count} enheter under utan koppling", "broker_failed": "Wi-Fi-lyssnarens meddelanden kunde inte raderas från MQTT-servern."},
   "workshop": {
     "tabs": {
       "todo": "Att göra",
@@ -1085,7 +1086,6 @@ const topologyMessagesSv = {
     "add_inventory": "Från inventariet",
     "add_inventory_hint": "De nya enheterna som setts i nätverket",
     "observer": "Välj observatör…",
-    "remove": "Ta bort en enhet…",
     "exclusions": "Enheter som lämnats utanför upptäckten…",
     "col_device": "Enhet",
     "col_parent": "Ansluten till",
@@ -1127,7 +1127,6 @@ const topologyMessagesSv = {
     "move_link": "Länk",
     "keep_link": "Behåll",
     "move_hint": "De markerade enheterna och de som ligger under dem erbjuds inte som överordnad.",
-    "remove_selected": "Ta bort…",
     "move_wired_only": "Under en switch är länken en kabel.",
     "move_action": "Anslut",
     "moved_one": "{count} enhet ansluten.",

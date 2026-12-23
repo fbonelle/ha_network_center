@@ -668,16 +668,16 @@ const topologyMessagesUk = {
     "todo_stale_few": "{count} проігноровані картки не бачило жодне джерело вже {period}.",
     "todo_stale_other": "{count} проігнорованих карток не бачило жодне джерело вже {period}.",
     "todo_stale_action": "Перевірити й вилучити…",
-    "stale_remove_one": "Вилучити {count} картку",
-    "stale_remove_few": "Вилучити {count} картки",
-    "stale_remove_other": "Вилучити {count} карток",
+    
+    
+    
     "stale_seen": "востаннє бачено {when}",
     "stale_never": "не бачено жодного разу відтоді, як відстежується",
-    "stale_listed": "Home Assistant досі його показує: він повернувся б до нових пристроїв",
-    "stale_text": "Вилучена картка нічого тут не залишає. Пристрій, який Home Assistant досі показує, повертається до нових пристроїв інвентарю: спершу вилучіть його з Home Assistant або залиште проігнорованим.",
-    "stale_done_one": "Вилучено {count} проігноровану картку",
-    "stale_done_few": "Вилучено {count} проігноровані картки",
-    "stale_done_other": "Вилучено {count} проігнорованих карток",
+    
+    
+    
+    
+    
     "sweep_answered_one": "{count} відповів",
     "sweep_answered_few": "{count} відповіли",
     "sweep_answered_other": "{count} відповіли",
@@ -1112,6 +1112,7 @@ const topologyMessagesUk = {
     "summary_discovery_auto": "автоматичне виявлення",
     "summary_discovery_manual": "виявлення на вимогу"
   },
+  "removal": {"menu": "Вилучити…", "title": "Вилучити {name}", "title_many_one": "Вилучити {count} пристрій", "title_many_few": "Вилучити {count} пристрої", "title_many_other": "Вилучити {count} пристроїв", "cancel": "Скасувати", "found": "Виявлений пристрій", "connected": "зараз під’єднано", "absent": "зараз не видно", "goes_title": "Що зникне", "found_goes": "Усе, що Центр мережі про нього знає, буде стерто.", "records_one": "{count} картка, її сутності, налаштування й історія", "records_few": "{count} картки, їхні сутності, налаштування й історія", "records_other": "{count} карток, їхні сутності, налаштування й історія", "rules_one": "{count} правило сповіщень", "rules_few": "{count} правила сповіщень", "rules_other": "{count} правил сповіщень", "bssids_one": "{count} заявлений BSSID: слухачі Wi-Fi більше не слухатимуть його", "bssids_few": "{count} заявлені BSSID: слухачі Wi-Fi більше не слухатимуть їх", "bssids_other": "{count} заявлених BSSID: слухачі Wi-Fi більше не слухатимуть їх", "ranges": "заявлені діапазони адрес", "network_one": "мережа роутера для {count} пристрою", "network_few": "мережа роутера для {count} пристроїв", "network_other": "мережа роутера для {count} пристроїв", "observer": "місце, звідки ведеться нагляд за мережею; його треба буде знову вибрати в Конфігурації", "below_one": "Нижче: {count} пристрій", "below_few": "Нижче: {count} пристрої", "below_other": "Нижче: {count} пристроїв", "levels_one": "{count} рівень", "levels_few": "{count} рівні", "levels_other": "{count} рівнів", "line_removed": "буде вилучено", "line_stays": "лишається під: {name}", "line_moves": "переходить під: {name}", "line_loose": "лишається без під’єднання", "line_waits": "втрачає свою точку доступу, потім треба розмістити знову", "line_observer": "звідси ведеться нагляд за мережею", "returns": "виявиться знову", "question_one": "Що робити з пристроями нижче ({count})?", "question_few": "Що робити з {count} пристроями нижче?", "question_other": "Що робити з {count} пристроями нижче?", "attach": "Під’єднати в іншому місці", "attach_hint": "Нагляд, налаштування й історія зберігаються.", "attach_to": "Під’єднати до", "above": "одразу вище", "nowhere": "Без під’єднання", "remove_too": "Вилучити всю гілку", "remove_too_hint_one": "Нижче також буде вилучено {count} пристрій.", "remove_too_hint_few": "Нижче також буде вилучено {count} пристрої.", "remove_too_hint_other": "Нижче також буде вилучено {count} пристроїв.", "connected_title": "Зараз під’єднано", "connected_text": "Його бачать: {sources}. Після стирання виявлення одразу знайде його знову. Щоб більше його не бачити, проігноруйте його.", "own_presence": "його джерело присутності", "connected_many_one": "Зараз під’єднано {count} пристрій", "connected_many_few": "Зараз під’єднано {count} пристрої", "connected_many_other": "Зараз під’єднано {count} пристроїв", "connected_many_text": "Виявлення одразу знайде знову: {names}.", "back": "Якщо колись він повернеться в мережу, то знову пройде через виявлення, як ніколи не бачений пристрій.", "back_many": "Ті, що колись повернуться в мережу, знову пройдуть через виявлення, як ніколи не бачені пристрої.", "kept_home": "Home Assistant, роутер та інші інтеграції лишаються недоторканими.", "kept_mqtt": "Home Assistant і його повідомлення MQTT лишаються недоторканими: вони належать іншій інтеграції.", "open_device": "Відкрити його сторінку", "apply": "Вилучити", "apply_many_one": "Вилучити {count} пристрій", "apply_many_few": "Вилучити всі {count}", "apply_many_other": "Вилучити всі {count}", "ignore_instead": "Краще проігнорувати", "answer_first": "Спершу скажіть, що робити з пристроями нижче.", "done_one": "Вилучено {count} пристрій.", "done_few": "Вилучено {count} пристрої.", "done_other": "Вилучено {count} пристроїв.", "failed": "Не вдалося зберегти вилучення. Нічого не вилучено.", "changed": "Тим часом мережа змінилася. Тепер вікно показує її поточний стан.", "came_back": "Тим часом пристрій повернувся в мережу.", "gone_already": "Цього пристрою вже немає в списку.", "fate": "Вилучити його", "fate_hint": "Він зникне й повернеться, лише якщо знову під’єднається.", "log_removed_one": "з {count} пристроєм нижче", "log_removed_few": "з {count} пристроями нижче", "log_removed_other": "з {count} пристроями нижче", "log_attached_one": "{count} пристрій нижче під’єднано до: {name}", "log_attached_few": "{count} пристрої нижче під’єднано до: {name}", "log_attached_other": "{count} пристроїв нижче під’єднано до: {name}", "log_loose_one": "{count} пристрій нижче без під’єднання", "log_loose_few": "{count} пристрої нижче без під’єднання", "log_loose_other": "{count} пристроїв нижче без під’єднання", "broker_failed": "Не вдалося стерти з сервера MQTT повідомлення слухача Wi-Fi."},
   "workshop": {
     "tabs": {
       "todo": "До виконання",
@@ -1174,7 +1175,6 @@ const topologyMessagesUk = {
     "add_inventory": "З інвентарю",
     "add_inventory_hint": "Нові пристрої, помічені в мережі",
     "observer": "Вибрати спостерігача…",
-    "remove": "Вилучити пристрій…",
     "exclusions": "Пристрої, залишені поза виявленням…",
     "col_device": "Пристрій",
     "col_parent": "Під’єднано до",
@@ -1219,7 +1219,6 @@ const topologyMessagesUk = {
     "move_link": "З’єднання",
     "keep_link": "Залишити",
     "move_hint": "Вибрані пристрої та ті, що під ними, не пропонуються як батьківські.",
-    "remove_selected": "Вилучити…",
     "move_wired_only": "Під комутатором з’єднання кабельне.",
     "move_action": "Під’єднати",
     "moved_one": "Під’єднано {count} пристрій.",

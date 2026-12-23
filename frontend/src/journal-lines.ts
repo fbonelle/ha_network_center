@@ -225,6 +225,12 @@ class JournalWording {
     }
     if (typeof after === "string" && (entry.kind.startsWith("review_") || entry.kind.startsWith("recurring_") || entry.kind === "source_discovered"))
       return label + " · " + localDates(after, this.hass.language);
+    // A removal says what became of the devices declared below it.
+    if (entry.kind === "equipment_removed" && count && entry.detail.branch) {
+      const words = this.m.removal, form = entry.detail.branch === "remove" ? "log_removed" : after ? "log_attached" : "log_loose";
+      return label + " · " + formatTopologyMessage(pluralText(pluralForms(words, form), this.hass.language, count), this.hass.language,
+        {count, name: String(after ?? "")});
+    }
     if (entry.kind === "equipment_merged" && typeof before === "string" && before) return label + " · " + before;
     return label;
   }

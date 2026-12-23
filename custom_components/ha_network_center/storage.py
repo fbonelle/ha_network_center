@@ -13,6 +13,8 @@ from .finite import is_finite
 from .incidents import Incident
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from homeassistant.core import HomeAssistant
 
 
@@ -75,6 +77,8 @@ class IncidentJournal:
             hass, 1, f"ha_network_center.{entry_id}.incidents.recovery", private=True)
         self.active: dict[UUID, Incident] = {}
         self.resolved: list[Incident] = []
+        # The causes removed while their incident was open: it ends at the next refresh, and is not kept.
+        self.forgotten: set[UUID] = set()
         self.retention_seconds = RETENTION_SECONDS
         self.max_resolved = MAX_RESOLVED
 
@@ -120,6 +124,12 @@ class IncidentJournal:
                 if incident.resolved_at is not None and incident.resolved_at > now - retention_days * 86400][-max_resolved:]
         return len(self.resolved) - len(kept)
 
+    def forget(self, causes: Collection[UUID]) -> None:
+        """Erase the incidents a removed equipment caused; the ones still open are erased once the next refresh ends them."""
+        self.forgotten |= {cause for cause in causes if cause in self.active}
+        self.resolved = [incident for incident in self.resolved if incident.cause not in causes]
+        self.store.async_delay_save(self.payload, 5)
+
     def prune(self, now: float) -> None:
         """Keep resolved incidents within the retention period and size limit."""
         self.resolved = [
@@ -133,8 +143,9 @@ class IncidentJournal:
         self.active = active
         before = len(self.resolved)
         self.resolved.extend(
-            incident for incident in changes if incident.resolved_at is not None
+            incident for incident in changes if incident.resolved_at is not None and incident.cause not in self.forgotten
         )
+        self.forgotten &= active.keys()
         self.prune(now)
         if changes or len(self.resolved) != before:
             _LOGGER.debug("Scheduled incident journal save: active=%d, history=%d, transitions=%d",

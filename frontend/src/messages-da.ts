@@ -621,14 +621,14 @@ const topologyMessagesDa = {
     "todo_stale_one": "{count} ignoreret kort er ikke set af nogen kilde i {period}.",
     "todo_stale_other": "{count} ignorerede kort er ikke set af nogen kilde i {period}.",
     "todo_stale_action": "Gennemse og fjern…",
-    "stale_remove_one": "Fjern {count} kort",
-    "stale_remove_other": "Fjern {count} kort",
+    
+    
     "stale_seen": "senest set {when}",
     "stale_never": "aldrig set, siden den blev fulgt",
-    "stale_listed": "Home Assistant viser den stadig: den ville komme tilbage blandt de nye enheder",
-    "stale_text": "Et fjernet kort efterlader intet her. En enhed, som Home Assistant stadig viser, kommer tilbage blandt oversigtens nye enheder: fjern den først fra Home Assistant, eller lad den være ignoreret.",
-    "stale_done_one": "{count} ignoreret kort fjernet",
-    "stale_done_other": "{count} ignorerede kort fjernet",
+    
+    
+    
+    
     "sweep_answered_one": "{count} svarede",
     "sweep_answered_other": "{count} svarede",
     "sweep_unknown_none": "ingen ukendt enhed",
@@ -1032,6 +1032,7 @@ const topologyMessagesDa = {
     "summary_discovery_auto": "automatisk registrering",
     "summary_discovery_manual": "registrering på forespørgsel"
   },
+  "removal": {"menu": "Fjern…", "title": "Fjern {name}", "title_many_one": "Fjern {count} enhed", "title_many_other": "Fjern {count} enheder", "cancel": "Annuller", "found": "Fundet enhed", "connected": "forbundet lige nu", "absent": "ses ikke lige nu", "goes_title": "Det, der forsvinder", "found_goes": "Alt, hvad Netværkscenter ved om den, slettes.", "records_one": "{count} kort, dets entiteter, indstillinger og historik", "records_other": "{count} kort, deres entiteter, indstillinger og historik", "rules_one": "{count} alarmregel", "rules_other": "{count} alarmregler", "bssids_one": "{count} angivet BSSID: Wi-Fi-lytterne holder op med at lytte til det", "bssids_other": "{count} angivne BSSID’er: Wi-Fi-lytterne holder op med at lytte til dem", "ranges": "de angivne adresseområder", "network_one": "routernetværket for {count} enhed", "network_other": "routernetværket for {count} enheder", "observer": "stedet, netværket overvåges fra, som skal vælges igen i Konfiguration", "below_one": "Under: {count} enhed", "below_other": "Under: {count} enheder", "levels_one": "{count} niveau", "levels_other": "{count} niveauer", "line_removed": "fjernes", "line_stays": "bliver under {name}", "line_moves": "kommer under {name}", "line_loose": "står uden tilslutning", "line_waits": "mister sit adgangspunkt, skal placeres igen bagefter", "line_observer": "netværket overvåges herfra", "returns": "findes igen", "question_one": "Hvad skal der ske med enheden under?", "question_other": "Hvad skal der ske med de {count} enheder under?", "attach": "Tilslut et andet sted", "attach_hint": "Overvågning, indstillinger og historik bevares.", "attach_to": "Tilslut til", "above": "lige over", "nowhere": "Uden tilslutning", "remove_too": "Fjern hele grenen", "remove_too_hint_one": "Enheden under fjernes også.", "remove_too_hint_other": "De {count} enheder under fjernes også.", "connected_title": "Forbundet lige nu", "connected_text": "Set af: {sources}. Når den er slettet, finder opdagelsen den straks igen. Ignorer den for ikke at se den mere.", "own_presence": "dens kilde til tilstedeværelse", "connected_many_one": "{count} enhed er forbundet lige nu", "connected_many_other": "{count} enheder er forbundet lige nu", "connected_many_text": "Findes straks igen af opdagelsen: {names}.", "back": "Hvis den en dag kommer tilbage på netværket, går den gennem opdagelsen igen som en aldrig set enhed.", "back_many": "De, der en dag kommer tilbage, går gennem opdagelsen igen som aldrig sete enheder.", "kept_home": "Home Assistant, routeren og andre integrationer røres ikke.", "kept_mqtt": "Home Assistant og MQTT-beskeden røres ikke: De hører til en anden integration.", "open_device": "Åbn dens side", "apply": "Fjern", "apply_many_one": "Fjern {count} enhed", "apply_many_other": "Fjern alle {count}", "ignore_instead": "Ignorer i stedet", "answer_first": "Sig først, hvad der skal ske med enhederne under.", "done_one": "{count} enhed fjernet.", "done_other": "{count} enheder fjernet.", "failed": "Fjernelsen kunne ikke gemmes. Intet er fjernet.", "changed": "Netværket har ændret sig i mellemtiden. Vinduet viser nu dets aktuelle tilstand.", "came_back": "Enheden er kommet tilbage på netværket i mellemtiden.", "gone_already": "Denne enhed er ikke længere på listen.", "fate": "Fjern den", "fate_hint": "Den forsvinder og kommer kun tilbage, hvis den forbinder igen.", "log_removed_one": "med {count} enhed under", "log_removed_other": "med {count} enheder under", "log_attached_one": "{count} enhed under tilsluttet {name}", "log_attached_other": "{count} enheder under tilsluttet {name}", "log_loose_one": "{count} enhed under uden tilslutning", "log_loose_other": "{count} enheder under uden tilknytning", "broker_failed": "Wi-Fi-lytterens beskeder kunne ikke slettes fra MQTT-serveren."},
   "workshop": {
     "tabs": {
       "todo": "At gøre",
@@ -1085,7 +1086,6 @@ const topologyMessagesDa = {
     "add_inventory": "Fra oversigten",
     "add_inventory_hint": "De nye enheder, der er set på netværket",
     "observer": "Vælg observatør…",
-    "remove": "Fjern en enhed…",
     "exclusions": "Enheder holdt uden for registreringen…",
     "col_device": "Enhed",
     "col_parent": "Tilsluttet til",
@@ -1127,7 +1127,6 @@ const topologyMessagesDa = {
     "move_link": "Forbindelse",
     "keep_link": "Behold",
     "move_hint": "De valgte enheder og dem under dem tilbydes ikke som overordnet.",
-    "remove_selected": "Fjern…",
     "move_wired_only": "Under en switch er forbindelsen kablet.",
     "move_action": "Tilslut",
     "moved_one": "{count} enhed tilsluttet.",

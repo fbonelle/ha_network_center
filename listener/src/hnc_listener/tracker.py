@@ -352,6 +352,16 @@ class Tracker:
                 changes.append(Change(Kind.RADIO, bssid, Action.MEASURES))
         return changes
 
+    def forget(self, mac: str) -> None:
+        """Erase a client removed from Network Center: its place, its links and what it said it can do.
+
+        One that is still there is met again at its next frame, as a client never heard.
+        """
+        self.clients.pop(mac, None)
+        self._asked.pop(mac, None)
+        for link in [link for link, mld in self._links.items() if mld == mac]:
+            del self._links[link]
+
     def set_declared(self, declared: frozenset[str]) -> list[Change]:
         """Take another list of BSSIDs: a radio no longer declared is removed.
 

@@ -88,6 +88,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.hass.config.components = {"network"}
         self.hass.config_entries.async_update_entry.side_effect = lambda entry, data: setattr(entry, "data", data)
         self.runtime = MagicMock()
+        self.runtime.inventory_monitor.removed, self.runtime.inventory_monitor.follow_removed = [], AsyncMock()
         self.runtime.import_lock = addresses.Lock()
         self.runtime.radio_fills = []
         self.runtime.alert_address_change.return_value = True

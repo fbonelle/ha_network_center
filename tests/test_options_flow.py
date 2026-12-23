@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.ha_network_center import backup_steps, config_flow, equipment_form, flow_base
+from custom_components.ha_network_center import equipment_removal as removal
 from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
 from custom_components.ha_network_center.const import (
     BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, PROBE_START_HOUR,
@@ -302,10 +303,14 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(form["description_placeholders"]["children"], "Synthetic Printer")
         parents = [item["value"] for item in form["data_schema"].schema[next(iter(form["data_schema"].schema))].config["options"]]
         self.assertEqual(parents, [ROUTER], "the removed node and its branch are not offered as parents")
-        saved = run(flow.async_step_confirm_remove({"parent_id": ROUTER}))
+        entry.options = {"identity_profiles": {CLIENT: {"model": "Synthetic"}, PRINTER: {}}}
+        with patch.object(removal, "presentation", return_value={"rows": []}), patch.object(removal, "preview"), \
+                patch.object(removal.er, "async_get"), patch.object(config_flow, "read_neighbors", AsyncMock(return_value=[])):
+            saved = run(flow.async_step_confirm_remove({"parent_id": ROUTER}))
         self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
         remaining = {record["node_id"]: record for record in entry.data["nodes"]}
         self.assertNotIn(CLIENT, remaining)
+        self.assertEqual(saved["data"], {"identity_profiles": {PRINTER: {}}}, "what was decided about it goes with it")
         self.assertEqual(remaining[PRINTER]["parent_id"], ROUTER)
         self.assertIsNone(entry.data["observer_node_id"])
 

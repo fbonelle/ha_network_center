@@ -489,62 +489,12 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
   }));
 }
 
-/**
- * Removes ignored records nobody has seen for thirty days, after a confirmation that names them.
- * A device Home Assistant still lists would come back among the new devices: it is not
- * ticked in advance, and the window says so.
- */
-function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[]) {
-  const m = this.host.messages(), a = m.addresses, language = this.host.language();
-  const shell = this.dialogShell();
-  const chosen = new Set(stale.filter(item => !item.listed).map(item => item.node_id));
-  const list = document.createElement("ul");
-  list.className = "nc-stale-list";
-  // Drawn again at each tick: the action counts the ticked records.
-  let actions = () => {};
-  for (const record of stale) {
-    const item = document.createElement("li");
-    const label = document.createElement("label");
-    const tick = document.createElement("input");
-    tick.type = "checkbox";
-    tick.checked = chosen.has(record.node_id);
-    tick.onchange = () => {
-      if (tick.checked) chosen.add(record.node_id); else chosen.delete(record.node_id);
-      actions();
-    };
-    const name = document.createElement("span");
-    name.textContent = record.name;
-    const detail = document.createElement("small");
-    detail.textContent = [record.seen_at ? a.stale_seen.replace("{when}", new Intl.DateTimeFormat(language,
-      {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()}).format(new Date(record.seen_at * 1000)))
-      : a.stale_never, record.listed ? a.stale_listed : ""].filter(Boolean).join(" · ");
-    label.append(tick, name, detail);
-    item.append(label);
-    list.append(item);
-  }
-  const remove = async () => {
-    const hass = this.host.hass();
-    if (!hass) return;
-    shell.setBusy(true);
-    try {
-      await hass.callWS({type: "ha_network_center/remove_ignored", node_ids: [...chosen]});
-      console.info("[ha_network_center] Removed stale ignored records: count=%d", chosen.size);
-      shell.dialog.close();
-      this.host.showToast(this.host.plural(pluralForms(a, "stale_done"), chosen.size));
-      this.update();
-    } catch (error) {
-      const code = requestErrorCode(error);
-      console.warn("[ha_network_center] Removal of ignored records refused: code=%s", code);
-      shell.showBanner("warning", m.record.conflict_title, code === "in_use" ? m.workshop.in_use : m.workshop.failed);
-    } finally { shell.setBusy(false); }
-  };
-  actions = adminWorkshopConfirmList(this, {icon: "mdi:broom", title: a.todo_stale_title,
-    subtitle: this.host.plural(pluralForms(a, "todo_stale"), stale.length)
-      .replace("{period}", periodText(language, this.host.snapshot()?.thresholds.stale_ignored_days ?? 0, "day"))},
-  list, a.stale_text, () => ({
-    label: this.host.plural(pluralForms(a, "stale_remove"), chosen.size), kind: "destructive", disabled: !chosen.size,
-    onClick: () => void remove(),
-  }));
+/** Offers the removal of the ignored records nobody has seen for long: all ticked, each free to be left out. */
+function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id: string; name: string; seen_at?: number | null}[]) {
+  const a = this.host.messages().addresses;
+  const day = new Intl.DateTimeFormat(this.host.language(), {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()});
+  this.host.removeEquipment({nodeIds: stale.map(record => record.node_id), choice: new Map(stale.map(record => [record.node_id,
+    record.seen_at ? a.stale_seen.replace("{when}", day.format(new Date(record.seen_at * 1000))) : a.stale_never]))});
 }
 
 async function adminWorkshopSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {

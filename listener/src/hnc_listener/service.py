@@ -364,6 +364,7 @@ class Service:
             await client.subscribe(contract.slot_command_topic(n), qos=1)
         await client.subscribe(contract.follow_command_topic, qos=1)
         await client.subscribe(contract.log_level_command_topic, qos=1)
+        await client.subscribe(contract.forget_command_topic, qos=1)
         await client.subscribe(contract.birth_topic, qos=1)
         self._commanded = True
         _LOGGER.info("Connected to the MQTT broker and announced to Home Assistant: declared=%d radios=%d clients=%d",
@@ -382,6 +383,9 @@ class Service:
                 continue
             if topic == contract.log_level_command_topic:
                 await self._set_log_level(payload)
+                continue
+            if topic == contract.forget_command_topic:
+                await self._forget(payload)
                 continue
             for n in range(1, SLOTS + 1):
                 if topic == contract.slot_command_topic(n):
@@ -515,6 +519,23 @@ class Service:
         await self._publish(self._require_contract().follow_topic, _slot_text(parsed))
         self._hop_wake.set()
         _LOGGER.info("The radio to follow changed: %d BSSIDs, %d of them declared", len(parsed), len(self.followed))
+
+    async def _forget(self, payload: str) -> None:
+        """Forget the clients removed from Network Center, and clear what the broker holds of them.
+
+        A client the listener does not know is cleared all the same: the broker may hold what
+        an earlier run left of it.
+        """
+        clients = parse_slot(payload)
+        if not clients:
+            _LOGGER.warning("A list of clients to forget was refused: it does not follow the slot form")
+            return
+        for mac in sorted(clients):
+            self._tracker.forget(mac)
+            self._client_numbers.pop(mac, None)
+            self._client_places.pop(mac, None)
+            await self._publish_change(Change(Kind.CLIENT, mac, Action.REMOVE))
+        _LOGGER.info("Forgot clients removed from Network Center: count=%d", len(clients))
 
     async def _set_log_level(self, payload: str) -> None:
         """Apply the level chosen in Home Assistant; it holds until the listener restarts."""

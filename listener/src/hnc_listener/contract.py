@@ -10,6 +10,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 - ``info``: the listener's state and description, JSON (retained)
 - ``bssids/<n>`` and ``bssids/<n>/set``: the BSSID slots, state and command
 - ``follow`` and ``follow/set``: the BSSIDs of the radio to follow, state and command
+- ``forget/set``: the clients to forget, command
 - ``client/<mac>/state`` and ``client/<mac>/attributes``: one client (retained)
 - ``radio/<bssid>/state`` and ``radio/<bssid>/attributes``: one declared radio (retained)
 - ``radio/<bssid>/measures``: what moves on that radio, read by its measure sensors (retained)
@@ -99,6 +100,10 @@ class Contract:
     @property
     def follow_command_topic(self) -> str:
         return f"{self.base}/{FOLLOW}/set"
+
+    @property
+    def forget_command_topic(self) -> str:
+        return f"{self.base}/forget/set"
 
     @property
     def log_level_topic(self) -> str:

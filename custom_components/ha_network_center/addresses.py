@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import probatio as vol
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
@@ -145,6 +146,8 @@ class AddressMonitor(Interruptible):
         self.unknown: list[dict[str, str]] = []
         self.readings = 0
         self.sweep_limited = False
+        # The addresses the last sweep asked, empty while it is off: the ARP table then tells who answers now.
+        self.swept: frozenset[str] = frozenset()
         self.resolver: str | None = None
         # The counts of reverse DNS's last questions and when they were asked, kept across restarts.
         self.reverse_counts: dict[str, float] | None = None
@@ -303,6 +306,7 @@ class AddressMonitor(Interruptible):
             self.networks = tuple(sorted({interface.network for interface in host_interfaces(adapters)},
                                          key=lambda item: (int(item.network_address), item.prefixlen)))
         self.sweep_limited = False
+        self.swept = frozenset()
         if not self.entry.options.get(ADDRESS_SWEEP):
             return [], "off"
         if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) or adapters is None:
@@ -313,6 +317,7 @@ class AddressMonitor(Interruptible):
         targets, state, self.sweep_limited = sweep_plan(adapters, sweep_scope(records, self.networks, known))
         if targets:
             sent = await resolve_addresses(targets)
+            self.swept = frozenset(targets)
             _LOGGER.debug("Address sweep finished: addresses=%d, sent=%d", len(targets), sent)
         return targets, state
 
@@ -334,7 +339,9 @@ class AddressMonitor(Interruptible):
             if self.closed or runtime is None:
                 return
             self.stage = "inventory"
-            rows = presentation(preview(self.hass, self.entry, neighbors), include_optional=True)["rows"]
+            inventory = preview(self.hass, self.entry, neighbors)
+            await runtime.inventory_monitor.follow_removed(inventory)
+            rows = presentation(inventory, include_optional=True)["rows"]
             swept = sweep_status(state, targets, neighbors, rows, self.sweep_limited)
             self._publish_sweep(swept)
             self.unknown = unknown_devices(rows)
@@ -870,6 +877,24 @@ class AddressMonitor(Interruptible):
                     # The address plan is published with the snapshot.
                     runtime.request_refresh(None)
             return len(done)
+
+    async def forget(self, removed: Collection[str], devices: Iterable[Sequence[str]], ips: Collection[str] = ()) -> None:
+        """Erase the addresses and names of removed records, and what the probes obtained for each device.
+
+        ``devices`` gives the MAC addresses of each, and ``ips`` the addresses of those without a
+        record, which the address plan shows as unknown.
+
+        The reading in progress is not waited for: what it obtains meanwhile goes with the next
+        removal, or thirty days after the device was last seen.
+        """
+        self.unknown = [item for item in self.unknown if item["ip"] not in ips]
+        known = [self.nodes.pop(key, None) for key in removed]
+        if any([self.probes.forget(macs) for macs in devices] + [state is not None for state in known]) and not self.closed:
+            try:
+                await self.writes.save()
+            except (OSError, HomeAssistantError) as err:
+                # The removal stands: the next reading writes the store again.
+                _LOGGER.warning("Address store not written after a removal: error=%s; tried again at the next reading", type(err).__name__)
 
     def payload(self) -> dict[str, Any]:
         """What the store keeps: the state per equipment, the Journal lines waiting, the probes and their counts."""

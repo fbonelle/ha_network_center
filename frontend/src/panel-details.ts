@@ -23,6 +23,7 @@ interface LanTopologyView {
   linkQualityFacts: typeof lanTopologyLinkQualityFacts;
   readLinkHistory: typeof lanTopologyReadLinkHistory;
   declareReserved: typeof lanTopologyDeclareReserved;
+  removeEquipment: typeof lanTopologyRemoveEquipment;
   acknowledgeFixed: typeof lanTopologyAcknowledgeFixed;
   openPlanFindings: typeof lanTopologyOpenPlanFindings;
 }
@@ -49,6 +50,7 @@ LanTopologyView.prototype.openRanges = lanTopologyOpenRanges;
 LanTopologyView.prototype.linkQualityFacts = lanTopologyLinkQualityFacts;
 LanTopologyView.prototype.readLinkHistory = lanTopologyReadLinkHistory;
 LanTopologyView.prototype.declareReserved = lanTopologyDeclareReserved;
+LanTopologyView.prototype.removeEquipment = lanTopologyRemoveEquipment;
 LanTopologyView.prototype.acknowledgeFixed = lanTopologyAcknowledgeFixed;
 LanTopologyView.prototype.openPlanFindings = lanTopologyOpenPlanFindings;
 
@@ -407,6 +409,32 @@ function lanTopologyDeclareReserved(this: LanTopologyView, nodeIds: string[], pr
   const wanted = new Set(nodeIds);
   showAssignmentWindow(this.shadowRoot!, this.current, this.snapshot.nodes.filter(node => wanted.has(node.node_id)), this.locale,
     preset, text => this.showToast(text));
+}
+
+/**
+ * Opens the window that removes equipment, over the view in use: what goes with it, what
+ * becomes of the devices below, and whether it would come back at once. One equipment that
+ * carries nothing can be ignored instead, which keeps it out for good.
+ */
+function lanTopologyRemoveEquipment(this: LanTopologyView, request: RemovalRequest) {
+  const hass = this.current;
+  if (!hass) return;
+  const ids = request.nodeIds ?? [];
+  const node = ids.length === 1 && !request.keys?.length ? this.snapshot?.nodes.find(item => item.node_id === ids[0]) : undefined;
+  const statuses = this.messages.statuses as Record<string, string>;
+  new RemovalWindow(hass, () => this.snapshot?.nodes ?? [], this.locale, node ? {
+    name: node.name, detail: [nativeValue(this.locale.language, node.node_type), node.ip, statuses[node.effective_status]].filter(Boolean).join(" · "),
+    ignore: async () => {
+      try {
+        await hass.callWS({type: "ha_network_center/update_nodes", node_ids: ids, tracking: "ignore"});
+        console.info("[ha_network_center] Ignored an equipment instead of removing it");
+        return undefined;
+      } catch (error) { return requestErrorCode(error); }
+    }, ...request,
+  } : request, text => {
+    this.showToast(text);
+    this.networkInventory.changed();
+  }).open(this.shadowRoot!);
 }
 
 /** Opens what the address plans contradict as a window over the tab in use. */
