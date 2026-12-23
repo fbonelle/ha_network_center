@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.13
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.12
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,7 +61,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.13`) est celle
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.12`) est celle
 qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
 et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
 publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
@@ -138,7 +138,7 @@ journal est en anglais.
 Un démarrage, au niveau `INFO` :
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.13 starting: language=fr away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.12 starting: language=fr away_after=300s dwell=250ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
