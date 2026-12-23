@@ -152,7 +152,7 @@ number (`client=12`) that only means something until the listener restarts.
 
 A sweep says why it runs: `first_sweep`, `no_radio_heard`, `radio_not_found` (a declared BSSID
 never heard, looked for again every 30 minutes), `radio_silent` (a radio that stopped
-beaconing where it was), `periodic` (every six hours) or `followed_radio_silent`. A sweep that
+beaconing where it was, without having announced where it went), `periodic` (every six hours) or `followed_radio_silent`. A sweep that
 finds the same radios as the one before is only told at `DEBUG`, so a listener out of reach of
 a radio does not repeat itself.
 
@@ -209,7 +209,8 @@ frames of a wider radio, and its clients less often. The log says when a width i
 and the listener's status which width it listens on (`widths`). A card of an older Wi-Fi
 generation than your access points (a Wi-Fi 6 card and Wi-Fi 7 access points, for instance)
 does not decode the frames sent in the newer format: their clients are heard through the
-others. It
+others. A radio that changes channel announces it beforehand: the listener then also listens
+where the radio says it goes, and hears it again as soon as it has moved. It
 hears 6 GHz when its card does (see below). To hear the clients of one radio all the time, choose that radio as the
 listener's **Radio to follow** in Network Center: the listener stays on it, follows it when it
 changes channel, and leaves the radios of the other channels aside. The signal it reports (`listener_rssi`) is how well the listener hears the

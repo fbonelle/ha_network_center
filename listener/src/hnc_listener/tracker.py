@@ -112,6 +112,10 @@ class Radio:
     standard: str | None = None
     last_beacon: float = NEVER
     announced: bool = False
+    # The frequency the radio announced it is about to move to, and when that was last heard;
+    # None once it is heard there, or while it announces none. Nothing of it is published.
+    switch_to: int | None = None
+    switch_heard: float = NEVER
     security: str | None = None
     # The aids to roaming the radio announces; None until a beacon said so.
     roaming: tuple[str, ...] | None = None
@@ -244,6 +248,11 @@ class Tracker:
         radio.security = beacon.security or radio.security
         radio.roaming = beacon.roaming
         radio.last_beacon = now
+        if beacon.switch_to is not None:
+            radio.switch_to, radio.switch_heard = beacon.switch_to, now
+        elif radio.switch_to == radio.frequency:
+            # It is where it said it would go.
+            radio.switch_to = None
         after = (radio.frequency, radio.ssid, radio.channel, radio.channel_width, radio.standard, radio.security, radio.roaming)
         changes: list[Change] = []
         if not radio.announced:

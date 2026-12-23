@@ -339,6 +339,14 @@ and searches it once it falls silent. A 2.4 GHz beacon is also received one or t
 away from its own: the listener goes by the channel the beacon announces. The listener
 transmits nothing: monitor mode only receives.
 
+A radio about to change channel (radar on its channel, a better one chosen) says where it
+goes in its beacons until it does (Channel Switch Announcement, elements 37 and 60). The
+listener also listens on the frequency a declared radio announces, for two minutes after the
+last announcement, beside the frequency the radio is on: it hears the radio again as soon as
+it has moved, instead of finding out by its silence. The announcement publishes nothing, and
+it can only add a frequency to listen on: the one the radio is on stays in the plan until the
+radio is heard elsewhere, so a forged announcement makes the listener leave nothing.
+
 A radio sends most of its data frames as wide as its channel, and a card tuned on 20 MHz does
 not decode those: the clients of a wide radio would be heard through their narrow frames only.
 On the frequency of a declared radio the Docker service therefore tunes its card on the

@@ -44,12 +44,16 @@ class HopPlan:
         declared: frozenset[str],
         heard: Mapping[str, tuple[int, float]],
         follow: frozenset[str] = frozenset(),
+        announced: Mapping[str, int] | None = None,
     ) -> tuple[tuple[int, ...], bool]:
         """The frequencies of the next pass, and whether that pass is a sweep.
 
         ``heard`` maps a BSSID to the frequency and time of its last beacon. ``follow`` holds
         the BSSIDs of the radio to follow, those that are declared: the pass is then the one
         frequency of that radio while it is heard, and a sweep that searches it otherwise.
+        ``announced`` maps a BSSID to the frequency its radio said it is about to move to: that
+        frequency joins the pass beside the one the radio is on, which stays until the radio is
+        heard elsewhere. An announcement can add a frequency to listen on, never take one away.
         """
         self.reason = None
         if not declared or not self.frequencies:
@@ -57,14 +61,19 @@ class HopPlan:
         if follow:
             found = self.followed_frequency(now, heard, follow)
             if found is not None:
-                return (found,), False
+                return self._with_announced((found,), follow, announced), False
             self.reason = "followed_radio_silent"
             return self.frequencies, True
         focus = sorted({heard[b][0] for b in declared if b in heard and heard[b][0] in self.frequencies})
         self.reason = self._sweep_due(now, declared, heard) if focus else "no_radio_heard"
         if self.reason is not None:
             return self.frequencies, True
-        return tuple(focus), False
+        return self._with_announced(tuple(focus), declared, announced), False
+
+    def _with_announced(self, cycle: tuple[int, ...], wanted: frozenset[str], announced: Mapping[str, int] | None) -> tuple[int, ...]:
+        """``cycle`` with the frequencies the radios of ``wanted`` announced they move to, where the card can listen."""
+        extra = {frequency for bssid, frequency in (announced or {}).items() if bssid in wanted and frequency in self.frequencies}
+        return tuple(sorted(extra.union(cycle))) if extra - set(cycle) else cycle
 
     def followed_frequency(self, now: float, heard: Mapping[str, tuple[int, float]], follow: frozenset[str]) -> int | None:
         """Where the followed radio is heard now: the frequency of its latest beacon, None once it is silent."""

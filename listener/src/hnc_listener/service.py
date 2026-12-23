@@ -70,6 +70,9 @@ _RATE_STEP, _RATE_FLOOR = 0.2, 20
 # The summary line of the log: a first one soon after the start, when it helps most, then at
 # a steady interval.
 _SUMMARY_FIRST, _SUMMARY_EVERY = 60.0, 900.0
+# A radio that announced a change of channel is also listened for where it said it goes, for
+# this long after its last announcement: a switch that was called off is then forgotten.
+_SWITCH_WATCH = 120.0
 # The slots, as the last part of their topic: nothing else names one, whatever reads as a digit.
 _SLOT_NUMBERS = {str(n): n for n in range(1, SLOTS + 1)}
 
@@ -688,9 +691,15 @@ class Service:
                 changes = self._tracker.client_frame(event, now)
             else:
                 known = self._tracker.radios.get(event.bssid)
-                channel = None if known is None else known.channel
+                channel, switching = (None, None) if known is None else (known.channel, known.switch_to)
                 changes = self._tracker.beacon(event, now)
                 self._tell_radio(event.bssid, channel, changes)
+                radio = self._tracker.radios.get(event.bssid)
+                if radio is not None and radio.switch_to is not None and radio.switch_to != switching:
+                    # The plan also listens where the radio says it goes, from the next pass on.
+                    _LOGGER.info("Radio announces a change of channel: radio=%s band=%s channel=%s to_frequency=%d",
+                                 self._place(event.bssid), band_of(radio.frequency) or "?", radio.channel or "?", radio.switch_to)
+                    self._hop_wake.set()
                 if any(c.action is Action.ANNOUNCE for c in changes) or (
                     self._following == "searching" and event.bssid in self._follow
                 ):
@@ -744,7 +753,9 @@ class Service:
             now = self._time.now()
             heard = {b: (self._home_frequency(r), r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon != NEVER}
             followed = self.followed
-            cycle, sweep = plan.cycle(now, self.declared, heard, followed)
+            announced = {b: r.switch_to for b, r in self._tracker.radios.items()
+                         if r.switch_to is not None and now - r.switch_heard < _SWITCH_WATCH and r.switch_to != self._home_frequency(r)}
+            cycle, sweep = plan.cycle(now, self.declared, heard, followed, announced)
             wanted = bool(cycle)
             cycle = tuple(f for f in cycle if failed_until.get(f, NEVER) <= now)
             # Frequencies to listen on, and the card accepts none of them: the listener is deaf.

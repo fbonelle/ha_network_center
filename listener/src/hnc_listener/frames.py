@@ -80,6 +80,10 @@ SECURITIES = ("open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa
 # management (802.11v) and fast transition (802.11r).
 ROAMING = ("k", "v", "r")
 _EXT_HE_OPERATION, _EXT_EHT_OPERATION = 36, 106
+# A radio about to change channel (radar on its channel, a better one chosen) says where it
+# goes in its beacons until it does: the Channel Switch Announcement (mode, new channel,
+# count) and its extended form (mode, operating class, new channel, count).
+_EID_CHANNEL_SWITCH, _EID_EXTENDED_CHANNEL_SWITCH = 37, 60
 # EHT Operation channel width codes, in MHz.
 _EHT_WIDTHS = {0: 20, 1: 40, 2: 80, 3: 160, 4: 320}
 # HE Operation: the parameters (3 bytes), the BSS colour (1) and the basic MCS set (2) come
@@ -136,6 +140,8 @@ class RadioBeacon:
     stations: int | None = None
     utilization: int | None = None
     rssi: int | None = None
+    # The frequency (MHz) the radio announces it is about to move to, None when it announces none.
+    switch_to: int | None = None
 
 
 def decode(data: bytes, declared: frozenset[str]) -> ClientFrame | RadioBeacon | None:
@@ -392,7 +398,25 @@ def _radio(body: bytes, bssid: str, frequency: int, capability: int = 0, rssi: i
     return RadioBeacon(
         bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band),
         _security(elements, capability), _roaming(elements, capability), stations, utilization, rssi,
+        _switch(elements, band, channel),
     )
+
+
+def _switch(elements: dict[int, bytes], band: str | None, channel: int | None) -> int | None:
+    """The frequency a radio announces it is about to move to, None when it announces none.
+
+    The extended announcement names an operating class, which says the band; the first form
+    stays on the band of the frame. A channel that does not exist on that band announces
+    nothing, and neither does the channel the radio is on.
+    """
+    target, new = band, 0
+    if (extended := elements.get(_EID_EXTENDED_CHANNEL_SWITCH)) and len(extended) >= 4:
+        target, new = _CLASS_BANDS.get(extended[1], band), extended[2]
+    elif (announcement := elements.get(_EID_CHANNEL_SWITCH)) and len(announcement) >= 3:
+        new = announcement[1]
+    if not new or target is None or (target == band and new == channel):
+        return None
+    return frequency_of(new, target)
 
 
 def _six_ghz_operation(elements: dict[int, bytes]) -> tuple[int, int | None] | None:
