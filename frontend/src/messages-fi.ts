@@ -621,14 +621,8 @@ const topologyMessagesFi = {
     "todo_stale_one": "{count} ohitettua korttia ei ole nähnyt mikään lähde (aika: {period}).",
     "todo_stale_other": "{count} ohitettua korttia ei ole nähnyt mikään lähde (aika: {period}).",
     "todo_stale_action": "Tarkista ja poista…",
-    
-    
     "stale_seen": "nähty viimeksi {when}",
     "stale_never": "ei nähty kertaakaan seurannan alettua",
-    
-    
-    
-    
     "sweep_answered_one": "{count} vastasi",
     "sweep_answered_other": "{count} vastasi",
     "sweep_unknown_none": "ei tuntemattomia laitteita",

@@ -621,14 +621,8 @@ const topologyMessagesSv = {
     "todo_stale_one": "{count} ignorerat kort har inte setts av någon källa på {period}.",
     "todo_stale_other": "{count} ignorerade kort har inte setts av någon källa på {period}.",
     "todo_stale_action": "Granska och ta bort…",
-    
-    
     "stale_seen": "senast sedd {when}",
     "stale_never": "aldrig sedd sedan den börjat följas",
-    
-    
-    
-    
     "sweep_answered_one": "{count} svarade",
     "sweep_answered_other": "{count} svarade",
     "sweep_unknown_none": "ingen okänd enhet",

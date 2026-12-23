@@ -621,14 +621,8 @@ const topologyMessagesNb = {
     "todo_stale_one": "{count} ignorert kort er ikke sett av noen kilde på {period}.",
     "todo_stale_other": "{count} ignorerte kort er ikke sett av noen kilde på {period}.",
     "todo_stale_action": "Gå gjennom og fjern…",
-    
-    
     "stale_seen": "sist sett {when}",
     "stale_never": "aldri sett siden den ble fulgt",
-    
-    
-    
-    
     "sweep_answered_one": "{count} svarte",
     "sweep_answered_other": "{count} svarte",
     "sweep_unknown_none": "ingen ukjent enhet",

@@ -668,16 +668,8 @@ const topologyMessagesRo = {
     "todo_stale_few": "{count} fișe ignorate nu au mai fost văzute de nicio sursă de {period}.",
     "todo_stale_other": "{count} de fișe ignorate nu au mai fost văzute de nicio sursă de {period}.",
     "todo_stale_action": "Verificați și eliminați…",
-    
-    
-    
     "stale_seen": "văzut ultima dată {when}",
     "stale_never": "niciodată văzut de când este urmărit",
-    
-    
-    
-    
-    
     "sweep_answered_one": "{count} a răspuns",
     "sweep_answered_few": "{count} au răspuns",
     "sweep_answered_other": "{count} au răspuns",

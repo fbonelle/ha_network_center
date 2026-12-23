@@ -668,16 +668,8 @@ const topologyMessagesCs = {
     "todo_stale_few": "{count} ignorované karty žádný zdroj neviděl už {period}.",
     "todo_stale_other": "{count} ignorovaných karet žádný zdroj neviděl už {period}.",
     "todo_stale_action": "Zkontrolovat a odebrat…",
-    
-    
-    
     "stale_seen": "naposledy viděno {when}",
     "stale_never": "od začátku sledování nikdy neviděno",
-    
-    
-    
-    
-    
     "sweep_answered_one": "{count} odpovědělo",
     "sweep_answered_few": "{count} odpověděla",
     "sweep_answered_other": "{count} odpovědělo",

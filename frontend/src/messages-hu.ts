@@ -621,14 +621,8 @@ const topologyMessagesHu = {
     "todo_stale_one": "{count} mellőzött adatlapot {period} óta egyetlen forrás sem látott.",
     "todo_stale_other": "{count} mellőzött adatlapot {period} óta egyetlen forrás sem látott.",
     "todo_stale_action": "Ellenőrzés és eltávolítás…",
-    
-    
     "stale_seen": "utoljára látva {when}",
     "stale_never": "a követése óta sosem látva",
-    
-    
-    
-    
     "sweep_answered_one": "{count} válaszolt",
     "sweep_answered_other": "{count} válaszolt",
     "sweep_unknown_none": "nincs ismeretlen eszköz",

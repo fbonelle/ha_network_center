@@ -668,16 +668,8 @@ const topologyMessagesUk = {
     "todo_stale_few": "{count} проігноровані картки не бачило жодне джерело вже {period}.",
     "todo_stale_other": "{count} проігнорованих карток не бачило жодне джерело вже {period}.",
     "todo_stale_action": "Перевірити й вилучити…",
-    
-    
-    
     "stale_seen": "востаннє бачено {when}",
     "stale_never": "не бачено жодного разу відтоді, як відстежується",
-    
-    
-    
-    
-    
     "sweep_answered_one": "{count} відповів",
     "sweep_answered_few": "{count} відповіли",
     "sweep_answered_other": "{count} відповіли",

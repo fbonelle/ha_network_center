@@ -621,14 +621,8 @@ const topologyMessagesPtBr = {
     "todo_stale_one": "{count} ficha ignorada não é vista por nenhuma fonte há {period}.",
     "todo_stale_other": "{count} fichas ignoradas não são vistas por nenhuma fonte há {period}.",
     "todo_stale_action": "Revisar e remover…",
-    
-    
     "stale_seen": "visto pela última vez {when}",
     "stale_never": "nunca visto desde que é acompanhado",
-    
-    
-    
-    
     "sweep_answered_one": "{count} respondeu",
     "sweep_answered_other": "{count} responderam",
     "sweep_unknown_none": "nenhum dispositivo desconhecido",

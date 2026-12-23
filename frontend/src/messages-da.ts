@@ -621,14 +621,8 @@ const topologyMessagesDa = {
     "todo_stale_one": "{count} ignoreret kort er ikke set af nogen kilde i {period}.",
     "todo_stale_other": "{count} ignorerede kort er ikke set af nogen kilde i {period}.",
     "todo_stale_action": "Gennemse og fjern…",
-    
-    
     "stale_seen": "senest set {when}",
     "stale_never": "aldrig set, siden den blev fulgt",
-    
-    
-    
-    
     "sweep_answered_one": "{count} svarede",
     "sweep_answered_other": "{count} svarede",
     "sweep_unknown_none": "ingen ukendt enhed",

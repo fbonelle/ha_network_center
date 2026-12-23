@@ -668,16 +668,8 @@ const topologyMessagesPl = {
     "todo_stale_few": "{count} ignorowanych kart od {period} nie widziało żadne źródło.",
     "todo_stale_other": "{count} ignorowanych kart od {period} nie widziało żadne źródło.",
     "todo_stale_action": "Sprawdź i usuń…",
-    
-    
-    
     "stale_seen": "ostatnio widziano {when}",
     "stale_never": "nie widziano od początku śledzenia",
-    
-    
-    
-    
-    
     "sweep_answered_one": "{count} odpowiedziało",
     "sweep_answered_few": "{count} odpowiedziały",
     "sweep_answered_other": "{count} odpowiedziało",
