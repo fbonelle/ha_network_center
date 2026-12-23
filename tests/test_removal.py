@@ -318,10 +318,11 @@ class ListenerTests(IsolatedAsyncioTestCase):
         for listener in (self.LISTENER, self.OTHER):
             root = f"ha_network_center/listener/{listener}"
             mine = [message for message in sent if listener in message["topic"]]
+            # Forgotten last: a client still there is announced again at once, and nothing clears that announcement.
             self.assertEqual([(message["topic"], message["payload"], message["retain"]) for message in mine], [
-                (f"{root}/forget/set", phone, False),
                 (f"ha/device_tracker/hnc_listener_{listener}/client_{phone}/config", "", True),
-                (f"{root}/client/{phone}/state", "", True), (f"{root}/client/{phone}/attributes", "", True)])
+                (f"{root}/client/{phone}/state", "", True), (f"{root}/client/{phone}/attributes", "", True),
+                (f"{root}/forget/set", phone, False)])
         self.assertEqual(len(sent), 8, "nothing else on the broker is touched")
 
     async def test_a_device_no_listener_announced_writes_nothing(self):

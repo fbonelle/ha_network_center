@@ -2,10 +2,11 @@
 
 A listener keeps each client it heard on the broker, as three retained messages: its
 discovery, which makes its tracker in Home Assistant, its state and its attributes. Removing
-the device from Network Center erases them. The listener is told to forget the client, which
-it would otherwise announce again at its next connection; the messages are cleared as well,
-so that a listener that is switched off, or one that predates that command, leaves nothing
-behind either. Topics are derived from the listener's identifier and the client's address
+the device from Network Center erases them: the messages are cleared, so that a listener that
+is switched off leaves nothing behind, then the listener is told to forget the client, which
+it would otherwise announce again at its next connection. The command comes last: a client
+that is still there is announced again within milliseconds, and nothing may clear that
+announcement. Topics are derived from the listener's identifier and the client's address
 alone, and only for a client whose tracker that listener announced; no other message of the
 broker is ever touched.
 """
@@ -44,14 +45,14 @@ def announced_clients(entities: Any, macs: Collection[str]) -> dict[str, list[st
 
 
 def _messages(listener: str, clients: Collection[str], prefix: str) -> list[dict[str, Any]]:
-    """What is published for one listener: the clients to forget, then the end of each of their messages."""
+    """What is published for one listener: the end of each client's messages, then the clients to forget."""
     ordered, base = list(clients), f"{COMMAND_ROOT}/{listener}"
     told = [{"topic": f"{base}/forget/set", "payload": " ".join(ordered[start:start + SLOT_SIZE]), "retain": False}
             for start in range(0, len(ordered), SLOT_SIZE)]
     cleared = [{"topic": topic, "payload": "", "retain": True} for client in ordered for topic in (
         f"{prefix}/device_tracker/hnc_listener_{listener}/client_{client}/config",
         f"{base}/client/{client}/state", f"{base}/client/{client}/attributes")]
-    return [{**message, "qos": 1} for message in (*told, *cleared)]
+    return [{**message, "qos": 1} for message in (*cleared, *told)]
 
 
 async def forget_clients(hass: HomeAssistant, macs: Collection[str]) -> bool:

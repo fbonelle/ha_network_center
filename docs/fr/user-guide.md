@@ -577,7 +577,7 @@ Dans un arbre YAML, un switch écrit `ports` et un équipement branché `uplink.
 
 **S’il revient un jour**, il repasse par la découverte comme un appareil jamais vu, avec sa notification si vous l’avez activée. Il ne reprend ni son ancien nom, ni sa place, ni ses réglages.
 
-**Sur le serveur MQTT**, Centre réseau efface seulement ce que ses propres écouteurs Wi-Fi gardaient de l’appareil, ce qui retire leur traceur de Home Assistant, même quand l’écouteur est éteint. Les messages des autres intégrations restent. Si le serveur ne répond pas, l’appareil est supprimé quand même et un message dit que ces messages restent. Un écouteur antérieur à 2026.12.3.13 ne connaît pas la commande qui lui fait oublier un appareil : il peut l’annoncer de nouveau tant que vous ne l’avez pas mis à jour.
+**Sur le serveur MQTT**, Centre réseau efface seulement ce que ses propres écouteurs Wi-Fi gardaient de l’appareil, ce qui retire leur traceur de Home Assistant, même quand l’écouteur est éteint. Les messages des autres intégrations restent. Si le serveur ne répond pas, l’appareil est supprimé quand même et un message dit que ces messages restent. Un appareil que l’écouteur entend de nouveau est réannoncé aussitôt, comme s’il ne l’avait jamais entendu. Un écouteur antérieur à 2026.12.3.13 ne connaît pas la commande qui lui fait oublier un appareil : il ne réannonce un appareil supprimé qu’à son redémarrage ou à celui de Home Assistant, qu’il l’entende ou non. Mettez-le à jour.
 
 Le Journal garde ses lignes passées, et dit quand l’appareil a été supprimé. Les sauvegardes de réglages faites auparavant le contiennent encore.
 

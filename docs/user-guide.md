@@ -576,7 +576,7 @@ In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see 
 
 **If it comes back one day**, it goes through the discovery like a device never seen, with its notification if you turned it on. It takes back neither its former name, nor its place, nor its settings.
 
-**On the MQTT broker**, Network Center erases only what its own Wi-Fi listeners kept of the device, which removes their tracker of it from Home Assistant, even when the listener is switched off. The messages of other integrations stay. If the broker does not answer, the device is removed all the same and a message says that those messages remain. A listener older than 2026.12.3.13 does not know the command that makes it forget a device: it may announce it again until you update it.
+**On the MQTT broker**, Network Center erases only what its own Wi-Fi listeners kept of the device, which removes their tracker of it from Home Assistant, even when the listener is switched off. The messages of other integrations stay. If the broker does not answer, the device is removed all the same and a message says that those messages remain. A device the listener hears again is announced again at once, as one never heard. A listener older than 2026.12.3.13 does not know the command that makes it forget a device: it announces a removed device again only once it, or Home Assistant, restarts, whether it hears it or not. Update it.
 
 The Journal keeps its past lines, and says when the device was removed. Settings backups you made earlier still hold it.
 

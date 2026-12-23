@@ -143,8 +143,9 @@ administrator removes from Network Center leaves at once: on `forget/set`, the l
 its place, what it said it can do and its link addresses, then clears its retained messages,
 whether this run had heard it or not, and announces it again only if it hears it again. A list
 that does not follow the slot form is refused whole. Network Center clears the same messages
-itself, so that a listener that is switched off, or that does not know this command, leaves
-nothing behind. A removal the broker
+itself first, so that a listener that is switched off leaves nothing behind, and sends the
+command last: a client still there is announced again within milliseconds, and nothing clears
+that announcement. A removal the broker
 did not receive (no session at that moment, or a publication it lost) is kept and sent by the
 next session, unless the client was heard again meanwhile; the same holds for a radio. The
 messages of one change are published whole before those of the next: a client heard again
