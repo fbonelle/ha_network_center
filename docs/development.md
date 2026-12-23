@@ -84,7 +84,9 @@ PYTHONPATH=. python scripts/load_bench.py --budgets benchmarks/budgets/trigkey.j
 PYTHONPATH=. python scripts/soak.py --cycles 50 --hours 1
 ```
 
-Budgets belong to one machine. CI runs the load bench on `main` only, for a push and for release qualification, on the self-hosted runner with its budgets, and fails when a figure exceeds its budget; other branches, pull requests and the daily run skip it. The runner gets its budgets from the repository: `benchmarks/budgets/trigkey.json` is a committed file, copied into the container with the rest of the checkout, and nothing else gives the runner a budget.
+Budgets belong to one machine. CI runs the load bench on `main` only, for a push and for release qualification, on the self-hosted runner with its budgets; other branches, pull requests and the daily run skip it. The runner gets its budgets from the repository: `benchmarks/budgets/trigkey.json` is a committed file, copied into the container with the rest of the checkout, and nothing else gives the runner a budget.
+
+A size above its budget fails the job; a time above its budget is a warning. The runner also hosts other services, so the same code gives times that move with its neighbours: on 2026-12-23, two runs of the same commit exceeded different time budgets, one of them by twice, and refused a release without a regression. The four sizes (bytes per published revision and bytes of a reconnection, at 300 and 1,000 equipment) depend on the code alone: over five runs on that runner, before and after it became busier, none moved by more than 0.03 %. Read the warnings as a trend: a time that stays above its budget from one run to the next, on several figures, deserves a comparison with the previous version on the same machine. The median refresh at 300 equipment keeps its bound of 60 ms on every run (`scripts/profile_refresh.py`), about twice what the runner measures.
 
 A run of the bench says how it ended, on its error output, in its exit code and in the Markdown it writes with `--summary` (`scripts/bench_budgets.py`, tested by `tests/test_bench_budgets.py`):
 
@@ -92,7 +94,8 @@ A run of the bench says how it ended, on its error output, in its exit code and 
 | --- | --- | --- |
 | Measured only | Nothing was compared: no budgets were asked for, or the machine has none yet and the run did not require them. | 0 |
 | Compared | Every checked figure is within its budget. | 0 |
-| Exceeded | At least one checked figure is above its budget; each is named. | 1 |
+| Slower | Every size is within its budget and at least one time is above its own; each is named, and shown as a warning on the page of the run with `--annotate`. | 0 |
+| Exceeded | At least one size is above its budget; each is named, with the times above theirs. | 1 |
 | Not compared, budgets missing | The run requires budgets (`--require-budgets`) and their file is absent. | 2 |
 | Not compared, budgets unusable | The file exists and is not a budgets document, lacks a checked figure, or holds a figure the bench no longer checks. | 2 |
 

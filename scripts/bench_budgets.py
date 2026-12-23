@@ -3,17 +3,23 @@
 ``load_bench.py`` measures; this module decides. It is kept apart, without any import of
 Home Assistant, so that the decision is tested for itself (``tests/test_bench_budgets.py``).
 
-A run ends in one of five ways, and says which:
+A time and a size do not weigh the same. The machine that measures also hosts other services:
+the same code gives a time that moves with what its neighbours do, so a time above its budget
+is a warning to read, never a failure. A size (bytes sent) depends on the code alone and
+varies by a fraction of a percent between runs, so a size above its budget is a regression.
+
+A run ends in one of six ways, and says which:
 
 - **measured**: nothing was compared, because no budgets were asked for, or because the
   machine has none yet and the run did not require them (a new machine being calibrated);
 - **compared**: every checked figure is within its budget;
-- **exceeded**: at least one checked figure is above its budget;
+- **slower**: every size is within its budget and at least one time is above its own;
+- **exceeded**: at least one size is above its budget;
 - **missing**: the run requires budgets (``--require-budgets``) and their file is absent;
 - **invalid**: the budgets file exists and cannot be compared (it is not a budgets document,
   it lacks a checked figure, or it holds a figure the bench no longer checks).
 
-Only *measured* and *compared* succeed, and they are told apart everywhere: on the error
+Only *measured*, *compared* and *slower* succeed, and they are told apart everywhere: on the error
 output, in the exit code of the three failures (1 for *exceeded*, 2 for *missing* and
 *invalid*) and in the Markdown summary a workflow shows with its job. A run that measured
 without comparing never reads as a run that respected its budgets.
@@ -43,8 +49,9 @@ CHECKED: tuple[tuple[str, str], ...] = tuple(
         (f"{size}.burst_10.bytes_per_revision", "bytes"),
         (f"{size}.reconnect.ms", "time"), (f"{size}.reconnect.lag_max_ms", "time"), (f"{size}.reconnect.bytes", "bytes")))
 
-MEASURED, COMPARED, EXCEEDED, MISSING, INVALID = "measured", "compared", "exceeded", "missing", "invalid"
-EXIT_CODES = {MEASURED: 0, COMPARED: 0, EXCEEDED: 1, MISSING: 2, INVALID: 2}
+MEASURED, COMPARED, SLOWER = "measured", "compared", "slower"
+EXCEEDED, MISSING, INVALID = "exceeded", "missing", "invalid"
+EXIT_CODES = {MEASURED: 0, COMPARED: 0, SLOWER: 0, EXCEEDED: 1, MISSING: 2, INVALID: 2}
 
 
 class BudgetsError(ValueError):
@@ -53,12 +60,17 @@ class BudgetsError(ValueError):
 
 @dataclass(frozen=True)
 class Verdict:
-    """What a run concludes: its status, the budgets it was compared with and what to say."""
+    """What a run concludes: its status, the budgets it was compared with and what to say.
+
+    ``over`` words the sizes above their budget, which fail the run, and ``slower`` the
+    times above theirs, which it only reports.
+    """
 
     status: str
     detail: str
     budgets: dict[str, Any] | None = None
     over: tuple[str, ...] = ()
+    slower: tuple[str, ...] = ()
 
     @property
     def code(self) -> int:
@@ -115,10 +127,11 @@ def read_budgets(path: Path) -> dict[str, Any]:
     return document
 
 
-def exceeded(report: dict[str, Any], budgets: dict[str, Any]) -> list[str]:
-    """The checked figures above their budget, worded for the log."""
-    return [f"{path}: {figure(report, path)} > {limit}" for path, limit in budgets["budgets"].items()
-            if figure(report, path) > limit]
+def exceeded(report: dict[str, Any], budgets: dict[str, Any], kind: str) -> tuple[str, ...]:
+    """The checked figures of one kind (``time`` or ``bytes``) above their budget, worded for the log."""
+    limits = budgets["budgets"]
+    return tuple(f"{path}: {figure(report, path)} > {limits[path]}" for path, of in CHECKED
+                 if of == kind and figure(report, path) > limits[path])
 
 
 def judge(report: dict[str, Any], budgets_path: Path | None, required: bool) -> Verdict:
@@ -135,10 +148,16 @@ def judge(report: dict[str, Any], budgets_path: Path | None, required: bool) -> 
     except BudgetsError as error:
         return Verdict(INVALID, f"Not compared: {budgets_path} cannot be compared ({error}). Calibrate the machine again.")
     machine = budgets.get("machine", "this machine")
-    over = tuple(exceeded(report, budgets))
+    over, slower = exceeded(report, budgets, "bytes"), exceeded(report, budgets, "time")
+    sizes = sum(kind == "bytes" for _, kind in CHECKED)
+    times = len(CHECKED) - sizes
+    late = f"{len(slower)} of {times} times exceed their budget, which is a warning only: this machine also hosts other services."
     if over:
-        return Verdict(EXCEEDED, f"Compared with the budgets of {machine}: {len(over)} of {len(CHECKED)} "
-                                 "figures exceed their budget.", budgets, over)
+        return Verdict(EXCEEDED, f"Compared with the budgets of {machine}: {len(over)} of {sizes} sizes exceed their "
+                                 "budget, which fails the run." + (f" {late}" if slower else ""), budgets, over, slower)
+    if slower:
+        return Verdict(SLOWER, f"Compared with the budgets of {machine}: every size is within budget. {late}",
+                       budgets, slower=slower)
     return Verdict(COMPARED, f"Compared with the budgets of {machine}: {len(CHECKED)} figures, all within budget.", budgets)
 
 
@@ -155,10 +174,11 @@ def summary(verdict: Verdict, report: dict[str, Any], home_assistant: str) -> st
         lines.append("")
     limits = budgets["budgets"] if budgets is not None else {}
     lines += ["| Figure | Measured | Budget | |", "| --- | ---: | ---: | --- |"]
-    for path, _ in CHECKED:
+    for path, kind in CHECKED:
         measured = figure(report, path)
         limit = limits.get(path)
-        mark = "" if limit is None else ("over" if measured > limit else "within")
+        above = "over" if kind == "bytes" else "over (warning)"
+        mark = "" if limit is None else (above if measured > limit else "within")
         lines.append(f"| `{path}` | {measured:g} | {'' if limit is None else format(limit, 'g')} | {mark} |")
     return "\n".join(lines) + "\n"
 
