@@ -5,6 +5,7 @@ interface LanTopologyView {
   connect: typeof lanTopologyConnect;
   forgetConnection: typeof lanTopologyForgetConnection;
   receiveRevision: typeof lanTopologyReceiveRevision;
+  openAddressedEquipment: typeof lanTopologyOpenAddressedEquipment;
   renderUpdate: typeof lanTopologyRenderUpdate;
   flashChange: typeof lanTopologyFlashChange;
   loadIncidentHistory: typeof lanTopologyLoadIncidentHistory;
@@ -13,6 +14,7 @@ interface LanTopologyView {
 LanTopologyView.prototype.connect = lanTopologyConnect;
 LanTopologyView.prototype.forgetConnection = lanTopologyForgetConnection;
 LanTopologyView.prototype.receiveRevision = lanTopologyReceiveRevision;
+LanTopologyView.prototype.openAddressedEquipment = lanTopologyOpenAddressedEquipment;
 LanTopologyView.prototype.renderUpdate = lanTopologyRenderUpdate;
 LanTopologyView.prototype.flashChange = lanTopologyFlashChange;
 LanTopologyView.prototype.loadIncidentHistory = lanTopologyLoadIncidentHistory;
@@ -38,23 +40,12 @@ function lanTopologyForgetConnection(this: LanTopologyView) {
 }
 
 // A revision from the feed: what the view draws again, and, for the panel's first revision,
-// the record an address names.
+// the record its address names.
 function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, previous: Snapshot | undefined, delta?: SnapshotDelta) {
   const configurationChanged = snapshot.configuration_revision !== previous?.configuration_revision;
   if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
   this.applyMotion();
-  if (!previous && this.manage) {
-    const key = new URLSearchParams(location.search).get("equipment");
-    // An address that names a record of the inventory opens it over the view the address names.
-    if (key && (this.view === "administration" || !snapshot.nodes.some(n => n.node_id === key))) {
-      this.networkInventory.localize(this.messages);
-      void this.networkInventory.openEquipment(key);
-    }
-    if (key && this.view === "topology" && snapshot.nodes.some(n => n.node_id === key)) {
-      this.render();
-      this.embeddedCards.get("topology")?.adoptSelection(key);
-    }
-  }
+  if (!previous && this.manage) this.openAddressedEquipment(snapshot);
   const adopted = this.selectionState.takePending();
   const selected = this.selection ?? adopted;
   if (selected && (configurationChanged || adopted) && (selected === "wan" || snapshot.nodes.some((node) => node.node_id === selected))) {
@@ -63,6 +54,22 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
     this.renderUpdate(previous, delta);
   } else {
     this.render();
+  }
+}
+
+// The record the panel's address names, over the view it names: read with the first revision,
+// then each time Home Assistant brings the open panel to such an address.
+function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snapshot) {
+  const key = new URLSearchParams(location.search).get("equipment");
+  if (!key) return;
+  const configured = snapshot.nodes.some(n => n.node_id === key);
+  if (this.view === "administration" || !configured) {
+    this.networkInventory.localize(this.messages);
+    void this.networkInventory.openEquipment(key);
+  }
+  if (this.view === "topology" && configured) {
+    this.render();
+    this.embeddedCards.get("topology")?.adoptSelection(key);
   }
 }
 

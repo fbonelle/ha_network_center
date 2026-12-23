@@ -1349,6 +1349,36 @@
         assert(window.inventoryDecision?.key==="iface" && window.inventoryDecision.owner==="sample" &&
           window.inventoryDecision.report_action==="attach", "Attaching the interface must name its equipment");
         proposalDialog.close();
+        await settle();
+        // The link of a notification reaches the panel while it is already open: Home Assistant
+        // changes the address and announces it. The view and the record it names open, from
+        // another tab, then again from the same one; an address of another page opens nothing.
+        const followed = async address => {
+          history.pushState(null, "", address);
+          window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
+          await settle();
+          return panelRoot.querySelector("dialog.inventory-record");
+        };
+        const notice = new URL(location.href);
+        notice.searchParams.set("view", "inventory");
+        const inventoryAddress = notice.href;
+        notice.searchParams.set("equipment", "iface");
+        journalTab.click();
+        await settle();
+        for (const from of ["the Journal", "the Inventory"]) {
+          const noticed = await followed(notice.href);
+          assert(noticed?.open && noticed.textContent.includes("Uplink interface") && !inventoryPage.hidden &&
+            inventoryTab.getAttribute("aria-pressed") === "true", "The link of a notification must open its record from " + from);
+          noticed.close();
+          await settle();
+        }
+        // A page opened from a file cannot change its path: the panel is told it stands at another one.
+        const panelPath = panelRoot.host.panelPath;
+        panelRoot.host.panelPath = "/another-page";
+        assert(!(await followed(notice.href))?.open && !inventoryPage.hidden,
+          "An address of another page must leave the panel as it is");
+        panelRoot.host.panelPath = panelPath;
+        history.replaceState(null, "", inventoryAddress);
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
         // The inconsistencies category shows their review in place of the list, and another

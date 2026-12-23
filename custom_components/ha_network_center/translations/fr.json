@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "L’adresse est dans la plage DHCP : réservez-en une sur le routeur pour qu’elle ne change plus"
+    },
+    "new_device_title": {
+      "message": "Nouvel appareil : {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} nouveaux appareils"
+    },
+    "new_device_manufacturer": {
+      "message": "Fabricant : {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Modèle : {model}"
+    },
+    "new_device_wired": {
+      "message": "Câble"
+    },
+    "new_device_router": {
+      "message": "vu par {router}"
+    },
+    "new_device_network": {
+      "message": "réseau {network}"
+    },
+    "new_device_announced": {
+      "message": "Nom annoncé par l’appareil ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "Dans l’inventaire : {name}"
+    },
+    "new_device_interface": {
+      "message": "Sans doute une interface de {name}"
+    },
+    "new_device_private": {
+      "message": "Adresse MAC privée : c’est peut-être un appareil que vous connaissez déjà"
+    },
+    "new_device_private_short": {
+      "message": "adresse privée"
+    },
+    "new_device_seen": {
+      "message": "Vu pour la première fois à {time}"
+    },
+    "new_device_more": {
+      "message": "… et {count} de plus"
+    },
+    "new_device_open": {
+      "message": "Voir la fiche"
+    },
+    "new_device_open_all": {
+      "message": "Voir les nouveaux appareils"
     }
   },
   "options": {

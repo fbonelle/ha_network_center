@@ -387,13 +387,34 @@ class AddressMonitor(Interruptible):
         """Add this reading to the day's counters: the reading, the sweep, the probes and reverse DNS that asked."""
         latest = {"sweep_addresses": swept["addresses"], "sweep_answered": swept.get("answered", 0)} if swept["state"] == "ok" else {}
         runtime.run_log.add("addresses", now, {"runs": 1, "replaced": replaced}, latest)
+        self._count_probes(runtime, now)
+        if self.reverse_now is not None:
+            runtime.run_log.add("reverse_dns", now, {"runs": 1, "asked": self.reverse_now[0], "named": self.reverse_now[1]})
+
+    async def identify_new(self, rows: Sequence[Mapping[str, Any]]) -> None:
+        """Ask the devices a scan just found with the probes turned on, without waiting for the next reading.
+
+        A reading in progress ends first. What the devices answer is kept like a reading's
+        answers, and counted with them.
+        """
+        async with self.lock:
+            if self.closed:
+                return
+            now = dt_util.utcnow().timestamp()
+            await self.probes.ask_new(rows, self.networks, now)
+            if self.closed or not self.probes.asked_now:
+                return
+            if (runtime := getattr(self.entry, "runtime_data", None)) is not None:
+                self._count_probes(runtime, now)
+            await self.writes.save()
+
+    def _count_probes(self, runtime: Any, now: float) -> None:
+        """Add what the probes just asked to the day's counters."""
         if asked := self.probes.asked_now:
             counts: dict[str, float] = {"runs": 1}
             for probe, (devices, answered) in asked.items():
                 counts[f"{probe}_asked"], counts[f"{probe}_answered"] = devices, answered
             runtime.run_log.add("probes", now, counts)
-        if self.reverse_now is not None:
-            runtime.run_log.add("reverse_dns", now, {"runs": 1, "asked": self.reverse_now[0], "named": self.reverse_now[1]})
 
     async def _name_server(self) -> str | None:
         """The private name server the network gave the host: a DHCP name server, else the gateway."""

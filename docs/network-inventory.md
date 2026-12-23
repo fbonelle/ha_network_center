@@ -27,10 +27,37 @@ Open **Settings → Devices & services → Network Center → Configure → Netw
 | --- | --- | --- |
 | Automatic discovery | Off | Reads sources on startup and every five minutes, even with the panel closed. Manual discovery remains available. |
 | Discovery events | Off | Emits `ha_network_center_device_discovered` for a new candidate and `ha_network_center_source_discovered` for an additional report on configured equipment. Both include `entry_id`, `key`, `name` and `sources`. Source events also identify the owning topology node in `node_id`. |
-| New device notifications | Off | Groups newly discovered devices from each scan into one message. Choose notification entities as recipients or leave them empty for a Home Assistant persistent notification. |
+| New device notifications | Off | Groups newly discovered devices from each scan into one message that says what is known of them: see [New device notifications](#new-device-notifications). Choose notification entities as recipients or leave them empty for a Home Assistant persistent notification. |
 | Network supervision | On | Suspends or resumes health evaluation and incident changes. External monitors operate independently. The header shows when supervision was suspended. |
 
 The first scan silently establishes a baseline. Later scans recognize previously seen registry identities and MAC addresses across restarts. An IP change or a known device returning does not raise an alert. Ambiguous identities remain available for review. The inventory shows the last scan, change count and next scheduled automatic scan. Adding or supervising a device requires an explicit decision.
+
+### New device notifications
+
+One device found by a discovery gives one notification, and several devices found by the same discovery give a single one. It says what your sources know at that moment, in Home Assistant's language; what nobody knows is left out.
+
+```text
+New device: prise-salon
+Manufacturer: Example
+Wi-Fi 2.4 GHz · Hall access point · network Demo-IoT
+IP 192.0.2.47 · MAC 00:00:5E:00:53:47
+Name announced by the device (mDNS)
+First seen at 15:16
+```
+
+| Line | Where it comes from |
+| --- | --- |
+| Name, in the title | The name given in Home Assistant, else the name the device announces to a probe, else its host name, its manufacturer or its MAC address |
+| Manufacturer and model | Home Assistant's registry, a router, SNMP, else the vendor of the MAC address prefix |
+| Cable or Wi-Fi, access point, network | The router that lists the device, completed by the [Wi-Fi listener](user-guide.md#wi-fi-listeners) when you have one |
+| Probably an interface of… | A MAC address next to the one of a router, a switch or an access point you configured |
+| Private MAC address | The address was chosen by the device, as phones do: it may be a device you already know |
+
+**The more discovery mechanisms are on, the more it says.** With the mDNS, NetBIOS or SNMP probe on (**Configuration → Operation**), the new device is asked at once, and the notification waits for its answer for 10 seconds at most. A device that does not answer is told with what is known. No probe is turned on for a notification.
+
+Several devices take one line each, ten at most, followed by the count of the others.
+
+**Open the record.** On a phone with the Home Assistant companion app, touching the notification opens the record of the device in the inventory, and so does its **Open the record** button. The Home Assistant notification carries the same link. The other recipients (mail, file, ntfy…) receive the text. The panel is reserved for administrators: on the phone of another user, the page does not open. When two phones carry the same name in Home Assistant, they receive the text without the button.
 
 ### Device history in Home Assistant
 

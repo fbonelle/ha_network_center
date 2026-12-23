@@ -292,6 +292,54 @@
     },
     "address_alert_reserve": {
       "message": "L’adreça és a l’interval DHCP: reserveu-ne una a l’encaminador perquè deixi de canviar"
+    },
+    "new_device_title": {
+      "message": "Equip nou: {name}"
+    },
+    "new_device_titles": {
+      "message": "{count} equips nous"
+    },
+    "new_device_manufacturer": {
+      "message": "Fabricant: {manufacturer}"
+    },
+    "new_device_model": {
+      "message": "Model: {model}"
+    },
+    "new_device_wired": {
+      "message": "Cable"
+    },
+    "new_device_router": {
+      "message": "vist per {router}"
+    },
+    "new_device_network": {
+      "message": "xarxa {network}"
+    },
+    "new_device_announced": {
+      "message": "Nom anunciat per l’equip ({probe})"
+    },
+    "new_device_inventory": {
+      "message": "A l’inventari: {name}"
+    },
+    "new_device_interface": {
+      "message": "Probablement una interfície de {name}"
+    },
+    "new_device_private": {
+      "message": "Adreça MAC privada: pot ser un equip que ja coneixeu"
+    },
+    "new_device_private_short": {
+      "message": "adreça privada"
+    },
+    "new_device_seen": {
+      "message": "Vist per primera vegada: {time}"
+    },
+    "new_device_more": {
+      "message": "… i {count} més"
+    },
+    "new_device_open": {
+      "message": "Obre la fitxa"
+    },
+    "new_device_open_all": {
+      "message": "Mostra els equips nous"
     }
   },
   "options": {

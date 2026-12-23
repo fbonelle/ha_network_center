@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from asyncio import Lock
+from asyncio import FIRST_COMPLETED, Event, Lock, create_task, wait
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from functools import partial
@@ -19,11 +19,13 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, DOMAIN, VIRTUAL_NEIGHBORS
+from .discovery_notice import Words, compose, decode_facts, device_facts
 from .event import KINDS, journal_committed, record_change
 from .infrastructure import host_network, infrastructure_sample
 from .inventory_insights import attachment_finding, capture, compare, restore_days, retain
+from .network_info import add_vendors
 from .network_inventory import arp_neighbors, presentation, preview
-from .notifications import send_message
+from .notifications import send_notice
 from .provider_settings import DISABLED_SOURCES
 from .run_log import failure_line
 from .store_writes import GroupedWrites
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(minutes=5)
+# How long the notification of a new device waits for what the identification probes obtain from it.
+IDENTIFY_SECONDS = 10
 
 
 def history_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -75,6 +79,17 @@ def valid_output(item: dict[str, Any]) -> bool:
             and isinstance(item.get("sources"), list) and all(isinstance(source, str) for source in item["sources"])
             and (item.get("node_id") is None or isinstance(item["node_id"], str)))
 
+
+
+def restored_output(item: dict[str, Any]) -> dict[str, Any]:
+    """A stored output as it is delivered: the facts of its devices read one by one, or its names alone."""
+    if item["kind"] != "notification" or "devices" not in item:
+        return item
+    devices, unreadable = decode_list(item["devices"], decode_facts)
+    if unreadable or len(devices) != len(item["names"]):
+        _LOGGER.warning("Facts of new devices set aside: the notification tells their names only")
+        return {field: value for field, value in item.items() if field != "devices"}
+    return {**item, "devices": devices}
 
 
 def address_moves(rows: Iterable[Mapping[str, Any]], known: Mapping[str, str]) -> tuple[dict[str, str], list[tuple[Mapping[str, Any], str, str]]]:
@@ -118,8 +133,12 @@ def carry_over(previous: Mapping[str, Any], sample: dict[str, Any], nodes: Itera
     return changes
 
 
-def discovery_outputs(changes: Iterable[tuple[str, Mapping[str, Any], str | None]], options: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The bus events and the notification a scan's discoveries call for, as the switches allow."""
+def discovery_outputs(changes: Iterable[tuple[str, Mapping[str, Any], str | None]], options: Mapping[str, Any],
+                      describe: Callable[[Mapping[str, Any]], dict[str, Any]]) -> list[dict[str, Any]]:
+    """The bus events and the notification a scan's discoveries call for, as the switches allow.
+
+    ``describe`` gives the facts of a device its notification tells.
+    """
     changes = list(changes)
     outputs: list[dict[str, Any]] = []
     if options.get(DISCOVERY_EVENTS):
@@ -128,8 +147,10 @@ def discovery_outputs(changes: Iterable[tuple[str, Mapping[str, Any], str | None
     devices = [row for kind, row, _ in changes if kind == "device_discovered"]
     if devices and options.get(DISCOVERY_NOTIFICATIONS):
         outputs.append({"kind": "notification", "id": uuid4().hex, "phase": "ready",
-                        "names": [" ".join(row["name"].splitlines()) for row in devices]})
+                        "names": [" ".join(row["name"].splitlines()) for row in devices],
+                        "devices": [describe(row) for row in devices]})
     return outputs
+
 
 def _lasting(data: Mapping[str, Any]) -> dict[str, Any]:
     """What matters in the discovery store: all of it but what each scan moves without changing anything.
@@ -164,6 +185,10 @@ class InventoryMonitor:
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
         self.closed = False
+        # Set by the unload: a notification waiting for the probes stays queued for the next start.
+        self.stopping = Event()
+        # The inventory rows of the devices a waiting notification tells, by its identifier: the probes ask them.
+        self.found: dict[str, list[dict[str, Any]]] = {}
         self.error = False
         # The step a scan is at, named in the Journal line of a scan that fails.
         self.stage = "inventory"
@@ -184,7 +209,7 @@ class InventoryMonitor:
                 _LOGGER.warning("Set aside unreadable discovery Journal lines: count=%d", rejected)
             outputs = data.get("outputs", [])
             if isinstance(outputs, list):
-                self.outputs = [item for item in outputs if valid_output(item)]
+                self.outputs = [restored_output(item) for item in outputs if valid_output(item)]
                 if len(self.outputs) != len(outputs):
                     _LOGGER.warning("Discarded malformed discovery delivery records: count=%d", len(outputs) - len(self.outputs))
             self.seen = set(data["seen"])
@@ -214,6 +239,7 @@ class InventoryMonitor:
 
     def stop(self) -> None:
         self.closed = True
+        self.stopping.set()
         self.unschedule()
 
     async def close(self) -> None:
@@ -323,12 +349,18 @@ class InventoryMonitor:
                 # A scan asked by an administrator has its own line; the scheduled ones are counted per day.
                 stage("discovery_run", key=self.entry.entry_id, name="", count=len(rows), facts={"found": found},
                       sources=sorted({source for row in rows for source in row["sources"]}))
-            outputs = [*self.outputs, *discovery_outputs(changes, self.entry.options)]
+            newcomers = [dict(row) for kind, row, _ in changes if kind == "device_discovered"]
+            if newcomers and self.entry.options.get(DISCOVERY_NOTIFICATIONS):
+                await add_vendors(newcomers, disabled)
+            vendors = {row["key"]: row for row in newcomers}
+            found_outputs = discovery_outputs(changes, self.entry.options, lambda row: self.describe(vendors[row["key"]], now.timestamp()))
+            outputs = [*self.outputs, *found_outputs]
             pending = self.pending + batch
             payload = self.payload(seen, addresses, now.isoformat(), len(changes), days, recognized)
             self.stage = "store"
             await self.writes.save({**payload, "pending": pending, "outputs": outputs})
             self.outputs = outputs
+            self.found.update({item["id"]: newcomers for item in found_outputs if item["kind"] == "notification"})
             self.pending = pending
             self.days, self.recognized = days, recognized
             self.addresses = addresses
@@ -373,6 +405,12 @@ class InventoryMonitor:
                     if not self.outputs:
                         return
                     item = self.outputs[0]
+                if item["kind"] == "notification" and (rows := self.found.pop(item["id"], None)) is not None:
+                    item = await self.identify(item, rows)
+                    if self.closed:
+                        return
+                async with self.lock:
+                    self.outputs = [item, *self.outputs[1:]]
                     external = bool(item["kind"] == "notification" and item["phase"] == "ready"
                                     and self.entry.options.get(DISCOVERY_NOTIFICATIONS)
                                     and self.entry.options.get(DISCOVERY_NOTIFY_TARGETS))
@@ -396,20 +434,59 @@ class InventoryMonitor:
         """Save the discovery state with the records still to deliver."""
         await self.writes.save()
 
+    def describe(self, row: Mapping[str, Any], now: float) -> dict[str, Any]:
+        """The facts of a new device its notification tells, with what the probes obtained from it so far."""
+        addresses = getattr(getattr(self.entry, "runtime_data", None), "address_monitor", None)
+        try:
+            results: Mapping[str, Any] = {}
+            # What SNMP reads joins the claims of the other sources, on a copy: the row stays as it was found.
+            detailed = {**row, "identity": list(row.get("identity", ()))}
+            if addresses is not None:
+                addresses.probes.annotate([detailed])
+                results = addresses.probes.results_for(row["macs"])
+            return device_facts(self.hass, self.entry, detailed, results, now)
+        except Exception as err:  # noqa: BLE001 - a detail that cannot be read never costs the discovery itself
+            _LOGGER.warning("Details of a new device unavailable: error=%s", type(err).__name__)
+            return {"key": row["key"], "name": " ".join(row["name"].splitlines()), "at": now}
+
+    async def identify(self, item: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+        """Ask new devices with the probes turned on before they are told, and complete their facts.
+
+        The notification waits ``IDENTIFY_SECONDS`` at most and leaves with what is known
+        then: the questions still in flight go on, and their answers are kept. An unload ends
+        the wait. Nothing that fails here withholds the notification.
+        """
+        addresses = getattr(getattr(self.entry, "runtime_data", None), "address_monitor", None)
+        if addresses is None or not addresses.probes.enabled() or not self.entry.options.get(DISCOVERY_NOTIFICATIONS):
+            return item
+        asked = self.entry.async_create_background_task(self.hass, addresses.identify_new(rows), "ha_network_center new device identification")
+        stopped = create_task(self.stopping.wait())
+        try:
+            done, _ = await wait({asked, stopped}, timeout=IDENTIFY_SECONDS, return_when=FIRST_COMPLETED)
+        finally:
+            stopped.cancel()
+        if asked in done and not asked.cancelled() and (error := asked.exception()) is not None:
+            _LOGGER.warning("New device identification failed: error=%s", type(error).__name__)
+        elif asked not in done:
+            _LOGGER.debug("New device identification still running: the notification leaves without it")
+        found = item.get("devices") or [{} for _row in rows]
+        return {**item, "devices": [self.describe(row, facts.get("at", dt_util.utcnow().timestamp()))
+                                    for row, facts in zip(rows, found, strict=True)]}
+
     async def deliver_notification(self, item: dict[str, Any], external: bool) -> None:
         """Send one discovery notification to its recipients, or post it locally.
 
         ``external`` is true only when this attempt marked the record as being sent; a record
         restored in that phase may already have reached its recipients, so it is posted locally.
         """
-        translations = await async_get_translations(self.hass, self.hass.config.language, "entity", [DOMAIN])
-        title = translations.get(f"component.{DOMAIN}.entity.switch.discovery_notifications.name", "Network Center")
-        names = item["names"]
-        message = f"{title} ({len(names)})"
+        language = self.hass.config.language
+        words = Words(await async_get_translations(self.hass, language, "exceptions", [DOMAIN]), language)
+        # A record an earlier version queued holds the names alone.
+        notice = compose(item.get("devices") or [{"name": name} for name in item["names"]], words)
         targets = self.entry.options.get(DISCOVERY_NOTIFY_TARGETS, [])
-        if external and targets and await send_message(self.hass, targets, message + "\n" + "\n".join(names), "discovery"):
+        if external and targets and await send_notice(self.hass, targets, notice.title, notice.text, notice.path, notice.action, "discovery"):
             return
-        persistent_notification.async_create(self.hass, "\n".join("    " + name for name in names), title=message,
+        persistent_notification.async_create(self.hass, notice.markdown, title=notice.title,
             notification_id=f"{DOMAIN}_discovery_{self.entry.entry_id}_{item['id']}")
 
     def current(self) -> dict[str, Any]:

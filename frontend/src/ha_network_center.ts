@@ -548,7 +548,9 @@ class LanTopologyView extends HTMLElement {
       // opens that view instead of the overview.
       const requested = this.navigation.fromAddress();
       if (requested) this.navigation.go(requested);
+      this.panelPath = location.pathname;
       window.addEventListener("popstate", this.followPanelAddress);
+      window.addEventListener("location-changed", this.followPanelNavigation);
       this.sizePanel();
       window.addEventListener("resize",this.sizePanel);
       window.visualViewport?.addEventListener("resize",this.sizePanel);
@@ -580,6 +582,7 @@ class LanTopologyView extends HTMLElement {
     this.equipmentDiagnostic.reset();
     this.panelOptions.close();
     window.removeEventListener("popstate", this.followPanelAddress);
+    window.removeEventListener("location-changed", this.followPanelNavigation);
     this.navigation.forgetAddress();
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
@@ -607,6 +610,16 @@ class LanTopologyView extends HTMLElement {
     else if (view === "journal") this.openJournal();
     else if (view === "configuration") this.openConfiguration();
     else this.openPanelView?.(view);
+  };
+
+  // Home Assistant went to an address of the panel while the panel is open (the link of a
+  // notification): the view it names, then the record it names. An address of another page
+  // says nothing here. Before the first revision, that revision reads the address.
+  panelPath = "";
+  readonly followPanelNavigation = () => {
+    if (location.pathname !== this.panelPath) return;
+    this.followPanelAddress();
+    if (this.snapshot) this.openAddressedEquipment(this.snapshot);
   };
 
   readonly followSharedSelection = (event: Event) => {

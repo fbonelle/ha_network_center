@@ -5,6 +5,7 @@
     "dhcp",
     "mqtt",
     "network",
+    "notify",
     "recorder",
     "ssdp",
     "zeroconf"
