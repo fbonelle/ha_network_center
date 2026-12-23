@@ -44,7 +44,7 @@ from .contract import (
 from .frames import ClientFrame
 from .hopper import HopPlan
 from .radio import Card, RadioError
-from .tracker import NEVER, RADIO_SILENT, Action, Change, Kind, Radio, Tracker
+from .tracker import NEVER, RADIO_SILENT, Action, Change, Client, Kind, Radio, Tracker
 
 _LOGGER = logging.getLogger(__name__)
 _MODEL = "Wi-Fi listener (Docker)"
@@ -160,6 +160,9 @@ class Service:
         # The numbers that name clients in the log: they mean nothing outside this run.
         self._client_numbers: dict[str, int] = {}
         self._client_count = 0
+        # The radio and the band each client was last placed with, whatever the level: the log
+        # tells a move from this, not from a message published for another reason.
+        self._client_places: dict[str, tuple[str, str | None]] = {}
         self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
         self._hop_wake = asyncio.Event()
 
@@ -397,6 +400,8 @@ class Service:
         """
         found = await self._read_retained(client)
         self._take_back(found)
+        # A client taken back was placed by the last run: its first move is told from there.
+        self._client_places = {mac: _client_place(known) for mac, known in self._tracker.clients.items()}
         removals = self._apply_restored()
         # Whatever was read and is not known now is withdrawn, with what was forgotten offline.
         withdrawn = 0
@@ -727,19 +732,24 @@ class Service:
         if change.kind is not Kind.CLIENT:
             return
         client = self._tracker.clients.get(change.key)
-        gone = change.action is Action.REMOVE or client is None
-        if not _LOGGER.isEnabledFor(logging.DEBUG):
-            if gone:
-                self._client_numbers.pop(change.key, None)
-            return
-        number = self._client_number(change.key)
-        if gone or client is None:
+        if change.action is Action.REMOVE or client is None:
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug("Client forgotten: client=%d", self._client_number(change.key))
             self._client_numbers.pop(change.key, None)
-            _LOGGER.debug("Client forgotten: client=%d", number)
+            self._client_places.pop(change.key, None)
+            return
+        place = _client_place(client)
+        moved = self._client_places.get(change.key, place) != place
+        self._client_places[change.key] = place
+        if change.action is Action.ATTRIBUTES and not moved:
+            # Attributes follow a departure or a return, which has its line, and are published
+            # for what the client said it can do or for its links: none of these is a move.
+            return
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
             return
         what = {Action.ANNOUNCE: "Client met", Action.ATTRIBUTES: "Client moved"}.get(
             change.action, "Client present" if client.home else "Client away")
-        _LOGGER.debug("%s: client=%d radio=%s band=%s", what, number, self._place(client.bssid), band_of(client.frequency) or "?")
+        _LOGGER.debug("%s: client=%d radio=%s band=%s", what, self._client_number(change.key), self._place(client.bssid), place[1] or "?")
 
     async def _hop_loop(self) -> None:
         plan = HopPlan(self._frequencies)
@@ -1020,6 +1030,11 @@ class Service:
         if self._contract is None:
             raise RuntimeError("the listener has not started")
         return self._contract
+
+
+def _client_place(client: Client) -> tuple[str, str | None]:
+    """The radio and the band a client is placed with, which a move changes."""
+    return client.bssid, band_of(client.frequency)
 
 
 def _rate_moved(now: int, told: int) -> bool:

@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,6 +19,7 @@ from hnc_listener.config import load
 from hnc_listener.frames import ClientFrame, RadioBeacon
 from hnc_listener.hopper import FULL_SWEEP_EVERY, RETRY_UNHEARD_AFTER, STALE_AFTER, HopPlan
 from hnc_listener.service import Service
+from hnc_listener.tracker import Action, Change
 from synthetic import AP_5, AP_24, CLIENT, SSID
 from test_service import BASE, LISTENER, _Broker, _Capture, _Card, _in_session, _until
 
@@ -180,6 +182,59 @@ class Told(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([line for line in lines if any(topic in line for topic in _TOPICS)], "a topic in the log")
         self.assertFalse([line for line in lines if SSID in line or LISTENER in line], "a network name or the listener's identifier")
         self.assertFalse([line for line in lines if "PUBLISH" in line or "SUBSCRIBE" in line], "the library wrote its messages")
+
+    async def test_a_client_is_told_as_moved_only_when_its_radio_or_its_band_changes(self) -> None:
+        found = Service(self.config, card=_Card())  # type: ignore[arg-type]
+        found._slots[0] = frozenset({AP_5, AP_24})
+        found._apply_declared()
+        tracker = found._tracker
+        logs.set_level("DEBUG")
+
+        def told(changes: list[Change]) -> list[str]:
+            start = len(self.records.lines)
+            for change in changes:
+                found._tell_client(change)
+            return [line for _level, line in self.records.lines[start:]]
+
+        self.assertEqual(told(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), 0.0)), ["Client met: client=1 radio=1.1 band=5"])
+        away = tracker.tick(self.config.away_after + 1)
+        self.assertEqual([change.action for change in away], [Action.STATE, Action.ATTRIBUTES], "two messages to the broker")
+        self.assertEqual(told(away), ["Client away: client=1 radio=1.1 band=5"], "one line for one departure")
+        back = tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), self.config.away_after + 2)
+        self.assertEqual(len(back), 2)
+        self.assertEqual(told(back), ["Client present: client=1 radio=1.1 band=5"], "one line for one return")
+        # What it says it can do is published, and is no move; neither is its radio on another channel.
+        learnt = tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, None, "wifi6", ("2.4", "5"), present=False), self.config.away_after + 3)
+        self.assertEqual([change.action for change in learnt], [Action.ATTRIBUTES])
+        self.assertEqual(told(learnt), [])
+        channel = tracker.client_frame(ClientFrame(CLIENT, AP_5, 5180, -55), self.config.away_after + 4)
+        self.assertEqual([change.action for change in channel], [Action.ATTRIBUTES])
+        self.assertEqual(told(channel), [])
+        # A real move, even when the log was quieter for the previous one.
+        logs.set_level("INFO")
+        self.assertEqual(told(tracker.client_frame(ClientFrame(CLIENT, AP_24, 2412, -55), self.config.away_after + 5)), [])
+        logs.set_level("DEBUG")
+        self.assertEqual(told(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5180, -55), self.config.away_after + 6)),
+                         ["Client moved: client=1 radio=1.1 band=5"])
+
+    async def test_the_first_move_of_a_client_the_broker_kept_is_told(self) -> None:
+        now = time.time()
+        kept = {"bssid": "02:00:5e:00:00:01", "frequency": 5240, "last_seen_ts": now - 60}
+        broker = _Broker()
+        for topic, payload in ((f"{BASE}/bssids/1", "02005e000001 02005e000002"), (f"{BASE}/client/02005e100001/state", "home"),
+                               (f"{BASE}/client/02005e100001/attributes", json.dumps(kept))):
+            broker.send(topic, payload)
+        _service, stop, run = self.start(broker)
+        try:
+            await _until(lambda: _in_session(broker), "the session")
+            capture = _Capture.last
+            assert capture is not None
+            await _until(lambda: len(capture.declared) == 2, "the declared BSSIDs")
+            capture.deliver(ClientFrame(CLIENT, AP_24, 2412, -55))
+            await _until(lambda: self.records.has("Client moved: client=1 radio=1.2 band=2.4"), "the move")
+        finally:
+            stop.set()
+            await run
 
     async def test_the_level_is_chosen_in_home_assistant_and_a_start_returns_to_its_own(self) -> None:
         logs.set_level("INFO")
