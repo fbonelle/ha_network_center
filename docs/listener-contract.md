@@ -203,7 +203,10 @@ Multi-Link element): a listener that hears the request publishes the client unde
 of that client. A client met under a link address before its request was heard is removed
 when the request names its own address. A listener that did not hear the request (the client
 joined before the listener started, or on a channel it was not on) knows the link address
-only, until the client joins again.
+only, until the client joins again. Such a client talks on several links at once, each with
+its own BSSID: its `bssid` and `frequency` are those of the link it was placed with, kept
+while that link has been heard within 30 seconds, so that it is not published as moving at
+each frame; a frame on any of its links is the client being there.
 
 ## Radios
 
@@ -230,7 +233,8 @@ own, never the beacon's; its `security` and `roaming` come from its own capabili
 from the elements of its profile, an element the profile does not carry being the beacon's
 unless the profile lists it as not inherited; its `utilization` is the beacon's, since the
 channel is the same, and its `stations` only what its own profile says, the count of the
-beacon being that of another network. A profile that goes on in the next element is read
+beacon being that of another network: without a count of its own its load is published with
+`stations` null, which reads unknown, beside its `utilization`. A profile that goes on in the next element is read
 whole. A profile without its capability or its index, an index of zero or beyond the
 indicator, and an indicator outside 1 to 8 name no network.
 

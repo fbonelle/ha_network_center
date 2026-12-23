@@ -90,6 +90,13 @@ class SoonAgain(unittest.TestCase):
         self.assertEqual((waits[0], waits[-1]), (RETRY_UNHEARD_FIRST, RETRY_UNHEARD_AFTER))
         self.assertEqual(plan.retry_after(AP_5), RETRY_UNHEARD_FIRST, "a radio that is found has missed nothing")
 
+    def test_a_bssid_never_found_waits_the_longest_time_for_ever(self) -> None:
+        plan = HopPlan((2412, 5240))
+        for sweep in range(3000):
+            plan.swept(float(sweep), DECLARED, frozenset({AP_5}))
+        self.assertEqual(plan.retry_after(AP_24), 1800.0, "weeks of missed sweeps: the wait is the longest one, and nothing fails")
+        self.assertEqual(plan.retry_after(AP_5), 60.0)
+
     def test_a_bssid_found_again_starts_from_the_first_wait_and_one_no_longer_declared_is_forgotten(self) -> None:
         plan = HopPlan((2412, 5240))
         for now in (0.0, 60.0, 180.0):

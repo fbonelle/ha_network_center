@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import json
 import random
 import struct
 import unittest
@@ -12,6 +13,7 @@ from scapy.layers.dot11 import Dot11Elt
 from scapy.packet import Packet
 
 from hnc_listener.capture_filter import capture_filter, compile_filter
+from hnc_listener.contract import radio_measures
 from hnc_listener.frames import RadioBeacon, decode, decode_all
 from hnc_listener.tracker import Action, Change, Kind, Tracker
 from synthetic import (
@@ -159,6 +161,26 @@ class Followed(unittest.TestCase):
         (event,) = heard({HOSTED_1}, hosting(3, profile(1)))
         self.assertIn(Change(Kind.RADIO, HOSTED_1, Action.ANNOUNCE), tracker.beacon(event, 1000.0))
         self.assertEqual(tracker.radios[HOSTED_1].frequency, 5240)
+
+    def test_the_occupancy_of_the_channel_is_published_without_a_count_of_clients(self) -> None:
+        tracker = Tracker(300.0, 7 * 86400.0)
+        tracker.set_declared(frozenset({HOSTED_1}))
+        (event,) = heard({HOSTED_1}, BSS_LOAD, hosting(3, profile(1)))
+        self.assertIn(Change(Kind.RADIO, HOSTED_1, Action.MEASURES_ANNOUNCE), tracker.beacon(event, 1000.0))
+        radio = tracker.radios[HOSTED_1]
+        self.assertTrue(radio.load_announced)
+        measures = json.loads(radio_measures(radio))
+        self.assertEqual((measures["stations"], measures["utilization"]), (None, 78))
+        # The occupancy moves: it is told, although no count of clients comes with it.
+        (busier,) = heard({HOSTED_1}, load(14, 255), hosting(3, profile(1)))
+        self.assertIn(Change(Kind.RADIO, HOSTED_1, Action.MEASURES), tracker.beacon(busier, 1000.0 + 120))
+        self.assertEqual(json.loads(radio_measures(radio))["utilization"], 100)
+        # Taken back after a restart as it was published.
+        again = Tracker(300.0, 7 * 86400.0)
+        again.set_declared(frozenset({HOSTED_1}))
+        again.restore_radio(HOSTED_1, {"frequency": 5240, "last_beacon_ts": 900.0}, 1000.0)
+        again.restore_measures(HOSTED_1, {"stations": None, "utilization": 78})
+        self.assertEqual(again.radios[HOSTED_1].load, (None, 78))
 
 
 class _Program(ctypes.Structure):

@@ -9,7 +9,7 @@ from scapy.layers.dot11 import Dot11Elt
 
 from hnc_listener.contract import client_attributes
 from hnc_listener.frames import ClientFrame, decode
-from hnc_listener.tracker import LINKS_A_CLIENT, Action, Change, Kind, Tracker
+from hnc_listener.tracker import LINK_HOLD, LINKS_A_CLIENT, Action, Change, Kind, Tracker
 from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, association
 
 DECLARED = frozenset({AP_5, AP_24})
@@ -60,7 +60,8 @@ class Known(unittest.TestCase):
         changes = tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60, present=False, mld=MLD), 3.0)
         self.assertIn(Change(Kind.CLIENT, MLD, Action.ATTRIBUTES), changes)
         tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60), 4.0)
-        self.assertEqual((list(tracker.clients), tracker.clients[MLD].links, tracker.clients[MLD].bssid), ([MLD], (CLIENT, LINK_2), AP_24))
+        self.assertEqual((list(tracker.clients), tracker.clients[MLD].links, tracker.clients[MLD].bssid), ([MLD], (CLIENT, LINK_2), AP_5),
+                         "one client, placed where it was first heard while that link is heard")
         self.assertEqual(json.loads(client_attributes(tracker.clients[MLD], None))["links"], [CLIENT, LINK_2])
 
     def test_a_client_met_under_a_link_address_leaves_for_its_own(self) -> None:
@@ -71,6 +72,31 @@ class Known(unittest.TestCase):
         self.assertEqual(changes, [Change(Kind.CLIENT, CLIENT, Action.REMOVE)])
         self.assertEqual(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 3.0), [Change(Kind.CLIENT, MLD, Action.ANNOUNCE)])
         self.assertEqual(list(tracker.clients), [MLD])
+
+    def test_a_client_that_talks_on_two_links_is_not_told_as_moving(self) -> None:
+        tracker = self.tracker
+        tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False, mld=MLD), 1.0)
+        tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60, present=False, mld=MLD), 1.0)
+        tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 2.0)
+        told = []
+        for n in range(100):
+            link, bssid, frequency = ((LINK_2, AP_24, 2412), (CLIENT, AP_5, 5240))[n % 2]
+            told += tracker.client_frame(ClientFrame(link, bssid, frequency, -55), 2.0 + n * 0.1)
+        self.assertEqual(told, [], "interleaved frames of its two links publish nothing")
+        client = tracker.clients[MLD]
+        self.assertEqual((client.bssid, client.frequency, client.rssi), (AP_5, 5240, -55), "it stays where it is placed")
+        self.assertAlmostEqual(client.last_seen, 11.9, msg="a frame on either link is the client being there")
+        # The link it is placed with goes silent: after the hold, the other link places it, once.
+        self.assertEqual(tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60), 11.8 + LINK_HOLD - 1), [])
+        moved = tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60), 11.8 + LINK_HOLD + 1)
+        self.assertEqual(moved, [Change(Kind.CLIENT, MLD, Action.ATTRIBUTES)])
+        self.assertEqual((client.bssid, client.frequency), (AP_24, 2412))
+        self.assertEqual(tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60), 11.8 + LINK_HOLD + 2), [])
+
+    def test_a_client_on_one_link_roams_at_once(self) -> None:
+        tracker = self.tracker
+        tracker.client_frame(ClientFrame(CLIENT_2, AP_5, 5240, -50), 1.0)
+        self.assertEqual(tracker.client_frame(ClientFrame(CLIENT_2, AP_24, 2412, -50), 2.0), [Change(Kind.CLIENT, CLIENT_2, Action.ATTRIBUTES)])
 
     def test_a_client_on_one_link_is_untouched(self) -> None:
         tracker = self.tracker

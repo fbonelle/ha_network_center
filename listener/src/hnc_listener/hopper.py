@@ -27,6 +27,8 @@ STALE_AFTER = 600.0
 # back within minutes, and one that is out of reach costs a sweep every half hour.
 RETRY_UNHEARD_FIRST = 60.0
 RETRY_UNHEARD_AFTER = 1800.0
+# The sweeps a radio is counted as missed: beyond these doublings the wait is the longest one.
+_MISSED_MOST = 16
 # A followed radio whose last beacon is older than this is searched on every frequency.
 # A radio beacons about ten times a second: thirty seconds of silence is no missed beacon.
 FOLLOW_LOST_AFTER = 30.0
@@ -98,7 +100,8 @@ class HopPlan:
             if bssid in found:
                 self.missed.pop(bssid, None)
             else:
-                self.missed[bssid] = self.missed.get(bssid, 0) + 1
+                # Counted no further than the longest wait needs: the count never grows without end.
+                self.missed[bssid] = min(self.missed.get(bssid, 0) + 1, _MISSED_MOST)
         for bssid in list(self.searched_at):
             if bssid not in declared:
                 del self.searched_at[bssid]
@@ -106,7 +109,8 @@ class HopPlan:
 
     def retry_after(self, bssid: str) -> float:
         """How long after a sweep that did not find ``bssid`` the next one looks for it."""
-        return min(RETRY_UNHEARD_FIRST * 2 ** max(self.missed.get(bssid, 1) - 1, 0), RETRY_UNHEARD_AFTER)
+        doublings = min(max(self.missed.get(bssid, 1) - 1, 0), _MISSED_MOST)
+        return min(RETRY_UNHEARD_FIRST * 2 ** doublings, RETRY_UNHEARD_AFTER)
 
     def _sweep_due(self, now: float, declared: frozenset[str], heard: Mapping[str, tuple[int, float]]) -> str | None:
         """Why a sweep of every frequency is due, None when none is."""

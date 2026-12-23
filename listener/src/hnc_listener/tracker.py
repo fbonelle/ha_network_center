@@ -62,6 +62,9 @@ NEW_CLIENTS_A_MINUTE = 30
 ASKED_FOR, ASKED_LIMIT = 60.0, 64
 # The link addresses of multi-link clients that are kept, and those one client may have.
 LINK_LIMIT, LINKS_A_CLIENT = 1024, 8
+# How long a multi-link client stays placed under a BSSID it is no longer heard with, while it
+# is heard on another of its links.
+LINK_HOLD = 30.0
 # No time at all: a radio never heard, a measure never told. It lies before every reading of a
 # clock, whatever that clock counts from.
 NEVER = float("-inf")
@@ -99,6 +102,8 @@ class Client:
     placement: tuple[str, int, str | None] | None = None
     # The addresses a multi-link client sends from, one per link, when they differ from its own.
     links: tuple[str, ...] = ()
+    # When a frame was last heard with the BSSID the client is placed under.
+    placed_seen: float = NEVER
     # What the client said it can do when it asked to join: the newest Wi-Fi generation, its
     # bands, and when that was last learnt. Nothing until one of its requests was heard.
     standard: str | None = None
@@ -125,7 +130,9 @@ class Radio:
     roaming: tuple[str, ...] | None = None
     # The load last told (clients, channel occupancy in percent), None while nothing current
     # is told; when it was told, and when the radio last announced a load.
-    load: tuple[int, int] | None = None
+    # Its clients and the occupancy of its channel; no count of clients for a network hosted
+    # by another beacon, which takes that beacon's occupancy and not its clients.
+    load: tuple[int | None, int] | None = None
     load_at: float = NEVER
     load_heard: float = NEVER
     load_announced: bool = False
@@ -239,7 +246,7 @@ class Tracker:
             if left is None:
                 self.refused += 1
                 return []
-            client = Client(frame.client, frame.bssid, self._frequency(frame), frame.rssi, now)
+            client = Client(frame.client, frame.bssid, self._frequency(frame), frame.rssi, now, placed_seen=now)
             client.links = tuple(sorted(link for link, mld in self._links.items() if mld == frame.client))[:LINKS_A_CLIENT]
             self.clients[frame.client] = client
             client.placement = self._placement(client)
@@ -248,7 +255,13 @@ class Tracker:
             if asked is not None and now - asked[2] < ASKED_FOR and (asked[0] or asked[1]):
                 client.standard, client.bands, client.capabilities_at = asked
             return [*left, Change(Kind.CLIENT, client.mac, Action.ANNOUNCE)]
-        client.bssid, client.frequency, client.last_seen = frame.bssid, self._frequency(frame), now
+        if client.links and client.home and frame.bssid != client.bssid and now - client.placed_seen < LINK_HOLD:
+            # A multi-link client talks on several links at once, each with its own BSSID: it
+            # is there, and stays where it is placed while that link is heard, so that it is
+            # not told as moving at each frame.
+            client.last_seen = now
+            return [Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)] if self._learn(client, frame, now) else []
+        client.bssid, client.frequency, client.last_seen, client.placed_seen = frame.bssid, self._frequency(frame), now, now
         if frame.rssi is not None:
             client.rssi = frame.rssi
         learnt = self._learn(client, frame, now)
@@ -458,8 +471,9 @@ class Tracker:
         signal = _whole(measures.get("signal"), -128, 0)
         radio.load_announced = "stations" in measures
         radio.signal_announced = "signal" in measures
-        if stations is not None and utilization is not None:
-            # Heard at the radio's last beacon at the latest.
+        if utilization is not None and (stations is not None or measures.get("stations") is None):
+            # Heard at the radio's last beacon at the latest. A hosted network has no count of
+            # its own, published as null; a count that is no count restores no load at all.
             radio.load, radio.load_heard = (stations, utilization), radio.last_beacon
         if signal is not None:
             radio.signal, radio.signal_smoothed, radio.signal_heard = signal, float(signal), radio.last_beacon
@@ -515,7 +529,7 @@ class Tracker:
 
     def _load(self, radio: Radio, beacon: RadioBeacon, now: float) -> list[Change]:
         """The load a beacon announces, told when it moved enough and not too often."""
-        if beacon.stations is None or beacon.utilization is None:
+        if beacon.utilization is None:
             return []
         radio.load_heard = now
         load = (beacon.stations, beacon.utilization)
