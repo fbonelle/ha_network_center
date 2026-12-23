@@ -2,8 +2,10 @@ name: Listener
 # The passive Wi-Fi listener (listener/) is a separate program with its own image: its lint,
 # type check and tests run here, inside the image they ship in, only when it changes, and the
 # packages of the image are inventoried and scanned as release qualification scans them. The
-# image is built, never pushed: publication belongs to a release.
+# image is built, never pushed: publication belongs to a release. The Nightly workflow calls
+# it too: an image that did not change is scanned again against the advisories of the day.
 on:
+  workflow_call:
   push:
     branches: [main]
     paths: [listener/**, .github/workflows/listener.yml, scripts/scan_listener_image.sh, scripts/in_image.sh, .github/qualification-images.json]
@@ -30,6 +32,18 @@ jobs:
           project=$(python3 -c 'import tomllib; print(tomllib.load(open("listener/pyproject.toml", "rb"))["project"]["version"])')
           echo "integration $integration, listener $listener, project $project"
           [[ "$listener" == "$integration" && "$project" == "$integration" ]]
+          echo "LISTENER_VERSION=$listener" >> "$GITHUB_ENV"
+      - name: Python version of the image
+        # Written once, in the tag of the base image: the lock files are compiled and the types
+        # checked for that version. `requires-python` is a floor: the image may run a later
+        # Python (a base image Dependabot proposes), never an earlier one.
+        run: |
+          python=$(sed -n 's/^FROM python:\([0-9]*\.[0-9]*\)-.* AS base$/\1/p' listener/Dockerfile)
+          [[ "$python" =~ ^3\.[0-9]+$ ]] || { echo "::error::The base image of the listener names no Python version."; exit 1; }
+          floor=$(python3 -c 'import tomllib; print(tomllib.load(open("listener/pyproject.toml", "rb"))["project"]["requires-python"])')
+          [[ "$floor" =~ ^\>=3\.([0-9]+)$ ]] || { echo "::error::listener/pyproject.toml must ask for Python as >=3.N, not $floor."; exit 1; }
+          (( ${python#3.} >= BASH_REMATCH[1] )) || { echo "::error::listener/pyproject.toml asks for Python $floor while the image runs $python."; exit 1; }
+          echo "LISTENER_PYTHON=$python" >> "$GITHUB_ENV"
       - name: Lockfiles match the project
         # Compiled over a copy of each lockfile, whose pins uv keeps: the check fails when the
         # project's requirements change, not when a dependency publishes a new version.
@@ -38,9 +52,9 @@ jobs:
           cd listener
           cp requirements.lock /tmp/requirements.lock
           cp requirements-test.lock /tmp/requirements-test.lock
-          uv pip compile pyproject.toml --python-version 3.14 --generate-hashes --no-header -o /tmp/requirements.lock --quiet
+          uv pip compile pyproject.toml --python-version "$LISTENER_PYTHON" --generate-hashes --no-header -o /tmp/requirements.lock --quiet
           diff -u requirements.lock /tmp/requirements.lock
-          uv pip compile requirements-test.in --python-version 3.14 --generate-hashes --no-header -o /tmp/requirements-test.lock --quiet
+          uv pip compile requirements-test.in --python-version "$LISTENER_PYTHON" --generate-hashes --no-header -o /tmp/requirements-test.lock --quiet
           diff -u requirements-test.lock /tmp/requirements-test.lock
       - name: Tests inside the image
         run: docker build --target test --progress plain listener
@@ -48,10 +62,12 @@ jobs:
         run: |
           docker build --target base --tag hnc-listener-base listener
           docker run --rm -v "$PWD/mypy.ini:/app/mypy.ini:ro" hnc-listener-base \
-            sh -c 'pip install --quiet --disable-pip-version-check mypy==2.4.1 && python -m mypy --config-file mypy.ini src/hnc_listener'
+            sh -c "pip install --quiet --disable-pip-version-check mypy==2.4.1 && python -m mypy --config-file mypy.ini --python-version $LISTENER_PYTHON src/hnc_listener"
       - name: Runtime image
         run: |
-          docker build --target runtime --tag hnc-listener listener
+          docker build --target runtime --build-arg "VERSION=$LISTENER_VERSION" --tag hnc-listener listener
+          label=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' hnc-listener)
+          [[ "$label" == "$LISTENER_VERSION" ]] || { echo "::error::The image is labelled $label, not $LISTENER_VERSION."; exit 1; }
           # The base image is pinned by its digest in the Dockerfile; the tag beside it is for the reader.
           base=$(sed -n 's/^FROM \([^ ]*\) AS base$/\1/p' listener/Dockerfile)
           [[ "$base" == *@sha256:* ]] || { echo "::error::The base image of the listener is not pinned by its digest."; exit 1; }

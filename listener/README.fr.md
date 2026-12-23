@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.9
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.10
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -64,7 +64,32 @@ secrets:
 `docker compose up -d`, puis l'appareil **Écouteur Wi-Fi** apparaît dans Home Assistant sous
 Paramètres → Appareils et services → MQTT. Arrêter le conteneur remet la carte en mode
 station. L'image porte un contrôle de santé : `docker ps` indique le conteneur `unhealthy`
-quand la capture s'est arrêtée, que le courtier est injoignable ou que le service ne donne plus de nouvelles.
+quand la capture s'est arrêtée, que la carte n'accepte aucune des fréquences à écouter, que
+le serveur MQTT est injoignable ou que le service ne donne plus de nouvelles.
+
+**Ce qui se rétablit tout seul.** Une capture qui s'arrête (l'interface est tombée un instant,
+la carte a été débranchée puis rebranchée) est rouverte par l'écouteur, qui remet d'abord la
+carte en mode moniteur : après 10 secondes, puis deux fois plus longtemps après chaque échec,
+jusqu'à 5 minutes. Un serveur MQTT qui a disparu est rejoint dans les 30 secondes. Docker ne
+redémarre pas un conteneur `unhealthy` : un écouteur qui le reste plus de quelques minutes
+demande un coup d'œil à son journal, qui dit en une ligne ce qui échoue. Un écouteur qui
+s'arrête pour de bon finit lui aussi par une ligne, et par un code de sortie qui nomme la
+cause : 1 la carte, 2 les réglages, 3 la capture (le plus souvent, les capacités `NET_RAW` et
+`NET_ADMIN` manquent), 4 le serveur MQTT (pour `remove` seulement), 70 tout le reste.
+
+**Retirer un écouteur.** Arrêtez le conteneur, puis effacez ce qu'il a laissé sur le serveur
+MQTT :
+
+```sh
+docker compose run --rm wifi-listener remove
+```
+
+Son appareil quitte alors Home Assistant, avec ses entités, et le Centre réseau ne le liste
+plus. Sans cette étape, l'écouteur reste listé hors ligne, parmi les sources réseau à
+vérifier. Un écouteur dont la machine a disparu se retire à la main : supprimez son appareil
+dans Paramètres → Appareils et services → MQTT, et effacez sur le serveur MQTT les messages
+retenus sous `ha_network_center/listener/<id>/` et
+`homeassistant/+/hnc_listener_<id>/+/config`.
 
 ## Réglages
 
@@ -73,12 +98,12 @@ quand la capture s'est arrêtée, que le courtier est injoignable ou que le serv
 | `LISTENER_INTERFACE` | obligatoire | L'interface Wi-Fi qui écoute. |
 | `LISTENER_NAME` | « Écouteur Wi-Fi » traduit | Nom de l'appareil dans Home Assistant. |
 | `LISTENER_LANGUAGE` | `en` | Langue des noms d'entités : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`. Les identifiants d'entité restent en anglais. |
-| `MQTT_HOST`, `MQTT_PORT` | obligatoire, `1883` | Le serveur MQTT. |
+| `MQTT_HOST`, `MQTT_PORT` | obligatoire, `1883` | Le serveur MQTT. Avec TLS, donnez le port sur lequel le serveur l'écoute (en général `8883`) : la valeur par défaut reste `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
-| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. |
+| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. Sans TLS, le mot de passe et tout ce qui est publié traversent le réseau en clair : sans conséquence sur la machine du serveur MQTT lui-même, à éviter à travers un réseau que vous ne maîtrisez pas. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Préfixe de découverte MQTT de Home Assistant. |
 | `AWAY_AFTER_SECONDS` | `300` | Un client non entendu depuis ce délai est absent (30 à 86 400). |
-| `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). |
+| `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). L'écouteur garde au plus 512 clients : au-delà, celui qui est absent depuis le plus longtemps part le premier. |
 | `DWELL_MS` | `250` | Temps passé sur chaque canal quand il y en a plusieurs (120 à 5 000). |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Les journaux ne portent que des comptes, jamais une adresse ni un nom. |
 
@@ -92,7 +117,7 @@ aussi).
 | Sujet | Accès | Ce qu'il porte |
 | --- | --- | --- |
 | `ha_network_center/listener/<id>/#` | lecture et écriture | Son statut (que le serveur passe à « hors ligne » s'il disparaît), son état, les emplacements de BSSID et la radio à suivre (que Centre réseau écrit sous `…/set`), les clients et les radios qu'il entend. Il les relit à son démarrage, pour reprendre là où il s'était arrêté. |
-| `homeassistant/+/hnc_listener_<id>/+/config` | écriture | La découverte de ses entités, et leur retrait. |
+| `homeassistant/+/hnc_listener_<id>/+/config` | lecture et écriture | La découverte de ses entités, et leur retrait. Il ne les lit qu'au moment de son retrait (`remove`), pour effacer une entité dont l'annonce a été interrompue après sa découverte ; avec la seule écriture, une telle entité reste à supprimer à la main dans Home Assistant. |
 | `homeassistant/status` | lecture | Le démarrage de Home Assistant, après lequel la découverte est renvoyée. |
 
 Avec Mosquitto, un fichier de contrôle d'accès (`acl_file`) qui autorise cela et rien d'autre,
@@ -101,7 +126,7 @@ pour un écouteur dont la carte est `02:00:5e:00:ff:01` et le compte `wifi-liste
 ```text
 user wifi-listener
 topic readwrite ha_network_center/listener/02005e00ff01/#
-topic write homeassistant/+/hnc_listener_02005e00ff01/+/config
+topic readwrite homeassistant/+/hnc_listener_02005e00ff01/+/config
 topic read homeassistant/status
 ```
 
@@ -109,6 +134,14 @@ Remplacez `homeassistant` par votre préfixe de découverte si vous l'avez chang
 qu'utilise Home Assistant lui-même doit pouvoir lire et écrire ces mêmes sujets, comme il le
 fait déjà pour ses autres appareils MQTT. Un second écouteur a son propre compte et ses trois
 lignes.
+
+**À qui l'on fait confiance.** Centre réseau reconnaît un écouteur aux identifiants de ses
+entités MQTT. Tout compte autorisé à publier sous le préfixe de découverte peut donc annoncer
+un écouteur, et rapporter des clients, des placements et des faits radio comme lui : un tel
+compte reçoit la même confiance que celui de Home Assistant. C'est la confiance habituelle
+d'un serveur MQTT ; la liste de contrôle d'accès ci-dessus est ce qui tient le compte de
+l'écouteur, et tout autre, à ses propres sujets. Voir la
+[politique de sécurité](../SECURITY.md#what-is-trusted-on-the-mqtt-broker) (en anglais).
 
 Centre réseau n'élargit pas ce que ce compte peut atteindre. Il publie lui-même les listes de
 BSSID et la radio à suivre, sur les sujets `…/set` ci-dessus, et jamais à travers les entités
@@ -124,6 +157,14 @@ choisissez-la comme **Radio à suivre** de l'écouteur dans Centre réseau : l'�
 cette radio, la suit si elle change de canal, et laisse de côté les radios des autres canaux.
 Le signal qu'il publie (`listener_rssi`) dit comment
 l'écouteur entend le client, pas la qualité de la liaison du client.
+
+**Qui est entendu.** Un client est un appareil qui échange des données avec l'un de vos BSSID
+déclarés, ou que l'un d'eux vient d'accepter. Un appareil qui tente seulement de se connecter
+(un mauvais mot de passe, le téléphone d'un voisin qui connaît le nom du réseau) n'est pas un
+client et n'est jamais publié. L'adresse de chaque appareil qui échange bel et bien avec un
+BSSID déclaré, celui d'un visiteur compris, est gardée sur le serveur MQTT et dans Home
+Assistant tant qu'il n'est pas resté `FORGET_AFTER_DAYS` sans être entendu (sept jours par
+défaut) ; un téléphone qui utilise une adresse privée est gardé sous cette adresse.
 
 Un écouteur rapporte ce qui passe sur les ondes et n'identifie aucun émetteur : toute personne
 à portée radio peut émettre une balise qui porte l'un de vos BSSID, et le canal, la sécurité ou

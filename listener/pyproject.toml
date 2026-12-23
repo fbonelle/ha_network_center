@@ -1,10 +1,10 @@
 [project]
 name = "hnc-listener"
-version = "2026.12.3.9"
+version = "2026.12.3.10"
 description = "Passive Wi-Fi listener for Network Center: hears the clients of declared access points and publishes them to Home Assistant through MQTT discovery."
 readme = "README.md"
 license = "GPL-3.0-only"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dependencies = [
   # Brings the interface up and down through netlink.
   "pyroute2==0.9.8",

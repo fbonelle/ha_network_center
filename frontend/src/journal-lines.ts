@@ -96,6 +96,10 @@ class JournalWording {
   private plural(one: string, other: string, count: number) {
     return this.format(new Intl.PluralRules(this.hass.language).select(count) === "one" ? one : other, {count});
   }
+  /** A text whose words agree with one of its numbers (`by`), which need not be its `{count}`. */
+  private agreed(one: string, other: string, by: number, values: Record<string, string | number>) {
+    return this.format(new Intl.PluralRules(this.hass.language).select(by) === "one" ? one : other, values);
+  }
   /** The subject of a line: an equipment, or the Internet access, the whole network or Home Assistant. */
   subject(entry: JournalEntry): {label: string; link?: JournalSubject} {
     const j = this.m.journal;
@@ -326,8 +330,9 @@ class JournalWording {
     const total = Number(detail.count ?? 0);
     if (entry.kind === "clients_reassigned" && detail.open) {
       // Still in progress: how many clients remain, now or at the end of the day shown.
-      parts.push(this.format(dayEnd * 1000 > Date.now() ? d.burst_open : d.burst_open_past,
-        {remaining: Number(detail.remaining ?? 0), count: total}));
+      const remaining = Number(detail.remaining ?? 0), now = dayEnd * 1000 > Date.now();
+      parts.push(this.agreed(now ? d.burst_open_one : d.burst_open_past_one, now ? d.burst_open_other : d.burst_open_past_other,
+        remaining, {remaining, count: total}));
     }
     if (entry.kind === "clients_reassigned_ended") {
       const returned = Number(detail.returned ?? 0), moved = Number(detail.moved ?? 0);
@@ -407,7 +412,8 @@ class JournalWording {
     const j = this.m.journal;
     const subject = item.kind === "maintenance" && !item.node_id ? j.whole_network : item.name;
     if (item.kind === "clients_reassigned") {
-      return {subject, text: this.format(j.context_burst, {count: item.count ?? 0, remaining: item.remaining ?? 0,
+      const remaining = item.remaining ?? 0;
+      return {subject, text: this.agreed(j.context_burst_one, j.context_burst_other, remaining, {count: item.count ?? 0, remaining,
         value: this.reported(item.field ?? "", item.after), when: this.moment(item.since ?? 0)})};
     }
     const text = item.kind === "fault" ? this.format(j.context_fault, {when: this.moment(item.since ?? 0)})

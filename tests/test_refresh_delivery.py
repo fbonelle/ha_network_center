@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import unittest
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from uuid import UUID
 
+from homeassistant.core import CoreState, State
+
 from custom_components.ha_network_center import refresh_effects, snapshot_publisher
-from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.provider_settings import SourceStates
 from custom_components.ha_network_center.refresh_effects import EffectGuard, failure_of
 from custom_components.ha_network_center.snapshot_builder import (
     SnapshotInputs,
-    annotate_rows,
+    annotate_row,
     build_snapshot,
+    keep_unchanged,
     lost_source_rows,
     node_evidence,
 )
@@ -180,8 +185,9 @@ class BuilderTests(unittest.TestCase):
 
     def test_rows_get_their_inventory_readings_and_what_is_missing_without_news(self):
         rows = [{"node_id": str(NODE), "effective_status": "unknown"}, {"node_id": str(OTHER), "effective_status": "online"}]
-        annotate_rows(rows, {OTHER: {"band": "5"}}, {NODE: {"connectivity": {"quality": "stale", "provider": "ping",
-                                                                               "observed_at": 10.0}}})
+        for row in rows:
+            annotate_row(row, {OTHER: {"band": "5"}}, {NODE: {"connectivity": {"quality": "stale", "provider": "ping",
+                                                                                "observed_at": 10.0}}})
         self.assertEqual(rows[1], {"node_id": str(OTHER), "effective_status": "online", "inventory_readings": {"band": "5"}})
         self.assertEqual(rows[0]["silent"]["cause"], "stale")
 
@@ -191,6 +197,89 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(evidence[str(NODE)], {"wifi_evidence": [], "wifi_diagnostics": {}, "source_diagnostics": {"a": 1},
                                                "signal_at": 9.0})
         self.assertNotIn("signal_at", evidence[str(OTHER)])
+
+    def test_what_did_not_change_keeps_the_object_already_held(self):
+        held = {"a": {"band": "5", "seen": [1, 2]}, "b": {"band": "2.4"}, "gone": {"band": "6"}}
+        fresh = {"a": {"band": "5", "seen": [1, 2]}, "b": {"band": "5"}, "new": {"band": "6"}}
+        kept = keep_unchanged(fresh, held)
+        self.assertEqual(kept, fresh, "it says what the fresh values say")
+        self.assertIs(kept["a"], held["a"], "an equal value is the object already held")
+        self.assertIs(kept["b"], fresh["b"], "a changed one is the fresh object")
+        self.assertEqual(list(kept), ["a", "b", "new"], "in the order of the fresh values, without what is gone")
+        self.assertEqual(held, {"a": {"band": "5", "seen": [1, 2]}, "b": {"band": "2.4"}, "gone": {"band": "6"}}, "nothing held is changed")
+        # The evidence of an equipment that reads as before is the object of the refresh before.
+        wifi = {node: {"wifi_evidence": {}, "wifi_diagnostics": {}} for node in (NODE, OTHER)}
+        first = node_evidence([NODE, OTHER], wifi, {NODE: {"a": 1}, OTHER: {}}, {})
+        again = node_evidence([NODE, OTHER], {node: {"wifi_evidence": {}, "wifi_diagnostics": {}} for node in (NODE, OTHER)},
+                              {NODE: {"a": 2}, OTHER: {}}, {}, first)
+        self.assertIs(again[str(OTHER)], first[str(OTHER)])
+        self.assertEqual((again[str(NODE)]["source_diagnostics"], first[str(NODE)]["source_diagnostics"]), ({"a": 2}, {"a": 1}))
+
+
+SENSOR, CLIENT = UUID(int=11), UUID(int=12)
+NOW = 1_800_000_000.0
+
+
+class UnchangedRowsTests(unittest.TestCase):
+    """A refresh leaves behind what changed: the rows that read as before are those already published."""
+
+    def runtime(self, states):
+        hass = MagicMock()
+        hass.state = CoreState.running
+        hass.config.components = set()
+        hass.states.get = states.get
+        topology = parse_nodes([
+            {"node_id": str(NODE), "name": "Synthetic router", "node_type": "router", "is_root": True},
+            {"node_id": str(SENSOR), "name": "Sensor", "parent_id": str(NODE), "link": "wired", "state_entity": "binary_sensor.sensor"},
+            {"node_id": str(CLIENT), "name": "Client", "parent_id": str(NODE), "link": "wired", "state_entity": "binary_sensor.client"},
+        ])
+        with patch("custom_components.ha_network_center.storage.Store"):
+            target = Runtime(hass, topology, "synthetic-entry", None)
+        target.source_states = SourceStates(hass, set())
+        return target
+
+    def state(self, entity_id, value):
+        moment = datetime.fromtimestamp(NOW - 5, UTC)
+        return State(entity_id, value, {"device_class": "connectivity"}, last_changed=moment, last_reported=moment, last_updated=moment)
+
+    def build(self, target):
+        registry = MagicMock()
+        registry.entities = {}
+        registry.async_get = lambda entity_id: None
+        with patch("custom_components.ha_network_center.source_reading.dr"), \
+                patch("custom_components.ha_network_center.coordinator.dr"), \
+                patch("custom_components.ha_network_center.provider_settings.er") as registries:
+            registries.async_get.return_value = registry
+            readings, _changes, _old = target._evaluate(NOW, registry, False)
+            return target._build_snapshot(readings, registry, NOW)[0]
+
+    def test_rows_that_read_as_before_are_the_rows_already_published(self):
+        states = {name: self.state(name, "on") for name in ("binary_sensor.sensor", "binary_sensor.client")}
+        target = self.runtime(states)
+        target.grace_period = 0
+        first = self.build(target)
+        rows = {row["node_id"]: row for row in first["nodes"]}
+        self.assertEqual(rows[str(SENSOR)]["own_status"], "online")
+        # Not published yet: nothing is held, and a second pass builds its own rows.
+        again = self.build(target)
+        self.assertEqual(again["nodes"], first["nodes"])
+        self.assertTrue(all(new is not old for new, old in zip(again["nodes"], first["nodes"], strict=True)))
+        target._publish(first, False)
+        evidence, kept = target.node_evidence, target.inventory_values
+        copy = {key: dict(row) for key, row in rows.items()}
+        same = self.build(target)
+        self.assertTrue(all(new is old for new, old in zip(same["nodes"], first["nodes"], strict=True)),
+                        "every row reads as before: the published objects are kept")
+        self.assertTrue(all(target.node_evidence[key] is evidence[key] for key in evidence), "and so is the evidence of each equipment")
+        self.assertTrue(all(target.inventory_values[key] is kept[key] for key in kept))
+        self.assertEqual(same, first)
+        # One equipment stops answering: its row is a new object, the others are still the published ones.
+        states["binary_sensor.client"] = self.state("binary_sensor.client", "off")
+        changed = {row["node_id"]: row for row in self.build(target)["nodes"]}
+        self.assertIsNot(changed[str(CLIENT)], rows[str(CLIENT)])
+        self.assertNotEqual(changed[str(CLIENT)], rows[str(CLIENT)])
+        self.assertIs(changed[str(SENSOR)], rows[str(SENSOR)])
+        self.assertEqual({key: dict(row) for key, row in rows.items()}, copy, "a published row is never completed or changed again")
 
     def test_a_lost_source_is_listed_while_its_record_names_nothing_in_its_place(self):
         topology = Topology([Node(NODE, "Camera", power_sensor="sensor.chosen")])

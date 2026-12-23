@@ -59,7 +59,7 @@ from .option_updates import OptionUpdates
 from .refresh_effects import EffectGuard, failure_of
 from .run_log import RunLog
 from .setting_preview import SettingPreview, presence_changes
-from .snapshot_builder import SnapshotInputs, annotate_rows, build_snapshot, lost_source_rows, node_evidence
+from .snapshot_builder import SnapshotInputs, annotate_row, build_snapshot, keep_unchanged, lost_source_rows, node_evidence
 from .snapshot_publisher import SnapshotPublisher
 from .source_reading import SourceReading
 from .storage import IncidentJournal, maintenance_store
@@ -685,11 +685,18 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         the Wi-Fi review compares with: nothing keeps it longer than this refresh.
         """
         wifi, node_sources = readings.wifi, readings.node_sources
-        rows = [
-            self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
-                               readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
-            for node in self.topology.nodes.values()
-        ]
+        # What did not change since the refresh before keeps the objects already held, row by
+        # row: a refresh then leaves behind what changed, not a new set of containers per
+        # equipment (``keep_unchanged``). A published row is never completed again: each row is
+        # built, completed, then compared, and the published one is kept as it is.
+        inventory_values = keep_unchanged(readings.inventory_values, self.inventory_values)
+        published = {row["node_id"]: row for row in self.snapshot.get("nodes", ())}
+        rows = []
+        for node in self.topology.nodes.values():
+            row = self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
+                                     readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
+            annotate_row(row, inventory_values, node_sources)
+            rows.append(held if (held := published.get(row["node_id"])) == row else row)
         payload = build_snapshot(SnapshotInputs(
             schema_version=SCHEMA_VERSION, configuration_revision=self.configuration_revision,
             lan=self.lan_summary.payload() if self.lan_summary else {}, wan=self.wan,
@@ -711,10 +718,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             observer_id=self.observer_id, incidents=self.incidents.values(),
         ), rows)
         self._trace_placement(readings)
-        self.inventory_values = readings.inventory_values
+        self.inventory_values = inventory_values
         previous_evidence, self.node_evidence = self.node_evidence, node_evidence(
-            self.topology.nodes, wifi, node_sources, readings.link_quality)
-        annotate_rows(payload["nodes"], readings.inventory_values, node_sources)
+            self.topology.nodes, wifi, node_sources, readings.link_quality, self.node_evidence)
         return payload, previous_evidence
 
     def _read_wan(self, now: float) -> None:

@@ -104,7 +104,43 @@ test("a burst reads as in progress, then as ended with its duration and what its
   const context=wording.context({kind:"clients_reassigned",node_id:"router",name:"Synthetic router",since:0,field:"band",after:2.4,count:20,remaining:14});
   assert.equal(context.subject,"Synthetic router");
   assert.match(context.text,/^20 clients reported at once on 2\.4 GHz · since .* · 14 of 20 still reported that way$/);
-  assert.ok(topologyMessagesFr === undefined || topologyMessagesFr.journal.details.burst_open.includes("{remaining} sur {count}"));
+  // One client left: the words that agree with it are in the singular where the language has one.
+  assert.equal(wording.details({...start,detail:{...start.detail,remaining:1}},future),"1 of 20 still reported that way");
+  assert.equal(topologyMessagesFr,undefined,"the bundle carries English alone: the other languages are tested with their catalogs below");
+});
+
+test("the clients a burst still holds agree in number in the seven languages",async()=>{
+  const {catalogs}=await import("./bundle-source.mjs");
+  const context={HTMLElement:class {},customElements:{get(){},define(){}}};
+  const {JournalWording,topologyLocale}=runInNewContext(bundle+"\n({JournalWording,topologyLocale})",context);
+  for (const script of Object.values(catalogs)) runInNewContext(script,context);
+  // What follows "N of 20" for one client left and for several, as each language writes it.
+  const expected={
+    en:["1 of 20 still reported that way","14 of 20 still reported that way"],
+    fr:["1 sur 20 encore indiqué ainsi","14 sur 20 encore indiqués ainsi"],
+    es:["1 de 20 aún indicado así","14 de 20 aún indicados así"],
+    it:["1 su 20 ancora indicato così","14 su 20 ancora indicati così"],
+    de:["1 von 20 noch so gemeldet","14 von 20 noch so gemeldet"],
+    ca:["1 de 20 encara indicat així","14 de 20 encara indicats així"],
+    nl:["1 van 20 nog zo gemeld","14 van 20 nog zo gemeld"],
+  };
+  const future=Date.now()/1000+3600;
+  for (const [language,[one,several]] of Object.entries(expected)) {
+    const found=topologyLocale(language);
+    assert.equal(found.language,language,"the catalog of "+language+" is loaded");
+    const wording=new JournalWording(found.messages,{language,states:{}},"UTC");
+    const line=remaining=>({id:"s",at:1000,family:"wifi",kind:"clients_reassigned",node_id:"router",name:"Synthetic router",routine:false,
+      detail:{count:20,field:"band",after:5,open:true,remaining}});
+    // In progress now, still in progress at the end of a past day, and already in progress when the day opens.
+    assert.equal(wording.details(line(1),future),one,language);
+    assert.equal(wording.details(line(14),future),several,language);
+    assert.ok(wording.details(line(1),1).endsWith(" · "+one),language+": "+wording.details(line(1),1));
+    assert.ok(wording.details(line(14),1).endsWith(" · "+several),language);
+    const context=remaining=>wording.context({kind:"clients_reassigned",node_id:"router",name:"Synthetic router",since:0,field:"band",after:5,count:20,remaining}).text;
+    assert.ok(context(1).endsWith(" · "+one),language+": "+context(1));
+    assert.ok(context(14).endsWith(" · "+several),language);
+    assert.ok(context(1).startsWith("20 "),language+": the clients of the burst stay in the plural");
+  }
 });
 
 test("what a setting did is told as a setting, and a scan's devices as one line",()=>{

@@ -197,7 +197,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     }
     cards.push(this.card("critical", this.host.plural(w.stale_title_one, w.stale_title_other, days),
       this.host.plural(w.stale_one, w.stale_other, stale.length).replace("{date}", date) + " " + w.stale_hint, [
-        this.button(this.expandedStale ? w.hide_list : w.show_list.replace("{count}", stale.length.toLocaleString(language)),
+        this.button(this.expandedStale ? w.hide_list : this.host.plural(w.show_list_one, w.show_list_other, stale.length),
           "secondary", () => { this.expandedStale = !this.expandedStale; this.renderTodo(); }),
         this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
       ], list));
@@ -273,7 +273,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       list.append(item);
     }
     const toggle = this.button(this.expandedLists.has(key) ? w.hide_list
-      : w.show_list.replace("{count}", nodes.length.toLocaleString(language)), "secondary", () => {
+      : this.host.plural(w.show_list_one, w.show_list_other, nodes.length), "secondary", () => {
       if (!this.expandedLists.delete(key)) this.expandedLists.add(key);
       this.renderTodo();
     });

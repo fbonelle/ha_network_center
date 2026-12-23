@@ -24,6 +24,8 @@ FOLLOW = "follow"
 SLOT_PATTERN = r"^$|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$"
 _SLOT = re.compile(SLOT_PATTERN)
 _COLON_MAC = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
+# The address no station has.
+NULL = "00:00:00:00:00:00"
 
 
 def compact(mac: str) -> str:
@@ -50,11 +52,19 @@ def is_unicast(mac: str) -> bool:
 
 
 def parse_slot(value: str) -> frozenset[str] | None:
-    """The BSSIDs one slot holds, or None when the value does not follow the slot form."""
+    """The BSSIDs one slot holds, or None when the value does not follow the slot form.
+
+    A BSSID names one radio: a list that holds a group address (the broadcast address is
+    one) or the null address is refused whole. Declared, such an address would let through
+    the frames of stations that have nothing to do with the declared access points.
+    """
     text = value.strip().lower()
-    if not _SLOT.match(text):
+    if not _SLOT.fullmatch(text):
         return None
-    return frozenset(colon(item) for item in text.split())
+    found = frozenset(colon(item) for item in text.split())
+    if any(not is_unicast(mac) or mac == NULL for mac in found):
+        return None
+    return found
 
 
 def slot_values(bssids: Iterable[str]) -> list[str]:

@@ -120,11 +120,18 @@ class _Capture:
     def __init__(self, interface: str, deliver: Callable[[Event], None]) -> None:
         self.deliver, self.running, self.opened, self.closed = deliver, False, False, False
         self.frames = 0
+        # Frames the kernel dropped, as the capture reports them; how many times it was opened.
+        self.lost = 0
+        self.opens = 0
         self.declared: frozenset[str] = frozenset()
         type(self).last = self
 
     def open(self, declared: frozenset[str]) -> None:
         self.declared, self.running, self.opened = declared, True, True
+        self.opens += 1
+
+    def dropped(self) -> int:
+        return self.lost
 
     def set_declared(self, declared: frozenset[str]) -> None:
         self.declared = declared
@@ -314,7 +321,8 @@ class Run(unittest.IsolatedAsyncioTestCase):
                 return await super().__aenter__()
 
         broker, clock = Away(), [1_767_000_000.0]
-        found = Service(dataclasses.replace(self.config, forget_after=3600.0), card=_Card(), clock=lambda: clock[0])  # type: ignore[arg-type]
+        found = Service(dataclasses.replace(self.config, forget_after=3600.0), card=_Card(), clock=lambda: clock[0],  # type: ignore[arg-type]
+                        elapsed=lambda: clock[0])
         found._mqtt_client = lambda: broker  # type: ignore[method-assign,assignment,return-value]
         stop = asyncio.Event()
         run = asyncio.create_task(found.run(stop))
