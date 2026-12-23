@@ -241,7 +241,7 @@ const designStyles = `
     /* Deep in a branch, a long status goes under the name instead of taking its place,
        and the name stays beside the control that folds its branch. */
     .device-row {flex-wrap:wrap}
-    .device-row button.device-label {flex-basis:min(140px,calc(100% - 36px))}
+    .device-row button.device-label {flex-basis:min(120px,calc(100% - 36px))}
     .device-row > .status-pill {margin-inline-start:auto}
   }
 
