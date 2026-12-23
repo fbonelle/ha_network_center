@@ -60,6 +60,11 @@ class Contract:
     model: str
     discovery_prefix: str = "homeassistant"
 
+    @property
+    def discovery_filter(self) -> str:
+        """The topic filter of every discovery message of this listener, whatever its entity."""
+        return f"{self.discovery_prefix}/+/hnc_listener_{self.listener_id}/+/config"
+
     # Topics ------------------------------------------------------------------------------
 
     @property

@@ -1056,8 +1056,8 @@ class RefreshWiringTests(TestCase):
 
     def two_networks(self, **client):
         """Two routers that each declare a LAN, an access point under the first, and a client whose address lies in the second's."""
-        return house(ROUTER={"lan_subnets": "192.168.1.0/24"}, OTHER={"lan_subnets": "192.168.2.0/24"},
-                     CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None, "ip": "192.168.2.40", **client})
+        return house(ROUTER={"lan_subnets": "192.0.2.0/24"}, OTHER={"lan_subnets": "198.51.100.0/24"},
+                     CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None, "ip": "198.51.100.40", **client})
 
     def test_an_address_in_another_lan_gives_way_to_the_access_point_the_client_is_heard_with(self):
         topology = self.two_networks()

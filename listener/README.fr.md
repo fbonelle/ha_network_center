@@ -117,7 +117,7 @@ aussi).
 | Sujet | Accès | Ce qu'il porte |
 | --- | --- | --- |
 | `ha_network_center/listener/<id>/#` | lecture et écriture | Son statut (que le serveur passe à « hors ligne » s'il disparaît), son état, les emplacements de BSSID et la radio à suivre (que Centre réseau écrit sous `…/set`), les clients et les radios qu'il entend. Il les relit à son démarrage, pour reprendre là où il s'était arrêté. |
-| `homeassistant/+/hnc_listener_<id>/+/config` | écriture | La découverte de ses entités, et leur retrait. |
+| `homeassistant/+/hnc_listener_<id>/+/config` | lecture et écriture | La découverte de ses entités, et leur retrait. Il ne les lit qu'au moment de son retrait (`remove`), pour effacer une entité dont l'annonce a été interrompue après sa découverte ; avec la seule écriture, une telle entité reste à supprimer à la main dans Home Assistant. |
 | `homeassistant/status` | lecture | Le démarrage de Home Assistant, après lequel la découverte est renvoyée. |
 
 Avec Mosquitto, un fichier de contrôle d'accès (`acl_file`) qui autorise cela et rien d'autre,
@@ -126,7 +126,7 @@ pour un écouteur dont la carte est `02:00:5e:00:ff:01` et le compte `wifi-liste
 ```text
 user wifi-listener
 topic readwrite ha_network_center/listener/02005e00ff01/#
-topic write homeassistant/+/hnc_listener_02005e00ff01/+/config
+topic readwrite homeassistant/+/hnc_listener_02005e00ff01/+/config
 topic read homeassistant/status
 ```
 

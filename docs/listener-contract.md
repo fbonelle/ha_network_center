@@ -268,7 +268,8 @@ A capture that stops (the interface went down for a moment, the card was unplugg
 back) is opened again by the listener itself: it puts the card back in monitor mode and opens
 the capture with the declared BSSIDs, after 10 seconds, then twice as long after each failure,
 up to 5 minutes. Meanwhile its state is `error` and its container unhealthy; once it reads
-again the state returns to `listening`. A frequency the card refuses is left out for an hour;
+again the state returns to `listening`. A frequency the card refuses is left out for an hour,
+and tried again at once after a capture was opened again;
 when every frequency to listen on is refused, the listener hears nothing and says so (`error`,
 unhealthy) until one is accepted again. A broker that cannot be reached is tried again after
 one second, then twice as long each time up to 30 seconds; after a session that worked, the
@@ -281,7 +282,10 @@ A listener that is stopped for good leaves its retained messages on the broker a
 entities in Home Assistant, where Network Center keeps listing it as offline. The listener
 clears what it retained with `python -m hnc_listener remove`, run once it is stopped, with
 its settings: every topic under `ha_network_center/listener/<id>/` that holds a message, and
-the discovery of its entities, clients and radios included. Its MQTT device then leaves Home
+the discovery of its entities, clients and radios included. It also reads its own discovery
+topics (`homeassistant/+/hnc_listener_<id>/+/config`) where the broker lets it, and clears
+every message found there: an entity whose announcement was interrupted after its discovery
+has no other message. Its MQTT device then leaves Home
 Assistant, and Network Center no longer lists it. The command reads the address of the card
 and the broker; it does not touch the card.
 

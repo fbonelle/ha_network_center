@@ -442,6 +442,16 @@ class Presence(unittest.TestCase):
         t.client_frame(ClientFrame(CLIENT, AP_5, 5240, None), ELAPSED + ASKED_FOR)
         self.assertIsNone(t.clients[CLIENT].standard)
 
+    def test_what_a_station_said_on_each_band_before_it_joined_is_kept_together(self) -> None:
+        t = tracker()
+        # It asks on 5 GHz with what exists there, then on 2.4 GHz, and joins there.
+        t.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, "wifi6", ("5",), present=False), ELAPSED)
+        t.client_frame(ClientFrame(CLIENT, AP_24, 2412, -50, "wifi4", ("2.4",), present=False), ELAPSED + 5)
+        t.client_frame(ClientFrame(CLIENT, AP_24, 2412, -50), ELAPSED + 6)
+        client = t.clients[CLIENT]
+        self.assertEqual((client.standard, client.bands, client.capabilities_at), ("wifi6", ("2.4", "5"), ELAPSED + 5),
+                         "the newest generation and every band it said, dated from its last request")
+
     def test_a_client_that_asks_again_teaches_what_it_says_and_is_not_heard_for_it(self) -> None:
         t = tracker()
         t.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), ELAPSED)
@@ -500,6 +510,28 @@ class Capturing(Bench):
             self.assertEqual(card.monitor, ["enter", "enter"], "the card is put back in monitor mode first")
             self.assertEqual(capture.declared, frozenset({AP_5}), "with the BSSIDs declared")
             self.assertTrue(json.loads(self.health.read_text())["healthy"])
+        finally:
+            stop.set()
+            await run
+
+    async def test_the_frequencies_refused_while_the_card_was_away_are_tried_again_once_it_reads(self) -> None:
+        broker, card = _Broker(), _Card()
+        broker.send(f"{BASE}/bssids/1", AP_5_TOPIC)
+        s, stop, run = self.start(broker, card)
+        try:
+            await _until(lambda: _in_session(broker), "the session")
+            capture = _Capture.last
+            assert capture is not None
+            # The card went away: every frequency was refused, and left out for an hour.
+            for frequency in (2412, 5240):
+                s._failed_until[frequency] = self.elapsed[0] + 3600.0
+            await _until(lambda: s._deaf, "the listener deaf")
+            tuned = len(card.tuned)
+            capture.running = False
+            await _until(lambda: capture.opens == 2, "the capture opened again")
+            self.assertEqual(s._failed_until, {}, "a card that reads again is asked every frequency again")
+            await _until(lambda: len(card.tuned) > tuned and not s._deaf, "the card tuned again, without waiting an hour")
+            await _until(lambda: json.loads(broker.last(f"{BASE}/info") or "{}")["state"] == "listening", "the listener listening")
         finally:
             stop.set()
             await run
@@ -651,6 +683,18 @@ class Removal(Bench):
                       f"homeassistant/sensor/hnc_listener_{LISTENER}/status/config", f"homeassistant/text/hnc_listener_{LISTENER}/follow/config"):
             self.assertIn(topic, published)
         self.assertNotIn(f"{BASE}/bssids/2", published, "a topic that holds nothing is left alone")
+
+    async def test_an_entity_known_by_its_discovery_alone_is_cleared_too(self) -> None:
+        broker = _Broker()
+        # An announcement interrupted after its discovery: the broker holds nothing else for this client.
+        orphan = f"{DISCOVERY}/client_{CLIENT_2_TOPIC}/config"
+        broker.send(orphan, "{}")
+        broker.send(f"{BASE}/status", "offline")
+        found = Service(self.config, card=_Card())  # type: ignore[arg-type]
+        found._mqtt_client = lambda: broker  # type: ignore[method-assign,assignment,return-value]
+        await found.withdraw()
+        self.assertIn((orphan, ""), broker.published)
+        self.assertIn(f"homeassistant/+/hnc_listener_{LISTENER}/+/config", broker.subscribed, "it asks the broker for its own discovery")
 
     def test_the_entry_point_names_the_removal_and_what_kept_it_from_running(self) -> None:
         environment = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}

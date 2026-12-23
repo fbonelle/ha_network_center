@@ -130,6 +130,14 @@ class Radio:
     signal_announced: bool = False
 
 
+def _best(standard: str | None, bands: tuple[str, ...], frame: ClientFrame) -> tuple[str | None, tuple[str, ...]]:
+    """The newest generation and every band, between what a station said before and what a request says."""
+    known = STANDARDS.index(standard) if standard else -1
+    said = STANDARDS.index(frame.standard) if frame.standard in STANDARDS else -1
+    return (frame.standard if said > known else standard,
+            tuple(name for name in BANDS if name in bands or name in frame.bands))
+
+
 def _moment(value: object, now: float) -> float | None:
     """A time the broker kept, when it can be one: a finite number after the epoch and not after ``now``.
 
@@ -435,18 +443,19 @@ class Tracker:
             return
         for mac in [mac for mac, asked in self._asked.items() if now - asked[2] >= ASKED_FOR]:
             del self._asked[mac]
-        if frame.client not in self._asked and len(self._asked) >= ASKED_LIMIT:
+        asked = self._asked.get(frame.client)
+        if asked is None and len(self._asked) >= ASKED_LIMIT:
             return
-        self._asked[frame.client] = (frame.standard, frame.bands, now)
+        # A station asks on each band with what exists there: the best of what it said is kept,
+        # as for a client already known.
+        standard, bands = _best(asked[0], asked[1], frame) if asked is not None else (frame.standard, frame.bands)
+        self._asked[frame.client] = (standard, bands, now)
 
     def _learn(self, client: Client, frame: ClientFrame, now: float) -> bool:
         """Keep the best of what a client said it can do; whether this frame taught something."""
         if frame.standard is None and not frame.bands:
             return False
-        known = STANDARDS.index(client.standard) if client.standard else -1
-        said = STANDARDS.index(frame.standard) if frame.standard in STANDARDS else -1
-        standard = frame.standard if said > known else client.standard
-        bands = tuple(name for name in BANDS if name in client.bands or name in frame.bands)
+        standard, bands = _best(client.standard, client.bands, frame)
         if (standard, bands) == (client.standard, client.bands):
             return False
         client.standard, client.bands, client.capabilities_at = standard, bands, now

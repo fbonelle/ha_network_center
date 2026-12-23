@@ -132,6 +132,8 @@ class Service:
         # The health last published, and the refusals of new clients last told in the log.
         self._health_told: tuple[int, int, int] | None = None
         self._refused_told = 0
+        # The frequencies the card refused, and until when each is left out of the plan.
+        self._failed_until: dict[int, float] = {}
         # When a capture that stopped is next opened again, and the wait that follows a failure.
         self._recover_at: float | None = None
         self._recover_delay = _RECOVER_FIRST
@@ -193,13 +195,18 @@ class Service:
         For a listener taken out of service, once it is stopped: its entities then leave Home
         Assistant, and Network Center no longer lists it. What the listener retained is read
         under its own topics; the discovery of each client and radio found there, and of its
-        own entities, is cleared with it. Nothing touches the card.
+        own entities, is cleared with it, and so is every discovery message the broker holds
+        for this listener and lets it read: an entity whose announcement was interrupted after
+        its discovery has no other message. Nothing touches the card.
         """
         self._contract = contract = Contract(
             self._card.mac().replace(":", ""), self._config.name, self._config.language, _MODEL, self._config.discovery_prefix)
         topics = {topic for topic, _payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config()]}
         async with self._mqtt_client() as client:
             await client.subscribe(f"{contract.base}/#", qos=1)
+            # A broker that only lets the listener write its discovery sends nothing for this
+            # filter: the discovery of what the listener retained is then cleared from its topics.
+            await client.subscribe(contract.discovery_filter, qos=1)
             deadline = asyncio.get_running_loop().time() + _RESTORE_LONGEST
             messages = client.messages
             while asyncio.get_running_loop().time() < deadline:
@@ -623,7 +630,7 @@ class Service:
 
     async def _hop_loop(self) -> None:
         plan = HopPlan(self._frequencies)
-        failed_until: dict[int, float] = {}
+        failed_until = self._failed_until
         while True:
             now = self._time.now()
             heard = {b: (self._home_frequency(r), r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon != NEVER}
@@ -756,6 +763,8 @@ class Service:
             _LOGGER.warning("The capture could not be opened again (%s); next attempt in %.0f s", type(err).__name__, self._recover_delay)
             return False
         self._recover_at, self._recover_delay, self._tuned = None, _RECOVER_FIRST, None
+        # The frequencies the card refused while it was away are tried again at once.
+        self._failed_until.clear()
         self._hop_wake.set()
         _LOGGER.info("The capture reads again")
         await self._publish_info()
