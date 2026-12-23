@@ -35,12 +35,14 @@ jobs:
           echo "LISTENER_VERSION=$listener" >> "$GITHUB_ENV"
       - name: Python version of the image
         # Written once, in the tag of the base image: the lock files are compiled and the types
-        # checked for that version, and the project asks for no later one.
+        # checked for that version. `requires-python` is a floor: the image may run a later
+        # Python (a base image Dependabot proposes), never an earlier one.
         run: |
           python=$(sed -n 's/^FROM python:\([0-9]*\.[0-9]*\)-.* AS base$/\1/p' listener/Dockerfile)
           [[ "$python" =~ ^3\.[0-9]+$ ]] || { echo "::error::The base image of the listener names no Python version."; exit 1; }
           floor=$(python3 -c 'import tomllib; print(tomllib.load(open("listener/pyproject.toml", "rb"))["project"]["requires-python"])')
-          [[ "$floor" == ">=$python" ]] || { echo "::error::listener/pyproject.toml asks for Python $floor while the image runs $python."; exit 1; }
+          [[ "$floor" =~ ^\>=3\.([0-9]+)$ ]] || { echo "::error::listener/pyproject.toml must ask for Python as >=3.N, not $floor."; exit 1; }
+          (( ${python#3.} >= BASH_REMATCH[1] )) || { echo "::error::listener/pyproject.toml asks for Python $floor while the image runs $python."; exit 1; }
           echo "LISTENER_PYTHON=$python" >> "$GITHUB_ENV"
       - name: Lockfiles match the project
         # Compiled over a copy of each lockfile, whose pins uv keeps: the check fails when the
