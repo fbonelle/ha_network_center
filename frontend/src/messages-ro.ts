@@ -174,7 +174,7 @@ const topologyMessagesRo = {
       "availability": "Disponibilitatea verde trebuie să rămână peste cea portocalie."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Văzut ultima dată", 
     "group": "Fără vești",
     "header_one": "{count} fără vești",
     "header_few": "{count} fără vești",
@@ -2002,6 +2002,7 @@ const topologyMessagesRo = {
     "overview": "Rezumatul rețelei, cu vizualizările sale în file",
     "home": "Numai rezumatul rețelei, fără vizualizările în file",
     "explorer": "Urmăriți o ramură, coloană cu coloană",
+    "network_graph": "Toate dispozitivele și legăturile lor, de mutat și mărit cu degetele",
     "network_map": "Întreaga rețea dintr-o privire, nod cu nod",
     "topology": "Dispozitivele în arborele lor fizic",
     "diagram": "Schema legăturilor și a stărilor",
@@ -2023,6 +2024,7 @@ const topologyMessagesRo = {
   "card_controls": {
     "view_settings": "Setările vizualizării și filtre",
     "fullscreen": "Ecran complet",
+    "fullscreen_exit": "Ieșire din ecran complet",
     "remember_navigation": "Rețineți navigarea",
     "title": "Titlu",
     "density": "Densitate",
@@ -2263,6 +2265,7 @@ const topologyMessagesRo = {
     "list": "Listă",
     "explorer": "Explorator",
     "schematic": "Schemă",
+    "graph": "Hartă",
     "map": "Constelație"
   },
   "nav_parent": "Părinte",
@@ -2317,6 +2320,7 @@ const topologyMessagesRo = {
       "sleeping": "În repaus",
       "maintenance": "Mentenanță",
       "powered_off": "Oprit",
+      "away": "Absent sau oprit",
       "unknown": "Necunoscut"
     }
   },
@@ -2331,6 +2335,8 @@ const topologyMessagesRo = {
   },
   "explorer_unassigned": "Niciun punct de acces identificat",
   "network_map": "Constelația rețelei",
+  "network_graph": "Harta rețelei",
+  "graph": {"show": "Afișează sau ascunde pe hartă", "physics": "Aranjare automată", "names": "Nume"},
   "to_enable": "De activat",
   "source_status": "Stare",
   "no_sources_found": "Nicio sursă corespunzătoare",
@@ -2493,6 +2499,7 @@ const topologyMessagesRo = {
   "view_in_explorer": "Afișați în explorator",
   "view_on_diagram": "Afișați pe schemă",
   "view_in_constellation": "Afișați în constelație",
+  "view_on_map": "Arată pe hartă",
   "display_settings": "Afișare",
   "status_animations": "Animați indicatorii de stare",
   "supervision_settings": "Supraveghere",
@@ -2629,6 +2636,7 @@ const topologyMessagesRo = {
     "observed": "Citire validă",
     "missing": "Starea entității lipsește",
     "disabled": "Entitate dezactivată",
+    "unlisted": "Nu mai este în lista routerului",
     "restored": "Se așteaptă o citire în direct",
     "unavailable": "Entitate indisponibilă",
     "stale": "Citire expirată",
@@ -2658,6 +2666,7 @@ const topologyMessagesRo = {
     "powered_off": "Oprit",
     "sleeping": "În repaus",
     "maintenance": "Mentenanță",
+    "away": "Absent sau oprit",
     "unknown": "Fără vești"
   },
   "topology": "Topologie",

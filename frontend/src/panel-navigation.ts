@@ -205,10 +205,16 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       const button = this.viewModeButtons.get(view)!;
       button.hidden = group !== activeGroup;
       button.textContent = this.messages.view_modes[label];
-      button.setAttribute("aria-pressed", String(view === this.view));
+      const active = view === this.view;
+      // Where the switch slides, the view it opens is brought into sight, without moving the page.
+      if (active && button.getAttribute("aria-pressed") !== "true") requestAnimationFrame(() => {
+        const strip = this.viewSwitch;
+        if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = button.offsetLeft - strip.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2;
+      });
+      button.setAttribute("aria-pressed", String(active));
     }
   }
-  // A selection is shared by the views of one tab, List, Explorer, Schematic and Constellation:
+  // A selection is shared by the views of one tab, List, Explorer, Schematic, Constellation and Map:
   // leaving a tab closes its record, and another tab never opens one by itself.
   let carried: string | undefined;
   for (const [view,card] of this.embeddedCards) {

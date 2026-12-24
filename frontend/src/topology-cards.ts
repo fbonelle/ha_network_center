@@ -21,7 +21,7 @@ function cardConfigError(config: unknown): string | undefined {
   const filter = (...choices: string[]) => among("", ...choices);
   const kinds: Record<string, (value: unknown) => boolean> = {
     root: text, wan_gateway: text, title: text, accent_color: text, family: text, lan_entity: text, wan_entity: text,
-    status: filter("online", "offline", "unreachable", "powered_off", "sleeping", "maintenance", "unknown"),
+    status: filter("online", "offline", "unreachable", "powered_off", "sleeping", "maintenance", "away", "unknown"),
     severity: filter("normal", "critical"), labels: among("name", "ip", "hidden"),
     max_neighbors: value => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 100,
     include_nodes: texts, exclude_nodes: texts, areas: texts, ha_labels: texts,
@@ -317,7 +317,9 @@ class TopologyCardEditor extends HTMLElement {
     const incidentOnly = type.includes("-incidents-");
     const explorer = type.includes("-explorer-");
     const map = type.includes("-constellation-");
-    if (explorer || map || type.includes("-diagram-")) {
+    // The network map lays itself out: it has no ring, badge or density to set.
+    const graph = type.includes("-map-");
+    if (explorer || map || graph || type.includes("-diagram-")) {
       const labels:Record<string,string> = {...m.card_controls,root:m.explorer_start,
         areas:m.room,ha_labels:m.ha_labels,show_header:m.show_header,show_network_status:m.network_status_badges,
         show_link_speed:m.show_link_speed,show_wifi_band:m.wifi_band,illustration:m.illustrated_header,animations:m.animations,
@@ -343,19 +345,19 @@ class TopologyCardEditor extends HTMLElement {
       const named = (name:string,keys:(keyof typeof m.card_controls)[]) => select(name,keys.map(value=>({value,label:m.card_controls[value]})));
       // Everyday options stay in view; the header, the animations and the interactions
       // each fold into a section, so the form reads in one screen.
-      const shown = ["show_badges","show_wifi_band","show_link_speed"];
+      const shown = graph ? ["show_legend"] : ["show_badges","show_wifi_band","show_link_speed"];
       if (map) shown.push("show_legend","show_leaf_names");
       if (diagram) shown.push("compact");
       const header = ["show_header","show_network_status","illustration"];
-      const motion = ["animations","animate_status","animate_navigation","animate_traffic"];
+      const motion = graph ? ["animations"] : ["animations","animate_status","animate_navigation","animate_traffic"];
       const behaviour = [...tapNames,"share_selection","fullscreen","remember_navigation"];
       if (map) behaviour.push("editable");
       // The title and the order come first: they are what a card is most often given.
-      const appearance:EditorField[] = [{name:"title",selector:{text:{}}},named("sort_by",["name","status"]),{name:"accent_color",selector:{ui_color:{}}},
-        named("status_labels",["attention_only","all_devices"]),named("density",["auto","compact"])];
+      const appearance:EditorField[] = [{name:"title",selector:{text:{}}},...(graph ? [] : [named("sort_by",["name","status"])]),{name:"accent_color",selector:{ui_color:{}}},
+        ...(graph ? [] : [named("status_labels",["attention_only","all_devices"]),named("density",["auto","compact"])])];
       if (diagram) appearance.push(named("orientation",["auto","horizontal","vertical"]),select("labels",[{value:"name",label:m.names},{value:"ip",label:m.ip_addresses},{value:"hidden",label:m.hide_labels}]),select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
-      else appearance.push({name:"max_neighbors",selector:{number:{min:1,max:100,step:1,mode:"box"}}});
-      if (map) appearance.push(select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
+      else if (!graph) appearance.push({name:"max_neighbors",selector:{number:{min:1,max:100,step:1,mode:"box"}}});
+      if (map || graph) appearance.push(select("wan_gateway",choices.filter(c=>this.nodes.some(n=>n.node_id===c.value && !n.parent_id))));
       appearance.push(...shown.map(name=>({name,selector:{boolean:{}}})),
         this.section("header_section", m.card_sections.header, header),
         this.section("motion_section", m.animations, motion),

@@ -22,7 +22,7 @@ function lanTopologyBuildFilters(this: LanTopologyView) : void {
   this.search.addEventListener("input", () => this.render());
   this.deviceControls.className = "device-controls";
   for (const [control, values] of [
-    [this.statusFilter, ["online", "offline", "unreachable", "powered_off", "sleeping", "maintenance", "unknown"]],
+    [this.statusFilter, ["online", "offline", "unreachable", "powered_off", "sleeping", "maintenance", "away", "unknown"]],
     [this.linkFilter, ["wired", "wifi", "mesh", "unknown"]],
   ] as const) {
     control.add(new Option("", ""));
@@ -115,7 +115,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.openPanelView = openView;
     for (const {view} of this.navigationCards) {
       // Secondary views of a group are reached through the view switch, not the tab bar.
-      if (view === "conflicts" || view === "explorer" || view === "network_map" || view === "diagram") continue;
+      if (view === "conflicts" || view === "explorer" || view === "network_map" || view === "network_graph" || view === "diagram") continue;
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.view = view;
@@ -208,7 +208,7 @@ function lanTopologyBuildDiagram(this: LanTopologyView) : void {
   this.diagramLess.type = this.diagramMore.type = this.diagramReset.type = "button";
   this.diagramLess.textContent = "−";
   this.diagramMore.textContent = "+";
-  bindGraphGestures(this.diagramViewport,this.diagramSurface,() => this.diagramRows ? this.zoom : this.diagramScaleNow, scale => this.setZoom(scale),.1,2);
+  bindGraphGestures(this.diagramViewport,this.diagramSurface,() => this.diagramRows ? this.zoom : this.diagramScaleNow, (scale, settled) => this.setZoom(scale, settled),.1,2);
   // The narrow row layout keeps its own width fit, so its zoom stays relative to it.
   this.diagramLess.addEventListener("click", () => this.setZoom((this.diagramRows ? this.zoom : this.diagramScaleNow) - 0.25));
   this.diagramMore.addEventListener("click", () => this.setZoom((this.diagramRows ? this.zoom : this.diagramScaleNow) + 0.25));
@@ -265,6 +265,8 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     if (this.config.remember_navigation === false) {
       this.explorer = new NetworkExplorer();
       this.networkMap = new NetworkMap();
+      this.networkGraph.disconnect();
+      this.networkGraph = new NetworkGraph();
       this.diagramRoot = this.config.root;
       this.diagramBranch = undefined;
       this.mobileDiagramExpanded.clear();
@@ -370,18 +372,18 @@ function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : vo
   content.className = "view-content";
   this.fullView.className = "full-view";
   this.fullView.hidden = true;
-  this.fullView.onclick = async () => {
-    try {
-      if (this.matches(":fullscreen")) await document.exitFullscreen();
-      else await this.requestFullscreen();
-    } catch { console.debug("[ha_network_center] Fullscreen unavailable"); }
-  };
+  this.fullView.type = "button";
+  // The constellation is drawn again around its tools: the key gives the button its focus back.
+  this.fullView.dataset.mapKey = "full";
+  this.fullView.onclick = () => void this.fullScreen.toggle();
   content.append(this.fullView);
   if (this.fixedView === "network_map" || this.fixedView === "diagram") {
     this.viewSettings.className = "view-settings";
     this.viewSettings.append(this.viewSettingsLabel,this.deviceControls,this.diagramTools);
     content.append(this.viewSettings);
   } else content.append(this.deviceControls,this.diagramTools);
+  // The map has its own legend to show and hide: only the search stands above it.
+  this.deviceControls.toggleAttribute("data-search-only", this.fixedView === "network_graph");
   this.diagramTrail.className = "selection-path";
   this.diagramTrail.setAttribute("role","navigation");
   this.diagramStage.className = "diagram-stage";

@@ -167,7 +167,7 @@ const topologyMessagesHu = {
       "availability": "A zöld rendelkezésre állásnak a narancs felett kell maradnia."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Utoljára látva", 
     "group": "Nincs hír",
     "header_one": "{count} hír nélkül",
     "header_other": "{count} hír nélkül",
@@ -1865,6 +1865,7 @@ const topologyMessagesHu = {
     "overview": "A hálózat összegzése, nézetei lapokon",
     "home": "Csak a hálózat összegzése, a lapokon lévő nézetek nélkül",
     "explorer": "Egy ág követése oszlopról oszlopra",
+    "network_graph": "Minden eszköz és kapcsolata, ujjal mozgatható és nagyítható",
     "network_map": "A teljes hálózat egy pillantásra, csomópontonként",
     "topology": "Az eszközök a fizikai fájukban",
     "diagram": "A kapcsolatok és állapotok vázlata",
@@ -1886,6 +1887,7 @@ const topologyMessagesHu = {
   "card_controls": {
     "view_settings": "Nézetbeállítások és szűrők",
     "fullscreen": "Teljes képernyő",
+    "fullscreen_exit": "Kilépés a teljes képernyőből",
     "remember_navigation": "Navigáció megjegyzése",
     "title": "Cím",
     "density": "Sűrűség",
@@ -2096,6 +2098,7 @@ const topologyMessagesHu = {
     "list": "Lista",
     "explorer": "Böngésző",
     "schematic": "Vázlat",
+    "graph": "Térkép",
     "map": "Csillagkép"
   },
   "nav_parent": "Szülő",
@@ -2150,6 +2153,7 @@ const topologyMessagesHu = {
       "sleeping": "Alszik",
       "maintenance": "Karbantartás",
       "powered_off": "Kikapcsolva",
+      "away": "Távol vagy kikapcsolva",
       "unknown": "Ismeretlen"
     }
   },
@@ -2163,6 +2167,8 @@ const topologyMessagesHu = {
   },
   "explorer_unassigned": "Nincs azonosított hozzáférési pont",
   "network_map": "Hálózati csillagkép",
+  "network_graph": "Hálózati térkép",
+  "graph": {"show": "Megjelenítés vagy elrejtés a térképen", "physics": "Automatikus elrendezés", "names": "Nevek"},
   "to_enable": "Letiltva",
   "source_status": "Állapot",
   "no_sources_found": "Nincs megfelelő forrás",
@@ -2321,6 +2327,7 @@ const topologyMessagesHu = {
   "view_in_explorer": "Megjelenítés a böngészőben",
   "view_on_diagram": "Megjelenítés a vázlaton",
   "view_in_constellation": "Megjelenítés a csillagképen",
+  "view_on_map": "Megjelenítés a térképen",
   "display_settings": "Megjelenítés",
   "status_animations": "Állapotjelzők animálása",
   "supervision_settings": "Felügyelet",
@@ -2456,6 +2463,7 @@ const topologyMessagesHu = {
     "observed": "Érvényes olvasás",
     "missing": "Hiányzik az entitás állapota",
     "disabled": "Az entitás ki van kapcsolva",
+    "unlisted": "Már nincs a router listáján",
     "restored": "Várakozás élő olvasásra",
     "unavailable": "Az entitás nem érhető el",
     "stale": "Az olvasás lejárt",
@@ -2485,6 +2493,7 @@ const topologyMessagesHu = {
     "powered_off": "Kikapcsolva",
     "sleeping": "Alszik",
     "maintenance": "Karbantartás",
+    "away": "Távol vagy kikapcsolva",
     "unknown": "Nincs hír"
   },
   "topology": "Topológia",

@@ -167,7 +167,7 @@ const topologyMessagesPtBr = {
       "availability": "A disponibilidade verde deve ficar acima da laranja."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Visto pela última vez", 
     "group": "Sem notícias",
     "header_one": "{count} sem notícias",
     "header_other": "{count} sem notícias",
@@ -1865,6 +1865,7 @@ const topologyMessagesPtBr = {
     "overview": "Resumo da rede com suas visualizações em abas",
     "home": "Somente o resumo da rede, sem as visualizações em abas",
     "explorer": "Seguir um ramo, coluna por coluna",
+    "network_graph": "Todos os dispositivos e suas conexões, para mover e ampliar com os dedos",
     "network_map": "Toda a rede de relance, nó por nó",
     "topology": "Os dispositivos em sua árvore física",
     "diagram": "Esquema das conexões e dos estados",
@@ -1886,6 +1887,7 @@ const topologyMessagesPtBr = {
   "card_controls": {
     "view_settings": "Ajustes da visualização e filtros",
     "fullscreen": "Tela cheia",
+    "fullscreen_exit": "Sair da tela cheia",
     "remember_navigation": "Lembrar a navegação",
     "title": "Título",
     "density": "Densidade",
@@ -2096,6 +2098,7 @@ const topologyMessagesPtBr = {
     "list": "Lista",
     "explorer": "Explorador",
     "schematic": "Esquema",
+    "graph": "Mapa",
     "map": "Constelação"
   },
   "nav_parent": "Pai",
@@ -2150,6 +2153,7 @@ const topologyMessagesPtBr = {
       "sleeping": "Dormindo",
       "maintenance": "Manutenção",
       "powered_off": "Desligado",
+      "away": "Ausente ou desligado",
       "unknown": "Desconhecido"
     }
   },
@@ -2163,6 +2167,8 @@ const topologyMessagesPtBr = {
   },
   "explorer_unassigned": "Nenhum ponto de acesso identificado",
   "network_map": "Constelação da rede",
+  "network_graph": "Mapa da rede",
+  "graph": {"show": "Mostrar ou ocultar no mapa", "physics": "Disposição automática", "names": "Nomes"},
   "to_enable": "A ativar",
   "source_status": "Estado",
   "no_sources_found": "Nenhuma fonte correspondente",
@@ -2321,6 +2327,7 @@ const topologyMessagesPtBr = {
   "view_in_explorer": "Mostrar no explorador",
   "view_on_diagram": "Mostrar no esquema",
   "view_in_constellation": "Mostrar na constelação",
+  "view_on_map": "Ver no mapa",
   "display_settings": "Exibição",
   "status_animations": "Animar os indicadores de estado",
   "supervision_settings": "Supervisão",
@@ -2456,6 +2463,7 @@ const topologyMessagesPtBr = {
     "observed": "Leitura válida",
     "missing": "Estado da entidade ausente",
     "disabled": "Entidade desativada",
+    "unlisted": "Não está mais na lista do roteador",
     "restored": "Aguardando uma leitura ao vivo",
     "unavailable": "Entidade indisponível",
     "stale": "Leitura vencida",
@@ -2485,6 +2493,7 @@ const topologyMessagesPtBr = {
     "powered_off": "Desligado",
     "sleeping": "Dormindo",
     "maintenance": "Manutenção",
+    "away": "Ausente ou desligado",
     "unknown": "Sem notícias"
   },
   "topology": "Topologia",

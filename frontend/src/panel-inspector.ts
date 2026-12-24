@@ -54,7 +54,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // to the drawing until a device is chosen. The overview and the infrastructure keep the
   // place of the record beside their blocks, in the panel and in a card, on a wide view.
   const reserved = !node && (this.view === "overview" || this.view === "infrastructure"
-    || (this.hasAttribute("data-embedded") && ["explorer","network_map"].includes(this.view)));
+    || (this.hasAttribute("data-embedded") && ["explorer","network_map","network_graph"].includes(this.view) && !this.fullScreen.shown));
   this.detailRegion.hidden = !node && !reserved;
   this.detailRegion.toggleAttribute("data-empty", reserved);
   this.positionInspector();
@@ -232,6 +232,8 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
   const reasons: Record<string, string> = this.messages.reasons;
   if (node.own_status !== node.effective_status) facts.add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
   facts.add(this.messages.reason, node.reason ? reasons[node.reason] ?? node.reason : null);
+  // Known through its trackers alone and not there now: when one of them last saw it.
+  if (node.silent?.seen_at) facts.add(this.messages.silent.seen_last, formatTopologyMoment(this.locale.language, node.silent.seen_at * 1000));
   facts.add(this.messages.confidence, node.confidence
     ? ({ confirmed: this.messages.confirmed, inferred: this.messages.inferred,
          unknown: this.messages.unknown }[node.confidence] ?? node.confidence) : null);
@@ -788,6 +790,7 @@ function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | 
     ["explorer", this.messages.view_in_explorer],
     ["diagram", this.messages.view_on_diagram],
     ["network_map", this.messages.view_in_constellation],
+    ["network_graph", this.messages.view_on_map],
   ];
   // Offered between the views of the Network tab only: from another tab or from a record
   // shown as a window, such a link would leave the tab in view.

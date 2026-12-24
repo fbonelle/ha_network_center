@@ -119,7 +119,9 @@ interface TopologyNode {
   /** What Home Assistant holds about the quality of the link: signal, negotiated rates, response time. */
   link_quality?: LinkQuality;
   // Why nothing is known of an equipment whose state is unknown, and since when its source is silent.
-  silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number};
+  silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number;
+    // When a tracker of the network last saw an equipment known through its trackers alone.
+    seen_at?: number};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
@@ -375,7 +377,7 @@ interface TopologyHass {
   };
 }
 
-type TopologyView = "overview" | "infrastructure" | "explorer" | "network_map" | "conflicts" | "topology" | "incidents" | "diagram" | "wifi";
+type TopologyView = "overview" | "infrastructure" | "explorer" | "network_map" | "network_graph" | "conflicts" | "topology" | "incidents" | "diagram" | "wifi";
 
 function topologyViewLabel(view: TopologyView, messages: TopologyMessages): string {
   return messages[view === "topology" ? "list" : view];
@@ -538,10 +540,10 @@ function isInfrastructure(node: TopologyNode, children: Map<string | null, Topol
     || !!children.get(node.node_id)?.length;
 }
 
-/* The panel's Network tab shows the same tree four ways: the list, the explorer,
-   the schematic and the network constellation, chosen with one view switch. */
+/* The panel's Network tab shows the same tree five ways: the list, the explorer,
+   the schematic, the network constellation and the network map, chosen with one view switch. */
 const panelViewGroups = {
-  topology: [["topology", "list"], ["explorer", "explorer"], ["diagram", "schematic"], ["network_map", "map"]],
+  topology: [["topology", "list"], ["explorer", "explorer"], ["diagram", "schematic"], ["network_map", "map"], ["network_graph", "graph"]],
 } as const;
 type PanelViewGroup = keyof typeof panelViewGroups;
 
@@ -555,6 +557,19 @@ function wireSpeedClass(mbps?: number | null): string {
   return mbps <= 100 ? "100m" : mbps <= 1000 ? "1g" : mbps <= 2500 ? "2g5" : mbps <= 5000 ? "5g" : "10g";
 }
 
+/**
+ * The state a reader sees. An equipment that is only observed and that nothing sees now, its router
+ * or a listener saying so, is away or switched off: that is no lack of news, and nothing to look into.
+ * A supervised one keeps its own state, and so does one whose source stopped answering.
+ */
+function readableState(node: TopologyNode): TopologyNode {
+  const read = (status?: string) => status === "away" ? "unknown" : status;
+  const gone = node.setup?.tracking === "observe" && node.silent?.cause === "away" && read(node.effective_status) === "unknown";
+  const shown = (status?: string) => gone && read(status) === "unknown" ? "away" : read(status);
+  const effective = shown(node.effective_status) ?? node.effective_status, own = shown(node.own_status);
+  return effective === node.effective_status && own === node.own_status ? node : {...node, effective_status: effective, own_status: own};
+}
+
 // State a wire shows for the device at its far end, with "pending" while a failure is
 // still inside its grace period.
 function wireHealth(node: TopologyNode): string {
@@ -564,7 +579,7 @@ function wireHealth(node: TopologyNode): string {
 
 // A shared stretch of wire serves several devices: it shows the liveliest of them, so a
 // trunk stays alive while one branch is down and only the failing leg turns red.
-const wireHealthOrder = ["online", "pending", "maintenance", "sleeping", "powered_off", "offline", "unreachable", "unknown"];
+const wireHealthOrder = ["online", "pending", "maintenance", "sleeping", "powered_off", "away", "offline", "unreachable", "unknown"];
 function livelierWireHealth(current: string, next: string): string {
   if (!current) return next;
   const rank = (health: string) => { const index = wireHealthOrder.indexOf(health); return index < 0 ? wireHealthOrder.length : index; };

@@ -8,7 +8,7 @@
 
 **See how your home network fits together in Home Assistant.** Trace the path to a device, see which access point serves it when the radio is known, and find the devices affected by an outage.
 
-Declare your equipment and its links, then choose the entities that tell whether each one answers. Network Center follows addresses, Wi-Fi attachments, incidents and quality from there, in a sidebar panel or on your own dashboard with **eleven independent Lovelace cards**. It reads what Home Assistant already holds and changes nothing on your network equipment.
+Declare your equipment and its links, then choose the entities that tell whether each one answers. Network Center follows addresses, Wi-Fi attachments, incidents and quality from there, in a sidebar panel or on your own dashboard with **twelve independent Lovelace cards**. It reads what Home Assistant already holds and changes nothing on your network equipment.
 
 [![Open the Network Center repository in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fbonelle&repository=ha_network_center&category=integration)
 
@@ -70,7 +70,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Use it your way**
 
-- **A sidebar panel and eleven Lovelace cards**, in seventeen languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
+- **A sidebar panel and twelve Lovelace cards**, in seventeen languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
 - **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, devices to place, missing addresses, declarations the network contradicts.
 - **Home Assistant entities and events** for your automations and dashboards. [What Network Center adds to Home Assistant](#what-network-center-adds-to-home-assistant)
 
@@ -86,13 +86,14 @@ Declare your equipment and its links, then choose the entities that tell whether
 | <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device tree" width="145"></a> | [Device tree](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
 | <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Diagram" width="145"></a> | [Diagram](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
 | <a href="docs/screenshots/network-map-en.png"><img src="docs/screenshots/network-map-en.png" alt="Network constellation" width="145"></a> | [Network constellation](docs/cards.md#network-map) | See the whole network, each device around its hub. | [`custom:network-center-constellation-card`](docs/cards.md#yaml-network-map) | Admin |
+| <a href="docs/screenshots/network-graph-en.png"><img src="docs/screenshots/network-graph-en.png" alt="Network map" width="145"></a> | [Network map](docs/cards.md#network-graph) | Move and zoom the whole network with the fingers. | [`custom:network-center-map-card`](docs/cards.md#yaml-network-graph) | Admin |
 | <a href="docs/screenshots/explorer-en.png"><img src="docs/screenshots/explorer-en.png" alt="Network explorer" width="145"></a> | [Network explorer](docs/cards.md#network-explorer) | Follow one branch from router to client. | [`custom:network-center-explorer-card`](docs/cards.md#yaml-network-explorer) | Admin |
 | <a href="docs/screenshots/wifi-en.jpg"><img src="docs/screenshots/wifi-en.jpg" alt="Wi-Fi" width="145"></a> | [Wi-Fi](docs/cards.md#wifi) | Find clients by access point. | [`custom:network-center-wifi-card`](docs/cards.md#yaml-wifi) | Admin |
 | <a href="docs/screenshots/incidents-en.jpg"><img src="docs/screenshots/incidents-en.jpg" alt="Incidents" width="145"></a> | [Incidents](docs/cards.md#incidents) | Read the cause, severity and impact. | [`custom:network-center-incidents-card`](docs/cards.md#yaml-incidents) | Admin |
 | <a href="docs/screenshots/conflicts-en.jpg"><img src="docs/screenshots/conflicts-en.jpg" alt="Network inconsistencies" width="145"></a> | [Network inconsistencies](docs/cards.md#network-inconsistencies-and-wi-fi-sources) | Compare configured and observed network evidence. | [`custom:network-center-conflicts-card`](docs/cards.md#yaml-conflicts) | Admin |
 | <a href="docs/screenshots/summary-en.jpg"><img src="docs/screenshots/summary-en.jpg" alt="Household summary" width="145"></a> | [Household summary](docs/cards.md#summary) | Check LAN and Internet with a household account. | [`custom:network-center-summary-card`](docs/cards.md#yaml-summary) | Household |
 
-The ten topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for each card](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
+The eleven topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for each card](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
 
 ## Sidebar panel
 
@@ -104,7 +105,7 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | --- | --- |
 | **Overview** | Network health, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
 | **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, and the address plan of each network. |
-| **Network** | The whole topology in four views: List, Explorer, Schematic and Constellation. |
+| **Network** | The whole topology in five views: List, Explorer, Schematic, Constellation and Map. |
 | **Wi-Fi** | Clients by access point and band, with their signal. |
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |

@@ -3123,7 +3123,9 @@
           {...findingNodes[3], effective_status:"unknown", silent:{cause:"unavailable", provider:"ping_entity"}},
           {node_id:"q3", name:"Aaa sans source", parent_id:"1", effective_status:"unknown", silent:{cause:"none"}},
           {node_id:"q5", name:"Ab parti", parent_id:"1", effective_status:"unknown", silent:{cause:"away", provider:"tracker"}},
-          {node_id:"q4", name:"Observé muet", parent_id:"1", effective_status:"unknown", setup:{tracking:"observe"}, silent:{cause:"none"}}];
+          {node_id:"q4", name:"Observé muet", parent_id:"1", effective_status:"unknown", setup:{tracking:"observe"}, silent:{cause:"none"}},
+          {node_id:"q6", name:"Téléphone parti", parent_id:"1", link:"wifi", effective_status:"unknown", own_status:"unknown", setup:{tracking:"observe"},
+            silent:{cause:"away", provider:"tracker", seen_at:Date.now()/1000-7200}}];
         publishAll({...findingSnapshot, revision: 933, nodes: quietNodes,
           lan: {status:"degraded", counts:{online:2, unknown:4, known:2, supervised:6, observe_only:1}}});
         panelRoot.querySelector('nav [data-view="overview"]').click();
@@ -3143,6 +3145,40 @@
           panelRoot.querySelector(".summary-short .summary-silent")?.textContent==="4 sans nouvelles" &&
           !/hors ligne/.test(panelRoot.querySelector(".summary-full").textContent),
           "The header must count the equipment without news apart: "+panelRoot.querySelector(".summary-full")?.textContent);
+        // An observed equipment its router says gone is away or switched off, not without news: the
+        // list, its filter and its record say so, with when it was last seen.
+        panelRoot.querySelector('nav [data-view="topology"]').click();
+        await settle();
+        panelRoot.querySelector('.view-switch [data-view-mode="topology"]').click();
+        await settle();
+        const goneList = panelRoot.querySelector("network-center-tree-card:not([data-record-window])").shadowRoot;
+        const rowOf = name => [...goneList.querySelectorAll(".device-row")].find(row => row.textContent.includes(name));
+        const pillOf = name => rowOf(name)?.querySelector(".status-pill");
+        assert(pillOf("Téléphone parti")?.textContent==="Absent ou éteint" && pillOf("Téléphone parti").dataset.health==="away" &&
+          pillOf("Ab parti")?.textContent==="Sans nouvelles" && pillOf("Observé muet")?.textContent==="Sans nouvelles",
+          "Only an observed equipment that a source says gone reads as away: "+["Téléphone parti","Ab parti","Observé muet"].map(name => pillOf(name)?.textContent).join(" / "));
+        const chipOf = text => [...goneList.querySelectorAll(".filter-chips button")].find(chip => chip.textContent.replace(/\s+/g," ").includes(text));
+        assert(/1$/.test(chipOf("Absent ou éteint")?.textContent.trim()), "The away equipment must have its filter: "+[...goneList.querySelectorAll(".filter-chips button")].map(chip => chip.textContent).join("|"));
+        chipOf("Absent ou éteint").click();
+        await settle();
+        assert(rowOf("Téléphone parti") && !rowOf("Observé muet"), "The filter must keep the away equipment alone");
+        chipOf("Absent ou éteint").click();
+        await settle();
+        rowOf("Téléphone parti").querySelector(".device-label").click();
+        await settle();
+        const sightedRow = [...goneList.querySelectorAll("dt")].find(term => term.textContent==="Vu pour la dernière fois");
+        assert(sightedRow && /\d/.test(sightedRow.nextElementSibling.textContent) && [...goneList.querySelectorAll(".status-pill")].some(pill => pill.textContent==="Absent ou éteint"),
+          "The record must say when the equipment was last seen: "+[...goneList.querySelectorAll("dt")].map(term => term.textContent).join("|"));
+        const viewsOf = new Map([["diagram","network-center-diagram-card"],["network_map","network-center-constellation-card"],["network_graph","network-center-map-card"],["explorer","network-center-explorer-card"]]);
+        for (const [mode,tag] of viewsOf) {
+          panelRoot.querySelector('.view-switch [data-view-mode="'+mode+'"]').click();
+          await settle();
+          const drawn = panelRoot.querySelector(tag).shadowRoot;
+          if (mode==="explorer" && !/Téléphone parti/.test(drawn.textContent)) continue;
+          assert(!/Téléphone parti[^A-Z]*Sans nouvelles/.test(drawn.textContent), "The "+mode+" view must not call an away equipment without news");
+        }
+        panelRoot.querySelector('.view-switch [data-view-mode="topology"]').click();
+        await settle();
         publishAll({...findingSnapshot, revision: 934, nodes: qualityNodes});
         await settle();
         panel.clearDetails();
@@ -3960,6 +3996,7 @@
           ["network-center-wifi-card", "Wi-Fi", ".wifi-tile"],
           ["network-center-incidents-card", "Incidents", ".incident-controls:not([hidden])"],
           ["network-center-constellation-card", "Constellation du réseau", ".constellation-hub"],
+          ["network-center-map-card", "Carte du réseau", ".graph-node[data-hub]"],
         ];
         const dedicatedCards = cardTypes.map(([type]) => document.createElement(type));
         document.body.append(...dedicatedCards);
@@ -3978,7 +4015,7 @@
           document.documentElement.lang = language;
           assert(!view.querySelector("textarea"), `Panel-only YAML controls are visible in ${type}`);
         }
-        const map = dedicatedCards.at(-1);
+        const map = dedicatedCards.find(card => card.localName === "network-center-constellation-card");
         const mapRoot = map.shadowRoot;
         // A caption shown around a hub never covers a hub or another device: the devices that need
         // attention take the lower slots of their ring, and a hub's first ring clears its own name.

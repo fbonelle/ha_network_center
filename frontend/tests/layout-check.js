@@ -2,13 +2,13 @@
 // A screen is checked as the reader sees it: the open window when there is one, the page
 // otherwise. Five rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
-//   the strips made to (the tab bar, a tab list, a path);
+//   the strips made to (the tab bar, a tab list, a path, the views, the legend of the map);
 // - no word is cut in the middle to fit its line;
 // - every control offers a target of at least 24 × 24 px;
 // - a window that says why its action waits (the note of its footer) shows that sentence;
 // - text reads at a contrast of 4.5:1 against what stands behind it (3:1 for large text),
 //   disabled controls excepted, as WCAG 1.4.3 asks.
-const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host';
+const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend';
 
 function deepAll(root, found = []) {
   for (const element of root.querySelectorAll("*")) {

@@ -167,7 +167,7 @@ const topologyMessagesSv = {
       "availability": "Den gröna tillgängligheten måste ligga över den orange."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Senast sedd", 
     "group": "Inget besked",
     "header_one": "{count} utan besked",
     "header_other": "{count} utan besked",
@@ -1865,6 +1865,7 @@ const topologyMessagesSv = {
     "overview": "Nätverkssammanfattning med sina vyer i flikar",
     "home": "Bara nätverkssammanfattningen, utan vyerna i flikar",
     "explorer": "Följ en gren, kolumn för kolumn",
+    "network_graph": "Alla enheter och deras länkar, att flytta och zooma med fingrarna",
     "network_map": "Hela nätverket på en blick, nav för nav",
     "topology": "Enheterna i sitt fysiska träd",
     "diagram": "Schema över länkar och status",
@@ -1886,6 +1887,7 @@ const topologyMessagesSv = {
   "card_controls": {
     "view_settings": "Vyinställningar och filter",
     "fullscreen": "Helskärm",
+    "fullscreen_exit": "Lämna helskärm",
     "remember_navigation": "Kom ihåg navigeringen",
     "title": "Titel",
     "density": "Täthet",
@@ -2096,6 +2098,7 @@ const topologyMessagesSv = {
     "list": "Lista",
     "explorer": "Utforskare",
     "schematic": "Schema",
+    "graph": "Karta",
     "map": "Konstellation"
   },
   "nav_parent": "Överordnad",
@@ -2150,6 +2153,7 @@ const topologyMessagesSv = {
       "sleeping": "I viloläge",
       "maintenance": "Underhåll",
       "powered_off": "Avstängd",
+      "away": "Borta eller av",
       "unknown": "Okänd"
     }
   },
@@ -2163,6 +2167,8 @@ const topologyMessagesSv = {
   },
   "explorer_unassigned": "Ingen identifierad åtkomstpunkt",
   "network_map": "Nätverkskonstellation",
+  "network_graph": "Nätverkskarta",
+  "graph": {"show": "Visa eller dölj på kartan", "physics": "Automatisk placering", "names": "Namn"},
   "to_enable": "Att slå på",
   "source_status": "Status",
   "no_sources_found": "Inga matchande källor",
@@ -2321,6 +2327,7 @@ const topologyMessagesSv = {
   "view_in_explorer": "Visa i utforskaren",
   "view_on_diagram": "Visa i schemat",
   "view_in_constellation": "Visa i konstellationen",
+  "view_on_map": "Visa på kartan",
   "display_settings": "Visning",
   "status_animations": "Animera statusindikatorerna",
   "supervision_settings": "Övervakning",
@@ -2456,6 +2463,7 @@ const topologyMessagesSv = {
     "observed": "Giltig avläsning",
     "missing": "Entitetens status saknas",
     "disabled": "Entitet inaktiverad",
+    "unlisted": "Finns inte längre i routerns lista",
     "restored": "Väntar på en direktavläsning",
     "unavailable": "Entitet otillgänglig",
     "stale": "Avläsning utgången",
@@ -2485,6 +2493,7 @@ const topologyMessagesSv = {
     "powered_off": "Avstängd",
     "sleeping": "I viloläge",
     "maintenance": "Underhåll",
+    "away": "Borta eller av",
     "unknown": "Inget besked"
   },
   "topology": "Topologi",

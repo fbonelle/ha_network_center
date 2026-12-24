@@ -6,6 +6,7 @@ const topologyElements: ReadonlyArray<{ type: string; view?: TopologyView; panel
   { type: "network-center-infrastructure-card", view:"infrastructure" },
   { type: "network-center-explorer-card", view:"explorer" },
   { type: "network-center-constellation-card", view:"network_map" },
+  { type: "network-center-map-card", view:"network_graph" },
   { type: "network-center-tree-card", view: "topology" },
   { type: "network-center-diagram-card", view: "diagram" },
   { type: "network-center-wifi-card", view: "wifi" },

@@ -29,7 +29,7 @@ The frontend is a set of global TypeScript scripts assembled in the order of `fr
 | Source | Role |
 | --- | --- |
 | `messages-*.ts`, `localization.ts` | Locale catalogs and plural rules. |
-| `diagram-layout.ts`, `network-map.ts`, `graph-gestures.ts` | Schematic and map layout, drawing and gestures. |
+| `diagram-layout.ts`, `network-map.ts`, `graph-layout.ts`, `network-graph.ts`, `graph-gestures.ts`, `full-view.ts` | Layout and drawing of the schematic, the constellation (`network-map.ts`) and the map (`network-graph.ts`), their gestures and the whole screen. |
 | `wifi-inventory.ts`, `tree-navigation.ts`, `network-explorer.ts`, `network-overview.ts`, `network-infrastructure.ts`, `placement.ts` | Wi-Fi review, tree, column explorer, overview, backbone table and client placement. |
 | `topology-model.ts`, `topology-feed.ts`, `topology-styles.ts` | Snapshot types, the shared WebSocket feed and the shared stylesheet. |
 | `ha_network_center.ts` | The card and sidebar element: its state, constructor and lifecycle. |

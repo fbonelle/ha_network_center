@@ -8,7 +8,7 @@
 
 **Visualisez votre réseau domestique dans Home Assistant.** Suivez le chemin jusqu’à un équipement, identifiez sa borne Wi-Fi lorsque la radio est connue et repérez les appareils touchés par une panne.
 
-Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui disent si chacun répond. Le Centre réseau suit à partir de là les adresses, les rattachements Wi-Fi, les incidents et la qualité, dans un panneau latéral ou sur votre propre tableau de bord avec **onze cartes Lovelace indépendantes**. Il lit ce que Home Assistant connaît déjà et ne modifie rien sur vos équipements réseau.
+Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui disent si chacun répond. Le Centre réseau suit à partir de là les adresses, les rattachements Wi-Fi, les incidents et la qualité, dans un panneau latéral ou sur votre propre tableau de bord avec **douze cartes Lovelace indépendantes**. Il lit ce que Home Assistant connaît déjà et ne modifie rien sur vos équipements réseau.
 
 [![Ouvrir le dépôt du Centre réseau dans le Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=fbonelle&repository=ha_network_center&category=integration)
 
@@ -26,7 +26,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Décrire le câblage, les bornes et les vitesses | [Arbre YAML et exemples testés](arbre-yaml.md) |
 | Déclarer ce que diffuse une borne ou les ports d’un switch | [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout) |
 | Savoir quelles adresses sont prises, réservées ou libres | [Plan d’adressage](user-guide.md#plan-dadressage) |
-| Construire mon tableau de bord | [Catalogue, options et YAML des onze cartes](cartes.md) |
+| Construire mon tableau de bord | [Catalogue, options et YAML des douze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
 | Être prévenu quand un équipement important ou Internet tombe en panne | [Alertes](user-guide.md#alertes) |
 | Savoir quelle borne sert un client que le routeur ne sait pas placer, et comment mes réseaux Wi-Fi sont protégés | [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) |
@@ -70,7 +70,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **À votre façon**
 
-- **Un panneau latéral et onze cartes Lovelace**, en dix-sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
+- **Un panneau latéral et douze cartes Lovelace**, en dix-sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
 - **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
 - **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
 
@@ -86,13 +86,14 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Arbre des équipements" width="145"></a> | [Arbre des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
 | <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Diagramme" width="145"></a> | [Diagramme](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
 | <a href="../screenshots/network-map-fr.png"><img src="../screenshots/network-map-fr.png" alt="Constellation du réseau" width="145"></a> | [Constellation du réseau](cartes.md#network-map) | Voir tout le réseau, chaque appareil autour de son concentrateur. | [`custom:network-center-constellation-card`](cartes.md#yaml-network-map) | Admin |
+| <a href="../screenshots/network-graph-fr.png"><img src="../screenshots/network-graph-fr.png" alt="Carte du réseau" width="145"></a> | [Carte du réseau](cartes.md#network-graph) | Déplacer et zoomer tout le réseau du doigt. | [`custom:network-center-map-card`](cartes.md#yaml-network-graph) | Admin |
 | <a href="../screenshots/explorer-fr.png"><img src="../screenshots/explorer-fr.png" alt="Explorateur réseau" width="145"></a> | [Explorateur réseau](cartes.md#network-explorer) | Suivre une branche, du routeur au client. | [`custom:network-center-explorer-card`](cartes.md#yaml-network-explorer) | Admin |
 | <a href="../screenshots/wifi-fr.jpg"><img src="../screenshots/wifi-fr.jpg" alt="Wi-Fi" width="145"></a> | [Wi-Fi](cartes.md#wifi) | Retrouver les clients de chaque borne. | [`custom:network-center-wifi-card`](cartes.md#yaml-wifi) | Admin |
 | <a href="../screenshots/incidents-fr.jpg"><img src="../screenshots/incidents-fr.jpg" alt="Incidents" width="145"></a> | [Incidents](cartes.md#incidents) | Identifier la cause, la sévérité et l’impact. | [`custom:network-center-incidents-card`](cartes.md#yaml-incidents) | Admin |
 | <a href="../screenshots/conflicts-fr.jpg"><img src="../screenshots/conflicts-fr.jpg" alt="Incohérences réseau" width="145"></a> | [Incohérences réseau](cartes.md#incohérences-et-sources-wi-fi) | Examiner les écarts entre configuration et observations. | [`custom:network-center-conflicts-card`](cartes.md#yaml-conflicts) | Admin |
 | <a href="../screenshots/summary-fr.jpg"><img src="../screenshots/summary-fr.jpg" alt="Synthèse du foyer" width="145"></a> | [Synthèse du foyer](cartes.md#summary) | Vérifier le réseau local et Internet avec un compte du foyer. | [`custom:network-center-summary-card`](cartes.md#yaml-summary) | Foyer |
 
-Les dix cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML de chaque carte](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
+Les onze cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML de chaque carte](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
 
 ## Panneau latéral
 
@@ -104,7 +105,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | --- | --- |
 | **Vue d’ensemble** | L’état du réseau, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
 | **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, et le plan d’adressage de chaque réseau. |
-| **Réseau** | Toute la topologie en quatre vues : Liste, Explorateur, Schéma et Constellation. |
+| **Réseau** | Toute la topologie en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
 | **Wi-Fi** | Les clients par borne et par bande, avec leur signal. |
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |

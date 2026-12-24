@@ -1,12 +1,12 @@
 # Cartes du tableau de bord
 
-Les cartes utilisent `custom:network-center-…-card`. La liste hiérarchique, l’explorateur et la constellation utilisent les suffixes `tree`, `explorer` et `constellation`.
+Les cartes utilisent `custom:network-center-…-card`. La liste hiérarchique, l’explorateur, la constellation et la carte du réseau utilisent les suffixes `tree`, `explorer`, `constellation` et `map`.
 
 [English](../cards.md) · **Français**
 
-Les dix cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
+Les onze cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
 
-**[Copier le YAML de chacune des onze cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
+**[Copier le YAML de chacune des douze cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
 
 Le sélecteur de cartes propose deux vues d’ensemble : **Vue d’ensemble** (`custom:network-center-overview-card`), avec les vues en onglets, et **Vue d’ensemble sans onglets** (`custom:network-center-home-card`), la synthèse seule, que le panneau utilise aussi.
 
@@ -68,11 +68,28 @@ Parcourez une branche de haut en bas en colonnes côte à côte. Chaque colonne 
 
 Voyez tout le réseau d’un coup d’œil. Chaque équipement auquel des appareils sont rattachés est un concentrateur ; ses appareils gravitent autour, les filaires sur l’anneau intérieur et les Wi-Fi sur l’anneau extérieur en pointillés. Les concentrateurs suivent l’arbre physique de gauche à droite, ou de haut en bas sur une carte étroite, et les liaisons entre eux affichent la vitesse Ethernet déclarée. Le trafic mesuré circule le long d’une liaison, plus vite quand le débit monte. Chaque icône porte une pastille d’état : répond, en vérification pendant le délai de grâce, absent, injoignable à cause d’une panne en amont (anneau creux), en veille autorisée, en maintenance, éteint ou inconnu (anneau gris). Le nom d’un appareil s’affiche au survol, au focus ou à la sélection, et toujours pour un appareil qui demande votre attention ; réglez `show_leaf_names` pour tous les afficher. Les appareils sains au-delà de la capacité d’un anneau se replient dans une bulle **+N** ; sélectionnez-la pour déplier l’anneau. Un appareil qui demande votre attention n’est jamais replié. Les clients Wi-Fi vus seulement sur le réseau d’un routeur gravitent autour d’un concentrateur en pointillés **Borne à confirmer**. Le concentrateur **Internet** se place au-dessus de la passerelle et ouvre la fiche Internet ; il apparaît selon la même règle que dans le diagramme (voir `wan_gateway`). Sélectionnez un appareil pour lire sa fiche, dont sa dernière preuve de vie ; la constellation l’amène dans le cadre et le chemin au-dessus liste ses ancêtres. Une carte limitée à une branche par `root` affiche l’équipement amont sous forme de bulle : la sélectionner, ou sélectionner un ancêtre dans le chemin, sélectionne cet appareil et élargit la constellation pour l’inclure. Lorsque la bulle sort du cadre, son nom reste accessible au bord. **−**, **Ajuster** et **+** restent dans le coin supérieur droit du cadre ; **Ajuster** reste en surbrillance tant que toute la constellation est affichée ; une constellation agrandie ou étroite défile jusqu’à ses bords. Quand le dessin dépasse son cadre, parce qu’**Ajuster** ne peut pas tout montrer sur téléphone ou parce que vous avez zoomé, une ligne au-dessus de lui indique **Vue partielle** et les bords du cadre se dégradent, avec une flèche, du côté où le dessin continue ; faites-le glisser pour voir le reste. Chaque appareil répond à un toucher un peu autour de sa pastille, et les noms des concentrateurs et de l’appareil choisi restent lisibles quel que soit le zoom. La légende reprend les types de liaison et les états affichés. Un anneau en pointillés regroupe les clients dont le type de liaison est inconnu. La légende de chaque client indique la bande Wi-Fi ou le débit Ethernet déclaré selon les réglages des pastilles.
 
-Dans la Constellation et le Diagramme, maintenez **Ctrl** (ou **⌘** sur Mac) et tournez la molette pour zoomer autour du pointeur. Faites glisser le fond avec le bouton gauche ou utilisez le bouton du milieu pour déplacer le graphique agrandi. La molette seule fait défiler la vue.
+Dans la Constellation et le Diagramme, maintenez **Ctrl** (ou **⌘** sur Mac) et tournez la molette pour zoomer autour du pointeur. Faites glisser le fond avec le bouton gauche ou utilisez le bouton du milieu pour déplacer le graphique agrandi. La molette seule fait défiler la vue. Sur un écran tactile, écartez ou rapprochez deux doigts pour zoomer, et déplacez le dessin avec un doigt. Tournez le téléphone : le dessin suit.
 
 Activez `editable: true` dans l’éditeur de la carte pour afficher **Modifier la disposition** dans la constellation, puis glissez l’appareil sur son concentrateur de destination ou sélectionnez-le au toucher ou au clavier. La fenêtre de placement s’ouvre sur cet appareil avec ce concentrateur proposé : vérifiez où se trouve l’appareil aujourd’hui et la réponse, puis enregistrez. [Rattachement et import](user-guide.md#client-placement)
 
+Deux groupes sont trop proches ? Maintenez le doigt sur un concentrateur (une borne, un switch, un routeur), puis glissez : il se déplace avec tout son anneau, et ses liaisons suivent. À la souris, faites glisser le concentrateur ; au clavier, utilisez **Maj** et les flèches. Seul le dessin change, jamais un rattachement. **Disposition automatique**, qui apparaît à côté du chemin dès que quelque chose a bougé, remet tout en place.
+
 ![Constellation du réseau](../screenshots/network-map-fr.png)
+
+<a id="network-graph"></a>
+
+## Carte du réseau
+
+Déplacez-vous librement sur tout le réseau, comme sur les cartes de Home Assistant. Chaque appareil est un point autour de ce qui le relie au réseau, et l’ensemble se dispose tout seul pour remplir l’écran, debout ou couché ; les équipements du réseau, les serveurs et l’accès Internet ont leur icône. Un trait plein est un câble, plus épais quand la liaison est plus rapide, un trait en tirets est du Wi-Fi, un trait en pointillés un rattachement estimé ou inconnu. La couleur indique le type d’appareil tant qu’il est là, le rouge un appareil qui ne répond pas, le gris un appareil absent, en veille ou éteint, un point creux un appareil sans nouvelles.
+
+- **Avec les doigts :** écartez ou rapprochez deux doigts pour zoomer, glissez un doigt pour déplacer la carte, glissez un appareil pour le placer où vous voulez ; il y reste et les autres lui font de la place. Deux touchers rapides à côté des appareils zooment.
+- **À la souris :** faites glisser la carte ou un appareil. La molette zoome dans le panneau et en plein écran ; sur un tableau de bord, maintenez **Ctrl** (ou **⌘** sur Mac).
+- **Au clavier :** les flèches vont d’un appareil au plus proche dans cette direction, **+** et **−** zooment, **0** montre tout.
+- **Touchez un appareil** pour ouvrir sa fiche.
+
+De loin, la carte nomme ce qui relie d’autres appareils et ce qui ne répond pas ; les autres noms apparaissent quand vous vous approchez, avec la pièce, tant qu’ils ne recouvrent rien. Les boutons donnent le plein écran, cadrent tout le réseau, arrêtent ou relancent la disposition automatique (ce qui libère aussi les appareils que vous avez placés) et masquent les noms. La légende compte chaque groupe : touchez-en un pour le masquer, à nouveau pour l’afficher. La recherche éclaire les appareils trouvés et laisse les autres à leur place. Ce que vous déplacez est gardé tant que la page est ouverte et ne change rien d’autre.
+
+![Carte du réseau](../screenshots/network-graph-fr.png)
 
 <a id="diagram"></a>
 
@@ -141,28 +158,28 @@ L’éditeur affiche les noms des équipements et enregistre les UUID de la topo
 
 | Option | Cartes | Défaut | Valeurs et effet |
 | --- | --- | --- | --- |
-| `type` | Les onze cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
-| `show_header` | Les dix cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
-| `root` | Vue d’ensemble, Infrastructure, Arbre des équipements, Diagramme, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
+| `type` | Les douze cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
+| `show_header` | Les onze cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
+| `root` | Vue d’ensemble, Infrastructure, Arbre des équipements, Diagramme, Carte du réseau, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
 | `root` | Explorateur réseau, Constellation du réseau | — | Ouvre cet équipement. L’explorateur affiche sa colonne avec le chemin de ses ancêtres ; la constellation affiche sa branche et son équipement amont sous forme de bulle qui élargit la vue. |
 | `root` | Synthèse du foyer | — | Affiche l’état de la branche (ou de l’équipement terminal) et celui de la connexion Internet du foyer. Quand cet état ne peut pas être lu, la ligne dit pourquoi sous le nom : **Réseau non lisible avec ce compte**, **Centre réseau ne répond pas, nouvel essai en cours** ou **Équipement introuvable dans le réseau**. |
 | `show_wifi_band` | Explorateur réseau | `true` | Afficher la bande Wi-Fi observée. |
 | `show_link_speed` | Explorateur réseau | `true` | Afficher la vitesse Ethernet déclarée. |
-| `family` | Vue d’ensemble, Arbre des équipements, Diagramme, Constellation du réseau, Wi-Fi | `—` | Nom exact de la famille. Les ancêtres restent visibles dans la liste et le diagramme. |
-| `status` | Vue d’ensemble, Arbre des équipements, Diagramme, Constellation du réseau, Wi-Fi | `—` | online, offline, unreachable, powered_off, sleeping, maintenance, unknown |
+| `family` | Vue d’ensemble, Arbre des équipements, Diagramme, Constellation du réseau, Carte du réseau, Wi-Fi | `—` | Nom exact de la famille. Les ancêtres restent visibles dans la liste et le diagramme. |
+| `status` | Vue d’ensemble, Arbre des équipements, Diagramme, Constellation du réseau, Carte du réseau, Wi-Fi | `—` | online, offline, unreachable, powered_off, sleeping, maintenance, away, unknown |
 | `severity` | Vue d’ensemble, Incidents | `—` | normal, critical |
 | `labels` | Vue d’ensemble, Diagramme | `name` | name, ip, hidden |
-| `wan_gateway` | Vue d’ensemble, Diagramme, Constellation | `—` | UUID de la passerelle racine à relier au nœud Internet. Sans ce réglage, la seule passerelle de premier niveau est utilisée quand une connexion Internet est configurée dans l’intégration. |
-| `show_network_status` | Les dix cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
+| `wan_gateway` | Vue d’ensemble, Diagramme, Constellation, Carte du réseau | `—` | UUID de la passerelle racine à relier au nœud Internet. Sans ce réglage, la seule passerelle de premier niveau est utilisée quand une connexion Internet est configurée dans l’intégration. |
+| `show_network_status` | Les onze cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
 | `compact` | Vue d’ensemble, Diagramme | `false` | Masquer les outils du diagramme et les états en ligne. |
-| `animations` | Les dix cartes de topologie | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
-| `illustration` | Les dix cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
-| `accent_color` | Les dix cartes de topologie | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
+| `animations` | Les onze cartes de topologie | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
+| `illustration` | Les onze cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
+| `accent_color` | Les onze cartes de topologie | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
 | `status_labels` | Toutes les cartes de topologie sauf Incidents et Incohérences | `attention_only` | `attention_only` n’affiche le libellé de statut que si l’équipement demande votre attention ; `all_devices` l’affiche pour tous. |
 | `lan_entity` | Synthèse du foyer | `sensor.ha_network_center` | Capteur d’état du LAN. |
 | `wan_entity` | Synthèse du foyer | `sensor.ha_network_center_wan` | Capteur de disponibilité Internet. |
 
-### Réglages de la Constellation, de l’Explorateur et du Diagramme
+### Réglages de la Constellation, de la Carte du réseau, de l’Explorateur et du Diagramme
 
 Sur la Constellation et le Diagramme, **Affichage et filtres** regroupe la recherche, les filtres et les commandes du diagramme. Les options suivantes figurent dans l’éditeur visuel et en YAML. Le placement utilise la largeur de la carte, y compris dans une colonne étroite sur ordinateur. Le Diagramme inclut l’équipement amont. Sélectionnez-le pour remonter, puis sélectionnez la branche mise en évidence pour la retrouver.
 
@@ -173,13 +190,13 @@ Sur la Constellation et le Diagramme, **Affichage et filtres** regroupe la reche
 | `include_nodes`, `exclude_nodes` | Tous, aucun | Listes d’UUID de topologie. Les ancêtres donnent le contexte et une exclusion explicite est prioritaire. |
 | `sort_by` | `name` | `status` affiche les clients hors ligne en premier dans leur catégorie. Sur la carte Wi-Fi, `signal` ouvre chaque borne sur ses signaux les plus faibles ; son éditeur propose **Nom** et **Signal le plus faible** sous **Tri dans chaque groupe**. |
 | `max_neighbors` | Capacité de l’anneau sur la Constellation, tous sur l’Explorateur | De 1 à 100. Sur la constellation, nombre maximal d’appareils par anneau avant que les appareils sains se replient dans **+N**. Sur l’explorateur, nombre d’enfants par colonne avant **Tout afficher**. |
-| `show_legend`, `show_leaf_names` | `true`, `false` | Constellation uniquement. Afficher la légende des liaisons et des états. Afficher le nom de chaque appareil au lieu des seuls concentrateurs et appareils qui demandent votre attention. |
+| `show_legend`, `show_leaf_names` | `true`, `false` | Afficher la légende des liaisons et des états (Constellation, et Carte du réseau, où elle masque et affiche aussi chaque groupe). Afficher le nom de chaque appareil au lieu des seuls concentrateurs et appareils qui demandent votre attention (Constellation uniquement : la carte du réseau affiche les noms qui ont la place). |
 | `orientation` | `auto` | Diagramme uniquement. `vertical` ou `horizontal` impose le sens du tracé. |
-| `fullscreen`, `remember_navigation` | `false`, `true` | Propose le plein écran lorsque le navigateur le permet. Mémorise la branche et la position au retour de la fiche. |
+| `fullscreen`, `remember_navigation` | `false`, `true` | Propose le plein écran. Sur un dessin, c’est une icône à côté du zoom. Sur un iPhone, qui réserve le plein écran aux vidéos, la carte recouvre la page ; le même bouton la referme. Mémorise la branche et la position au retour de la fiche. |
 | `tap_action` | non défini | Effet d’un toucher sur un équipement : non défini, `details` ou `none` ouvre la fiche de la carte ; `more-info` ouvre le dialogue Home Assistant de l’entité d’état effectif de l’équipement ; `navigate` avec `navigation_path` suit ce chemin (`navigation_replace: true` remplace la page dans l’historique), et un chemin réduit à un dièse (`"#reseau"`) garde le tableau de bord pour qu’un moteur de pop-up comme Bubble Card ouvre son pop-up. `nothing` ne fait rien : le toucher n’ouvre ni la fiche de la carte, ni le « Plus d’infos », ni une page, et la carte ne prend pas de sélection, tandis que `share_selection` prévient toujours les autres cartes de la page. Un `navigation_path` reste dans Home Assistant : un chemin de tableau de bord (`/lovelace/0`, avec des paramètres au besoin) ou un dièse ; un autre site (`https://…`, `//hôte`) ou un autre schéma est refusé, l’erreur nommant `navigation_path`. L’éditeur propose quatre choix : **Ouvrir sa fiche dans la carte**, **Ouvrir le « Plus d’infos » de Home Assistant**, **Aller à une page**, avec la page et l’historique, et **Ne rien faire** ; une page hors de Home Assistant saisie là n’est pas enregistrée, et un avis sous le formulaire dit pourquoi. Un `none` écrit par un éditeur précédent ouvre toujours la fiche, comme l’attendent les tableaux de bord faits avec lui : écrivez `nothing` pour désactiver le toucher. Non proposé sur la carte des incidents. |
 | `share_selection` | `false` | Partage l’équipement choisi à la main avec les autres cartes Centre réseau de la page qui partagent aussi leur sélection. Une carte placée dans un pop-up affiche alors l’équipement choisi ailleurs. |
 | `show_badges`, `show_wifi_band`, `show_link_speed` | Pastilles et bande activées. Vitesse activée partout sauf sur le Diagramme | Affiche les pastilles, la bande Wi-Fi observée et la vitesse Ethernet configurée. |
-| `editable` | `false` | Constellation uniquement. Propose le changement de rattachement à un administrateur autorisé. |
+| `editable` | `false` | Constellation uniquement. Propose le changement de rattachement à un administrateur autorisé. Déplacer un concentrateur sur le dessin ne demande aucune option. |
 | `animations`, `animate_navigation`, `animate_status`, `animate_traffic` | `true` | Interrupteur général et contrôles distincts pour la transition de branche, les pulsations d’état et le trafic mesuré. Chaque état pulse à son propre rythme, et une liaison filaire vivante porte une lueur d’autant plus rapide que la liaison est rapide ; **Configuration → Affichage** dans le panneau coupe les animations d’état partout. La préférence de mouvement réduit les désactive. Un lien inactif reste immobile. |
 
 ### Couleurs et thème
@@ -260,7 +277,7 @@ show_wifi_band: true
 
 ### Constellation du réseau · YAML
 
-Dans une vue **Sections**, ouvrez l’onglet **Disposition** pour régler la largeur et la hauteur. Les dimensions initiales (colonnes × lignes) sont 12 × 8 pour Arbre des équipements, Diagramme, Constellation du réseau et Wi-Fi, 12 colonnes sans nombre de lignes pour les cartes Vue d’ensemble, 6 × 5 pour Incidents et Incohérences, et 6 × 3 pour Synthèse du foyer. La largeur minimale est de trois colonnes. En vue Maçonnerie, Home Assistant utilise une estimation de hauteur. Les piles, grilles et panneaux utilisent la largeur de leur conteneur.
+Dans une vue **Sections**, ouvrez l’onglet **Disposition** pour régler la largeur et la hauteur. Les dimensions initiales (colonnes × lignes) sont 12 × 8 pour Arbre des équipements, Diagramme, Constellation du réseau, Carte du réseau et Wi-Fi, 12 colonnes sans nombre de lignes pour les cartes Vue d’ensemble, 6 × 5 pour Incidents et Incohérences, et 6 × 3 pour Synthèse du foyer. La largeur minimale est de trois colonnes. En vue Maçonnerie, Home Assistant utilise une estimation de hauteur. Les piles, grilles et panneaux utilisent la largeur de leur conteneur.
 
 Une carte Vue d’ensemble sans nombre de lignes fixé grandit avec son contenu et défile avec la page, dans une vue Sections aussi. Les listes et les dessins gardent leur propre défilement sous un en-tête fixe : dans une vue Sections, la carte remplit la hauteur de ses lignes, que vous les ayez saisies ou gardé celles de départ, et `rows: auto` la laisse grandir avec son contenu. Une carte Constellation du réseau dont la hauteur est ainsi fixée donne au dessin la hauteur restante sous son en-tête, l’y ajuste et, quand elle est limitée à un équipement, s’ouvre centrée sur lui avec son anneau de clients ; une carte trop courte pour un dessin défile en entier.
 
@@ -270,6 +287,21 @@ show_legend: true
 show_leaf_names: false
 animate_traffic: true
 editable: false
+grid_options:
+  columns: 12
+  rows: 8
+```
+
+<a id="yaml-network-graph"></a>
+
+### Carte du réseau · YAML
+
+La carte se limite à une branche avec `root`, et à des pièces, des libellés ou des appareils avec les mêmes filtres que les autres dessins. Elle n’a ni options d’anneaux, ni pastilles, ni densité : elle se dispose toute seule.
+
+```yaml
+type: custom:network-center-map-card
+fullscreen: true
+show_legend: true
 grid_options:
   columns: 12
   rows: 8

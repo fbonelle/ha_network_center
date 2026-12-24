@@ -50,7 +50,7 @@ function topologyRank(node: TopologyNode, children: Map<string | null,TopologyNo
 
 function topologyOrder(children: Map<string | null,TopologyNode[]>, language: string, sort?:string) {
   const compare = new Intl.Collator(language,{numeric:true,sensitivity:"base"}).compare;
-  const order = ["offline","unreachable","unknown","maintenance","sleeping","powered_off","online"];
+  const order = ["offline","unreachable","unknown","maintenance","sleeping","powered_off","away","online"];
   return (a:TopologyNode,b:TopologyNode) => topologyRank(a,children) - topologyRank(b,children)
     || (sort === "status" ? order.indexOf(a.effective_status)-order.indexOf(b.effective_status) : 0)
     || compare(a.name,b.name) || a.node_id.localeCompare(b.node_id);

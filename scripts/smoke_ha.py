@@ -1,6 +1,7 @@
 """Exercise config flow, local assets and the actual HA WebSocket server."""
 
 import asyncio
+import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -658,6 +659,19 @@ async def verify_joined_reports(request, hass, entry):
                    if identifier in device.identifiers)
 
 
+async def verify_maintenance_written(hass, runtime):
+    """A maintenance reaches the disk at once, although every reading after it asks for a later write."""
+    def stored():
+        return json.loads(Path(runtime.maintenance_store.path).read_text(encoding="utf-8"))["data"]["global_enabled"]
+    for enabled in (True, False):
+        runtime.set_maintenance(enabled)
+        for _ in range(4):
+            runtime.save_kept(3600)
+            await asyncio.sleep(0.4)
+        await hass.async_block_till_done()
+        assert await hass.async_add_executor_job(stored) is enabled
+
+
 async def verify_connected_through(hass, entry):
     """A client its box lists takes that tracker, and the repeater Home Assistant says it is connected through."""
     from types import MappingProxyType
@@ -666,6 +680,7 @@ async def verify_connected_through(hass, entry):
 
     from custom_components.ha_network_center.model.topology import parse_nodes
     runtime, registry, entities = entry.runtime_data, dr.async_get(hass), er.async_get(hass)
+    await verify_maintenance_written(hass, runtime)
     before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
     box, repeater, tablet = (f"00000000-0000-4000-8000-0000000000d{number}" for number in range(1, 4))
     other = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain="livebox", entry_id="synthetic_livebox", minor_version=1,
@@ -708,6 +723,19 @@ async def verify_connected_through(hass, entry):
     registry.async_update_device(client.id, via_device_id=top.id)
     found = row()
     assert (found["observed_wifi_parent_id"], found["last_wifi_parent_id"]) == (None, repeater), found
+    # After a start, a box that names the clients it sees only gives an absent one a restored tracker: the
+    # client is away while the box names another one, and without news once it names nobody.
+    neighbour = entities.async_get_or_create("device_tracker", "livebox", "neighbour", config_entry=other, device_id=top.id,
+                                             suggested_object_id="synthetic_neighbour").entity_id
+    seen = hass.states.get(tracker).last_reported.timestamp()
+    for said, cause in (("home", "away"), ("unavailable", "unavailable")):
+        hass.states.async_set(neighbour, said, {"source_type": "router"} if said == "home" else {}, force_update=True)
+        hass.states.async_set(tracker, "unavailable", {"restored": True}, force_update=True)
+        runtime.refresh()
+        found = next(node for node in runtime.snapshot["nodes"] if node["node_id"] == tablet)
+        assert (found["effective_status"], found["silent"]["cause"]) == ("unknown", cause), found["silent"]
+        assert abs(found["silent"]["seen_at"] - seen) < 5, (found["silent"], seen)
+    hass.states.async_remove(neighbour)
     await verify_heard_last(hass, runtime, entry, other, row, (box, repeater, tablet), tracker)
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
     runtime.update_topology(parse_nodes(before), runtime.observer_id)

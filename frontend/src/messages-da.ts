@@ -167,7 +167,7 @@ const topologyMessagesDa = {
       "availability": "Den grønne tilgængelighed skal ligge over den orange."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Sidst set", 
     "group": "Intet nyt",
     "header_one": "{count} uden nyt",
     "header_other": "{count} uden nyt",
@@ -1865,6 +1865,7 @@ const topologyMessagesDa = {
     "overview": "Netværksoversigt med sine visninger i faner",
     "home": "Kun netværksoversigten, uden visningerne i faner",
     "explorer": "Følg en gren, kolonne for kolonne",
+    "network_graph": "Alle enheder og deres forbindelser, som kan flyttes og zoomes med fingrene",
     "network_map": "Hele netværket på et øjeblik, knudepunkt for knudepunkt",
     "topology": "Enhederne i deres fysiske træ",
     "diagram": "Skema over forbindelser og status",
@@ -1886,6 +1887,7 @@ const topologyMessagesDa = {
   "card_controls": {
     "view_settings": "Visningsindstillinger og filtre",
     "fullscreen": "Fuld skærm",
+    "fullscreen_exit": "Afslut fuld skærm",
     "remember_navigation": "Husk navigationen",
     "title": "Titel",
     "density": "Tæthed",
@@ -2096,6 +2098,7 @@ const topologyMessagesDa = {
     "list": "Liste",
     "explorer": "Stifinder",
     "schematic": "Skema",
+    "graph": "Kort",
     "map": "Konstellation"
   },
   "nav_parent": "Overordnet",
@@ -2150,6 +2153,7 @@ const topologyMessagesDa = {
       "sleeping": "I dvale",
       "maintenance": "Vedligeholdelse",
       "powered_off": "Slukket",
+      "away": "Væk eller slukket",
       "unknown": "Ukendt"
     }
   },
@@ -2163,6 +2167,8 @@ const topologyMessagesDa = {
   },
   "explorer_unassigned": "Intet identificeret adgangspunkt",
   "network_map": "Netværkskonstellation",
+  "network_graph": "Netværkskort",
+  "graph": {"show": "Vis eller skjul på kortet", "physics": "Automatisk placering", "names": "Navne"},
   "to_enable": "Skal slås til",
   "source_status": "Status",
   "no_sources_found": "Ingen matchende kilder",
@@ -2321,6 +2327,7 @@ const topologyMessagesDa = {
   "view_in_explorer": "Vis i stifinderen",
   "view_on_diagram": "Vis i skemaet",
   "view_in_constellation": "Vis i konstellationen",
+  "view_on_map": "Vis på kortet",
   "display_settings": "Visning",
   "status_animations": "Animér statusindikatorerne",
   "supervision_settings": "Overvågning",
@@ -2456,6 +2463,7 @@ const topologyMessagesDa = {
     "observed": "Gyldig aflæsning",
     "missing": "Entitetens tilstand mangler",
     "disabled": "Entitet deaktiveret",
+    "unlisted": "Står ikke længere på routerens liste",
     "restored": "Venter på en direkte aflæsning",
     "unavailable": "Entitet utilgængelig",
     "stale": "Aflæsningen er udløbet",
@@ -2485,6 +2493,7 @@ const topologyMessagesDa = {
     "powered_off": "Slukket",
     "sleeping": "I dvale",
     "maintenance": "Vedligeholdelse",
+    "away": "Væk eller slukket",
     "unknown": "Intet nyt"
   },
   "topology": "Topologi",

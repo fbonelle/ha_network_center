@@ -414,8 +414,8 @@ class JournalTests(TestCase):
     def runtime(self, topology):
         return SimpleNamespace(
             topology=topology, paused_since=None, radio_changes=RadioChangeTracker(), _radio_changes_topology=None,
-            thresholds=dict(DEFAULTS), hass=MagicMock(), entry_id="entry", maintenance_store=MagicMock(),
-            maintenance_payload=dict, _radio_nodes=lambda: radio_nodes(topology))
+            thresholds=dict(DEFAULTS), hass=MagicMock(), entry_id="entry", save_kept=MagicMock(),
+            _radio_nodes=lambda: radio_nodes(topology))
 
     def track(self, runtime, facts, now):
         with patch("custom_components.ha_network_center.runtime.wifi_refresh.record_change") as record:
@@ -425,7 +425,7 @@ class JournalTests(TestCase):
     def test_a_channel_change_names_the_radio_by_its_band_and_place(self):
         runtime = self.runtime(house())
         self.assertEqual(self.track(runtime, heard(R_5B=(100, "wpa2")), 1000), [])
-        self.assertTrue(runtime.maintenance_store.async_delay_save.called, "the starting point is kept")
+        self.assertTrue(runtime.save_kept.called, "the starting point is kept")
         self.assertEqual(self.track(runtime, heard(R_5B=(116, "wpa2")), 2000), [])
         told = self.track(runtime, heard(R_5B=(116, "wpa2")), 2000 + STABLE)
         self.assertEqual(len(told), 1)

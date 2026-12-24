@@ -26,9 +26,11 @@ REMOTE = Node(UUID(int=7), "Remote AP", node_type="access_point", parent_id=OTHE
 
 
 def runtime(*nodes):
-    return SimpleNamespace(topology=Topology(nodes or (ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)),
+    fake = SimpleNamespace(topology=Topology(nodes or (ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)),
                            last_radio={}, _radio_heard=set(), _last_radio_saved={}, _candidate_memo={}, _wired_without_candidate=0,
-                           maintenance_store=MagicMock(), maintenance_payload=dict, thresholds=dict(DEFAULTS))
+                           maintenance_store=MagicMock(), thresholds=dict(DEFAULTS))
+    fake.save_kept = lambda delay: fake.maintenance_store.async_delay_save(dict, delay)
+    return fake
 
 
 def readings(**values):

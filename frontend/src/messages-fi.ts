@@ -167,7 +167,7 @@ const topologyMessagesFi = {
       "availability": "Vihreän saatavuuden on oltava oranssia suurempi."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Viimeksi nähty", 
     "group": "Ei tietoja",
     "header_one": "{count} ilman tietoja",
     "header_other": "{count} ilman tietoja",
@@ -1865,6 +1865,7 @@ const topologyMessagesFi = {
     "overview": "Verkon yhteenveto näkymineen välilehdillä",
     "home": "Vain verkon yhteenveto, ilman välilehtien näkymiä",
     "explorer": "Seuraa haaraa sarake kerrallaan",
+    "network_graph": "Kaikki laitteet ja niiden yhteydet, siirrettävissä ja zoomattavissa sormin",
     "network_map": "Koko verkko yhdellä silmäyksellä, solmu kerrallaan",
     "topology": "Laitteet fyysisessä puussaan",
     "diagram": "Kaavio yhteyksistä ja tiloista",
@@ -1886,6 +1887,7 @@ const topologyMessagesFi = {
   "card_controls": {
     "view_settings": "Näkymän asetukset ja suodattimet",
     "fullscreen": "Koko näyttö",
+    "fullscreen_exit": "Poistu koko näytöstä",
     "remember_navigation": "Muista siirtyminen",
     "title": "Otsikko",
     "density": "Tiheys",
@@ -2096,6 +2098,7 @@ const topologyMessagesFi = {
     "list": "Luettelo",
     "explorer": "Selain",
     "schematic": "Kaavio",
+    "graph": "Kartta",
     "map": "Tähtikuvio"
   },
   "nav_parent": "Ylempi",
@@ -2150,6 +2153,7 @@ const topologyMessagesFi = {
       "sleeping": "Lepotilassa",
       "maintenance": "Huolto",
       "powered_off": "Sammutettu",
+      "away": "Poissa tai sammutettu",
       "unknown": "Tuntematon"
     }
   },
@@ -2163,6 +2167,8 @@ const topologyMessagesFi = {
   },
   "explorer_unassigned": "Ei tunnistettua tukiasemaa",
   "network_map": "Verkon tähtikuvio",
+  "network_graph": "Verkkokartta",
+  "graph": {"show": "Näytä tai piilota kartalla", "physics": "Automaattinen asettelu", "names": "Nimet"},
   "to_enable": "Otettava käyttöön",
   "source_status": "Tila",
   "no_sources_found": "Ei vastaavia lähteitä",
@@ -2321,6 +2327,7 @@ const topologyMessagesFi = {
   "view_in_explorer": "Näytä selaimessa",
   "view_on_diagram": "Näytä kaaviossa",
   "view_in_constellation": "Näytä tähtikuviossa",
+  "view_on_map": "Näytä kartalla",
   "display_settings": "Näyttö",
   "status_animations": "Animoi tilamerkit",
   "supervision_settings": "Valvonta",
@@ -2456,6 +2463,7 @@ const topologyMessagesFi = {
     "observed": "Kelvollinen lukema",
     "missing": "Entiteetin tila puuttuu",
     "disabled": "Entiteetti pois käytöstä",
+    "unlisted": "Ei enää reitittimen luettelossa",
     "restored": "Odotetaan tuoretta lukemaa",
     "unavailable": "Entiteetti ei ole käytettävissä",
     "stale": "Lukema vanhentunut",
@@ -2485,6 +2493,7 @@ const topologyMessagesFi = {
     "powered_off": "Sammutettu",
     "sleeping": "Lepotilassa",
     "maintenance": "Huolto",
+    "away": "Poissa tai sammutettu",
     "unknown": "Ei tietoja"
   },
   "topology": "Topologia",

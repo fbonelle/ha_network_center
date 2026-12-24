@@ -33,7 +33,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
           if (generation !== epoch || !created.listeners.size) return;
           if (full.revision >= newestRevision) {
             recovering = false;
-            publish(full);
+            publish({...full, nodes: full.nodes.map(readableState)});
             return;
           }
         } catch {
@@ -58,7 +58,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
         epoch++;
         recovering = false;
         newestRevision = event.revision;
-        publish(event);
+        publish({...event, nodes: event.nodes.map(readableState)});
         return;
       }
       const previous = created.latest;
@@ -79,7 +79,11 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
         if (!Object.hasOwn(changes, node.node_id)) return node;
         const next: Record<string, unknown> = {...node, ...changes[node.node_id]};
         for (const field of event.node_removed?.[node.node_id] ?? []) delete next[field];
-        return next as unknown as TopologyNode;
+        const row = readableState(next as unknown as TopologyNode);
+        // The views are told the state the reader sees, whichever field changed it.
+        if (row.effective_status !== node.effective_status || "effective_status" in changes[node.node_id])
+          changes[node.node_id] = {...changes[node.node_id], effective_status: row.effective_status};
+        return row;
       }) : previous.nodes;
       publish({...previous, ...event.changes, nodes, revision:event.revision}, {...event, node_changes:changes});
     };

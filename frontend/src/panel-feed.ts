@@ -98,14 +98,17 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   const constellationHealthChanged = this.view === "network_map" && updates.some(([,fields]) =>
     "effective_status" in fields || "reason" in fields);
   if (constellationHealthChanged) console.debug("[ha_network_center] Updating constellation health and ring membership");
+  // The map keeps what it drew and changes only what differs: states, rooms and its legend.
+  const mapChanged = this.view === "network_graph" && updates.some(([,fields]) =>
+    "effective_status" in fields || "reason" in fields || "organization" in fields);
   const overviewChanged = (this.view === "overview" || this.view === "infrastructure") && updates.some(([,fields]) =>
     "effective_status" in fields || "mapAssociation" in fields);
-  if (full || constellationHealthChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
+  if (full || constellationHealthChanged || mapChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
       (this.view === "conflicts" && "wifi_security" in delta.changes) ||
       ((this.view === "overview" || this.view === "wifi") && "unknown_access_points" in delta.changes) ||
       (this.view === "infrastructure" && "address_plans" in delta.changes) ||
       (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields)) ||
-      ((this.view === "diagram" || this.view === "network_map") && previous.wan?.status !== snapshot.wan?.status)) {
+      ((this.view === "diagram" || this.view === "network_map" || this.view === "network_graph") && previous.wan?.status !== snapshot.wan?.status)) {
     this.render();
     return;
   }

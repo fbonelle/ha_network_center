@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection, Mapping
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -38,6 +39,7 @@ class MaintenanceState:
     global_maintenance_until: float | None
     hass: HomeAssistant
     last_answer: dict[UUID, float]
+    last_seen: dict[UUID, float]
     last_export: float | None
     last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
@@ -45,6 +47,8 @@ class MaintenanceState:
     link_unknown_since: dict[UUID, float]
     maintenance: dict[UUID, float | None]
     maintenance_store: Any
+    # When the write that waits is made; none while nothing waits.
+    _write_due: float | None
     snapshot: dict[str, Any]
     switched_off: dict[UUID, float]
     thresholds: dict[str, float]
@@ -108,18 +112,19 @@ class MaintenanceState:
                 continue
             switched_off[key] = since
         self.switched_off = switched_off
-        answers = data.get("last_answer", {})
-        self.last_answer = {}
-        for node_id, at in (answers.items() if isinstance(answers, dict) else ()):
-            try:
-                key = UUID(node_id)
-            except (AttributeError, TypeError, ValueError):
-                rejected += 1
-                continue
-            if is_finite(at):
-                self.last_answer[key] = at
-            else:
-                rejected += 1
+        self.last_answer, self.last_seen = {}, {}
+        for kept, name in ((self.last_answer, "last_answer"), (self.last_seen, "last_seen")):
+            times = data.get(name, {})
+            for node_id, at in (times.items() if isinstance(times, dict) else ()):
+                try:
+                    key = UUID(node_id)
+                except (AttributeError, TypeError, ValueError):
+                    rejected += 1
+                    continue
+                if is_finite(at):
+                    kept[key] = at
+                else:
+                    rejected += 1
         radios = data.get("last_radio", {})
         self.last_radio = {}
         for node_id, value in (radios.items() if isinstance(radios, dict) else ()):
@@ -190,6 +195,25 @@ class MaintenanceState:
                 rejected += 1
         return rejected
 
+    @callback
+    def save_kept(self, delay: float) -> None:
+        """Write what is kept here within ``delay`` seconds, together with what already waits.
+
+        Home Assistant's delayed write starts again at each request: the time of an answer, which
+        moves at every reading, would put off without end the maintenance an administrator has just
+        set. The earliest moment asked holds, and Home Assistant writes what waits when it stops.
+        """
+        due = monotonic() + delay
+        if self._write_due is not None and self._write_due <= due:
+            return
+        self._write_due = due
+        self.maintenance_store.async_delay_save(self._kept_to_write, delay)
+
+    def _kept_to_write(self) -> dict[str, Any]:
+        """What the store writes now: the next request is another write."""
+        self._write_due = None
+        return self.maintenance_payload()
+
     def maintenance_payload(self) -> dict[str, Any]:
         """Return the maintenance windows in their stored form."""
         return {
@@ -198,6 +222,7 @@ class MaintenanceState:
             "nodes": {str(node_id): until for node_id, until in self.maintenance.items()},
             "switched_off": {str(node_id): since for node_id, since in self.switched_off.items()},
             "last_answer": {str(node_id): at for node_id, at in self.last_answer.items()},
+            "last_seen": {str(node_id): at for node_id, at in self.last_seen.items()},
             "last_radio": {str(node_id): [ap, at] for node_id, (ap, at) in self.last_radio.items()},
             "last_link": {str(node_id): [link, at, band] for node_id, (link, at, band) in self.last_link.items()},
             "radio_seen": {str(node_id): [tracker, at] for node_id, (tracker, at) in self.radio_seen.items()},
@@ -218,6 +243,7 @@ class MaintenanceState:
             self.global_maintenance_until is not None and self.global_maintenance_until <= now
         )
         self.last_answer = {node_id: at for node_id, at in self.last_answer.items() if node_id in self.topology.nodes}
+        self.last_seen = {node_id: at for node_id, at in self.last_seen.items() if node_id in self.topology.nodes}
         self.last_radio = {node_id: (ap, at) for node_id, (ap, at) in self.last_radio.items()
                            if node_id in self.topology.nodes and UUID(ap) in self.topology.nodes
                            and now - at < self.thresholds[LAST_RADIO_DAYS] * 86400}
@@ -230,7 +256,7 @@ class MaintenanceState:
         if declared != self.switched_off:
             _LOGGER.info("Intentional power off removed with its equipment: count=%d", len(self.switched_off) - len(declared))
             self.switched_off = declared
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+            self.save_kept(1)
         if active != self.maintenance or expired_global:
             _LOGGER.info("Maintenance windows ended or removed: nodes=%d, global_expired=%s",
                          len(self.maintenance) - len(active), expired_global)
@@ -238,7 +264,7 @@ class MaintenanceState:
             if expired_global:
                 self.global_maintenance = False
                 self.global_maintenance_until = None
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+            self.save_kept(1)
 
     @callback
     def forget_removed(self) -> None:
@@ -252,7 +278,7 @@ class MaintenanceState:
         self.radio_changes.forget({key for key in (*self.radio_changes.held, *self.radio_changes.candidate) if key[1] in present})
         self.digests.forget_removed(present)
         self.forget_outages(present)
-        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        self.save_kept(1)
 
     @callback
     def set_maintenance(
@@ -269,7 +295,7 @@ class MaintenanceState:
             self.maintenance.pop(node_id, None)
         _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration_seconds=%s",
                      "network" if node_id is None else "node", enabled, duration if enabled else None)
-        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        self.save_kept(1)
         self.refresh()
 
     @callback
@@ -284,14 +310,14 @@ class MaintenanceState:
         if enabled != declared and (node := self.topology.nodes.get(node_id)) is not None:
             record_change(self.hass, self.entry_id, "switched_off" if enabled else "switched_off_withdrawn",
                           key=str(node_id), name=node.name, sources=["panel"], node=str(node_id))
-        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        self.save_kept(1)
         self.refresh()
 
     @callback
     def record_export(self) -> None:
         """Remember a YAML export and show its time at once, even while supervision is paused."""
         self.publish_fields(last_export=dt_util.utcnow().timestamp())
-        self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+        self.save_kept(1)
 
     def _entry_options(self, entry_id: str | None) -> Mapping[str, Any]:
         """Options of another integration's config entry, read only to explain missing evidence."""
@@ -308,7 +334,7 @@ class MaintenanceState:
             return False
         if observation and observation.reachable and not observation.service and observation.observed_at > since:
             self.switched_off.pop(node_id)
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 1)
+            self.save_kept(1)
             _LOGGER.info("Intentional power off ended: equipment answered again")
             if (node := self.topology.nodes.get(node_id)) is not None:
                 record_change(self.hass, self.entry_id, "switched_off_ended", key=str(node_id), name=node.name,

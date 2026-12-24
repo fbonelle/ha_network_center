@@ -28,10 +28,12 @@ DAY = 86400
 
 
 def runtime(*nodes):
-    return SimpleNamespace(topology=Topology(nodes or (ROUTER, SWITCH, LAMP, SENSOR, PRINTER, PLUGGED)),
+    fake = SimpleNamespace(topology=Topology(nodes or (ROUTER, SWITCH, LAMP, SENSOR, PRINTER, PLUGGED)),
                            last_link={}, _links_saved_at=0.0, link_unknown_since={}, _detected_links={},
                            radio_seen={}, source_states={},
-                           maintenance_store=MagicMock(), maintenance_payload=dict, thresholds=dict(DEFAULTS))
+                           maintenance_store=MagicMock(), thresholds=dict(DEFAULTS))
+    fake.save_kept = lambda delay: fake.maintenance_store.async_delay_save(dict, delay)
+    return fake
 
 
 def readings(**values):
@@ -383,7 +385,7 @@ class BridgedCableTests(TestCase):
         restored = bridged_runtime()
         rejected = Runtime._restore_links(restored, stored)
         self.assertEqual((restored.radio_seen, rejected), ({PHONE.node_id: ("device_tracker.phone", 1000.0)}, 3))
-        restored.last_answer, restored.last_radio, restored.switched_off, restored.maintenance = {}, {}, {}, {}
+        restored.last_answer, restored.last_seen, restored.last_radio, restored.switched_off, restored.maintenance = {}, {}, {}, {}, {}
         restored.global_maintenance, restored.global_maintenance_until, restored.last_export = False, None, None
         restored.attachments, restored.radio_changes = MagicMock(export=dict), MagicMock(export=list)
         self.assertEqual(Runtime.maintenance_payload(restored)["radio_seen"], {str(PHONE.node_id): ["device_tracker.phone", 1000.0]})

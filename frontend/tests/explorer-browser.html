@@ -517,11 +517,11 @@ try {
   const tab=view=>panelRoot.querySelector('nav [data-view="'+view+'"]');
   const mode=view=>panelRoot.querySelector('.view-switch [data-view-mode="'+view+'"]');
   const viewSwitch=panelRoot.querySelector(".view-switch");
-  // One Network tab holds the list, the explorer, the schematic and the constellation.
+  // One Network tab holds the list, the explorer, the schematic, the constellation and the map.
   // Infrastructure is the second tab, between the overview and the network.
   check(tab("overview").nextElementSibling===tab("infrastructure") && tab("infrastructure").nextElementSibling===tab("topology") &&
     tab("topology").nextElementSibling===tab("wifi") && tab("wifi").nextElementSibling===tab("quality") &&
-    !tab("diagram") && !tab("explorer") && !tab("network_map"),"panel navigation order");
+    !tab("diagram") && !tab("explorer") && !tab("network_map") && !tab("network_graph"),"panel navigation order");
   const openMode=(group,view)=>{
     tab(group).click();
     check(viewSwitch.getClientRects().length && mode(view).getClientRects().length,"view switch for "+group);
@@ -644,7 +644,7 @@ try {
   check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Rattacher à…":"Attach to…"),"attachment action in the sub-view bar");
   // The details offer the same device in the other graph views.
   const links=[...embedded.shadowRoot.querySelectorAll(".inspector-views [data-view-link]")].map(b=>b.dataset.viewLink);
-  check(links.join()==="diagram,network_map","details link to the schematic and the constellation");
+  check(links.join()==="diagram,network_map,network_graph","details link to the schematic, the constellation and the map");
   // In the panel the details column stays reserved: selecting never resizes the columns.
   const columnWidth=()=>[...tree.querySelectorAll(".explorer-column")].at(-1).getBoundingClientRect().width;
   const selectedWidth=columnWidth();
@@ -670,9 +670,9 @@ try {
   const clientOffset=offset();
   check(branchScroll>0,"panel fixture must scroll");
   mapTab.click();await settle();
-  // The Network tab's switch offers its four views together.
-  check(["topology","explorer","diagram","network_map"].every(view=>mode(view).getClientRects().length) &&
-    mode("network_map").textContent===(fr?"Constellation":"Constellation"),"map switch scope");
+  // The Network tab's switch offers its five views together.
+  check(["topology","explorer","diagram","network_map","network_graph"].every(view=>mode(view).getClientRects().length) &&
+    mode("network_map").textContent===(fr?"Constellation":"Constellation") && mode("network_graph").textContent===(fr?"Carte":"Map"),"map switch scope");
   const map=panelRoot.querySelector("network-center-constellation-card"), constellation=map.shadowRoot;
   // The banner counts the clients waiting for an access point and opens one question per client.
   const banner=constellation.querySelector(".constellation-banner button");

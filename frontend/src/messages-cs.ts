@@ -174,7 +174,7 @@ const topologyMessagesCs = {
       "availability": "Zelená dostupnost musí zůstat nad oranžovou."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Naposledy viděno", 
     "group": "Bez zpráv",
     "header_one": "{count} bez zpráv",
     "header_few": "{count} bez zpráv",
@@ -2002,6 +2002,7 @@ const topologyMessagesCs = {
     "overview": "Souhrn sítě se zobrazeními na kartách",
     "home": "Pouze souhrn sítě, bez zobrazení na kartách",
     "explorer": "Sledovat větev, sloupec po sloupci",
+    "network_graph": "Všechna zařízení a jejich spojení, která lze prsty posouvat a přibližovat",
     "network_map": "Celá síť na první pohled, uzel po uzlu",
     "topology": "Zařízení ve svém fyzickém stromu",
     "diagram": "Schéma spojení a stavů",
@@ -2023,6 +2024,7 @@ const topologyMessagesCs = {
   "card_controls": {
     "view_settings": "Nastavení zobrazení a filtry",
     "fullscreen": "Celá obrazovka",
+    "fullscreen_exit": "Ukončit celou obrazovku",
     "remember_navigation": "Pamatovat si navigaci",
     "title": "Nadpis",
     "density": "Hustota",
@@ -2263,6 +2265,7 @@ const topologyMessagesCs = {
     "list": "Seznam",
     "explorer": "Průzkumník",
     "schematic": "Schéma",
+    "graph": "Mapa",
     "map": "Konstelace"
   },
   "nav_parent": "Nadřazené",
@@ -2317,6 +2320,7 @@ const topologyMessagesCs = {
       "sleeping": "Spí",
       "maintenance": "Údržba",
       "powered_off": "Vypnuté",
+      "away": "Pryč nebo vypnuto",
       "unknown": "Neznámý"
     }
   },
@@ -2331,6 +2335,8 @@ const topologyMessagesCs = {
   },
   "explorer_unassigned": "Žádný určený přístupový bod",
   "network_map": "Konstelace sítě",
+  "network_graph": "Mapa sítě",
+  "graph": {"show": "Zobrazit nebo skrýt na mapě", "physics": "Automatické rozložení", "names": "Názvy"},
   "to_enable": "K zapnutí",
   "source_status": "Stav",
   "no_sources_found": "Žádné odpovídající zdroje",
@@ -2493,6 +2499,7 @@ const topologyMessagesCs = {
   "view_in_explorer": "Zobrazit v průzkumníku",
   "view_on_diagram": "Zobrazit ve schématu",
   "view_in_constellation": "Zobrazit v konstelaci",
+  "view_on_map": "Zobrazit na mapě",
   "display_settings": "Zobrazení",
   "status_animations": "Animovat ukazatele stavu",
   "supervision_settings": "Dohled",
@@ -2629,6 +2636,7 @@ const topologyMessagesCs = {
     "observed": "Platné čtení",
     "missing": "Chybí stav entity",
     "disabled": "Entita zakázána",
+    "unlisted": "Už není v seznamu routeru",
     "restored": "Čeká se na živé čtení",
     "unavailable": "Entita nedostupná",
     "stale": "Čtení vypršelo",
@@ -2658,6 +2666,7 @@ const topologyMessagesCs = {
     "powered_off": "Vypnuté",
     "sleeping": "Spí",
     "maintenance": "Údržba",
+    "away": "Pryč nebo vypnuto",
     "unknown": "Bez zpráv"
   },
   "topology": "Topologie",

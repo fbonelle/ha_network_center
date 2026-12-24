@@ -174,7 +174,7 @@ const topologyMessagesPl = {
       "availability": "Zielona dostępność musi pozostać powyżej pomarańczowej."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Ostatnio widziane", 
     "group": "Brak wieści",
     "header_one": "{count} bez wieści",
     "header_few": "{count} bez wieści",
@@ -2002,6 +2002,7 @@ const topologyMessagesPl = {
     "overview": "Podsumowanie sieci z widokami na kartach",
     "home": "Samo podsumowanie sieci, bez widoków na kartach",
     "explorer": "Podążaj za gałęzią, kolumna po kolumnie",
+    "network_graph": "Wszystkie urządzenia i ich połączenia, przesuwane i powiększane palcami",
     "network_map": "Cała sieć na jeden rzut oka, węzeł po węźle",
     "topology": "Urządzenia w ich fizycznym drzewie",
     "diagram": "Schemat połączeń i stanów",
@@ -2023,6 +2024,7 @@ const topologyMessagesPl = {
   "card_controls": {
     "view_settings": "Ustawienia widoku i filtry",
     "fullscreen": "Pełny ekran",
+    "fullscreen_exit": "Zamknij pełny ekran",
     "remember_navigation": "Zapamiętaj nawigację",
     "title": "Tytuł",
     "density": "Gęstość",
@@ -2263,6 +2265,7 @@ const topologyMessagesPl = {
     "list": "Lista",
     "explorer": "Eksplorator",
     "schematic": "Schemat",
+    "graph": "Mapa",
     "map": "Konstelacja"
   },
   "nav_parent": "Nadrzędne",
@@ -2317,6 +2320,7 @@ const topologyMessagesPl = {
       "sleeping": "Uśpione",
       "maintenance": "Konserwacja",
       "powered_off": "Wyłączone",
+      "away": "Nieobecne lub wyłączone",
       "unknown": "Nieznane"
     }
   },
@@ -2331,6 +2335,8 @@ const topologyMessagesPl = {
   },
   "explorer_unassigned": "Brak ustalonego punktu dostępowego",
   "network_map": "Konstelacja sieci",
+  "network_graph": "Mapa sieci",
+  "graph": {"show": "Pokaż lub ukryj na mapie", "physics": "Układ automatyczny", "names": "Nazwy"},
   "to_enable": "Do włączenia",
   "source_status": "Stan",
   "no_sources_found": "Brak pasujących źródeł",
@@ -2493,6 +2499,7 @@ const topologyMessagesPl = {
   "view_in_explorer": "Pokaż w eksploratorze",
   "view_on_diagram": "Pokaż na schemacie",
   "view_in_constellation": "Pokaż w konstelacji",
+  "view_on_map": "Pokaż na mapie",
   "display_settings": "Wyświetlanie",
   "status_animations": "Animuj wskaźniki stanu",
   "supervision_settings": "Nadzór",
@@ -2629,6 +2636,7 @@ const topologyMessagesPl = {
     "observed": "Prawidłowy odczyt",
     "missing": "Brak stanu encji",
     "disabled": "Encja wyłączona",
+    "unlisted": "Nie ma go już na liście routera",
     "restored": "Oczekiwanie na odczyt na żywo",
     "unavailable": "Encja niedostępna",
     "stale": "Odczyt wygasł",
@@ -2658,6 +2666,7 @@ const topologyMessagesPl = {
     "powered_off": "Wyłączone",
     "sleeping": "Uśpione",
     "maintenance": "Konserwacja",
+    "away": "Nieobecne lub wyłączone",
     "unknown": "Brak wieści"
   },
   "topology": "Topologia",

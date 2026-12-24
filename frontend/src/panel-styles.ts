@@ -30,7 +30,7 @@ const panelStyleSheet = `
       .incident-controls:not([hidden]) {display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
       .device-controls select, .incident-controls select {margin:0; padding:5px 7px; border-radius:6px;
         color:inherit; background:var(--topology-surface); border:1px solid var(--divider-color); max-width:100%}
-      :is(.device-controls,.incident-controls) select.filter-source {display:none}
+      :is(.device-controls,.incident-controls) select.filter-source,.device-controls[data-search-only] .filter-chips {display:none}
       /* Filter chips: a wrapped row under the search, one group per filter. */
       .filter-chips {flex:1 1 100%; display:flex; flex-wrap:wrap; gap:6px 14px}
       .filter-chips:empty {display:none}
@@ -575,9 +575,10 @@ const panelStyleSheet = `
       :host([data-embedded]) .workspace .inspector:not([hidden]) {max-height:100%;overflow:auto}
       /* In the panel a drawing keeps a useful height on a short window: the view then
          scrolls as a whole instead of squeezing the drawing into what is left. */
-      :host([data-embedded]) .workspace:has(.constellation-view,.diagram-viewport:not([hidden])) {overflow:auto}
+      :host([data-embedded]) .workspace:has(.constellation-view,.graph-stage,.diagram-viewport:not([hidden])) {overflow:auto}
       :host([data-embedded]) .workspace :is(.constellation-view,.diagram-viewport) {flex:1 0 min(30rem,62dvh)}
-      :host([data-embedded]) .workspace :is(.scroll-list:has(> .constellation-frame),.constellation-frame,.diagram-stage) {flex:1 0 auto}
+      :host([data-embedded]) .workspace .graph-stage {flex:1 0 min(18rem,44dvh)}
+      :host([data-embedded]) .workspace :is(.scroll-list:has(> :is(.constellation-frame,.graph-frame)),.constellation-frame,.graph-frame,.diagram-stage) {flex:1 0 auto}
       /* The overview is a stack of blocks, not one long list: a card without a set height
          grows with it, as Lovelace cards do, and scrolls inside only once its rows are
          fixed. Lists and drawings keep their own scrolling under a fixed header. */
@@ -614,10 +615,20 @@ const panelStyleSheet = `
       .view-settings {margin:2px 0 6px;padding:0 6px;color:var(--secondary-text-color)}
       .view-settings summary {cursor:pointer;width:fit-content;padding:6px 10px;border-radius:16px;font-size:var(--nc-font-s)}
       .view-settings[open] summary {background:color-mix(in srgb,var(--topology-accent) 8%,var(--topology-surface))}
-      .full-view:not([hidden]) {border-radius:24px;justify-self:end;color:var(--topology-accent)}
+      .full-view[data-kind="words"]:not([hidden]) {border-radius:24px;justify-self:end;color:var(--topology-accent)}
       /* Full screen has nothing behind the card: the dashboard background takes that place,
-         so a theme with translucent cards stays readable. */
-      :host(:fullscreen){box-sizing:border-box;background:var(--lovelace-background,var(--primary-background-color,Canvas));padding:12px;height:100dvh;overflow:auto}
+         so a theme with translucent cards stays readable. The view covers the page the same way
+         where the browser gives no full screen, clear of a phone's notch and home bar. */
+      :host(:is(:fullscreen,[data-covering])) {box-sizing:border-box;position:fixed;inset:0;z-index:10;margin:0;border:0;border-radius:0;
+        width:100vw;max-width:none;height:100dvh;max-height:none;overflow:auto;overscroll-behavior:contain;
+        color:var(--primary-text-color);background:var(--lovelace-background,var(--primary-background-color,Canvas));
+        padding:max(12px,var(--safe-area-inset-top,env(safe-area-inset-top,0px))) max(12px,var(--safe-area-inset-right,env(safe-area-inset-right,0px)))
+          max(12px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))) max(12px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)))}
+      /* On the whole screen a drawing gets the room: the title, the settings, the clients to
+         place and, on a small screen, the legend come back with the page. */
+      :host([data-full-drawing]) {background-image:linear-gradient(var(--topology-surface),var(--topology-surface))}
+      :host([data-full-drawing]) :is(.card-header,.view-settings,.device-controls,.constellation-banner) {display:none}
+      @media(max-width:700px),(max-height:500px) {:host([data-full-drawing]) .constellation-legend {display:none}}
       @keyframes port-activity {50%{box-shadow:inset 0 -3px var(--topology-accent),0 0 0 3px color-mix(in srgb,var(--topology-accent) 15%,transparent)}}
       @keyframes branch-in {from{opacity:.65;translate:0 4px}}
       @keyframes wire-glow {50%{stroke:var(--topology-accent);stroke-width:3}}

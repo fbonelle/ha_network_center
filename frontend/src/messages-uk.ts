@@ -174,7 +174,7 @@ const topologyMessagesUk = {
       "availability": "Зелена доступність має бути вищою за помаранчеву."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Востаннє помічено", 
     "group": "Немає новин",
     "header_one": "{count} без новин",
     "header_few": "{count} без новин",
@@ -2002,6 +2002,7 @@ const topologyMessagesUk = {
     "overview": "Підсумок мережі з виглядами на вкладках",
     "home": "Лише підсумок мережі, без виглядів на вкладках",
     "explorer": "Простежити гілку, стовпець за стовпцем",
+    "network_graph": "Усі пристрої та їхні з’єднання, які можна рухати й масштабувати пальцями",
     "network_map": "Уся мережа одним поглядом, вузол за вузлом",
     "topology": "Пристрої в їхньому фізичному дереві",
     "diagram": "Схема з’єднань і станів",
@@ -2023,6 +2024,7 @@ const topologyMessagesUk = {
   "card_controls": {
     "view_settings": "Налаштування вигляду та фільтри",
     "fullscreen": "На весь екран",
+    "fullscreen_exit": "Вийти з повного екрана",
     "remember_navigation": "Запам’ятовувати навігацію",
     "title": "Заголовок",
     "density": "Щільність",
@@ -2263,6 +2265,7 @@ const topologyMessagesUk = {
     "list": "Список",
     "explorer": "Провідник",
     "schematic": "Схема",
+    "graph": "Карта",
     "map": "Сузір’я"
   },
   "nav_parent": "Батьківський",
@@ -2317,6 +2320,7 @@ const topologyMessagesUk = {
       "sleeping": "Спить",
       "maintenance": "Обслуговування",
       "powered_off": "Вимкнений",
+      "away": "Відсутній або вимкнений",
       "unknown": "Невідомо"
     }
   },
@@ -2331,6 +2335,8 @@ const topologyMessagesUk = {
   },
   "explorer_unassigned": "Немає визначеної точки доступу",
   "network_map": "Сузір’я мережі",
+  "network_graph": "Карта мережі",
+  "graph": {"show": "Показати або сховати на карті", "physics": "Автоматичне розташування", "names": "Назви"},
   "to_enable": "Потрібно ввімкнути",
   "source_status": "Стан",
   "no_sources_found": "Немає відповідних джерел",
@@ -2493,6 +2499,7 @@ const topologyMessagesUk = {
   "view_in_explorer": "Показати в провіднику",
   "view_on_diagram": "Показати на схемі",
   "view_in_constellation": "Показати в сузір’ї",
+  "view_on_map": "Показати на карті",
   "display_settings": "Показ",
   "status_animations": "Анімувати індикатори стану",
   "supervision_settings": "Нагляд",
@@ -2629,6 +2636,7 @@ const topologyMessagesUk = {
     "observed": "Дійсне читання",
     "missing": "Стан сутності відсутній",
     "disabled": "Сутність вимкнено",
+    "unlisted": "Більше немає у списку маршрутизатора",
     "restored": "Очікування живого читання",
     "unavailable": "Сутність недоступна",
     "stale": "Читання застаріло",
@@ -2658,6 +2666,7 @@ const topologyMessagesUk = {
     "powered_off": "Вимкнений",
     "sleeping": "Спить",
     "maintenance": "Обслуговування",
+    "away": "Відсутній або вимкнений",
     "unknown": "Немає новин"
   },
   "topology": "Топологія",
