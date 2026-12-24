@@ -150,7 +150,7 @@ class NetworkExplorer {
       text.className = "explorer-text";
       const name = document.createElement("span");
       name.className = "explorer-name";
-      name.textContent = node.name;
+      writeName(name, node.name);
       // Under the name: the IP address (the MAC address when no IP is known), then the link medium
       // and speed. A state other than online comes first on that line, so the name keeps the whole
       // width; the link is then left to the record.

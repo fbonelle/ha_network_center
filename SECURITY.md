@@ -28,7 +28,7 @@ Address sources other than the sweep and the identification probes are passive: 
 
 ## What a notification carries
 
-Notifications leave through Home Assistant's own notify services, to the recipients an administrator chooses; without a recipient they stay in Home Assistant. The notification of a new device, off by default, carries what the inventory knows of it: its name, manufacturer and model, its IP and MAC addresses, the access point or router that sees it and the name of the Wi-Fi network. The other alerts carry the name of the equipment, and an address change its two addresses. A recipient such as an email account, a push service or an ntfy server outside the home therefore receives them: choose recipients you would let read them.
+Notifications leave through Home Assistant's own notify services, to the recipients an administrator chooses; without a recipient they stay in Home Assistant. The notification of a new device, off by default, carries what the inventory knows of it: its name, manufacturer and model, its IP and MAC addresses, the access point or router that sees it and the name of the Wi-Fi network. The other alerts carry the name of the equipment, that of its parent and the count of those behind it, and an address change its two addresses. A recipient such as an email account, a push service or an ntfy server outside the home therefore receives them: choose recipients you would let read them.
 
 Logs carry counts, classifications and error types only: no device name, entity or registry identifier, IP or MAC address, network name, BSSID, credential or document content, in the Home Assistant log or in the browser console.
 

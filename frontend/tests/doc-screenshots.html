@@ -255,11 +255,17 @@ const rules = [
   {scope: "label:cameras", kind: "label", name: fr ? "Caméras" : "Cameras", known: true, minutes: 10, connected: true},
   {scope: "area:cellar", kind: "area", name: fr ? "Cave" : "Cellar", known: true, minutes: 0, digest: true, quiet_start: "22:00", quiet_end: "07:00"},
   {scope: "network:router", kind: "network", name: names[1], known: true, minutes: 30}];
+// What the backend tells its subscribers: a scenario changes the snapshot, then publishes it.
+const feeds = new Set();
+// What the backend tells between two whole snapshots: the fields that changed, and the rows'.
+const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, changes, {revision: snapshot.revision + 1});
+  for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
+const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
 const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris"},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
-  connection: {subscribeMessage: async callback => { callback(snapshot); return () => {}; }},
+  connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
   callWS: async message => {
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
@@ -285,11 +291,21 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       // Observing a selection ends the incident of the one that does not answer.
       case "ha_network_center/tracking_preview": return {closes: message.node_ids.filter(id => id === "printer"), opens: []};
       case "ha_network_center/alert_rules": return {rules};
+      // Each answer to an alert setting comes back through the snapshot, as from the backend.
+      case "ha_network_center/set_alerts": {
+        (window.sent ??= []).push(message);
+        const {type, quiet, ...changed} = message;
+        snapshot.alert_settings = {...snapshot.alert_settings, ...changed, ...(quiet !== undefined ? {quiet_start: quiet?.[0] ?? null, quiet_end: quiet?.[1] ?? null} : {})};
+        publish({});
+        return snapshot.alert_settings;
+      }
+      case "ha_network_center/drop_address": (window.sent ??= []).push(message); window.addressDropped = true; return {};
       case "ha_network_center/delivery_status": return {last: {at: now - 5400, purpose: "alert", outcome: "delivered"}};
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
-      case "ha_network_center/get_node": return {node: {signal_at: now - 40, former_macs: message.node_id === "nas" && params.get("check") === "former"
+      case "ha_network_center/get_node": return {node: {signal_at: now - 40, former_macs: message.node_id === "nas" && ["former", "alerting"].includes(params.get("check")) && !window.addressDropped
         ? [{mac: "02:00:5e:10:00:0e", seen_at: now - 34 * 86400}] : []}};
       case "ha_network_center/known_device":
+        (window.sent ??= []).push(message);
         inventory.rows = inventory.rows.filter(row => row.key !== message.key || !message.same).map(row => row.key === message.key ? {...row, known_as: undefined} : row);
         return {};
       case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
@@ -426,7 +442,7 @@ if (cardViews[view]) {
     // A dark system scheme shows the cards in Home Assistant's dark theme, as the panel does.
     if (view === "card-dark" || matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
     // The inconsistencies card shows a client declared on Wi-Fi that its router reports as wired.
-    if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference", "reported_wired"];
+    if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["reported_wired"];
     // The header of a card shows the Internet access and its latest measurements.
     snapshot.wan = {status: "online", access: "xgs-pon", quality: {download: "observed", upload: "observed", latency: "observed"},
       metrics: {download: {value: 218, unit: "Mbit/s"}, upload: {value: 83, unit: "Mbit/s"}, latency: {value: 12, unit: "ms"}}, line_entities: []};
@@ -780,6 +796,79 @@ if (cardViews[view]) {
     if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
       throw new Error("The record does not name what the inventory holds");
   }
+  if (view === "administration" && params.get("check") === "alerting") {
+    // Alerts nobody receives are the first things to do; what decides them opens over the tab.
+    const card = title => [...root.querySelectorAll(".nc-todo-card")].find(item => item.querySelector("h3").textContent.includes(title));
+    const press = (host, text) => {
+      const button = [...host.querySelectorAll("button")].find(item => item.textContent.includes(text));
+      if (!button) throw new Error("No command " + text + " in: " + host.textContent.slice(0, 200));
+      button.focus();
+      button.click();
+    };
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const missed = card(fr ? "n’a pas reçu 2 alertes" : "has not received 2 alerts");
+    const local = card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant");
+    must(missed && local && missed.dataset.tone === "critical" && missed.compareDocumentPosition(local) & 4,
+      "To do must start with the alerts nobody received: " + [...root.querySelectorAll(".nc-todo-card h3")].map(item => item.textContent).join(" | "));
+    root.querySelector('.nc-workshop [role="tab"][data-tab="todo"]').click();
+    let drawer = 0;
+    document.addEventListener("hass-show-notifications", () => { drawer++; });
+    press(missed, fr ? "Voir les alertes" : "See the alerts");
+    must(drawer === 1, "The alerts must open in Home Assistant's own list");
+    press(local, fr ? "Choisir un destinataire" : "Choose a recipient");
+    await settle(200);
+    const dialog = [...root.querySelectorAll("dialog[open]")].find(item => item.querySelector(".nc-alerts"));
+    must(dialog && root.querySelector(".nc-workshop") && !root.querySelector(".nc-workshop").hidden, "The alert settings must open over Administration");
+    const add = dialog.querySelector('[data-control="add"]');
+    add.value = "notify.mobile_demo";
+    add.dispatchEvent(new Event("change"));
+    await settle(200);
+    must(JSON.stringify(window.sent.at(-1)) === JSON.stringify({type: "ha_network_center/set_alerts", targets: ["notify.mobile_demo"]})
+      && dialog.querySelector(".recipient-chip"), "A recipient chosen in the window must be saved: " + JSON.stringify(window.sent));
+    dialog.querySelector(".nc-dialog-close").click();
+    await settle(200);
+    must(!card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant"), "A recipient ends the question");
+    publish({alert_settings: {...snapshot.alert_settings, targets: []}, alerts_unreached: []});
+    await settle(200);
+    press(card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant"), fr ? "Cela me convient" : "That suits me");
+    await settle(200);
+    must(window.sent.at(-1).accepted === true && !card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant"), "The answer must end the question");
+    // The panel says that nothing is saved any more, and that it runs an older version than the integration.
+    const notices = root.querySelector(".panel-notices");
+    must(notices.hidden, "No notice without a reason");
+    publishDelta({storage_failed_at: now - 600, version: "2099.1.0.0"});
+    await settle(200);
+    const shown = [...notices.querySelectorAll(".panel-notice")];
+    must(shown.length === 2 && shown[0].getAttribute("role") === "alert" && shown[0].textContent.includes(fr ? "ne peut plus rien enregistrer" : "can no longer save anything")
+      && shown[1].textContent.includes("2099.1.0.0") && shown[1].querySelector("button"), "The two notices must be told: " + notices.textContent);
+    publishDelta({storage_failed_at: null, version: undefined});
+    await settle(200);
+    must(notices.hidden, "The notices must leave with their reason");
+    // The record of an equipment says whom its absence alerts, why, and leads to what decides it; a former address leaves it.
+    const panel = document.querySelector("ha-network-center-panel");
+    const record = async node => {
+      panel.showRecord(node);
+      await settle(500);
+      const host = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+      must(host, "The record did not open");
+      return host;
+    };
+    const alertLine = host => [...host.querySelectorAll("dt")].find(item => item.textContent === (fr ? "Alerte" : "Alert"))?.nextElementSibling;
+    const router = await record("router");
+    must(/5\smin/.test(alertLine(router)?.textContent), "The record must say its alert: " + alertLine(router)?.textContent);
+    publishDelta({}, {router: {alert: {minutes: 0, targets: [], reason: "rule"}}});
+    await settle(200);
+    must(alertLine(router)?.textContent.includes(fr ? "sa règle ne demande pas d’alerte d’absence" : "its rule asks for no absence alert"),
+      "An important equipment a rule silences must say so");
+    const nas = await record("nas");
+    must(/5\smin/.test(alertLine(nas)?.textContent) && alertLine(nas).textContent.includes(fr ? "Mobile de démo" : "Demo phone") && alertLine(nas).querySelector("button"),
+      "The record must say after how long and whom its absence alerts: " + alertLine(nas)?.textContent);
+    must(nas.textContent.includes("02:00:5E:10:00:0E"), "The record must show the former address: " + nas.querySelector("dl")?.textContent.slice(0, 500));
+    press(nas, fr ? "Retirer cette adresse" : "Take this address out");
+    await settle(400);
+    must(window.sent.at(-1).type === "ha_network_center/drop_address" && window.sent.at(-1).mac === "02:00:5e:10:00:0e" && !nas.textContent.includes("02:00:5E:10:00:0E"),
+      "A former address must leave the record: " + JSON.stringify(window.sent.at(-1)));
+  }
   if (view === "linkquestion") {
     // Administration places the devices nothing describes, in one window that asks each its question.
     const card = [...root.querySelectorAll(".nc-todo-card")].find(item => /^(Appareils à placer|Devices to place)/.test(item.querySelector("h3").textContent));
@@ -803,7 +892,35 @@ if (cardViews[view]) {
     if (!line) throw new Error("The new device does not wait in the review queue");
     line.click();
     await settle(400);
-    if (!root.querySelector("dialog[open] [data-known]")) throw new Error("The window does not ask whether it is the known device");
+    const dialog = root.querySelector("dialog.inventory-record[open]"), choice = answer => dialog.querySelector('[data-known="' + answer + '"]');
+    if (!choice("same")) throw new Error("The window does not ask whether it is the known device");
+    if (params.get("check") === "answers") {
+      // Nothing is chosen in advance; "another device" asks no more and offers the usual answers,
+      // "the same" is said by a result.
+      const save = () => dialog.querySelector('.nc-dialog-footer [data-kind="primary"]');
+      if (dialog.querySelector("input:checked") || !save().disabled) throw new Error("Nothing may be chosen in advance");
+      const kept = inventory.rows;
+      choice("other").click();
+      await settle(100);
+      if (root.activeElement !== choice("other") || save().disabled) throw new Error("The answer must keep the focus and allow Save");
+      save().click();
+      await settle(400);
+      if (window.sent.at(-1).same !== false || choice("same") || !dialog.querySelector('input[name^="fate-"]')) throw new Error("Another device must get the usual question: " + dialog.textContent.slice(0, 300));
+      inventory.rows = kept;
+      dialog.querySelector(".nc-dialog-close").click();
+      await settle(200);
+      const panel = document.querySelector("ha-network-center-panel");
+      await panel.networkInventory.load();
+      await settle(200);
+      [...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes("phone-demo")).click();
+      await settle(400);
+      choice("same").click();
+      await settle(100);
+      save().click();
+      await settle(400);
+      if (window.sent.at(-1).same !== true || window.sent.at(-1).node_id !== "phone1") throw new Error("The same device must be answered for its equipment: " + JSON.stringify(window.sent.at(-1)));
+      if (!root.textContent.includes(fr ? "Téléphone 1 a pris sa nouvelle adresse MAC" : "Phone 1 took its new MAC address")) throw new Error("The answer must be told");
+    }
   }
   if (view === "uses") {
     const panel = document.querySelector("ha-network-center-panel");

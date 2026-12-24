@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Sannsynligvis et grensesnitt på {name}"
     },
+    "new_device_known": {
+      "message": "Sannsynligvis {name}, allerede kjent: samme navn, ny privat MAC-adresse"
+    },
     "new_device_private": {
       "message": "Privat MAC-adresse: det kan være en enhet du allerede kjenner"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Forsinkelse i minutter (0 = av). Eksempel: NAS 5, gressklipper 1440.",
-              "absence_notify_target": "La feltet stå tomt for et vedvarende varsel i Home Assistant."
+              "absence_notify_target": "La feltet stå tomt for å bruke de felles mottakerne (Konfigurasjon › Varsler)."
             }
           },
           "wifi": {

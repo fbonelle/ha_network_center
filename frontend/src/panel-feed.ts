@@ -116,6 +116,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
     }
   }
   if ("lan" in delta.changes || "wan" in delta.changes) this.renderOverview();
+  if (this.manage) this.renderNotices();
   if (this.selection === "wan" && "wan" in delta.changes) this.renderInternetDetails();
   if (isPanelPage(this.view) || (this.manage && this.view === "conflicts")) this.renderMaintenance();
   if (this.manage) return;

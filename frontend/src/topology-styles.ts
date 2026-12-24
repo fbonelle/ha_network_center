@@ -104,6 +104,12 @@ function writeParts(target: HTMLElement, text: string) {
   }));
 }
 
+/** Writes the name of an equipment. One still named by its MAC address breaks between two pairs, never inside one. */
+function writeName(target: HTMLElement, name: string) {
+  target.replaceChildren(...(/^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(name)
+    ? name.split(/(?<=:)/).flatMap((pair, index) => index ? [document.createElement("wbr"), pair] : [pair]) : [name]));
+}
+
 function statusPill(state: string, text: string) {
   const pill = document.createElement("span");
   pill.className = "status-pill";

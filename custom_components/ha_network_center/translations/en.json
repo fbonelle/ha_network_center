@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Probably an interface of {name}"
     },
+    "new_device_known": {
+      "message": "Probably {name}, already known: same name, new private MAC address"
+    },
     "new_device_private": {
       "message": "Private MAC address: this may be a device you already know"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Delay in minutes (0 = off). Example: NAS 5, mower 1440.",
-              "absence_notify_target": "Leave empty for a persistent Home Assistant notification."
+              "absence_notify_target": "Leave empty to use the common recipients (Configuration › Alerts)."
             }
           },
           "wifi": {

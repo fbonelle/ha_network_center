@@ -20,6 +20,7 @@ from .address_alerts import BACKBONE_ROLES
 if TYPE_CHECKING:
     from uuid import UUID
 
+    from .models import Node
     from .topology import Topology
 
 ALERT_TARGETS = "alert_targets"
@@ -103,12 +104,18 @@ def _minutes(options: Mapping[str, Any], key: str) -> int:
     return default
 
 
+def allowed_absence(node: Node) -> bool:
+    """Whether the silence of an equipment is normal: declared intermittent, without a check-in it could miss."""
+    return node.sleepy and node.expected_checkin_interval is None
+
+
 def important_nodes(topology: Topology) -> frozenset[UUID]:
     """The equipment whose absence is told without a rule.
 
     The backbone (gateways, routers, switches, access points, and whatever carries other
-    equipment) and the critical equipment. An observed or ignored one never alerts.
+    equipment) and the critical equipment. An observed or ignored one never alerts, nor one whose
+    silence is normal: only a delay somebody chose tells that one.
     """
     carriers: Collection[UUID] = {node.parent_id for node in topology.nodes.values() if node.parent_id is not None}
-    return frozenset(key for key, node in topology.nodes.items() if node.importance != "ignored" and (
+    return frozenset(key for key, node in topology.nodes.items() if node.importance != "ignored" and not allowed_absence(node) and (
         node.importance == "critical" or node.node_type in BACKBONE_ROLES or key in carriers))

@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Waarschijnlijk een interface van {name}"
     },
+    "new_device_known": {
+      "message": "Waarschijnlijk {name}, al bekend: zelfde naam, nieuw privé-MAC-adres"
+    },
     "new_device_private": {
       "message": "Privé-MAC-adres: mogelijk kent u dit apparaat al"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Wachttijd in minuten (0 = uit). Voorbeeld: NAS 5, grasmaaier 1440.",
-              "absence_notify_target": "Laat leeg voor een permanente melding in Home Assistant."
+              "absence_notify_target": "Laat leeg om de gemeenschappelijke ontvangers te gebruiken (Configuratie › Waarschuwingen)."
             }
           },
           "wifi": {

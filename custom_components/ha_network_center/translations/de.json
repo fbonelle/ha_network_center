@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Wahrscheinlich eine Schnittstelle von {name}"
     },
+    "new_device_known": {
+      "message": "Wahrscheinlich {name}, bereits bekannt: gleicher Name, neue private MAC-Adresse"
+    },
     "new_device_private": {
       "message": "Private MAC-Adresse: Möglicherweise kennen Sie dieses Gerät bereits"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Wartezeit in Minuten (0 = aus). Beispiel: NAS 5, Mäher 1440.",
-              "absence_notify_target": "Leer lassen für eine dauerhafte Home Assistant-Benachrichtigung."
+              "absence_notify_target": "Leer lassen, um die gemeinsamen Empfänger zu verwenden (Konfiguration › Warnungen)."
             }
           },
           "wifi": {

@@ -895,11 +895,12 @@ class AddressMonitor(Interruptible):
                     runtime.request_refresh(None)
             return len(done)
 
-    def leave_out(self, node: str, mac: str) -> None:
-        """Keep a former address out of a record: the next readings do not give it back while nothing sees it."""
+    async def leave_out(self, node: str, macs: Collection[str]) -> None:
+        """Keep former addresses out of a record: the next readings do not give them back while nothing sees them."""
         state = self.nodes.setdefault(node, {})
-        state["left_out"] = sorted({*state.get("left_out", ()), mac})
-        state["mac_seen"] = {known: at for known, at in state.get("mac_seen", {}).items() if known != mac}
+        state["left_out"] = sorted({*state.get("left_out", ()), *macs})
+        state["mac_seen"] = {known: at for known, at in state.get("mac_seen", {}).items() if known not in macs}
+        await self._save_erased()
 
     async def forget(self, removed: Collection[str], devices: Iterable[Sequence[str]], ips: Collection[str] = ()) -> None:
         """Erase the addresses and names of removed records, and what the probes obtained for each device.
@@ -912,12 +913,18 @@ class AddressMonitor(Interruptible):
         """
         self.unknown = [item for item in self.unknown if item["ip"] not in ips]
         known = [self.nodes.pop(key, None) for key in removed]
-        if any([self.probes.forget(macs) for macs in devices] + [state is not None for state in known]) and not self.closed:
-            try:
-                await self.writes.save()
-            except (OSError, HomeAssistantError) as err:
-                # The removal stands: the next reading writes the store again.
-                _LOGGER.warning("Address store not written after a removal: error=%s; tried again at the next reading", type(err).__name__)
+        if any([self.probes.forget(macs) for macs in devices] + [state is not None for state in known]):
+            await self._save_erased()
+
+    async def _save_erased(self) -> None:
+        """Write the store after something was erased, so that a stop does not bring it back."""
+        if self.closed:
+            return
+        try:
+            await self.writes.save()
+        except (OSError, HomeAssistantError) as err:
+            # The removal stands: the next reading writes the store again.
+            _LOGGER.warning("Address store not written after a removal: error=%s; tried again at the next reading", type(err).__name__)
 
     def payload(self) -> dict[str, Any]:
         """What the store keeps: the state per equipment, the Journal lines waiting, the probes and their counts."""

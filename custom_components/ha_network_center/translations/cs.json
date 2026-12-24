@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Pravděpodobně rozhraní zařízení {name}"
     },
+    "new_device_known": {
+      "message": "Pravděpodobně {name}, již známé: stejný název, nová soukromá MAC adresa"
+    },
     "new_device_private": {
       "message": "Soukromá MAC adresa: může to být zařízení, které už znáte"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Prodleva v minutách (0 = vypnuto). Příklad: NAS 5, sekačka 1440.",
-              "absence_notify_target": "Pro trvalé oznámení Home Assistantu nechte prázdné."
+              "absence_notify_target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Upozornění)."
             }
           },
           "wifi": {

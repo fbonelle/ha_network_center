@@ -104,7 +104,7 @@ class SuggestionTests(TestCase):
             self.assertEqual((state, rejected), ({"ip": "192.0.2.9"}, 1))
 
 
-class ReadingTests(TestCase):
+class ReadingTests(IsolatedAsyncioTestCase):
     """What an address reading keeps of the MAC addresses of an equipment."""
 
     def note(self, state, now, macs, own, **values):
@@ -121,9 +121,10 @@ class ReadingTests(TestCase):
         self.assertEqual(state["mac_seen"], {OLD: 300.0, REAL: 200.0}, "an attached report sees its own address")
         self.assertEqual(self.note({}, 1.0, [OLD, REAL], [OLD], conflict=True), [], "a shared address completes nothing")
 
-    def test_an_address_taken_out_comes_back_only_once_seen(self):
-        monitor = Obj(nodes={PHONE: {"mac_seen": {OLD: 1.0, REAL: 9.0}}})
-        AddressMonitor.leave_out(monitor, PHONE, OLD)
+    async def test_an_address_taken_out_comes_back_only_once_seen(self):
+        monitor = Obj(nodes={PHONE: {"mac_seen": {OLD: 1.0, REAL: 9.0}}}, _save_erased=AsyncMock())
+        await AddressMonitor.leave_out(monitor, PHONE, {OLD})
+        monitor._save_erased.assert_awaited_once_with()
         state = monitor.nodes[PHONE]
         self.assertEqual((state["left_out"], state["mac_seen"]), ([OLD], {REAL: 9.0}))
         self.assertEqual(self.note(state, 10.0, [OLD, REAL], [REAL]), [], "Home Assistant still names it: it stays out")
@@ -167,6 +168,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.runtime.import_lock.locked.return_value = False
         self.runtime.address_monitor.nodes = {PHONE: {"seen_at": 5.0}}
         self.runtime.address_monitor.forget = AsyncMock()
+        self.runtime.address_monitor.leave_out = AsyncMock()
         self.runtime.inventory_monitor.erase = AsyncMock()
         self.runtime.inventory_monitor.forget_later = AsyncMock()
         self.record = {"node_id": PHONE, "name": "Phone of Lea", "is_root": True, "mac_addresses": [OLD], "device_id": "old", "ip": "192.0.2.60",
@@ -197,6 +199,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         keys, macs, traces = self.runtime.inventory_monitor.erase.await_args.args
         self.assertEqual((keys, macs, len(traces)), ({"old"}, {OLD}, 1), "the former address stays out until something sees it")
         self.runtime.address_monitor.forget.assert_awaited_once_with((), [[OLD]])
+        self.runtime.address_monitor.leave_out.assert_awaited_once_with(PHONE, {OLD})
         self.listeners.assert_awaited_once_with(self.hass, {OLD})
         told = self.journal.call_args
         self.assertEqual((told.args[2], told.kwargs["before"], told.kwargs["after"]), ("mac_replaced", OLD, NEW))
@@ -236,7 +239,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(await self.call(known_commands.drop_address, node_id=PHONE, mac=OLD), {})
         record = self.entry.data["nodes"][0]
         self.assertEqual((record["mac_addresses"], "device_id" in record, "router_tracker" in record), ([REAL], False, False))
-        self.runtime.address_monitor.leave_out.assert_called_once_with(PHONE, OLD)
+        self.runtime.address_monitor.leave_out.assert_awaited_once_with(PHONE, {OLD})
         self.assertEqual(await self.call(known_commands.drop_address, node_id=PHONE, mac=OLD), "not_found")
         self.assertEqual(await self.call(known_commands.drop_address, node_id=PHONE, mac=REAL), "in_use", "nothing would identify it any more")
         self.entry.state = ConfigEntryState.NOT_LOADED
@@ -252,20 +255,30 @@ class UsesTests(IsolatedAsyncioTestCase):
         self.entry = Obj(entry_id="entry")
 
     def test_a_card_is_counted_once_and_a_longer_name_is_another_entity(self):
-        pattern = entity_uses._pattern({"binary_sensor.nas", PHONE})
+        names = {"binary_sensor.nas", PHONE}
         views = {"views": [{"cards": [
             {"type": "entities", "entities": ["binary_sensor.nas", {"entity": "binary_sensor.nas"}]},
             {"type": "markdown", "content": "{{ states('binary_sensor.nas') }}"},
             {"type": "tile", "entity": "binary_sensor.nas_status"},
             {"type": "vertical-stack", "cards": [{"type": "custom:network-center-tree-card", "root": PHONE}]},
             {"type": "custom:x", "map": {"binary_sensor.nas": 1}}]}]}
-        self.assertEqual(entity_uses.cards_using(views, pattern), 4)
-        self.assertEqual(entity_uses.cards_using({"views": []}, pattern), 0)
+        self.assertEqual(entity_uses.cards_using(views, names), 4)
+        self.assertEqual(entity_uses.cards_using({"views": []}, names), 0)
+
+    def test_a_name_is_found_however_a_template_writes_it(self):
+        names = {"binary_sensor.nas", PHONE}
+        for text in ("binary_sensor.nas", "{{ states.binary_sensor.nas.state }}", "{{ is_state('binary_sensor.nas', 'on') }}",
+                     "sensor.a, binary_sensor.nas", "{{ x }}\nbinary_sensor.nas", f"root: {PHONE}"):
+            with self.subTest(text=text):
+                self.assertTrue(entity_uses.mentions(text, names))
+        for text in ("", "binary_sensor.nas_2", "my_binary_sensor.nas", "other.binary_sensor.nas", PHONE[:-1]):
+            with self.subTest(text=text):
+                self.assertFalse(entity_uses.mentions(text, names))
 
     async def test_what_uses_an_equipment_is_named_by_kind(self):
         from homeassistant.components.lovelace.const import LOVELACE_DATA, ConfigNotFound
         automation = Obj(entity_id="automation.night", raw_config={"action": [{"entity_id": "binary_sensor.nas"}]}, referenced_entities=set())
-        template = Obj(entity_id="automation.template", raw_config={"condition": "{{ is_state('binary_sensor.nas', 'on') }}"}, referenced_entities=set())
+        template = Obj(entity_id="automation.template", raw_config={"condition": "{% set on = 'on' %}\nbinary_sensor.nas"}, referenced_entities=set())
         other = Obj(entity_id="automation.other", raw_config={"entity_id": "binary_sensor.nas_2"}, referenced_entities={"sensor.other"})
         script = Obj(entity_id="script.off", raw_config=None, raw_blueprint_inputs={"target": "binary_sensor.nas"}, referenced_entities=set())
         shown = {"views": [{"cards": [{"type": "tile", "entity": "binary_sensor.nas"}]}]}

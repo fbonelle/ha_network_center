@@ -69,7 +69,7 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
       identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
@@ -296,6 +296,16 @@
           window.rangeWrite=message;
           if (window.rangeRefusal) throw {code:window.rangeRefusal};
           return {dhcp_range:message.dhcp_range, static_ranges:message.static_ranges};
+        }
+        if (type === "ha_network_center/set_alerts") {
+          window.alertWrites = [...(window.alertWrites ?? []), message];
+          if (window.alertRefusal) throw {code:"unknown_recipient"};
+          const {quiet, ...changed} = message, current = {...snapshot.alert_settings};
+          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted"]) if (key in changed) current[key] = changed[key];
+          if (quiet !== undefined) [current.quiet_start, current.quiet_end] = quiet ?? [null, null];
+          snapshot.alert_settings = current;
+          publishAll({...snapshot, revision:++snapshot.revision});
+          return current;
         }
         if (type === "ha_network_center/set_address_alert") {
           window.addressAlertWrites = [...(window.addressAlertWrites ?? []), message];
@@ -2632,7 +2642,7 @@
         await settle();
         window.brokerFailed = undefined;
         assert(!removalWindow() && window.removals.at(-1).node_ids.join()==="old1" &&
-          panelRoot.textContent.includes("n’ont pas pu être effacés du serveur MQTT"), "Only the ticked record is removed: "+JSON.stringify(window.removals.at(-1)));
+          panelRoot.textContent.includes("n’ont pas encore pu être effacés du serveur MQTT"), "Only the ticked record is removed: "+JSON.stringify(window.removals.at(-1)));
         // A switch declares its ports in a window; its record shows those in use, and an equipment the capacity of its path.
         const portNodes = findingNodes.map(node => node.node_id==="sw1" ? {...node, ports:{count:4, used:2, plugged:2, speed_mbps:1000, uplink_port:1}}
           : node.node_id===findingNodes[2].node_id ? {...node, parent_id:"sw1", link:"wired", speed_mbps:1000,
@@ -2969,7 +2979,7 @@
           wifiView.querySelectorAll('.wifi-signal[data-level="weak"] .signal-bar-empty').length===2,
           "A tile must show the signal of its client, its level and what the radio negotiated: "+signals.join("|"));
         // The figure is readable without a pointer, and the three levels are explained once.
-        const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-line .wifi-dbm")?.textContent ?? "-");
+        const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal .wifi-dbm")?.textContent ?? "-");
         assert(figuresOf.join("|")==="-|−58 dBm|−76 dBm" &&
           wifiView.querySelector(".wifi-tools .wifi-legend").textContent==="Bon à partir de −60 dBm, correct jusqu’à −70 dBm, faible en dessous.",
           "A tile must write its signal in dBm and the view must explain the levels: "+figuresOf.join("|"));
@@ -3132,11 +3142,11 @@
         configTab.click();
         await settle();
         assert(!configPage.hidden && adminPage.hidden && configTab.getAttribute("aria-pressed") === "true", "Configuration did not open");
-        // Five sections in a fixed order, each with its summary; one section shown at a time.
+        // Seven sections in a fixed order, each with its summary; one section shown at a time.
         const settingsTab = name => configPage.querySelector('.nc-settings-list [data-section="'+name+'"]');
         const settingsPanel = name => configPage.querySelector('.nc-settings-panel[data-section="'+name+'"]');
         const settings = [...configPage.querySelectorAll(".nc-settings-list button")].map(button => button.dataset.section);
-        assert(settings.join() === "operation,supervision,thresholds,discovery,sources,display" &&
+        assert(settings.join() === "operation,supervision,alerts,thresholds,discovery,sources,display" &&
           configPage.querySelector(".operation > h3 .section-name").textContent === "Fonctionnement du réseau", `Unexpected configuration sections ${settings}`);
         // Configuration › Supervision shows the published values and saves them at once.
         const supervision = settingsPanel("supervision").querySelector(":scope > details");
@@ -3156,7 +3166,7 @@
         const settingsSearch = configPage.querySelector('.nc-settings-nav input[type="search"]');
         settingsSearch.value = "Destinataires";
         settingsSearch.dispatchEvent(new Event("input"));
-        assert(settingsTab("discovery").getAttribute("aria-selected")==="true" && settingsTab("display").hidden,
+        assert(settingsTab("alerts").getAttribute("aria-selected")==="true" && !settingsTab("discovery").hidden && settingsTab("display").hidden,
           "A search must open the section that holds the setting");
         settingsSearch.value = "";
         settingsSearch.dispatchEvent(new Event("input"));
@@ -3327,7 +3337,7 @@
         assert(absentListener.hidden, "The search must hide the block it does not match");
         sourceFilter.value = ""; sourceFilter.dispatchEvent(new Event("input"));
         delete window.listenerRows;
-        const switches = [...configPage.querySelectorAll('input[data-control]')];
+        const switches = [...configPage.querySelectorAll('.network-switches input[data-control]')];
         // Nine switches, the probes last: the sweep, reverse DNS, then the three identification probes,
         // all off until an administrator turns them on.
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
@@ -3399,6 +3409,8 @@
         window.controlWrites = writesBeforeWindow;
         if (sectionBefore) settingsTab(sectionBefore).click();
         await settle();
+        settingsTab("discovery").click();
+        await settle();
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -3420,8 +3432,8 @@
         await settle();
         assert(!flowDialog.open && window.flowMethod==="POST","WAN form did not save");
         // Alert rules: listed in the order they apply, each opening its own native form.
-        settingsTab("supervision").click();
-        const ruleItems = [...settingsPanel("supervision").querySelectorAll(":scope > .alert-rules li button")];
+        settingsTab("alerts").click();
+        const ruleItems = [...settingsPanel("alerts").querySelectorAll(".alert-rules li button")];
         assert(ruleItems.length===2 && ruleItems[0].textContent.includes("Leaf") && ruleItems[0].textContent.includes("Demo")
           && /5\smin/.test(ruleItems[0].textContent) && /Removed from Home Assistant|Supprimé de Home Assistant/.test(ruleItems[1].textContent)
           && ruleItems[1].textContent.includes("22:00–07:00"),"Alert rules must be listed with their scope, delay, recipient and quiet hours");
@@ -3587,37 +3599,67 @@
         await settle();
         assert(window.__thresholdCalls[1].values.signal_good_dbm===-60 && settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
           "Restored defaults must be saved: "+JSON.stringify(window.__thresholdCalls[1]));
-        settingsTab("supervision").click();
+        // Configuration › Alerts: who is told and when, then what is told without a rule, each saved as it changes.
+        settingsTab("alerts").click();
         await settle();
-        // Under the alert rules: a recipient can be tested and the last send is reported.
-        const delivery = settingsPanel("supervision").querySelector(".nc-delivery");
-        choose(delivery.querySelector("select"), "notify.demo");
-        [...delivery.querySelectorAll("button")].find(b=>b.textContent==="Envoyer un essai").click();
+        const alertsPage = settingsPanel("alerts"), control = name => alertsPage.querySelector('[data-control="'+name+'"]');
+        assert(settingsTab("alerts").querySelector("small").textContent==="Aucun destinataire" && !control("test") &&
+          [...alertsPage.querySelectorAll("h4 .nc-save-mode")].map(label=>label.dataset.mode).join()==="now,now" &&
+          control("outage").getAttribute("aria-checked")==="true" && control("internet").getAttribute("aria-checked")==="true" &&
+          control("address").getAttribute("aria-checked")==="false" && control("outage-minutes").value==="5" && control("internet-minutes").value==="2",
+          "The alerts must start as the integration sets them: "+alertsPage.textContent);
+        choose(control("add"), "notify.demo");
         await settle();
-        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(delivery.textContent),
-          "A test send must reach the integration and report its outcome");
-        // The alert on a backbone address change: off by default, its recipient editable meanwhile.
-        const addressAlert = settingsPanel("supervision").querySelector(".nc-address-alert");
-        const alertSwitch = () => addressAlert.querySelector('[role="switch"]');
-        assert(addressAlert.querySelector("h4").textContent==="Changement d’adresse de l’ossature ✓S’applique tout de suite" &&
-          alertSwitch().getAttribute("aria-checked")==="false" && addressAlert.querySelector("select").value==="" &&
-          addressAlert.querySelector("select option").textContent==="Notification persistante de Home Assistant",
-          "The address alert must be off by default, as a persistent notification: "+addressAlert.textContent);
-        alertSwitch().click();
+        choose(control("quiet-start"), "22:00");
         await settle();
-        choose(addressAlert.querySelector("select"), "notify.demo");
+        assert(window.alertWrites.length===1, "One silent hour alone must wait for the other");
+        choose(control("quiet-end"), "07:00");
         await settle();
-        assert(JSON.stringify(window.addressAlertWrites)===JSON.stringify([{type:"ha_network_center/set_address_alert", enabled:true},
-          {type:"ha_network_center/set_address_alert", target:"notify.demo"}]) && alertSwitch().getAttribute("aria-checked")==="true" &&
-          addressAlert.querySelector("select").value==="notify.demo",
-          "Each part of the address alert must be saved on its own and shown as stored: "+JSON.stringify(window.addressAlertWrites));
-        window.addressAlertRefusal = true;
-        alertSwitch().click();
+        control("outage-minutes").value = "0";
+        control("outage-minutes").dispatchEvent(new Event("change"));
         await settle();
-        assert(alertSwitch().getAttribute("aria-checked")==="true" &&
+        assert(control("outage-minutes").value==="5" && window.alertWrites.length===2 && /entre 1\smin et 1\s440\smin/.test(panelRoot.querySelector(".nc-toast")?.textContent),
+          "A delay out of its range must be refused in words and give its value back: "+panelRoot.querySelector(".nc-toast")?.textContent);
+        control("outage-minutes").value = "8";
+        control("outage-minutes").dispatchEvent(new Event("change"));
+        await settle();
+        control("internet").focus();
+        control("internet").click();
+        await settle();
+        assert(panelRoot.activeElement===control("internet") && control("internet-minutes").disabled, "The switch just used must keep the focus, and its delay wait for it");
+        assert(JSON.stringify(window.alertWrites.map(({type, ...change}) => change))===JSON.stringify([{targets:["notify.demo"]}, {quiet:["22:00","07:00"]},
+          {outage_minutes:8}, {internet:false}]) && settingsTab("alerts").querySelector("small").textContent==="Demo · silence 22:00–07:00",
+          "Each alert setting must be saved on its own: "+JSON.stringify(window.alertWrites)+" / "+settingsTab("alerts").textContent);
+        control("important").click();
+        assert(control("important").getAttribute("aria-expanded")==="true" && alertsPage.querySelectorAll(".nc-todo-list li").length===1, "The important equipment must be named on demand");
+        choose(control("quiet-start"), "");
+        await settle();
+        assert(window.alertWrites.at(-1).quiet===null && control("quiet-end").value==="", "No start must mean no silent hours");
+        window.alertRefusal = true;
+        control("outage").click();
+        await settle();
+        assert(control("outage").getAttribute("aria-checked")==="true" &&
           panelRoot.querySelector(".nc-toast")?.textContent.includes("Le réglage n’a pas pu être enregistré."),
           "A refused setting must be shown as it is stored, with its refusal: "+panelRoot.querySelector(".nc-toast")?.textContent);
-        window.addressAlertRefusal = false;
+        window.alertRefusal = false;
+        control("test").click();
+        await settle();
+        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(alertsPage.textContent),
+          "A test send must reach every recipient and report its outcome");
+        control("address").click();
+        await settle();
+        publishAll({...snapshot, revision:++snapshot.revision, address_alert:{enabled:true, target:"notify.demo"}});
+        await settle();
+        assert(control("address").getAttribute("aria-checked")==="true" && alertsPage.textContent.includes("Cette alerte va à Demo."), "A recipient of its own must be told");
+        snapshot.address_alert = {enabled:true, target:"notify.demo"};
+        control("address-common").click();
+        await settle();
+        assert(JSON.stringify(window.addressAlertWrites)===JSON.stringify([{type:"ha_network_center/set_address_alert", enabled:true},
+          {type:"ha_network_center/set_address_alert", target:null}]) && !control("address-common"),
+          "The address alert must be saved on its own and give up its own recipient: "+JSON.stringify(window.addressAlertWrites));
+        alertsPage.querySelector(".recipient-chip button").click();
+        await settle();
+        assert(window.alertWrites.at(-1).targets.length===0 && !alertsPage.querySelector(".recipient-chip"), "A recipient must be removable");
         // Configuration › Display stores the animation switch for the whole integration.
         settingsTab("display").click();
         const display = settingsPanel("display").querySelector(":scope > details");

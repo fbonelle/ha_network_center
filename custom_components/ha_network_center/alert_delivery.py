@@ -25,7 +25,7 @@ from .absence_alerts import Absence, checkpoint, due_alerts
 from .alert_messages import Item, Writer, escaped
 from .alert_outages import DEFAULT_ORIGIN, GIVE_UP_SECONDS, INTERNET_ORIGIN, LOCAL, Outage, Reach
 from .alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
-from .alert_settings import AlertSettings, important_nodes
+from .alert_settings import AlertSettings, allowed_absence, important_nodes
 from .event import journal_committed, record_change
 from .models import Node
 from .notifications import send_alert
@@ -159,6 +159,8 @@ class AlertQueue:
     def alert_payload(self, node: Node) -> dict[str, Any]:
         """The alert of an equipment as its row says it, or nothing: after how long, whom, and why."""
         if (found := self.covered.get(node.node_id)) is None:
+            if allowed_absence(node) and node.importance != "ignored":
+                return {"alert": {"minutes": 0, "targets": [], "reason": "sleeps"}}
             # An important equipment nothing tells about says what silences it: its own delay of zero, or a rule without one.
             self.read_alert_settings()
             silenced = self.alerts.outage and node.node_id in self._important

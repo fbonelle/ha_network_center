@@ -49,7 +49,7 @@ Seul `name` est obligatoire dans un équipement. L’absence d’une source ou d
 | `sources.services`, `power`, `power_switch`, `traffic` | Liste des capteurs d’état Kuma des services, capteur de puissance, interrupteur d’alimentation et capteur du trafic sur le lien parent. |
 | `supervision.tracking` | Suivi de l’équipement : `supervise` (par défaut, omis), `observe` (mesures gardées, son absence n’ouvre pas d’incident) ou `ignore` (fiche gardée hors de l’arbre actif). |
 | `supervision.importance`, `strict`, `sleepy` | Importance (`normal` par défaut, `critical`), mode strict et équipement intermittent (deux booléens, faux par défaut). |
-| `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Délai en minutes (1–43200, zéro désactive l’alerte individuelle, omettre le champ applique la règle héritée), destinataire `notify.*` facultatif. Par défaut, notification persistante dans HA. |
+| `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Délai en minutes (1–43200, zéro désactive l’alerte individuelle, omettre le champ applique la règle héritée, puis l’alerte des équipements importants), destinataire `notify.*` facultatif. Par défaut, les destinataires communs (**Configuration → Alertes**), sinon une notification dans HA. |
 | `supervision.absence_notify_recovery` | Booléen, désactivé par défaut. Prévenir aussi au retour en ligne après une alerte. |
 | `supervision.expected_checkin_interval`, `checkin_tolerance`, `grace_period` | Intervalle de présence attendu (1–604800), tolérance de retard (0–604800) et délai de grâce (0–86400). Omettez-les pour utiliser les valeurs du moteur. |
 

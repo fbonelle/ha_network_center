@@ -14,9 +14,9 @@ Under **Also reported by**, confirm a match to retain it on that equipment, or r
 
 ## Discovery and supervision controls
 
-**Configuration → Operation** shows nine independent switches, which apply immediately: **Network supervision**, **Automatic discovery**, **Discovery events**, **Discovery notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS** and **Identification by SNMP**. The probes, the address sweep, reverse DNS and the three identification probes, are off by default; the user guide explains [what it does and does not do](user-guide.md#addresses-mac-ip-and-the-address-sweep). Under **Supervision and alerts**, edited delays and incident retention wait behind one bar: **Save** applies them at once. In the list of sections, each one sums up its values in force, for example the delay before an incident or the recipients.
+**Configuration → Operation** shows nine independent switches, which apply immediately: **Network supervision**, **Automatic discovery**, **Discovery events**, **Discovery notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS** and **Identification by SNMP**. The probes, the address sweep, reverse DNS and the three identification probes, are off by default; the user guide explains [what it does and does not do](user-guide.md#addresses-mac-ip-and-the-address-sweep). Under **Supervision**, edited delays and incident retention wait behind one bar: **Save** applies them at once. In the list of sections, each one sums up its values in force, for example the delay before an incident or the recipients.
 
-**Configuration → Operation** exposes all nine switches. Open **Configuration → Discovery** to prepare recipients even when notifications are off. Chosen recipients appear as chips; remove one with its ×, and add another from **Add a recipient**, which lists the remaining `notify.*` entities. These recipients receive new-device notifications; absence alerts use the recipient of their alert rule. An empty selection uses Home Assistant persistent notifications when notifications are enabled. Expand **Discovery scope** to include container-interface ARP neighbors in subsequent searches. From inventory, **Configure discovery…** opens these settings in a window over the inventory, without starting a scan and without leaving the tab.
+**Configuration → Operation** exposes all nine switches. Open **Configuration → Discovery** to prepare recipients even when notifications are off. Chosen recipients appear as chips; remove one with its ×, and add another from **Add a recipient**, which lists the remaining `notify.*` entities. These recipients receive new-device notifications; alerts have their own, under **Configuration → [Alerts](user-guide.md#alerts)**. An empty selection uses Home Assistant persistent notifications when notifications are enabled. Expand **Discovery scope** to include container-interface ARP neighbors in subsequent searches. From inventory, **Configure discovery…** opens these settings in a window over the inventory, without starting a scan and without leaving the tab.
 
 ![The switches of Configuration → Operation](screenshots/network-controls-en.png)
 ![Discovery, recipients and the ARP filter](screenshots/discovery-settings-en.png)
@@ -52,6 +52,7 @@ First seen at 15:16
 | Cable or Wi-Fi, access point, network | The router that lists the device, completed by the [Wi-Fi listener](user-guide.md#wi-fi-listeners) when you have one |
 | Probably an interface of… | A MAC address next to the one of a router, a switch or an access point you configured |
 | Private MAC address | The address was chosen by the device, as phones do: it may be a device you already know |
+| Probably …, already known | The device carries the name of one of your equipment, which nothing sees now (see [A phone that changes its MAC address](#a-phone-that-changes-its-mac-address)) |
 
 **The more discovery mechanisms are on, the more it says.** With the mDNS, NetBIOS or SNMP probe on (**Configuration → Operation**), the new device is asked at once, and the notification waits for its answer for 10 seconds at most. A device that does not answer is told with what is known. No probe is turned on for a notification.
 
@@ -95,6 +96,20 @@ A configured router tracker or Ping entity groups its dedicated Home Assistant d
 | Ignore | Retains a reversible inventory decision. Removes the equipment from the runtime topology and its integration-owned entities. First reassign children, router references or the topology observer if the equipment is in use. |
 
 To change a decision, reopen the same equipment and save the new policy. A MAC shared by two records and two MACs claiming one IP are different situations: a shared IP alone supplies neither identity nor a safe address to copy.
+
+### A phone that changes its MAC address
+
+Recent phones, tablets and computers make up their MAC address and change it from time to time. They then look like new devices. When a new device has a made-up address and the name of a single equipment of yours that nothing sees now, Network Center thinks it is that one: it says so in the notification, and **Inventory → To review** asks **Is it …?**
+
+![Question about a new device that is probably one already known](screenshots/known-device-en.png)
+
+- **Yes, it is the same device**: its record takes the new MAC address and drops the former one. Its name, its settings and its history stay.
+- **No, it is another device**: it stays among the new ones, and the question is not asked again for these two.
+- **Later** leaves the question in the list.
+
+Nothing is decided for you: two phones can carry the same name. When both are seen at once, they are two devices and nothing is asked. An equipment is recognised by its name, or by the last host name a source or a probe gave for it; a name that says nothing, such as “android”, is not enough.
+
+When an equipment carries several MAC addresses, its record shows the one nothing has seen for a month as **Former MAC address**, with **Take this address out**. A device that shows it again later is discovered like a new one.
 
 ## Home Assistant entities
 

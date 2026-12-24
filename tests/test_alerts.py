@@ -125,6 +125,20 @@ class ImportantTests(Bench):
         self.assertEqual(self.sent[1:], [(MOBILE, "NAS answers again", "Away for 6 min, from 12:00 to 12:05")])
         self.assertEqual((self.lines[1:], self.runtime.outages), ([("absence_recovered", "NAS")], []))
 
+    async def test_an_equipment_whose_silence_is_normal_is_told_only_when_somebody_chose_it(self):
+        for fields, told in (({"sleepy": True}, False), ({"sleepy": True, "expected_checkin_interval": 3600}, True), ({}, True)):
+            with self.subTest(fields=fields):
+                self.runtime.topology = Topology([Node(ROUTER, "Router", node_type="router", is_root=True),
+                                                  Node(NAS, "NAS", parent_id=ROUTER, importance="critical", **fields)])
+                self.assertEqual(NAS in important_nodes(self.runtime.topology), told)
+                self.runtime._alert_nodes()
+                self.assertEqual(self.runtime.alert_payload(self.runtime.topology.nodes[NAS])["alert"],
+                                 {"minutes": 5 if told else 0, "targets": [], "reason": "important" if told else "sleeps"})
+        self.runtime.topology = Topology([Node(ROUTER, "Router", node_type="router", is_root=True),
+                                          Node(NAS, "NAS", parent_id=ROUTER, sleepy=True, absence_alert_minutes=1440)])
+        self.runtime._alert_nodes()
+        self.assertEqual(self.runtime.alert_payload(self.runtime.topology.nodes[NAS])["alert"]["minutes"], 1440)
+
     async def test_without_a_recipient_home_assistant_shows_what_is_down_and_what_came_back(self):
         await self.tick(down={NAS})
         await self.through(310, down={NAS})

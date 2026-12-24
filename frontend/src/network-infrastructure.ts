@@ -189,7 +189,7 @@ class NetworkInfrastructure {
     text.className = "explorer-text";
     const name = document.createElement("span");
     name.className = "explorer-name";
-    name.textContent = node.name;
+    writeName(name, node.name);
     // On a narrow view the address columns fold under the name.
     const folded = document.createElement("span");
     folded.className = "overview-meta infrastructure-folded";

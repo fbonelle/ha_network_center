@@ -9,10 +9,9 @@ The dashboards written in YAML are not read: the caller learns how many there ar
 
 from __future__ import annotations
 
-import json
 import logging
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import entity_registry as er
@@ -33,12 +32,30 @@ def names_of(hass: HomeAssistant, entry: ConfigEntry, nodes: Collection[str]) ->
                       if any(node in entity.unique_id for node in nodes))}
 
 
-def _pattern(names: Collection[str]) -> re.Pattern[str]:
-    """Finds a whole name: ``sensor.nas`` is not in ``sensor.nas_status``."""
-    return re.compile(r"(?<![\w.])(?:" + "|".join(map(re.escape, sorted(names))) + r")(?![\w])")
+# Whatever may name an entity or an equipment in a text, whole: ``sensor.nas`` is not in
+# ``sensor.nas_status``. A template also writes an entity ``states.sensor.nas.state``.
+_NAME = re.compile(r"(?<![\w.])(?:states\.)?([a-z0-9_]+\.[a-z0-9_]+|[0-9a-f]{8}-[0-9a-f-]{27})(?!\w)")
 
 
-def cards_using(document: Any, pattern: re.Pattern[str]) -> int:
+def mentions(text: str, names: Collection[str]) -> bool:
+    """Whether a text names one of these entities or equipment."""
+    return any(match[1] in names for match in _NAME.finditer(text))
+
+
+def _texts(value: Any) -> Iterator[str]:
+    """Every text of a configuration, its keys included."""
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            yield str(key)
+            yield from _texts(child)
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        for child in value:
+            yield from _texts(child)
+    elif value is not None:
+        yield str(value)
+
+
+def cards_using(document: Any, names: Collection[str]) -> int:
     """How many cards of a dashboard name one of the entities: each mention counts for the nearest card around it."""
     found: set[int] = set()
 
@@ -46,28 +63,27 @@ def cards_using(document: Any, pattern: re.Pattern[str]) -> int:
         if isinstance(value, Mapping):
             inside = id(value) if isinstance(value.get("type"), str) else card
             for key, child in value.items():
-                if isinstance(key, str) and pattern.search(key):
+                if isinstance(key, str) and mentions(key, names):
                     found.add(inside)
                 walk(child, inside)
         elif isinstance(value, (list, tuple)):
             for child in value:
                 walk(child, card)
-        elif isinstance(value, str) and pattern.search(value):
+        elif isinstance(value, str) and mentions(value, names):
             found.add(card)
 
     walk(document, id(document))
     return len(found)
 
 
-def _configured(hass: HomeAssistant, domain: str, pattern: re.Pattern[str]) -> list[str]:
+def _configured(hass: HomeAssistant, domain: str, names: Collection[str]) -> list[str]:
     """The automations or scripts whose configuration names one of the entities, templates included."""
     component = hass.data.get(domain)
     found = []
     for entity in getattr(component, "entities", ()):
         config = getattr(entity, "raw_config", None)
         blueprint = getattr(entity, "raw_blueprint_inputs", None)
-        text = json.dumps([config, blueprint, sorted(getattr(entity, "referenced_entities", ()))], default=str)
-        if pattern.search(text):
+        if any(mentions(text, names) for text in _texts([config, blueprint, getattr(entity, "referenced_entities", None)])):
             found.append(entity.entity_id)
     return found
 
@@ -76,7 +92,7 @@ def _holding(hass: HomeAssistant, names: Iterable[str], reader: Callable[[HomeAs
     return sorted({item for name in names if "." in name for item in reader(hass, name)})
 
 
-async def _dashboards(hass: HomeAssistant, pattern: re.Pattern[str]) -> tuple[list[dict[str, Any]], int]:
+async def _dashboards(hass: HomeAssistant, names: Collection[str]) -> tuple[list[dict[str, Any]], int]:
     """The dashboards edited on screen that show the entities, and how many are written in YAML."""
     if "lovelace" not in hass.config.components:
         return [], 0
@@ -94,7 +110,7 @@ async def _dashboards(hass: HomeAssistant, pattern: re.Pattern[str]) -> tuple[li
         except ConfigNotFound:
             # A dashboard Home Assistant generates by itself: it follows the entities, and holds none of its own.
             continue
-        if cards := await hass.async_add_executor_job(cards_using, document, pattern):
+        if cards := await hass.async_add_executor_job(cards_using, document, names):
             title = (dashboard.config or {}).get("title")
             found.append({"title": title if isinstance(title, str) else None, "path": path, "cards": cards})
     return found, unread
@@ -109,13 +125,12 @@ async def uses(hass: HomeAssistant, entry: ConfigEntry, nodes: Collection[str]) 
     names = names_of(hass, entry, nodes)
     if not names:
         return {}
-    pattern = _pattern(names)
     from homeassistant.components.group import groups_with_entity
     from homeassistant.components.homeassistant.scene import scenes_with_entity
 
     readers: dict[str, Callable[[], list[str]]] = {
-        "automations": lambda: _configured(hass, "automation", pattern),
-        "scripts": lambda: _configured(hass, "script", pattern),
+        "automations": lambda: _configured(hass, "automation", names),
+        "scripts": lambda: _configured(hass, "script", names),
         "scenes": lambda: _holding(hass, names, scenes_with_entity),
         "groups": lambda: _holding(hass, names, groups_with_entity),
     }
@@ -131,7 +146,7 @@ async def uses(hass: HomeAssistant, entry: ConfigEntry, nodes: Collection[str]) 
         if items:
             found[kind] = sorted(state.name if (state := hass.states.get(item)) else item for item in items)
     try:
-        dashboards, yaml = await _dashboards(hass, pattern)
+        dashboards, yaml = await _dashboards(hass, names)
     except Exception as err:  # noqa: BLE001 - as above
         _LOGGER.warning("Uses of an equipment not read: kind=dashboards, error=%s", type(err).__name__)
         unread.append("dashboards")

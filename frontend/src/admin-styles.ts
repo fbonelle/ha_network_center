@@ -55,9 +55,10 @@ const workshopStyles = `
   .nc-selection-commands {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .nc-selection-bar > .nc-button:is(.nc-selection-clear,.nc-selection-actions) {display:none}
   .nc-selection-bar > .nc-selection-clear {min-width:44px;padding:0;color:inherit}
-  /* On a phone the bar keeps one line, and its commands open as a list. */
+  /* On a phone the bar keeps one line, two with larger text, and its commands open as a list. */
   @container (max-width:760px) {
-    .nc-selection-bar {flex-wrap:nowrap;padding:8px 12px}
+    .nc-selection-bar {padding:8px 12px}
+    .nc-selection-bar > span:first-of-type {flex:1 1 auto;min-width:0}
     .nc-selection-commands {display:none}
     .nc-selection-bar > .nc-button:is(.nc-selection-clear,.nc-selection-actions) {display:inline-flex;flex:none}
   }

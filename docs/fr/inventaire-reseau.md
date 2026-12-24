@@ -14,9 +14,9 @@ Dans **Également signalé par**, validez le rapprochement pour le conserver sur
 
 ## Découverte et supervision
 
-Les neuf interrupteurs de **Configuration → Fonctionnement** sont indépendants et s’appliquent tout de suite : **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de découverte**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS** et **Identification SNMP**. Les sondes, le balayage des adresses, le DNS inverse et les trois sondes d’identification, sont désactivées par défaut ; le guide explique [ce qu’il fait et ne fait pas](user-guide.md#adresses--mac-ip-et-balayage). Dans **Supervision et alertes**, les délais et la conservation des incidents modifiés attendent dans une barre : **Enregistrer** les applique d’un coup. Dans la liste des rubriques, chacune résume ses valeurs en vigueur, par exemple le délai avant incident ou les destinataires.
+Les neuf interrupteurs de **Configuration → Fonctionnement** sont indépendants et s’appliquent tout de suite : **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de découverte**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS** et **Identification SNMP**. Les sondes, le balayage des adresses, le DNS inverse et les trois sondes d’identification, sont désactivées par défaut ; le guide explique [ce qu’il fait et ne fait pas](user-guide.md#adresses--mac-ip-et-balayage). Dans **Supervision**, les délais et la conservation des incidents modifiés attendent dans une barre : **Enregistrer** les applique d’un coup. Dans la liste des rubriques, chacune résume ses valeurs en vigueur, par exemple le délai avant incident ou les destinataires.
 
-Les neuf interrupteurs se trouvent dans **Configuration → Fonctionnement**. Ouvrez **Configuration → Découverte** pour préparer les destinataires, même lorsque les notifications sont désactivées. Les destinataires choisis apparaissent en pastilles ; retirez-en un avec sa ×, et ajoutez-en un depuis **Ajouter un destinataire**, qui liste les autres entités `notify.*`. Ces destinataires reçoivent les notifications de nouveaux appareils ; les alertes d’absence utilisent le destinataire de leur règle d’alerte. Une liste vide utilise les notifications persistantes de Home Assistant lorsque les notifications sont activées. **Périmètre de découverte** permet d’inclure les voisins ARP des interfaces de conteneurs lors des prochaines recherches. Dans l’inventaire, **Régler la découverte…** ouvre ces réglages dans une fenêtre par-dessus l’inventaire, sans lancer de recherche et sans quitter l’onglet.
+Les neuf interrupteurs se trouvent dans **Configuration → Fonctionnement**. Ouvrez **Configuration → Découverte** pour préparer les destinataires, même lorsque les notifications sont désactivées. Les destinataires choisis apparaissent en pastilles ; retirez-en un avec sa ×, et ajoutez-en un depuis **Ajouter un destinataire**, qui liste les autres entités `notify.*`. Ces destinataires reçoivent les notifications de nouveaux appareils ; les alertes ont les leurs, dans **Configuration → [Alertes](user-guide.md#alertes)**. Une liste vide utilise les notifications persistantes de Home Assistant lorsque les notifications sont activées. **Périmètre de découverte** permet d’inclure les voisins ARP des interfaces de conteneurs lors des prochaines recherches. Dans l’inventaire, **Régler la découverte…** ouvre ces réglages dans une fenêtre par-dessus l’inventaire, sans lancer de recherche et sans quitter l’onglet.
 
 ![Les interrupteurs de Configuration → Fonctionnement](../screenshots/network-controls-fr.png)
 ![Découverte, destinataires et filtre ARP](../screenshots/discovery-settings-fr.png)
@@ -52,6 +52,7 @@ Vu pour la première fois à 15:16
 | Câble ou Wi-Fi, borne, réseau | Le routeur qui liste l’appareil, complété par l’[écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi) si vous en avez un |
 | Sans doute une interface de… | Une adresse MAC voisine de celle d’un routeur, d’un switch ou d’une borne que vous avez configurés |
 | Adresse MAC privée | L’adresse a été choisie par l’appareil, comme le font les téléphones : c’est peut-être un appareil que vous connaissez déjà |
+| Probablement …, déjà connu | L’appareil porte le nom d’un de vos équipements, que rien ne voit en ce moment (voir [Un téléphone qui change d’adresse MAC](#un-téléphone-qui-change-dadresse-mac)) |
 
 **Plus il y a de mécanismes de découverte activés, plus elle en dit.** Avec la sonde mDNS, NetBIOS ou SNMP activée (**Configuration → Fonctionnement**), le nouvel appareil est interrogé tout de suite et la notification attend sa réponse 10 secondes au plus. Un appareil qui ne répond pas est annoncé avec ce que l’on sait. Aucune sonde n’est activée pour une notification.
 
@@ -95,6 +96,20 @@ Un tracker de routeur ou une sonde Ping déjà configurés regroupent leur appar
 | Ignorer | Conserve le choix dans l’inventaire et retire l’équipement de la topologie active avec ses entités Centre réseau. Pour un équipement utilisé comme parent, routeur ou observateur, réaffectez d’abord ces références. |
 
 Vous pouvez rouvrir l’équipement et changer sa politique. Lorsque deux MAC revendiquent la même IP, l’inventaire ne recopie pas automatiquement cette adresse dans une nouvelle fiche.
+
+### Un téléphone qui change d’adresse MAC
+
+Les téléphones, tablettes et ordinateurs récents inventent leur adresse MAC et en changent de temps en temps. Ils passent alors pour de nouveaux appareils. Quand un nouvel appareil a une adresse inventée et le nom d’un seul de vos équipements, que rien ne voit en ce moment, Centre réseau pense que c’est lui : il le dit dans la notification, et **Inventaire → À examiner** demande **Est-ce … ?**
+
+![Question sur un nouvel appareil probablement déjà connu](../screenshots/known-device-fr.png)
+
+- **Oui, c’est lui** : sa fiche prend la nouvelle adresse MAC et laisse l’ancienne. Son nom, ses réglages et son historique restent.
+- **Non, c’est un autre appareil** : il reste parmi les nouveaux, et la question n’est plus posée pour ces deux-là.
+- **Plus tard** laisse la question dans la liste.
+
+Rien n’est décidé à votre place : deux téléphones peuvent porter le même nom. Vus en même temps, ce sont deux appareils et rien n’est demandé. Un équipement est reconnu à son nom, ou au dernier nom d’hôte qu’une source ou une sonde a donné pour lui ; un nom qui ne dit rien, comme « android », ne suffit pas.
+
+Quand un équipement porte plusieurs adresses MAC, sa fiche montre celle que rien n’a vue depuis un mois comme **Ancienne adresse MAC**, avec **Retirer cette adresse**. Un appareil qui la montre de nouveau plus tard repasse par la découverte.
 
 ## Quelles entités créer ?
 

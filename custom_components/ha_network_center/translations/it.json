@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Probabilmente un’interfaccia di {name}"
     },
+    "new_device_known": {
+      "message": "Probabilmente {name}, già conosciuto: stesso nome, nuovo indirizzo MAC privato"
+    },
     "new_device_private": {
       "message": "Indirizzo MAC privato: potrebbe essere un dispositivo che conosci già"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Ritardo in minuti (0 = disattivato). Esempio: NAS 5, tosaerba 1440.",
-              "absence_notify_target": "Lascia vuoto per una notifica persistente in Home Assistant."
+              "absence_notify_target": "Lascia vuoto per usare i destinatari comuni (Configurazione › Avvisi)."
             }
           },
           "wifi": {

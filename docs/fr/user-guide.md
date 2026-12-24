@@ -21,7 +21,8 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Rattacher des clients au réseau](#rattacher-des-clients-au-réseau)
 - [Ports d’un switch et débit de bout en bout](#ports-dun-switch-et-débit-de-bout-en-bout)
 - [Maintenance, transfert et retour arrière](#maintenance-transfert-et-retour-arrière)
-- [Qualité du réseau et règles d’alerte](#qualité-du-réseau-et-règles-dalerte)
+- [Alertes](#alertes)
+- [Qualité du réseau](#qualité-du-réseau)
 - [Dégradations récurrentes et changements d’infrastructure](#dégradations-récurrentes-et-changements-dinfrastructure)
 - [Journal](#journal)
 - [Diagnostic et historique d’un équipement](#diagnostic-et-historique-dun-équipement)
@@ -250,7 +251,7 @@ La fiche se lit en trois onglets : **Aperçu**, **Diagnostic** et **Dernières 2
 
 ### Onglet Wi-Fi
 
-Dans **Wi-Fi**, chaque groupe a un seul titre, la borne ou le réseau du routeur dont la borne reste à identifier, et indique d’où vient son rattachement (signalé par la borne, estimé d’après l’adresse IP, dernière borne connue, connu seulement sur le réseau du routeur, ou déclaré dans la topologie) ; une borne n’apparaît qu’une fois, et quand ses clients viennent de preuves différentes, la ligne nomme chacune avec son compte ; un groupe dont la borne est inconnue propose **Choisir la borne de ces N clients**.
+Dans **Wi-Fi**, chaque groupe a un seul titre, la borne ou le réseau du routeur dont la borne reste à identifier, et indique d’où vient son rattachement (signalé par la borne, estimé d’après l’adresse IP, dernière borne connue, connu seulement sur le réseau du routeur, ou déclaré dans la topologie) ; une borne n’apparaît qu’une fois, et quand ses clients viennent de preuves différentes, la ligne nomme chacune avec son compte ; un groupe dont la borne est inconnue propose **Choisir la borne de ces N clients**. Un client montre son nom et son signal, puis son adresse entière et sa bande ; celui qui ne répond pas montre son état à la place de sa bande.
 
 ### Onglet Qualité
 
@@ -274,7 +275,7 @@ Les appareils ignorés ont une seule liste, **Inventaire → Ignorés** : elle c
 
 ### Onglet Administration
 
-**Administration** est l’atelier du réseau, en cinq sections avec leurs comptes : **À faire** rassemble ce qui attend une décision, une carte chacun avec son action, qui s’ouvre dans une fenêtre par-dessus Administration : les équipements qui ne répondent plus depuis plusieurs jours (3 par défaut, réglable dans **Configuration → Supervision et alertes**), avec **Éteints exprès…**, les **Appareils à placer** (clients Wi-Fi sans borne connue, clients vus en filaire sans savoir où, appareils dont personne ne connaît la liaison), les déclarations Wi-Fi contredites par le routeur, les appareils en attente dans l’inventaire et les sources réseau à vérifier. Les autres cartes d’**À faire** (adresses manquantes, noms à donner, bornes à compléter, plan d’adressage, sources supprimées dans Home Assistant) sont décrites plus bas, chacune avec son sujet.
+**Administration** est l’atelier du réseau, en cinq sections avec leurs comptes : **À faire** rassemble ce qui attend une décision, une carte chacun avec son action, qui s’ouvre dans une fenêtre par-dessus Administration : les destinataires qui n’ont pas reçu leurs [alertes](#alertes), les alertes qui ne quittent pas Home Assistant, les équipements qui ne répondent plus depuis plusieurs jours (3 par défaut, réglable dans **Configuration → Supervision**), avec **Éteints exprès…**, les **Appareils à placer** (clients Wi-Fi sans borne connue, clients vus en filaire sans savoir où, appareils dont personne ne connaît la liaison), les déclarations Wi-Fi contredites par le routeur, les appareils en attente dans l’inventaire et les sources réseau à vérifier. Les autres cartes d’**À faire** (adresses manquantes, noms à donner, bornes à compléter, plan d’adressage, sources supprimées dans Home Assistant) sont décrites plus bas, chacune avec son sujet.
 
 **Équipements** liste tous les équipements configurés, de la racine vers les clients, avec ce à quoi ils sont rattachés, leur suivi, leur source de présence et leurs réglages propres ; un équipement sans parent déclaré nomme la borne sous laquelle une observation le place, avec l’origine de ce rattachement, ou le réseau de son routeur ; un nom ouvre son éditeur, et une sélection se rattache à un autre équipement avec **Rattacher à…**, change de suivi ou passe en maintenance en une fois ; **Supprimer…** [supprime la sélection](#supprimer-un-équipement). La barre de sélection reste en bas de la vue pendant que la table défile. Sous un commutateur, le rattachement ne propose pas de liaison Wi-Fi. **Ajouter** part de l’inventaire, qui rassemble les appareils Home Assistant, les traceurs du routeur et les baux DHCP, ou d’une fiche vierge. Un appareil ajouté depuis l’inventaire avec son traceur du routeur rejoint aussitôt le réseau de son routeur, avec ce traceur pour présence, et attend parmi les appareils à placer.
 
@@ -286,7 +287,7 @@ L’éditeur d’équipement range ses champs par sections, identité et place d
 
 ### Onglet Configuration
 
-**Configuration** contient les réglages communs à tous les utilisateurs en six sections listées sur le côté avec leur résumé (une bande qui défile de côté sur téléphone), et une recherche qui ouvre la section d’un réglage : **Fonctionnement** (les interrupteurs immédiats, un par ligne avec leur effet), **Supervision et alertes** (des durées avec leur unité, « Modifié · 2 min par défaut · rétablir » sous une valeur qui diffère de sa valeur par défaut, une barre qui enregistre les modifications ensemble, puis les règles d’alerte, **Envoyer un essai** à un destinataire et le résultat du dernier envoi), **Seuils** (ce qui compte comme bon, lent, ancien ou instable, voir [Seuils](#seuils)), **Découverte**, **Sources réseau** et **Affichage**, dont les **Couleurs** choisissent entre la sarcelle de l’intégration et le thème Home Assistant ; une couleur fixée dans une carte l’emporte sur les deux. Un bloc dit ce qui appartient à cet appareil seul, et un lien ouvre les options de l’intégration. L’observateur se choisit dans **Configuration → Sources réseau**.
+**Configuration** contient les réglages communs à tous les utilisateurs en sept sections listées sur le côté avec leur résumé (une bande qui défile de côté sur téléphone), et une recherche qui ouvre la section d’un réglage : **Fonctionnement** (les interrupteurs immédiats, un par ligne avec leur effet), **Supervision** (des durées avec leur unité, « Modifié · 2 min par défaut · rétablir » sous une valeur qui diffère de sa valeur par défaut, une barre qui enregistre les modifications ensemble), **Alertes** (qui est prévenu, quand et de quoi, voir [Alertes](#alertes)), **Seuils** (ce qui compte comme bon, lent, ancien ou instable, voir [Seuils](#seuils)), **Découverte**, **Sources réseau** et **Affichage**, dont les **Couleurs** choisissent entre la sarcelle de l’intégration et le thème Home Assistant ; une couleur fixée dans une carte l’emporte sur les deux. Un bloc dit ce qui appartient à cet appareil seul, et un lien ouvre les options de l’intégration. L’observateur se choisit dans **Configuration → Sources réseau**.
 
 ## Interpréter les états
 
@@ -333,7 +334,7 @@ Un équipement qui **répond sans adresse MAC ou IP connue** le dit en orange su
 - les réseaux plus grands ne sont pas balayés, et l’interrupteur le dit alors, sauf si vous avez déclaré leurs plages dans le [plan d’adressage](#plan-dadressage) : le balayage interroge alors ces plages et les adresses déjà connues en dehors, et la limite de 510 s’applique à ce qui est interrogé ;
 - il a besoin de la source **ARP**, dans **Configuration → Sources réseau**.
 
-La période des lectures, 5 minutes par défaut, se règle dans **Configuration → Supervision et alertes → Relire les adresses toutes les**. Activer le balayage, ou changer cette période, lance une lecture tout de suite. À côté de son interrupteur, le balayage dit alors ce qu’il fait : les adresses interrogées à chaque lecture, combien ont répondu, et combien appartiennent à un appareil que l’inventaire ne connaît pas encore. Le même interrupteur existe comme entité Home Assistant, **Balayage des adresses**, pour vos automatisations.
+La période des lectures, 5 minutes par défaut, se règle dans **Configuration → Supervision → Relire les adresses toutes les**. Activer le balayage, ou changer cette période, lance une lecture tout de suite. À côté de son interrupteur, le balayage dit alors ce qu’il fait : les adresses interrogées à chaque lecture, combien ont répondu, et combien appartiennent à un appareil que l’inventaire ne connaît pas encore. Le même interrupteur existe comme entité Home Assistant, **Balayage des adresses**, pour vos automatisations.
 
 **Administration → À faire** suit ce que les lectures vous laissent :
 
@@ -344,7 +345,7 @@ La période des lectures, 5 minutes par défaut, se règle dans **Configuration 
 - **Fiches ignorées qui ne sont plus vues.** Une fiche ignorée qu’aucune source n’a vue depuis 30 jours est proposée à la suppression ; un traceur qui situe encore l’appareil (un GPS, ou un traceur Bluetooth qui le voit à la maison) compte comme une source qui la voit, même sans adresse. **Voir et supprimer…** nomme chacune et ne [supprime](#supprimer-un-équipement) que celles que vous laissez cochées. Rien n’est jamais supprimé automatiquement.
 - **Ossature dont l’adresse a changé.** Une passerelle, un routeur, un switch ou une borne (ou tout équipement auquel d’autres sont rattachés) dont l’adresse IP a changé depuis 7 jours est listé avec ses deux adresses : des sondes, des redirections de port et des favoris visent peut-être encore l’ancienne. **J’ai compris** retire la carte ; le Journal garde sa ligne, marquée **ossature**.
 
-Pour être prévenu quand cela arrive, activez **Configuration → Supervision et alertes → Changement d’adresse de l’ossature**. L’alerte est **désactivée par défaut**. Choisissez un service de notification comme destinataire, ou laissez **Notification persistante de Home Assistant**. Une notification part par changement, avec les deux adresses et le nombre d’équipements qui dépendent de cet équipement ; un équipement en maintenance n’alerte pas, et une première adresse n’est jamais un changement. La ligne du Journal dit alors aussi **alerte envoyée**.
+Pour être prévenu quand cela arrive, activez **Configuration → Alertes → L’adresse IP d’un équipement de l’ossature change**. L’alerte est **désactivée par défaut** et va aux [destinataires](#alertes) communs ; si vous lui en aviez donné un à elle, la rubrique le nomme et propose **Utiliser les destinataires communs**. Une notification part par changement, avec les deux adresses et le nombre d’équipements qui dépendent de cet équipement ; un équipement en maintenance n’alerte pas, et une première adresse n’est jamais un changement. La ligne du Journal dit alors aussi **alerte envoyée**.
 
 **Le fabricant et le modèle** sont remplis automatiquement depuis la source la plus précise : l’appareil Home Assistant lié à la fiche, puis ce qu’un routeur ou une autre intégration signale, puis ce que l’appareil déclare en SNMP quand cette sonde est activée, puis le fabricant du préfixe de l’adresse MAC. Quand une source plus précise apparaît, la fiche est mise à jour et le Journal le dit ; quand une même lecture met à jour plusieurs équipements, le Journal donne une seule ligne qui les compte et les nomme. Dans l’inventaire, un fabricant lu en SNMP ou déduit du préfixe MAC indique cette origine à côté. Un fabricant ou un modèle saisi dans la fenêtre d’identification l’emporte toujours.
 
@@ -367,7 +368,7 @@ Un équipement ajouté avant qu’une source le nomme porte son **adresse MAC co
 
 Elles suivent les mêmes limites : seulement une adresse privée qu’une lecture du réseau donne à cet instant (la liste des clients d’un routeur, un bail, un voisin) sur un réseau auquel Home Assistant est directement raccordé, pour un équipement configuré ou un appareil de l’inventaire, jamais un appareil ignoré ; un équipement configuré est interrogé à l’adresse que la lecture retient pour lui, jamais à une adresse saisie à la main ; une question par appareil, par sonde et par cycle d’interrogation, quelle que soit son adresse, 50 appareils par relevé au plus, quatre à la fois, avec 2 secondes d’attente. Tous les appareils connus sont interrogés, nommés ou non : la fiche liste sous **Noms annoncés** chaque nom que l’appareil donne, avec sa sonde et l’heure de l’interrogation. Un appareil qui ne répond pas garde ce qu’il avait annoncé. Un nom qui change garde l’ancien à côté, en orange, jusqu’à ce que l’appareil annonce de nouveau le même nom : un autre appareil occupe peut-être l’adresse. Le Journal le raconte (**Nom annoncé changé**, sous Wi-Fi et adresses). Les noms sont **proposés**, seulement tant que l’équipement porte encore son adresse MAC comme nom, avec la sonde qui les a obtenus (**obtenu par mDNS**, **obtenu par NetBIOS**, **obtenu par SNMP**), dans cet ordre, avant le nom du DNS inverse ; un nom d’hôte donné par une source l’emporte toujours, et rien n’est renommé sans vous. Le fabricant et le modèle lus en SNMP remplissent la fiche avec **rempli automatiquement · SNMP**, au-dessus du seul préfixe de l’adresse MAC : toute autre source l’emporte. La fiche montre aussi la **Description SNMP** telle qu’elle est lue ; elle ne sert jamais à deviner un modèle. Dans l’inventaire, un appareil connu par sa seule adresse MAC affiche **Nom proposé : … (mDNS)**. La carte **Noms à donner** d’**Administration → À faire** propose **Activer mDNS et NetBIOS** tant qu’elles sont désactivées. À côté de son interrupteur, chaque sonde dit quand elle a interrogé pour la dernière fois, combien d’appareils et combien ont répondu ; ces chiffres survivent à un redémarrage. Désactivée, une sonde oublie ce qu’elle a obtenu.
 
-**Quand les appareils sont interrogés.** Dans **Configuration → Supervision et alertes → Lecture des adresses**, à côté de la fréquence de relecture des adresses, **Interroger les appareils tous les** règle l’intervalle, de 1 heure à 30 jours (1 jour par défaut), et **À partir de** l’heure à laquelle un cycle s’ouvre. Sans heure fixe, chaque appareil est interrogé de nouveau une fois son intervalle écoulé, au fil des lectures. Avec une heure, par exemple 03:00 chaque jour, tous les appareils sont interrogés à partir de 03:00 ; un appareil absent à ce moment, un téléphone hors de la maison, l’est dès son retour. Un intervalle en jours entiers garde son heure aux changements d’heure ; un intervalle de plus d’un jour qui n’est pas un nombre entier de jours (36 heures par exemple) compte ses heures depuis un jour fixe, si bien que son ouverture se décale d’une heure au changement d’heure. Les deux réglages attendent le bouton **Enregistrer**. Sous les sondes, dans **Configuration → Fonctionnement**, **Interroger maintenant** interroge une fois de plus tous les appareils connus, même ceux déjà interrogés dans le cycle, et dit quand s’ouvre le prochain cycle ; le Journal note la demande sous Système, marquée **Action**.
+**Quand les appareils sont interrogés.** Dans **Configuration → Supervision → Lecture des adresses**, à côté de la fréquence de relecture des adresses, **Interroger les appareils tous les** règle l’intervalle, de 1 heure à 30 jours (1 jour par défaut), et **À partir de** l’heure à laquelle un cycle s’ouvre. Sans heure fixe, chaque appareil est interrogé de nouveau une fois son intervalle écoulé, au fil des lectures. Avec une heure, par exemple 03:00 chaque jour, tous les appareils sont interrogés à partir de 03:00 ; un appareil absent à ce moment, un téléphone hors de la maison, l’est dès son retour. Un intervalle en jours entiers garde son heure aux changements d’heure ; un intervalle de plus d’un jour qui n’est pas un nombre entier de jours (36 heures par exemple) compte ses heures depuis un jour fixe, si bien que son ouverture se décale d’une heure au changement d’heure. Les deux réglages attendent le bouton **Enregistrer**. Sous les sondes, dans **Configuration → Fonctionnement**, **Interroger maintenant** interroge une fois de plus tous les appareils connus, même ceux déjà interrogés dans le cycle, et dit quand s’ouvre le prochain cycle ; le Journal note la demande sous Système, marquée **Action**.
 
 ## Plan d’adressage
 
@@ -575,6 +576,10 @@ Dans un arbre YAML, un switch écrit `ports` et un équipement branché `uplink.
 
 **Un appareil connecté en ce moment** est retrouvé par la découverte dès sa suppression : la fenêtre vous avertit et le nomme. Pour ne plus le voir, ignorez-le. Un appareil que vous n’avez jamais ajouté et qui est connecté peut seulement être ignoré. Une position GPS ne compte pas comme une connexion.
 
+**Ce qui l’utilise ailleurs.** Les entités de l’équipement partent avec lui. La fenêtre nomme les automatisations, scripts, scènes, groupes et tableaux de bord qui s’en servent, ceux de la branche compris quand vous la supprimez. Centre réseau n’y touche pas : ils ne trouveront plus ces entités. Les tableaux de bord écrits en YAML ne sont pas lus ; la fenêtre dit combien il y en a.
+
+![Suppression d’un équipement utilisé par des automatisations et un tableau de bord](../screenshots/removal-uses-fr.png)
+
 **S’il revient un jour**, il repasse par la découverte comme un appareil jamais vu, avec sa notification si vous l’avez activée. Il ne reprend ni son ancien nom, ni sa place, ni ses réglages.
 
 **Sur le serveur MQTT**, Centre réseau efface seulement ce que ses propres écouteurs Wi-Fi gardaient de l’appareil, ce qui retire leur traceur de Home Assistant, même quand l’écouteur est éteint. Les messages des autres intégrations restent. Si le serveur ne répond pas, l’appareil est supprimé quand même et un message dit que ces messages restent. Un appareil que l’écouteur entend de nouveau est réannoncé aussitôt, comme s’il ne l’avait jamais entendu. Un écouteur antérieur à 2026.12.3.13 ne connaît pas la commande qui lui fait oublier un appareil : il ne réannonce un appareil supprimé qu’à son redémarrage ou à celui de Home Assistant, qu’il l’entende ou non. Mettez-le à jour.
@@ -599,7 +604,7 @@ Dans la fiche d’un équipement du panneau, choisissez **Modifier**. Le formula
 
 Les commandes de découverte et de notification sont décrites dans le [guide de l’inventaire](inventaire-reseau.md#découverte-et-supervision).
 
-**Configuration → Supervision et alertes** regroupe les réglages communs à tous les équipements, aussi proposés dans **Configurer → Supervision** :
+**Configuration → Supervision** regroupe les réglages communs à tous les équipements, aussi proposés dans **Configurer → Supervision** :
 
 | Réglage | Par défaut | Plage | Effet |
 | --- | --- | --- | --- |
@@ -618,7 +623,7 @@ Chaque durée se saisit comme un nombre et une unité. Sélectionnez **Enregistr
 
 Les heures se lisent en 12 ou 24 heures comme le dit votre profil Home Assistant (**Profil → Format de l’heure**) : le panneau, les cartes, le Journal et les graphiques de qualité le suivent tous.
 
-Dans **Configuration**, recherchez une intégration ou une méthode de découverte par nom. Les sources utilisées apparaissent en premier. Chaque bloc dit à côté de son titre comment il s’enregistre : **S’applique tout de suite** pour les interrupteurs, les sources réseau, la fenêtre de découverte, l’alerte d’adresse de l’ossature et les couleurs ; **Avec le bouton Enregistrer** pour les délais, les seuils et les fenêtres de déclaration ; les règles d’alerte s’enregistrent chacune dans sa fenêtre.
+Dans **Configuration**, recherchez une intégration ou une méthode de découverte par nom. Les sources utilisées apparaissent en premier. Chaque bloc dit à côté de son titre comment il s’enregistre : **S’applique tout de suite** pour les interrupteurs, les sources réseau, la fenêtre de découverte, les alertes et les couleurs ; **Avec le bouton Enregistrer** pour les délais, les seuils et les fenêtres de déclaration ; les règles d’alerte s’enregistrent chacune dans sa fenêtre.
 
 Le bouton **Maintenance** de la fiche d’un équipement, ou **Maintenance…** sur un incident, propose aussitôt une durée : 15 min, 1 h, 4 h, jusqu’au prochain 8 h ou sans limite ; la fenêtre indique combien d’équipements placés en dessous sont couverts, et **Annuler** reste proposé dix secondes. **Autres réglages dans Administration…** ouvre **Administration → Maintenance et arrêts** avec cet équipement présélectionné. Choisissez la maintenance globale ou celle d’un équipement et de ses descendants. Sélectionnez une durée ou un arrêt manuel. La maintenance persiste après un rechargement et porte uniquement sur la supervision. Les interrupteurs Home Assistant de l’intégration commandent aussi cette maintenance.
 
@@ -660,15 +665,51 @@ Partout où Centre réseau qualifie une lecture de bonne, lente, ancienne ou ins
 
 Quatre paires gardent leur ordre, et la rubrique dit laquelle ne va pas : un bon signal au-dessus d’un signal faible, le temps de réponse rapide sous le temps lent, le temps de réponse lent sous la latence jugée échouée, la disponibilité en vert au-dessus de celle en orange. Les limites des sondes (balayage des adresses, DNS inverse et sondes d’identification) et les limites techniques restent fixes. Les valeurs que ce guide cite ailleurs sont ces valeurs par défaut.
 
-### Alertes d’absence par équipement
+## Alertes
 
-Ouvrez **Réseau → équipement → Modifier**. Réglez **Alerte d’absence** en minutes et choisissez éventuellement un destinataire. Saisissez **0** pour désactiver l’alerte d’absence de cet équipement. Effacez le délai pour hériter de la règle applicable à son étiquette, sa pièce ou son réseau. Par exemple, utilisez **5 minutes** pour un NAS et **1 440 minutes** pour une tondeuse. La plage va d’une minute à 30 jours. **Diagnostic** affiche le délai enregistré. Sans destinataire, Home Assistant affiche une notification persistante. Il en va de même quand le destinataire échoue ou ne répond pas dans les 10 secondes, pour les alertes d’absence, les règles d’alerte et les notifications de découverte. Les notifications des règles d’alerte attendent dans la même file que les alertes d’absence : un redémarrage ne les perd pas. Une notification de découverte part une fois la recherche terminée : un destinataire lent ne retarde jamais la recherche suivante. Si Home Assistant s’arrête pendant son envoi, elle apparaît une fois en notification persistante au démarrage suivant.
+**Configuration → Alertes** dit qui est prévenu, quand et de quoi. Tout s’enregistre au fur et à mesure, sauf les règles.
 
-Le délai débute à la première absence observée. Une tondeuse en veille suivie par Ping peut déclencher son alerte tout en restant neutre dans l’état global du réseau. Une mesure inconnue, un retour en ligne, une maintenance, une suspension de la surveillance interrompent le décompte en cours. Un équipement ignoré ou une panne attribuée à un équipement en amont ne déclenche pas d’alerte individuelle. Chaque absence continue déclenche une seule notification, indépendamment des notifications de découverte.
+![Réglages des alertes avec des destinataires de démonstration](../screenshots/alerts-fr.png)
 
-Dans **Diagnostic**, consultez les faits regroupés en **État**, **Chemin et sources** et **Alertes**, et les dernières 24 heures du Journal pour cet équipement, lignes du réseau comprises. On y trouve le début de l’absence, l’heure prévue de l’alerte et son déclenchement. Après un démarrage de Home Assistant, chaque capteur d’état garde son dernier état, marqué **À confirmer**, jusqu’à ce que la supervision le confirme. Après un redémarrage, la durée observée est conservée et reprend à la prochaine mesure valable. Le temps passé à l’arrêt est exclu. Le retour en ligne ferme la notification persistante. Activez **Prévenir au retour en ligne** pour recevoir aussi la durée de l’absence. Le Journal et l’historique de l’équipement conservent le déclenchement et le retour via Recorder.
+### Ce qui prévient sans rien régler
 
-## Qualité du réseau et règles d’alerte
+- **Un équipement important ne répond plus.** L’ossature (routeurs, switchs, bornes, et tout ce qui porte d’autres équipements) et les équipements marqués critiques, après 5 minutes. Le retour est signalé aussi, avec la durée de l’absence. **Voir les N** en donne la liste. Un équipement observé ne prévient jamais : supervisez-le d’abord. Un équipement déclaré à connexion intermittente non plus, sauf s’il manque une connexion attendue : son silence est normal.
+- **Internet est coupé**, après 2 minutes : à la coupure si votre téléphone est encore joignable, et toujours au retour, avec la durée.
+- **L’adresse IP d’un équipement de l’ossature change**, éteinte par défaut (voir [Adresses](#adresses--mac-ip-et-balayage)).
+
+Chacune a son interrupteur, et les deux premières leur délai, de 1 à 1 440 minutes. Quand un routeur en entraîne d’autres dans sa panne, vous êtes prévenu pour le routeur, avec le nombre d’équipements derrière lui, pas pour chacun d’eux.
+
+### Qui est prévenu, et quand
+
+Sous **Destinataires**, choisissez une ou plusieurs entités de notification de Home Assistant : l’application d’un téléphone en crée une toute seule. **Sans destinataire, les alertes s’affichent seulement dans Home Assistant**, et **Administration → À faire** le rappelle tant que vous n’en avez pas choisi un ou sélectionné **Cela me convient**.
+
+Pendant les **heures silencieuses**, rien n’est envoyé. À la fin, un seul message dit ce qui est encore en panne, et une coupure Internet terminée dans la nuit. Ce qui est revenu entre-temps se lit dans le Journal.
+
+Les équipements qui s’arrêtent ensemble font **un seul message**, envoyé 30 secondes après la première alerte. Une absence terminée avant que vous ayez pu être prévenu fait un message, pas deux.
+
+**Envoyer un essai** écrit à chaque destinataire et dit lesquels il n’a pas atteints. La ligne à côté donne le résultat du dernier envoi.
+
+**Quand un destinataire est injoignable**, Home Assistant affiche l’alerte aussitôt, et Centre réseau réessaie après 1, 5 et 15 minutes, puis toutes les heures, pendant un jour. Le message dit alors qu’il est envoyé en retard. **Administration → À faire** nomme le destinataire, le nombre d’alertes qu’il n’a pas reçues et depuis quand. Un message envoyé à un téléphone pendant une coupure d’Internet peut se perdre sans que rien ne le dise : il est renvoyé au retour de l’accès.
+
+### Pour les autres équipements
+
+Une **règle** couvre un équipement, une étiquette ou une pièce de Home Assistant, ou tout un réseau, et l’emporte sur les réglages ci-dessus pour les équipements qu’elle couvre. Les règles sont listées dans l’ordre où elles s’appliquent : équipement, étiquette, pièce, puis réseau. Chaque ligne indique le délai d’absence, ce qui est signalé en plus, les heures silencieuses et le destinataire. Sélectionnez une règle pour la modifier ou la supprimer dans son formulaire ; **Ajouter une règle** demande d’abord ce qu’elle couvre. Une règle fixe le délai d’absence, les notifications de retour et de connexion et un récapitulatif quotidien facultatif, qui compte les transitions observées les jours où il y en a eu. Son destinataire et ses heures silencieuses sont facultatifs : laissés vides, les réglages communs s’appliquent. Une étiquette ou une pièce supprimée de Home Assistant garde sa règle, signalée comme supprimée, pour pouvoir l’effacer.
+
+**L’absence d’un équipement important couvert par une règle sans délai d’absence n’est pas signalée** : c’est la règle qui décide. Sa fiche le dit.
+
+### Le délai d’un seul équipement
+
+Ouvrez la fiche d’un équipement et sélectionnez **Modifier**. **Alerte d’absence** se règle en minutes, d’une minute à 30 jours : 5 pour un NAS, 1 440 pour une tondeuse. Ce délai l’emporte sur toutes les règles. **0** éteint l’alerte d’absence de cet équipement, même s’il est important. Laissé vide, les règles s’appliquent, puis l’alerte des équipements importants. **Prévenir au retour en ligne** signale aussi le retour. Sans destinataire, ce sont les destinataires communs.
+
+La fiche dit, sous **État → Alerte**, après combien de temps, qui et pourquoi cet équipement prévient, ou pourquoi il ne prévient pas, avec **Modifier…** ou **Ajouter…**.
+
+Le délai débute à la première absence observée. Une tondeuse en veille suivie par Ping peut déclencher son alerte tout en restant neutre dans l’état du réseau. Une mesure inconnue, un retour, une maintenance ou une pause de la supervision interrompent le décompte. Chaque absence continue est signalée une fois. **Diagnostic** donne le début de l’absence, l’heure prévue de l’alerte et son déclenchement. Après un redémarrage, la durée déjà observée est conservée et le décompte reprend à la prochaine mesure valable ; le temps où Home Assistant était arrêté est exclu. Le Journal et l’historique de l’équipement gardent l’alerte et le retour.
+
+### Quand Home Assistant ne peut plus enregistrer
+
+Un disque plein ou protégé en écriture empêche Home Assistant d’enregistrer sans que rien ne le montre. Centre réseau écrit quelques octets toutes les cinq minutes pour le savoir : un bandeau au-dessus de chaque onglet, et une entrée dans Réparations, disent alors depuis quand. **Les alertes partent quand même.** Ce qui n’est plus gardé, ce sont vos réglages et l’historique : libérez de la place, et le bandeau disparaît tout seul.
+
+## Qualité du réseau
 
 Dans l’onglet **Qualité**, sélectionnez **24 h**, **7 jours** ou **30 jours**. L’en-tête rappelle la période affichée et l’heure de lecture du rapport ; une période lue il y a un instant se rouvre aussitôt.
 
@@ -686,7 +727,7 @@ Les couleurs de la disponibilité, les cinq minutes d’une période dégradée 
 
 ![Qualité du réseau avec un équipement de démonstration](../screenshots/network-quality-fr.png)
 
-**Configuration → Supervision et alertes** liste, sous les délais, les règles d’alerte enregistrées dans l’ordre où elles s’appliquent : équipement, étiquette, pièce, puis réseau. Chaque ligne indique le délai d’absence, ce qui est signalé en plus, les heures silencieuses et le destinataire. Sélectionnez une règle pour la modifier ou la supprimer dans son formulaire ; **Ajouter une règle** demande d’abord un équipement, un réseau, une pièce ou une étiquette Home Assistant. Une étiquette ou une pièce supprimée de Home Assistant garde sa règle, signalée comme supprimée, pour pouvoir l’effacer. Réglez le délai d’absence, le destinataire, les heures silencieuses, les notifications de connexion ou de retour et le récapitulatif quotidien. Le récapitulatif compte les transitions observées les jours où il y en a eu. Un délai individuel explicite est prioritaire, y compris zéro. Pour les règles héritées, la priorité va à l’équipement, puis à l’étiquette, à la pièce et au routeur. La fiche Diagnostic affiche le délai appliqué et le groupe dont il provient. Un clic sur un service ouvre son entité Home Assistant. Les sources interrogeables proposent également un bouton d’actualisation.
+Le Diagnostic d’un équipement ouvre l’entité Home Assistant d’un service quand vous le sélectionnez. Les sources interrogeables proposent également un bouton d’actualisation.
 
 ## Dégradations récurrentes et changements d’infrastructure
 
@@ -726,7 +767,7 @@ Centre réseau suit l’identité de chaque source enregistrée dans Home Assist
 
 ## Envoi et reprise
 
-Le Journal distingue les changements simultanés. L’aperçu de fusion indique les règles d’alerte concernées pour l’équipement et le réseau. Si elles diffèrent, choisissez la règle à conserver. Quand la remise d’une notification externe est incertaine après un redémarrage, Home Assistant crée une notification locale. Le bilan quotidien rattrape une exécution manquée au démarrage et réessaie après une erreur temporaire.
+Le Journal distingue les changements simultanés. L’aperçu de fusion indique les règles d’alerte concernées pour l’équipement et le réseau. Si elles diffèrent, choisissez la règle à conserver. Quand un redémarrage laisse un envoi incertain, Home Assistant affiche aussi l’alerte. Le bilan quotidien rattrape une exécution manquée au démarrage et réessaie après une erreur temporaire.
 
 La découverte enregistre ensemble les nouvelles observations et les alertes activées. Après une interruption, Home Assistant reprend les envois en attente. Chaque événement de découverte porte un identifiant stable `change_id` qui permet aux automatisations d’ignorer une répétition. Si une notification externe a pu être remise, la reprise utilise une notification locale. Le bilan quotidien reprend aussi les entrées du Journal en attente.
 

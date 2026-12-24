@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Prawdopodobnie interfejs urządzenia {name}"
     },
+    "new_device_known": {
+      "message": "Prawdopodobnie {name}, już znane: ta sama nazwa, nowy prywatny adres MAC"
+    },
     "new_device_private": {
       "message": "Prywatny adres MAC: to może być urządzenie, które już znasz"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Opóźnienie w minutach (0 = wyłączone). Przykład: NAS 5, kosiarka 1440.",
-              "absence_notify_target": "Pozostaw puste, aby użyć trwałego powiadomienia Home Assistant."
+              "absence_notify_target": "Pozostaw puste, aby użyć wspólnych odbiorców (Konfiguracja › Alerty)."
             }
           },
           "wifi": {

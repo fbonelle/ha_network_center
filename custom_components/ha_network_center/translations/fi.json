@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Luultavasti laitteen {name} liitäntä"
     },
+    "new_device_known": {
+      "message": "Todennäköisesti {name}, jo tunnettu: sama nimi, uusi yksityinen MAC-osoite"
+    },
     "new_device_private": {
       "message": "Yksityinen MAC-osoite: tämä voi olla laite, jonka jo tunnet"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Viive minuutteina (0 = pois). Esimerkki: NAS 5, ruohonleikkuri 1440.",
-              "absence_notify_target": "Jätä tyhjäksi, niin käytetään Home Assistantin pysyvää ilmoitusta."
+              "absence_notify_target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Hälytykset)."
             }
           },
           "wifi": {

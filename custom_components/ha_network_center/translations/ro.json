@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Probabil o interfață a {name}"
     },
+    "new_device_known": {
+      "message": "Probabil {name}, deja cunoscut: același nume, adresă MAC privată nouă"
+    },
     "new_device_private": {
       "message": "Adresă MAC privată: poate fi un dispozitiv pe care îl cunoașteți deja"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Întârziere în minute (0 = dezactivat). Exemplu: NAS 5, mașină de tuns iarba 1440.",
-              "absence_notify_target": "Lăsați gol pentru o notificare persistentă Home Assistant."
+              "absence_notify_target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Alerte)."
             }
           },
           "wifi": {

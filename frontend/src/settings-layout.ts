@@ -29,7 +29,7 @@ interface SettingsLayoutHost {
   /** The summary of each section, as its closed details state it. */
   summary(section: SettingsSection): string;
   attention(section: SettingsSection): boolean;
-  /** Draws the alert settings, only while their section is in view. */
+  /** Draws the alert settings: a search finds their words before the section was opened. */
   drawAlerts(): void;
   /** A section was chosen: what it reads only while in view can be read now. */
   shown(section: SettingsSection): void;
@@ -170,7 +170,7 @@ class SettingsLayout {
     this.integration.title = this.host.messages().opens_in_home_assistant;
     this.renderDevice();
     if (snapshot) this.renderColours(snapshot);
-    if (this.section === "alerts") this.host.drawAlerts();
+    this.host.drawAlerts();
   }
 
   /** Keeps the sections whose words contain the search; opens the first when the current one goes. */

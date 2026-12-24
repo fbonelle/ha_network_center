@@ -28,14 +28,16 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-async def _give_up(hass: HomeAssistant, entry: ConfigEntry, macs: Collection[str], neighbors: Sequence[Any] | None) -> None:
+async def _give_up(hass: HomeAssistant, entry: ConfigEntry, node: str, macs: Collection[str], neighbors: Sequence[Any] | None) -> None:
     """Erase addresses an equipment gave up, wherever Network Center and its listeners keep them.
 
-    One of them that shows itself again goes through the discovery like a device never seen.
+    One of them that shows itself again goes through the discovery like a device never seen. The
+    readings do not give it back to the equipment meanwhile, whatever still names it as its own.
     """
     if not macs:
         return
     runtime = entry.runtime_data
+    await runtime.address_monitor.leave_out(node, macs)
     keys, traces = abandoned(hass, entry, macs, neighbors)
     await runtime.inventory_monitor.erase(keys, set(macs), traces)
     await runtime.address_monitor.forget((), [sorted(macs)])
@@ -98,7 +100,7 @@ async def known_device(hass: HomeAssistant, connection: ActiveConnection, msg: d
         return
     record_change(hass, entry.entry_id, "mac_replaced", key=msg["node_id"], node=msg["node_id"], name=record["name"], sources=["panel"],
                   before=", ".join(sorted(dropped)) or None, after=", ".join(row["macs"]))
-    await _give_up(hass, entry, dropped, neighbors)
+    await _give_up(hass, entry, msg["node_id"], dropped, neighbors)
     _LOGGER.info("Known equipment took a new address: given_up=%d", len(dropped))
     connection.send_result(msg["id"], {})
 
@@ -132,9 +134,8 @@ async def drop_address(hass: HomeAssistant, connection: ActiveConnection, msg: d
     if not _write(hass, entry, without_addresses(hass, record, {msg["mac"]}), entry.options):
         connection.send_error(msg["id"], "invalid_topology", "The address cannot be taken out")
         return
-    entry.runtime_data.address_monitor.leave_out(msg["node_id"], msg["mac"])
     record_change(hass, entry.entry_id, "mac_replaced", key=msg["node_id"], node=msg["node_id"], name=record["name"], sources=["panel"],
                   before=msg["mac"])
-    await _give_up(hass, entry, {msg["mac"]}, neighbors)
+    await _give_up(hass, entry, msg["node_id"], {msg["mac"]}, neighbors)
     _LOGGER.info("Former address taken out of an equipment")
     connection.send_result(msg["id"], {})

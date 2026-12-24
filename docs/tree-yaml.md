@@ -49,7 +49,7 @@ All fields below are optional except `name`. Missing source or identity fields s
 | `sources.services`, `power`, `power_switch`, `traffic` | List of Kuma status sensors for individual services, power sensor, power switch and measured traffic sensor on the parent link. |
 | `supervision.tracking` | How the equipment is tracked: `supervise` (default, omitted), `observe` (readings kept, its absence opens no incident) or `ignore` (record kept outside the active tree). |
 | `supervision.importance`, `strict`, `sleepy` | Importance (`normal` by default, `critical`), strict mode and intermittent device flag (both default false). |
-| `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Delay in minutes (1–43200, zero disables the individual alert, omission inherits the applicable rule), optional `notify.*` recipient. Defaults to a persistent HA notification. |
+| `supervision.absence_alert_minutes`, `supervision.absence_notify_target` | Delay in minutes (1–43200, zero disables the individual alert, omission inherits the applicable rule, then the alert of the important equipment), optional `notify.*` recipient. Defaults to the common recipients (**Configuration → Alerts**), else a notification in Home Assistant. |
 | `supervision.absence_notify_recovery` | Boolean, default false. Also notify on confirmed recovery after an alert. |
 | `supervision.expected_checkin_interval`, `checkin_tolerance`, `grace_period` | Expected check-in (1–604800), allowed lateness (0–604800) and grace period (0–86400). Omit to use the engine defaults. |
 

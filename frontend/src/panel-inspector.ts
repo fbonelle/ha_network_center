@@ -575,8 +575,8 @@ function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, f
     return;
   }
   const told = !!alert?.minutes;
-  const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule}[alert.reason]
-    : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule}[alert.reason]
+  const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule, sleeps: ""}[alert.reason]
+    : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
     : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
   facts.add(a.record_label, told ? a.record_after
     .replace("{duration}", alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}))

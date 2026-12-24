@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Probablement una interfície de {name}"
     },
+    "new_device_known": {
+      "message": "Probablement {name}, ja conegut: mateix nom, nova adreça MAC privada"
+    },
     "new_device_private": {
       "message": "Adreça MAC privada: pot ser un equip que ja coneixeu"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Retard en minuts (0 = desactivada). Exemple: NAS 5, tallagespa 1440.",
-              "absence_notify_target": "Deixeu-ho buit per rebre una notificació persistent al Home Assistant."
+              "absence_notify_target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Alertes)."
             }
           },
           "wifi": {

@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Valószínűleg {name} egyik interfésze"
     },
+    "new_device_known": {
+      "message": "Valószínűleg {name}, már ismert: azonos név, új privát MAC-cím"
+    },
     "new_device_private": {
       "message": "Privát MAC-cím: lehet, hogy olyan eszköz, amelyet már ismer"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Késleltetés percben (0 = ki). Példa: NAS 5, fűnyíró 1440.",
-              "absence_notify_target": "Hagyja üresen a Home Assistant állandó értesítéséhez."
+              "absence_notify_target": "Hagyja üresen a közös címzettek használatához (Konfiguráció › Riasztások)."
             }
           },
           "wifi": {

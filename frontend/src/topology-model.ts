@@ -147,7 +147,7 @@ interface TopologyNode {
    * it. Absent when nothing alerts for it; zero minutes for an important equipment its own delay
    * or a rule silences.
    */
-  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule"};
+  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule" | "sleeps"};
   setup?: {
     tracking: "supervise" | "observe" | "ignore";
     presence: string;

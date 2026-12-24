@@ -28,10 +28,10 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Know which addresses are taken, reserved or free | [Address plan](docs/user-guide.md#address-plan) |
 | Assemble my own dashboard | [Eleven cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
-| Be told when a device stays absent | [Absence alerts](docs/user-guide.md#equipment-absence-alerts) · [Alert rules](docs/user-guide.md#network-quality-and-alert-rules) |
+| Be told when an important device or the Internet access goes down | [Alerts](docs/user-guide.md#alerts) |
 | Know which access point serves a client the router cannot place, and how my Wi-Fi networks are protected | [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) |
 | Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
-| Read recorded LAN and Internet quality | [Network quality and alert rules](docs/user-guide.md#network-quality-and-alert-rules) |
+| Read recorded LAN and Internet quality | [Network quality](docs/user-guide.md#network-quality) |
 
 ## Features
 
@@ -58,7 +58,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 - **States that say why.** Online, offline, unreachable behind a failed parent, sleeping, under maintenance, switched off on purpose or without news, seen from the observer you choose. A device known through its trackers is present or away according to the most direct of them: the router's client list, then a network scan, then a position. Reachability, power and link traffic come from the entities you select; Internet connectivity, rates and latency have their own sources.
 - **Incidents.** A qualified failure opens one incident for its cause and the branch behind it, with a severity. Browse active and resolved incidents, declare a device switched off on purpose, or pause a device, a branch or the whole network for maintenance.
-- **Alerts.** Choose how long each device may stay absent before a notification, and whether its return is announced. Rules by device, label, area or network add reconnection notices, quiet hours and a daily summary. An optional alert tells when the address of a backbone equipment changes. [Network quality and alert rules](docs/user-guide.md#network-quality-and-alert-rules)
+- **Alerts.** The backbone, the critical devices and the Internet access alert you with nothing to set: choose your phone, and silent hours if you like. What goes down together makes one message, and a phone out of reach is written to again. Rules by device, label, area or network decide for the others, and add reconnection notices and a daily summary. [Alerts](docs/user-guide.md#alerts)
 - **No surprise from a setting.** Before you save a change in how an equipment is read or tracked, the panel says what it will do: the state the equipment will take and what becomes of its incident.
 - **Thresholds.** What counts as a good signal, a slow response, an unstable device or a degraded period is yours to set in **Configuration → Thresholds**. [Thresholds](docs/user-guide.md#thresholds)
 
@@ -111,7 +111,7 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | **Journal** | What happened on the network, day by day. |
 | **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
 | **Administration** | **To do**, **Equipment**, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
-| **Configuration** | **Operation**, **Supervision and alerts**, **Thresholds**, **Discovery**, **Network sources** and **Display**. These settings apply to every user. |
+| **Configuration** | **Operation**, **Supervision**, **Alerts**, **Thresholds**, **Discovery**, **Network sources** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
 

@@ -214,7 +214,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   // The interrogation cycle: an interval written exactly, an hour in the reader's notation, none when cleared.
   const cycle=line("settings_changed",{count:2,sources:["panel"],settings:[
     {key:"probe_interval_hours",before:24,after:6},{key:"probe_start_hour",before:null,after:3}]});
-  assert.equal(wording.action(cycle),"Supervision et alertes");
+  assert.equal(wording.action(cycle),"Supervision");
   assert.equal(wording.details(cycle,0).replace(/\s/g," "),
     "Intervalle entre deux interrogations : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
   const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});

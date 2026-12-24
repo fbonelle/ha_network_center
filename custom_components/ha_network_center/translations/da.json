@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Sandsynligvis en grænseflade på {name}"
     },
+    "new_device_known": {
+      "message": "Sandsynligvis {name}, allerede kendt: samme navn, ny privat MAC-adresse"
+    },
     "new_device_private": {
       "message": "Privat MAC-adresse: det kan være en enhed, du allerede kender"
     },
@@ -561,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Forsinkelse i minutter (0 = fra). Eksempel: NAS 5, plæneklipper 1440.",
-              "absence_notify_target": "Lad feltet være tomt for en vedvarende notifikation i Home Assistant."
+              "absence_notify_target": "Lad feltet være tomt for at bruge de fælles modtagere (Konfiguration › Alarmer)."
             }
           },
           "wifi": {
