@@ -59,7 +59,7 @@ test("a listener to check makes the network sources need attention, and is named
   assert.equal(lanTopologySourcesNeedAttention.call(quiet), false);
   assert.equal(lanTopologySourcesSummary.call(quiet), m.admin_summary.sources_ok);
   const noisy = view({nodes: [{node_id: "router", name: "Router"}],
-    access_point_detail_missing: [{router_id: "router", cause: "option_off"}],
+    access_point_detail_missing: [{router_id: "router", cause: "option_off", domain: "demo_router", integration: "Demo Router", option: {en: "Report the access points", fr: "Indiquer les bornes"}}],
     listener_attention: [{name: "Attic", state: "offline"}, {name: null, state: "error"}]});
   assert.equal(lanTopologySourcesNeedAttention.call(noisy), true);
   assert.equal(lanTopologySourcesSummary.call(noisy),

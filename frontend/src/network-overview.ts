@@ -18,7 +18,7 @@ interface OverviewHandlers {
   // Link label of an equipment's uplink (medium and speed).
   link(node: TopologyNode): string;
   // Routers whose integration does not report each client's access point, and why.
-  accessPointDetail: {router_id: string; cause: "option_off" | "collection_stopped"}[];
+  accessPointDetail: AccessPointAdvice[];
   // Opens a Home Assistant integration page.
   openIntegration(domain: string): void;
   // The device whose record the host shows, marked in the blocks.
@@ -213,19 +213,20 @@ class NetworkOverview {
       }
       // The router integration may not say which access point serves each client: name the
       // option that makes it say so. With the option on, the collection has stopped.
-      const cause = handlers.accessPointDetail.find(item => item.router_id === router)?.cause;
-      if (cause) {
+      const advice = handlers.accessPointDetail.find(item => item.router_id === router);
+      if (advice) {
+        const named = {integration: advice.integration, option: advice.option[locale.language] ?? advice.option.en};
         const hint = document.createElement("p");
         hint.className = "overview-unplaced-hint";
-        hint.textContent = cause === "collection_stopped" ? home.mesh_collection_stopped : home.mesh_detail_hint;
+        hint.textContent = formatTopologyMessage(advice.cause === "collection_stopped" ? home.mesh_collection_stopped : home.mesh_detail_hint, locale.language, named);
         text.append(hint);
         const integration = document.createElement("button");
         integration.type = "button";
         integration.className = "overview-unplaced-action";
-        integration.textContent = home.open_router_integration;
+        integration.textContent = formatTopologyMessage(home.open_router_integration, locale.language, named);
         integration.dataset.external = "";
         integration.title = m.opens_in_home_assistant;
-        integration.onclick = () => handlers.openIntegration("tplink_router");
+        integration.onclick = () => handlers.openIntegration(advice.domain);
         actions.append(integration);
       }
       if (actions.childElementCount) group.append(actions);

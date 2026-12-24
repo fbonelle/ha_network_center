@@ -1789,8 +1789,10 @@ nodes:
             tracked = registry.async_get_or_create(config_entry_id=entry.entry_id, name="Synthetic tracked client",
                                                   connections={(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:11:01")})
             registry.async_update_device(tracked.id, area_id=area.id)
+            # A client offline since before the start: only the registry says that its tracker follows a connection.
             tracker = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
-                                                          device_id=tracked.id, config_entry=entry)
+                                                          device_id=tracked.id, config_entry=entry,
+                                                          capabilities={"tracking_type": "connection"})
             start = await open_options("detect_trackers")
             target = await manager.async_configure(start["flow_id"], {"router_tracker": tracker.entity_id})
             draft = await manager.async_configure(target["flow_id"], {"tracker_router_id": graph[0]["node_id"]})

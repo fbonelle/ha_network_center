@@ -218,7 +218,8 @@ if (["providers", "wifientities"].includes(params.get("shot"))) {
 // router contradicts, and a router whose integration does not name the serving access point.
 if (params.get("check") === "noexit") {
   nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference"];
-  snapshot.access_point_detail_missing = [{router_id: "router", cause: "option_off"}];
+  snapshot.access_point_detail_missing = [{router_id: "router", cause: "option_off", domain: "tplink_router", integration: "TP-Link Router",
+    option: {en: "Collect ap_name/signal of EasyMesh clients", fr: "Collecter ap_name/signal des clients EasyMesh"}}];
 }
 const latency = [12, 13, 12, 41, 12, 11, 13, 12];
 const isoDay = seconds => new Date(seconds * 1000).toISOString().slice(0, 10);

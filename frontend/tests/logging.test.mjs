@@ -14,7 +14,7 @@ const sources = new URL("../src/", import.meta.url);
 
 test("every code the integration's commands send is a known code", () => {
   const codes = new Set();
-  for (const name of readdirSync(backend).filter(file => file.endsWith(".py"))) {
+  for (const name of readdirSync(backend, {recursive: true}).filter(file => file.endsWith(".py"))) {
     const text = readFileSync(new URL(name, backend), "utf8");
     for (const match of text.matchAll(/send_error\([^,]+,\s*"([a-z_]+)"/g)) codes.add(match[1]);
   }

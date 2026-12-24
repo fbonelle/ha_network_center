@@ -422,7 +422,7 @@ Dans **Configuration → Sources réseau → Entités Wi-Fi de Home Assistant**,
 
 ![Inventaire des sources Wi-Fi](../screenshots/wifi-sources-fr.jpg)
 
-Pour un client Wi-Fi, vous pouvez sélectionner un capteur dont l’état est le BSSID actuel. Sur chaque routeur ou borne, déclarez ses radios et leurs BSSID dans [Radios et réseaux Wi-Fi](#radios-et-réseaux-wi-fi-dune-borne). Un suivi Wi-Fi TP-Link peut également identifier une borne dont le nom est unique dans la branche déclarée du routeur. Quand les deux sources sont disponibles, elles doivent désigner la même borne. Adaptez la durée de validité à la fréquence des relevés.
+Pour un client Wi-Fi, vous pouvez sélectionner un capteur dont l’état est le BSSID actuel. Sur chaque routeur ou borne, déclarez ses radios et leurs BSSID dans [Radios et réseaux Wi-Fi](#radios-et-réseaux-wi-fi-dune-borne). Les traceurs de certaines intégrations désignent aussi la borne d’un client Wi-Fi, cherchée dans la branche déclarée du routeur : TP-Link Router et FRITZ!Box Tools par son nom (celui de la fiche, ou son **Nom de la borne indiqué par le routeur**), UniFi Network par son adresse MAC. Quand les deux sources sont disponibles, elles doivent désigner la même borne. Adaptez la durée de validité à la fréquence des relevés.
 
 Le diagramme et la vue Wi-Fi affichent les associations observées. La présence sur un routeur indique le réseau du client. Un relevé manquant expire et un parent configuré reste prioritaire. Ces observations ne modifient ni la disponibilité des appareils ni les incidents.
 

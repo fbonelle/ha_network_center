@@ -190,6 +190,16 @@ interface SecurityFinding {
   kind: "open" | "mismatch"; ssid: string; token: string; seen: boolean;
   node_ids?: string[]; protections?: {security: WifiSecurity; node_ids: string[]}[];
 }
+/** A router whose integration names no access point of its Wi-Fi clients, and the option of that integration to look at. */
+interface AccessPointAdvice {
+  router_id: string;
+  cause: "option_off" | "collection_stopped";
+  domain: string;
+  integration: string;
+  /** The name of the option as the integration shows it, by language; English serves the others. */
+  option: {en: string} & Record<string, string>;
+}
+
 interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
@@ -309,9 +319,7 @@ interface Snapshot {
   // The thresholds in force (Configuration › Thresholds).
   /** The thresholds in force, all of them: the backend alone knows their defaults. */
   thresholds: ThresholdValues;
-  // Routers whose TP-Link wireless clients report no serving access point: their
-  // EasyMesh client collection is off, so the panel names that option.
-  access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
+  access_point_detail_missing?: AccessPointAdvice[];
   /** The Wi-Fi listeners that need attention: offline, capture stopped, or no longer hearing the radio they follow. */
   listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   change_entity_id?: string | null;

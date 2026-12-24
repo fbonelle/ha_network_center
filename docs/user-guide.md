@@ -421,7 +421,7 @@ In **Configuration → Network sources → Home Assistant Wi-Fi entities**, filt
 
 ![Wi-Fi source inventory](screenshots/wifi-sources-en.jpg)
 
-For a Wi-Fi client, optionally select a sensor whose state is its current BSSID. On each router or access point, declare its radios and their BSSIDs in [Radios and Wi-Fi networks](#radios-and-wi-fi-networks-of-an-access-point). TP-Link wireless trackers can also identify an AP through a unique matching topology name within the reporting router’s declared branch. Both observations must agree when available. Set the observation lifetime to suit the source’s reporting interval.
+For a Wi-Fi client, optionally select a sensor whose state is its current BSSID. On each router or access point, declare its radios and their BSSIDs in [Radios and Wi-Fi networks](#radios-and-wi-fi-networks-of-an-access-point). The trackers of some integrations also name the access point of a Wi-Fi client, looked for within the reporting router’s declared branch: TP-Link Router and FRITZ!Box Tools by its name (the name of the record, or its **Access point name reported by the router**), UniFi Network by its MAC address. Both observations must agree when available. Set the observation lifetime to suit the source’s reporting interval.
 
 The diagram and Wi-Fi view show observed associations. Router presence alone establishes network membership. A missing report expires, a configured physical parent takes priority, and these observations do not affect incident or device availability calculations.
 

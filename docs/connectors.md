@@ -21,12 +21,12 @@ probes (one mDNS, NetBIOS or read-only SNMP question to a known device). A Wi-Fi
 not a connector in this sense: it is a separate device that only listens and follows its own
 [contract](listener-contract.md).
 
-A connector is therefore one of three things, from the cheapest to the most involved:
+Support for a source is therefore one of three things, from the cheapest to the most involved:
 
 | Level | When it is enough | What changes in the repository |
 | --- | --- | --- |
-| A. Documented binding | The integration's entities already fit a role below | README catalogues (English and French) only |
-| B. Recognised integration | Its entities need a specific reading: an attribute, a state vocabulary, a tracker that does not declare `source_type: router` | A few lines in the interpreting module, the source catalogue, tests, catalogues, translations |
+| A. Nothing to write | The integration follows the conventions below | README catalogues (English and French) only |
+| B. One connector file | It writes something under another name, or in words of its own | One file in `connectors/`, one line in the list, one example in the tests, the catalogues |
 | C. Native reader | The evidence exists only on the Home Assistant host (system D-Bus, ARP table, DHCP cache) | A read-only reader that produces reports, a source switch, tests, documentation |
 
 Start at level A and stop as soon as the evidence reads correctly. Never add a level C reader for
@@ -46,8 +46,9 @@ entities match it works without code. Freshness is judged on `last_reported`. A 
 | Line measurements | Same form, up to 16 entities | Any entity; it is shown as published, for example the received optical power. |
 | Host reachability | Equipment editor → presence source | A `binary_sensor` with device class `connectivity` (`on` or `off`), or a Ping entity, or an Uptime Kuma monitor used as reachability, or an entity of an MQTT device (recent message: connected; unavailable through its last will: disconnected). |
 | Application service | Equipment editor → service monitors | An Uptime Kuma status sensor (`enum`: `up`, `down`, `pending`, `maintenance`). A failed service never makes the host offline. |
-| Client presence | Equipment editor → router tracker | A `device_tracker` with `source_type: router`, `home` when present. |
-| Radio band | Read from the same tracker | An attribute `band`, `frequency_band` or `connection_type` such as `2.4G`, `5G`, `6G`; `connection: wired` means no band. |
+| Client presence | Equipment editor → router tracker | A `device_tracker` that follows a connection (`source_type: router`), `home` when present. Home Assistant defines its `ip`, `mac` and `host_name` attributes. |
+| Link, band and network name of a client | Read from the same tracker | The attributes most integrations use: `connection` or `connection_type` (`wired`, `ethernet`, `lan`, `wifi`, `wireless`, `wlan`…), `band` or `frequency_band` (`2.4G`, `5 GHz`, `6g`…), `ssid`. |
+| Signal of a client | Read from the same tracker | `signal`, `rssi` or `signal_strength`, in dBm. |
 | Serving radio | Equipment editor → BSSID entity | A text sensor whose state is the unicast BSSID of the serving radio, mapped to a configured access point radio. It may publish only when the radio changes: its value holds while the entity is available. |
 | Interface address | Read from an MQTT device's sensors | A sensor named as the device's own MAC address (“MAC address”, “WiFi MAC”), whose state is a unicast MAC. A bare “MAC” is not read: bridges publish the addresses of the radio devices they read. |
 | Power and traffic | Equipment editor → measurements | A power `sensor` (W) or a data-rate `sensor`; a switch that powers the device. |
@@ -62,49 +63,87 @@ If every role you need fits, add the integration to the right table of the
 [French version](fr/README.md), grouped by use case. Describe what Network Center actually
 consumes, what it tells the user and the setup link, as the existing rows do.
 
-## Level B: recognise an integration
+## Level B: write the connector
 
-Add code only for what the generic reading gets wrong. Each place below has one job.
+A connector is one file that says where an integration departs from the conventions, and nothing
+else: a field left out means "like the others". It holds no logic, reads no state and imports
+only [`connectors/base.py`](../custom_components/ha_network_center/connectors/base.py), which
+defines every field. The code that reads trackers, monitors and measurements asks it, and names
+no integration itself.
 
-| File | What to add |
-| --- | --- |
-| `provider_settings.py` | The domain and its display name in `PROVIDERS`, so that **Network sources** lists it by name and the administrator can turn it off. Once listed there, any of its connectivity binary sensors is read as host reachability; an integration whose sensors describe the Internet access instead (a gateway's WAN status, a speed test) goes in `WAN_PROVIDERS` with the device classes that do, and one whose sensors measure an equipment (an interface rate, a UPS output power) in `MEASUREMENT_PROVIDERS`. Extend `source_catalog` for any other capability the generic detection cannot see, as is done for Uptime Kuma. |
-| `wan.py`, `measurements.py` | A box or modem with a specific WAN reading: an access-type attribute, a state vocabulary, a unit. Keep connectivity, performance and line measurements separate. |
-| `sources.py` | A supervision tool: map its states to host reachability or to a service result in `read_connectivity` and `read_services`, as `_kuma_connectivity` does. A pending or maintenance state is not an outage. |
-| `network_sources.py` | A router or access point: read presence, band and serving access point from its tracker attributes, as is done for `tplink_router`. A report that omits detail during a partial poll must be marked partial. |
-| `discovery.py` | A router whose trackers do not declare `source_type: router`: add its platform where trackers are selected for the inventory, and skip trackers that describe the infrastructure itself. |
-| `source_repairs.py` | A known misconfiguration of the source that withholds evidence (for example an option to turn on): raise a repair that says what to change. |
-| `config_flow.py` | Entity selectors that should offer the new integration's entities, filtered by integration and device class. |
-| Translations | Every new user-facing text in every locale (`en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`), native strings under `translations/`, panel strings in the `messages-*.ts` catalogues. |
+```python
+"""FRITZ!Box Tools: the box or the repeater that serves each client, by its name in the FRITZ! mesh."""
+
+from .base import ByName, Connector, Tracker
+
+CONNECTOR = Connector(
+    domain="fritz",
+    name="FRITZ!Box Tools",
+    # The medium ("LAN" or "WLAN") and the network name are written in the common words.
+    tracker=Tracker(access_point=ByName("connected_to")),
+)
+```
+
+`domain` and `name` are those of the integration in Home Assistant. The other fields:
+
+| Field | What it says | Example |
+| --- | --- | --- |
+| `tracker.link` | The attribute that says how a client is connected, and what its own words mean (`WIRED`, `WIFI` or a band in GHz) | `Words("connection", {"host": WIFI, "iot": WIFI})` for TP-Link Router |
+| `tracker.band` | The attribute that says the band, and its own words | `Words("radio", {"ng": 2.4, "na": 5, "6e": 6})` for UniFi Network |
+| `tracker.network` | The attribute that names the Wi-Fi network, when it is not `ssid` | `"essid"` |
+| `tracker.access_point` | The attribute that names the access point of a client, by its name or by its MAC address | `ByName("connected_to")`, `ByMac("ap_mac")` |
+| `tracker.partial_without` | The attribute whose absence marks an incomplete report of a Wi-Fi client: what was said before is kept | `"ap_name"` |
+| `tracker.infrastructure` | How a tracker says that it follows a router or an access point, not a client | `Infrastructure("is_main_router")` |
+| `tracker.rates` | The negotiated rates of a client, and what turns them into Mbit/s | `Rates(down="tx_rate", up="rx_rate", to_mbps=0.001)` |
+| `tracker.scan` | It scans the network from the Home Assistant host instead of reading the client list of a router | Nmap Tracker |
+| `presence` | What its presence entity is, when a record says it by a word of its own | Ping, Uptime Kuma |
+| `monitor` | How to read the monitors of a supervision tool: the translation keys of their sensors and the meaning of their states | Uptime Kuma |
+| `measures` | The device classes of the sensors that describe the Internet access, or that measure one equipment | UPnP/IGD, Glances, Network UPS Tools |
+| `advice` | The option of the integration to turn on when none of its Wi-Fi clients names its access point, with its label by language | TP-Link Router |
+
+An access point found by its name is looked for among the names of the records and their **Access
+point name reported by the router**; one found by its MAC address, among the addresses and the
+declared BSSIDs of the records. Both are looked for below the router that reports the client only.
+
+### Steps
+
+1. Read the source of the integration, at the version people install, and note the attributes it
+   really writes: a documentation page is not enough. Check a real tracker in **Developer tools →
+   States** when you can.
+2. Compare with level A. What already fits is left out of the file. If nothing remains, stop: the
+   integration needs no connector.
+3. Create `connectors/<domain>.py` from the example above, and add the module to the list in
+   [`connectors/__init__.py`](../custom_components/ha_network_center/connectors/__init__.py). The
+   list is written by hand because reading the folder would block Home Assistant.
+4. If it reads trackers, add its row to
+   [`tests/connectors/examples.py`](../tests/connectors/examples.py): the attributes of an
+   invented client on Wi-Fi and of one on a cable, what the first one means and, when the
+   connector says so, an incomplete report and the tracker of an equipment. The checks of
+   `test_connectors.py` then run on it as on the others: the client read whole, one on a cable
+   without a band or an access point, an absent, an unavailable and an old report that say
+   nothing, the access point looked for below its router only, the source turned off.
+5. Add the integration to both README catalogues; a test holds that every connector is in them.
+
+A connector has no translation: its name and the label of its option come from the integration
+itself. When the format cannot say what an integration does, extend `base.py` with a field that
+another integration could use, and its test in `FormatTests`; never test a domain elsewhere in the
+code, which `CatalogueTests` refuses.
 
 ### Rules for the reading
 
 - Report what the source observed, nothing more. A router that reports a client is not its
   immediate parent; a shared SSID identifies neither an access point nor a band; a lease or a
   cached neighbour does not prove presence.
+- A word nobody knows says nothing: it is never guessed.
 - Keep the configured topology authoritative; observed, estimated and declared attachments stay
   distinct.
-- Keep units: convert to the integration's units (Mbit/s, ms, W) with Home Assistant's
-  converters, and never turn signal bars into dBm.
+- Keep units: the rates of a connector are turned into Mbit/s, other measurements are converted
+  with Home Assistant's converters, and signal bars never become dBm.
 - A negotiated link speed or a line capacity is not traffic.
 - Never start a speed test or any action on the equipment.
 - Logs carry allowlisted counts and classifications only: no device names, entity or registry
   identifiers, IP or MAC addresses, credentials or raw exceptions. Use parameterised logging at
   the levels given in [AGENTS.md](../AGENTS.md).
-
-### Tests
-
-Add tests with synthetic states and registry entries beside the existing ones:
-`test_provider_settings.py` for what the source catalogue says a source provides, `test_wan.py`
-for a box or modem, `test_sources.py` for supervision, `test_network_sources.py` and
-`test_wifi.py` for routers and access points, `test_tracker_discovery.py` for inventory trackers,
-`test_source_repairs.py` for repairs. Cover at least:
-
-- a fresh positive and a fresh negative reading;
-- an expired, a restored, an `unknown` and an `unavailable` state, which give no evidence;
-- an unexpected value, reported as invalid rather than guessed;
-- the source switched off in **Network sources**, which removes its evidence;
-- for a router, a partial report that omits detail, and a wired client.
 
 Then run the checks of the [development guide](development.md#development-checks).
 
@@ -113,17 +152,17 @@ Then run the checks of the [development guide](development.md#development-checks
 A native reader is justified only for data that Home Assistant Core already has locally and no
 integration exposes, as with NetworkManager, the ARP table and the DHCP cache. It reads; it
 never configures. It produces reports as defined in the
-[network source contract](network-sources.md) and `network_evidence.py`: one capability for one
+[network source contract](network-sources.md) and `model/network_evidence.py`: one capability for one
 scope, collection timestamps that only increase, complete or partial coverage, and facts that
-expire on their own. Add its key to `NATIVE` in `provider_settings.py` so the administrator can
+expire on their own. Add its key to `NATIVE` in `sources/provider_settings.py` so the administrator can
 turn it off, and document it under "Native discovery" in both README catalogues.
 
-## By kind of connector
+## By kind of source
 
 ### Internet box or modem
 
 Usually level A or B. Bind connectivity, throughput, latency and line entities. If the box
-publishes its access type or line state in an attribute, read it in `wan.py`. A box that is also
+publishes its access type or line state in an attribute, read it in `sources/wan.py`. A box that is also
 the router usually provides client trackers too: treat that part as a router. The box's WAN
 interface can appear as a client of an upstream network; it does not make the box a client.
 An unavailable performance reading never means the Internet is down.
@@ -134,16 +173,16 @@ proves that link only. An external address of `0.0.0.0` or a private address is 
 the Internet connectivity to the edge device and, if useful, the router's traffic rates.
 
 Worked example: the [UPnP/IGD](https://www.home-assistant.io/integrations/upnp/) support was
-added by following this guide. Its rates already worked at level A; level B gave the source
-its name in `PROVIDERS` and listed it in `WAN_PROVIDERS`, so that its WAN status is offered as
-Internet evidence rather than as the reachability of a device.
+added by following this guide. Its rates already worked at level A; its
+connector only says, with `measures=Measures(internet=…)`, that its WAN status is Internet evidence
+rather than the reachability of a device.
 
 ### Router, access point or mesh
 
-Usually level B. Read presence, band and serving access point from the tracker. Map the serving
-access point to configured access points by name or by radio BSSID, never by IP alone. When the
-integration needs an option to report access point detail, add a repair, as for TP-Link EasyMesh.
-Add a row to the adapter profiles of the [network source contract](network-sources.md).
+Level A when its trackers use the common words, level B when they name the access point of a client:
+most integrations do it under a name of their own. The access point is found by name or by MAC
+address, never by IP. When the integration needs an option to report it, give the option in `advice`:
+the panel then says which one to turn on, as for TP-Link EasyMesh. Add a row to the adapter profiles of the [network source contract](network-sources.md).
 
 ### Supervision tool
 
@@ -153,7 +192,7 @@ monitors may belong to one device. Map pending and maintenance states to "no evi
 
 Most of what a host or UPS supervisor publishes (processor load, disk space, battery charge,
 runtime) says nothing about the network: leave it out. Keep the readings that fit a role of
-level A, and list the device classes that do in `MEASUREMENT_PROVIDERS`, so that **Network
+level A, and list the device classes that do in `measures`, so that **Network
 sources** names the integration and says what it can measure before anything is bound.
 
 A supervisor that registers a device for each host gives its own name as the manufacturer. Nothing is to be added for
@@ -165,9 +204,8 @@ guide. Level A already fitted: a Glances interface rate (`data_rate`, Mbit/s) is
 a server's link, and a UPS output real power (`power`, W) the power of the equipment it feeds.
 Glances lists every interface, container bridges and virtual pairs included, and an unused one
 reads 0: bind the physical interface that faces the parent. A UPS that only reports its load in
-percent has no power to bind; its percentage is never converted with a nominal rating. Level B
-named both sources in `PROVIDERS` and listed their measuring device classes in
-`MEASUREMENT_PROVIDERS`. Neither proves reachability: a UPS on battery or a host's load is not
+percent has no power to bind; its percentage is never converted with a nominal rating. Their
+connectors only list these device classes in `measures`. Neither proves reachability: a UPS on battery or a host's load is not
 an outage.
 
 ### Internet performance test
@@ -177,19 +215,18 @@ Center reads the last result; it never triggers a test.
 
 ### Discovery source
 
-Registry devices with MAC connections and router trackers already feed the inventory. Recognise
-a new tracker platform in `discovery.py` when it does not declare `source_type: router`.
+Registry devices with MAC connections and the trackers that follow a connection already feed the
+inventory. A connector is needed only when a tracker can follow the router or an access point itself
+(`tracker.infrastructure`), or when the integration scans the network (`tracker.scan`).
 Advertised services and device types enrich a device; they never create one.
 
 ## Checklist for the change
 
-- [ ] Level chosen and justified in the pull request.
-- [ ] Code, if any, in the module listed above, with synthetic tests.
-- [ ] `PROVIDERS` entry so the source can be named and switched off; `WAN_PROVIDERS` or
-      `MEASUREMENT_PROVIDERS` when its sensors measure the Internet access or one equipment.
+- [ ] Level chosen and justified in the pull request, with the version of the integration read.
+- [ ] Level B: one file in `connectors/`, its line in the list and its row in
+      `tests/connectors/examples.py`, with synthetic values.
 - [ ] English and French README catalogues updated in the same change, with setup links.
 - [ ] Adapter profile row in the [network source contract](network-sources.md) for a router,
       access point or box.
 - [ ] Specification updated when the change alters what a kind of evidence may prove.
-- [ ] Translations in every locale for any new text.
 - [ ] Logs checked for redaction on the new path.

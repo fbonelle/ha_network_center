@@ -13,7 +13,10 @@ if TYPE_CHECKING:
 
 RADIO_NODES = {"router", "gateway", "access_point"}
 _BSSID = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.I)
+
+
 def bssid(value: str) -> str | None:
+    """A unicast address in lower case with colons, or nothing for a text that is no such address."""
     address = value.strip().lower().replace("-", ":")
     if _BSSID.fullmatch(address) and address != "00:00:00:00:00:00" and not int(address[:2], 16) & 1:
         return address

@@ -131,7 +131,7 @@ class NetworkSources:
             options = entry_options(getattr(entry, "config_entry_id", None)) or {}
             enabled[router] |= bool(options.get(source.advice.option))
         return [{"router_id": router, "cause": "collection_stopped" if enabled[router] else "option_off",
-                 "integration": advised[router].name, "option": dict(advice.labels)}
+                 "domain": advised[router].domain, "integration": advised[router].name, "option": dict(advice.labels)}
                 for router in sorted(seen) if not named[router] and (advice := advised[router].advice) is not None]
 
     def attachment(self, node: Node, states: SourceStates, registry: Any, now: float) -> tuple[str | None, str | None]:
