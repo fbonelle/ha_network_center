@@ -306,9 +306,6 @@
     "new_device_model": {
       "message": "Model: {model}"
     },
-    "new_device_wired": {
-      "message": "Cablu"
-    },
     "new_device_router": {
       "message": "văzut de {router}"
     },

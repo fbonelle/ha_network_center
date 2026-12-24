@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 
 from ..connectors import connector
 from ..model.attachment import serving_router
 from ..model.declared_radios import RADIO_NODES
+from ..model.declared_radios import bssid as parse_mac
 from ..model.freshness import observation_issue
 from ..model.link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
 from ..model.models import Node
@@ -48,6 +50,13 @@ DEDUCTION_MEMO_SIZE = 8192
 _LOGGER = logging.getLogger(__name__)
 
 
+def _heard_address(heard: Mapping[str, float], state: State | None) -> float | None:
+    """When a Wi-Fi listener last heard the address a router tracker follows, if it did."""
+    written = state.attributes.get("mac") if state is not None else None
+    address = parse_mac(written) if isinstance(written, str) else None
+    return heard.get(address) if address is not None else None
+
+
 class WifiRefresh:
     """The Wi-Fi steps of a supervision refresh. Mixed into the runtime class."""
 
@@ -68,6 +77,7 @@ class WifiRefresh:
     hass: HomeAssistant
     last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    _radio_heard: set[UUID]
     radio_seen: dict[UUID, tuple[str, float]]
     _radio_seen_saved_at: float
     link_unknown_since: dict[UUID, float]
@@ -167,7 +177,7 @@ class WifiRefresh:
                 continue
             entry = entities.async_get(node.router_tracker)
             source = connector(entry.platform if entry else None)
-            if named := named_access_point(source, state.attributes):
+            if named := named_access_point(source, state.attributes, entry, readings.devices):
                 namings.append(Naming(node, str(node.tracker_router_id), source, entry.config_entry_id, named))
         radios = topology.declared_radios.radios
         heard = {node_id: radio for node_id, bssid in readings.heard_bssids.items() if (radio := radios.get(bssid))}
@@ -223,6 +233,10 @@ class WifiRefresh:
         The raw report stays in the record's evidence, marked ``bridged``. An address never
         described by a radio reading keeps the medium its router reports.
 
+        A Wi-Fi listener that heard the tracker's own MAC address with a declared BSSID is
+        such a reading too, and the only one there is for the clients of an access point
+        outside the router's mesh: the router never says anything but a cable of them.
+
         Runs after every equipment was read and before anything uses the reported medium.
         The store is written when a client is first described by a radio, or changes tracker,
         and once an hour for the times of the others.
@@ -238,10 +252,12 @@ class WifiRefresh:
             on_radio = (medium == "wifi"
                         or any((item := evidence.get(key)) and item.get("entity") == tracker for key in ("ssid", "bssid"))
                         or client_band(self.source_states.get(tracker), now, node.network_max_age, tracker_connector(entities, tracker)) is not None)
-            if on_radio:
+            described = now if on_radio else _heard_address(readings.radio_macs.get(node_id, {}), self.source_states.get(tracker))
+            if described is not None:
                 previous = self.radio_seen.get(node_id)
                 changed |= previous is None or previous[0] != tracker
-                self.radio_seen[node_id] = (tracker, now)
+                if previous is None or previous[0] != tracker or described > previous[1]:
+                    self.radio_seen[node_id] = (tracker, described)
             seen = self.radio_seen.get(node_id)
             if medium == "wired" and seen is not None and seen[0] == tracker and now - seen[1] < keep:
                 info["reported_medium"] = "wifi"
@@ -263,11 +279,24 @@ class WifiRefresh:
         otherwise fall back to "access point unknown". The remembered access point is shown as
         the last one known, with its time, never as a current observation; it is set aside when
         the router places the client on another network, and after thirty days.
+
+        The access point a Wi-Fi listener hears a client with is kept the same way. While it is
+        heard its time follows the refresh; once it is not, the listener gives the time of the
+        last frame, which replaces it.
         """
         # The time is kept exact in memory, so the record dates the last observation to the
         # refresh; the store is written when an access point changes, or hourly otherwise.
         changed = False
-        for node_id, ap in readings.observed_wifi.items():
+        for node_id, (ap, at, _band) in readings.left_radios.items():
+            previous = self.last_radio.get(node_id)
+            if previous is None or at > previous[1] or node_id in self._radio_heard:
+                self.last_radio[node_id] = (ap, at)
+                changed |= previous is None or previous[0] != ap
+            self._radio_heard.discard(node_id)
+        placed = {node_id: readings.estimated_wifi[node_id] for node_id in readings.listener_wifi if node_id in readings.estimated_wifi}
+        self._radio_heard.update(placed)
+        self._radio_heard.difference_update(readings.observed_wifi)
+        for node_id, ap in {**placed, **readings.observed_wifi}.items():
             previous = self.last_radio.get(node_id)
             self.last_radio[node_id] = (ap, now)
             if previous is None or previous[0] != ap or now - self._last_radio_saved.get(node_id, 0.0) >= 3600:
@@ -315,18 +344,24 @@ class WifiRefresh:
                 previous = self.last_link.get(node_id)
                 # The band of a Wi-Fi link is remembered with it, the last one read while none is read now.
                 band = band if link == "wifi" and band is not None else previous[2] if previous and link == "wifi" == previous[0] else None
-                # Seen through a bridge, the router names no radio now: the link is the last one a
+                # Seen through a bridge while no radio describes it now: the link is the last one a
                 # radio described, kept and published with the time of that reading, so that it
                 # lasts last_radio_days from the reading and not from the cable reports.
-                bridged = self.radio_seen.get(node_id) if readings.wifi[node_id].get("bridged_wired") else None
+                bridged = self.radio_seen.get(node_id) if source == "router" and readings.wifi[node_id].get("bridged_wired") else None
                 self.last_link[node_id] = (link, bridged[1] if bridged else now, band)
                 changed |= previous is None or previous[0] != link or previous[2] != band
                 if bridged:
                     readings.detected_links[node_id] = ("wifi", "last_known", bridged[1], band)
                 else:
                     readings.detected_links[node_id] = (link, source, None, None)
-            elif (kept := self.last_link.get(node_id)) and now - kept[1] < keep:
-                readings.detected_links[node_id] = (kept[0], "last_known", kept[1], kept[2])
+            else:
+                kept = self.last_link.get(node_id)
+                if (left := readings.left_radios.get(node_id)) is not None and (kept is None or left[1] > kept[1]):
+                    # A Wi-Fi listener heard it since its link was last read: it was on Wi-Fi then.
+                    changed |= kept is None or (kept[0], kept[2]) != ("wifi", left[2])
+                    kept = self.last_link[node_id] = ("wifi", left[1], left[2])
+                if kept is not None and now - kept[1] < keep:
+                    readings.detected_links[node_id] = (kept[0], "last_known", kept[1], kept[2])
             if node_id in readings.detected_links:
                 changed |= self.link_unknown_since.pop(node_id, None) is not None
             elif node_id not in self.link_unknown_since:
@@ -357,8 +392,10 @@ class WifiRefresh:
                 continue
             ap_id = readings.observed_wifi.get(node.node_id)
             ap = self.topology.nodes.get(UUID(ap_id)) if ap_id and not node.bssid_entity else None
-            values = {"band": readings.wifi_bands.get(node.node_id, (None, None))[0],
-                      "medium": readings.wifi[node.node_id].get("reported_medium") if node.router_tracker else None,
+            info = readings.wifi[node.node_id]
+            # A cable report set aside says nothing of the medium: it neither starts nor ends a change.
+            medium = info.get("reported_medium") if node.router_tracker and not info.get("bridged_wired") else None
+            values = {"band": readings.wifi_bands.get(node.node_id, (None, None))[0], "medium": medium,
                       "access_point": ap.name if ap else None}
             source = readings.network_routers.get(node.node_id) if node.router_tracker else None
             # The router answers about this client, present or not: a reading it no longer gives has ended.

@@ -5,6 +5,8 @@ Wi-Fi one means: its band, its network name and the access point it names. ``par
 report that lacks what a complete one holds, ``equipment`` the tracker of a router or an access
 point. ``knows`` is how the integration tells that access point apart by itself, its name with
 its MAC address: a ``tracker``, by its attributes, or a ``device`` of the registry, by its name.
+An integration that says the access point of a client in Home Assistant's own field ("Connected
+via") names none in its attributes: the tests give each client a device connected through one.
 A new connector adds its row here, and every check of ``test_connectors.py`` runs on it.
 """
 
@@ -33,6 +35,13 @@ TRACKERS = {
         "wired": None,
         "reads": {"band": 5, "network": "Demo-Home", "rates": (None, None)},
         "equipment": {"mac": AP_MAC},
+        "knows": {"device": AP_NAME},
+    },
+    "livebox": {
+        # The client of a repeater comes through the port of the box the repeater is plugged in.
+        "wifi": {"connection": "wifi", "frequency_band": "2.4GHz", "interface_name": "ETH1", "signal_quality": "good", "type": "Computer"},
+        "wired": {"connection": "ethernet", "frequency_band": "Wired", "interface_name": "ETH2", "type": "Computer"},
+        "reads": {"band": 2.4, "network": None, "rates": (None, None)},
         "knows": {"device": AP_NAME},
     },
 }

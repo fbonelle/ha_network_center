@@ -45,7 +45,8 @@ from ..const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
-from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, presentation, preview, readable
+from ..inventory.discovery import routers_by_entry
+from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, listed_tracker, presentation, preview, readable
 from ..model.access_point_names import tree_records, with_name
 from ..model.address_plan import handed_out, sweep_scope
 from ..model.document import NODE
@@ -587,6 +588,7 @@ class AddressMonitor(Interruptible):
         batch: list[dict[str, Any]] = []
         changed: dict[str, dict[str, Any]] = defaultdict(dict)
         carried = dependents(records)
+        routers = routers_by_entry(self.hass, records.values())
         for state in nodes.values():
             # A backbone change nobody acknowledged leaves the review list after a week.
             if isinstance(change := state.get("backbone_change"), dict) and now - change.get("at", 0) >= self.limits[BACKBONE_REVIEW_DAYS] * 86400:
@@ -606,6 +608,10 @@ class AddressMonitor(Interruptible):
             if trackers := sorted({*row.get("trackers", ()), *(tracker for report in row.get("reports", ())
                                                                for tracker in report.get("trackers", ()))}):
                 state["trackers"] = trackers
+                # The one a router of the topology provides is declared as the client's router
+                # tracker: its access point, its link and its signal are then read there too.
+                if listed := listed_tracker(self.hass, records.values(), record, trackers, routers):
+                    changed[key].update(listed)
             else:
                 state.pop("trackers", None)
             if macs := self._note_macs(state, row, record, now):
@@ -637,8 +643,8 @@ class AddressMonitor(Interruptible):
                 batch.extend(learned)
                 self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, "nodes": stored})
                 runtime.update_topology(topology, runtime.observer_id)
-                _LOGGER.info("Followed equipment addresses: records=%d, address_changes=%d, learned_bssids=%d, learned_names=%d",
-                             len(changed), *(sum(item["kind"] == kind for item in batch)
+                _LOGGER.info("Followed equipment addresses: records=%d, router_trackers=%d, address_changes=%d, learned_bssids=%d, learned_names=%d",
+                             len(changed), sum("router_tracker" in change for change in changed.values()), *(sum(item["kind"] == kind for item in batch)
                                              for kind in ("ip_changed", "bssid_learned", "access_point_identified")))
             else:
                 changed.clear()

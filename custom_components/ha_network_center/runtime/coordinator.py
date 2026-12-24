@@ -205,6 +205,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Last access point observed for each Wi-Fi client, with the time it was last seen
         # there: a client that sleeps or is switched off keeps it until a new observation.
         self.last_radio: dict[UUID, tuple[str, float]] = {}
+        # The clients whose last access point is the one a Wi-Fi listener hears them with.
+        self._radio_heard: set[UUID] = set()
         # The last link detected for each equipment without a declared one, with the time it
         # was last seen, and since when nothing has told the link of the others.
         self.last_link: dict[UUID, tuple[str, float, float | None]] = {}

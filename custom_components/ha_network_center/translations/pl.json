@@ -306,9 +306,6 @@
     "new_device_model": {
       "message": "Model: {model}"
     },
-    "new_device_wired": {
-      "message": "Sieć kablowa"
-    },
     "new_device_router": {
       "message": "widziane przez {router}"
     },

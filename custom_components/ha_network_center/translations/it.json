@@ -306,9 +306,6 @@
     "new_device_model": {
       "message": "Modello: {model}"
     },
-    "new_device_wired": {
-      "message": "Cavo"
-    },
     "new_device_router": {
       "message": "visto da {router}"
     },

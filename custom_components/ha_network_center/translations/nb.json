@@ -306,9 +306,6 @@
     "new_device_model": {
       "message": "Modell: {model}"
     },
-    "new_device_wired": {
-      "message": "Kabel-tv-nett"
-    },
     "new_device_router": {
       "message": "sett av {router}"
     },

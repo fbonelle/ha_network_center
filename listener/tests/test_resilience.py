@@ -261,7 +261,7 @@ class Sessions(Bench):
             capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
             await _until(lambda: broker.last(f"{BASE}/client/{CLIENT_TOPIC}/state") == "home", "the client")
             broker.lose = True
-            self.pass_time(400)
+            self.pass_time(s._config.away_after + 100)
             await _until(lambda: not s._tracker.clients[CLIENT].home, "the client away")
             await _until(lambda: (Kind.CLIENT, CLIENT) in s._unsent, "the state kept to publish again")
             self.assertEqual(broker.last(f"{BASE}/client/{CLIENT_TOPIC}/state"), "home", "the broker did not take it")
@@ -367,10 +367,10 @@ class TwoClocks(Bench):
             await asyncio.sleep(0.05)
             self.assertTrue(s._tracker.clients[CLIENT].home, "eight days on the wall clock, one second elapsed")
             self.assertNotEqual(broker.last(f"{DISCOVERY}/client_{CLIENT_TOPIC}/config"), "", "its entity stays")
-            self.pass_time(300)
+            self.pass_time(s._config.away_after)
             await _until(lambda: broker.last(f"{BASE}/client/{CLIENT_TOPIC}/state") == "not_home", "the client away once the delay elapsed")
             told = json.loads(broker.last(f"{BASE}/client/{CLIENT_TOPIC}/attributes") or "{}")
-            self.assertEqual(told["last_seen_ts"], round(self.wall[0] - 301), "dated by the wall clock as it now counts")
+            self.assertEqual(told["last_seen_ts"], round(self.wall[0] - s._config.away_after - 1), "dated by the wall clock as it now counts")
         finally:
             stop.set()
             await run

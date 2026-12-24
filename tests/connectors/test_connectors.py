@@ -15,12 +15,12 @@ from homeassistant.core import CoreState, State
 from homeassistant.util.dt import utc_from_timestamp
 
 from custom_components.ha_network_center.connectors import CONNECTORS, PLAIN, connector
-from custom_components.ha_network_center.connectors.base import WIFI, WIRED, ByMac, Connector, Infrastructure, Tracker, Words
+from custom_components.ha_network_center.connectors.base import BY_MAC, WIFI, WIRED, ByDevice, Connector, Infrastructure, Tracker, Words
 from custom_components.ha_network_center.model.models import Node, Source
 from custom_components.ha_network_center.model.topology import Topology
 from custom_components.ha_network_center.sources.access_points import Naming, unknown_access_points
 from custom_components.ha_network_center.sources.link_quality import tracker_reading
-from custom_components.ha_network_center.sources.network_sources import NetworkSources, client_band
+from custom_components.ha_network_center.sources.network_sources import NetworkSources, client_band, connected_through
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
 from custom_components.ha_network_center.sources.registry import follows_connection, names_by_mac
 from custom_components.ha_network_center.sources.wifi import tracker_medium, wifi_report
@@ -38,7 +38,22 @@ def tracked(attributes, state="home", at=100.0):
 
 
 def registry_of(domain):
-    return SimpleNamespace(async_get=lambda _entity: SimpleNamespace(platform=domain, disabled_by=None))
+    return SimpleNamespace(async_get=lambda _entity: SimpleNamespace(platform=domain, disabled_by=None, device_id="client"))
+
+
+def device(*macs, via=None):
+    return SimpleNamespace(connections={("mac", mac) for mac in macs}, via_device_id=via)
+
+
+def devices_of(client_through="point", **more):
+    """A device registry: the client, connected through the access point, which hangs from the router."""
+    known = {"client": device(via=client_through), "point": device(AP_MAC, via="router"), "router": device("02:00:5e:10:00:0a"), **more}
+    return SimpleNamespace(async_get=known.get)
+
+
+def placed(topology, states, domain, now=101, sources=None, devices=None):
+    """The network and the access point the tracker of the client gives it."""
+    return (sources or NetworkSources(topology)).attachment(topology.nodes[CLIENT], states, registry_of(domain), now, devices or devices_of())
 
 
 def network(*more, name=AP_NAME, macs=(AP_MAC,), bssids="", parent=ROUTER):
@@ -76,8 +91,7 @@ class TrackerTests(TestCase):
                 self.assertEqual((tracker_medium(state, source), client_band(state, 101, 300, source)), (WIRED, None))
                 self.assertFalse(source.tracker.incomplete(attributes), "a cable has nothing more to say")
                 self.assertEqual(tracker_reading(state, domain, 101, 300), {})
-                placed = NetworkSources(network()).attachment(network().nodes[CLIENT], {TRACKER: state}, registry_of(domain), 101)
-                self.assertEqual(placed, (str(ROUTER), None))
+                self.assertEqual(placed(network(), {TRACKER: state}, domain), (str(ROUTER), None))
 
     def test_the_access_point_a_client_names_places_it_below_its_router_only(self):
         for domain, example in TRACKERS.items():
@@ -88,15 +102,47 @@ class TrackerTests(TestCase):
                 ("none that matches", network(name="Attic access point", macs=("02:00:5e:10:00:09",)), None),
             ):
                 with self.subTest(domain=domain, access_point=title):
-                    placed = NetworkSources(topology).attachment(topology.nodes[CLIENT], {TRACKER: tracked(example["wifi"])}, registry_of(domain), 101)
-                    self.assertEqual(placed, (str(ROUTER), expected))
+                    self.assertEqual(placed(topology, {TRACKER: tracked(example["wifi"])}, domain), (str(ROUTER), expected))
 
     def test_a_mac_address_written_another_way_and_a_declared_bssid_name_the_access_point(self):
         for written, declared in (("02-00-5E-10-00-01", {}), (AP_MAC, {"macs": (), "bssids": AP_MAC})):
             with self.subTest(written=written):
                 topology = network(**declared)
                 state = tracked({**TRACKERS["unifi"]["wifi"], "ap_mac": written})
-                self.assertEqual(NetworkSources(topology).attachment(topology.nodes[CLIENT], {TRACKER: state}, registry_of("unifi"), 101)[1], str(ACCESS_POINT))
+                self.assertEqual(placed(topology, {TRACKER: state}, "unifi")[1], str(ACCESS_POINT))
+
+    def test_the_device_a_client_is_connected_through_is_its_access_point_unless_it_is_the_router(self):
+        for title, registry, expected in (
+            ("an access point", devices_of(), AP_MAC),
+            ("the router itself, which an integration names when it knows no better", devices_of("router"), None),
+            ("nothing", devices_of(None), None),
+            ("a device that left the registry", devices_of("gone"), None),
+            ("an equipment without an address", devices_of(point=device(via="router")), None),
+            ("an equipment with two addresses", devices_of(point=device(AP_MAC, "02:00:5e:10:00:02", via="router")), None),
+            ("a client without a device", SimpleNamespace(async_get={}.get), None),
+        ):
+            with self.subTest(through=title):
+                self.assertEqual(connected_through(registry, registry_of("livebox").async_get(TRACKER)), expected)
+                state = tracked(TRACKERS["livebox"]["wifi"])
+                self.assertEqual(placed(network(), {TRACKER: state}, "livebox", devices=registry), (str(ROUTER), expected and str(ACCESS_POINT)))
+        self.assertIsNone(connected_through(None, registry_of("livebox").async_get(TRACKER)))
+        self.assertIsNone(connected_through(devices_of(), None))
+
+    def test_only_a_connector_that_says_so_reads_the_device_a_client_is_connected_through(self):
+        # Most integrations write the router that lists the client there, whichever access point serves it.
+        for domain in ("asusrouter", "fritz", "unifi", "tplink_router"):
+            with self.subTest(domain=domain):
+                self.assertEqual(placed(network(), {TRACKER: tracked({"connection": "wifi"})}, domain), (str(ROUTER), None))
+
+    def test_a_client_that_moves_to_another_repeater_is_placed_there_at_the_next_reading(self):
+        second = Node(OTHER, "Attic access point", node_type="access_point", parent_id=ROUTER, mac_addresses=("02:00:5e:10:00:02",))
+        topology = network(second)
+        sources, state = NetworkSources(topology), tracked(TRACKERS["livebox"]["wifi"])
+        self.assertEqual(placed(topology, {TRACKER: state}, "livebox", 101, sources)[1], str(ACCESS_POINT))
+        moved = devices_of("attic", attic=device("02:00:5e:10:00:02", via="router"))
+        self.assertEqual(placed(topology, {TRACKER: state}, "livebox", 106, sources, moved)[1], str(OTHER))
+        self.assertEqual(placed(topology, {TRACKER: state}, "livebox", 111, sources, devices_of("router"))[1], None,
+                         "the box alone: the access point is not known any more")
 
     def test_an_absent_an_unavailable_and_an_old_report_say_nothing(self):
         for domain, example in TRACKERS.items():
@@ -108,20 +154,20 @@ class TrackerTests(TestCase):
                     self.assertEqual(tracker_reading(state, domain, 101, 300), {})
                     states = {} if state is None else {TRACKER: state}
                     topology = network()
-                    self.assertIsNone(NetworkSources(topology).attachment(topology.nodes[CLIENT], states, registry_of(domain), 101)[1])
+                    self.assertIsNone(placed(topology, states, domain)[1])
 
     def test_a_partial_report_keeps_the_access_point_said_before(self):
         for domain, example in TRACKERS.items():
             topology = network()
-            readings, client = NetworkSources(topology), topology.nodes[CLIENT]
-            readings.attachment(client, {TRACKER: tracked(example["wifi"])}, registry_of(domain), 101)
+            readings = NetworkSources(topology)
+            placed(topology, {TRACKER: tracked(example["wifi"])}, domain, 101, readings)
             if "partial" not in example:
                 self.assertIsNone(connector(domain).tracker.partial_without, domain)
                 continue
             with self.subTest(domain=domain):
                 later = tracked(example["partial"], at=110.0)
                 self.assertTrue(connector(domain).tracker.incomplete(later.attributes))
-                self.assertEqual(readings.attachment(client, {TRACKER: later}, registry_of(domain), 111)[1], str(ACCESS_POINT))
+                self.assertEqual(placed(topology, {TRACKER: later}, domain, 111, readings)[1], str(ACCESS_POINT))
 
     def test_the_tracker_of_an_access_point_is_not_a_client(self):
         for domain, example in TRACKERS.items():
@@ -135,7 +181,7 @@ class TrackerTests(TestCase):
                 hass = MagicMock(state=CoreState.running)
                 hass.states.get.return_value = tracked(example["wifi"])
                 topology = network()
-                self.assertEqual([NetworkSources(topology).attachment(topology.nodes[CLIENT], SourceStates(hass, disabled), registry_of(domain), 101)
+                self.assertEqual([placed(topology, SourceStates(hass, disabled), domain)
                                   for disabled in ((), {domain})], [(str(ROUTER), str(ACCESS_POINT)), (None, None)])
 
 
@@ -144,13 +190,14 @@ class TrackerTests(TestCase):
         for domain, example in TRACKERS.items():
             with self.subTest(domain=domain):
                 source, topology = connector(domain), network(name="Our own name")
-                attribute = source.tracker.access_point.attribute
-                naming = Naming(topology.nodes[CLIENT], str(ROUTER), source, "entry", example["wifi"][attribute])
+                rule = source.tracker.access_point
+                named = AP_MAC if isinstance(rule, ByDevice) else example["wifi"][rule.attribute]
+                naming = Naming(topology.nodes[CLIENT], str(ROUTER), source, "entry", named)
                 known = self.known(domain, example["knows"])
                 self.assertEqual(known, {AP_MAC: [AP_NAME]}, "Home Assistant defines where an integration says it")
                 fills, questions = unknown_access_points(topology, [naming], lambda _entry, known=known: known, {}, ())
                 self.assertFalse([question for question in questions if question["state"] == "ask"])
-                if isinstance(source.tracker.access_point, ByMac):
+                if isinstance(rule, BY_MAC):
                     self.assertEqual((fills, questions), ([], []), "the address alone names it")
                 else:
                     self.assertEqual([(fill["node_id"], fill["name"]) for fill in fills], [(str(ACCESS_POINT), AP_NAME)])

@@ -6,8 +6,10 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.helpers import device_registry as dr
+
 from ..connectors import PLAIN, connector
-from ..connectors.base import WIFI, ByMac, Connector
+from ..connectors.base import BY_MAC, WIFI, ByDevice, Connector
 from ..model.declared_radios import MAX_AP_NAME, DeclaredRadios, ap_name, bssid
 from ..model.freshness import identifier_issue, observation_issue
 from ..model.network_evidence import Association, Capability, Client, Coverage, Evidence, EvidenceStore, Report
@@ -40,12 +42,35 @@ def client_band(state: State | None, now: float, max_age: float, source: Connect
     return source.tracker.read_band(state.attributes)
 
 
-def named_access_point(source: Connector, attributes: Mapping[str, Any]) -> str | None:
-    """The access point the tracker of a Wi-Fi client names: its name as it is written, or its MAC address."""
-    rule = source.tracker.access_point
-    if rule is None or not isinstance(value := attributes.get(rule.attribute), str) or source.tracker.read_medium(attributes) != WIFI:
+def connected_through(devices: Any, entry: Any) -> str | None:
+    """The MAC address of the equipment Home Assistant says the device of a tracker is connected through.
+
+    None for the device at the top, the router itself: an integration writes it there when it
+    knows of nothing between the two. None as well for an equipment without a single address.
+    """
+    device_id = getattr(entry, "device_id", None)
+    device = devices.async_get(device_id) if devices is not None and device_id else None
+    through = devices.async_get(via) if (via := getattr(device, "via_device_id", None)) else None
+    if through is None or getattr(through, "via_device_id", None) is None:
         return None
-    if isinstance(rule, ByMac):
+    macs = {mac for kind, value in through.connections if kind == dr.CONNECTION_NETWORK_MAC and (mac := bssid(value))}
+    return macs.pop() if len(macs) == 1 else None
+
+
+def named_access_point(source: Connector, attributes: Mapping[str, Any], entry: Any = None, devices: Any = None) -> str | None:
+    """The access point the tracker of a Wi-Fi client names: its name as it is written, or its MAC address.
+
+    ``entry`` is the tracker in the entity registry and ``devices`` the device registry, for an
+    integration that says it there.
+    """
+    rule = source.tracker.access_point
+    if rule is None or source.tracker.read_medium(attributes) != WIFI:
+        return None
+    if isinstance(rule, ByDevice):
+        return connected_through(devices, entry)
+    if not isinstance(value := attributes.get(rule.attribute), str):
+        return None
+    if isinstance(rule, BY_MAC):
         return bssid(value)
     name = value.strip()
     return name if 0 < len(name) <= MAX_AP_NAME and len(name.splitlines()) == 1 else None
@@ -53,14 +78,15 @@ def named_access_point(source: Connector, attributes: Mapping[str, Any]) -> str 
 
 def declared_access_points(declared: DeclaredRadios, router: str, source: Connector, named: str) -> list[str]:
     """The declared access points, below this router, that answer to what a tracker names."""
-    if isinstance(source.tracker.access_point, ByMac):
+    if isinstance(source.tracker.access_point, BY_MAC):
         return declared.ap_macs.get((router, named), [])
     return declared.ap_names.get((router, ap_name(named)), [])
 
 
-def serving_access_point(declared: DeclaredRadios, router: str, source: Connector, attributes: Mapping[str, Any]) -> str | None:
+def serving_access_point(declared: DeclaredRadios, router: str, source: Connector, attributes: Mapping[str, Any],
+                         entry: Any = None, devices: Any = None) -> str | None:
     """The declared access point, below this router, that the tracker of a Wi-Fi client names, when one alone matches."""
-    if (named := named_access_point(source, attributes)) is None:
+    if (named := named_access_point(source, attributes, entry, devices)) is None:
         return None
     found = declared_access_points(declared, router, source, named)
     return found[0] if len(found) == 1 else None
@@ -136,13 +162,14 @@ class NetworkSources:
             state = states.get(node.router_tracker)
             entry = registry.async_get(node.router_tracker)
             source = connector(entry.platform if entry else None)
-            if (state is None or state.state != "home" or source.advice is None or source.tracker.access_point is None
+            rule = source.tracker.access_point
+            if (state is None or state.state != "home" or source.advice is None or rule is None or isinstance(rule, ByDevice)
                     or source.tracker.read_medium(state.attributes) != WIFI):
                 continue
             router = str(node.tracker_router_id)
             seen[router] += 1
             advised[router] = source
-            if state.attributes.get(source.tracker.access_point.attribute):
+            if state.attributes.get(rule.attribute):
                 named[router] += 1
             options = entry_options(getattr(entry, "config_entry_id", None)) or {}
             enabled[router] |= bool(options.get(source.advice.option))
@@ -150,7 +177,12 @@ class NetworkSources:
                  "domain": advised[router].domain, "integration": advised[router].name, "option": dict(advice.labels)}
                 for router in sorted(seen) if not named[router] and (advice := advised[router].advice) is not None]
 
-    def attachment(self, node: Node, states: SourceStates, registry: Any, now: float) -> tuple[str | None, str | None]:
+    def attachment(self, node: Node, states: SourceStates, registry: Any, now: float,
+                   devices: Any = None) -> tuple[str | None, str | None]:
+        """The network and the access point the sources of a client give it now.
+
+        ``registry`` and ``devices`` are Home Assistant's entity and device registries.
+        """
         network = radio = tracker_radio = None
         if node.router_tracker:
             entity = node.router_tracker
@@ -163,8 +195,9 @@ class NetworkSources:
                 network = clients[0].value.network
             ap, incomplete = None, False
             if present and state is not None:
-                source = tracker_connector(registry, entity)
-                if owner := serving_access_point(self.declared, router, source, state.attributes):
+                entry = registry.async_get(entity) if registry is not None else None
+                source = connector(entry.platform if entry else None)
+                if owner := serving_access_point(self.declared, router, source, state.attributes, entry, devices):
                     ap = Association(owner)
                 incomplete = source.tracker.incomplete(state.attributes)
             associations = self._read(node, entity, state, Capability.ASSOCIATIONS, ap, now, partial=incomplete)

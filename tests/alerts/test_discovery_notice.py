@@ -116,8 +116,8 @@ class PlaceTests(TestCase):
     def test_the_router_names_the_link_the_band_and_the_access_point(self):
         self.assertEqual(self.facts({"connection": "host", "band": "5G", "ap_name": "Hall", "ssid": "Demo-Home"}),
                          {"link": "wifi", "band": "5", "access_point": "Hall access point", "network": "Demo-Home", "router": "Demo router"})
-        self.assertEqual(self.facts({"connection": "wired", "ap_name": "Hall"}), {"link": "wired", "router": "Demo router"},
-                         "a cable has no access point")
+        self.assertEqual(self.facts({"connection": "wired", "ap_name": "Hall"}), {"router": "Demo router"},
+                         "a router says it of the Wi-Fi clients of an access point outside its mesh too: no cable is told")
         self.assertEqual(self.facts({"connection": "host", "ap_name": "Attic"})["access_point"], "Attic", "an access point nobody declared")
         self.assertEqual(self.facts({"connection": "host", "ap_name": "Twice"})["access_point"], "Twice", "two of that name: none is guessed")
         self.assertEqual(self.facts({}), {"router": "Demo router"})
@@ -159,9 +159,9 @@ class WordingTests(TestCase):
     def test_what_is_not_known_is_left_out(self):
         self.assertEqual(compose([{"name": "Demo"}], words()).lines, ())
         self.assertEqual(compose([{"name": "Demo"}], words()).path, "/ha_network_center?view=inventory")
-        lines = compose([{"name": "Demo", "link": "wired", "router": "Demo router", "private": True, "interface_of": "Hall",
+        lines = compose([{"name": "Demo", "router": "Demo router", "private": True, "interface_of": "Hall",
                           "inventory_name": "android-7"}], words()).lines
-        self.assertEqual(lines, ("Cable · seen by Demo router", "In the inventory: android-7", "Probably an interface of Hall",
+        self.assertEqual(lines, ("Seen by Demo router", "In the inventory: android-7", "Probably an interface of Hall",
                                  "Private MAC address: this may be a device you already know"))
         self.assertEqual(compose([{"name": "Demo", "router": "Demo router"}], words()).lines, ("Seen by Demo router",))
 
@@ -184,7 +184,7 @@ class WordingTests(TestCase):
 
         english = {key: fields(value["message"]) for key, value in json.loads((TRANSLATIONS / "en.json").read_text())["exceptions"].items()
                    if key.startswith("new_device_")}
-        self.assertEqual(len(english), 17)
+        self.assertEqual(len(english), 16)
         for language in LANGUAGES:
             with self.subTest(language=language):
                 messages = json.loads((TRANSLATIONS / f"{language}.json").read_text())["exceptions"]

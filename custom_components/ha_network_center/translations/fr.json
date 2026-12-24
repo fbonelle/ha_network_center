@@ -306,9 +306,6 @@
     "new_device_model": {
       "message": "Modèle : {model}"
     },
-    "new_device_wired": {
-      "message": "Câble"
-    },
     "new_device_router": {
       "message": "vu par {router}"
     },

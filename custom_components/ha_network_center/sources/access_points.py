@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from ..connectors.base import ByMac, Connector
+from ..connectors.base import BY_MAC, Connector
 from ..model.access_point_names import name_key, serves_below
 from ..model.declared_radios import RADIO_NODES
 from ..model.models import Node
@@ -89,7 +89,7 @@ def unknown_access_points(topology: Topology, namings: Iterable[Naming], devices
     for (router, key), group in sorted(unknown.items(), key=lambda item: (-len(item[1].waiting), item[0])):
         if not group.waiting or len(questions) >= MAX_QUESTIONS:
             continue
-        by_mac = isinstance(group.source.tracker.access_point, ByMac)
+        by_mac = isinstance(group.source.tracker.access_point, BY_MAC)
         known = devices(group.entry_id) if group.entry_id else {}
         macs: set[str] = {group.named} if by_mac else {mac for mac, names in known.items() if key in map(name_key, names)}
         radios = _radios_below(topology, router)

@@ -25,11 +25,9 @@ from ..model.models import Source, meaningful_hostname
 from ..model.radios import radios_of
 from ..model.tree_yaml import keyed
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
-from ..sources.network_sources import tracker_connector
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
-from ..sources.registry import declared_addresses, device_macs, hardware_identity, is_own_device, names_its_tool
-from ..sources.wifi import tracker_medium
+from ..sources.registry import declared_addresses, device_macs, follows_connection, hardware_identity, is_own_device, names_its_tool
 from .discovery import EXCLUDED_DEVICES, registered_trackers, suggested_sources, tracker_router
 from .removed_devices import Traces
 
@@ -795,15 +793,17 @@ def _check_target(item: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]
 
 
 def adopt_router_tracker(hass: HomeAssistant, records: Collection[Mapping[str, Any]], record: dict[str, Any],
-                         state: Any = None, reported: str | None = None) -> bool:
+                         reported: str | None = None) -> bool:
     """Declare a record's adopted tracker as its router tracker, so the client joins its router's network.
 
     ``reported`` is the tracker of another report of the same device, used when the record
     adopted none.
 
     Nothing changes for a record that already declares a router tracker or a place in the
-    tree, or when the reporting router cannot be told apart. The link medium comes from a
-    present client's report and never replaces a declared one.
+    tree, or when the reporting router cannot be told apart. No link is declared: a router
+    says "wired" of every client that comes through one of its ports, those on Wi-Fi under an
+    access point outside its mesh included. What it reports stays a reading (see
+    ``model/link_detection.py``), which a radio that hears the client corrects.
     """
     tracker = record.get("inventory_tracker") or reported
     if not tracker or record.get("router_tracker") or record.get("parent_id") or record.get("is_root"):
@@ -813,9 +813,37 @@ def adopt_router_tracker(hass: HomeAssistant, records: Collection[Mapping[str, A
         return False
     record["router_tracker"] = tracker
     record["tracker_router_id"] = router
-    if not record.get("link") and (medium := tracker_medium(state, tracker_connector(er.async_get(hass), tracker))):
-        record["link"] = medium
     return True
+
+
+def listed_tracker(hass: HomeAssistant, records: Collection[Mapping[str, Any]], record: Mapping[str, Any],
+                   trackers: Collection[str], routers: Mapping[str, set[str]]) -> dict[str, str]:
+    """The router tracker to declare on a client that has none, from the trackers read for it.
+
+    ``trackers`` are those of the client and of its attached reports, ``routers`` what
+    ``routers_by_entry`` read of the records. One is declared when it is the only one a router of
+    the topology provides, on the network the record is declared on if it names one. A scan of
+    the network, an access point that lists the clients of the whole network and a Wi-Fi
+    listener are no router of the topology, and a tracker another record declares is that
+    record's.
+    """
+    if (record.get("router_tracker") or record.get("parent_id") or record.get("is_root")
+            or record.get("node_type") in INFRASTRUCTURE_TYPES or tracking(record) == "ignore"):
+        return {}
+    registry, found = er.async_get(hass), {}
+    for tracker in trackers:
+        entity = registry.async_get(tracker)
+        if entity is None or entity.disabled_by or not follows_connection(entity, hass.states.get(tracker)):
+            continue
+        if router := tracker_router(hass, records, tracker, record.get("node_id"), routers):
+            found[tracker] = router
+    if len(found) != 1:
+        return {}
+    tracker, router = next(iter(found.items()))
+    if record.get("assigned_router_id") not in (None, router) or any(
+            other.get("router_tracker") == tracker for other in records):
+        return {}
+    return {"router_tracker": tracker, "tracker_router_id": router}
 
 
 def fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[str, Any], record: dict[str, Any]) -> None:
@@ -840,7 +868,7 @@ def fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[st
             if state and state.attributes.get("source_type") == "router":
                 if own:
                     record["inventory_tracker"] = tracker
-                adopt_router_tracker(hass, entry.data.get("nodes", ()), record, state, tracker)
+                adopt_router_tracker(hass, entry.data.get("nodes", ()), record, tracker)
     if item["macs"] and not item["conflict"]:
         record["mac_addresses"] = item["macs"]
     if not item["ip_conflict"] and not record.get("ip") and len(item["ips"]) == 1:

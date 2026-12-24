@@ -49,7 +49,7 @@ First seen at 15:16
 | --- | --- |
 | Name, in the title | The name given in Home Assistant, else the name the device announces to a probe, else its host name, its manufacturer or its MAC address |
 | Manufacturer and model | Home Assistant's registry, a router, SNMP, else the vendor of the MAC address prefix |
-| Cable or Wi-Fi, access point, network | The router that lists the device, completed by the [Wi-Fi listener](user-guide.md#wi-fi-listeners) when you have one |
+| Wi-Fi, access point, network | The router that lists the device, completed by the [Wi-Fi listener](user-guide.md#wi-fi-listeners) when you have one. A cable is not told: a router also says “wired” of the Wi-Fi clients of an access point outside its mesh |
 | Probably an interface of… | A MAC address next to the one of a router, a switch or an access point you configured |
 | Private MAC address | The address was chosen by the device, as phones do: it may be a device you already know |
 | Probably …, already known | The device carries the name of one of your equipment, which nothing sees now (see [A phone that changes its MAC address](#a-phone-that-changes-its-mac-address)) |

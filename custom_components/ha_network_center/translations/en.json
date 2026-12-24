@@ -306,9 +306,6 @@
     "new_device_model": {
       "message": "Model: {model}"
     },
-    "new_device_wired": {
-      "message": "Cable"
-    },
     "new_device_router": {
       "message": "seen by {router}"
     },
