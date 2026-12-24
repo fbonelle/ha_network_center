@@ -12,6 +12,7 @@ interface AdminWorkshop {
   lostSources: typeof adminWorkshopLostSources;
   acknowledgeLostSources: typeof adminWorkshopAcknowledgeLostSources;
   radiosToComplete: typeof adminWorkshopRadiosToComplete;
+  acceptLocalAlerts: typeof adminWorkshopAcceptLocalAlerts;
   renderTodo: typeof adminWorkshopRenderTodo;
   confirmSwitchOff: typeof adminWorkshopConfirmSwitchOff;
   confirmUnmanaged: typeof adminWorkshopConfirmUnmanaged;
@@ -30,6 +31,7 @@ AdminWorkshop.prototype.acknowledgeAddressChanges = adminWorkshopAcknowledgeAddr
 AdminWorkshop.prototype.lostSources = adminWorkshopLostSources;
 AdminWorkshop.prototype.acknowledgeLostSources = adminWorkshopAcknowledgeLostSources;
 AdminWorkshop.prototype.radiosToComplete = adminWorkshopRadiosToComplete;
+AdminWorkshop.prototype.acceptLocalAlerts = adminWorkshopAcceptLocalAlerts;
 AdminWorkshop.prototype.renderTodo = adminWorkshopRenderTodo;
 AdminWorkshop.prototype.confirmSwitchOff = adminWorkshopConfirmSwitchOff;
 AdminWorkshop.prototype.confirmUnmanaged = adminWorkshopConfirmUnmanaged;
@@ -56,7 +58,7 @@ function adminWorkshopContradictions(this: AdminWorkshop, snapshot: Snapshot) {
 
 function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
   const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
-  return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
+  return (alertsStayLocal(snapshot) ? 1 : 0) + (snapshot.alerts_unreached?.length ?? 0) + (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
     + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
     + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
     + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
@@ -165,6 +167,19 @@ function adminWorkshopRadiosToComplete(this: AdminWorkshop, snapshot: Snapshot) 
   return snapshot.nodes.filter(node => proposed.has(node.node_id) || radiosLackBand(node) || radiosHeardToFill(node));
 }
 
+/** Alerts shown in Home Assistant alone are enough for this administrator: the question is not asked again. */
+async function adminWorkshopAcceptLocalAlerts(this: AdminWorkshop) {
+  const hass = this.host.hass();
+  if (!hass) return;
+  try {
+    await hass.callWS({type: "ha_network_center/set_alerts", accepted: true});
+    console.info("[ha_network_center] Alerts kept in Home Assistant");
+  } catch (error) {
+    console.warn("[ha_network_center] Alert settings refused: code=%s", requestErrorCode(error));
+    this.host.showToast(this.host.messages().settings.alert_address_failed);
+  }
+}
+
 function adminWorkshopRenderTodo(this: AdminWorkshop) {
   const panel = this.panels.get("todo")!;
   const snapshot = this.host.snapshot()!;
@@ -172,6 +187,21 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   const w = m.workshop;
   const language = this.host.language();
   const cards: HTMLElement[] = [];
+  // The alerts first: whether an outage would be told at all, and whether the last ones were received.
+  for (const missed of snapshot.alerts_unreached ?? []) {
+    const name = recipientName(this.host.hass(), missed.target);
+    cards.push(this.card("critical", this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count).replace("{name}", name),
+      m.alerts.todo_unreached.replace("{when}", formatTopologyNearMoment(language, missed.since * 1000, m.addresses.moment_at, this.host.timeZone())), [
+        this.button(m.alerts.todo_unreached_show, "secondary", () => this.host.openNotifications()),
+        this.button(m.alerts.todo_settings, "quiet", () => this.host.openAlerts()),
+      ]));
+  }
+  if (alertsStayLocal(snapshot)) {
+    cards.push(this.card("warning", m.alerts.todo_local_title, m.alerts.todo_local, [
+      this.button(m.alerts.todo_local_choose, "secondary", () => this.host.openAlerts()),
+      this.button(m.alerts.todo_local_accept, "quiet", () => void this.acceptLocalAlerts()),
+    ]));
+  }
   const stale = this.staleFaults(snapshot);
   if (stale.length) {
     const days = snapshot.supervision?.stale_fault_days ?? 3;

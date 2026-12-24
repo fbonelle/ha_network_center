@@ -224,7 +224,7 @@ class NetworkInfrastructure {
 
     const uplink = row.insertCell();
     uplink.className = "infrastructure-uplink";
-    uplink.textContent = [node.parent_id ? names.get(node.parent_id) : "", handlers.link(node)].filter(Boolean).join(" · ") || "—";
+    writeParts(uplink, [node.parent_id ? names.get(node.parent_id) : "", handlers.link(node)].filter(Boolean).join(" · ") || "—");
 
     const attached = children.get(node.node_id) ?? [];
     // A router's Wi-Fi clients whose access point is unknown are counted apart: they are
@@ -236,11 +236,11 @@ class NetworkInfrastructure {
     const carries = row.insertCell();
     carries.className = "infrastructure-carries";
     // A radio equipment first says its newest Wi-Fi standard and its bands.
-    carries.textContent = [radioSummary(m, locale.language, node), network ? count(pluralForms(m.addresses, "equipment"), network) : "",
+    writeParts(carries, [radioSummary(m, locale.language, node), network ? count(pluralForms(m.addresses, "equipment"), network) : "",
       wireless ? count(pluralForms(m.home, "wifi_clients"), wireless) : "",
       unknownAp ? count(pluralForms(m.home, "unknown_ap_clients"), unknownAp) : "",
       wired ? count(pluralForms(m.home, "wired_clients"), wired) : ""]
-      .filter(Boolean).join(" · ") || a.nothing_below;
+      .filter(Boolean).join(" · ") || a.nothing_below);
 
     open.setAttribute("aria-label", [node.name, status, missingAddressLabel(m, node)].filter(Boolean).join(" · "));
     // A click anywhere on the row opens the record too.

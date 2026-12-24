@@ -1,4 +1,6 @@
 const topologyMessagesDa = {
+  "selection": {"actions": "Actions…", "move": "change their parent", "tracking": "supervise, observe or ignore", "address": "dynamic, reserved or fixed", "maintenance": "suspend their alerts for a while", "remove": "take them out of Network Center"},
+  "alerts": {"who_title": "Who, and when", "recipients": "Recipients", "recipients_hint": "Without a recipient, alerts show in Home Assistant only.", "no_entity": "Home Assistant has no notification entity yet: install its app on a phone, or add a notification service.", "quiet": "Silent hours", "quiet_hint": "Nothing is sent during that time. At the end, a single message says what is still down.", "quiet_from": "from", "quiet_to": "to", "quiet_none": "none", "quiet_same": "The silent hours cannot start and end at the same time.", "outcome_unavailable": "recipient unavailable", "test_missed": "The test did not reach {names}: it shows in Home Assistant instead.", "what_title": "What alerts you, with nothing to set", "outage": "An important device no longer answers", "outage_hint_one": "{count} device: the backbone and those marked critical. Its return is told too.", "outage_hint_other": "{count} devices: the backbone and those marked critical. Their return is told too.", "outage_none": "The backbone and the devices marked critical: none for now.", "after": "after", "internet": "The Internet access is down", "internet_hint": "When it goes down if the phone can be reached, and always when it comes back, with how long it lasted.", "address": "The IP address of a backbone device changes", "address_hint": "The Journal notes it in any case.", "address_own": "This alert goes to {name}.", "address_common": "Use the common recipients", "rules_title": "For the other devices", "rules_hint": "A rule wins over the settings above, for the devices it covers.", "common": "common recipients", "summary_none": "No recipient", "todo_local_title": "Your alerts do not leave Home Assistant", "todo_local": "No phone is chosen. If an important device goes down, you will only see it by opening Home Assistant.", "todo_local_choose": "Choose a recipient…", "todo_local_accept": "That suits me", "todo_unreached_title_one": "{name} has not received {count} alert", "todo_unreached_title_other": "{name} has not received {count} alerts", "todo_unreached": "Nothing sent has reached it since {when}. The alerts are in Home Assistant.", "todo_unreached_show": "See the alerts…", "todo_settings": "Alert settings…", "record_label": "Alert", "record_after": "After {duration}, to {names}", "record_none": "None", "record_edit": "Change…", "record_add": "Add…", "reason_important": "important device", "reason_rule": "covered by a rule", "reason_own": "delay of its own", "none_hint": "not important, and no absence rule covers it", "none_own": "important, but turned off in its own settings", "none_rule": "important, but its rule asks for no absence alert", "none_off": "important, but this alert is turned off for all", "none_observed": "an observed device never alerts", "disk_title": "Home Assistant can no longer save anything", "disk_text": "Its disk is full or write-protected, first seen: {when}. Alerts still leave. Settings and history are no longer kept: free some space.", "update_title": "Network Center has been updated", "update_text": "This page still runs the former version ({old} → {new}).", "update_action": "Reload"},
   "links": {
     "seen_by_router": "Forbindelse set af routeren",
     "declared_label": "Angivet forbindelse",
@@ -708,8 +710,7 @@ const topologyMessagesDa = {
       "settings_other": "{count} indstillinger",
       "groups": {
         "operation": "Drift",
-        "supervision": "Overvågning og alarmer",
-        "thresholds": "Grænseværdier",
+        "supervision": "Supervision", "alerts": "Alerts", "thresholds": "Grænseværdier",
         "discovery": "Registrering",
         "sources": "Netværkskilder",
         "display": "Visning"
@@ -750,7 +751,7 @@ const topologyMessagesDa = {
         "status_animations": "Statusanimationer",
         "appearance": "Farver",
         "observer_node_id": "Observatør"
-      },
+      , "alert_targets": "Alert recipients", "alert_quiet_start": "Start of the silent hours", "alert_quiet_end": "End of the silent hours", "outage_alert": "Alert on important devices", "outage_alert_minutes": "Delay of the alert on important devices", "internet_alert": "Alert on the Internet access", "internet_alert_minutes": "Delay of the Internet alert"},
       "on": "til",
       "off": "fra",
       "default": "standard",
@@ -982,7 +983,8 @@ const topologyMessagesDa = {
     "sections": {
       "thresholds": "Grænseværdier",
       "operation": "Drift",
-      "supervision": "Overvågning og alarmer",
+      "supervision": "Supervision",
+      "alerts": "Alerts",
       "discovery": "Registrering",
       "sources": "Netværkskilder",
       "display": "Visning"

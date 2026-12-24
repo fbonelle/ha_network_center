@@ -52,7 +52,7 @@ EVENT_FAMILIES = {
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
     "equipment_added": "interventions", "equipment_removed": "interventions", "equipment_moved": "interventions",
-    "tracking_changed": "interventions", "equipment_merged": "interventions", "topology_imported": "interventions",
+    "tracking_changed": "interventions", "equipment_merged": "interventions", "mac_replaced": "interventions", "topology_imported": "interventions",
     "switched_off": "interventions", "switched_off_withdrawn": "interventions", "switched_off_ended": "interventions",
     "setting_applied": "interventions", "alert_rule_removed": "interventions", "entities_withdrawn": "interventions",
     "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",

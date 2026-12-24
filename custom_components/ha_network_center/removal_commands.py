@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .coordinator import parse_nodes
 from .equipment_edits import branch_of
+from .entity_uses import uses
 from .equipment_removal import Removal, erase, read_neighbors
 from .event import record_change
 from .setting_changes import watched
@@ -64,7 +65,11 @@ async def removal_preview(hass: HomeAssistant, connection: ActiveConnection, msg
     if not (entry := _entry(hass, connection, msg)):
         return
     if removal := await _read(hass, connection, msg, entry, await read_neighbors(hass, entry)):
-        connection.send_result(msg["id"], removal.payload())
+        # What uses the entities that go: those of the chosen equipment, and with the branch when it goes too.
+        payload = {**removal.payload(), "uses": await uses(hass, entry, removal.node_ids)}
+        if removal.branch:
+            payload["branch_uses"] = await uses(hass, entry, [*removal.node_ids, *(node for node, _ in removal.branch)])
+        connection.send_result(msg["id"], payload)
 
 
 @websocket_api.websocket_command({

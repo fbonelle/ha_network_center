@@ -13,6 +13,7 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .alert_rules import DEFAULT_SCOPE
 from .command_payloads import UpdateNodes
@@ -25,6 +26,7 @@ from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES, candidates
 from .equipment_edits import CHANGE_FIELDS, edited_record, still_referenced
 from .equipment_edits import tracking as tracking_of
+from .known_devices import former_addresses
 from .event import record_change
 from .network_info import network_info
 from .node_entities import node_identifier
@@ -276,6 +278,9 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
             "source_device_id": node.device_id,
             # When the address the record carries was last observed; None for a typed address.
             "ip_at": _address_time(runtime, msg["node_id"], summary.get("ip")),
+            # The addresses of the equipment nothing has seen for thirty days while another one was.
+            "former_macs": former_addresses(node.mac_addresses, _address_state(runtime, msg["node_id"]).get("mac_seen", {}),
+                                            dt_util.utcnow().timestamp()),
             # The names the device announces to the identification probes, each with its probe and its times.
             "announced_names": announced_names(runtime.address_monitor.probes.results_for(node.mac_addresses))
             if runtime.address_monitor else [],
@@ -304,9 +309,15 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     })
 
 
+def _address_state(runtime: Any, node_id: str) -> dict[str, Any]:
+    """What the address readings keep of an equipment."""
+    state: dict[str, Any] = runtime.address_monitor.nodes.get(node_id, {}) if runtime.address_monitor else {}
+    return state
+
+
 def _address_time(runtime: Any, node_id: str, ip: str | None) -> float | None:
     """The last time a source gave the address an equipment carries."""
-    seen = runtime.address_monitor.nodes.get(node_id, {}) if runtime.address_monitor else {}
+    seen = _address_state(runtime, node_id)
     return seen.get("ip_at") if ip and seen.get("ip") == ip else None
 
 
@@ -655,6 +666,7 @@ def register(hass: HomeAssistant) -> None:
         diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, set_listener_radio,
         wifi_sources,
     )
+    from .known_commands import drop_address, known_device
     from .removal_commands import remove_equipment, removal_preview
     from .report_commands import inventory_report, journal_day, network_quality
     from .transfer_commands import export_topology, import_topology
@@ -664,7 +676,7 @@ def register(hass: HomeAssistant) -> None:
     )
 
     for command in (
-        removal_preview, remove_equipment,
+        removal_preview, remove_equipment, known_device, drop_address,
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,

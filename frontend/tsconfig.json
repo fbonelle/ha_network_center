@@ -40,7 +40,7 @@
     "src/threshold-settings.ts",
     "src/settings-layout.ts", "src/staged-settings.ts",
     "src/panel-options.ts",
-    "src/alert-rules.ts",
+    "src/alert-rules.ts", "src/alert-settings.ts",
     "src/journal-lines.ts",
     "src/network-changes.ts",
     "src/equipment-diagnostic.ts",

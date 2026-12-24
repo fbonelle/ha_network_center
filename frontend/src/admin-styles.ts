@@ -28,7 +28,7 @@ const workshopStyles = `
   .nc-todo-card {display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;min-width:0;
     background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
   .nc-todo-card h3 {font-size:var(--nc-font-s);font-weight:500}
-  .nc-todo-card[data-tone=critical] h3 {color:var(--topology-critical)}
+  .nc-todo-card[data-tone=critical] h3 {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
   .nc-todo-card[data-tone=warning] h3 {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-todo-card[data-tone=info] h3 {color:var(--lt-accent-ink,var(--topology-accent))}
   .nc-todo-card p {margin:0;flex:1;font-size:var(--nc-font-m);line-height:20px}
@@ -51,7 +51,16 @@ const workshopStyles = `
     background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas));
     border-block:1px solid var(--divider-color);box-shadow:0 -4px 12px -8px rgb(0 0 0 / .45)}
   .nc-selection-bar[hidden] {display:none}
-  .nc-selection-bar > span {flex:1 1 8rem;font-weight:500}
+  .nc-selection-bar > span:first-of-type {flex:1 1 6rem;font-weight:500}
+  .nc-selection-commands {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .nc-selection-bar > .nc-button:is(.nc-selection-clear,.nc-selection-actions) {display:none}
+  .nc-selection-bar > .nc-selection-clear {min-width:44px;padding:0;color:inherit}
+  /* On a phone the bar keeps one line, and its commands open as a list. */
+  @container (max-width:760px) {
+    .nc-selection-bar {flex-wrap:nowrap;padding:8px 12px}
+    .nc-selection-commands {display:none}
+    .nc-selection-bar > .nc-button:is(.nc-selection-clear,.nc-selection-actions) {display:inline-flex;flex:none}
+  }
   .nc-table {display:grid}
   .nc-row {display:grid;grid-template-columns:44px minmax(10rem,1.3fr) minmax(9rem,1.2fr) minmax(6rem,.6fr) minmax(8rem,1fr) minmax(7rem,1fr);
     align-items:center;gap:8px;min-height:56px;padding:6px 20px 6px 8px;border-top:1px solid var(--divider-color);font-size:var(--nc-font-m)}

@@ -356,7 +356,11 @@ function lanTopologyBuildHeader(this: LanTopologyView, root: ShadowRoot, style: 
   this.cardHeader.append(title, headerIllustration(), this.overview);
   root.append(style, this.cardHeader);
   if (!this.fixedView) root.append(nav);
-  if (this.manage) root.append(this.subviewBar);
+  if (this.manage) {
+    this.notices.className = "panel-notices";
+    this.notices.hidden = true;
+    root.append(this.notices, this.subviewBar);
+  }
 }
 
 function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : void {

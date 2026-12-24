@@ -27,6 +27,7 @@ from .event import KINDS, journal_committed, record_change
 from .infrastructure import host_network, infrastructure_sample
 from .inventory_insights import attachment_finding, capture, compare, restore_days, retain
 from .network_info import add_vendors
+from .known_devices import annotate_known
 from .network_inventory import arp_neighbors, presentation, preview
 from .notifications import send_notice
 from .provider_settings import DISABLED_SOURCES
@@ -357,6 +358,7 @@ class InventoryMonitor:
                 return snapshot
             removed = self._still_removed(snapshot)
             rows = presentation(snapshot)["rows"]
+            annotate_known(self.entry, rows)
             seen, changes = sightings(rows, self.seen or ())
             if self.seen is None:
                 changes = []
@@ -515,6 +517,18 @@ class InventoryMonitor:
         except Exception as err:  # noqa: BLE001 - what the probes cannot say withholds no notification
             _LOGGER.warning("New device identification failed: error=%s", type(err).__name__)
 
+    def _recognised(self, addresses: AddressMonitor, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """New devices once they were asked: a name just announced can tell that one is an equipment already known."""
+        try:
+            listed = presentation(preview(self.hass, self.entry, ()))["rows"]
+            addresses.probes.annotate(listed)
+            annotate_known(self.entry, listed)
+        except Exception as err:  # noqa: BLE001 - what cannot be recognised withholds no notification
+            _LOGGER.warning("Known devices not compared with a new one: error=%s", type(err).__name__)
+            return rows
+        known = {row["key"]: row["known_as"] for row in listed if row.get("known_as")}
+        return [{**row, "known_as": known.get(row["key"])} for row in rows]
+
     async def identify(self, item: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
         """Ask new devices with the probes turned on before they are told, and complete their facts.
 
@@ -533,6 +547,7 @@ class InventoryMonitor:
             stopped.cancel()
         if asked not in done:
             _LOGGER.debug("New device identification still running: the notification leaves without it")
+        rows = self._recognised(addresses, rows)
         found = item.get("devices") or [{} for _row in rows]
         return {**item, "devices": [self.describe(row, facts.get("at", dt_util.utcnow().timestamp()))
                                     for row, facts in zip(rows, found, strict=True)]}

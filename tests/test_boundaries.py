@@ -34,6 +34,8 @@ from custom_components.ha_network_center import (
     declaration_commands,
     equipment_commands,
     inventory_commands,
+    known_commands,
+    removal_commands,
     report_commands,
     settings_commands,
     transfer_commands,
@@ -44,7 +46,7 @@ from custom_components.ha_network_center.provider_settings import SourceStates
 from custom_components.ha_network_center.transfer import export_yaml
 
 COMMAND_MODULES = (websocket_api, inventory_commands, transfer_commands, settings_commands, declaration_commands,
-                   equipment_commands, report_commands)
+                   equipment_commands, report_commands, removal_commands, known_commands)
 NODE = str(UUID(int=1))
 OTHER = str(UUID(int=2))
 

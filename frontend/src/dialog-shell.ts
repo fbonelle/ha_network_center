@@ -567,7 +567,8 @@ const dialogShellStyles = `
   /* The one action that cannot be undone, filled in the critical colour. */
   /* Darkened, so that its white text reads in every theme. */
   .nc-button[data-kind=destructive] {color:#fff;background:color-mix(in srgb,var(--topology-critical) 68%,#000)}
-  .nc-button[data-kind=danger] {color:var(--topology-critical);background:transparent;padding:0 12px}
+  /* The critical colour mixed with the body text: it reads at 4.5:1 on every theme. */
+  .nc-button[data-kind=danger] {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText));background:transparent;padding:0 12px}
   .nc-button:disabled,.nc-button[data-busy] {opacity:.5;cursor:default}
   .nc-button:focus-visible,.nc-icon-button:focus-visible,.nc-dialog-close:focus-visible,.nc-switch:focus-visible,
     .nc-segmented button:focus-visible,.nc-choice:focus-within {outline:2px solid var(--topology-accent);outline-offset:2px}
@@ -586,7 +587,7 @@ const dialogShellStyles = `
   .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
   .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
-  .nc-field-error {color:var(--topology-critical)}
+  .nc-field-error {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
   .nc-switch-row {display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--divider-color)}
   .nc-switch-row:last-child {border-bottom:0}
   .nc-switch-text {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m);line-height:20px}

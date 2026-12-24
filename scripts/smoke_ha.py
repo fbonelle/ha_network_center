@@ -32,6 +32,10 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 DOMAIN = "ha_network_center"
+# An automation of Home Assistant that reads this entity of Network Center, in a template: its removal names it.
+USED_ENTITY = "binary_sensor.ha_network_center_synthetic_device_connectivity"
+NIGHT = {"id": "synthetic", "alias": "Synthetic night", "triggers": [{"trigger": "event", "event_type": "synthetic_night"}],
+         "actions": [{"event": "synthetic", "event_data": {"state": "{{ states('" + USED_ENTITY + "') }}"}}]}
 
 
 # The equipment steps sit in their own submenu of the integration options.
@@ -298,6 +302,66 @@ async def verify_placements(ws, entry, device_id):
     await verify_addresses(request, entry, client)
 
 
+async def verify_alert_settings(request, hass, entry):
+    """The common alert settings: what is told without a rule, to whom and when, each saved on its own."""
+    runtime = entry.runtime_data
+    settings = runtime.get_snapshot()["alert_settings"]
+    assert settings["outage"] and settings["internet"] and settings["targets"] == [] and settings["quiet_start"] is None, settings
+    assert (await request("set_alerts", targets=["notify.absent_recipient"]))["error"]["code"] == "unknown_recipient"
+    assert (await request("set_alerts", quiet=["22:00", "22:00"]))["error"]["code"] == "invalid_format"
+    hass.states.async_set("notify.synthetic_phone", "unknown")
+    saved = await request("set_alerts", targets=["notify.synthetic_phone"], quiet=["22:00", "07:00"], outage_minutes=7)
+    assert saved["result"]["targets"] == ["notify.synthetic_phone"] and saved["result"]["outage_minutes"] == 7, saved
+    await hass.async_block_till_done()
+    assert runtime.get_snapshot()["alert_settings"]["quiet_end"] == "07:00"
+    await request("set_alerts", targets=[], quiet=None, outage_minutes=5)
+    await hass.async_block_till_done()
+    assert not any(key.startswith(("alert_", "outage_")) and key != "alert_rules" for key in entry.options), entry.options
+    hass.states.async_remove("notify.synthetic_phone")
+
+
+async def verify_known_device(request, hass, entry):
+    """A phone that made up another MAC address: proposed, taken by its equipment, its former address erased."""
+    from custom_components.ha_network_center.coordinator import parse_nodes
+    registry, entities = dr.async_get(hass), er.async_get(hass)
+    before = [dict(record) for record in entry.data["nodes"]]
+    devices = {mac: registry.async_get_or_create(config_entry_id=entry.entry_id, name="phone-synthetic", connections={("mac", mac)})
+               for mac in ("02:00:00:00:01:01", "02:00:00:00:01:02")}
+    old, new = devices.values()
+    trackers = {}
+    for device in (old, new):
+        trackers[device.id] = entities.async_get_or_create("device_tracker", "nmap_tracker", device.id, device_id=device.id)
+        hass.states.async_set(trackers[device.id].entity_id, "home" if device is new else "not_home", {"source_type": "router"})
+    phone = {"node_id": "00000000-0000-4000-8000-0000000000aa", "name": "Phone of Synthetic", "is_root": True, "mac_addresses": ["02:00:00:00:01:01"],
+             "device_id": old.id, "inventory_tracker": trackers[old.id].entity_id, "importance": "ignored"}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*entry.data["nodes"], phone]})
+    entry.runtime_data.update_topology(parse_nodes(entry.data["nodes"]), entry.runtime_data.observer_id)
+    entry.runtime_data.address_monitor.nodes[phone["node_id"]] = {"hostname": "phone-synthetic", "seen_at": 5.0}
+    rows = {row["key"]: row for row in (await request("network_inventory"))["result"]["rows"]}
+    assert rows[new.id]["known_as"] == phone["node_id"] and rows[new.id]["known_seen_at"] == 5.0, rows[new.id]
+    # What uses the entities of an equipment is named before its removal, templates included.
+    assert any(item.entity_id == USED_ENTITY and before[0]["node_id"] in item.unique_id
+               for item in er.async_entries_for_config_entry(entities, entry.entry_id))
+    preview = (await request("removal_preview", node_ids=[before[0]["node_id"]]))["result"]
+    assert preview["uses"].get("automations") == ["Synthetic night"], preview["uses"]
+    assert (await request("known_device", key=new.id, node_id=phone["node_id"], same=True))["result"] == {}
+    record = next(record for record in entry.data["nodes"] if record["node_id"] == phone["node_id"])
+    assert record["mac_addresses"] == ["02:00:00:00:01:02"] and record["device_id"] == new.id, record
+    assert record["inventory_tracker"] == trackers[new.id].entity_id
+    rows = {row["key"] for row in (await request("network_inventory"))["result"]["rows"]}
+    assert old.id not in rows and new.id not in rows, "the former address is not listed as a new device"
+    hass.states.async_set(trackers[old.id].entity_id, "home", {"source_type": "router"})
+    rows = {row["key"] for row in (await request("network_inventory"))["result"]["rows"]}
+    assert old.id in rows, "seen again, it goes through the discovery"
+    for device in (old, new):
+        hass.states.async_remove(trackers[device.id].entity_id)
+        entities.async_remove(trackers[device.id].entity_id)
+        registry.async_remove_device(device.id)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before})
+    entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+    await hass.async_block_till_done()
+
+
 async def verify_addresses(request, entry, client):
     """Read the addresses on the real registries, with the sweep off then on, and rename a record."""
     from unittest.mock import AsyncMock, patch
@@ -512,8 +576,10 @@ async def verify_addresses(request, entry, client):
     posted = persistent_notification._async_get_or_create_notifications(hass)
     alert = posted[f"ha_network_center_address_{entry.entry_id}_{node_id}"]
     assert alert["message"] == "192.0.2.3 → 192.0.2.57" and alert["title"].startswith("Synthetic · ")
-    assert not runtime.pending_absences
+    assert not runtime.pending_notices
     assert (await request("set_address_alert", enabled=False))["success"]
+    await verify_alert_settings(request, hass, entry)
+    await verify_known_device(request, hass, entry)
     await hass.async_block_till_done()
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
     # Acknowledging a change that is not listed changes nothing.
@@ -748,11 +814,12 @@ async def main():
         hass = HomeAssistant(config)
         loader.async_setup(hass)
         # Use a dedicated container with no published port.
-        await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}}, hass)
+        await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}, "automation": [NIGHT]}, hass)
         await hass.async_start()
-        from custom_components.ha_network_center import lifecycle
-        # Each registry change is checked right after it: nothing is gathered here.
+        from custom_components.ha_network_center import alert_delivery, lifecycle
+        # Each registry change and each alert is checked right after it: nothing is gathered here.
         lifecycle.SETTLE_SECONDS = 0
+        alert_delivery.GROUP_SECONDS = 0
         try:
             result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
             assert result["type"] == FlowResultType.FORM, result
@@ -1634,7 +1701,8 @@ nodes:
             runtime.refresh()
             await hass.async_block_till_done()
             unsubscribe_alert()
-            assert len(notifications) == 1 and "5 min" in notifications[0]["message"]
+            told = {(item["title"], item["message"]) for item in notifications}
+            assert len(told) == 1 and next(iter(told))[0].endswith(" no longer answers"), notifications
             hass.states.async_set(kuma.entity_id, "pending", {"device_class": "enum"})
             await hass.async_block_till_done()
             assert runtime.topology.nodes[kuma_node_id].absence_alert_minutes == 5

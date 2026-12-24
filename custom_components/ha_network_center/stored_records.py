@@ -155,11 +155,17 @@ def _address_gap(value: Any) -> bool:
 
 
 # The facts the address readings keep per equipment, each with the type its writer gives it.
+def _address_times(value: Any) -> bool:
+    """When each MAC address of an equipment was last seen."""
+    return isinstance(value, Mapping) and all(isinstance(mac, str) and _number(at) for mac, at in value.items())
+
+
 _ADDRESS_FIELDS: dict[str, Callable[[Any], bool]] = {
     "ip": _text, "ip_source": _optional_text, "ip_at": _number, "gave": _texts,
     "known_since": _number, "seen_at": _number, "gap": _address_gap, "trackers": _texts,
     "hostname": _text, "reverse_name": _text, "reverse_at": _number, "snmp_description": _text,
     "probe_name": _labelled, "manufacturer": _labelled, "model": _labelled,
+    "mac_seen": _address_times, "left_out": _texts,
     "backbone_change": _address_change, "fixed_change": _address_change,
 }
 
@@ -182,6 +188,8 @@ def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
         value = raw[key]
         if not valid(value):
             rejected += 1
+        elif key == "mac_seen":
+            state[key] = dict(value)
         elif isinstance(value, Mapping):
             # Only the fields this version reads, copied so that nothing is shared with the stored document.
             fields = ("at", "before", "after") if key.endswith("_change") else ("source", "since") if key == "gap" else ("value", "source")

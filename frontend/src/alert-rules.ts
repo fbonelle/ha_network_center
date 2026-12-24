@@ -17,8 +17,10 @@ class AlertRulesList {
   private locale = "en";
   private rules?: AlertRule[];
   private generation = 0;
+  // Whether common recipients exist: a rule without its own names them, else Home Assistant.
+  private commonShown = false;
 
-  constructor(private hass: () => TopologyHass | undefined,
+  constructor(private hass: () => TopologyHass | undefined, private common: () => boolean,
     private edit: (title: string, first: Record<string,unknown> | undefined, saved: () => void) => void) {
     this.element.className = "alert-rules";
     this.hint.className = "alert-rules-hint";
@@ -34,12 +36,14 @@ class AlertRulesList {
   }
 
   update(messages: TopologyMessages, locale: string) {
-    const changed = messages !== this.messages || locale !== this.locale;
+    const common = this.common();
+    const changed = messages !== this.messages || locale !== this.locale || common !== this.commonShown;
+    this.commonShown = common;
     this.messages = messages;
     this.locale = locale;
     // A rule is saved in its own window, not with the bar of the section.
-    this.heading.replaceChildren(messages.alert_rules.title, " ", saveModeLabel("rule", messages.settings.save_rule));
-    this.hint.textContent = messages.alert_rules.order;
+    this.heading.replaceChildren(messages.alerts.rules_title, " ", saveModeLabel("rule", messages.settings.save_rule));
+    this.hint.textContent = messages.alerts.rules_hint + " " + messages.alert_rules.order;
     this.add.textContent = messages.alert_rules.add;
     if (this.rules === undefined) void this.load();
     else if (changed) this.draw();
@@ -77,7 +81,7 @@ class AlertRulesList {
     if (rule.connected) parts.push(m.connected);
     if (rule.digest) parts.push(m.digest);
     if (rule.quiet_start && rule.quiet_end) parts.push(m.quiet.replace("{start}", rule.quiet_start).replace("{end}", rule.quiet_end));
-    parts.push(rule.target ? String(hass?.states?.[rule.target]?.attributes?.friendly_name ?? rule.target) : m.persistent);
+    parts.push(rule.target ? recipientName(hass, rule.target) : this.commonShown ? this.messages!.alerts.common : m.persistent);
     return parts.join(" · ");
   }
 

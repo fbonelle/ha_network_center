@@ -143,6 +143,8 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
         row.dataset.health = status;
         const flag = row.querySelector<HTMLElement>(".explorer-flag");
         if (flag) {
+          // The name read aloud says the state too.
+          row.setAttribute("aria-label", (row.getAttribute("aria-label") ?? "").replace(" · " + flag.textContent, " · " + label));
           flag.dataset.health = status;
           flag.textContent = label;
         }

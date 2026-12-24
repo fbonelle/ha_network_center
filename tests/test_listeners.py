@@ -1030,7 +1030,7 @@ class PresenceTests(TestCase):
                     "ip_conflict": False, "ips": []}
             with patch.object(network_inventory.er, "async_get", return_value=found), \
                     patch.object(network_inventory, "adopt_router_tracker"):
-                network_inventory._fill_from_evidence(hass, config, item, record)
+                network_inventory.fill_from_evidence(hass, config, item, record)
             return record.get("inventory_tracker")
 
         self.assertIsNone(adopted("device_tracker.heard"), "the tracker belongs to the listener, not to the client's device")

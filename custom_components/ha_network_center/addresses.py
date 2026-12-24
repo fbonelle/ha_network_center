@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 # The fields of the observed state that move at every reading without changing what the panel shows.
-_READING_TIMES = frozenset({"ip_at", "seen_at"})
+_READING_TIMES = frozenset({"ip_at", "seen_at", "mac_seen"})
 JOURNAL_KINDS = ("ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "entities_withdrawn",
                  "discovery_failed", "interrogation_requested")
 # The optional entities that only a Wi-Fi client can fill.
@@ -578,8 +578,7 @@ class AddressMonitor(Interruptible):
                 state["trackers"] = trackers
             else:
                 state.pop("trackers", None)
-            macs = sorted(row["macs"])
-            if macs and not row.get("conflict") and set(macs) > set(record.get("mac_addresses", ())):
+            if macs := self._note_macs(state, row, record, now):
                 changed[key]["mac_addresses"] = macs
             if key in wanted:
                 if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp):
@@ -754,6 +753,24 @@ class AddressMonitor(Interruptible):
         return item
 
     @staticmethod
+    def _note_macs(state: dict[str, Any], row: Mapping[str, Any], record: Mapping[str, Any], now: float) -> list[str]:
+        """Keep when each MAC address of an equipment was last seen; return its addresses when the row completes them.
+
+        A former address the administrator took out stays out, unless something sees it again. The
+        first reading of an address is a starting point: what was never seen is counted from it.
+        """
+        seen = {mac for source in (row, *row.get("reports", ())) for mac in source.get("macs_now", ())}
+        if left_out := [mac for mac in state.get("left_out", ()) if mac not in seen]:
+            state["left_out"] = left_out
+        else:
+            state.pop("left_out", None)
+        own, found = set(record.get("mac_addresses", ())), set(row["macs"]).difference(left_out)
+        complete = sorted(found) if not row.get("conflict") and found > own else []
+        times = state.get("mac_seen", {})
+        state["mac_seen"] = {mac: now if mac in seen else times.get(mac, now) for mac in complete or own}
+        return complete
+
+    @staticmethod
     def _note_presence(state: dict[str, Any], row: Mapping[str, Any], now: float) -> None:
         """Keep when a source last saw the equipment, and since when one lists it without its address."""
         state.setdefault("known_since", now)
@@ -877,6 +894,12 @@ class AddressMonitor(Interruptible):
                     # The address plan is published with the snapshot.
                     runtime.request_refresh(None)
             return len(done)
+
+    def leave_out(self, node: str, mac: str) -> None:
+        """Keep a former address out of a record: the next readings do not give it back while nothing sees it."""
+        state = self.nodes.setdefault(node, {})
+        state["left_out"] = sorted({*state.get("left_out", ()), mac})
+        state["mac_seen"] = {known: at for known, at in state.get("mac_seen", {}).items() if known != mac}
 
     async def forget(self, removed: Collection[str], devices: Iterable[Sequence[str]], ips: Collection[str] = ()) -> None:
         """Erase the addresses and names of removed records, and what the probes obtained for each device.

@@ -28,13 +28,15 @@ const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equ
   "interrogation_requested", "review_confirmed", "review_rejected", "review_cleared"]);
 
 /** The Configuration section each setting belongs to: a save of one section is named after it. */
-const journalSettingGroups: Record<string, "operation" | "supervision" | "discovery" | "sources" | "display"> = {
+const journalSettingGroups: Record<string, "operation" | "supervision" | "alerts" | "discovery" | "sources" | "display"> = {
   supervision_enabled: "operation", automatic_discovery: "operation", discovery_events: "operation", discovery_notifications: "operation",
   address_sweep: "operation", reverse_dns: "operation", probe_mdns: "operation", probe_netbios: "operation", probe_snmp: "operation",
   failure_grace_seconds: "supervision", connectivity_max_age_default: "supervision", incident_retention_days: "supervision",
   incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "supervision",
-  probe_interval_hours: "supervision", probe_start_hour: "supervision", alert_rules: "supervision",
-  backbone_ip_alert: "supervision", backbone_ip_alert_target: "supervision", discovery_notify_targets: "discovery",
+  probe_interval_hours: "supervision", probe_start_hour: "supervision", alert_rules: "alerts",
+  alert_targets: "alerts", alert_quiet_start: "alerts", alert_quiet_end: "alerts", outage_alert: "alerts",
+  outage_alert_minutes: "alerts", internet_alert: "alerts", internet_alert_minutes: "alerts",
+  backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "discovery",
   inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
   wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "sources", show_sidebar_panel: "display",
@@ -270,7 +272,7 @@ class JournalWording {
         return raw.toLocaleString(language) + (text ? " " + text : "");
       }
       if (journalSecondSettings.includes(key)) return this.exactDuration(raw);
-      if (key === "address_sweep_minutes") return this.exactDuration(raw * 60);
+      if (key === "address_sweep_minutes" || key === "outage_alert_minutes" || key === "internet_alert_minutes") return this.exactDuration(raw * 60);
       if (key === "probe_interval_hours") return this.exactDuration(raw * 3600);
       // The hour a cycle opens at, in the reader's notation.
       if (key === "probe_start_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));

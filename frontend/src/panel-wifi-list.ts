@@ -147,8 +147,9 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       tile.setAttribute("aria-pressed", String(this.selection === node.node_id));
       tile.dataset.kind = node.node_type ?? "device";
       // Fixed two-line tile: a round badge, the name with its radio band, then one
-      // status line. The status pill stays in the DOM for live updates; the style
-      // sheet only shows it when the device needs attention.
+      // status line: the address and the band, or the state and the address of a device that is
+      // not online, whose band is in its record. The status pill stays in the DOM for live
+      // updates; the style sheet only shows it when the device needs attention.
       const dot = document.createElement("span");
       dot.className = "wifi-badge";
       dot.setAttribute("aria-hidden", "true");
@@ -158,15 +159,17 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       name.className = "wifi-name";
       name.textContent = node.name;
       title.append(name);
-      // The signal of the client, when one is read: its bars and its level, the figures in the tooltip.
+      // The signal of the client, when one is read: its bars and its figure in dBm. The number of
+      // bars and their colour tell the level, whose word stays in the tooltip and in the name read aloud.
       const quality = node.link_quality;
       if (quality?.signal_dbm != null && quality.signal_level) {
         const signal = document.createElement("span");
         signal.className = "wifi-signal";
         signal.dataset.level = quality.signal_level;
-        const level = document.createElement("span");
-        level.textContent = words.levels[quality.signal_level];
-        signal.append(signalBars(quality.signal_level), level);
+        const figure = document.createElement("span");
+        figure.className = "wifi-dbm";
+        figure.textContent = this.format(words.tile_dbm, {dbm: dbmText(this.locale.language, quality.signal_dbm)});
+        signal.append(signalBars(quality.signal_level), figure);
         // An old measurement is marked and says when it was taken.
         signal.toggleAttribute("data-stale", !!quality.signal_stale);
         signal.title = [this.format(words.signal_value, {dbm: dbmText(this.locale.language, quality.signal_dbm), level: words.levels[quality.signal_level]}),
@@ -186,13 +189,6 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
         line.append(address);
       }
       this.appendBand(line, node);
-      if (quality?.signal_dbm != null && quality.signal_level) {
-        // The figure itself, readable without a pointer.
-        const figure = document.createElement("span");
-        figure.className = "wifi-dbm";
-        figure.textContent = this.format(words.tile_dbm, {dbm: dbmText(this.locale.language, quality.signal_dbm)});
-        line.append(figure);
-      }
       tile.append(dot, title, line);
       tile.addEventListener("click", () => void this.selectNode(node.node_id));
       item.append(tile);

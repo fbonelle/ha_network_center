@@ -94,6 +94,7 @@ class AlertQueue:
     alert_settings: dict[str, Any]
     alerts_unreached: list[dict[str, Any]]
     _settings_key: tuple[Any, ...] | None = None
+    _important: frozenset[UUID] = frozenset()
 
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into.
@@ -151,13 +152,17 @@ class AlertQueue:
         """The common settings for the panel, with the equipment they tell of by default."""
         if self._settings_key != (key := (self.topology, self.alerts)):
             self._settings_key = key
-            self.alert_settings = {**self.alerts.payload(), "important": sorted(map(str, important_nodes(self.topology)))}
+            self._important = important_nodes(self.topology)
+            self.alert_settings = {**self.alerts.payload(), "important": sorted(map(str, self._important))}
         return self.alert_settings
 
     def alert_payload(self, node: Node) -> dict[str, Any]:
         """The alert of an equipment as its row says it, or nothing: after how long, whom, and why."""
         if (found := self.covered.get(node.node_id)) is None:
-            return {}
+            # An important equipment nothing tells about says what silences it: its own delay of zero, or a rule without one.
+            self.read_alert_settings()
+            silenced = self.alerts.outage and node.node_id in self._important
+            return {"alert": {"minutes": 0, "targets": [], "reason": "own" if node.individual_delay else "rule"}} if silenced else {}
         minutes, origin = found
         targets = [target for target in self.recipients(origin, node) if target != LOCAL]
         reason = "own" if origin is None else "important" if origin == DEFAULT_SCOPE else "rule"

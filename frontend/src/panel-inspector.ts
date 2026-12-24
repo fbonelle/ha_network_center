@@ -9,6 +9,7 @@ interface LanTopologyView {
   recordLocationFacts: typeof lanTopologyRecordLocationFacts;
   recordHardwareFacts: typeof lanTopologyRecordHardwareFacts;
   recordStateFacts: typeof lanTopologyRecordStateFacts;
+  recordAlertFact: typeof lanTopologyRecordAlertFact;
   recordLinkFact: typeof lanTopologyRecordLinkFact;
   recordTrackerFacts: typeof lanTopologyRecordTrackerFacts;
   recordTechnicalFacts: typeof lanTopologyRecordTechnicalFacts;
@@ -24,6 +25,7 @@ LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
 LanTopologyView.prototype.recordLocationFacts = lanTopologyRecordLocationFacts;
 LanTopologyView.prototype.recordHardwareFacts = lanTopologyRecordHardwareFacts;
 LanTopologyView.prototype.recordStateFacts = lanTopologyRecordStateFacts;
+LanTopologyView.prototype.recordAlertFact = lanTopologyRecordAlertFact;
 LanTopologyView.prototype.recordLinkFact = lanTopologyRecordLinkFact;
 LanTopologyView.prototype.recordTrackerFacts = lanTopologyRecordTrackerFacts;
 LanTopologyView.prototype.recordTechnicalFacts = lanTopologyRecordTechnicalFacts;
@@ -513,6 +515,7 @@ function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, 
   if (node.branch?.counts.supervised) facts.add(this.messages.branch_coverage,
     `${node.branch.counts.known}/${node.branch.counts.supervised}`);
   if (activeIncidents) facts.add(this.messages.active_incidents, activeIncidents);
+  this.recordAlertFact(node, facts);
   this.recordTrackerFacts(facts);
   const source = node.source ?? this.record.details?.source;
   const sourceLabels: Record<string, string> = this.messages.source_labels;
@@ -525,6 +528,36 @@ function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, 
       : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
     facts.add(this.messages.last_evidence, new Intl.RelativeTimeFormat(this.locale.language, {numeric:"auto"}).format(-Math.floor(amount), unit));
   }
+}
+
+/** Whether the absence of this equipment is told: after how long, to whom and why, with the way to change it. */
+function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
+  const settings = this.snapshot?.alert_settings;
+  if (!settings || !node.setup) return;
+  const a = this.messages.alerts, language = this.locale.language, alert = node.alert;
+  if (node.setup.tracking !== "supervise") {
+    facts.add(a.record_label, a.record_none, a.none_observed);
+    return;
+  }
+  const told = !!alert?.minutes;
+  const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule}[alert.reason]
+    : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule}[alert.reason]
+    : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
+  facts.add(a.record_label, told ? a.record_after
+    .replace("{duration}", alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}))
+    .replace("{names}", recipientNames(this.current, language, alert.targets)) : a.record_none, reason);
+  const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
+  if (!open || !note) return;
+  // Nothing alerts for an ordinary equipment: a rule of its own is offered; else what decides opens.
+  const adds = !alert && !settings.important.includes(node.node_id);
+  const change = document.createElement("button");
+  change.type = "button";
+  change.className = "nc-link";
+  change.setAttribute("aria-haspopup", "dialog");
+  change.setAttribute("aria-label", (adds ? a.record_add : a.record_edit) + " " + a.record_label);
+  change.textContent = adds ? a.record_add : a.record_edit;
+  change.onclick = () => open(node.node_id, adds ? "rule" : alert?.reason === "own" ? "own" : "settings");
+  note.append(" · ", change);
 }
 
 /** The technical rows of Diagnostics; returns the service monitors of the equipment, shown under its record. */

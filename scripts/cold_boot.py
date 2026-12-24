@@ -25,6 +25,9 @@ async def boot(config, phase):
     loader.async_setup(hass)
     await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}}, hass)
     await hass.async_start()
+    from custom_components.ha_network_center import alert_delivery
+    # Outages that come together are told together after half a minute: here each is checked right after it.
+    alert_delivery.GROUP_SECONDS = 0
     node_id = UUID(int=1)
     source = "binary_sensor.synthetic_boot"
     mower = UUID(int=2)
@@ -91,11 +94,11 @@ async def boot(config, phase):
             assert not rt.absences
             connection = Mock()
             websocket_get_notifications(hass, connection, {"id": 1})
-            records = {record["notification_id"] for record in connection.send_message.call_args.args[0]["result"]}
-            prefix = f"ha_network_center_absence_{entry.entry_id}_"
-            assert prefix + str(node_id) not in records and prefix + str(mower) not in records
-            assert prefix + str(node_id) + "_recovery" in records
-            assert prefix + str(mower) + "_recovery" not in records
+            records = {record["notification_id"]: record for record in connection.send_message.call_args.args[0]["result"]}
+            # Nothing is down any more, and only the equipment whose return is to be told is named as back.
+            assert f"ha_network_center_outages_{entry.entry_id}" not in records, records
+            back = records[f"ha_network_center_returns_{entry.entry_id}"]
+            assert "Synthetic NAS" in back["title"] + back["message"] and "mower" not in back["title"] + back["message"], back
             recorder = get_instance(hass)
             await recorder.async_block_till_done()
             entity = er.async_get(hass).async_get_entity_id("event", "ha_network_center", f"{entry.entry_id}_network_changes")

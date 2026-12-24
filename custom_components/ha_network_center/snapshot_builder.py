@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from .const import VERSION
 from .topology import Topology
 from .sources import silence
 
@@ -87,6 +88,8 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "alert_settings": inputs.alert_settings,
         "alerts_unreached": inputs.alerts_unreached,
         "storage_failed_at": inputs.storage_failed_at,
+        # A panel left open since before an update compares it with its own.
+        "version": VERSION,
         "network_controls": inputs.network_controls,
         "address_sweep": inputs.address_sweep,
         "reverse_dns": inputs.reverse_dns,

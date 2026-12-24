@@ -11,6 +11,8 @@
     --card-background-color: #fff;
     --primary-background-color: #f4f6f8;
     --divider-color: #d3dce3;
+    /* Home Assistant's own red: without it every critical text would be drawn grey. */
+    --error-color: #db4437;
   }
   body { font: 16px system-ui, sans-serif; margin: 0; background: var(--primary-background-color); }
   /* The dark gallery shot follows Home Assistant's dark theme colours. */
@@ -91,6 +93,9 @@ Object.assign(nodes.find(node => node.node_id === "nas"), {identity: {manufactur
   model: "DS-4", model_source: "registry"}});
 Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufacturer: "Example Print", manufacturer_source: "oui"}});
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
+// The backbone is told of without a rule; the NAS by its own.
+for (const node of nodes) if (ids.includes(node.node_id)) node.alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "important"};
+nodes.find(node => node.node_id === "nas").alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "rule"};
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
 // Declared radios: the router and the two access points say what they broadcast. The hall
@@ -183,6 +188,11 @@ const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24",
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
+  // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
+  alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
+    internet: true, internet_minutes: 2, accepted: false, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
+  alerts_unreached: view === "administration" ? [{target: "notify.tablet_demo", since: now - 5 * 3600, count: 2}] : [], storage_failed_at: null,
+  address_alert: {enabled: false, target: null},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
     address_sweep: true, reverse_dns: true, probe_mdns: true, probe_netbios: true, probe_snmp: false},
   address_sweep: {state: "ok", addresses: 253, answered: 27, unknown: 2},
@@ -267,6 +277,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       // Observing a selection ends the incident of the one that does not answer.
       case "ha_network_center/tracking_preview": return {closes: message.node_ids.filter(id => id === "printer"), opens: []};
       case "ha_network_center/alert_rules": return {rules};
+      case "ha_network_center/delivery_status": return {last: {at: now - 5400, purpose: "alert", outcome: "delivered"}};
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
       case "ha_network_center/get_node": return {node: {signal_at: now - 40}};
       case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
@@ -538,7 +549,7 @@ if (cardViews[view]) {
     pasted: "administration", comparison: "inventory",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
+    wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
     removal: "administration", removebranch: "administration"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
@@ -733,6 +744,11 @@ if (cardViews[view]) {
     // Supervision and alerts: the thresholds with their units, then the alert rules.
     root.querySelector('.nc-settings-list [data-section="supervision"]').click();
     await settle(200);
+  }
+  if (view === "alerts") {
+    // Who is told and when, what is told without a rule, then the rules.
+    root.querySelector('.nc-settings-list [data-section="alerts"]').click();
+    await settle(300);
   }
   if (view === "explorer" && params.get("check") === "tracking") {
     // The record of an equipment opens the tracking window over the Network view, in the

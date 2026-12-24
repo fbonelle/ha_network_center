@@ -10,6 +10,8 @@ interface LanTopologyView {
   showRecord: typeof lanTopologyShowRecord;
   showDiscoveryWindow: typeof lanTopologyShowDiscoveryWindow;
   showSourcesWindow: typeof lanTopologyShowSourcesWindow;
+  showAlertsWindow: typeof lanTopologyShowAlertsWindow;
+  openHomeAssistantNotifications: typeof lanTopologyOpenHomeAssistantNotifications;
   showInconsistenciesWindow: typeof lanTopologyShowInconsistenciesWindow;
   securityFindingRows: typeof lanTopologySecurityFindingRows;
   openConfiguration: typeof lanTopologyOpenConfiguration;
@@ -18,6 +20,7 @@ interface LanTopologyView {
   revealPanelTab: typeof lanTopologyRevealPanelTab;
   labelIncidentsTab: typeof lanTopologyLabelIncidentsTab;
   renderPanel: typeof lanTopologyRenderPanel;
+  renderNotices: typeof lanTopologyRenderNotices;
   sourcesSummary: typeof lanTopologySourcesSummary;
   sourcesNeedAttention: typeof lanTopologySourcesNeedAttention;
   settingsSummary: typeof lanTopologySettingsSummary;
@@ -32,6 +35,8 @@ LanTopologyView.prototype.wireEmbeddedView = lanTopologyWireEmbeddedView;
 LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
 LanTopologyView.prototype.showDiscoveryWindow = lanTopologyShowDiscoveryWindow;
 LanTopologyView.prototype.showSourcesWindow = lanTopologyShowSourcesWindow;
+LanTopologyView.prototype.showAlertsWindow = lanTopologyShowAlertsWindow;
+LanTopologyView.prototype.openHomeAssistantNotifications = lanTopologyOpenHomeAssistantNotifications;
 LanTopologyView.prototype.showInconsistenciesWindow = lanTopologyShowInconsistenciesWindow;
 LanTopologyView.prototype.securityFindingRows = lanTopologySecurityFindingRows;
 LanTopologyView.prototype.openConfiguration = lanTopologyOpenConfiguration;
@@ -40,6 +45,7 @@ LanTopologyView.prototype.markTabOverflow = lanTopologyMarkTabOverflow;
 LanTopologyView.prototype.revealPanelTab = lanTopologyRevealPanelTab;
 LanTopologyView.prototype.labelIncidentsTab = lanTopologyLabelIncidentsTab;
 LanTopologyView.prototype.renderPanel = lanTopologyRenderPanel;
+LanTopologyView.prototype.renderNotices = lanTopologyRenderNotices;
 LanTopologyView.prototype.sourcesSummary = lanTopologySourcesSummary;
 LanTopologyView.prototype.sourcesNeedAttention = lanTopologySourcesNeedAttention;
 LanTopologyView.prototype.settingsSummary = lanTopologySettingsSummary;
@@ -124,8 +130,55 @@ function lanTopologyLabelIncidentsTab(this: LanTopologyView, button: HTMLButtonE
   button.setAttribute("aria-label", `${this.messages.incidents} · ${this.format(form, {count: active.toLocaleString(this.locale.language)})}`);
 }
 
+/**
+ * The notices above every tab. A disk Home Assistant cannot write to leaves by itself once it
+ * writes again. A page older than the integration waits for the reader: nothing is reloaded
+ * during an edit, and the reload comes back to the tab in view, which the address holds.
+ */
+function lanTopologyRenderNotices(this: LanTopologyView) {
+  const failed = this.snapshot?.storage_failed_at, version = this.snapshot?.version, own = LanTopologyView.integrationVersion;
+  const older = !!version && version !== own;
+  const shown = JSON.stringify([failed ?? 0, older ? version : "", this.locale.language]);
+  if (shown === this.noticesShown) return;
+  this.noticesShown = shown;
+  const a = this.messages.alerts;
+  const notice = (tone: "warning" | "info", title: string, text: string) => {
+    const element = document.createElement("div");
+    element.className = "panel-notice";
+    element.dataset.tone = tone;
+    element.setAttribute("role", tone === "warning" ? "alert" : "status");
+    const words = document.createElement("div"), name = document.createElement("strong"), line = document.createElement("span");
+    name.textContent = title;
+    line.textContent = text;
+    words.append(name, line);
+    element.append(words);
+    return element;
+  };
+  const notices: HTMLElement[] = [];
+  if (failed) {
+    notices.push(notice("warning", a.disk_title, a.disk_text.replace("{when}", this.nearMoment(failed))));
+  }
+  if (older) {
+    const element = notice("info", a.update_title, a.update_text.replace("{old}", own).replace("{new}", version));
+    const reload = document.createElement("button");
+    reload.type = "button";
+    reload.className = "nc-button";
+    reload.dataset.kind = "primary";
+    reload.textContent = a.update_action;
+    reload.onclick = () => {
+      console.info("[ha_network_center] Panel reloaded after an update");
+      location.reload();
+    };
+    element.append(reload);
+    notices.push(element);
+  }
+  this.notices.replaceChildren(...notices);
+  this.notices.hidden = !notices.length;
+}
+
 function lanTopologyRenderPanel(this: LanTopologyView) {
   this.syncPanelAddress();
+  this.renderNotices();
   // The notice waits for Home Assistant's language, known once the panel has its state.
   if (this.current && this.navigation.takeNotice()) {
     this.showToast(this.messages.unknown_view);
@@ -245,7 +298,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     if (!this.networkQuality.element.open) this.networkQuality.element.open = true;
   }
   summarize(this.sourcesTitle, this.messages.discovery.sources, this.sourcesSummary(), this.sourcesNeedAttention());
-  if (settings) this.alertRules.update(this.messages, this.locale.language);
+  if (this.settingsWindow?.open) this.alertSettings.update();
   if (settings) this.settingsLayout.update();
   this.renderSourceSettings();
   this.readSourceCounts(settings && this.settingsLayout.current === "sources");
@@ -284,6 +337,7 @@ function lanTopologySettingsSummary(this: LanTopologyView, section: SettingsSect
       controls?.automatic_discovery ? s.summary_discovery_auto : s.summary_discovery_manual].join(" · ");
   }
   if (section === "supervision") return state(this.supervisionSettings.element);
+  if (section === "alerts") return this.alertSettings.summary();
   // The list is drawn before the section: it reads the published values, not the ones the section last showed.
   if (section === "thresholds") return this.thresholdSettings.summary(this.snapshot?.thresholds);
   if (section === "discovery") return state(this.discoverySettings.element);
@@ -315,6 +369,15 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
       return this.networkInventory.openTracking(nodeId, () =>
         card.shadowRoot?.querySelector<HTMLElement>(".record-tracking-open")?.focus({preventScroll: true}));
     },
+  };
+  // What decides the alert of an equipment opens over this view: its own form when it has its own
+  // delay, a new rule for it alone, else the alert settings.
+  card.alertWindow = (nodeId, reason) => {
+    const name = this.snapshot?.nodes.find(node => node.node_id === nodeId)?.name ?? "";
+    if (reason === "own" && this.current) void this.panelOptions.open(this.current, nodeId, name, this.messages);
+    else if (reason === "rule" && this.current) void this.panelOptions.open(this.current, "alert_rules",
+      this.messages.alert_rules.add + " · " + name, this.messages, {scope: "device:" + nodeId}, () => void this.alertRules.load());
+    else this.showAlertsWindow();
   };
   card.setAttribute("data-embedded","");
   // A record of the Network tab can be shown in another of its views: the selection goes with it.
@@ -421,6 +484,23 @@ function lanTopologyShowSourcesWindow(this: LanTopologyView) {
   shell.show(this.shadowRoot!);
   shell.focusTitle();
   console.debug("[ha_network_center] Network sources shown as a window");
+}
+
+/** The alert settings over the view in use: who is told, when, and what is told without a rule. */
+function lanTopologyShowAlertsWindow(this: LanTopologyView) {
+  const section = this.alertSettings.element, home = section.parentNode, after = section.nextSibling;
+  const shell = settingsWindowShell(this, this.messages.settings.sections.alerts, this.alertSettings.summary(), "mdi:bell-outline",
+    () => home?.insertBefore(section, after));
+  shell.body.replaceChildren(section);
+  this.alertSettings.update();
+  shell.show(this.shadowRoot!);
+  shell.focusTitle();
+  console.debug("[ha_network_center] Alert settings shown as a window");
+}
+
+/** Home Assistant's own notification drawer, over the page in view: where an alert nobody received is shown. */
+function lanTopologyOpenHomeAssistantNotifications(this: LanTopologyView) {
+  this.dispatchEvent(new CustomEvent("hass-show-notifications", {bubbles: true, composed: true}));
 }
 
 /**

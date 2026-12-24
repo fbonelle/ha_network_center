@@ -453,6 +453,7 @@ class CommandTests(IsolatedAsyncioTestCase):
             self.enterContext(patch.object(removal, name, return_value=store))
         self.dismissed = self.enterContext(patch.object(removal.persistent_notification, "async_dismiss"))
         self.enterContext(patch.object(removal.er, "async_entries_for_device", return_value=[Obj(platform="mqtt")]))
+        self.uses = self.enterContext(patch.object(commands, "uses", AsyncMock(return_value={})))
         self.journal = self.enterContext(patch.object(commands, "record_change"))
         self.monitor = MagicMock(removed=[])
         self.monitor.lock, self.monitor.keep_erased, self.monitor.forget_later = inventory_monitor.Lock(), AsyncMock(), AsyncMock()
@@ -495,6 +496,10 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual((answer["parents"], answer["parent"]), ([ROUTER], ROUTER))
         alone = await self.call(commands.removal_preview, node_ids=[NAS])
         self.assertEqual((alone["branch"], alone["parents"]), ([], []))
+        self.assertEqual([sorted(call.args[2]) for call in self.uses.await_args_list],
+                         [[POINT], sorted([POINT, SWITCH, NAS, PHONE, TABLET]), [NAS]],
+                         "what uses the entities is read for the equipment alone, then with its branch")
+        self.assertEqual((answer["uses"], answer["branch_uses"], "branch_uses" in alone), ({}, {}, False))
         found = await self.call(commands.removal_preview, keys=["stray"])
         self.assertEqual((found["devices"][0]["mqtt"], found["devices"][0]["device_id"]), (True, "stray"))
         self.hass.config_entries.async_update_entry.assert_not_called()

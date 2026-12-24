@@ -3,6 +3,8 @@
   "name": "Network Center",
   "after_dependencies": [
     "dhcp",
+    "group",
+    "lovelace",
     "mqtt",
     "network",
     "notify",

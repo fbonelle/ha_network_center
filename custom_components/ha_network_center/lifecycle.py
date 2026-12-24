@@ -16,7 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
-from .const import DOMAIN, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from .const import DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from .discovery import EXCLUDED_DEVICES
 from .event import record_change
 from .network_inventory import adopt_router_tracker
@@ -125,6 +125,8 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     if REPORT_REVIEWS in options:
         options[REPORT_REVIEWS] = {key: review for key, review in options[REPORT_REVIEWS].items()
                                    if review["owner"] in node_ids and device_exists(key)}
+    if isinstance(refused := options.get(KNOWN_REFUSED), dict):
+        options[KNOWN_REFUSED] = {key: macs for key, macs in refused.items() if key in node_ids}
     if REFUSED_PROPOSALS in options:
         options[REFUSED_PROPOSALS] = [item for item in options[REFUSED_PROPOSALS]
                                       if isinstance(item, list) and item and item[0] in node_ids]
