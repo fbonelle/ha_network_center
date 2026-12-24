@@ -488,7 +488,7 @@ class InventoryTests(TestCase):
     def test_adopted_tracker_joins_its_router_network(self):
         router, client = str(UUID(int=7)), str(UUID(int=8))
         records = [{"node_id": router, "name": "Synthetic Router", "node_type": "router", "device_id": "router-device"}]
-        entities = Obj(async_get=lambda entity_id: Obj(config_entry_id="router-entry"))
+        entities = Obj(async_get=lambda entity_id: Obj(config_entry_id="router-entry", platform="tplink_router"))
         devices = Obj(async_get=lambda device_id: Obj(config_entry_id="router-entry", config_entries={"router-entry"}))
         state = Obj(state="home", attributes={"source_type": "router", "connection": "host"})
         with patch("custom_components.ha_network_center.inventory.discovery.er.async_get", return_value=entities), \

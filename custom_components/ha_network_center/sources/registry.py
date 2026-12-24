@@ -18,6 +18,18 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
+def follows_connection(entry: Any, state: Any) -> bool:
+    """Whether a tracker lists the clients of a network, rather than following a position or a Bluetooth beacon.
+
+    Its state says what it reads. While it says nothing (the entity is unavailable, or not
+    loaded yet), Home Assistant's registry keeps that the tracker follows a connection.
+    """
+    source_type = state.attributes.get("source_type") if state is not None else None
+    if source_type is not None:
+        return bool(source_type == "router")
+    return (getattr(entry, "capabilities", None) or {}).get("tracking_type") == "connection"
+
+
 def names_its_tool(hass: HomeAssistant, device: Any) -> bool:
     """Whether the manufacturer of a registry device is the tool that watches it, and not its maker.
 

@@ -10,7 +10,7 @@ Three readings, none of them a probe of this integration and none of them stored
   tracker comes from an integration whose unit is known. A negotiated rate is what the radio
   agreed on for its next frames: it is neither a measured traffic nor a declared capacity,
   and it never enters the end-to-end rate;
-- the response time of the Uptime Kuma monitor bound to the record as its host reachability.
+- the response time of the monitor bound to the record as its host reachability.
 
 A value of zero is how routers say "no measurement": it is never published. Readings are
 taken at each refresh; only the response time, which Home Assistant records in its own
@@ -33,6 +33,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..connectors import connector
+from ..connectors.base import WIRED
 from ..const import DOMAIN
 from ..model.freshness import observation_issue
 from ..model.models import Node
@@ -45,8 +47,7 @@ from ..model.thresholds import (
     signal_level,
 )
 from .measurements import measurement
-from .presence import kuma_host_binding
-from .wifi import tracker_medium
+from .presence import monitor_host_binding
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,9 +56,6 @@ _LOGGER = logging.getLogger(__name__)
 SIGNAL_FLOOR_DBM = -120.0
 # Router tracker attributes that carry a received power in dBm, first match wins.
 SIGNAL_ATTRIBUTES = ("signal", "rssi", "signal_strength")
-# Integrations whose negotiated rates are understood: the attribute sent towards the client,
-# the one received from it, and the factor that turns their unit into Mbit/s.
-NEGOTIATED_RATES: dict[str, tuple[str, str, float]] = {"tplink_router": ("tx_rate", "rx_rate", 0.001)}
 # A published reading is kept until the new one moves by this much: signals and rates change
 # at every router poll, and a figure nobody reads at that precision must not publish a
 # revision of the network each time.
@@ -87,13 +85,6 @@ def _dbm(value: Any) -> float | None:
     return number if math.isfinite(number) and SIGNAL_FLOOR_DBM <= number < 0 else None
 
 
-def _rate(value: Any, factor: float) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    rate = float(value) * factor
-    return round(rate, 1) if math.isfinite(rate) and 0 < rate <= 100_000 else None
-
-
 # The addresses of radios that are not the network: a device known by these alone is not a Wi-Fi client.
 _OTHER_RADIOS = frozenset({dr.CONNECTION_BLUETOOTH, dr.CONNECTION_ZIGBEE})
 
@@ -106,22 +97,22 @@ def tracker_reading(state: State | None, platform: str | None, now: float, max_a
     if state is None or state.state != "home":
         return {}
     attributes = state.attributes
-    if platform not in NEGOTIATED_RATES and not any(attribute in attributes for attribute in SIGNAL_ATTRIBUTES):
+    reader = connector(platform).tracker
+    if reader.rates is None and not any(attribute in attributes for attribute in SIGNAL_ATTRIBUTES):
         # A tracker that publishes neither a signal nor a rate: nothing to read, whatever its age.
         return {}
-    if observation_issue(state, now, max_age) or tracker_medium(state) == "wired":
+    if observation_issue(state, now, max_age) or reader.read_medium(attributes) == WIRED:
         return {}
     reading: dict[str, Any] = {}
     for attribute in SIGNAL_ATTRIBUTES:
         if (dbm := _dbm(state.attributes.get(attribute))) is not None:
             reading.update(signal_dbm=dbm, signal_source="router", signal_at=state.last_reported.timestamp())
             break
-    if platform in NEGOTIATED_RATES:
-        down, up, factor = NEGOTIATED_RATES[platform]
-        if (rate := _rate(state.attributes.get(down), factor)) is not None:
-            reading["rate_down_mbps"] = rate
-        if (rate := _rate(state.attributes.get(up), factor)) is not None:
-            reading["rate_up_mbps"] = rate
+    down, up = reader.read_rates(attributes)
+    if down is not None:
+        reading["rate_down_mbps"] = down
+    if up is not None:
+        reading["rate_up_mbps"] = up
     return reading
 
 
@@ -168,17 +159,19 @@ def sensor_signal(states: Any, sensors: tuple[str, ...] | None, now: float) -> t
 
 
 def response_sensor(node: Node, entities: Any) -> str | None:
-    """The response time sensor of the Uptime Kuma monitor bound as the record's host reachability.
+    """The response time sensor of the monitor bound as the record's host reachability.
 
     A monitor read as an application service times that application, not the link.
     """
     if not node.state_entity:
         return None
     entry = entities.async_get(node.state_entity)
-    if not kuma_host_binding(entry, node.state_source, node.kuma_mode) or not entry.device_id:
+    if not monitor_host_binding(entry, node.state_source, node.kuma_mode) or not entry.device_id:
         return None
+    monitor = connector(entry.platform).monitor
     for sibling in er.async_entries_for_device(entities, entry.device_id):
-        if sibling.platform == "uptime_kuma" and sibling.domain == "sensor" and sibling.translation_key == "response_time":
+        if (monitor and sibling.platform == entry.platform and sibling.domain == "sensor"
+                and sibling.translation_key == monitor.response_time):
             return str(sibling.entity_id)
     return None
 

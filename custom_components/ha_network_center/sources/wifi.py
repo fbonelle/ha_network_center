@@ -7,9 +7,11 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable
 from typing import TYPE_CHECKING, Any
 
+from ..connectors import PLAIN, connector
+from ..connectors.base import Connector
 from ..model.declared_radios import RADIO_NODES, bssid
 from ..model.freshness import identifier_issue, observation_issue
-from .network_sources import state_bssid
+from .network_sources import state_bssid, tracker_connector
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -32,24 +34,25 @@ def ssid(value: Any) -> str | None:
     return value
 
 
-def identity_value(state: State | None, entity: str, key: str) -> str | None:
+def identity_value(state: State | None, entity: str, key: str, attribute: str | None = None) -> str | None:
+    """The network identifier an entity gives, in ``attribute`` when its integration names it another way."""
     if state is None:
         return None
     if key == "bssid":
         return state_bssid(state, entity)
-    value = state.attributes.get(key)
+    value = state.attributes.get(attribute or key)
     if value is None and entity.startswith("sensor."):
         value = state.state
     return ssid(value)
 
 
-def source_value(states: SourceStates, entity: str | None, key: str, now: float, age: float) -> str | None:
+def source_value(states: SourceStates, entity: str | None, key: str, now: float, age: float, attribute: str | None = None) -> str | None:
     state = states.get(entity) if entity else None
     if identifier_issue(state, now, age) or state is None or entity is None:
         return None
     if entity.startswith("device_tracker.") and state.state != "home":
         return None
-    return identity_value(state, entity, key)
+    return identity_value(state, entity, key, attribute)
 
 
 def _identity_diagnostics(topology: Topology, node: Any, states: SourceStates, now: float, registry: Any) -> dict[str, Any]:
@@ -72,22 +75,17 @@ def _identity_diagnostics(topology: Topology, node: Any, states: SourceStates, n
     return diagnostics
 
 
-def tracker_medium(state: Any) -> str | None:
-    """The wired or Wi-Fi connection a router tracker reports for a present client."""
-    if state is None or state.state != "home":
-        return None
-    medium = str(state.attributes.get("connection") or state.attributes.get("connection_type") or "").lower()
-    if medium in {"ethernet", "wired", "wire"}:
-        return "wired"
-    return "wifi" if medium in {"wifi", "wireless", "host", "iot", "guest"} else None
+def tracker_medium(state: Any, source: Connector = PLAIN) -> str | None:
+    """The wired or Wi-Fi connection a router tracker reports for a present client, in the words of its integration."""
+    return source.tracker.read_medium(state.attributes) if state is not None and state.state == "home" else None
 
 
-def _reported_medium(states: SourceStates, node: Node, now: float) -> str | None:
+def _reported_medium(states: SourceStates, node: Node, now: float, source: Connector) -> str | None:
     """The wired or wireless connection a fresh router tracker reports for a present client."""
     tracker = states.get(node.router_tracker) if node.router_tracker else None
     if not tracker or tracker.state != "home" or observation_issue(tracker, now, node.network_max_age):
         return None
-    return tracker_medium(tracker)
+    return tracker_medium(tracker, source)
 
 
 def _link_issues(topology: Topology, node: Node, reported_medium: str | None, radio: str | None,
@@ -124,23 +122,24 @@ def wifi_report(topology: Topology, states: SourceStates, now: float, ssid_histo
     report: dict[UUID, dict[str, Any]] = {}
     networks: defaultdict[str, set[str | None]] = defaultdict(set)
     for node in topology.nodes.values():
+        source = tracker_connector(registry, node.router_tracker)
         ssid_origin = node.ssid_entity
         radio_origin = node.bssid_entity
         observed = source_value(states, node.ssid_entity, "ssid", now, node.network_max_age)
         if not observed and node.router_tracker:
             ssid_origin = node.router_tracker
-            observed = source_value(states, node.router_tracker, "ssid", now, node.network_max_age)
+            observed = source_value(states, node.router_tracker, "ssid", now, node.network_max_age, source.tracker.network)
         radio = source_value(states, node.bssid_entity, "bssid", now, node.network_max_age)
         if not radio:
             radio_origin = node.router_tracker
             radio = source_value(states, node.router_tracker, "bssid", now, node.network_max_age)
         ap = topology.declared_radios.radios.get(radio)
-        reported_medium = _reported_medium(states, node, now)
+        reported_medium = _reported_medium(states, node, now, source)
         issues = _link_issues(topology, node, reported_medium, radio, ap)
-        source = states.get(ssid_origin) if ssid_origin else None
+        named_by = states.get(ssid_origin) if ssid_origin else None
         mismatch = observed and node.usual_ssid and observed != node.usual_ssid
-        if mismatch and source:
-            since = source.last_changed.timestamp()
+        if mismatch and named_by:
+            since = named_by.last_changed.timestamp()
             if ssid_history is not None:
                 signature = (ssid_origin, observed, node.usual_ssid)
                 previous = ssid_history.get(node.node_id)
@@ -194,6 +193,12 @@ def identity_sensor(entry: Any, state: State | None, kind: str) -> bool:
     return False
 
 
+def _identifier_attributes(entry: Any) -> tuple[tuple[str, str], ...]:
+    """The attribute that holds each network identifier: a tracker may name the network another way."""
+    network = connector(entry.platform).tracker.network if entry is not None and entry.domain == "device_tracker" else "ssid"
+    return ("ssid", network), ("bssid", "bssid")
+
+
 def inventory(registry: Any, states: SourceStates, nodes: Iterable[Node], disabled: Collection[str] = ()) -> list[dict[str, Any]]:
     """Include disabled entries and observed attributes; identify candidates without guessing from values."""
     mappings = defaultdict(list)
@@ -204,8 +209,8 @@ def inventory(registry: Any, states: SourceStates, nodes: Iterable[Node], disabl
             if address:
                 radios[address] = node.name
         if node.router_tracker:
-            for kind in ("ssid", "bssid"):
-                if (tracker := states.get(node.router_tracker)) and kind in tracker.attributes:
+            for kind, attribute in _identifier_attributes(registry.async_get(node.router_tracker)):
+                if (tracker := states.get(node.router_tracker)) and attribute in tracker.attributes:
                     mappings[node.router_tracker, kind].append(node.name)
         for entity, kind in ((node.ssid_entity, "ssid"), (node.bssid_entity, "bssid")):
             if entity:
@@ -215,12 +220,12 @@ def inventory(registry: Any, states: SourceStates, nodes: Iterable[Node], disabl
         if entry.platform in disabled or entry.domain not in {"sensor", "device_tracker"}:
             continue
         state = states.get(entry.entity_id)
-        for kind in ("ssid", "bssid"):
-            attr = state is not None and kind in state.attributes
+        for kind, attribute in _identifier_attributes(entry):
+            attr = state is not None and attribute in state.attributes
             mapped = mappings.get((entry.entity_id, kind), [])
             if not (identity_sensor(entry, state, kind) or mapped or entry.domain == "device_tracker" and attr):
                 continue
-            raw = state.attributes[kind] if attr and state is not None else state.state if state and entry.domain == "sensor" else None
+            raw = state.attributes[attribute] if attr and state is not None else state.state if state and entry.domain == "sensor" else None
             value = ssid(raw) if kind == "ssid" else bssid(raw) if isinstance(raw, str) else None
             if state and (state.attributes.get("restored") or state.state in {"unknown","unavailable"}
                           or entry.domain == "device_tracker" and state.state != "home"):

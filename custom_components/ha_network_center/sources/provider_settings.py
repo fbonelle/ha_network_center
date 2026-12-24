@@ -10,7 +10,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import CoreState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import LoaderError, async_get_loaded_integration
 
+from ..connectors import CONNECTORS, connector
 from ..const import DOMAIN
 from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, listener_object, listener_rows
 from .wan import wan_entities
@@ -23,17 +25,6 @@ if TYPE_CHECKING:
 
 DISABLED_SOURCES = "disabled_network_sources"
 NATIVE = {"network_manager": "NetworkManager", "arp": "ARP", "dhcp": "DHCP", "ssdp": "SSDP / UPnP", "mdns": "mDNS / DNS-SD", "oui": "IEEE OUI"}
-PROVIDERS = {"ping": "Ping (ICMP)", "uptime_kuma": "Uptime Kuma", "tplink_router": "TP-Link Router",
-             "livebox": "Livebox", "asusrouter": "ASUSRouter", "asuswrt": "ASUSWRT",
-             "speedtestdotnet": "Speedtest.net", "unifi": "UniFi Network", "nmap_tracker": "Nmap Tracker",
-             "upnp": "UPnP/IGD", "glances": "Glances", "nut": "Network UPS Tools (NUT)", "mqtt": "MQTT"}
-# Integrations whose sensors describe the Internet access rather than one host, with the
-# device classes that do: a gateway's WAN status is not the reachability of a device.
-WAN_PROVIDERS = {"speedtestdotnet": {"duration", "data_rate"}, "upnp": {"connectivity", "data_rate"}}
-# Supervision integrations whose sensors can measure one equipment, by device class: a host's
-# interface rates are its traffic, a UPS output power the power of what it feeds. Their other
-# readings (load, disk, battery) are not network evidence.
-MEASUREMENT_PROVIDERS = {"glances": {"data_rate": "traffic"}, "nut": {"power": "power"}}
 
 
 def _configured_capabilities(entry: ConfigEntry) -> tuple[defaultdict[str, set[str]], set[str]]:
@@ -55,19 +46,23 @@ def _configured_capabilities(entry: ConfigEntry) -> tuple[defaultdict[str, set[s
     return configured, configured_devices
 
 
-def _entity_capability(entity: Any, domain: str) -> str | None:
-    """What one entity, other than a device tracker, can tell this integration about the network."""
-    from .presence import is_kuma_status
+def _entity_capability(entity: Any, domain: str, lists_clients: bool) -> str | None:
+    """What one entity, other than a device tracker, can tell this integration about the network.
 
+    ``lists_clients``: the integration also follows the clients of a network.
+    """
+    from .presence import CONNECTIVITY_PROVIDERS, is_monitor_status
+
+    measures = connector(domain).measures
     device_class = entity.device_class or entity.original_device_class
-    if domain in WAN_PROVIDERS and entity.domain in ("sensor", "binary_sensor") and device_class in WAN_PROVIDERS[domain]:
+    if entity.domain in ("sensor", "binary_sensor") and device_class in measures.internet:
         return "wan"
-    if domain in MEASUREMENT_PROVIDERS and entity.domain == "sensor":
-        if measured := MEASUREMENT_PROVIDERS[domain].get(device_class or ""):
+    if measures.equipment and entity.domain == "sensor":
+        if measured := measures.equipment.get(device_class or ""):
             return measured
     elif entity.domain == "binary_sensor" and device_class == "connectivity":
-        return "reachability" if domain in PROVIDERS else None
-    if domain == "uptime_kuma" and is_kuma_status(entity):
+        return "reachability" if lists_clients or domain in CONNECTORS or domain in CONNECTIVITY_PROVIDERS else None
+    if is_monitor_status(entity):
         return "services"
     if any(identity_sensor(entity, None, key) for key in ("ssid", "bssid")):
         return "wifi"
@@ -76,7 +71,7 @@ def _entity_capability(entity: Any, domain: str) -> str | None:
 
 def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
     """Discover loaded contributors by their actual capabilities, including custom domains."""
-    from .registry import device_macs
+    from .registry import device_macs, follows_connection
 
     loaded = set(hass.config.components)
     entries = {item.entry_id: item.domain for item in hass.config_entries.async_entries()
@@ -101,21 +96,20 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
                 if dev.id in configured_devices:
                     evidence[domain].add("device")
                     used.add(domain)
-    for entity in er.async_get(hass).entities.values():
+    entities = [entity for entity in er.async_get(hass).entities.values() if entity.platform in loaded and entity.platform != DOMAIN]
+    listing = {entity.platform for entity in entities
+               if entity.domain == "device_tracker" and follows_connection(entity, hass.states.get(entity.entity_id))}
+    for entity in entities:
         domain = entity.platform
-        if domain not in loaded or domain == "ha_network_center":
-            continue
         if entity.entity_id in configured:
             evidence[domain].update(configured[entity.entity_id])
             used.add(domain)
         if entity.domain == "device_tracker":
-            state = hass.states.get(entity.entity_id)
-            source_type = state.attributes.get("source_type") if state else None
-            if source_type == "router" or (domain in PROVIDERS and source_type != "gps"):
+            if follows_connection(entity, hass.states.get(entity.entity_id)):
                 evidence[domain].add("tracker")
                 if entity.device_id in eligible_devices and not entity.disabled_by:
                     used.add(domain)
-        elif capability := _entity_capability(entity, domain):
+        elif capability := _entity_capability(entity, domain, domain in listing):
             evidence[domain].add(capability)
     evidence.pop("ha_network_center", None)
     rows = []
@@ -136,9 +130,19 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
     for key in sorted((set(evidence) | disabled) - NATIVE.keys() - {LISTENER_SOURCE}):
         capabilities = sorted(evidence.get(key, ()))
         usage = "used" if key in used and key not in disabled else "available" if capabilities else "unavailable"
-        rows.append({"key": key, "name": PROVIDERS.get(key, key), "native": False, "enabled": key not in disabled,
+        rows.append({"key": key, "name": source_name(hass, key), "native": False, "enabled": key not in disabled,
                      "state": usage, "provides": capabilities or ["absent"]})
     return rows
+
+
+def source_name(hass: HomeAssistant, domain: str) -> str:
+    """The name of an integration: its connector's, else the one it gives itself once Home Assistant has loaded it."""
+    if domain in CONNECTORS:
+        return CONNECTORS[domain].name
+    try:
+        return async_get_loaded_integration(hass, domain).name
+    except LoaderError:
+        return domain
 
 
 def disabled_sources(hass: HomeAssistant) -> set[str]:
@@ -213,7 +217,6 @@ class SourceStates:
         if not platform:
             return None
         if platform not in self._push:
-            from homeassistant.loader import LoaderError, async_get_loaded_integration
             try:
                 iot_class = async_get_loaded_integration(self.hass, platform).iot_class
             except LoaderError:

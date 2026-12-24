@@ -11,12 +11,13 @@ from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..connectors import connector
 from ..const import DOMAIN
 from ..sources.listeners import is_listener_device, is_listener_tracker
 from ..sources.measurements import MEASUREMENTS
-from ..sources.presence import CONNECTIVITY_PROVIDERS, is_kuma_status
+from ..sources.presence import CONNECTIVITY_PROVIDERS, is_monitor_status
 from ..sources.provider_settings import device_enabled, device_entry_ids
-from ..sources.registry import device_macs
+from ..sources.registry import device_macs, follows_connection
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -74,7 +75,7 @@ def source_candidates(hass: HomeAssistant, device_id: str, disabled: Collection[
         else:
             device_class = state.attributes.get(ATTR_DEVICE_CLASS)
             unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-        if (entry.domain == "binary_sensor" and device_class == "connectivity") or is_kuma_status(entry):
+        if (entry.domain == "binary_sensor" and device_class == "connectivity") or is_monitor_status(entry):
             connectivity.append(entry)
         elif (
             entry.domain == "sensor" and device_class == "power"
@@ -109,9 +110,7 @@ def router_trackers(hass: HomeAssistant, records: list[dict[str, Any]], excluded
             continue
         state = hass.states.get(entry.entity_id)
         attrs = state.attributes if state else {}
-        if entry.platform not in ("tplink_router", "livebox") and attrs.get("source_type") != "router":
-            continue
-        if "is_main_router" in attrs:  # TP-Link mesh infrastructure tracker
+        if not follows_connection(entry, state) or connector(entry.platform).tracker.follows_infrastructure(attrs):
             continue
         result[entry.entity_id] = (entry, device)
     return result

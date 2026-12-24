@@ -26,7 +26,9 @@ class DeclaredRadios:
     def __init__(self, topology: Topology) -> None:
         self.radios: dict[str | None, str] = {}
         self.bands: dict[str | None, float] = {}
+        # The radio equipment below each record, by the names it goes by and by its addresses.
         self.ap_names: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
+        self.ap_macs: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
         for node in topology.nodes.values():
             if (node.radio_bssids or node.reported_ap_name) and node.node_type not in RADIO_NODES:
                 raise ValueError("Radio settings require a wireless infrastructure node")
@@ -43,10 +45,13 @@ class DeclaredRadios:
             if node.node_type in RADIO_NODES:
                 # Only resolve vendor AP names inside the configured observer's branch.
                 names = {n.strip().casefold() for n in (node.name, node.reported_ap_name) if n.strip()}
+                macs = {*node.mac_addresses, *(address for address, owner in self.radios.items() if address and owner == str(node.node_id))}
                 ancestor: Node | None = node
                 while ancestor:
                     for name in names:
                         self.ap_names[str(ancestor.node_id), name].append(str(node.node_id))
+                    for mac in macs:
+                        self.ap_macs[str(ancestor.node_id), mac].append(str(node.node_id))
                     ancestor = topology.nodes.get(ancestor.parent_id) if ancestor.parent_id else None
             if bool(node.router_tracker) != bool(node.tracker_router_id):
                 raise ValueError("Router tracker and observing router must be configured together")

@@ -20,7 +20,7 @@ from ..model.document import configuration, export_yaml, prepare_import
 from ..model.topology import parse_nodes
 from ..panel.backup import full_backup, kept_options, parse_backup
 from ..sources.organization import missing_organization
-from ..sources.presence import is_kuma_status
+from ..sources.presence import is_monitor_status
 from ..sources.wan import WAN_FIELDS, WAN_LINE
 from ..storage.incident_journal import import_backup, recovery_store
 from .flow_base import FlowBase
@@ -98,7 +98,7 @@ class BackupSteps(FlowBase):
                 else:
                     for record in graph["nodes"]:
                         missing.extend(entity for entity in record.get("service_entities", [])
-                                       if not is_kuma_status(registry.async_get(entity)))
+                                       if not is_monitor_status(registry.async_get(entity)))
                         entity = record.get("state_entity")
                         if entity and not self._valid_node_connectivity(entity, record.get("state_source")):
                             missing.append(entity)

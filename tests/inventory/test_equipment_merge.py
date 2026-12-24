@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import UUID
 
+from homeassistant.loader import DATA_INTEGRATIONS
+
 from custom_components.ha_network_center.inventory.equipment_merge import MERGED_NODES, merge_plan
 from custom_components.ha_network_center.const import REPORT_REVIEWS
 from custom_components.ha_network_center.sources.provider_settings import SourceStates, device_enabled, source_catalog
@@ -106,6 +108,7 @@ class SourcePolicyTests(unittest.TestCase):
                 devices.return_value.devices = [SimpleNamespace(id="one", disabled_by=None, connections=set(), config_entries=set())]
                 devices.return_value.child_devices = []
                 config = SimpleNamespace(data={}, options={})
+                hass.data = {DATA_INTEGRATIONS: {}}
                 listing = {r["key"]: r for r in source_catalog(hass, config)}
                 self.assertEqual(listing["nmap_tracker"]["state"], "used")
                 self.assertEqual(listing["demo_router"]["provides"], ["tracker"])

@@ -22,7 +22,7 @@ from ..model.refresh_readings import RefreshReadings
 from ..sources.link_quality import link_sources, read_link_from
 from ..sources.listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios
 from ..sources.measurements import measurement
-from ..sources.network_sources import NetworkSources, client_band
+from ..sources.network_sources import NetworkSources, client_band, tracker_connector
 from ..sources.presence import read_connectivity, read_trackers, tracker_silence
 from ..sources.wifi import wifi_report
 from .setting_preview import power_switch_quality, switch_says_off
@@ -77,7 +77,7 @@ class SourceReading:
         def _read_wan(self, now: float) -> None: ...
         def _remember_radios(self, readings: RefreshReadings, now: float) -> None: ...
         def _detect_links(self, readings: RefreshReadings, now: float) -> None: ...
-        def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float) -> None: ...
+        def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float, entities: Any) -> None: ...
         def maintenance_payload(self) -> dict[str, Any]: ...
         def still_switched_off(self, node_id: UUID, observation: Any) -> bool: ...
 
@@ -118,7 +118,7 @@ class SourceReading:
             self._read_node(node, readings, entities, now, observer_root)
         # Before anything reads the medium a router reports: a Wi-Fi interface on a cable is
         # seen through a bridge.
-        self._set_aside_bridged_wired(readings, now)
+        self._set_aside_bridged_wired(readings, now, entities)
         self._deduce_from_networks(readings)
         self._read_ports(readings)
         self._remember_radios(readings, now)
@@ -128,7 +128,7 @@ class SourceReading:
     def _place_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
         """Attach one equipment to its observed network and radio, within the declared trees."""
         if node.router_tracker or node.bssid_entity:
-            readings.wifi_bands[node.node_id] = self.network_sources.band(node, self.source_states, now)
+            readings.wifi_bands[node.node_id] = self.network_sources.band(node, self.source_states, now, entities)
         if not (node.parent_id or node.is_root) and (node.router_tracker or node.bssid_entity):
             network, radio = self.network_sources.attachment(node, self.source_states, entities, now)
             # A client its tracker no longer reports stays on the network of the router declared
@@ -233,7 +233,7 @@ class SourceReading:
             if (tracker_observation.reachable and node.link != "wired"
                     and not readings.wifi_bands.get(node.node_id, (None,))[0]):
                 state = self.source_states.get(tracker_observation.entity_id)
-                if band := client_band(state, now, node.network_max_age):
+                if band := client_band(state, now, node.network_max_age, tracker_connector(entities, tracker_observation.entity_id)):
                     readings.wifi_bands[node.node_id] = (band, "tracker")
         if node.inventory_entities:
             ap_id = readings.observed_wifi.get(node.node_id) or readings.wifi[node.node_id]["radio_ap"]

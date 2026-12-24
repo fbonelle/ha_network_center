@@ -232,14 +232,14 @@ class BridgedCableTests(TestCase):
         media, links = [], []
         for step, current in enumerate(sequence):
             now = 1000 + step * minute
-            Runtime._set_aside_bridged_wired(coordinator, current, now)
+            Runtime._set_aside_bridged_wired(coordinator, current, now, None)
             Runtime._detect_links(coordinator, current, now)
             media.append(current.wifi[PHONE.node_id]["reported_medium"])
             links.append(current.detected_links[PHONE.node_id][0])
         self.assertEqual(set(media), {"wifi"}, "the medium the Journal follows never becomes wired")
         self.assertEqual(set(links), {"wifi"}, "nor does the detected link")
         during = cable_report()
-        Runtime._set_aside_bridged_wired(coordinator, during, 5000)
+        Runtime._set_aside_bridged_wired(coordinator, during, 5000, None)
         info = during.wifi[PHONE.node_id]
         self.assertTrue(info["bridged_wired"])
         self.assertEqual(info["wifi_issues"], [], "a Wi-Fi declaration is not flagged as contradicted")
@@ -258,7 +258,7 @@ class BridgedCableTests(TestCase):
         keep = DEFAULTS[LAST_RADIO_DAYS] * DAY
         coordinator = bridged_runtime()
         for now, current in ((1000, radio_report()), (2000, cable_report())):
-            Runtime._set_aside_bridged_wired(coordinator, current, now)
+            Runtime._set_aside_bridged_wired(coordinator, current, now, None)
             Runtime._detect_links(coordinator, current, now)
         self.assertEqual(coordinator.last_link[PHONE.node_id], ("wifi", 1000, 6.0))
         away = readings()
@@ -271,7 +271,7 @@ class BridgedCableTests(TestCase):
     def test_an_address_never_described_by_a_radio_keeps_its_cable(self):
         coordinator = bridged_runtime()
         current = cable_report()
-        Runtime._set_aside_bridged_wired(coordinator, current, 1000)
+        Runtime._set_aside_bridged_wired(coordinator, current, 1000, None)
         self.assertEqual(current.wifi[PHONE.node_id]["reported_medium"], "wired")
         self.assertEqual(current.wifi[PHONE.node_id]["wifi_issues"], ["reported_wired"])
         self.assertNotIn(PHONE.node_id, coordinator.radio_seen)
@@ -282,14 +282,14 @@ class BridgedCableTests(TestCase):
         coordinator = bridged_runtime()
         other = cable_report(wifi_bands={PHONE.node_id: (5.0, "tracker")})
         other.wifi[PHONE.node_id]["wifi_evidence"]["ssid"] = {"entity": "sensor.laptop_ssid", "at": 1.0, "value": "Home"}
-        Runtime._set_aside_bridged_wired(coordinator, other, 1000)
+        Runtime._set_aside_bridged_wired(coordinator, other, 1000, None)
         self.assertEqual(other.wifi[PHONE.node_id]["reported_medium"], "wired")
         self.assertNotIn(PHONE.node_id, coordinator.radio_seen)
         # The network name or the band the router tracker itself gives describes its address.
         named = cable_report()
         named.wifi[PHONE.node_id].update(reported_medium=None, wifi_evidence={
             "ssid": {"entity": PHONE.router_tracker, "at": 1.0, "value": "Home"}})
-        Runtime._set_aside_bridged_wired(coordinator, named, 1000)
+        Runtime._set_aside_bridged_wired(coordinator, named, 1000, None)
         self.assertEqual(coordinator.radio_seen[PHONE.node_id], (PHONE.router_tracker, 1000))
         banded = bridged_runtime()
         banded.source_states = {PHONE.router_tracker: MagicMock(
@@ -297,21 +297,21 @@ class BridgedCableTests(TestCase):
             last_reported=MagicMock(timestamp=lambda: 1995.0), last_updated=MagicMock(timestamp=lambda: 1995.0))}
         current = readings()
         current.wifi[PHONE.node_id].update(reported_medium=None, wifi_issues=[], wifi_evidence={})
-        Runtime._set_aside_bridged_wired(banded, current, 2000)
+        Runtime._set_aside_bridged_wired(banded, current, 2000, None)
         self.assertEqual(banded.radio_seen.get(PHONE.node_id), (PHONE.router_tracker, 2000))
 
     def test_the_memory_belongs_to_one_tracker_and_lasts_last_radio_days(self):
         keep = DEFAULTS[LAST_RADIO_DAYS] * DAY
         coordinator = bridged_runtime()
-        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 1000)
+        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 1000, None)
         late = cable_report()
-        Runtime._set_aside_bridged_wired(coordinator, late, 1000 + keep)
+        Runtime._set_aside_bridged_wired(coordinator, late, 1000 + keep, None)
         self.assertEqual(late.wifi[PHONE.node_id]["reported_medium"], "wired", "an old radio reading proves nothing now")
         rebound = Node(PHONE.node_id, "Phone", router_tracker="device_tracker.dock", tracker_router_id=ROUTER.node_id)
         coordinator = bridged_runtime(ROUTER, SWITCH, rebound)
         coordinator.radio_seen[PHONE.node_id] = (PHONE.router_tracker, 1000)
         other = cable_report(rebound)
-        Runtime._set_aside_bridged_wired(coordinator, other, 2000)
+        Runtime._set_aside_bridged_wired(coordinator, other, 2000, None)
         self.assertEqual(other.wifi[PHONE.node_id]["reported_medium"], "wired", "another tracker is another address")
 
     def test_declared_cables_infrastructure_and_parents_are_left_as_reported(self):
@@ -323,18 +323,18 @@ class BridgedCableTests(TestCase):
                 coordinator = bridged_runtime(ROUTER, SWITCH, node)
                 coordinator.radio_seen[node.node_id] = (node.router_tracker, 1000)
                 current = cable_report(node)
-                Runtime._set_aside_bridged_wired(coordinator, current, 2000)
+                Runtime._set_aside_bridged_wired(coordinator, current, 2000, None)
                 self.assertEqual(current.wifi[node.node_id]["reported_medium"], "wired")
 
     def test_the_store_is_written_on_a_first_reading_and_then_once_an_hour(self):
         coordinator = bridged_runtime()
         store = coordinator.maintenance_store
-        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 1000)
+        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 1000, None)
         self.assertEqual(store.async_delay_save.call_count, 1)
         for now in range(1005, 4600, 5):
-            Runtime._set_aside_bridged_wired(coordinator, radio_report(), now)
+            Runtime._set_aside_bridged_wired(coordinator, radio_report(), now, None)
         self.assertEqual(store.async_delay_save.call_count, 1)
-        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 4600)
+        Runtime._set_aside_bridged_wired(coordinator, radio_report(), 4600, None)
         self.assertEqual(store.async_delay_save.call_count, 2)
 
     def test_the_memory_survives_a_restart_and_damaged_entries_are_dropped(self):

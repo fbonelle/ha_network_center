@@ -97,7 +97,7 @@ class MenuTests(unittest.TestCase):
 
     def test_equipment_form_is_in_sections(self):
         flow, _ = options_flow()
-        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]):
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]):
             form = run(flow.async_step_add_node())
         sections = list(form["data_schema"].schema)
         self.assertEqual([str(marker) for marker in sections], list(equipment_form.NODE_SECTIONS),
@@ -110,7 +110,7 @@ class MenuTests(unittest.TestCase):
     def test_observed_equipment_keeps_its_tracking_through_the_form(self):
         nodes = [{**record, "importance": "ignored"} if record["node_id"] == PRINTER else record for record in records()]
         flow, entry = options_flow(data={"nodes": nodes})
-        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]), \
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), \
                 patch.object(equipment_form, "record_change"):
             form = run(flow.async_step_choose_node({"node_id": PRINTER}))
             offered = {str(marker) for section in form["data_schema"].schema.values() for marker in section.schema.schema}
@@ -125,7 +125,7 @@ class MenuTests(unittest.TestCase):
         """The sections the form shows for one synthetic record edited in place."""
         nodes = [{**node, **record} if node["node_id"] == PRINTER else node for node in records()]
         flow, entry = options_flow(data={"nodes": nodes})
-        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]), \
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), \
                 patch.object(equipment_form, "record_change"):
             form = run(flow.async_step_choose_node({"node_id": PRINTER}))
             sections = [str(marker) for marker in form["data_schema"].schema]
@@ -157,7 +157,7 @@ class MenuTests(unittest.TestCase):
         registry.async_get.return_value = SimpleNamespace(device_id="first-device")
         answer = {"identity": {"name": "Synthetic Printer", "node_type": "device", "device_id": "second-device"},
                   "position": {"parent_id": CLIENT}}
-        with patch.object(equipment_form, "_unrelated_kuma_sensors", return_value=[]), \
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), \
                 patch.object(equipment_form, "record_change"), patch.object(flow_base.er, "async_get", return_value=registry), \
                 patch.object(TopologyOptions, "_device_error", return_value=None), \
                 patch.object(TopologyOptions, "_binding_error", return_value=None):

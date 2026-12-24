@@ -201,7 +201,7 @@ class PushIntegrationTests(unittest.TestCase):
                 raise IntegrationNotLoaded(domain)
             return SimpleNamespace(iot_class=classes[domain])
 
-        with patch("homeassistant.loader.async_get_loaded_integration", side_effect=loaded_integration) as loaded:
+        with patch("custom_components.ha_network_center.sources.provider_settings.async_get_loaded_integration", side_effect=loaded_integration) as loaded:
             states = SourceStates(hass, ())
             self.assertEqual([states.push_class(name) for name in ("esphome", "synthetic_cloud", "ping", "esphome")],
                              ["local", "cloud", None, "local"])

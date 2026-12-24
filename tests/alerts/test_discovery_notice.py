@@ -100,12 +100,14 @@ class PlaceTests(TestCase):
         if heard:
             states["device_tracker.heard"] = State("device_tracker.heard", "home", {"ssid": "Demo-IoT"})
         hass.states.get = states.get
-        sources = SimpleNamespace(radios={"02:00:5e:00:00:01": HALL}, ap_names={(ROUTER, "hall"): [HALL], (ROUTER, "twice"): [HALL, ROUTER]})
+        sources = SimpleNamespace(radios={"02:00:5e:00:00:01": HALL}, ap_macs={},
+                                  ap_names={(ROUTER, "hall"): [HALL], (ROUTER, "twice"): [HALL, ROUTER]})
         topology = SimpleNamespace(declared_radios=sources, nodes={ROUTER: SimpleNamespace(name="Demo router"), HALL: SimpleNamespace(name="Hall access point")})
         entry = SimpleNamespace(options=options or {}, data={"nodes": [{"node_id": HALL, "name": "Hall access point"}]},
                                 runtime_data=SimpleNamespace(topology=topology))
         clients = {GLOBAL: Heard("device_tracker.heard", "02:00:5e:00:00:01", 2.4, now)} if heard else {}
-        with patch.object(discovery_notice.er, "async_get"), patch.object(discovery_notice, "is_listener_tracker", return_value=False), \
+        registry = SimpleNamespace(async_get=lambda _entity: SimpleNamespace(platform="tplink_router"))
+        with patch.object(discovery_notice.er, "async_get", return_value=registry), patch.object(discovery_notice, "is_listener_tracker", return_value=False), \
                 patch.object(discovery_notice, "tracker_router", return_value=ROUTER), patch.object(discovery_notice.ListenerIndex, "read"), \
                 patch.object(discovery_notice, "heard_clients", return_value=clients):
             found = device_facts(hass, entry, row(trackers=["device_tracker.new"], **values), {}, now)

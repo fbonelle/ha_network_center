@@ -78,10 +78,12 @@ class NetworkSourceTests(TestCase):
             topology, self.states, self.registry, lambda _entry: options)
         self.assertEqual(missing(), [])
         self.states[tracker] = sample(tracker, "home", connection="host")
-        self.assertEqual(missing(), [{"router_id": str(self.router.node_id), "cause": "option_off"}])
+        told = {"router_id": str(self.router.node_id), "integration": "TP-Link Router",
+                "option": {"en": "Collect ap_name/signal of EasyMesh clients", "fr": "Collecter ap_name/signal des clients EasyMesh"}}
+        self.assertEqual(missing(), [{**told, "cause": "option_off"}])
         # With the EasyMesh collection on and still no access point, the collection has stopped.
         options["support_mesh_clients"] = True
-        self.assertEqual(missing(), [{"router_id": str(self.router.node_id), "cause": "collection_stopped"}])
+        self.assertEqual(missing(), [{**told, "cause": "collection_stopped"}])
         self.states[tracker] = sample(tracker, "home", connection="host", ap_name="AP")
         self.assertEqual(missing(), [])
         # Wired clients, absent clients and other platforms never carry an access point.

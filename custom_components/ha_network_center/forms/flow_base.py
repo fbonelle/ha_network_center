@@ -18,7 +18,7 @@ from ..model.models import Source
 from ..model.topology import parse_nodes
 from ..model.tree_yaml import keyed
 from ..sources.measurements import MEASUREMENTS
-from ..sources.presence import is_kuma_status
+from ..sources.presence import is_monitor_status
 from ..sources.wan import MAX_LINE_ENTITIES
 
 
@@ -66,7 +66,7 @@ class FlowBase(config_entries.OptionsFlow):
             return entity_id.partition(".")[0] in ("sensor", "binary_sensor")
         if not entity_id.startswith("sensor."):
             return source != Source.MQTT and self._valid_source(entity_id, "connectivity")
-        return is_kuma_status(entry) and source in (None, Source.KUMA)
+        return is_monitor_status(entry) and source in (None, Source.KUMA)
 
     def _valid_source(self, entity_id: str, role: str) -> bool:
         domain = {"connectivity": "binary_sensor", "switch": "switch"}.get(role, "sensor")

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS
 
+from ..connectors import CONNECTORS, connector
 from ..const import DOMAIN
 from ..model.freshness import observation_issue
 from ..model.models import DEFAULT_CONNECTIVITY_MAX_AGE, Observation, Source
@@ -20,24 +21,32 @@ if TYPE_CHECKING:
     from ..model.models import Node
     from .provider_settings import SourceStates
 
-CONNECTIVITY_PROVIDERS: dict[Any, Source] = {"ping": Source.PING_ENTITY, "uptime_kuma": Source.KUMA, "mqtt": Source.MQTT}
+# What the presence entity of an integration is by itself: the connectors say it, and MQTT is a protocol, not an integration of a brand.
+CONNECTIVITY_PROVIDERS: dict[Any, Source] = {
+    "mqtt": Source.MQTT, **{domain: found.presence for domain, found in CONNECTORS.items() if found.presence is not None}}
 
 
-def is_kuma_status(entry: Any) -> bool:
-    """Identify the official Uptime Kuma status sensor using registry metadata."""
-    return bool(entry and entry.platform == "uptime_kuma" and entry.domain == "sensor"
-                and entry.translation_key == "status")
+def is_monitor_status(entry: Any) -> bool:
+    """Identify the status sensor of a supervision tool's monitor using registry metadata."""
+    monitor = connector(entry.platform).monitor if entry else None
+    return bool(monitor and entry.domain == "sensor" and entry.translation_key == monitor.status)
 
 
-def kuma_host_binding(entry: Any, state_source: Any, kuma_mode: Any) -> bool:
-    """Whether a record's presence entity is an Uptime Kuma monitor read as the equipment's host reachability.
+def monitor_host_binding(entry: Any, state_source: Any, mode: Any) -> bool:
+    """Whether a record's presence entity is a monitor read as the equipment's host reachability.
 
     Supervision reads a native status sensor bound without a mode as an application service
     (see ``read_connectivity``): only a monitor explicitly read as host reachability times the
     equipment's link and names its address.
     """
     provider = state_source or CONNECTIVITY_PROVIDERS.get(entry.platform if entry else None)
-    return is_kuma_status(entry) and provider == Source.KUMA and kuma_mode == "reachability"
+    return is_monitor_status(entry) and provider == Source.KUMA and mode == "reachability"
+
+
+def _monitor_answers(entry: Any, state: State) -> bool:
+    """Whether a monitor says that its host answered."""
+    monitor = connector(entry.platform).monitor
+    return monitor is not None and monitor.states.get(state.state) is True
 
 
 def max_age(node: Node, default: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> float:
@@ -57,8 +66,8 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
     provider = node.state_source or CONNECTIVITY_PROVIDERS.get(
         entry.platform if entry else None, Source.CONNECTIVITY_ENTITY,
     )
-    native_kuma = is_kuma_status(entry)
-    service = provider == Source.KUMA and (node.kuma_mode or ("service" if native_kuma else "reachability")) == "service"
+    native_monitor = is_monitor_status(entry)
+    service = provider == Source.KUMA and (node.kuma_mode or ("service" if native_monitor else "reachability")) == "service"
     diagnostic: dict[str, Any] = {"provider": provider.value, "max_age": age}
     if provider == Source.PING_ENTITY:
         diagnostic["scope"] = (
@@ -78,8 +87,8 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
             # connected, "unavailable" is a current fact, not an old reading.
             observed_at = now
     elif entity_id.startswith("sensor."):
-        quality, reachable = _kuma_connectivity(state, now, age) if (
-            native_kuma and provider == Source.KUMA
+        quality, reachable = _monitor_connectivity(entry, state, now, age) if (
+            native_monitor and provider == Source.KUMA
         ) else ("incompatible_source", None)
     else:
         # An integration that publishes on change writes "on" once, when the device connects:
@@ -98,7 +107,7 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
             observed_at = now
     if node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None:
         if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
-                or state.state == "up" and native_kuma and not service):
+                or native_monitor and not service and _monitor_answers(entry, state)):
             diagnostic["last_checkin"] = state.last_reported.timestamp()
     diagnostic["quality"] = "service_down" if service and reachable is False else quality
     if quality == "stale" and state is not None:
@@ -178,16 +187,14 @@ def mqtt_presence(state: State | None, now: float, max_age: float, connected: bo
     return "observed", True
 
 
-def _kuma_connectivity(state: State | None, now: float, max_age: float) -> tuple[str, bool | None]:
+def _monitor_connectivity(entry: Any, state: State | None, now: float, max_age: float) -> tuple[str, bool | None]:
+    """What the status sensor of a monitor says, in the words its connector gives."""
     if (issue := observation_issue(state, now, max_age)) or state is None:
         return issue or "missing", None
-    if state.attributes.get(ATTR_DEVICE_CLASS) != "enum":
+    if state.attributes.get(ATTR_DEVICE_CLASS) != "enum" or (monitor := connector(entry.platform).monitor) is None:
         return "incompatible_source", None
-    if state.state in ("up", "down"):
-        return "observed", state.state == "up"
-    if state.state in ("pending", "maintenance"):
-        return f"monitor_{state.state}", None
-    return "invalid_value", None
+    said = monitor.states.get(state.state, "invalid_value")
+    return ("observed", said) if isinstance(said, bool) else (said, None)
 
 
 def read_services(node: Node, states: SourceStates, entities: Any, now: float,
@@ -199,12 +206,12 @@ def read_services(node: Node, states: SourceStates, entities: Any, now: float,
         state = states.get(entity_id)
         if entry is None and state is None:
             quality = "missing"
-        elif not is_kuma_status(entry):
+        elif not is_monitor_status(entry):
             quality = "incompatible_source"
         elif entry.disabled_by or entry.platform in getattr(states, "disabled", ()):
             quality = "disabled"
         else:
-            quality, reachable = _kuma_connectivity(state, now, max_age(node, default_max_age))
+            quality, reachable = _monitor_connectivity(entry, state, now, max_age(node, default_max_age))
             if reachable is not None:
                 quality = "online" if reachable else "service_down"
         services.append({"entity_id": entity_id, "name": state.name if state else entity_id, "quality": quality})
@@ -228,8 +235,6 @@ def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
-# Trackers that scan the network from the Home Assistant host rather than read a router's client list.
-SCAN_TRACKER_PLATFORMS = frozenset({"nmap_tracker", "ping"})
 # When the trackers of an equipment disagree, the most direct one decides: the router that
 # serves the client, then a scan of the network, then a position (a phone's GPS).
 TRACKER_RANK = {"router": 0, "scan": 1, "gps": 2}
@@ -245,7 +250,7 @@ def _tracker_kind(entry: Any, state: State | None) -> str | None:
     A Wi-Fi listener's tracker ranks as a scan: it hears a client only while the client
     transmits, so a device asleep reads away from it while its router still lists it.
     """
-    if entry.platform in SCAN_TRACKER_PLATFORMS or is_listener_tracker(entry):
+    if connector(entry.platform).tracker.scan or is_listener_tracker(entry):
         return "scan"
     source_type = state.attributes.get("source_type") if state is not None else None
     if source_type == "gps" or entry.platform == "mobile_app":

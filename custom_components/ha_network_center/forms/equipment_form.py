@@ -19,13 +19,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 
+from ..connectors import CONNECTORS, connector
 from ..const import DOMAIN
 from ..model.address_plan import ASSIGNMENTS, without_ranges
 from ..model.document import NODE
-from ..model.models import MAX_CONNECTIVITY_MAX_AGE
+from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
 from ..model.ports import without_switch_ports
 from ..sources.organization import missing_organization
-from ..sources.presence import is_kuma_status
+from ..sources.presence import is_monitor_status
 from ..sources.registry import device_macs
 from ..storage.journal import record_change
 from .flow_base import FlowBase, entity_field, seconds_field, select_field
@@ -181,7 +182,7 @@ class EquipmentForm(FlowBase):
             error = "incompatible_source"
         if missing_organization(self.hass, proposed):
             error = "missing_references"
-        if any(not is_kuma_status(er.async_get(self.hass).async_get(entity))
+        if any(not is_monitor_status(er.async_get(self.hass).async_get(entity))
                for entity in proposed.get("service_entities", [])):
             error = "incompatible_source"
         if not (refused or error) and any(not self._valid_source(user_input[key], role) for key, role in (
@@ -194,7 +195,7 @@ class EquipmentForm(FlowBase):
         parents = self._node_choices(self.node_id)
         router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
                       if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
-        unrelated_kuma_sensors = _unrelated_kuma_sensors(self.hass)
+        unrelated_sensors = _unrelated_monitor_sensors(self.hass)
         fields = {
             vol.Required("name"): selector.TextSelector(),
             vol.Optional("area_id"): selector.AreaSelector(),
@@ -230,19 +231,20 @@ class EquipmentForm(FlowBase):
             vol.Optional("state_entity"): selector.EntitySelector(selector.EntitySelectorConfig(
                 filter=[
                     {"domain": "binary_sensor", "device_class": "connectivity"},
-                    {"domain": "sensor", "device_class": "enum", "integration": "uptime_kuma"},
+                    *_monitor_filters(),
                     # An MQTT device's own readings: their availability and freshness say
                     # whether it is still connected to the broker.
                     {"domain": "sensor", "integration": "mqtt"},
                     {"domain": "binary_sensor", "integration": "mqtt"},
                 ],
-                exclude_entities=unrelated_kuma_sensors,
+                exclude_entities=unrelated_sensors,
             )),
-            vol.Optional("state_source"): select_field(["entity", "ping_entity", "uptime_kuma", "mqtt"], translate=True),
+            vol.Optional("state_source"): select_field(
+                [source.value for source in (Source.CONNECTIVITY_ENTITY, Source.PING_ENTITY, Source.KUMA, Source.MQTT)], translate=True),
             vol.Optional("connectivity_max_age"): seconds_field(1, MAX_CONNECTIVITY_MAX_AGE),
             vol.Optional("service_entities"): selector.EntitySelector(selector.EntitySelectorConfig(
-                multiple=True, filter={"domain": "sensor", "integration": "uptime_kuma", "device_class": "enum"},
-                exclude_entities=unrelated_kuma_sensors,
+                multiple=True, filter=_monitor_filters(),
+                exclude_entities=unrelated_sensors,
             )),
             vol.Optional("kuma_mode"): select_field(["service", "reachability"], translate=True),
             vol.Optional("power_switch"): entity_field("switch"),
@@ -424,7 +426,12 @@ def _whole_numbers(proposed: dict[str, Any]) -> dict[str, str]:
     return errors
 
 
-def _unrelated_kuma_sensors(hass: HomeAssistant) -> list[str]:
-    """Uptime Kuma sensors that are not a monitor status: kept out of the connectivity choices."""
+def _monitor_filters() -> list[selector.EntityWithDeviceFilterSelectorConfig]:
+    """The status sensors of the supervision tools that have a connector."""
+    return [{"domain": "sensor", "device_class": "enum", "integration": domain} for domain, found in CONNECTORS.items() if found.monitor]
+
+
+def _unrelated_monitor_sensors(hass: HomeAssistant) -> list[str]:
+    """The sensors of a supervision tool that are not a monitor status: kept out of the connectivity choices."""
     return [entry.entity_id for entry in er.async_get(hass).entities.values()
-            if entry.platform == "uptime_kuma" and entry.domain == "sensor" and not is_kuma_status(entry)]
+            if connector(entry.platform).monitor and entry.domain == "sensor" and not is_monitor_status(entry)]

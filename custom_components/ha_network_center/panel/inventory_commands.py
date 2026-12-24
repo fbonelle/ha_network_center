@@ -15,6 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..connectors.ping import CONNECTOR as PING
 from ..const import DOMAIN, MERGED_NODES, PROFILE_FIELDS, PROFILE_MAX_LENGTH, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
 from ..inventory.equipment_merge import merge_plan
 from ..inventory.inventory_insights import (
@@ -304,7 +305,7 @@ async def diagnose_equipment(hass: HomeAssistant, connection: ActiveConnection, 
         connection.send_error(msg["id"], "busy", "Diagnostic in progress")
         return
     async with runtime.diagnostic_lock:
-        checks = await diagnose(node, nodes, "ping" not in entry.options.get(DISABLED_SOURCES, ()))
+        checks = await diagnose(node, nodes, PING.domain not in entry.options.get(DISABLED_SOURCES, ()))
     connection.send_result(msg["id"], {"checks": checks})
 
 

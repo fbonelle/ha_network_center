@@ -22,7 +22,7 @@ from ..model.refresh_readings import RefreshReadings, compact
 from ..model.thresholds import ATTACHMENT_DAILY_LINES, ATTACHMENT_STABLE_MINUTES, BURST_WINDOW_MINUTES, LAST_RADIO_DAYS
 from ..model.topology import Topology
 from ..sources.listeners import LISTENER_SOURCE
-from ..sources.network_sources import client_band
+from ..sources.network_sources import client_band, tracker_connector
 from ..sources.provider_settings import SourceStates
 from ..sources.wifi_networks import (
     deduced_access_point,
@@ -171,7 +171,7 @@ class WifiRefresh:
             self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
         readings.path_rates = self._path_cache[2]
 
-    def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float) -> None:
+    def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float, entities: Any) -> None:
         """Read a router's cable report for a Wi-Fi interface as a client seen through a bridge.
 
         A MAC address belongs to one interface: the address its router tracker described on a
@@ -201,7 +201,7 @@ class WifiRefresh:
             medium, evidence = info.get("reported_medium"), info.get("wifi_evidence", {})
             on_radio = (medium == "wifi"
                         or any((item := evidence.get(key)) and item.get("entity") == tracker for key in ("ssid", "bssid"))
-                        or client_band(self.source_states.get(tracker), now, node.network_max_age) is not None)
+                        or client_band(self.source_states.get(tracker), now, node.network_max_age, tracker_connector(entities, tracker)) is not None)
             if on_radio:
                 previous = self.radio_seen.get(node_id)
                 changed |= previous is None or previous[0] != tracker

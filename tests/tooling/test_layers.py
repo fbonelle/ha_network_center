@@ -9,7 +9,7 @@ from unittest import TestCase
 PACKAGE = Path(__file__).resolve().parents[2] / "custom_components" / "ha_network_center"
 # From what depends on nothing to what brings everything together (docs/architecture.md). The
 # platforms of Home Assistant, the setup and the configuration flow stay at the root and read any folder.
-ORDER = ("model", "storage", "sources", "inventory", "addresses", "alerts", "runtime", "history", "panel", "forms")
+ORDER = ("model", "storage", "connectors", "sources", "inventory", "addresses", "alerts", "runtime", "history", "panel", "forms")
 # The one file of the root every folder may read: it holds names and reads nothing.
 SHARED = "const"
 

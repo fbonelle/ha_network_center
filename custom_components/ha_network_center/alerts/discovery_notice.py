@@ -23,13 +23,14 @@ from homeassistant.util import dt as dt_util
 
 from ..addresses.address_readings import reported_hostname
 from ..addresses.identity_probes import proposed_name
+from ..connectors.base import ByName
 from ..const import DOMAIN
 from ..inventory.discovery import tracker_router
 from ..model.finite import is_finite
 from ..model.freshness import observation_issue
 from ..model.models import DEFAULT_CONNECTIVITY_MAX_AGE, meaningful_hostname
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, heard_clients, is_listener_tracker
-from ..sources.network_sources import client_band
+from ..sources.network_sources import client_band, serving_access_point, tracker_connector
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi import ssid, tracker_medium
 
@@ -125,16 +126,19 @@ def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], tracker
             continue
         router = tracker_router(hass, records, tracker)
         place = {"router": names.get(router or "", "")}
-        band = client_band(state, now, DEFAULT_CONNECTIVITY_MAX_AGE)
-        medium = "wifi" if band is not None else tracker_medium(state)
+        source = tracker_connector(entities, tracker)
+        band = client_band(state, now, DEFAULT_CONNECTIVITY_MAX_AGE, source)
+        medium = tracker_medium(state, source)
         if medium:
             place["link"] = medium
         if medium == "wifi":
             place["band"] = _band_text(band)
-            place["network"] = ssid(state.attributes.get("ssid")) or ""
-            if named := _line(state.attributes.get("ap_name")):
-                known = declared.ap_names.get((router or "", named.casefold()), ())
-                place["access_point"] = names.get(known[0], named) if len(known) == 1 else named
+            place["network"] = ssid(state.attributes.get(source.tracker.network)) or ""
+            if known := serving_access_point(declared, router or "", source, state.attributes):
+                place["access_point"] = names.get(known, "")
+            elif isinstance(rule := source.tracker.access_point, ByName):
+                # An access point nobody declared is told by the name the router gives it.
+                place["access_point"] = _line(state.attributes.get(rule.attribute))
         found.append({field: value for field, value in place.items() if value})
     return max(found, key=len, default={})
 

@@ -15,16 +15,18 @@ from uuid import uuid4
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..connectors import connector
 from ..const import DOMAIN, REPORT_REVIEWS
 from ..model.address_plan import private_ipv4
 from ..model.declared_radios import bssid as parse_bssid
 from ..model.document import MAX_NODES, NODE, fingerprint
 from ..model.equipment_edits import edited_record, still_referenced, tracking
-from ..model.models import meaningful_hostname
+from ..model.models import Source, meaningful_hostname
 from ..model.radios import radios_of
 from ..model.tree_yaml import keyed
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
-from ..sources.presence import kuma_host_binding
+from ..sources.network_sources import tracker_connector
+from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
 from ..sources.registry import declared_addresses, device_macs, hardware_identity, names_its_tool
 from ..sources.wifi import tracker_medium
@@ -169,23 +171,24 @@ def network_addresses(item: Mapping[str, Any]) -> list[str]:
     return [ip for ip in item["ips"] if ranks.get(ip, NETWORK) == NETWORK]
 
 
-def _monitored_hosts(hass: HomeAssistant, record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> list[str]:
-    """The address an Uptime Kuma host monitor bound to this record pings, when it is a literal one.
+def _monitored_hosts(hass: HomeAssistant, record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> list[tuple[str, str]]:
+    """The address the host monitor bound to this record asks, when it is a literal one, with its integration.
 
     Only a monitor read as the equipment's host reachability names its address, by the rule
     supervision applies: a binding without a mode is read as an application service.
     """
-    if not (entity_id := record.get("state_entity")) or "uptime_kuma" in disabled:
+    if not (entity_id := record.get("state_entity")):
         return []
     entry = entities.async_get(entity_id)
-    if not kuma_host_binding(entry, record.get("state_source"), record.get("kuma_mode")) or not entry.device_id:
+    if (not monitor_host_binding(entry, record.get("state_source"), record.get("kuma_mode")) or entry.platform in disabled
+            or not entry.device_id or (monitor := connector(entry.platform).monitor) is None):
         return []
-    types = {e.translation_key: hass.states.get(e.entity_id)
-             for e in er.async_entries_for_device(entities, entry.device_id) if e.platform == "uptime_kuma"}
-    kind, host = types.get("type"), types.get("hostname")
-    if kind is None or kind.state != "ping" or host is None:
+    sensors = {e.translation_key: hass.states.get(e.entity_id)
+               for e in er.async_entries_for_device(entities, entry.device_id) if e.platform == entry.platform}
+    kind, host = sensors.get(monitor.kind), sensors.get(monitor.host)
+    if kind is None or kind.state != monitor.address_kind or host is None:
         return []
-    return [ip] if (ip := private_ipv4(host.state)) else []
+    return [(ip, entry.platform)] if (ip := private_ipv4(host.state)) else []
 
 
 def _note_neighbour(item: dict[str, Any], mac: str, answered: bool) -> None:
@@ -288,7 +291,7 @@ def source_devices(record: Mapping[str, Any], entities: Any, disabled: Collectio
         if not (entity_id := record.get(field)):
             continue
         entity = entities.async_get(entity_id)
-        if entity and entity.platform not in disabled and entity.device_id and (field != "state_entity" or entity.platform == "ping"):
+        if entity and entity.platform not in disabled and entity.device_id and (field != "state_entity" or connector(entity.platform).presence is Source.PING_ENTITY):
             devices.add(entity.device_id)
     return devices
 
@@ -408,7 +411,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
             source_nodes[device_id].add(key)
         item = row(key, r["name"], tracking(r), "topology", key, device, r.get("mac_addresses", ()))
         _describe_record(item, r)
-        item["declared"].extend((MONITOR, host, "uptime_kuma") for host in _monitored_hosts(hass, r, entities, disabled))
+        item["declared"].extend((MONITOR, host, source) for host, source in _monitored_hosts(hass, r, entities, disabled))
 
     registry_mac_counts = Counter(m for dev in devices.devices if not dev.disabled_by for m in device_macs(dev, hass, disabled))
     apart = {*entry.options.get(REPORT_REVIEWS, {}), *(dev.id for dev in devices.devices if removed.names(dev.id))}
@@ -810,7 +813,7 @@ def adopt_router_tracker(hass: HomeAssistant, records: Collection[Mapping[str, A
         return False
     record["router_tracker"] = tracker
     record["tracker_router_id"] = router
-    if not record.get("link") and (medium := tracker_medium(state)):
+    if not record.get("link") and (medium := tracker_medium(state, tracker_connector(er.async_get(hass), tracker))):
         record["link"] = medium
     return True
 
