@@ -209,7 +209,7 @@ class PayloadTests(TestCase):
         key = UUID(int=1)
 
         def payload(seen, name=MAC):
-            target = Obj(address_monitor=Obj(nodes={str(key): seen}, networks=()), identity_profiles={})
+            target = Obj(address_monitor=Obj(nodes={str(key): seen}, networks=()), identity_profiles={}, _unseen_router=lambda node, router: None)
             return Runtime._address_payload(target, Node(node_id=key, name=name), False)
 
         self.assertEqual(payload({"reverse_name": "laptop"}), {"suggested_name": "laptop", "suggested_name_source": "reverse_dns"})

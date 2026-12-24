@@ -224,7 +224,7 @@ class SourceTests(TestCase):
 class IdentityTests(TestCase):
     def test_the_linked_device_comes_first_then_registry_reports_then_other_sources(self):
         linked = MagicMock(spec=address_readings.dr.DeviceEntry)
-        linked.disabled_by, linked.manufacturer, linked.model = None, "Example Works", None
+        linked.disabled_by, linked.manufacturer, linked.model, linked.config_entry_id = None, "Example Works", None, None
         registry = Obj(async_get=lambda key: linked if key == "dev" else None)
         item = row("a")
         item["identity"] = [{"field": "model", "value": "Router said", "source": "tplink_router"},
@@ -238,6 +238,11 @@ class IdentityTests(TestCase):
                              {"manufacturer": {"value": "Example Works", "source": "registry"},
                               "model": {"value": "EX-1", "source": "registry"}})
             self.assertEqual(reported_identity(Obj(), row("b"), {}), {})
+            # A supervision tool names itself on the device it watches: the other sources say what it is.
+            linked.manufacturer, linked.model = "Demo Watch", "Watched"
+            with patch("custom_components.ha_network_center.discovery.names_its_tool", return_value=True):
+                self.assertEqual(reported_identity(Obj(), item, {"device_id": "dev"}),
+                                 {"manufacturer": {"value": "Other", "source": "registry"}, "model": {"value": "EX-1", "source": "registry"}})
         self.assertEqual(reported_hostname(item), "new-name", "a MAC address is not a host name")
         self.assertIsNone(reported_hostname(row("b")))
         self.assertTrue(named_by_mac("00:71:47:A3:5D:9A") and named_by_mac("00-71-47-a3-5d-9a"))
@@ -560,6 +565,22 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kept_identity({"model": {"value": "EX-2", "source": "registry"}},
                                                  {"model": {"value": "EX-1", "source": "registry"}}),
                          {"model": {"value": "EX-2", "source": "registry"}}, "an equally precise source still corrects it")
+
+    async def test_the_name_of_a_supervision_tool_gives_way_to_the_vendor_without_a_line(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        monitor.nodes[self.node] = {"manufacturer": {"value": "Demo Watch", "source": "registry"}, "model": {"value": "EX-9", "source": "tplink_router"}}
+        monitor.nodes[self.other] = {"manufacturer": {"value": "Demo Watch", "source": "registry"}, "model": {"value": "Watched", "source": "registry"}}
+        self.rows[:] = [row(self.node, [], macs=[MAC], tools=["Demo Watch"]), row(self.other, [], macs=[OTHER], identity=[
+            {"field": "manufacturer", "value": "Example Works", "source": "tplink_router"}])]
+        self.rows[1]["reports"] = [{**row("probe", [], macs=[OTHER]), "tools": ["Demo Watch"]}]
+        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            await monitor.run()
+        self.assertEqual((monitor.nodes[self.node]["manufacturer"], monitor.nodes[self.node]["model"]["value"]),
+                         ({"value": "Example Vendor", "source": "oui"}, "EX-9"))
+        self.assertEqual(monitor.nodes[self.other]["manufacturer"], {"value": "Example Works", "source": "tplink_router"})
+        self.assertNotIn("model", monitor.nodes[self.other], "the model the tool stated goes with it")
+        self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list],
+                         "what replaces the tool is a first identity, not a change")
 
     async def test_wifi_entities_with_nothing_to_measure_are_withdrawn_and_dead_links_are_listed(self):
         switch, wired, wireless, seen, linked = (str(UUID(int=n)) for n in range(11, 16))
@@ -899,6 +920,46 @@ class PayloadTests(TestCase):
                          {"mac_addresses": [MAC], "ip_source": "manual"})
         self.assertNotIn("mac_off_link", self.runtime({})._address_payload(self.node(ip="192.168.10.1"), True),
                          "without the host's networks nothing is said")
+
+    def test_an_address_on_a_network_home_assistant_does_not_see_is_not_asked_for(self):
+        from ipaddress import IPv4Network
+
+        from custom_components.ha_network_center.models import Node
+        from custom_components.ha_network_center.topology import Topology
+
+        box, inner, player, client, host, second = (UUID(int=n) for n in range(1, 7))
+        def tree(target, **lans):
+            target.topology = Topology([
+                Node(box, "Box", node_type="gateway", ip="192.168.60.1", lan_subnets=lans.get("box", ""), is_root=True),
+                Node(inner, "Router", node_type="router", ip=lans.get("inner_ip", "192.168.50.1"), parent_id=box),
+                Node(second, "Garage router", node_type="router", parent_id=box),
+                Node(player, "Player", parent_id=box, link="wired", mac_addresses=(MAC,)),
+                Node(client, "Client", parent_id=inner, link="wired", mac_addresses=(MAC,)),
+                Node(host, "Home Assistant", parent_id=inner, link="wired")])
+            target.observer_id = host
+            return target
+        def payload(target, node, router=None, online=True):
+            return target._address_payload(target.topology.nodes[node], online, router)
+        target = tree(self.runtime({}, networks=(IPv4Network("192.168.50.0/24"),)))
+        away = {"mac_addresses": [MAC], "ip_off_link": str(box)}
+        self.assertEqual(payload(target, player), away, "nothing here can read it: the equipment is not asked for it")
+        self.assertEqual(payload(target, player, online=False), away)
+        self.assertEqual(payload(target, client), {"mac_addresses": [MAC], "address_missing": ["ip"]})
+        self.assertEqual(payload(target, client, str(box)), away, "the router that places it wins over the declared one")
+        self.assertEqual(payload(target, inner)["address_missing"], ["mac"])
+        self.assertEqual(payload(target, second)["address_missing"], ["mac", "ip"], "a router stands on two networks: nothing is said of it")
+        self.assertEqual(payload(tree(target, box="192.168.50.0/25"), player)["address_missing"], ["ip"],
+                         "the LAN the router declares is one of the networks of Home Assistant")
+        self.assertEqual(payload(tree(target, inner_ip="192.168.60.2"), client)["address_missing"], ["ip"],
+                         "the network of the observer's own router is seen, whatever address the router holds")
+        self.assertEqual(payload(tree(self.runtime({})), player)["address_missing"], ["ip"], "without the host's networks nothing is said")
+        observed = tree(target)
+        observed.observer_id = box
+        self.assertEqual(payload(observed, player)["address_missing"], ["ip"], "an observer that is itself a router sees its own network")
+        observed.observer_id = None
+        self.assertEqual(payload(observed, player), away)
+        self.assertEqual(target._address_payload(Node(player, "Player", parent_id=box, ip="192.168.60.8", mac_addresses=(MAC,)), True),
+                         {"mac_addresses": [MAC], "ip_source": "manual"}, "a typed address shows as any other")
 
     def test_a_radio_equipment_publishes_its_radios_and_a_client_what_they_say_of_it(self):
         from custom_components.ha_network_center.radios import Radio, RadioNetwork

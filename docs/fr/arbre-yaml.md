@@ -85,7 +85,7 @@ Un export laisse de côté une valeur égale à sa valeur par défaut (`role: de
 
 ## Aperçu et validation
 
-La fusion associe chaque nœud fourni à son identité et remplace sa définition complète. Les équipements omis restent présents. Vérifiez les champs signalés comme effacés avant de confirmer. En fusion, omettre l’observateur conserve le réglage actuel ; `observer: null` l’efface. Le remplacement utilise tout l’arbre fourni. Si la configuration change entre l’aperçu et la confirmation, relancez l’aperçu.
+La fusion associe chaque nœud fourni à son identité et remplace sa définition complète. Les équipements omis restent présents. L’aperçu ne nomme que les vrais changements : une valeur par défaut écrite ou omise n’en est pas un. Vérifiez les champs signalés comme effacés avant de confirmer. En fusion, omettre l’observateur conserve le réglage actuel ; `observer: null` l’efface. Le remplacement utilise tout l’arbre fourni. Si la configuration change entre l’aperçu et la confirmation, relancez l’aperçu.
 
 Le schéma valide la structure dans votre éditeur YAML. L’aperçu vérifie aussi les références, les conflits d’identité, les cycles et les règles réseau. Téléchargez l’export actuel avant édition. Les réglages WAN et exclusions de découverte font partie de la sauvegarde complète des paramètres.
 

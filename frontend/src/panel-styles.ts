@@ -47,6 +47,8 @@ const panelStyleSheet = `
         .filter-chip-group + .filter-chip-group {padding-inline-start:0; border-inline-start:0; padding-block-start:10px; border-block-start:1px solid var(--divider-color)}
       }
       .inventory-page > .wifi-inventory > summary, .quality-page > details > summary {display:none}
+      /* Without its title, the inventory starts with its categories: they keep clear of the edges of the card. */
+      .administration.inventory-page > .wifi-inventory {padding:16px}
       /* The Quality tab is a page of its own: its title heads it, and its cards stand on the page. */
       .administration.quality-page > details.quality {padding:0;background:none}
       .administration.quality-page > details.quality > summary {display:none}

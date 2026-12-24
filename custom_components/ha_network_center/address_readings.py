@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
+from .discovery import hardware_identity
 from .models import meaningful_hostname
 from .network_inventory import NETWORK, handed_out, readable
 
@@ -130,9 +131,8 @@ def reported_identity(hass: HomeAssistant, row: Mapping[str, Any], record: Mappi
     found: dict[str, dict[str, str]] = {}
     linked = dr.async_get(hass).async_get(record["device_id"]) if record.get("device_id") else None
     if isinstance(linked, dr.DeviceEntry) and not linked.disabled_by:
-        for field in IDENTITY_FIELDS:
-            if isinstance(value := getattr(linked, field, None), str) and value.strip():
-                found[field] = {"value": readable(value.strip())[:160], "source": "registry"}
+        for field, value in hardware_identity(hass, linked).items():
+            found[field] = {"value": readable(value.strip())[:160], "source": "registry"}
     facts = [fact for source in (row, *row.get("reports", ())) for fact in source.get("identity", ())]
     for fact in sorted(facts, key=lambda fact: fact["source"] != "registry"):
         if fact["field"] in IDENTITY_FIELDS and fact["field"] not in found:

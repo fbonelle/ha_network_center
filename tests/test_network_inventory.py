@@ -11,6 +11,7 @@ from uuid import UUID
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.inventory_monitor import sightings
 from custom_components.ha_network_center.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, inventory_rows, presentation, preview, readable,
 )
@@ -102,7 +103,7 @@ class InventoryTests(TestCase):
         apply("mac:" + self.mac, "observe", target=self.node)
         record = self.entry.data["nodes"][0]
         self.assertNotIn("ip", record)
-        self.assertEqual(record["importance"], "ignored")
+        self.assertNotIn("importance", record, "an equipment a device joins keeps its own tracking")
         self.assertEqual(record["mac_addresses"], [self.mac])
         self.entry.data["observer_node_id"] = self.node
         with self.assertRaisesRegex(ValueError, "inventory_in_use"):
@@ -113,7 +114,7 @@ class InventoryTests(TestCase):
         neighbors.clear()
         apply(self.node, "supervise")
         self.assertIn(UUID(self.node), parse_nodes(self.entry.data["nodes"]).nodes)
-        self.assertEqual(self.entry.data["nodes"][0]["importance"], "normal")
+        self.assertEqual(self.entry.data["nodes"][0].get("importance", "normal"), "normal")
 
     def test_container_interfaces_are_optional_and_lan_bridges_are_kept(self):
         with TemporaryDirectory() as temp:
@@ -161,14 +162,200 @@ class InventoryTests(TestCase):
         self.assertEqual((row["trackers"], row.get("optional_kind")), ([tracker.entity_id], None))
 
     def test_shared_mac_does_not_bind_arbitrary_registry_device(self):
-        for key in ("first", "second"):
-            self.devices.append(Obj(id=key, name=key, name_by_user=None, disabled_by=None,
-                                    identifiers=set(), connections={("mac", self.mac)}))
+        # Each holds the shared address and one of its own: no report carries them all, so nothing says it is one device.
+        for key, own in (("first", self.other), ("second", "02:00:00:00:00:03")):
+            self.reported(key, self.mac, own)
         rows = preview(self.hass, self.entry, [(self.mac, "192.0.2.3")])
         self.assertTrue(all(r["conflict"] for r in rows["rows"] if r["device"]))
         with self.assertRaisesRegex(ValueError, "invalid_association"):
             decision(self.hass, self.entry, dict(key="first", target=self.node, policy="observe",
                      publish=[], token=rows["token"]), [(self.mac, "192.0.2.3")])
+
+    def test_a_supervision_tool_is_told_apart_by_its_manifest(self):
+        """The rule reads what each integration declares to Home Assistant: no tool is named in the code."""
+        from homeassistant.loader import IntegrationNotLoaded
+
+        from custom_components.ha_network_center.discovery import hardware_identity
+
+        manifests = {"demo_watch": ("Demo Watch (ICMP)", "service"), "broker": ("Broker", "service"), "maker": ("Maker", "device")}
+        def loaded(_hass, domain):
+            if domain not in manifests:
+                raise IntegrationNotLoaded(domain)
+            name, kind = manifests[domain]
+            return Obj(name=name, integration_type=kind)
+        self.hass.config_entries = Obj(async_get_entry=lambda key: Obj(domain=key) if key != "gone" else None)
+        def identity(entry, manufacturer, model="EX-1"):
+            return hardware_identity(self.hass, Obj(manufacturer=manufacturer, model=model, config_entry_id=entry))
+        with patch("custom_components.ha_network_center.discovery.async_get_loaded_integration", side_effect=loaded):
+            self.assertEqual(identity("demo_watch", "Demo Watch"), {}, "its own name is no maker, and its model describes the tool")
+            self.assertEqual(identity("demo_watch", "Example Works"), {"manufacturer": "Example Works", "model": "EX-1"})
+            self.assertEqual(identity("broker", "Example Works"), {"manufacturer": "Example Works", "model": "EX-1"},
+                             "a service that carries the devices of others names their makers")
+            self.assertEqual(identity("maker", "Maker"), {"manufacturer": "Maker", "model": "EX-1"}, "a maker's own integration names a maker")
+            for unknown in ("absent", "gone", None):
+                self.assertEqual(identity(unknown, "Demo Watch"), {"manufacturer": "Demo Watch", "model": "EX-1"}, "without a manifest nothing is guessed")
+            self.assertEqual(identity("demo_watch", None, None), {})
+            self.reported("watched", self.mac, manufacturer="Demo Watch").config_entry_id = "demo_watch"
+            row = next(row for row in preview(self.hass, self.entry)["rows"] if row["key"] == "watched")
+            self.assertEqual((row["tools"], row["identity"]), (["Demo Watch"], []))
+
+    def reported(self, key, *macs, name=None, by_user=None, manufacturer=None, model=None):
+        """A device of the registry that one integration reports under these addresses."""
+        device = Obj(id=key, name=name or key, name_by_user=by_user, disabled_by=None, identifiers=set(),
+                     manufacturer=manufacturer, model=model, connections={("mac", mac) for mac in macs})
+        self.devices.append(device)
+        return device
+
+    def phone(self):
+        """A new phone that three integrations report, one of them with its router tracker."""
+        self.reported("cast", self.mac, name="Example Corp.", manufacturer="Example Corp.")
+        self.reported("scan", self.mac, name="Example Corp. 00:00:01")
+        self.reported("router", self.mac, name="phone-of-lea")
+        self.states = {"device_tracker.phone": Obj(state="home", last_reported=datetime.fromtimestamp(200, UTC), attributes={
+            "source_type": "router", "host_name": "phone-of-lea", "ip": "192.0.2.61"})}
+        tracker = Obj(entity_id="device_tracker.phone", domain="device_tracker", platform="synthetic_router", device_id="router",
+                      disabled_by=None, unique_id="phone", config_entry_id=None)
+        self.hass.states.get = self.states.get
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_get",
+                                return_value=Obj(async_get=lambda key: tracker if key == tracker.entity_id else None)))
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                side_effect=lambda registry, device, **kwargs: [tracker] if device == "router" else []))
+
+    def decide(self, key, policy="observe", publish=(), **extra):
+        token = preview(self.hass, self.entry)["token"]
+        self.entry.data["nodes"], self.entry.options = decision(
+            self.hass, self.entry, dict(key=key, policy=policy, publish=list(publish), token=token, **extra))
+
+    def test_a_new_device_several_integrations_report_is_one_device(self):
+        self.phone()
+        view = {row["key"]: row for row in presentation(preview(self.hass, self.entry))["rows"]}
+        self.assertEqual(set(view), {self.node, "router"}, "three reports of one address are one device to review")
+        row = view["router"]
+        self.assertEqual((row["name"], row["conflict"], row["ips"], row["trackers"]),
+                         ("phone-of-lea", False, ["192.0.2.61"], ["device_tracker.phone"]))
+        self.assertEqual([(report["key"], report["report_review"]) for report in row["reports"]],
+                         [(key, {"owner": "router", "status": "confirmed", "auto": True}) for key in ("cast", "scan")])
+        self.assertIn("Example Corp.", [fact["value"] for fact in row["identity"] if fact["field"] == "manufacturer"],
+                      "what each report says is told on the device")
+        seen, changes = sightings(view.values(), ())
+        self.assertEqual([(kind, found["name"], owner) for kind, found, owner in changes], [("device_discovered", "phone-of-lea", None)],
+                         "one discovery, whatever the number of integrations that report the device")
+        self.assertLessEqual({"key:router", "key:cast", "key:scan", "mac:" + self.mac}, seen)
+        self.assertEqual(sightings(view.values(), seen)[1], [])
+        before = preview(self.hass, self.entry)["token"]
+        self.states["device_tracker.phone"].last_reported = datetime.fromtimestamp(900, UTC)
+        self.assertEqual(preview(self.hass, self.entry)["token"], before)
+        self.states.clear()
+        self.assertEqual({row["key"] for row in presentation(preview(self.hass, self.entry))["rows"]}, {self.node, "router"},
+                         "the row that stands for the device does not follow what its tracker says now")
+
+    def test_a_new_device_keeps_the_name_that_tells_the_most(self):
+        self.phone()
+        def name():
+            return next(row["name"] for row in presentation(preview(self.hass, self.entry))["rows"] if not row["node"])
+        self.devices[1].name_by_user = "Lea"
+        self.assertEqual(name(), "Lea", "a name given by hand comes before any other")
+        self.devices[1].name_by_user = None
+        self.devices[2].name = "android"
+        self.states.clear()
+        self.assertEqual(name(), "Example Corp.", "a manufacturer says more than a generic default or an address")
+        self.devices[0].name = "192.0.2.61"
+        self.devices[1].name = "Kitchen tablet"
+        self.assertEqual(name(), "Kitchen tablet")
+
+    def test_adding_a_device_several_integrations_report_records_all_of_it_once(self):
+        self.phone()
+        router = str(UUID(int=5))
+        self.entry.data["nodes"].append({"node_id": router, "name": "Router", "node_type": "router"})
+        with patch("custom_components.ha_network_center.network_inventory.tracker_router", return_value=router):
+            # An open window may still name one of the reports: the answer is for the device.
+            self.decide("cast", "supervise")
+        added = self.entry.data["nodes"][-1]
+        self.assertEqual({key: added.get(key) for key in ("name", "device_id", "mac_addresses", "ip", "inventory_tracker", "tracker_router_id")},
+                         {"name": "phone-of-lea", "device_id": "router", "mac_addresses": [self.mac], "ip": "192.0.2.61",
+                          "inventory_tracker": "device_tracker.phone", "tracker_router_id": router})
+        rows = {row["key"]: row for row in presentation(preview(self.hass, self.entry))["rows"]}
+        self.assertEqual(set(rows), {self.node, router, added["node_id"]}, "no report is left to answer")
+        self.assertEqual({report["key"] for report in rows[added["node_id"]]["reports"]}, {"cast", "scan"})
+
+    def test_the_tracker_of_another_report_tells_the_router_without_being_adopted(self):
+        self.phone()
+        # The router's report holds one address of the two: the device that holds both stands for it.
+        self.devices[0].connections = {("mac", self.mac), ("mac", self.other)}
+        router = str(UUID(int=5))
+        self.entry.data["nodes"].append({"node_id": router, "name": "Router", "node_type": "router"})
+        with patch("custom_components.ha_network_center.network_inventory.tracker_router", return_value=router):
+            self.decide("cast", "supervise")
+        added = self.entry.data["nodes"][-1]
+        self.assertEqual((added["device_id"], added["mac_addresses"], added["router_tracker"], added["tracker_router_id"]),
+                         ("cast", [self.mac, self.other], "device_tracker.phone", router))
+        self.assertNotIn("inventory_tracker", added, "a record adopts the tracker of its own device only")
+
+    def test_a_new_device_joins_an_equipment_that_already_has_everything(self):
+        self.phone()
+        self.reported("known", self.other, name="Phone")
+        self.entry.data["nodes"][0].update(device_id="known", mac_addresses=[self.other], ip="192.0.2.60", importance="critical",
+                                           inventory_entities=["band"], state_entity="binary_sensor.phone", state_source="ping_entity")
+        before = dict(self.entry.data["nodes"][0])
+        self.decide("router", "observe", target=self.node)
+        self.assertEqual({key: value for key, value in self.entry.data["nodes"][0].items() if key != "yaml_key"},
+                         {**before, "mac_addresses": [self.mac, self.other]},
+                         "the equipment gains the address and keeps its device, its address, its tracking and its entities")
+        row, = presentation(preview(self.hass, self.entry))["rows"]
+        self.assertEqual({report["key"]: report["report_review"]["status"] for report in row["reports"]},
+                         {"router": "confirmed", "cast": "confirmed", "scan": "confirmed"}, "one answer is for every report")
+
+    def test_a_device_that_joins_adds_the_entities_the_request_publishes(self):
+        self.reported("lamp", self.mac)
+        self.entry.data["nodes"][0]["inventory_entities"] = ["band"]
+        self.decide("lamp", target=self.node, publish=["presence"])
+        self.assertEqual(self.entry.data["nodes"][0]["inventory_entities"], ["band", "presence"], "none is withdrawn")
+
+    def test_a_device_joins_an_equipment_in_the_tree_only(self):
+        self.phone()
+        with self.assertRaisesRegex(ValueError, "invalid_association"):
+            self.decide("router", target=str(UUID(int=9)))
+        self.entry.data["nodes"][0]["inventory_hidden"] = True
+        with self.assertRaisesRegex(ValueError, "invalid_association"):
+            self.decide("router", target=self.node)
+
+    def test_a_device_without_an_address_joins_by_its_report(self):
+        self.entry.data["nodes"][0].update(device_id="known", mac_addresses=[self.other])
+        self.reported("known", self.other)
+        self.reported("companion")
+        tracker = Obj(entity_id="device_tracker.companion", domain="device_tracker", platform="companion", device_id="companion",
+                      disabled_by=None, unique_id="companion")
+        self.enterContext(patch("custom_components.ha_network_center.network_inventory.er.async_entries_for_device",
+                                side_effect=lambda registry, device, **kwargs: [tracker] if device == "companion" else []))
+        self.decide("companion", target=self.node)
+        self.assertEqual(self.entry.options["inventory_report_reviews"], {"companion": {"owner": self.node, "status": "confirmed"}})
+        self.assertEqual(self.entry.data["nodes"][0]["mac_addresses"], [self.other])
+        row, = presentation(preview(self.hass, self.entry))["rows"]
+        self.assertEqual([report["key"] for report in row["reports"]], ["companion"])
+
+    def test_reports_told_apart_or_claimed_by_an_equipment_stay_apart(self):
+        self.phone()
+        def open_rows():
+            return {row["key"]: row["conflict"] for row in presentation(preview(self.hass, self.entry))["rows"] if not row["node"]}
+        self.entry.options = {"inventory_report_reviews": {"scan": {"owner": self.node, "status": "rejected"}}}
+        self.assertEqual(open_rows(), {"cast": True, "router": True, "scan": True}, "a report taken apart is not joined again")
+        self.entry.options = {"inventory_report_reviews": {"scan": {"owner": self.node, "status": "confirmed"}}}
+        self.assertEqual(open_rows(), {}, "a report confirmed for an equipment brings the others along")
+        self.entry.options = {}
+        other = str(UUID(int=2))
+        self.entry.data["nodes"][0]["mac_addresses"] = [self.mac]
+        self.entry.data["nodes"].append({"node_id": other, "name": "Other", "mac_addresses": [self.mac]})
+        self.assertEqual(open_rows(), {"cast": True, "router": True, "scan": True}, "two equipment claim the address: nothing is guessed")
+
+    def test_two_devices_at_one_address_are_not_the_reports_of_one(self):
+        self.phone()
+        self.reported("tablet", self.other)
+        rows = {row["key"]: row for row in presentation(preview(self.hass, self.entry, [(self.other, "192.0.2.61")]))["rows"]}
+        self.assertTrue(rows["router"]["ip_conflict"])
+        self.assertTrue(rows["tablet"]["ip_conflict"])
+        token = preview(self.hass, self.entry, [(self.other, "192.0.2.61")])["token"]
+        records, _ = decision(self.hass, self.entry, dict(key="router", policy="observe", publish=[], token=token), [(self.other, "192.0.2.61")])
+        self.assertNotIn("ip", records[-1], "an address two devices hold is recorded for neither")
 
     def test_optional_filters_keep_network_evidence_and_configured_devices(self):
         for key in ("bridge", "gps", "lan", "unknown", "configured"):

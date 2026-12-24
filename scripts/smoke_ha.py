@@ -580,10 +580,61 @@ async def verify_addresses(request, entry, client):
     assert (await request("set_address_alert", enabled=False))["success"]
     await verify_alert_settings(request, hass, entry)
     await verify_known_device(request, hass, entry)
+    await verify_joined_reports(request, hass, entry)
     await hass.async_block_till_done()
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
     # Acknowledging a change that is not listed changes nothing.
     assert (await request("acknowledge_address_changes", node_ids=[node_id]))["result"] == {"acknowledged": 0}
+
+async def verify_joined_reports(request, hass, entry):
+    """Several integrations report one new phone: one line and one answer; a supervision tool is no manufacturer."""
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.loader import async_get_integration
+
+    from custom_components.ha_network_center.coordinator import parse_nodes
+    from custom_components.ha_network_center.discovery import names_its_tool
+    registry = dr.async_get(hass)
+    before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
+    mac, others = "02:00:00:00:02:01", []
+    for domain in ("ping", "glances"):
+        await async_get_integration(hass, domain)
+        others.append(ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain=domain, entry_id=f"synthetic_{domain}", minor_version=1,
+                                  options={}, source="user", subentries_data=None, title=domain, unique_id=None, version=1))
+        hass.config_entries._entries[others[-1].entry_id] = others[-1]
+    phone = registry.async_get_or_create(config_entry_id=entry.entry_id, name="phone-of-synthetic", manufacturer="Example Works", connections={("mac", mac)})
+    watched = [registry.async_get_or_create(config_entry_id=item.entry_id, name=f"Synthetic {name}", manufacturer=name, connections={("mac", mac)})
+               for item, name in zip(others, ("Ping", "Glances"), strict=True)]
+    assert len({device.id for device in (phone, *watched)}) == 3, "this Core keeps one device per integration"
+    assert [names_its_tool(hass, device) for device in (phone, *watched)] == [False, True, True]
+
+    async def listed():
+        return {row["key"]: row for row in (await request("network_inventory"))["result"]["rows"] if mac in row["macs"]}
+    rows = await listed()
+    assert len(rows) == 1, rows
+    row, = rows.values()
+    assert len(row["reports"]) == 2 and not row["conflict"], row
+    assert {fact["value"] for fact in row["identity"] if fact["field"] == "manufacturer"} == {"Example Works"}, row["identity"]
+    # It joins an equipment that already has another address: every report follows, and nothing is left to answer.
+    target = {"node_id": "00000000-0000-4000-8000-0000000000ab", "name": "Phone of Synthetic", "is_root": True,
+              "mac_addresses": ["02:00:00:00:02:02"], "inventory_entities": ["presence"], "importance": "ignored"}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*entry.data["nodes"], target]})
+    entry.runtime_data.update_topology(parse_nodes(entry.data["nodes"]), entry.runtime_data.observer_id)
+    token = (await request("network_inventory"))["result"]["token"]
+    answer = await request("network_inventory", decision={"key": row["key"], "token": token, "policy": "observe", "publish": [], "target": target["node_id"]})
+    assert answer["success"], answer
+    record = next(record for record in entry.data["nodes"] if record["node_id"] == target["node_id"])
+    assert record["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"] and record["inventory_entities"] == ["presence"], record
+    joined, = (await listed()).values()
+    assert joined["node"] == target["node_id"] and len(joined["reports"]) == 2, joined
+    for device in (phone, *watched):
+        registry.async_remove_device(device.id)
+    for item in others:
+        del hass.config_entries._entries[item.entry_id]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
+    entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+
 
 async def verify_native_localization(hass):
     names = {

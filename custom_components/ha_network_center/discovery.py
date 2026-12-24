@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import LoaderError, async_get_loaded_integration
 
 from .const import DOMAIN
 from .listeners import is_listener_device, is_listener_tracker
@@ -25,6 +26,47 @@ if TYPE_CHECKING:
 
 
 EXCLUDED_DEVICES = "discovery_excluded_devices"
+
+
+def names_its_tool(hass: HomeAssistant, device: Any) -> bool:
+    """Whether the manufacturer of a registry device is the tool that watches it, and not its maker.
+
+    A supervision integration (Ping, Glances, an uptime monitor) registers a device for each
+    host it watches and gives its own name as the manufacturer. Home Assistant tells it apart: its
+    manifest declares a ``service``, not a device nor a hub, under the name that manufacturer starts with.
+    """
+    if isinstance(device, dr.ChildDeviceEntry):
+        # It states no manufacturer: asking for it is a deprecated use of the registry.
+        return False
+    if not (maker := _bare(getattr(device, "manufacturer", None))):
+        return False
+    for entry_id in device_entry_ids(device):
+        if (entry := hass.config_entries.async_get_entry(entry_id)) is None:
+            continue
+        try:
+            integration = async_get_loaded_integration(hass, entry.domain)
+        except LoaderError:
+            # Not loaded: nothing says what it is.
+            continue
+        if integration.integration_type == "service" and any(
+                maker.startswith(name) for name in (_bare(entry.domain), _bare(integration.name)) if name):
+            return True
+    return False
+
+
+def _bare(name: Any) -> str:
+    """A name reduced to its letters and digits, to compare how two sources write it."""
+    return re.sub(r"[\W_]", "", name.casefold()) if isinstance(name, str) else ""
+
+
+def hardware_identity(hass: HomeAssistant, device: Any) -> dict[str, str]:
+    """The manufacturer and the model a registry device states, as read.
+
+    A child device carries none. The device of a supervision tool says nothing of either (``names_its_tool``).
+    """
+    if isinstance(device, dr.ChildDeviceEntry) or names_its_tool(hass, device):
+        return {}
+    return {field: value for field in ("manufacturer", "model") if isinstance(value := getattr(device, field, None), str) and value.strip()}
 
 
 def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collection[str] | None = None) -> set[str]:

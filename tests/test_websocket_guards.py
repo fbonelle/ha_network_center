@@ -177,6 +177,24 @@ class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(errors(target), [(2, "invalid_topology")])
         self.assertNotIn("synthetic detail", "\n".join(logs.output))
 
+    async def test_a_device_that_joins_an_equipment_has_its_journal_line(self):
+        hass, entry, runtime = self.loaded()
+        runtime.update_topology, runtime.observer_id = MagicMock(), None
+        record = {"node_id": str(NODE), "name": "Phone", "device_id": "known"}
+        entry.data = {"nodes": [record]}
+        registry = SimpleNamespace(async_get=lambda key: SimpleNamespace(name_by_user=None, name="phone-of-lea") if key == "router" else None)
+        for key, told in (("router", "phone-of-lea"), ("mac:02:00:00:00:00:01", "02:00:00:00:00:01")):
+            with patch.object(inventory_commands, "inventory_decision", return_value=([record], {})), \
+                    patch.object(inventory_commands, "parse_nodes"), patch.object(inventory_commands.dr, "async_get", return_value=registry), \
+                    patch.object(inventory_commands, "record_change") as line, patch.object(inventory_commands, "inventory_preview"), \
+                    patch.object(inventory_commands, "presentation", return_value={"rows": []}), patch.object(inventory_commands, "add_vendors", AsyncMock()), \
+                    patch.object(inventory_commands, "annotate_known"):
+                await inspect.unwrap(inventory_commands.network_inventory)(hass, connection(), {
+                    "id": 3, "scan": False, "include_optional": False,
+                    "decision": {"key": key, "token": "t", "policy": "supervise", "publish": [], "target": str(NODE)}})
+            line.assert_called_once_with(hass, entry.entry_id, "review_confirmed", key=str(NODE), node=str(NODE), name="Phone",
+                                         device="known", sources=["manual"], after=told)
+
 
 class QualityGuardTests(unittest.IsolatedAsyncioTestCase):
     async def test_quality_needs_recorder_and_a_known_equipment(self):

@@ -8,14 +8,14 @@ state a row is read from.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.core import HomeAssistant, callback
 
 from .absence_alerts import Absence
-from .attachment import access_point_candidates
+from .attachment import NETWORK_OWNERS, access_point_candidates
 from .const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
@@ -65,6 +65,8 @@ class NodeRows:
     maintenance: dict[UUID, float | None]
     node_entities: NodeEntities
     node_power: dict[UUID, Any]
+    observer_id: UUID | None
+    _unseen: tuple[Any, frozenset[UUID]]
     source_states: SourceStates
     supervision: dict[str, Any]
     switched_off: dict[UUID, float]
@@ -100,7 +102,7 @@ class NodeRows:
             "organization": self._organization(node),
             "is_root": node.is_root, "icon": equipment_icon(node, entities),
             "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,
-            **self._address_payload(node, health.own == "online"),
+            **self._address_payload(node, health.own == "online", network_routers.get(node.node_id)),
             "last_checkin": health.last_checkin,
             "checkin_due": (health.last_checkin + node.expected_checkin_interval + node.checkin_tolerance
                             if health.last_checkin is not None else None),
@@ -191,14 +193,56 @@ class NodeRows:
             found["link_quality"] = link
         return found
 
-    def _address_payload(self, node: Node, online: bool) -> dict[str, Any]:
+    def _router_above(self, node: Node | None) -> Node | None:
+        """The nearest router or gateway declared above an equipment."""
+        while node is not None and node.parent_id:
+            node = self.topology.nodes.get(node.parent_id)
+            if node is not None and node.node_type in NETWORK_OWNERS:
+                return node
+        return None
+
+    def _unseen_routers(self) -> frozenset[UUID]:
+        """The routers and gateways whose network Home Assistant is not attached to, once its own networks are known.
+
+        The network of a router is the LANs it declares, else the one of its address. The one
+        the observer sits behind, or is, is never out of sight, whatever address its record
+        holds. Read once for a tree and the networks of the host.
+        """
+        networks = self.address_monitor.networks if self.address_monitor else ()
+        read_for = (self.topology, networks, self.observer_id)
+        if self._unseen[0] != read_for:
+            observer = self.topology.nodes.get(self.observer_id) if self.observer_id else None
+            own = observer if observer is not None and observer.node_type in NETWORK_OWNERS else self._router_above(observer)
+            found = set()
+            for node in self.topology.nodes.values() if networks else ():
+                if node.node_type in NETWORK_OWNERS and node is not own:
+                    lans = [IPv4Network(value) for value in node.lan_subnets.split()] or ([IPv4Network(node.ip)] if node.ip else [])
+                    if lans and not any(lan.overlaps(network) for lan in lans for network in networks):
+                        found.add(node.node_id)
+            self._unseen = (read_for, frozenset(found))
+        return self._unseen[1]
+
+    def _unseen_router(self, node: Node, router: str | None) -> str | None:
+        """The router whose network holds an equipment, when Home Assistant is not on that network.
+
+        No reading and no sweep can find an address there: the equipment is not asked for one.
+        A router stands on two networks: nothing is said of it.
+        """
+        if node.node_type in NETWORK_OWNERS or not (unseen := self._unseen_routers()):
+            return None
+        above = None if router else self._router_above(node)
+        owner = UUID(router) if router else above.node_id if above else None
+        return str(owner) if owner in unseen else None
+
+    def _address_payload(self, node: Node, online: bool, router: str | None = None) -> dict[str, Any]:
         """The addresses and hardware identity of one equipment, as the panel shows them.
 
         `ip_source` names where the address comes from: a source that observed it, or
         `manual` for an address no source has given. `address_missing` lists what an
         equipment that answers still lacks (`mac`, `ip`), unless it is declared without
-        an address. A manufacturer or model typed by an administrator wins over the
-        reported one.
+        an address. An IP address nothing here can read, on the network of a router that Home
+        Assistant is not attached to (`ip_off_link`, that router), is not lacking. A manufacturer
+        or model typed by an administrator wins over the reported one.
         """
         key = str(node.node_id)
         seen = self.address_monitor.nodes.get(key, {}) if self.address_monitor else {}
@@ -211,8 +255,9 @@ class NodeRows:
                 identity[name], identity[name + "_source"] = typed[name], "manual"
             elif reported:
                 identity[name], identity[name + "_source"] = reported["value"], reported["source"]
+        unseen = None if ip or node.unmanaged else self._unseen_router(node, router)
         missing = [] if node.unmanaged or not online else [
-            field for field, value in (("mac", node.mac_addresses), ("ip", ip)) if not value]
+            field for field, value in (("mac", node.mac_addresses), ("ip", ip or unseen)) if not value]
         # An address outside the networks Home Assistant is attached to is routed: no source
         # here can read the MAC address behind it, which has to be typed.
         networks = self.address_monitor.networks if self.address_monitor else ()
@@ -229,6 +274,7 @@ class NodeRows:
             "ip_assignment": node.ip_assignment if node.ip_assignment != "dynamic" else None,
             "address_missing": missing,
             "mac_off_link": off_link,
+            "ip_off_link": unseen,
             "identity": identity or None,
             # Offered as a name while the equipment still carries its MAC address as one.
             "suggested_name": hostname if hostname and named_by_mac(node.name) and hostname != node.name else None,

@@ -217,6 +217,19 @@ def _check_ports(records: Collection[Mapping[str, Any]], keys: Mapping[str, str]
         raise ValueError(f"nodes.{keys[node_id]}.{PATHS[field]}: invalid value")
 
 
+def meaning(record: Mapping[str, Any]) -> dict[str, Any]:
+    """What a record says: its fields without the values that mean the same as an absent one, and its radios in one form.
+
+    Two records with the same meaning are the same declaration, however each was written: a
+    value a form stored although it is the default is no difference with a tree that leaves it out.
+    """
+    said = {field: value for field, value in record.items()
+            if value is not None and value is not False and value not in ("", [], {}) and value != EXPORT_DEFAULTS.get(field, _UNSET)}
+    if RADIO_FIELDS & said.keys() and (radios := _described(record)) is not None:
+        said = {field: value for field, value in said.items() if field not in RADIO_FIELDS} | ({"wifi_radios": radios} if radios else {})
+    return said
+
+
 def encode_value(field: str, value: Any, keys: Mapping[str, str]) -> Any:
     if field in REFERENCES:
         return keys[value] if value else None

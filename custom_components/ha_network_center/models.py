@@ -20,7 +20,6 @@ GENERIC_HOST_NAMES = frozenset({
     "linux", "android", "espressif", "private", "network device",
 })
 
-
 def named_by_mac(name: str) -> bool:
     """Whether a name is a MAC address: an equipment added before any source named it."""
     return bool(_MAC_NAME.fullmatch(name.strip()))

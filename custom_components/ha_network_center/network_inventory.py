@@ -16,9 +16,19 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, REPORT_REVIEWS
-from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, registered_trackers, suggested_sources, tracker_router
+from .discovery import (
+    EXCLUDED_DEVICES,
+    declared_addresses,
+    device_macs,
+    hardware_identity,
+    names_its_tool,
+    registered_trackers,
+    suggested_sources,
+    tracker_router,
+)
 from .equipment_edits import edited_record, still_referenced, tracking
 from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
+from .models import meaningful_hostname
 from .network_sources import bssid as parse_bssid
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
@@ -219,13 +229,15 @@ def _tracked_address(state: Any, dev: Any) -> str | None:
 
 def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, members: list[Any], trackers: list[str]) -> None:
     """Add a registry device's identity facts, tracker reports and providers to its row."""
-    # Child devices carry no hardware identity: reading it would only return defaults
-    # and a Core deprecation warning.
-    for field in () if isinstance(dev, dr.ChildDeviceEntry) else ("manufacturer", "model"):
-        if isinstance(value := getattr(dev, field, None), str) and value:
-            fact = {"field": field, "value": readable(value), "source": "registry", "report": dev.name or dev.id}
-            if fact not in item["identity"]:
-                item["identity"].append(fact)
+    if not item["node"] and getattr(dev, "name_by_user", None):
+        item["named"] = True
+    if names_its_tool(hass, dev):
+        # Kept to correct the identity an earlier version read from the tool.
+        item["tools"] = sorted({*item.get("tools", ()), readable(dev.manufacturer).strip()})
+    for field, stated in hardware_identity(hass, dev).items():
+        fact = {"field": field, "value": readable(stated), "source": "registry", "report": dev.name or dev.id}
+        if fact not in item["identity"]:
+            item["identity"].append(fact)
     cameras = [e for e in members if e.domain == "camera" and not getattr(e, "disabled_by", None)]
     for camera in cameras[:1]:
         item["identity"].append({"field": "type", "value": "camera", "source": camera.platform, "report": dev.name or dev.id})
@@ -462,6 +474,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
     if removed.removed:
         _leave_out(rows, owners, removed, aside)
     _mark_conflicts(hass, rows, owners)
+    _gather_reports(rows, owners, entry.options.get(REPORT_REVIEWS, {}))
     return rows
 
 
@@ -530,6 +543,98 @@ def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], own
                 rows[key]["conflict"] = True
 
 
+def _gather_reports(rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]], reviews: Mapping[str, Mapping[str, Any]]) -> None:
+    """Tell apart one new device that several integrations report from an address several devices claim.
+
+    A MAC address belongs to one device. New rows linked by the addresses they share are one
+    device when one of them carries all of these addresses: that row stands for the device and
+    each other one names it in ``same_as``. The device is named after its most telling report.
+    A configured or ignored row, a report the administrator took apart, or addresses that no
+    single row carries together keep the ambiguity, for the administrator to settle.
+    """
+    holders: dict[str, set[str]] = defaultdict(set)
+    for key, row in rows.items():
+        for ip in network_addresses(row):
+            holders[ip].add(key)
+    done: set[str] = set()
+    for start in sorted(rows):
+        if start in done:
+            continue
+        linked, pending = {start}, [start]
+        while pending:
+            for mac in rows[pending.pop()]["macs"]:
+                pending.extend(owners[mac] - linked)
+                linked |= owners[mac]
+        done |= linked
+        # A record that only the alternate view lists (a HomeKit bridge) is not a report of the device.
+        members = [rows[key] for key in sorted(linked) if not rows[key].get("optional_kind")]
+        if len(members) < 2 or any(member["node"] or member["policy"] != "review" for member in members):
+            continue
+        decided = [reviews[member["key"]] for member in members if member["key"] in reviews]
+        if any(review["status"] != "confirmed" for review in decided) or len({review["owner"] for review in decided}) > 1:
+            continue
+        addresses = {mac for member in members for mac in member["macs"]}
+        complete = [member for member in members if set(member["macs"]) == addresses]
+        if not complete:
+            continue
+        # The row that stands for the device is chosen on what lasts (never on what a tracker says
+        # now), so that its key holds from one reading to the next: a device of Home Assistant
+        # first, one that has a tracker before the others, then the best name.
+        _, main = min(((not member["device"], not member["trackers"], _telling(member, ())), member) for member in complete)
+        facts = [fact for member in members for fact in member["identity"]]
+        _, main["name"] = min((_telling(member, facts), member["name"]) for member in members)
+        group = {member["key"] for member in members}
+        for member in members:
+            member["conflict"] = False
+            member["ip_conflict"] = any(holders[ip] - group for ip in network_addresses(member))
+            if member is not main:
+                member["same_as"] = main["key"]
+
+
+def _telling(row: Mapping[str, Any], facts: Collection[Mapping[str, Any]]) -> tuple[int, int, str, str]:
+    """How well the name of a report tells its device, the best first; ``facts`` are those of every report.
+
+    A name given by hand comes first, then the host name the device gives, then any other
+    name, then its manufacturer's, then a generic default or a name made of its address.
+    """
+    name = row["name"].strip().casefold()
+    bare = re.sub(r"[^0-9a-f]", "", name)
+    if row.get("named"):
+        rank = 0
+    elif not meaningful_hostname(name) or private_ipv4(name) or any(mac.replace(":", "")[6:] in bare for mac in row["macs"]):
+        rank = 4
+    elif any(fact["field"] == "hostname" and str(fact["value"]).strip().casefold() == name for fact in facts):
+        rank = 1
+    elif any(fact["field"] == "manufacturer" and str(fact["value"]).strip().casefold().startswith(name) for fact in facts):
+        rank = 3
+    else:
+        rank = 2
+    return rank, -len(name), name, row["key"]
+
+
+def _gathered(row: dict[str, Any]) -> None:
+    """Complete the row of a new device with what each of its reports says: one device, all its sources."""
+    parts = [row, *row["reports"]]
+
+    def together(field: str) -> list[Any]:
+        found: list[Any] = []
+        for part in parts:
+            found.extend(value for value in part.get(field, ()) if value not in found)
+        return found
+    for field in ("sources", "identity", "address_gaps", "seen_now", "macs_now"):
+        row[field] = together(field)
+    for field in ("providers", "trackers", "ips"):
+        row[field] = sorted(together(field))
+    row["ip_sources"] = {ip: list(dict.fromkeys(source for part in parts for source in part.get("ip_sources", {}).get(ip, ())))
+                         for ip in row["ips"]}
+    row["ip_rank"] = {ip: min(part["ip_rank"][ip] for part in parts if ip in part.get("ip_rank", {}))
+                      for ip in row["ips"] if any(ip in part.get("ip_rank", {}) for part in parts)}
+    row["observations"] = {source: max(part["observations"][source] for part in parts if source in part.get("observations", {}))
+                           for source in {source for part in parts for source in part.get("observations", {})}}
+    if located := [part["located_at"] for part in parts if part.get("located_at")]:
+        row["located_at"] = max(located)
+
+
 def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, Any]:
     aside: list[dict[str, Any]] = []
     rows = inventory_rows(hass, entry, neighbors, aside)
@@ -538,6 +643,16 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
     for key, review in reviews.items():
         if key in rows and review["owner"] in rows and not rows[key]["node"]:
             rows[key]["report_review"] = review
+    # A report confirmed for an equipment brings along the other reports of the same device.
+    devices: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows.values():
+        if main := row.get("same_as"):
+            devices[main].append(row)
+    for main, reports in devices.items():
+        device = [rows[main], *reports]
+        if decided := next((report["report_review"] for report in device if report.get("report_review")), None):
+            for report in device:
+                report.setdefault("report_review", {**decided, "auto": True})
     return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
             "arp_available": neighbors is not None,
             # The rows of the removed devices, for the monitor alone: no view shows them.
@@ -565,6 +680,11 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
             else:
                 rows.append(r)
             continue
+        if r.get("same_as") in by_key:
+            # Another report of a new device: its row holds them all, and one answer is for all.
+            r["report_review"] = {"owner": r["same_as"], "status": "confirmed", "auto": True}
+            by_key[r["same_as"]]["reports"].append(r)
+            continue
         owners = set().union(*(configured[m] for m in r["macs"]))
         if r["policy"] == "review" and not r.get("optional_kind") and len(owners) == 1:
             owner = by_key[next(iter(owners))]
@@ -575,13 +695,22 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
                 owner["reports"].append(r)
                 continue
         rows.append(r)
+    for r in rows:
+        if r["reports"] and not r["node"]:
+            _gathered(r)
     mac_counts = Counter(m for r in rows for m in r["macs"])
     ip_counts = Counter(ip for r in rows for ip in {ip for source in [r, *r["reports"]] for ip in network_addresses(source)})
     for r in rows:
         r["shared_macs"] = [m for m in r["macs"] if mac_counts[m] > 1]
         r["conflict"] = bool(r["shared_macs"])
         r["ip_conflict"] = any(ip_counts[ip] > 1 for source in [r, *r["reports"]] for ip in network_addresses(source))
-    # Multi-interface devices can link several shared addresses. List each record once.
+    _group_shared(rows)
+    _suggest_interfaces(rows)
+    return {**{key: value for key, value in snapshot.items() if key != "set_aside"}, "rows": rows}
+
+
+def _group_shared(rows: Sequence[dict[str, Any]]) -> None:
+    """Name on each record the addresses that link it to others: a multi-interface device can link several of them."""
     members = defaultdict(list)
     for r in rows:
         for mac in r["shared_macs"]:
@@ -601,8 +730,6 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
                     pending.extend(r["shared_macs"])
         for r in group.values():
             r["mac_group"] = ", ".join(sorted(addresses))
-    _suggest_interfaces(rows)
-    return {**{key: value for key, value in snapshot.items() if key != "set_aside"}, "rows": rows}
 
 
 INFRASTRUCTURE_TYPES = frozenset({"gateway", "router", "switch", "access_point"})
@@ -673,11 +800,10 @@ def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], rows: Mappi
 
 
 def _check_target(item: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]], target: str | None) -> None:
-    """Refuse an association with another record unless it is a configured, compatible one."""
+    """Refuse an association with another record unless it is one of the equipment in the tree."""
     if target and target != item["node"]:
         other = rows.get(target)
-        if (not other or not other["node"] or item["node"] or other["device"]
-                or other["macs"] and not set(other["macs"]).intersection(item["macs"])):
+        if not other or not other["node"] or other["policy"] == "ignore" or item["node"]:
             raise ValueError("invalid_association")
     # A shared MAC with several owners is resolved only on the record that already holds the device.
     if item["conflict"] and (target != item["node"] or not item["device"]):
@@ -685,14 +811,17 @@ def _check_target(item: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]
 
 
 def adopt_router_tracker(hass: HomeAssistant, records: Collection[Mapping[str, Any]], record: dict[str, Any],
-                         state: Any = None) -> bool:
+                         state: Any = None, reported: str | None = None) -> bool:
     """Declare a record's adopted tracker as its router tracker, so the client joins its router's network.
+
+    ``reported`` is the tracker of another report of the same device, used when the record
+    adopted none.
 
     Nothing changes for a record that already declares a router tracker or a place in the
     tree, or when the reporting router cannot be told apart. The link medium comes from a
     present client's report and never replaces a declared one.
     """
-    tracker = record.get("inventory_tracker")
+    tracker = record.get("inventory_tracker") or reported
     if not tracker or record.get("router_tracker") or record.get("parent_id") or record.get("is_root"):
         return False
     router = tracker_router(hass, records, tracker, record.get("node_id"))
@@ -715,13 +844,19 @@ def fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[st
         # A Wi-Fi listener's tracker belongs to the listener, never to the client's device:
         # it is read with the attached reports and is not adopted.
         registry = er.async_get(hass)
-        trackers = [tracker for tracker in item["trackers"] if not is_listener_tracker(registry.async_get(tracker))]
-        if len(trackers) == 1 and not record.get("inventory_tracker"):
-            tracker = trackers[0]
+        found = {tracker: registry.async_get(tracker) for tracker in item["trackers"]}
+        others = [tracker for tracker, entity in found.items() if not is_listener_tracker(entity)]
+        # The tracker a record adopts is one of its own device; the single one of another
+        # report still tells the router that lists the client.
+        reports = {report["device"] for report in item.get("reports", ()) if report["device"]} - {item["device"]}
+        own = [tracker for tracker in others if getattr(found[tracker], "device_id", None) not in reports]
+        if len(own or others) == 1 and not record.get("inventory_tracker"):
+            tracker = (own or others)[0]
             state = hass.states.get(tracker)
             if state and state.attributes.get("source_type") == "router":
-                record["inventory_tracker"] = tracker
-                adopt_router_tracker(hass, entry.data.get("nodes", ()), record, state)
+                if own:
+                    record["inventory_tracker"] = tracker
+                adopt_router_tracker(hass, entry.data.get("nodes", ()), record, state, tracker)
     if item["macs"] and not item["conflict"]:
         record["mac_addresses"] = item["macs"]
     if not item["ip_conflict"] and not record.get("ip") and len(item["ips"]) == 1:
@@ -740,6 +875,12 @@ def decision(hass: HomeAssistant, entry: ConfigEntry, request: Mapping[str, Any]
         raise ValueError("inventory_changed")
     if "report_action" in request:
         return _report_decision(entry, current, rows, item, request)
+    if main := item.get("same_as"):
+        # One of the reports of a new device: the answer is for the device.
+        item = rows[main]
+    if reports := [row for row in rows.values() if row.get("same_as") == item["key"]]:
+        item = {**item, "reports": reports}
+        _gathered(item)
     target = request.get("target") or item["node"]
     if review := item.get("report_review"):
         if review["status"] == "confirmed" or target == review["owner"]:
@@ -749,20 +890,49 @@ def decision(hass: HomeAssistant, entry: ConfigEntry, request: Mapping[str, Any]
     policy = request["policy"]
     uid = target or str(uuid4())
     record = dict(records.get(uid, {"node_id": uid, "name": item["name"][:120]}))
+    roles = sorted(set(request["publish"]))
+    if "presence" in roles and item["trackers"]:
+        raise ValueError("existing_tracker")
+    if target and target != item["node"]:
+        return _associated(hass, entry, item, records, record, roles)
     fill_from_evidence(hass, entry, item, record)
     if policy == "ignore" and still_referenced(entry.data.get("observer_node_id"), records, [uid]):
         raise ValueError("inventory_in_use")
     record = edited_record(record, {"tracking": policy})
-    roles = sorted(set(request["publish"]))
-    if "presence" in roles and item["trackers"]:
-        raise ValueError("existing_tracker")
     record["inventory_entities"] = roles
     records[uid] = NODE(record)
     if len(records) > MAX_NODES:
         raise ValueError("invalid_topology")
+    return keyed(list(records.values())), _settled_options(entry, item)
+
+
+def _settled_options(entry: ConfigEntry, item: Mapping[str, Any]) -> dict[str, Any]:
+    """The options once a device joined the tree: no review of it is left, nor its exclusion of an earlier version."""
     options = dict(entry.options)
     if item["key"] in options.get(REPORT_REVIEWS, {}):
         options[REPORT_REVIEWS] = {k: v for k, v in options[REPORT_REVIEWS].items() if k != item["key"]}
     if item["device"] in options.get(EXCLUDED_DEVICES, ()):
         options[EXCLUDED_DEVICES] = [v for v in options[EXCLUDED_DEVICES] if v != item["device"]]
+    return options
+
+
+def _associated(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[str, Any], records: dict[str, dict[str, Any]],
+                record: dict[str, Any], roles: Collection[str]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Join a new device to configured equipment, which takes its MAC addresses and keeps all it has.
+
+    The equipment keeps its tracking, its published entities, its Home Assistant device and its
+    sources; it only gains what it lacks, and the entities the request publishes. The device of
+    the new row then becomes a report of the equipment, and so do the other reports of the same
+    device, by their addresses.
+    """
+    kept = {**record}
+    if not record.get("device_id"):
+        fill_from_evidence(hass, entry, item, record)
+    record["mac_addresses"] = sorted({*kept.get("mac_addresses", ()), *item["macs"]})
+    if roles:
+        record["inventory_entities"] = sorted({*kept.get("inventory_entities", ()), *roles})
+    options = _settled_options(entry, item)
+    if item["device"] and record.get("device_id") != item["device"]:
+        options[REPORT_REVIEWS] = {**options.get(REPORT_REVIEWS, {}), item["key"]: {"owner": record["node_id"], "status": "confirmed"}}
+    records[record["node_id"]] = NODE(record)
     return keyed(list(records.values())), options

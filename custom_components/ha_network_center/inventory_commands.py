@@ -270,6 +270,13 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
                 elif tracking_of(prior) != tracking_of(record):
                     record_change(hass, entry.entry_id, "tracking_changed", key=record["node_id"], name=record["name"],
                                   sources=["panel"], node=record["node_id"], before=tracking_of(prior), after=tracking_of(record))
+            if (target := change.get("target")) and target in prior_records and target != change["key"]:
+                # A new device joined this equipment: told like the report an administrator attaches.
+                owner = next(row for row in records if row["node_id"] == target)
+                subject = dr.async_get(hass).async_get(change["key"])
+                record_change(hass, entry.entry_id, "review_confirmed", key=target, node=target, name=owner["name"],
+                              device=owner.get("device_id"), sources=["manual"],
+                              after=(subject.name_by_user or subject.name) if subject else change["key"].removeprefix("mac:"))
             _LOGGER.info("Applied network inventory decision: policy=%s, optional_entities=%d",
                          change["policy"], len(change["publish"]))
     result = presentation(scanned or inventory_preview(hass, entry, neighbors), msg["include_optional"])

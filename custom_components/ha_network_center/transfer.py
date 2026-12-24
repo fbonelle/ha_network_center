@@ -47,7 +47,7 @@ from .radio_changes import MAX_SEEN
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .thresholds import THRESHOLDS
 from .thresholds import updated as updated_thresholds
-from .tree_yaml import KEY, keyed, pack, unpack
+from .tree_yaml import KEY, keyed, meaning, pack, unpack
 from .wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
 
 if TYPE_CHECKING:
@@ -251,7 +251,8 @@ def prepare_import(current: Mapping[str, Any], incoming: Mapping[str, Any], mode
     observer = UUID(document["observer_node_id"]) if document["observer_node_id"] else None
     if observer is not None and observer not in topology.nodes:
         raise ValueError("Unknown observer")
-    updated = [node_id for node_id in before.keys() & after.keys() if before[node_id] != after[node_id]]
+    updated = [node_id for node_id in before.keys() & after.keys()
+               if before[node_id] != after[node_id] and meaning(before[node_id]) != meaning(after[node_id])]
     diff = {
         "added": len(after.keys() - before.keys()),
         "removed": len(before.keys() - after.keys()),
@@ -272,8 +273,8 @@ def import_changes(before: Mapping[str, Any], after: Mapping[str, Any], updated:
         return str(record.get("name") or "")
     rows: list[dict[str, Any]] = [{"kind": "added", "name": name(after[uid])} for uid in after.keys() - before.keys()]
     for uid in updated:
-        fields = sorted(key for key in before[uid].keys() | after[uid].keys()
-                        if key != "yaml_key" and before[uid].get(key) != after[uid].get(key))
+        old, new = meaning(before[uid]), meaning(after[uid])
+        fields = sorted(key for key in old.keys() | new.keys() if key != "yaml_key" and old.get(key) != new.get(key))
         rows.append({"kind": "updated", "name": name(after[uid]), "fields": fields})
     rows += [{"kind": "removed", "name": name(before[uid])} for uid in before.keys() - after.keys()]
     order = {"added": 0, "updated": 1, "removed": 2}

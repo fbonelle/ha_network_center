@@ -298,7 +298,11 @@ class InventoryRecordDialog {
         detail: privateAddresses(row) ? r.private_mac : undefined, tone: "warning"}
       : {label: r.fact_mac, value: a.unknown});
     facts.push({label: r.fact_address, value: row.ips.join(", ") || a.never_seen});
-    facts.push({label: r.fact_sources, value: this.host.sourceNames(row).join(", ") || r.none});
+    // Several integrations report this new device: one record, and one answer for all of them.
+    const language = this.host.hass()?.language;
+    const joined = !row.node && row.reports?.length ? row.reports.length + 1 : 0;
+    facts.push({label: r.fact_sources, value: this.host.sourceNames(row).join(", ") || r.none,
+      detail: joined ? formatTopologyMessage(pluralText(pluralForms(r, "joined"), language, joined), language ?? "en", {count: joined}) : undefined});
     return shellFacts(facts);
   }
 
@@ -420,8 +424,10 @@ class InventoryRecordDialog {
     const r = m.record;
     const shell = this.shell!;
     const staged = this.stage(row);
-    const candidates = this.host.rows().filter(other => other.node && !other.device && other.key !== row.key
-      && other.key !== row.report_review?.owner && (!other.macs.length || other.macs.some(mac => row.macs.includes(mac))));
+    // Any equipment of the tree can take the device; an address several records claim is settled on them first.
+    const collator = new Intl.Collator(this.host.hass()?.language, {numeric: true});
+    const candidates = row.conflict ? [] : this.host.rows().filter(other => other.node && other.policy !== "ignore"
+      && other.key !== row.key && other.key !== row.report_review?.owner).sort((x, y) => collator.compare(x.name, y.name));
     // An address next to one of a configured router, switch or access point: probably
     // another interface of it, offered as one press.
     const near = row.suggested_owner ? this.host.rows().find(other => other.key === row.suggested_owner) : undefined;
@@ -477,11 +483,13 @@ class InventoryRecordDialog {
     associateDetail.className = "nc-choice-detail";
     const select = document.createElement("select");
     select.add(new Option(r.choose, ""));
-    for (const other of candidates) select.add(new Option(other.name, other.key));
+    // Two devices often share a name: the address tells them apart.
+    for (const other of candidates) select.add(new Option([other.name, inventoryAddress(other)].filter(Boolean).join(" · "), other.key));
     select.value = staged.target;
     select.onchange = () => { staged.target = select.value; this.render(); };
     associateDetail.append(shellField(r.associate_with, select));
-    choice("associate", r.fate_associate, candidates.length ? r.fate_associate_hint : r.fate_associate_none,
+    choice("associate", r.fate_associate, candidates.length ? r.fate_associate_hint
+      : row.conflict ? r.invalid_association_text : r.fate_associate_none,
       associateDetail, !candidates.length);
     choice("ignore", r.fate_ignore, r.fate_ignore_hint);
     // A device something sees now would come back at once: only ignoring it keeps it out.

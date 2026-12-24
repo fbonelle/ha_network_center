@@ -260,8 +260,10 @@ def unique_address(row: Mapping[str, Any], reports: Iterable[Mapping[str, Any]],
 
 
 def identity_facts(reports: Iterable[Mapping[str, Any]], info: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Gather the identity claims of the reports with the advertised services and MAC vendor."""
-    facts = [fact for report in reports for fact in report["identity"]]
+    """Gather the identity claims of the reports, each once, with the advertised services and MAC vendor."""
+    facts: list[dict[str, Any]] = []
+    for report in reports:
+        facts.extend(fact for fact in report["identity"] if fact not in facts)
     for source, values in info.items():
         fields = values if source == "ssdp" else [("vendor" if source == "oui" else "service", value) for value in values]
         facts.extend({"field": field, "value": value, "source": source} for field, value in fields)

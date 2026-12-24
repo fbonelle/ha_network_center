@@ -710,6 +710,9 @@ const designStyles = `
   .inventory-results {max-block-size:55dvh;overflow:auto;overscroll-behavior:contain}
   .inventory-results section {padding:.6rem;border-bottom:1px solid var(--divider-color)}
   .inventory-groups {display:flex;flex-wrap:wrap;gap:.5rem}
+  /* The categories, the search, the filters and the list keep the same distance from one another. */
+  .inventory-main {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .inventory-main > :is(input,div,details,p,section) {margin-block:0}
   .inventory-groups button[aria-pressed=true] {outline:2px solid var(--primary-color)}
   /* Closed sections of Configuration share one row height: the 56 px summary, nothing more. */
   .operation > details {padding:0}

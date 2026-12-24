@@ -156,6 +156,9 @@ runtime) says nothing about the network: leave it out. Keep the readings that fi
 level A, and list the device classes that do in `MEASUREMENT_PROVIDERS`, so that **Network
 sources** names the integration and says what it can measure before anything is bound.
 
+A supervisor that registers a device for each host gives its own name as the manufacturer. Nothing is to be added for
+it: a manufacturer that is the name of an integration whose manifest declares a `service` is not taken for a maker.
+
 Worked example: [Glances](https://www.home-assistant.io/integrations/glances/) and
 [Network UPS Tools](https://www.home-assistant.io/integrations/nut/) were walked through this
 guide. Level A already fitted: a Glances interface rate (`data_rate`, Mbit/s) is the traffic of
