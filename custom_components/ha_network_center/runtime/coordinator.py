@@ -260,6 +260,14 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # BSSIDs the clients report that complete a declared radio without ambiguity: the
         # address reading writes them into the records.
         self.radio_fills: list[dict[str, Any]] = []
+        # The access points the routers name and no record answers to: those the address reading
+        # writes for certain, those an administrator does not know, what each client's router
+        # names, the last answers while they can be undone, and the counts last traced.
+        self.ap_fills: list[dict[str, Any]] = []
+        self.access_points_left: frozenset[tuple[str, str]] = frozenset()
+        self._unknown_aps: dict[UUID, str] = {}
+        self.ap_answers: dict[str, dict[str, Any]] = {}
+        self._ap_questions_told: Counter[str] = Counter()
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)
         # Set by the integration setup: follows the addresses and the hardware identity.
@@ -646,6 +654,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._ports, self._path_rates = readings.ports, readings.path_rates
         self._detected_links = readings.detected_links
         self.radio_fills = readings.radio_fills
+        self.ap_fills, self._unknown_aps = readings.ap_fills, readings.unknown_aps
         return readings, changes, old_ids
 
     def _apply_settings(self) -> None:
@@ -715,6 +724,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             address_plans=self._address_plans(), address_findings=self.address_findings,
             access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
+            unknown_access_points=readings.ap_questions,
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),

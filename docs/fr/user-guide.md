@@ -275,7 +275,7 @@ Les appareils ignorés ont une seule liste, **Inventaire → Ignorés** : elle c
 
 ### Onglet Administration
 
-**Administration** est l’atelier du réseau, en cinq sections avec leurs comptes : **À faire** rassemble ce qui attend une décision, une carte chacun avec son action, qui s’ouvre dans une fenêtre par-dessus Administration : les destinataires qui n’ont pas reçu leurs [alertes](#alertes), les alertes qui ne quittent pas Home Assistant, les équipements qui ne répondent plus depuis plusieurs jours (3 par défaut, réglable dans **Configuration → Supervision**), avec **Éteints exprès…**, les **Appareils à placer** (clients Wi-Fi sans borne connue, clients vus en filaire sans savoir où, appareils dont personne ne connaît la liaison), les déclarations Wi-Fi contredites par le routeur, les appareils en attente dans l’inventaire et les sources réseau à vérifier. Les autres cartes d’**À faire** (adresses manquantes, noms à donner, bornes à compléter, plan d’adressage, sources supprimées dans Home Assistant) sont décrites plus bas, chacune avec son sujet.
+**Administration** est l’atelier du réseau, en cinq sections avec leurs comptes : **À faire** rassemble ce qui attend une décision, une carte chacun avec son action, qui s’ouvre dans une fenêtre par-dessus Administration : les destinataires qui n’ont pas reçu leurs [alertes](#alertes), les alertes qui ne quittent pas Home Assistant, les équipements qui ne répondent plus depuis plusieurs jours (3 par défaut, réglable dans **Configuration → Supervision**), avec **Éteints exprès…**, les [bornes nommées par un routeur](#une-borne-nommée-par-le-routeur) sans fiche correspondante, les **Appareils à placer** (clients Wi-Fi sans borne connue, clients vus en filaire sans savoir où, appareils dont personne ne connaît la liaison), les déclarations Wi-Fi contredites par le routeur, les appareils en attente dans l’inventaire et les sources réseau à vérifier. Les autres cartes d’**À faire** (adresses manquantes, noms à donner, bornes à compléter, plan d’adressage, sources supprimées dans Home Assistant) sont décrites plus bas, chacune avec son sujet.
 
 **Équipements** liste tous les équipements configurés, de la racine vers les clients, avec ce à quoi ils sont rattachés, leur suivi, leur source de présence et leurs réglages propres ; un équipement sans parent déclaré nomme la borne sous laquelle une observation le place, avec l’origine de ce rattachement, ou le réseau de son routeur ; un nom ouvre son éditeur, et une sélection se rattache à un autre équipement avec **Rattacher à…**, change de suivi ou passe en maintenance en une fois ; **Supprimer…** [supprime la sélection](#supprimer-un-équipement). La barre de sélection reste en bas de la vue pendant que la table défile. Sous un commutateur, le rattachement ne propose pas de liaison Wi-Fi. **Ajouter** part de l’inventaire, qui rassemble les appareils Home Assistant, les traceurs du routeur et les baux DHCP, ou d’une fiche vierge. Un appareil ajouté depuis l’inventaire avec son traceur du routeur rejoint aussitôt le réseau de son routeur, avec ce traceur pour présence, et attend parmi les appareils à placer.
 
@@ -422,7 +422,7 @@ Dans **Configuration → Sources réseau → Entités Wi-Fi de Home Assistant**,
 
 ![Inventaire des sources Wi-Fi](../screenshots/wifi-sources-fr.jpg)
 
-Pour un client Wi-Fi, vous pouvez sélectionner un capteur dont l’état est le BSSID actuel. Sur chaque routeur ou borne, déclarez ses radios et leurs BSSID dans [Radios et réseaux Wi-Fi](#radios-et-réseaux-wi-fi-dune-borne). Les traceurs de certaines intégrations désignent aussi la borne d’un client Wi-Fi, cherchée dans la branche déclarée du routeur : TP-Link Router et FRITZ!Box Tools par son nom (celui de la fiche, ou son **Nom de la borne indiqué par le routeur**), UniFi Network par son adresse MAC. Quand les deux sources sont disponibles, elles doivent désigner la même borne. Adaptez la durée de validité à la fréquence des relevés.
+Pour un client Wi-Fi, vous pouvez sélectionner un capteur dont l’état est le BSSID actuel. Sur chaque routeur ou borne, déclarez ses radios et leurs BSSID dans [Radios et réseaux Wi-Fi](#radios-et-réseaux-wi-fi-dune-borne). Les traceurs de certaines intégrations désignent aussi la borne d’un client Wi-Fi, cherchée dans la branche déclarée du routeur : TP-Link Router et FRITZ!Box Tools par son nom (celui de la fiche, ou son **Nom de la borne indiqué par le routeur**, un nom par ligne), UniFi Network par son adresse MAC. Quand aucune fiche ne correspond, la [question vous est posée](#une-borne-nommée-par-le-routeur). Quand les deux sources sont disponibles, elles doivent désigner la même borne. Adaptez la durée de validité à la fréquence des relevés.
 
 Le diagramme et la vue Wi-Fi affichent les associations observées. La présence sur un routeur indique le réseau du client. Un relevé manquant expire et un parent configuré reste prioritaire. Ces observations ne modifient ni la disponibilité des appareils ni les incidents.
 
@@ -528,6 +528,20 @@ La même fenêtre, **Placer les appareils**, demande où sont rattachés les app
 Un client sans liaison déclarée que le routeur voit en filaire reçoit une autre question : où il est branché, avec son routeur et les switchs déclarés sous lui, ou un autre routeur ou switch, jamais une borne Wi-Fi, et le rattache en filaire ; **En Wi-Fi** dit qu’il est finalement en Wi-Fi. Un client déclaré en Wi-Fi garde la question de la borne, car un routeur voit en filaire les clients d’une borne extérieure à son maillage. Un client que son routeur ne signale plus reste sur le réseau de ce routeur, compté avec les absents, et est proposé de nouveau à son retour.
 
 ![Clients de démonstration sans borne connue](../screenshots/waiting-placement-fr.png)
+
+### Une borne nommée par le routeur
+
+Certains routeurs disent quelle borne sert chaque appareil, par un nom à eux (`fritz.box`) ou par son adresse MAC. Quand aucune fiche ne lui correspond, une seule question règle tous ses appareils d’un coup : **Borne à reconnaître**, dans **Administration → À faire**, dans la vue d’ensemble, dans l’onglet Wi-Fi et dans la fiche de chaque appareil qui y est relié. Ces appareils quittent alors **Appareils à placer**.
+
+La fenêtre nomme la borne, les appareils qui y sont reliés et la fiche la plus probable, avec la raison : sa fiche porte cette adresse MAC ou ce nom, des appareils reliés y sont déjà déclarés, l’[écouteur Wi-Fi](#écouteurs-wi-fi) les y entend, ou c’est la seule borne qui reste. Rien n’est choisi pour vous :
+
+- **La fiche proposée**, ou **Autre borne…** : n’importe quelle borne, box ou routeur du réseau de ce routeur. Un simple appareil peut aussi être choisi, et la fenêtre dit que sa fiche deviendra une borne.
+- **Une borne qui n’a pas encore de fiche…** ouvre une nouvelle fiche où ce que l’on sait d’elle est déjà rempli.
+- **Je ne sais pas, ne plus demander** : ses appareils restent sur le réseau du routeur. La fiche de chacun propose toujours **Indiquer la borne…**.
+
+Le nom de votre fiche ne change pas : le nom donné par le routeur est retenu à côté, et s’affiche dans la fiche sous **Nom donné par le routeur**, avec **Corriger…**. Une fiche peut porter plusieurs noms. **Annuler** revient sur la réponse juste après, et le Journal la garde.
+
+**Le plus souvent, rien n’est demandé.** Quand l’intégration de votre routeur donne aussi l’adresse MAC de ses bornes, comme TP-Link Router et UniFi Network, la fiche qui porte cette adresse est reconnue toute seule. Un nom appris ainsi est écrit dans la fiche à la lecture d’adresses suivante, et le Journal le dit.
 
 ### Liaison détectée
 

@@ -298,8 +298,10 @@ try {
       assert.equal(result,"passed",`Tracking window from a record (${language}): ${result}`);
     }
     // The alerts from what is to do about them to the record of an equipment, then the answers
-    // about a new device that is probably one already known, wide and at phone width.
-    for (const [language,width,shot,check] of [["en",1050,"administration","alerting"],["fr",390,"administration","alerting"],["en",390,"known","answers"],["fr",1050,"known","answers"]]) {
+    // about a new device that is probably one already known, and those about the access points a
+    // router names, wide and at phone width.
+    for (const [language,width,shot,check] of [["en",1050,"administration","alerting"],["fr",390,"administration","alerting"],["en",390,"known","answers"],["fr",1050,"known","answers"],
+      ["en",1050,"accesspoint","answers"],["fr",390,"accesspoint","answers"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
       url.searchParams.set("language",language);
@@ -333,7 +335,7 @@ try {
     // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-      "wifientities","effect","bulkeffect","linkquestion","pasted","removal","removebranch","uses","known","joined",
+      "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
       // constellation for its contrast, its stage and targets having their own check below).
       "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation"];
@@ -379,7 +381,7 @@ try {
     // narrowest width with text twice as large; German for the statuses of the device list.
     await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
     for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]]]) {
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
       for (const language of languages) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
@@ -415,7 +417,7 @@ try {
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined"]) {
+      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

@@ -406,49 +406,51 @@ function lanTopologyRecordLocationFacts(this: LanTopologyView, node: TopologyNod
   const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
   if (lastAp) facts.add(this.messages.wifi_last_known, lastAp.name,
     node.last_wifi_at == null ? "" : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000));
+  // A command of the record under the value it belongs to.
+  const offer = (label: string, act: () => void) => {
+    if (!this.manage && !this.config.editable) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary-action";
+    button.textContent = label;
+    button.disabled = this.busy;
+    button.onclick = act;
+    facts.last()?.append(" ", button);
+  };
+  // Its router names the access point, and no record answers to that name: one answer places
+  // this client and all the others linked to it.
+  const named = node.unknown_access_point && this.snapshot?.unknown_access_points?.find(item => item.node_ids.includes(node.node_id));
+  if (named) {
+    facts.add(this.messages.waiting_placement.access_point_label, node.unknown_access_point!, this.messages.unknown_ap.record_note);
+    if (named.state !== "certain") offer(this.messages.unknown_ap.action, () => this.openAccessPoints([named]));
+  }
+  // The names its router gives an access point, beside its own.
+  if (node.reported_ap_names?.length) {
+    facts.add(this.messages.unknown_ap.reported_label, node.reported_ap_names.join(", "));
+    offer(this.messages.unknown_ap.correct, () => {
+      const now = this.snapshot?.nodes.find(item => item.node_id === node.node_id);
+      if (now) this.openAccessPoints(accessPointCorrections(this.snapshot!, now));
+    });
+  }
   // A Wi-Fi client its router places on its network without naming the access point: the
   // record says so and offers the same question as the clients to place.
-  if (!ap && !lastAp && !parent && router && node.link === "wifi" && !node.access_point_unknown) {
+  if (!ap && !lastAp && !parent && router && node.link === "wifi" && !node.access_point_unknown && !named) {
     const waiting = this.messages.waiting_placement;
     facts.add(waiting.access_point_label, waiting.not_reported_by_router);
-    if (this.manage || this.config.editable) {
-      const choose = document.createElement("button");
-      choose.type = "button";
-      choose.className = "secondary-action";
-      choose.textContent = waiting.choose;
-      choose.disabled = this.busy;
-      choose.onclick = () => this.openWaitingPlacement([node.node_id]);
-      facts.last()?.append(" ", choose);
-    }
+    offer(waiting.choose, () => this.openWaitingPlacement([node.node_id]));
   }
   // A client without a declared link that the router sees on a cable: the record says so and
   // asks where it is plugged in, never for an access point.
   if (!parent && router && seenWired(node) && !node.access_point_unknown) {
     const waiting = this.messages.waiting_placement;
     facts.add(waiting.wired_label, waiting.wired_seen);
-    if (this.manage || this.config.editable) {
-      const choose = document.createElement("button");
-      choose.type = "button";
-      choose.className = "secondary-action";
-      choose.textContent = waiting.choose_wired;
-      choose.disabled = this.busy;
-      choose.onclick = () => this.openWaitingPlacement([node.node_id]);
-      facts.last()?.append(" ", choose);
-    }
+    offer(waiting.choose_wired, () => this.openWaitingPlacement([node.node_id]));
   }
   // An accepted unknown access point stays reversible from the record.
   if (node.access_point_unknown && !node.parent_id) {
     const waiting = this.messages.waiting_placement;
     facts.add(this.messages.network_router, [router?.name, waiting.not_reported].filter(Boolean).join(" · "));
-    if (this.manage || this.config.editable) {
-      const again = document.createElement("button");
-      again.type = "button";
-      again.className = "secondary-action";
-      again.textContent = waiting.ask_again;
-      again.disabled = this.busy;
-      again.onclick = () => void this.askAccessPointAgain(node.node_id);
-      facts.last()?.append(" ", again);
-    }
+    offer(waiting.ask_again, () => void this.askAccessPointAgain(node.node_id));
   }
 
   this.recordLinkFact(node, facts);

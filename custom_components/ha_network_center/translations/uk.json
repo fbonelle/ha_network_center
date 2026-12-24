@@ -238,6 +238,7 @@
               "identity_updated": "Оновлено виробника або модель",
               "announced_name_changed": "Змінилася оголошена назва",
               "bssid_learned": "Дізнались BSSID заявленої мережі",
+              "access_point_identified": "Розпізнано точку доступу, названу роутером",
               "infra_gateway": "Типовий шлюз змінився",
               "infra_gateway_mac": "MAC шлюзу змінилася",
               "infra_dhcp_server": "Сервер DHCP змінився",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "SSID, що транслюються (по одному на рядок)",
               "radio_bssids": "BSSID радіо (через пробіл)",
-              "reported_ap_name": "Назва точки доступу, яку повідомляє роутер",
+              "reported_ap_name": "Назва точки доступу, яку повідомляє роутер (по одному на рядок)",
               "network_max_age": "Дійсність мережевого спостереження (секунди)",
               "wifi_subnets": "Підмережі клієнтів Wi-Fi (IPv4 CIDR, через пробіл)",
               "lan_subnets": "Підмережі LAN, які маршрутизує цей пристрій (IPv4 CIDR)"

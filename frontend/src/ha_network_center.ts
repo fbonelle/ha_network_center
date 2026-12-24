@@ -352,6 +352,7 @@ class LanTopologyView extends HTMLElement {
     showToast: (text, follow) => this.showToast(text, follow),
     waitingNodeIds: () => this.waitingNodeIds(),
     openWaitingPlacement: ids => this.openWaitingPlacement(ids),
+    openAccessPoints: questions => this.openAccessPoints(questions),
     openRadios: nodeId => this.openRadios(nodeId),
     openPlanFindings: () => this.openPlanFindings(),
     openAssignment: ids => this.declareReserved(ids),

@@ -13,13 +13,14 @@ from homeassistant.core import CoreState, State
 from homeassistant.util.dt import utc_from_timestamp
 
 from custom_components.ha_network_center.connectors import CONNECTORS, PLAIN, connector
-from custom_components.ha_network_center.connectors.base import WIFI, WIRED, Connector, Infrastructure, Tracker, Words
+from custom_components.ha_network_center.connectors.base import WIFI, WIRED, ByMac, Connector, Infrastructure, Tracker, Words
 from custom_components.ha_network_center.model.models import Node, Source
 from custom_components.ha_network_center.model.topology import Topology
+from custom_components.ha_network_center.sources.access_points import Naming, unknown_access_points
 from custom_components.ha_network_center.sources.link_quality import tracker_reading
 from custom_components.ha_network_center.sources.network_sources import NetworkSources, client_band
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
-from custom_components.ha_network_center.sources.registry import follows_connection
+from custom_components.ha_network_center.sources.registry import follows_connection, names_by_mac
 from custom_components.ha_network_center.sources.wifi import tracker_medium, wifi_report
 
 from .examples import AP_MAC, AP_NAME, TRACKERS
@@ -136,6 +137,35 @@ class TrackerTests(TestCase):
                                   for disabled in ((), {domain})], [(str(ROUTER), str(ACCESS_POINT)), (None, None)])
 
 
+    def test_an_access_point_the_integration_knows_by_name_and_address_is_never_asked_about(self):
+        """The contract of an access point: its name and its MAC address, and its clients find it whatever its record is called."""
+        for domain, example in TRACKERS.items():
+            with self.subTest(domain=domain):
+                source, topology = connector(domain), network(name="Our own name")
+                attribute = source.tracker.access_point.attribute
+                naming = Naming(topology.nodes[CLIENT], str(ROUTER), source, "entry", example["wifi"][attribute])
+                known = self.known(domain, example["knows"])
+                self.assertEqual(known, {AP_MAC: [AP_NAME]}, "Home Assistant defines where an integration says it")
+                fills, questions = unknown_access_points(topology, [naming], lambda _entry, known=known: known, {}, ())
+                self.assertFalse([question for question in questions if question["state"] == "ask"])
+                if isinstance(source.tracker.access_point, ByMac):
+                    self.assertEqual((fills, questions), ([], []), "the address alone names it")
+                else:
+                    self.assertEqual([(fill["node_id"], fill["name"]) for fill in fills], [(str(ACCESS_POINT), AP_NAME)])
+
+    @staticmethod
+    def known(domain, example):
+        """What ``names_by_mac`` reads of an integration that has this one tracker, or this one device."""
+        module = "custom_components.ha_network_center.sources.registry."
+        hass = MagicMock()
+        hass.states.get.return_value = tracked(example["tracker"]) if "tracker" in example else None
+        entities = [SimpleNamespace(domain="device_tracker", entity_id=TRACKER, platform=domain)] if "tracker" in example else []
+        devices = [SimpleNamespace(name=example["device"], connections={("mac", AP_MAC)})] if "device" in example else []
+        with patch(module + "er.async_entries_for_config_entry", return_value=entities), patch(module + "er.async_get"), \
+                patch(module + "dr.async_entries_for_config_entry", return_value=devices), patch(module + "dr.async_get"):
+            return names_by_mac(hass, "entry")
+
+
 class FormatTests(TestCase):
     """What the format itself allows, on integrations that do not exist."""
 
@@ -145,6 +175,9 @@ class FormatTests(TestCase):
             ({"connection": "guestwifi", "frequency_band": "2.4GHz"}, WIFI, 2.4), ({"connection_type": "WLAN"}, WIFI, None),
             ({"wifi": "Main", "band": "5 GHz"}, WIFI, 5), ({"connection_type": "5 GHz-2"}, WIFI, 5), ({"band": 6}, WIFI, 6),
             ({"ssid": "Demo-Home"}, WIFI, None), ({"band": "MLO"}, None, None), ({"connection": True, "band": None}, None, None), ({}, None, None),
+            # What stands for the absence of a network names none, and a bare number says nothing of a connection.
+            ({"ssid": "<unknown ssid>"}, None, None), ({"ssid": "unknown"}, None, None), ({"ssid": "off"}, None, None), ({"ssid": 5}, None, None),
+            ({"connection": 5}, None, None), ({"connection": "2.4"}, None, None), ({"connection": "5G"}, WIFI, 5), ({"connection_type": "5"}, WIFI, 5),
         ):
             with self.subTest(attributes=attributes):
                 self.assertEqual((PLAIN.tracker.read_medium(attributes), PLAIN.tracker.read_band(attributes)), (medium, band))
@@ -159,6 +192,26 @@ class FormatTests(TestCase):
         self.assertTrue(mesh.follows_infrastructure({"device_type": "Node"}))
         self.assertFalse(mesh.follows_infrastructure({"device_type": "client"}))
         self.assertFalse(mesh.follows_infrastructure({}))
+        numbered = Tracker(link=Words("connection", {"1": WIFI}))
+        self.assertEqual((numbered.read_medium({"connection": 1}), numbered.read_medium({"connection": 2})), (WIFI, None), "its own words may be numbers")
+
+    def test_what_an_integration_leaves_out_of_its_own_attribute_is_read_in_the_common_ones(self):
+        own = Tracker(link=Words("connection", {"host": WIFI}), band=Words("radio", {"ng": 2.4}))
+        self.assertEqual(own.read_medium({"connection_type": "wired"}), WIRED)
+        self.assertEqual(own.read_band({"radio": "ng", "band": "5G"}), 2.4, "its own attribute first")
+        self.assertEqual(own.read_band({"radio": "new", "band": "5G"}), 5)
+
+    def test_equipment_may_be_told_by_what_only_clients_have(self):
+        rule = Tracker(infrastructure=Infrastructure(client_marks=frozenset({"oui", "name"})))
+        self.assertTrue(rule.follows_infrastructure({"mac": AP_MAC}))
+        self.assertFalse(rule.follows_infrastructure({"mac": AP_MAC, "name": "Tablet"}))
+        self.assertFalse(rule.follows_infrastructure({"mac": AP_MAC, "oui": ""}), "an empty mark is one")
+        self.assertFalse(rule.follows_infrastructure({}), "an unavailable tracker says nothing of what it follows")
+
+    def test_a_rate_is_a_figure_that_can_be_one(self):
+        rates = connector("tplink_router").tracker.read_rates
+        for value in (True, None, "866000", 0, -1, float("nan"), float("inf"), 10**12):
+            self.assertEqual(rates({"tx_rate": value, "rx_rate": 780000}), (None, 780.0), value)
 
     def test_a_tracker_offline_is_told_apart_by_the_kind_the_registry_keeps(self):
         lists, position = (SimpleNamespace(capabilities={"tracking_type": kind}) for kind in ("connection", "position"))
@@ -168,6 +221,23 @@ class FormatTests(TestCase):
         self.assertFalse(follows_connection(position, State(TRACKER, "unavailable")))
         self.assertFalse(follows_connection(SimpleNamespace(capabilities=None), None))
         self.assertFalse(follows_connection(lists, State(TRACKER, "home", {"source_type": "bluetooth_le"})), "what it says now wins")
+
+
+class WordTests(TestCase):
+    """The words of each integration, one by one: the example of a connector shows one of them."""
+
+    def test_every_word_of_a_connector_means_what_it_says(self):
+        for domain, attribute, words in (
+            ("tplink_router", "connection", {"host": (WIFI, None), "iot": (WIFI, None), "guest": (WIFI, None), "wired": (WIRED, None)}),
+            ("unifi", "radio", {"ng": (WIFI, 2.4), "na": (WIFI, 5), "6e": (WIFI, 6)}),
+        ):
+            for word, expected in words.items():
+                with self.subTest(domain=domain, word=word):
+                    source = connector(domain).tracker
+                    self.assertEqual((source.read_medium({attribute: word}), source.read_band({attribute: word})), expected)
+
+    def test_a_scan_of_the_network_ranks_below_the_list_of_a_router(self):
+        self.assertEqual({domain for domain, found in CONNECTORS.items() if found.tracker.scan}, {"nmap_tracker", "ping"})
 
 
 class CatalogueTests(TestCase):

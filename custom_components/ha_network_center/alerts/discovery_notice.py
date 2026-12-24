@@ -26,13 +26,14 @@ from ..addresses.identity_probes import proposed_name
 from ..connectors.base import ByName
 from ..const import DOMAIN
 from ..inventory.discovery import tracker_router
+from ..model.declared_radios import ssid
 from ..model.finite import is_finite
 from ..model.freshness import observation_issue
 from ..model.models import DEFAULT_CONNECTIVITY_MAX_AGE, meaningful_hostname
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, heard_clients, is_listener_tracker
 from ..sources.network_sources import client_band, serving_access_point, tracker_connector
 from ..sources.provider_settings import DISABLED_SOURCES
-from ..sources.wifi import ssid, tracker_medium
+from ..sources.wifi import tracker_medium
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry

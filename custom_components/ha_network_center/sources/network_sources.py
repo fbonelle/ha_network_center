@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..connectors import PLAIN, connector
 from ..connectors.base import WIFI, ByMac, Connector
-from ..model.declared_radios import DeclaredRadios, bssid
+from ..model.declared_radios import MAX_AP_NAME, DeclaredRadios, ap_name, bssid
 from ..model.freshness import identifier_issue, observation_issue
 from ..model.network_evidence import Association, Capability, Client, Coverage, Evidence, EvidenceStore, Report
 
@@ -40,13 +40,29 @@ def client_band(state: State | None, now: float, max_age: float, source: Connect
     return source.tracker.read_band(state.attributes)
 
 
-def serving_access_point(declared: DeclaredRadios, router: str, source: Connector, attributes: Mapping[str, Any]) -> str | None:
-    """The declared access point, below this router, that the tracker of a Wi-Fi client names, when one alone matches."""
+def named_access_point(source: Connector, attributes: Mapping[str, Any]) -> str | None:
+    """The access point the tracker of a Wi-Fi client names: its name as it is written, or its MAC address."""
     rule = source.tracker.access_point
     if rule is None or not isinstance(value := attributes.get(rule.attribute), str) or source.tracker.read_medium(attributes) != WIFI:
         return None
-    found = (declared.ap_macs.get((router, bssid(value) or ""), ()) if isinstance(rule, ByMac)
-             else declared.ap_names.get((router, value.strip().casefold()), ()))
+    if isinstance(rule, ByMac):
+        return bssid(value)
+    name = value.strip()
+    return name if 0 < len(name) <= MAX_AP_NAME and len(name.splitlines()) == 1 else None
+
+
+def declared_access_points(declared: DeclaredRadios, router: str, source: Connector, named: str) -> list[str]:
+    """The declared access points, below this router, that answer to what a tracker names."""
+    if isinstance(source.tracker.access_point, ByMac):
+        return declared.ap_macs.get((router, named), [])
+    return declared.ap_names.get((router, ap_name(named)), [])
+
+
+def serving_access_point(declared: DeclaredRadios, router: str, source: Connector, attributes: Mapping[str, Any]) -> str | None:
+    """The declared access point, below this router, that the tracker of a Wi-Fi client names, when one alone matches."""
+    if (named := named_access_point(source, attributes)) is None:
+        return None
+    found = declared_access_points(declared, router, source, named)
     return found[0] if len(found) == 1 else None
 
 

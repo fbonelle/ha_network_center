@@ -6,8 +6,8 @@ CONNECTOR = Connector(
     domain="tplink_router",
     name="TP-Link Router",
     tracker=Tracker(
-        # The network a client is on says that it is on Wi-Fi; "wired" is a common word.
-        link=Words("connection", {"host": WIFI, "guest": WIFI, "iot": WIFI}),
+        # The network a client is on says that it is on Wi-Fi; "wired" and "guest" are common words.
+        link=Words("connection", {"host": WIFI, "iot": WIFI}),
         access_point=ByName("ap_name"),
         # Some firmware leaves the access points out of a report during a partial mesh poll.
         partial_without="ap_name",

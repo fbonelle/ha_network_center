@@ -19,7 +19,7 @@ from ..const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
 from ..model.attachment import NETWORK_OWNERS, access_point_candidates
-from ..model.declared_radios import RADIO_NODES
+from ..model.declared_radios import RADIO_NODES, reported_names
 from ..model.link_detection import detected_payload
 from ..model.models import Node, named_by_mac
 from ..model.radios import radio_payload
@@ -66,6 +66,7 @@ class NodeRows:
     node_entities: NodeEntities
     node_power: dict[UUID, Any]
     observer_id: UUID | None
+    _unknown_aps: dict[UUID, str]
     _unseen: tuple[Any, frozenset[UUID]]
     source_states: SourceStates
     supervision: dict[str, Any]
@@ -91,6 +92,8 @@ class NodeRows:
             "last_wifi_parent_id": last_wifi[node.node_id][0] if node.node_id in last_wifi else None,
             "last_wifi_at": last_wifi[node.node_id][1] if node.node_id in last_wifi else None,
             "access_point_unknown": node.access_point_unknown,
+            # What the router calls the access point of a client, when no record answers to that name.
+            **({"unknown_access_point": self._unknown_aps[node.node_id]} if node.node_id in self._unknown_aps else {}),
             **self._link_payload(node, health.own == "online", now),
             **self._candidate_payload(node, observed_wifi, estimated_wifi, network_routers.get(node.node_id),
                                       wifi[node.node_id]),
@@ -131,6 +134,7 @@ class NodeRows:
         """The declared radios of a radio equipment, or what its access point's radios say of a client."""
         if node.node_type in RADIO_NODES:
             return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
+                            "reported_ap_names": reported_names(node.reported_ap_name),
                             "backhaul": node.backhaul, "heard_radios": self._radios_heard(node) or None})
         link = (self._wifi_links and self._wifi_links.get(node.node_id)) or {}
         # What the device said it can do when it asked to join, as a Wi-Fi listener heard it.

@@ -238,6 +238,7 @@
               "identity_updated": "Valmistaja tai malli päivitetty",
               "announced_name_changed": "Ilmoitettu nimi muuttunut",
               "bssid_learned": "Ilmoitetun verkon BSSID opittu",
+              "access_point_identified": "Reitittimen nimeämä tukiasema tunnistettu",
               "infra_gateway": "Oletusyhdyskäytävä vaihtui",
               "infra_gateway_mac": "Yhdyskäytävän MAC vaihtui",
               "infra_dhcp_server": "DHCP-palvelin vaihtui",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Lähetettävät SSID:t (yksi riville)",
               "radio_bssids": "Radioiden BSSID:t (välilyönnein erotettuina)",
-              "reported_ap_name": "Reitittimen ilmoittama tukiaseman nimi",
+              "reported_ap_name": "Reitittimen ilmoittama tukiaseman nimi (yksi riville)",
               "network_max_age": "Verkkohavainnon voimassaolo (sekuntia)",
               "wifi_subnets": "Wi-Fi-asiakkaiden aliverkot (IPv4 CIDR, välilyönnein erotettuina)",
               "lan_subnets": "Tämän laitteen reitittämät LAN-aliverkot (IPv4 CIDR)"

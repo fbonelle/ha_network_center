@@ -3,7 +3,9 @@
 ``wifi`` and ``wired`` are the attributes of a client connected each way, ``reads`` what the
 Wi-Fi one means: its band, its network name and the access point it names. ``partial`` is a
 report that lacks what a complete one holds, ``equipment`` the tracker of a router or an access
-point. A new connector adds its row here, and every check of ``test_connectors.py`` runs on it.
+point. ``knows`` is how the integration tells that access point apart by itself, its name with
+its MAC address: a ``tracker``, by its attributes, or a ``device`` of the registry, by its name.
+A new connector adds its row here, and every check of ``test_connectors.py`` runs on it.
 """
 
 AP_NAME, AP_MAC = "Hall access point", "02:00:5e:10:00:01"
@@ -15,16 +17,22 @@ TRACKERS = {
         "reads": {"band": 5, "network": None, "rates": (866.0, 780.0)},
         "partial": {"connection": "IoT", "band": "2.4G"},
         "equipment": {"is_main_router": False, "connection_type": "wired"},
+        "knows": {"tracker": {"is_main_router": False, "mac": AP_MAC, "host_name": AP_NAME}},
     },
     "fritz": {
         "wifi": {"connection_type": "WLAN", "connected_to": AP_NAME, "ssid": "Demo-Home"},
         "wired": {"connection_type": "LAN", "connected_to": AP_NAME, "ssid": ""},
         "reads": {"band": None, "network": "Demo-Home", "rates": (None, None)},
+        # A repeater is one of the hosts the box lists.
+        "knows": {"tracker": {"mac": AP_MAC, "host_name": AP_NAME}},
     },
     "unifi": {
-        "wifi": {"essid": "Demo-Home", "radio": "na", "radio_proto": "ax", "ap_mac": AP_MAC, "is_guest": False},
+        "wifi": {"essid": "Demo-Home", "radio": "na", "radio_proto": "ax", "ap_mac": AP_MAC, "is_guest": False,
+                 "mac": "02:00:5e:10:00:44", "name": "Tablet", "oui": ""},
         # The controller gives no attribute of a client on a cable that says so.
         "wired": None,
         "reads": {"band": 5, "network": "Demo-Home", "rates": (None, None)},
+        "equipment": {"mac": AP_MAC},
+        "knows": {"device": AP_NAME},
     },
 }

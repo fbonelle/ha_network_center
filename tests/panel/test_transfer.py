@@ -42,6 +42,8 @@ class TransferTests(unittest.TestCase):
             # Only the changed thresholds are stored; a refused Wi-Fi proposal is a decision to keep.
             "thresholds": {"signal_good_dbm": -55, "availability_good_percent": 99.5},
             "refused_wifi_proposals": [[ROOT, "Synthetic guests", None], [ROOT, "Synthetic", "02:00:00:00:00:0a"]],
+            # The access points a router names that nobody knows.
+            "access_points_left": [[ROOT, "fritz.box"], [ROOT, "02:00:5e:10:00:61"]],
             # The radio a Wi-Fi listener follows: the listener, then one BSSID of that radio.
             "listener_radios": {"020000000001": "02:00:00:00:00:0a"},
         }

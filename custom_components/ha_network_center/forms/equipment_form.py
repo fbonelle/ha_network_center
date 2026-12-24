@@ -224,7 +224,7 @@ class EquipmentForm(FlowBase):
             vol.Optional("bssid_entity"): entity_field("sensor"),
             vol.Optional("access_point_unknown", default=False): selector.BooleanSelector(),
             vol.Optional("radio_bssids"): selector.TextSelector(),
-            vol.Optional("reported_ap_name"): selector.TextSelector(),
+            vol.Optional("reported_ap_name"): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
             vol.Optional("network_max_age"): seconds_field(1, MAX_CONNECTIVITY_MAX_AGE),
             vol.Optional("wifi_subnets"): selector.TextSelector(),
             vol.Optional("lan_subnets"): selector.TextSelector(),

@@ -37,6 +37,7 @@ from ..const import (
     VIRTUAL_NEIGHBORS,
     WIFI_SECURITY_SEEN,
 )
+from ..model.access_point_names import left_access_points
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
@@ -184,6 +185,7 @@ class OptionUpdates:
                 if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
         # What the snapshot publishes from the options: a changed value is published at the next refresh.
         for name, value in (("refused_proposals", refused), ("lost_sources", lost),
+                            ("access_points_left", frozenset(map(tuple, left_access_points(options)))),
                             ("security_seen", seen_tokens(options.get(WIFI_SECURITY_SEEN))),
                             ("identity_profiles", options.get("identity_profiles", {}))):
             if value != getattr(self, name):

@@ -125,6 +125,9 @@ function lanTopologyRender(this: LanTopologyView) {
       place: ids => this.openWaitingPlacement(ids),
       link: node => this.linkLabel(node),
       accessPointDetail: this.snapshot.access_point_detail_missing ?? [],
+      // The access points a router names and no record answers to: one answer for all their clients.
+      unknownAccessPoints: accessPointsToIdentify(this.snapshot),
+      identify: questions => this.openAccessPoints(questions),
       selected: this.selection,
       openIntegration: domain => {
         history.pushState(null, "", "/config/integrations/integration/" + domain);

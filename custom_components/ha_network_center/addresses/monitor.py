@@ -46,6 +46,7 @@ from ..const import (
     VIRTUAL_NEIGHBORS,
 )
 from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, presentation, preview, readable
+from ..model.access_point_names import tree_records, with_name
 from ..model.address_plan import handed_out, sweep_scope
 from ..model.document import NODE
 from ..model.equipment_edits import tracking
@@ -76,7 +77,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # The fields of the observed state that move at every reading without changing what the panel shows.
 _READING_TIMES = frozenset({"ip_at", "seen_at", "mac_seen"})
-JOURNAL_KINDS = ("ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "entities_withdrawn",
+JOURNAL_KINDS = ("ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "access_point_identified",
+                 "entities_withdrawn",
                  "discovery_failed", "interrogation_requested")
 # The optional entities that only a Wi-Fi client can fill.
 WIFI_ENTITIES = ("band", "access_point")
@@ -610,23 +612,22 @@ class AddressMonitor(Interruptible):
                 batch.append(line)
             batch.extend(self._announced(record, row, stamp))
         batch.extend(self._withdrawn(records, changed, runtime, stamp))
-        learned = self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ()))
+        learned = [*self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ())),
+                   *self._learned_names(records, changed, stamp, getattr(runtime, "ap_fills", ()))]
         if changed:
             topology, stored = self._written(changed)
             if topology is None and learned:
-                # A learned BSSID that the graph refuses is left out; the addresses are still written.
-                for key in list(changed):
-                    changed[key].pop("wifi_radios", None)
-                    if not changed[key]:
-                        del changed[key]
+                # What the graph refuses of the learned radios and names is left out; the addresses are still written.
+                self._without_learned(changed)
                 learned = []
                 topology, stored = self._written(changed) if changed else (None, [])
             if topology is not None:
                 batch.extend(learned)
                 self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, "nodes": stored})
                 runtime.update_topology(topology, runtime.observer_id)
-                _LOGGER.info("Followed equipment addresses: records=%d, address_changes=%d, learned_bssids=%d",
-                             len(changed), sum(item["kind"] == "ip_changed" for item in batch), len(learned))
+                _LOGGER.info("Followed equipment addresses: records=%d, address_changes=%d, learned_bssids=%d, learned_names=%d",
+                             len(changed), *(sum(item["kind"] == kind for item in batch)
+                                             for kind in ("ip_changed", "bssid_learned", "access_point_identified")))
             else:
                 changed.clear()
         # The time of the last observation moves at every reading; what the panel shows does not.
@@ -823,6 +824,40 @@ class AddressMonitor(Interruptible):
                             "name": record["name"], "node": key, "device": record.get("device_id"), "before": None,
                             "after": f"{fill['ssid']} · {fill['bssid']}",
                             "sources": [fill["entity"]] if fill.get("entity") else []})
+        return learned
+
+    @staticmethod
+    def _without_learned(changed: dict[str, dict[str, Any]]) -> None:
+        """Take out of the changes what the clients and the routers taught, leaving the addresses."""
+        for key in list(changed):
+            for field in ("wifi_radios", "reported_ap_name"):
+                changed[key].pop(field, None)
+            if not changed[key]:
+                del changed[key]
+
+    def _learned_names(self, records: Mapping[str, Mapping[str, Any]], changed: dict[str, dict[str, Any]], stamp: str,
+                       fills: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        """Write the name a router gives an access point on the record that carries its MAC address.
+
+        The integration says itself which MAC address goes by that name, and one declared
+        access point has it. The name leaves any other record that held it below that router.
+        """
+        learned = []
+        topology = self.entry.runtime_data.topology
+        for fill in fills:
+            key = fill["node_id"]
+            if (record := records.get(key)) is None or fill["router_id"] not in records:
+                continue
+            # What this reading already changes counts: two names may be the same access point's.
+            current = {node: {**value, **changed.get(node, {})} for node, value in records.items()}
+            given = with_name(current, tree_records(topology, fill["router_id"], current), key, fill["name"])
+            if key not in given:
+                continue
+            for node, change in given.items():
+                changed[node].update(change)
+            learned.append({"kind": "access_point_identified", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
+                            "name": record["name"], "node": key, "device": record.get("device_id"), "before": None,
+                            "after": fill["name"], "sources": [fill["source"]], "count": fill["count"], "facts": {"by": "mac"}})
         return learned
 
     def _written(self, changed: Mapping[str, Mapping[str, Any]]) -> tuple[Any, list[dict[str, Any]]]:

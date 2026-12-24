@@ -76,6 +76,20 @@ if (view === "linkquestion") {
       own_status: "online", effective_status: "online", link_to_specify: true});
   }
 }
+// The access points the router names while no record answers to them: one by its name, with the
+// phones linked to it; for the answers, another by its MAC address.
+const namedAccessPoints = view === "accesspoint" || params.get("check") === "noexit" ? [
+  {router_id: "router", reported: "demo.box", by: "name", integration: "Demo Router", node_ids: ["phone1", "phone2", "phone3"], state: "ask",
+    suggestion: {node_id: "router", reason: "only"}},
+  ...(params.get("check") === "answers" ? [{router_id: "router", reported: "02:00:5e:10:00:61", by: "mac", label: "Demo AP 6", integration: "Demo Router",
+    node_ids: ["plugged"], state: "ask"}] : [])] : [];
+if (namedAccessPoints.length) {
+  for (const node of nodes.filter(node => node.node_id.startsWith("phone"))) node.unknown_access_point = "demo.box";
+  nodes.push(...(namedAccessPoints.length > 1 ? [{node_id: "plugged", name: fr ? "Tablette" : "Tablet", parent_id: null, network_router_id: "router", link: "wifi",
+    ip: "192.0.2.80", effective_status: "online", mapAssociation: "network", unknown_access_point: "Demo AP 6"}] : []),
+    {node_id: "spare", name: fr ? "Répéteur" : "Repeater", node_type: "device", parent_id: null, link: "unknown", ip: "192.0.2.81", effective_status: "online"});
+  nodes.find(node => node.node_id === "ap").reported_ap_names = ["hall.box"];
+}
 // How each record is configured, as the Administration equipment table shows it.
 const setup = (presence, extra = {}) => ({tracking: "supervise", presence, services: 0, critical: false, absence_alert_minutes: null,
   intermittent: false, grace_period: null, area_id: null, ...extra});
@@ -200,6 +214,7 @@ const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{
   identity_probes: {mdns: {state: "ok", asked: 22, answered: 9, at: now - 3 * 3600}, netbios: {state: "ok", asked: 22, answered: 4, at: now - 3 * 3600},
     snmp: {state: "off"}},
   probe_cycle: {interval_hours: 24, start_hour: null, next: null, requested: false},
+  unknown_access_points: namedAccessPoints,
   wifi_proposals: [{node_id: "ap", ssid: "Demo-Guests", bssid: "02:00:5e:20:00:14", band_ghz: 5, client_id: "client2", ambiguous: false}],
   supervision: {failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5,
     probe_interval_hours: 24, incident_retention_days: 30, incident_history_limit: 500},
@@ -316,6 +331,11 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         (window.sent ??= []).push(message);
         inventory.rows = inventory.rows.filter(row => row.key !== message.key || !message.same).map(row => row.key === message.key ? {...row, known_as: undefined} : row);
         return {};
+      case "ha_network_center/identify_access_point":
+        (window.sent ??= []).push(message);
+        if (window.refuseAnswer) throw {code: window.refuseAnswer};
+        return {clients: 3, undo: "f".repeat(32)};
+      case "ha_network_center/undo_access_point": (window.sent ??= []).push(message); return {};
       case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
       case "ha_network_center/set_thresholds":
         Object.assign(snapshot.thresholds, message.values);
@@ -585,7 +605,7 @@ if (cardViews[view]) {
     pasted: "administration", comparison: "inventory",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
+    wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
     removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
@@ -876,6 +896,93 @@ if (cardViews[view]) {
     await settle(400);
     must(window.sent.at(-1).type === "ha_network_center/drop_address" && window.sent.at(-1).mac === "02:00:5e:10:00:0e" && !nas.textContent.includes("02:00:5E:10:00:0E"),
       "A former address must leave the record: " + JSON.stringify(window.sent.at(-1)));
+  }
+  if (view === "accesspoint") {
+    // One question places every device linked to an access point the router names.
+    // Its card is found by the name the router gives, which reads the same in every language.
+    const card = [...root.querySelectorAll(".nc-todo-card")].find(item => item.textContent.includes("demo.box"));
+    if (!card) throw new Error("To do does not list the access point to identify");
+    if (params.get("check") !== "answers" && [...root.querySelectorAll(".nc-todo-card h3")].some(title => /^(Appareils à placer|Devices to place)/.test(title.textContent)))
+      throw new Error("Its devices must not be asked about one by one");
+    // A record is a view of its own inside the panel: what it opens is looked for there too.
+    const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
+    const opened = selector => views().flatMap(view => [...view.querySelectorAll(selector)]);
+    const command = card.querySelector("button"), window_ = () => opened("dialog.access-point[open]").at(-1);
+    const press = (name, within = opened("button")) => {
+      const button = within.find(item => name.test(item.textContent.trim()) && item.getClientRects().length);
+      if (!button) throw new Error("No command " + name);
+      button.click();
+    };
+    const footer = kind => [...window_().querySelectorAll(".nc-dialog-footer [data-kind]")].find(button => button.dataset.kind === kind);
+    command.focus();
+    command.click();
+    await settle(300);
+    if (!window_()) throw new Error("The access point window did not open over Administration");
+    if (window_().querySelector("input:checked") || !footer("primary").disabled) throw new Error("Nothing may be chosen in advance");
+    if (params.get("check") === "answers") {
+      const groups = [...window_().querySelectorAll("fieldset")], inputs = group => [...group.querySelectorAll("input")];
+      if (groups.length !== 2) throw new Error("Both access points must be asked in one window");
+      // The second one goes to a plain device: the window says what its record becomes.
+      const other = inputs(groups[1])[0];
+      other.click();
+      await settle(100);
+      const select = groups[1].querySelector("select");
+      if (select.hidden || root.activeElement !== select || !footer("primary").disabled) throw new Error("Another record must be chosen in a list that takes the focus");
+      if ([...select.options].some(option => ["plugged", "hall"].includes(option.value))) throw new Error("Neither its own client nor a switch can be an access point");
+      select.value = "spare";
+      select.dispatchEvent(new Event("change", {bubbles: true}));
+      await settle(100);
+      const effect = groups[1].querySelector(".nc-ap-effect");
+      if (effect.hidden || !/(deviendra une borne, placée sous|becomes an access point, placed under)/.test(effect.textContent)) throw new Error("The change of the record is not told: " + effect.textContent);
+      window.refuseAnswer = "in_use";
+      footer("primary").click();
+      await settle(300);
+      if (!/(déjà cette adresse MAC|already has this MAC address)/.test(groups[1].querySelector(".nc-waiting-outcome").textContent) || footer("primary").disabled)
+        throw new Error("A refusal must be told under its access point, whose answer stays");
+      window.refuseAnswer = undefined;
+      footer("primary").click();
+      await settle(300);
+      const sent = window.sent.at(-1);
+      if (sent.node_id !== "spare" || sent.by !== "mac" || sent.reported !== "02:00:5e:10:00:61" || "previous" in sent) throw new Error("Wrong answer sent: " + JSON.stringify(sent));
+      if (!window_() || !select.disabled) throw new Error("The other access point stays in view, and the saved one is locked");
+      inputs(groups[0])[0].click();
+      await settle(100);
+      footer("primary").click();
+      await settle(300);
+      if (window_()) throw new Error("The window must close once everything is answered");
+      if (window.sent.at(-1).node_id !== "router" || window.sent.at(-1).previous !== null) throw new Error("Wrong answer sent: " + JSON.stringify(window.sent.at(-1)));
+      press(/^(Annuler|Undo)$/);
+      await settle(200);
+      if (window.sent.at(-1).type !== "ha_network_center/undo_access_point" || window.sent.at(-1).token !== "f".repeat(32)) throw new Error("The undo was not sent");
+      // The record of a client names the access point, and opens the same question on it alone.
+      await panel.showRecord("phone1");
+      await settle(400);
+      const told = () => views().slice(1).map(view => view.textContent).join(" ");
+      if (!told().includes("demo.box") || !/(aucune fiche ne lui correspond|no record matches it)/.test(told())) throw new Error("The record does not name the access point");
+      press(/^(Indiquer la borne…|Identify…)$/, views().slice(1).flatMap(view => [...view.querySelectorAll("button")]));
+      await settle(300);
+      if (window_()?.querySelectorAll("fieldset").length !== 1) throw new Error("The record asks about its own access point");
+      window_().querySelector(".nc-dialog-close").click();
+      await settle(200);
+      // The record of an access point shows the name it holds, and corrects it.
+      await panel.showRecord("ap");
+      await settle(400);
+      press(/^(Corriger…|Correct…)$/);
+      await settle(300);
+      if (!window_().textContent.includes("hall.box")) throw new Error("The name to correct is not asked");
+      inputs(window_())[0].click();
+      await settle(100);
+      footer("primary").click();
+      await settle(300);
+      if (window.sent.at(-1).previous !== "ap") throw new Error("A correction must carry who holds the name: " + JSON.stringify(window.sent.at(-1)));
+    } else {
+      window_().querySelector("input").click();
+      await settle(100);
+    }
+    if (window_()) {
+      const box = window_().getBoundingClientRect();
+      document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+    }
   }
   if (view === "linkquestion") {
     // Administration places the devices nothing describes, in one window that asks each its question.

@@ -92,7 +92,8 @@ NODE_FIELDS = vol.Schema({
     vol.Optional("wifi_radios"): validated_radios,
     vol.Optional("mesh_role"): vol.In(MESH_ROLES),
     vol.Optional("backhaul"): vol.In(BACKHAULS),
-    vol.Optional("reported_ap_name"): vol.All(str, vol.Length(max=120)),
+    # One name per line: a router can give an access point several names.
+    vol.Optional("reported_ap_name"): vol.All(str, vol.Length(max=480)),
     vol.Optional("access_point_unknown"): bool,
     vol.Optional("link_unknown"): bool,
     vol.Optional("network_max_age"): vol.All(int, vol.Range(min=1, max=MAX_CONNECTIVITY_MAX_AGE)),

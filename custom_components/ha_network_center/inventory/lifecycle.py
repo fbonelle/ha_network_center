@@ -16,7 +16,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
-from ..const import DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from ..const import ACCESS_POINTS_LEFT, DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
 from ..sources.wan import WAN_FIELDS, WAN_LINE
 from ..storage.journal import record_change
@@ -131,6 +132,8 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     if REFUSED_PROPOSALS in options:
         options[REFUSED_PROPOSALS] = [item for item in options[REFUSED_PROPOSALS]
                                       if isinstance(item, list) and item and item[0] in node_ids]
+    if ACCESS_POINTS_LEFT in options:
+        options[ACCESS_POINTS_LEFT] = [item for item in left_access_points(options) if item[0] in node_ids]
     # What a record lost goes with the record.
     lost = {key: dict(memory) for key, memory in (remembered or {}).items() if key in node_ids}
     if lost or LOST_SOURCES in options:

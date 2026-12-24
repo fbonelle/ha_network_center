@@ -91,9 +91,9 @@ CONNECTOR = Connector(
 | `tracker.link` | The attribute that says how a client is connected, and what its own words mean (`WIRED`, `WIFI` or a band in GHz) | `Words("connection", {"host": WIFI, "iot": WIFI})` for TP-Link Router |
 | `tracker.band` | The attribute that says the band, and its own words | `Words("radio", {"ng": 2.4, "na": 5, "6e": 6})` for UniFi Network |
 | `tracker.network` | The attribute that names the Wi-Fi network, when it is not `ssid` | `"essid"` |
-| `tracker.access_point` | The attribute that names the access point of a client, by its name or by its MAC address | `ByName("connected_to")`, `ByMac("ap_mac")` |
+| `tracker.access_point` | The attribute that names the access point of a client, by its name or by its MAC address (see [the contract](#the-contract-of-an-access-point)) | `ByName("connected_to")`, `ByMac("ap_mac")` |
 | `tracker.partial_without` | The attribute whose absence marks an incomplete report of a Wi-Fi client: what was said before is kept | `"ap_name"` |
-| `tracker.infrastructure` | How a tracker says that it follows a router or an access point, not a client | `Infrastructure("is_main_router")` |
+| `tracker.infrastructure` | How a tracker says that it follows a router or an access point, not a client: by an attribute of its own, or by lacking those every client has | `Infrastructure("is_main_router")`, `Infrastructure(client_marks=frozenset({"oui", "name"}))` |
 | `tracker.rates` | The negotiated rates of a client, and what turns them into Mbit/s | `Rates(down="tx_rate", up="rx_rate", to_mbps=0.001)` |
 | `tracker.scan` | It scans the network from the Home Assistant host instead of reading the client list of a router | Nmap Tracker |
 | `presence` | What its presence entity is, when a record says it by a word of its own | Ping, Uptime Kuma |
@@ -101,9 +101,37 @@ CONNECTOR = Connector(
 | `measures` | The device classes of the sensors that describe the Internet access, or that measure one equipment | UPnP/IGD, Glances, Network UPS Tools |
 | `advice` | The option of the integration to turn on when none of its Wi-Fi clients names its access point, with its label by language | TP-Link Router |
 
-An access point found by its name is looked for among the names of the records and their **Access
-point name reported by the router**; one found by its MAC address, among the addresses and the
-declared BSSIDs of the records. Both are looked for below the router that reports the client only.
+An access point found by its name is looked for among the **Access point name reported by the
+router** of the records, then among their own names; one found by its MAC address, among the
+addresses and the declared BSSIDs of the records. Both are looked for below the router that
+reports the client only.
+
+What a connector says of an attribute is read first, and what that attribute leaves out is read
+in the common ones. A bare number says nothing of a connection (`"5"` may be a count or a port),
+and what stands for the absence of a network (`unknown`, `off`, `<unknown ssid>`) names none.
+
+### The contract of an access point
+
+Naming the access point that serves each client takes two facts from an integration:
+
+1. **What designates it**, in the tracker of the client: a name (`ByName`) or a MAC address
+   (`ByMac`). This is the one line of the connector.
+2. **Which MAC address goes by that name.** Nothing to write: Home Assistant defines where every
+   integration says it, and Network Center reads it there
+   ([`names_by_mac`](../custom_components/ha_network_center/sources/registry.py)): the name and
+   the network connections of the devices it registers, and the `host_name` and `mac` of its
+   trackers, enabled ones only.
+
+An integration that gives both never makes the administrator answer anything: the record that
+carries the address is recognised whatever its own name is, and the clients place themselves.
+One that gives the name alone works too, once: the administrator is asked which record it is
+(**Administration → To do → Access point to identify**), one question for all its clients, and the
+record keeps the name beside its own. A router may give an access point several names, as TP-Link
+Router does for clients that left: the record keeps each of them. The panel shows what the router
+writes and the name of its record; no screen, no text and no other module knows a brand.
+
+`knows` in [`tests/connectors/examples.py`](../tests/connectors/examples.py) holds how an
+integration tells the second fact, and a check of `test_connectors.py` holds the contract.
 
 ### Steps
 
@@ -118,7 +146,8 @@ declared BSSIDs of the records. Both are looked for below the router that report
 4. If it reads trackers, add its row to
    [`tests/connectors/examples.py`](../tests/connectors/examples.py): the attributes of an
    invented client on Wi-Fi and of one on a cable, what the first one means and, when the
-   connector says so, an incomplete report and the tracker of an equipment. The checks of
+   connector says so, an incomplete report, the tracker of an equipment and how the
+   integration knows its access points. The checks of
    `test_connectors.py` then run on it as on the others: the client read whole, one on a cable
    without a band or an access point, an absent, an unavailable and an old report that say
    nothing, the access point looked for below its router only, the source turned off.

@@ -10,10 +10,12 @@ means "like the others". Everything here reads plain attributes: no state, no re
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..model.declared_radios import ssid
 from ..model.models import Source
 
 WIRED = "wired"
@@ -28,6 +30,7 @@ COMMON_WORDS: Mapping[str, str | float] = {
 }
 # The attributes read for every integration, first one that says something.
 LINK_ATTRIBUTES = ("connection", "connection_type")
+_BARE_NUMBER = re.compile(r"[\d.]+")
 BAND_ATTRIBUTES = ("band", "frequency_band", "connection_type")
 
 
@@ -57,11 +60,14 @@ class Words:
 class Infrastructure:
     """How a tracker says that it follows a router or an access point, not a client of it.
 
-    The attribute is there, or it holds one of ``values``.
+    The attribute is there, or it holds one of ``values``; or, for an integration that marks
+    its clients and not its equipment, a tracker that gives a MAC address lacks every
+    attribute of ``client_marks``.
     """
 
-    attribute: str
+    attribute: str = ""
     values: frozenset[str] = frozenset()
+    client_marks: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,12 +79,18 @@ class Rates:
     to_mbps: float
 
 
-def _meaning(value: Any, own: Mapping[str, str | float]) -> str | float | None:
-    """What one word means, in the integration's own words first, then in the common ones."""
+def _meaning(value: Any, own: Mapping[str, str | float], numbers: bool) -> str | float | None:
+    """What one word means, in the integration's own words first, then in the common ones.
+
+    A bare number names a band in an attribute that says the band; without ``numbers`` it says
+    nothing: in the connection of a client, "5" may be a count, a port or a level.
+    """
     if value is None or isinstance(value, bool):
         return None
     word = str(value).strip().casefold()
-    return own.get(word) or COMMON_WORDS.get(word.replace(" ", "").replace("ghz", "g"))
+    if (said := own.get(word)) is not None:
+        return said
+    return COMMON_WORDS.get(word.replace(" ", "").replace("ghz", "g")) if numbers or not _BARE_NUMBER.fullmatch(word) else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,14 +112,20 @@ class Tracker:
     scan: bool = False
 
     @staticmethod
-    def _said(chosen: Words | None, common: tuple[str, ...], attributes: Mapping[str, Any]) -> str | float | None:
-        """What the first of these attributes that says something means: the integration's own, else the common ones."""
-        words = {chosen.attribute: chosen.meanings} if chosen else dict.fromkeys(common, {})
-        return next((found for name, own in words.items() if (found := _meaning(attributes.get(name), own)) is not None), None)
+    def _said(chosen: Words | None, common: tuple[str, ...], attributes: Mapping[str, Any], *,
+              numbers: bool = True) -> str | float | None:
+        """What the first of these attributes that says something means: the integration's own, then the common ones."""
+        if chosen is not None and (found := _meaning(attributes.get(chosen.attribute), chosen.meanings, numbers)) is not None:
+            return found
+        return next((found for name in common if (found := _meaning(attributes.get(name), {}, numbers)) is not None), None)
+
+    def _link(self, attributes: Mapping[str, Any]) -> str | float | None:
+        """What the tracker says of the connection of a client: a medium, or the band of its radio."""
+        return self._said(self.link, LINK_ATTRIBUTES, attributes, numbers=False)
 
     def read_band(self, attributes: Mapping[str, Any]) -> float | None:
         """The band of the radio a client is on, in GHz. A client on a cable has none."""
-        link = self._said(self.link, LINK_ATTRIBUTES, attributes)
+        link = self._link(attributes)
         if link == WIRED:
             return None
         band = self._said(self.band, BAND_ATTRIBUTES, attributes)
@@ -118,10 +136,10 @@ class Tracker:
 
         A client whose tracker names a band or a Wi-Fi network is on Wi-Fi, whatever else it leaves out.
         """
-        link = self._said(self.link, LINK_ATTRIBUTES, attributes)
+        link = self._link(attributes)
         if isinstance(link, str):
             return link
-        return WIFI if self.read_band(attributes) is not None or attributes.get(self.network) else None
+        return WIFI if self.read_band(attributes) is not None or ssid(attributes.get(self.network)) else None
 
     def read_rates(self, attributes: Mapping[str, Any]) -> tuple[float | None, float | None]:
         """The negotiated rates of a client in Mbit/s, towards it then from it, when this integration gives them."""
@@ -135,7 +153,11 @@ class Tracker:
 
     def follows_infrastructure(self, attributes: Mapping[str, Any]) -> bool:
         """Whether the tracker follows a router or an access point, not one of its clients."""
-        if (rule := self.infrastructure) is None or rule.attribute not in attributes:
+        if (rule := self.infrastructure) is None:
+            return False
+        if rule.client_marks:
+            return "mac" in attributes and not any(mark in attributes for mark in rule.client_marks)
+        if rule.attribute not in attributes:
             return False
         return not rule.values or str(attributes[rule.attribute]).casefold() in rule.values
 

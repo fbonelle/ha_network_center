@@ -238,6 +238,7 @@
               "identity_updated": "Producent eller model opdateret",
               "announced_name_changed": "Meldt navn ændret",
               "bssid_learned": "BSSID lært for et angivet netværk",
+              "access_point_identified": "Adgangspunkt navngivet af routeren identificeret",
               "infra_gateway": "Standardgateway ændret",
               "infra_gateway_mac": "Gatewayens MAC ændret",
               "infra_dhcp_server": "DHCP-server ændret",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Udsendte SSID’er (ét pr. linje)",
               "radio_bssids": "Radioernes BSSID’er (adskilt af mellemrum)",
-              "reported_ap_name": "Adgangspunktets navn, som routeren melder",
+              "reported_ap_name": "Adgangspunktets navn, som routeren melder (ét pr. linje)",
               "network_max_age": "Gyldighed af en netværksobservation (sekunder)",
               "wifi_subnets": "Wi-Fi-klienternes undernet (IPv4 CIDR, adskilt af mellemrum)",
               "lan_subnets": "LAN-undernet, som enheden router (IPv4 CIDR)"

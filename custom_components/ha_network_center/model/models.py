@@ -115,6 +115,7 @@ class Node:
     # The place of a radio equipment in a mesh, and how it reaches the wired network.
     mesh_role: str | None = None
     backhaul: str | None = None
+    # The names a router gives this access point, one per line.
     reported_ap_name: str = ""
     # The administrator accepts that no source names this client's access point: it stays
     # on its router's network without being offered for placement again.

@@ -16,6 +16,7 @@ from custom_components.ha_network_center.forms.equipment_form import _normalized
 from custom_components.ha_network_center.sources.registry import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.model.equipment_edits import edited_record
 from custom_components.ha_network_center.model.models import meaningful_hostname, named_by_mac
+from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.inventory import network_inventory
 from custom_components.ha_network_center.inventory.network_inventory import DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview
 from custom_components.ha_network_center.model.address_plan import private_ipv4
@@ -732,6 +733,26 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                          "a tracker that places the equipment has seen it, at the time of its report")
         seen = monitor.nodes
         self.assertEqual((seen[phone]["seen_at"], seen[tag]["seen_at"]), (at(31), at(32)), "a report dated after the reading counts from the reading")
+
+    async def test_a_name_its_address_tells_for_certain_is_written_once_on_its_access_point(self):
+        router, ap, other = (str(UUID(int=number)) for number in (7, 8, 9))
+        self.entry.data = {"nodes": [*self.entry.data["nodes"], {"node_id": router, "name": "Box", "node_type": "router"},
+                                     {"node_id": ap, "name": "Hall", "node_type": "access_point", "parent_id": router},
+                                     {"node_id": other, "name": "Attic", "node_type": "access_point", "parent_id": router,
+                                      "reported_ap_name": "Repeater"}]}
+        self.runtime.topology = parse_nodes(self.entry.data["nodes"])
+        self.runtime.ap_fills = [{"node_id": ap, "router_id": router, "name": name, "source": "fritz", "count": 4} for name in ("repeater", "*repeater")]
+        self.runtime.ap_fills.append({**self.runtime.ap_fills[0], "node_id": str(UUID(int=99))})
+        monitor = AddressMonitor(self.hass, self.entry)
+        await monitor.run()
+        self.assertEqual(self.stored(ap)["reported_ap_name"], "repeater\n*repeater")
+        self.assertNotIn("reported_ap_name", self.stored(other), "a name belongs to one access point")
+        self.assertEqual([(call.kwargs["kind"], call.kwargs["node"], call.kwargs["after"], call.kwargs["count"], call.kwargs["facts"])
+                          for call in self.record.call_args_list],
+                         [("access_point_identified", ap, name, 4, {"by": "mac"}) for name in ("repeater", "*repeater")])
+        self.record.reset_mock()
+        await monitor.run()
+        self.record.assert_not_called()
 
     async def test_a_bssid_the_clients_report_completes_the_declared_radios(self):
         ap = str(UUID(int=8))

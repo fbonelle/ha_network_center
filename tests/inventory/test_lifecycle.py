@@ -256,11 +256,13 @@ class LifecycleTests(TestCase):
                    {"node_id": "screen", "name": "Synthetic screen"}]
         rules = {"device:screen": {"minutes": 5}, "device:removed": {"minutes": 9}, "network:router": {"minutes": 3},
                  "network:former": {"minutes": 3}, "label:synthetic": {"minutes": 1}, "area:cellar": {"minutes": 2}}
-        options = {"alert_rules": rules, lifecycle.REFUSED_PROPOSALS: [["router", "Synthetic", None], ["removed", "Synthetic", None], "x"]}
+        options = {"alert_rules": rules, lifecycle.REFUSED_PROPOSALS: [["router", "Synthetic", None], ["removed", "Synthetic", None], "x"],
+                   lifecycle.ACCESS_POINTS_LEFT: [["router", "fritz.box"], ["removed", "fritz.box"], ["router"], 5]}
         notes: list[dict] = []
         updated = lifecycle.reconcile(self.hass, SimpleNamespace(data={"nodes": records}, options=options), notes)[1]
         self.assertEqual(set(updated["alert_rules"]), {"device:screen", "network:router", "label:synthetic", "area:cellar"})
         self.assertEqual(updated[lifecycle.REFUSED_PROPOSALS], [["router", "Synthetic", None]])
+        self.assertEqual(updated[lifecycle.ACCESS_POINTS_LEFT], [["router", "fritz.box"]])
         self.assertEqual(notes, [
             {"kind": "alert_rule_removed", "key": "removed", "name": "", "node": None, "facts": {"scope": "device"}},
             {"kind": "alert_rule_removed", "key": "former", "name": "Former router", "node": "former", "facts": {"scope": "network"}}])

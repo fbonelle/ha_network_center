@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
-KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded", "infra_gateway", "infra_gateway_mac", "infra_dhcp_server", "infra_new_radio", "device_discovered", "source_discovered", "ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "ap_changed", "returned",
+KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded", "infra_gateway", "infra_gateway_mac", "infra_dhcp_server", "infra_new_radio", "device_discovered", "source_discovered", "ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "access_point_identified", "ap_changed", "returned",
          "absence_alert", "absence_recovered", "review_confirmed", "review_rejected", "review_cleared",
          # Wi-Fi attachment, held for ten minutes before it counts.
          "band_changed", "medium_changed", "ap_named_changed",

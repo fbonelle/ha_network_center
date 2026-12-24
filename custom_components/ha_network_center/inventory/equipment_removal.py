@@ -24,7 +24,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from ..const import IDENTITY_PROFILES, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
+from ..const import ACCESS_POINTS_LEFT, IDENTITY_PROFILES, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
+from ..model.access_point_names import left_access_points
 from ..model.declared_radios import bssid
 from ..model.document import configuration, fingerprint
 from ..model.equipment_edits import branch_of, parent_choices, without_records
@@ -219,6 +220,8 @@ def options_without(current: Mapping[str, Any], gone: Collection[str], records: 
                                   if scope.partition(":")[0] not in ("device", "network") or scope.partition(":")[2] not in gone}
     if isinstance(refused := options.get(REFUSED_PROPOSALS), list):
         options[REFUSED_PROPOSALS] = [item for item in refused if not (isinstance(item, (list, tuple)) and item and item[0] in gone)]
+    if ACCESS_POINTS_LEFT in options:
+        options[ACCESS_POINTS_LEFT] = [item for item in left_access_points(options) if item[0] not in gone]
     if set(gone) & set(options.get(EXCLUDED_DEVICES, ())):
         options[EXCLUDED_DEVICES] = [key for key in options[EXCLUDED_DEVICES] if key not in gone]
     if followed := chosen_radios(options.get(LISTENER_RADIOS)):

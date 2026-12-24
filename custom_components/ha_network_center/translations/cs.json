@@ -238,6 +238,7 @@
               "identity_updated": "Výrobce nebo model aktualizován",
               "announced_name_changed": "Změněný oznamovaný název",
               "bssid_learned": "Zjištěný BSSID deklarované sítě",
+              "access_point_identified": "Přístupový bod uvedený routerem rozpoznán",
               "infra_gateway": "Změnila se výchozí brána",
               "infra_gateway_mac": "Změnila se MAC brány",
               "infra_dhcp_server": "Změnil se server DHCP",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Vysílaná SSID (jedno na řádek)",
               "radio_bssids": "BSSID rádií (oddělená mezerami)",
-              "reported_ap_name": "Název přístupového bodu hlášený routerem",
+              "reported_ap_name": "Název přístupového bodu hlášený routerem (jeden na řádek)",
               "network_max_age": "Platnost síťového pozorování (sekundy)",
               "wifi_subnets": "Podsítě klientů Wi-Fi (IPv4 CIDR, oddělené mezerami)",
               "lan_subnets": "Podsítě LAN směrované tímto zařízením (IPv4 CIDR)"

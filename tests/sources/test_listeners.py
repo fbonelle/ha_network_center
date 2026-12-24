@@ -1053,7 +1053,7 @@ class RefreshWiringTests(TestCase):
 
     def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False):
         topology = topology or house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
-        steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks",
+        steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks", "_name_access_points",
                  "_read_ports", "_remember_radios", "_detect_links")
         target = SimpleNamespace(
             topology=topology, network_sources=NetworkSources(topology), ssid_history={},

@@ -77,9 +77,9 @@ class PanelOptions {
   }
 
   // `first` answers the flow's first step at once (the alert rule to edit, for instance);
-  // `saved` runs once the flow has stored its entry.
+  // `saved` runs once the flow has stored its entry; `known` fills in the fields of that name.
   async open(hass: TopologyHass, target: string, title: string, m:TopologyMessages,
-    first?: Record<string,unknown>, saved?: () => void) {
+    first?: Record<string,unknown>, saved?: () => void, known: Record<string,unknown> = {}) {
     if (this.shell.open) return;
     const session: NonNullable<PanelOptions["session"]> = {hass,data:{}};
     this.session = session;
@@ -142,7 +142,7 @@ class PanelOptions {
           const data:Record<string,unknown> = {};
           for (const field of fields) {
             if (field.schema) { data[field.name] = initial(field.schema); continue; }
-            const value = field.description?.suggested_value ?? field.default;
+            const value = known[field.name] ?? field.description?.suggested_value ?? field.default;
             if (value !== undefined && value !== null) data[field.name] = value;
           }
           return data;

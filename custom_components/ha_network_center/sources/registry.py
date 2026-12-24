@@ -12,6 +12,7 @@ from homeassistant.loader import LoaderError, async_get_loaded_integration
 
 from ..const import DOMAIN
 from ..model.address_plan import private_ipv4
+from ..model.declared_radios import bssid
 from .provider_settings import device_entry_ids
 
 if TYPE_CHECKING:
@@ -86,6 +87,30 @@ def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collec
     if hass is not None:
         macs |= published_macs(hass, device, disabled)
     return macs
+
+
+def names_by_mac(hass: HomeAssistant, entry_id: str) -> dict[str, list[str]]:
+    """The names one integration gives each MAC address it knows, the name of its device first.
+
+    Home Assistant defines both ways it says them, for every integration: the devices it
+    registers with their network connections, and the host name and MAC address of its trackers.
+    """
+    found: dict[str, list[str]] = {}
+
+    def note(mac: str, name: Any) -> None:
+        if isinstance(name, str) and name.strip() and name not in found.setdefault(mac, []):
+            found[mac].append(name)
+
+    for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry_id):
+        for mac in device_macs(device):
+            note(mac, device.name)
+    for entity in er.async_entries_for_config_entry(er.async_get(hass), entry_id):
+        if entity.domain != "device_tracker" or (state := hass.states.get(entity.entity_id)) is None:
+            continue
+        written = state.attributes.get("mac")
+        if isinstance(written, str) and (address := bssid(written)) is not None:
+            note(address, state.attributes.get("host_name"))
+    return found
 
 
 # The last name tokens of a sensor that carries a device's own network interface address.

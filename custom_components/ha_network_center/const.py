@@ -94,6 +94,9 @@ KNOWN_REFUSED = "known_refused"
 MAX_KNOWN_REFUSED = 64
 # The findings about the protection of the Wi-Fi networks an administrator marked as seen.
 WIFI_SECURITY_SEEN = "wifi_security_seen"
+# The access points a router names that an administrator does not know: [router, name or MAC address], no longer asked.
+ACCESS_POINTS_LEFT = "access_points_left"
+MAX_ACCESS_POINTS_LEFT = 64
 # The fields of a record that name the entities it reads: losing one is told, and repaired when it can be.
 SOURCE_FIELDS = ("state_entity", "power_sensor", "power_switch", "traffic_sensor", "router_tracker", "inventory_tracker",
                  "ssid_entity", "bssid_entity")

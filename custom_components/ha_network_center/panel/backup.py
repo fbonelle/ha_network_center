@@ -10,6 +10,7 @@ import yaml
 
 from ..alerts.alert_settings import ALERT_SCHEMA, ALERT_SETTINGS
 from ..const import (
+    ACCESS_POINTS_LEFT,
     ALERT_RULES,
     APPEARANCE,
     APPEARANCES,
@@ -18,6 +19,7 @@ from ..const import (
     DISCOVERY_NOTIFY_TARGETS,
     IDENTITY_PROFILES,
     KNOWN_REFUSED,
+    MAX_ACCESS_POINTS_LEFT,
     MAX_KNOWN_REFUSED,
     MERGED_NODES,
     NETWORK_CONTROLS,
@@ -33,6 +35,7 @@ from ..const import (
     WIFI_SECURITY_SEEN,
 )
 from ..inventory.discovery import EXCLUDED_DEVICES
+from ..model.declared_radios import MAX_AP_NAME
 from ..model.document import DOCUMENT, MAX_DOCUMENT_BYTES, NODE, ImportLoader, _uuid, configuration, parse_import_yaml
 from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import updated as updated_thresholds
@@ -72,7 +75,7 @@ def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, PROBE_START_HOUR, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
             BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, *ALERT_SETTINGS, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, KNOWN_REFUSED, LISTENER_RADIOS,
-            WIFI_SECURITY_SEEN)
+            WIFI_SECURITY_SEEN, ACCESS_POINTS_LEFT)
     # The alert rules, the typed identities and the changed thresholds are always written, empty
     # when there are none: a backup without them was made by a version that did not carry them
     # (see kept_options).
@@ -126,6 +129,9 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         # The new devices answered to be another one than a known equipment.
         options[vol.Optional(KNOWN_REFUSED)] = {vol.All(str, _uuid): vol.All(
             [vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")], vol.Length(max=MAX_KNOWN_REFUSED))}
+        # The access points a router names that nobody knows: no longer asked.
+        options[vol.Optional(ACCESS_POINTS_LEFT)] = vol.All([vol.ExactSequence([
+            vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=MAX_AP_NAME))])], vol.Length(max=MAX_ACCESS_POINTS_LEFT))
         # The findings about the protection of the Wi-Fi networks marked as seen.
         options[vol.Optional(WIFI_SECURITY_SEEN)] = vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_SEEN))
         # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.

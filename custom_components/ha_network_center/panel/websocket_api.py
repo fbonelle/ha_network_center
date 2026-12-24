@@ -649,6 +649,7 @@ def _from_panel(handler: Any) -> Any:
 
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
+    from .access_point_commands import identify_access_point, undo_access_point
     from .declaration_commands import (
         acknowledge_wifi_security,
         refuse_wifi_proposal,
@@ -694,7 +695,7 @@ def register(hass: HomeAssistant) -> None:
     from .transfer_commands import export_topology, import_topology
 
     for command in (
-        removal_preview, remove_equipment, known_device, drop_address,
+        removal_preview, remove_equipment, known_device, drop_address, identify_access_point, undo_access_point,
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,

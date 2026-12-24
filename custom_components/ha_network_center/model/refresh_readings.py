@@ -54,6 +54,11 @@ class RefreshReadings:
     # What the clients' readings complete or propose on the declared radios.
     radio_fills: list[dict[str, Any]] = field(default_factory=list)
     radio_proposals: list[dict[str, Any]] = field(default_factory=list)
+    # The access points a router names that no record answers to: those their MAC address tells for
+    # certain, those to ask about, and what each waiting client's router names.
+    ap_fills: list[dict[str, Any]] = field(default_factory=list)
+    ap_questions: list[dict[str, Any]] = field(default_factory=list)
+    unknown_aps: dict[UUID, str] = field(default_factory=dict)
     # The declared ports of each switch, and the smallest declared capacity on the path to each equipment.
     ports: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     path_rates: dict[UUID, dict[str, Any]] = field(default_factory=dict)

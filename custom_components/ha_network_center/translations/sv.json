@@ -238,6 +238,7 @@
               "identity_updated": "Tillverkare eller modell uppdaterad",
               "announced_name_changed": "Meddelat namn ändrat",
               "bssid_learned": "BSSID inlärt för ett angivet nätverk",
+              "access_point_identified": "Åtkomstpunkt som routern namnger identifierad",
               "infra_gateway": "Standardgateway ändrad",
               "infra_gateway_mac": "Gatewayens MAC ändrades",
               "infra_dhcp_server": "DHCP-server ändrad",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Sända SSID (ett per rad)",
               "radio_bssids": "Radiornas BSSID (åtskilda med blanksteg)",
-              "reported_ap_name": "Åtkomstpunktens namn som routern rapporterar",
+              "reported_ap_name": "Åtkomstpunktens namn som routern rapporterar (ett per rad)",
               "network_max_age": "Giltighet för en nätverksobservation (sekunder)",
               "wifi_subnets": "Wi-Fi-klienternas delnät (IPv4 CIDR, åtskilda med blanksteg)",
               "lan_subnets": "LAN-delnät som enheten routar (IPv4 CIDR)"

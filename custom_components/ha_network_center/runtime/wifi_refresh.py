@@ -8,22 +8,27 @@ told to the Journal. Mixed into the runtime class, which owns the state these st
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.core import HomeAssistant
 
+from ..connectors import connector
 from ..model.attachment import serving_router
 from ..model.declared_radios import RADIO_NODES
+from ..model.freshness import observation_issue
 from ..model.link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
 from ..model.models import Node
 from ..model.ports import path_rates, port_facts
 from ..model.refresh_readings import RefreshReadings, compact
 from ..model.thresholds import ATTACHMENT_DAILY_LINES, ATTACHMENT_STABLE_MINUTES, BURST_WINDOW_MINUTES, LAST_RADIO_DAYS
 from ..model.topology import Topology
+from ..sources.access_points import Naming, unknown_access_points
 from ..sources.listeners import LISTENER_SOURCE
-from ..sources.network_sources import client_band, tracker_connector
+from ..sources.network_sources import client_band, named_access_point, tracker_connector
 from ..sources.provider_settings import SourceStates
+from ..sources.registry import names_by_mac
 from ..sources.wifi_networks import (
     deduced_access_point,
     deduced_band,
@@ -54,6 +59,8 @@ class WifiRefresh:
     _path_cache: tuple[Any, Any, dict[UUID, dict[str, Any]]]
     _port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]]
     _radio_trees: tuple[Any, dict[str | None, list[Node]]]
+    _ap_questions_told: Counter[str]
+    access_points_left: frozenset[tuple[str, str]]
     attachments: AttachmentTracker
     radio_changes: RadioChangeTracker
     _radio_changes_topology: Any
@@ -144,6 +151,35 @@ class WifiRefresh:
                                 "access_point": named if named and not info.get("radio_ap") else None,
                                 "entity": info["wifi_evidence"].get("bssid", {}).get("entity")})
         readings.radio_fills, readings.radio_proposals = radio_findings(topology, clients)
+
+    def _name_access_points(self, readings: RefreshReadings, entities: Any, now: float) -> None:
+        """Find the access points the routers name for their clients while no record answers to them.
+
+        The names an integration gives its own equipment are read only once such an access
+        point is found: a tree whose names all match asks the registries for nothing.
+        """
+        topology, namings = self.topology, []
+        for node in topology.nodes.values():
+            if not node.router_tracker or not node.tracker_router_id:
+                continue
+            state = self.source_states.get(node.router_tracker)
+            if state is None or state.state != "home" or observation_issue(state, now, node.network_max_age):
+                continue
+            entry = entities.async_get(node.router_tracker)
+            source = connector(entry.platform if entry else None)
+            if named := named_access_point(source, state.attributes):
+                namings.append(Naming(node, str(node.tracker_router_id), source, entry.config_entry_id, named))
+        radios = topology.declared_radios.radios
+        heard = {node_id: radio for node_id, bssid in readings.heard_bssids.items() if (radio := radios.get(bssid))}
+        readings.ap_fills, readings.ap_questions = unknown_access_points(
+            topology, namings, lambda entry_id: names_by_mac(self.hass, entry_id), heard, self.access_points_left)
+        readings.unknown_aps = {UUID(node_id): question.get("label") or question["reported"]
+                                for question in readings.ap_questions for node_id in question["node_ids"]}
+        told = Counter(question["state"] for question in readings.ap_questions)
+        if told != self._ap_questions_told:
+            self._ap_questions_told = told
+            _LOGGER.debug("Access points no record answers to: to_ask=%d, certain=%d, left=%d, clients=%d",
+                          told["ask"], told["certain"], told["left"], len(readings.unknown_aps))
 
     def _tree_radios(self, topology: Topology) -> dict[str | None, list[Node]]:
         """The radio equipment of each router's tree, found once for each topology."""

@@ -238,6 +238,7 @@
               "identity_updated": "Produsent eller modell oppdatert",
               "announced_name_changed": "Meldt navn endret",
               "bssid_learned": "BSSID lært for et angitt nettverk",
+              "access_point_identified": "Tilgangspunkt navngitt av ruteren identifisert",
               "infra_gateway": "Standardgateway endret",
               "infra_gateway_mac": "Gatewayens MAC endret",
               "infra_dhcp_server": "DHCP-tjener endret",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Sendte SSID-er (én per linje)",
               "radio_bssids": "BSSID-ene til radioene (atskilt med mellomrom)",
-              "reported_ap_name": "Tilgangspunktets navn meldt av ruteren",
+              "reported_ap_name": "Tilgangspunktets navn meldt av ruteren (én per linje)",
               "network_max_age": "Gyldighet for en nettverksobservasjon (sekunder)",
               "wifi_subnets": "Delnett for Wi-Fi-klienter (IPv4 CIDR, atskilt med mellomrom)",
               "lan_subnets": "LAN-delnett rutet av denne enheten (IPv4 CIDR)"

@@ -467,7 +467,8 @@ class CommandTests(IsolatedAsyncioTestCase):
                          data={"nodes": records(), "observer_node_id": NAS},
                          options={"alert_rules": {f"device:{NAS}": {}, f"network:{ROUTER}": {}, f"label:{NAS}": {}},
                                   "listener_radios": {"020000005301": BSSID}, "merged_node_aliases": {"former": ROUTER, "older": NAS}, "identity_profiles": {NAS: {}, PHONE: {}},
-                                  "inventory_report_reviews": {"stray": {}, "kept": {}}, "discovery_excluded_devices": ["stray"]})
+                                  "inventory_report_reviews": {"stray": {}, "kept": {}}, "discovery_excluded_devices": ["stray"],
+                                  "access_points_left": [[ROUTER, "fritz.box"], [POINT, "attic"]]})
         self.hass = MagicMock()
         self.hass.async_add_executor_job = AsyncMock(return_value=[])
         self.hass.config_entries.async_entries.return_value = [self.entry]
@@ -574,6 +575,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(len(traces), 3, "and leaves no trace: it is discovered again at once")
         self.assertEqual(self.entry.options["alert_rules"], {f"network:{ROUTER}": {}, f"label:{NAS}": {}})
         self.assertEqual(self.entry.options["merged_node_aliases"], {"former": ROUTER})
+        self.assertEqual(self.entry.options["access_points_left"], [[ROUTER, "fritz.box"]])
         self.runtime.journal.forget.assert_called_once_with({UUID(key) for key in keys})
         dismissed = {call.args[1] for call in self.dismissed.call_args_list}
         for shown in ("address_test_{}", "connected_test_{}"):

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..connectors import PLAIN, connector
 from ..connectors.base import Connector
-from ..model.declared_radios import RADIO_NODES, bssid
+from ..model.declared_radios import NO_NETWORK, RADIO_NODES, bssid, ssid
 from ..model.freshness import identifier_issue, observation_issue
 from .network_sources import state_bssid, tracker_connector
 
@@ -21,17 +21,6 @@ if TYPE_CHECKING:
     from ..model.models import Node
     from ..model.topology import Topology
     from .provider_settings import SourceStates
-
-
-_MISSING = {"", "unknown", "unavailable", "<unknown ssid>", "not connected", "disconnected", "not connected to wifi"}
-
-
-def ssid(value: Any) -> str | None:
-    if not isinstance(value, str) or not value.strip() or len(value.encode("utf-8")) > 32:
-        return None
-    if value.strip().casefold() in _MISSING or any(ord(char) < 32 or ord(char) == 127 for char in value):
-        return None
-    return value
 
 
 def identity_value(state: State | None, entity: str, key: str, attribute: str | None = None) -> str | None:
@@ -230,7 +219,7 @@ def inventory(registry: Any, states: SourceStates, nodes: Iterable[Node], disabl
             if state and (state.attributes.get("restored") or state.state in {"unknown","unavailable"}
                           or entry.domain == "device_tracker" and state.state != "home"):
                 value = None
-            elif value is None and not mapped and raw is not None and str(raw).strip().casefold() not in _MISSING:
+            elif value is None and not mapped and raw is not None and str(raw).strip().casefold() not in NO_NETWORK:
                 # A real reading contradicts the inferred field type. Disabled or absent readings remain discoverable.
                 continue
             rows.append(dict(radio=radios.get(value) if kind == "bssid" else None, name=(state.attributes.get("friendly_name") if state else None) or entry.original_name,

@@ -436,12 +436,15 @@ class InventoryMonitor:
                 runtime.run_log.add("discovery", now.timestamp(), {"runs": 1, "new": found})
             if self._stopped(automatic):
                 return snapshot
+            # The reports of new devices listed under the one that stands for them.
+            gathered = sum("same_as" in row for row in rows)
             if changes:
-                _LOGGER.info("Inventory changes detected: equipment=%d, sources=%d, duration_ms=%d",
-                             found, len(changes) - found, (monotonic() - started) * 1000)
+                _LOGGER.info("Inventory changes detected: equipment=%d, sources=%d, gathered_reports=%d, duration_ms=%d",
+                             found, len(changes) - found, gathered, (monotonic() - started) * 1000)
             elif not automatic:
                 # A manual scan is a lifecycle event worth timing; scheduled scans stay quiet.
-                _LOGGER.debug("Manual inventory scan completed: rows=%d, duration_ms=%d", len(rows), (monotonic() - started) * 1000)
+                _LOGGER.debug("Manual inventory scan completed: rows=%d, gathered_reports=%d, duration_ms=%d",
+                              len(rows), gathered, (monotonic() - started) * 1000)
         return snapshot
 
     async def flush_pending(self) -> None:

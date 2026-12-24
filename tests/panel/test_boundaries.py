@@ -30,14 +30,14 @@ from homeassistant.core import CoreState, State
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.panel import declaration_commands, equipment_commands, inventory_commands, known_commands, removal_commands, report_commands, settings_commands, transfer_commands, websocket_api
+from custom_components.ha_network_center.panel import access_point_commands, declaration_commands, equipment_commands, inventory_commands, known_commands, removal_commands, report_commands, settings_commands, transfer_commands, websocket_api
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
 from custom_components.ha_network_center.model.document import export_yaml
 
 COMMAND_MODULES = (websocket_api, inventory_commands, transfer_commands, settings_commands, declaration_commands,
-                   equipment_commands, report_commands, removal_commands, known_commands)
+                   equipment_commands, report_commands, removal_commands, known_commands, access_point_commands)
 NODE = str(UUID(int=1))
 OTHER = str(UUID(int=2))
 
@@ -45,7 +45,7 @@ OTHER = str(UUID(int=2))
 # every other check starts from.
 CANDIDATES = (
     NODE, "synthetic", "wifi", "wired", "supervise", "merge", "confirm", "automatic_discovery", "integration",
-    "2026-12-22", "0123456789abcdef", "0" * 64, "02:00:00:00:00:21", "notify.synthetic", "192.168.50.10",
+    "2026-12-22", "0123456789abcdef", "0" * 32, "0" * 64, "name", "02:00:00:00:00:21", "notify.synthetic", "192.168.50.10",
     1, 7, 0, 1.5, True, False, None, [], [NODE], ["192.168.50.10", "192.168.50.20"], [[NODE, "wifi"]], {}, {NODE: None},
     {NODE: {"parent_id": None, "link": None}}, {"count": 8}, {"key": "synthetic", "owner": NODE, "token": "t", "report_action": "confirm"},
     100, 300, "recipient", "0123456789ab", {"tracking": "observe"}, {"dhcp_range": None, "static_ranges": []}, {"ports": None},
