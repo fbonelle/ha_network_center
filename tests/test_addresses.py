@@ -930,7 +930,7 @@ class PayloadTests(TestCase):
         box, inner, player, client, host, second = (UUID(int=n) for n in range(1, 7))
         def tree(target, **lans):
             target.topology = Topology([
-                Node(box, "Box", node_type="gateway", ip="192.168.10.1", lan_subnets=lans.get("box", ""), is_root=True),
+                Node(box, "Box", node_type="gateway", ip="192.168.60.1", lan_subnets=lans.get("box", ""), is_root=True),
                 Node(inner, "Router", node_type="router", ip=lans.get("inner_ip", "192.168.50.1"), parent_id=box),
                 Node(second, "Garage router", node_type="router", parent_id=box),
                 Node(player, "Player", parent_id=box, link="wired", mac_addresses=(MAC,)),
@@ -950,7 +950,7 @@ class PayloadTests(TestCase):
         self.assertEqual(payload(target, second)["address_missing"], ["mac", "ip"], "a router stands on two networks: nothing is said of it")
         self.assertEqual(payload(tree(target, box="192.168.50.0/25"), player)["address_missing"], ["ip"],
                          "the LAN the router declares is one of the networks of Home Assistant")
-        self.assertEqual(payload(tree(target, inner_ip="192.168.10.2"), client)["address_missing"], ["ip"],
+        self.assertEqual(payload(tree(target, inner_ip="192.168.60.2"), client)["address_missing"], ["ip"],
                          "the network of the observer's own router is seen, whatever address the router holds")
         self.assertEqual(payload(tree(self.runtime({})), player)["address_missing"], ["ip"], "without the host's networks nothing is said")
         observed = tree(target)
@@ -958,7 +958,7 @@ class PayloadTests(TestCase):
         self.assertEqual(payload(observed, player)["address_missing"], ["ip"], "an observer that is itself a router sees its own network")
         observed.observer_id = None
         self.assertEqual(payload(observed, player), away)
-        self.assertEqual(target._address_payload(Node(player, "Player", parent_id=box, ip="192.168.10.8", mac_addresses=(MAC,)), True),
+        self.assertEqual(target._address_payload(Node(player, "Player", parent_id=box, ip="192.168.60.8", mac_addresses=(MAC,)), True),
                          {"mac_addresses": [MAC], "ip_source": "manual"}, "a typed address shows as any other")
 
     def test_a_radio_equipment_publishes_its_radios_and_a_client_what_they_say_of_it(self):
