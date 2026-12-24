@@ -17,8 +17,8 @@ from homeassistant.util import dt as dt_util
 from .alert_rules import DailyDigests
 from .attachment_changes import AttachmentTracker
 from .finite import is_finite
+from .journal import record_change
 from .radio_changes import RadioChangeTracker
-from .event import record_change
 from .thresholds import LAST_RADIO_DAYS
 from .topology import Topology
 

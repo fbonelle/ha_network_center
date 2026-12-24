@@ -13,7 +13,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
-from .discovery import device_macs, source_candidates
+from .discovery import source_candidates
+from .registry import device_macs
 from .wan import wan_entities
 
 if TYPE_CHECKING:

@@ -15,11 +15,12 @@ from homeassistant.core import HomeAssistant
 
 from .attachment import serving_router
 from .attachment_changes import AttachmentTracker
-from .event import record_change
-from .listeners import LISTENER_SOURCE
+from .declared_radios import RADIO_NODES
+from .journal import record_change
 from .link_detection import DECLARED_LINKS, INFRASTRUCTURE_ROLES, current_link
+from .listeners import LISTENER_SOURCE
 from .models import Node
-from .network_sources import RADIO_NODES, client_band
+from .network_sources import client_band
 from .ports import path_rates, port_facts
 from .provider_settings import SourceStates
 from .radio_changes import CHANNEL, RadioChangeTracker, declared_subjects, radio_readings
@@ -127,7 +128,7 @@ class WifiRefresh:
             # Without a BSSID of its own, the one a Wi-Fi listener hears the client with tells
             # the radio, when it belongs to the access point the client is under.
             heard = readings.heard_bssids.get(node.node_id)
-            radio_bssid = bssid or (heard if heard and topology.network_sources.radios.get(heard) == access_point else None)
+            radio_bssid = bssid or (heard if heard and topology.declared_radios.radios.get(heard) == access_point else None)
             if (key := ("radio", access_point, radio_bssid, band)) not in known:
                 standard, rate = link_facts(topology, access_point, radio_bssid, band)
                 known[key] = compact({"wifi_standard": standard, "wifi_rate_mbps": rate,

@@ -20,8 +20,8 @@ from typing import Any
 from uuid import UUID
 
 from .attachment import access_point_candidates
+from .declared_radios import RADIO_NODES
 from .models import Node
-from .network_sources import RADIO_NODES
 from .radios import MAX_NETWORKS, MAX_RADIOS, Radio, band_value, bands_of, link_declaration, names_of, radio_place, radios_of
 from .topology import Topology
 
@@ -159,7 +159,7 @@ def radio_findings(topology: Topology, clients: Iterable[Mapping[str, Any]]) -> 
     declares the name on exactly one radio that still lacks its BSSID. Everything else that
     names an access point is a proposal.
     """
-    known = topology.network_sources.radios
+    known = topology.declared_radios.radios
     fills: dict[str, dict[str, Any]] = {}
     proposals: dict[tuple[str, str], dict[str, Any]] = {}
     for client in clients:

@@ -10,7 +10,7 @@ from uuid import UUID
 
 from homeassistant.helpers import device_registry as dr
 
-from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.inventory_monitor import sightings
 from custom_components.ha_network_center.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, inventory_rows, presentation, preview, readable,
@@ -175,7 +175,7 @@ class InventoryTests(TestCase):
         """The rule reads what each integration declares to Home Assistant: no tool is named in the code."""
         from homeassistant.loader import IntegrationNotLoaded
 
-        from custom_components.ha_network_center.discovery import hardware_identity
+        from custom_components.ha_network_center.registry import hardware_identity
 
         manifests = {"demo_watch": ("Demo Watch (ICMP)", "service"), "broker": ("Broker", "service"), "maker": ("Maker", "device")}
         def loaded(_hass, domain):
@@ -186,7 +186,7 @@ class InventoryTests(TestCase):
         self.hass.config_entries = Obj(async_get_entry=lambda key: Obj(domain=key) if key != "gone" else None)
         def identity(entry, manufacturer, model="EX-1"):
             return hardware_identity(self.hass, Obj(manufacturer=manufacturer, model=model, config_entry_id=entry))
-        with patch("custom_components.ha_network_center.discovery.async_get_loaded_integration", side_effect=loaded):
+        with patch("custom_components.ha_network_center.registry.async_get_loaded_integration", side_effect=loaded):
             self.assertEqual(identity("demo_watch", "Demo Watch"), {}, "its own name is no maker, and its model describes the tool")
             self.assertEqual(identity("demo_watch", "Example Works"), {"manufacturer": "Example Works", "model": "EX-1"})
             self.assertEqual(identity("broker", "Example Works"), {"manufacturer": "Example Works", "model": "EX-1"},

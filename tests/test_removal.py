@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.ha_network_center import equipment_removal as removal
 from custom_components.ha_network_center import inventory_monitor, listener_forget, network_inventory, removed_devices
 from custom_components.ha_network_center import removal_commands as commands
-from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.equipment_edits import branch_of, parent_choices, without_records
 from custom_components.ha_network_center.inventory_monitor import InventoryMonitor
 from custom_components.ha_network_center.listeners import given_bssids

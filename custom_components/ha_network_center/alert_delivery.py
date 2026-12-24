@@ -26,13 +26,12 @@ from .alert_messages import Item, Writer, escaped
 from .alert_outages import DEFAULT_ORIGIN, GIVE_UP_SECONDS, INTERNET_ORIGIN, LOCAL, Outage, Reach
 from .alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
 from .alert_settings import AlertSettings, allowed_absence, important_nodes
-from .event import journal_committed, record_change
+from .journal import journal_committed, record_change
 from .models import Node
 from .notifications import send_alert
 from .organization import organization
 from .stored_records import Notice
 from .topology import Topology
-
 
 _LOGGER = logging.getLogger(__name__)
 

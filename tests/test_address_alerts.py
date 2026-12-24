@@ -69,12 +69,12 @@ class BackboneTests(TestCase):
 
 class ChangeTests(TestCase):
     def test_a_change_carries_its_flags_only_when_it_has_some(self):
-        from custom_components.ha_network_center import event
+        from custom_components.ha_network_center import journal
 
-        with patch.object(event, "async_dispatcher_send") as send:
-            event.record_change(MagicMock(), "entry", "ip_changed", key=SWITCH, name="Office switch", sources=["dhcp"],
+        with patch.object(journal, "async_dispatcher_send") as send:
+            journal.record_change(MagicMock(), "entry", "ip_changed", key=SWITCH, name="Office switch", sources=["dhcp"],
                                 flags=["backbone"])
-            event.record_change(MagicMock(), "entry", "ip_changed", key=PRINTER, name="Printer", sources=["dhcp"])
+            journal.record_change(MagicMock(), "entry", "ip_changed", key=PRINTER, name="Printer", sources=["dhcp"])
         marked, plain = (call.args[3] for call in send.call_args_list)
         self.assertEqual(marked["flags"], ["backbone"])
         self.assertNotIn("flags", plain)
@@ -109,7 +109,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(addresses.dt_util, "utcnow", side_effect=lambda: Obj(
             timestamp=lambda: self.now, isoformat=lambda: "2026-12-12T08:00:00+00:00")))
         self.record = self.enterContext(patch.object(addresses, "record_change"))
-        self.enterContext(patch("custom_components.ha_network_center.coordinator.parse_nodes"))
+        self.enterContext(patch("custom_components.ha_network_center.addresses.parse_nodes"))
 
     def findings(self):
         return published(self.runtime.publish_fields, "address_findings")["backbone_changes"]

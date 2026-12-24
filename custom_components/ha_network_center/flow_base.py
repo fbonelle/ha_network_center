@@ -14,10 +14,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .const import DOMAIN
-from .coordinator import parse_nodes
 from .measurements import MEASUREMENTS
 from .models import Source
 from .sources import is_kuma_status
+from .topology import parse_nodes
 from .tree_yaml import keyed
 from .wan import MAX_LINE_ENTITIES
 

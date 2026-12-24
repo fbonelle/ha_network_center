@@ -21,11 +21,9 @@ from homeassistant.util import dt as dt_util
 from .const import (
     DOMAIN,
 )
-from .node_entities import node_identifier
+from .document import _uuid
+from .models import node_identifier
 from .provider_settings import DISABLED_SOURCES
-from .transfer import (
-    _uuid,
-)
 from .websocket_api import _entry
 
 if TYPE_CHECKING:

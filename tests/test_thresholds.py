@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import UUID
 
+import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center import declaration_commands, settings_commands
@@ -19,7 +20,7 @@ from custom_components.ha_network_center.thresholds import (
     RECURRING_LATENCY_FACTOR, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM, SPEC, THRESHOLDS,
     catalogue, changed, refusal, resolve, updated,
 )
-from custom_components.ha_network_center.transfer import backup_thresholds, kept_options, vol
+from custom_components.ha_network_center.backup import backup_thresholds, kept_options
 
 NODE = str(UUID(int=1))
 

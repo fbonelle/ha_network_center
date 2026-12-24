@@ -14,7 +14,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.util import slugify
 
 from .const import DOMAIN
-from .node_entities import node_identifier
+from .models import node_identifier
 
 if TYPE_CHECKING:
     from .coordinator import Runtime

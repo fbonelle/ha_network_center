@@ -33,8 +33,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
-from .network_sources import bssid as parse_bssid
-from .radio_changes import ROAMING, SECURITIES
+from .declared_radios import bssid as parse_bssid
 from .radios import BAND_CHANNELS, BAND_WIDTHS, STANDARD_BANDS
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import signal_level
@@ -45,6 +44,10 @@ if TYPE_CHECKING:
     from .topology import Topology
 
 _LOGGER = logging.getLogger(__name__)
+# How a network is protected, as a listener reports it (docs/listener-contract.md).
+SECURITIES = ("open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa3", "enterprise")
+# The aids to roaming a radio announces: 802.11k, 802.11v and 802.11r.
+ROAMING = ("k", "v", "r")
 
 # The key of the source switch that turns the listeners off for Network Center.
 LISTENER_SOURCE = "wifi_listener"
@@ -467,9 +470,9 @@ def declared_bssids(topology: Topology, bands: Collection[float] | None = None) 
     With ``bands``, those a listener of these bands can hear: the BSSIDs of the radios
     declared on them, and those whose band is not declared, which any listener may hear.
     """
-    sources = topology.network_sources
-    return sorted(address.replace(":", "") for address in sources.radios
-                  if address and (bands is None or (band := sources.radio_bands.get(address)) is None or band in bands))
+    declared = topology.declared_radios
+    return sorted(address.replace(":", "") for address in declared.radios
+                  if address and (bands is None or (band := declared.bands.get(address)) is None or band in bands))
 
 
 def declared_radio_count(topology: Topology, bands: Collection[float]) -> int:

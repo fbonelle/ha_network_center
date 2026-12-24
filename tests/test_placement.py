@@ -3,7 +3,7 @@
 from unittest import TestCase
 from uuid import UUID
 
-from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.placement import match_clients, placement_candidates, proposed_record
 
 

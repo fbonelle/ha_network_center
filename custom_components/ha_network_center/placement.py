@@ -235,7 +235,7 @@ def placement_rows(hass: HomeAssistant, request: Mapping[str, Any], records: Map
         return [{"node": request["node"], "line": 1, "status": "matched", "evidence": "—"}]
     from homeassistant.helpers import device_registry as dr
 
-    from .discovery import device_macs
+    from .registry import device_macs
 
     registry = dr.async_get(hass)
     macs = {key: device_macs(device, hass) for key, r in records.items() if r.get("device_id")

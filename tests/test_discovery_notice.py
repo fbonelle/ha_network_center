@@ -101,7 +101,7 @@ class PlaceTests(TestCase):
             states["device_tracker.heard"] = State("device_tracker.heard", "home", {"ssid": "Demo-IoT"})
         hass.states.get = states.get
         sources = SimpleNamespace(radios={"02:00:5e:00:00:01": HALL}, ap_names={(ROUTER, "hall"): [HALL], (ROUTER, "twice"): [HALL, ROUTER]})
-        topology = SimpleNamespace(network_sources=sources, nodes={ROUTER: SimpleNamespace(name="Demo router"), HALL: SimpleNamespace(name="Hall access point")})
+        topology = SimpleNamespace(declared_radios=sources, nodes={ROUTER: SimpleNamespace(name="Demo router"), HALL: SimpleNamespace(name="Hall access point")})
         entry = SimpleNamespace(options=options or {}, data={"nodes": [{"node_id": HALL, "name": "Hall access point"}]},
                                 runtime_data=SimpleNamespace(topology=topology))
         clients = {GLOBAL: Heard("device_tracker.heard", "02:00:5e:00:00:01", 2.4, now)} if heard else {}
@@ -264,7 +264,7 @@ class IdentifyTests(IsolatedAsyncioTestCase):
         self.release = None
         probes = SimpleNamespace(enabled=lambda: ["mdns"], annotate=lambda rows: None, results_for=lambda macs: self.results)
         self.addresses = SimpleNamespace(probes=probes, identify_new=self.identify_new)
-        topology = SimpleNamespace(network_sources=SimpleNamespace(radios={}, ap_names={}), nodes={})
+        topology = SimpleNamespace(declared_radios=SimpleNamespace(radios={}, ap_names={}), nodes={})
         self.entry = SimpleNamespace(entry_id="test", options={DISCOVERY_NOTIFICATIONS: True, DISCOVERY_NOTIFY_TARGETS: ["notify.demo"]},
                                      data={"nodes": []}, runtime_data=SimpleNamespace(address_monitor=self.addresses, topology=topology),
                                      async_create_background_task=lambda _hass, work, name: asyncio.create_task(work, name=name))

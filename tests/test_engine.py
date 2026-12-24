@@ -10,7 +10,7 @@ from custom_components.ha_network_center.incidents import reconcile
 from custom_components.ha_network_center.models import Node, Observation, Source, Status
 from custom_components.ha_network_center.summary import summarize
 from custom_components.ha_network_center.topology import Topology
-from custom_components.ha_network_center.transfer import MAX_NODES
+from custom_components.ha_network_center.document import MAX_NODES
 
 ROOT, OBSERVER, SWITCH, CLIENT, PEER = (UUID(int=n) for n in range(1, 6))
 

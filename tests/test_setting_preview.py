@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from custom_components.ha_network_center import equipment_commands as commands
 from custom_components.ha_network_center import setting_preview
 from custom_components.ha_network_center.const import CONNECTIVITY_DEFAULT_AGE, FAILURE_GRACE
-from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.equipment_edits import with_setting
 from custom_components.ha_network_center.health import Health
 from custom_components.ha_network_center.incidents import Incident

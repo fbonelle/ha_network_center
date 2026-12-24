@@ -85,8 +85,8 @@ class SettingLineTests(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_the_radio_a_listener_follows_is_told_listener_by_listener_as_the_panel_names_it(self):
-        from custom_components.ha_network_center.coordinator import parse_nodes
-        from custom_components.ha_network_center.transfer import NODE
+        from custom_components.ha_network_center.topology import parse_nodes
+        from custom_components.ha_network_center.document import NODE
 
         router = str(UUID(int=1))
         topology = parse_nodes([NODE({"node_id": router, "name": "Router", "node_type": "router", "is_root": True, "wifi_radios": [

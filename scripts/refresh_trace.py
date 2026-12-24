@@ -113,7 +113,7 @@ async def trace(size: int) -> list[dict[str, Any]]:
                     state(str(tracker), "home", {"source_type": "router", "connection": "wifi",
                                                  "ssid": "Home" if n % 3 else "Home-IoT", "ip": f"192.0.2.{n % 250}",
                                                  "mac": f"02:00:00:00:{n // 256:02x}:{n % 256:02x}"})
-            from custom_components.ha_network_center.coordinator import parse_nodes
+            from custom_components.ha_network_center.topology import parse_nodes
 
             hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records})
             runtime.update_topology(parse_nodes(records), None)

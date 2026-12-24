@@ -9,11 +9,11 @@ import probatio as vol
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import selector
 
-from .coordinator import parse_nodes
 from .dhcp_discovery import preview as dhcp_preview
 from .discovery import EXCLUDED_DEVICES, candidates, router_trackers, suggested_sources, tracker_matches
 from .flow_base import FlowBase, select_field
 from .provider_settings import DISABLED_SOURCES
+from .topology import parse_nodes
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult

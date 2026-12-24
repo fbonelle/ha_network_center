@@ -7,8 +7,9 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable
 from typing import TYPE_CHECKING, Any
 
+from .declared_radios import RADIO_NODES, bssid
 from .freshness import identifier_issue, observation_issue
-from .network_sources import RADIO_NODES, bssid, state_bssid
+from .network_sources import state_bssid
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -64,9 +65,9 @@ def _identity_diagnostics(topology: Topology, node: Any, states: SourceStates, n
         diagnostic: dict[str, Any] = {"entity": entity, "quality": quality or ("observed" if value else "invalid_value")}
         if value and reading is not None:
             diagnostic.update(value=value, at=reading.last_reported.timestamp())
-            if key == "bssid" and (radio_parent := topology.network_sources.radios.get(value)):
+            if key == "bssid" and (radio_parent := topology.declared_radios.radios.get(value)):
                 diagnostic["access_point"] = radio_parent
-                diagnostic["band"] = topology.network_sources.radio_bands.get(value)
+                diagnostic["band"] = topology.declared_radios.bands.get(value)
         diagnostics[key] = diagnostic
     return diagnostics
 
@@ -133,7 +134,7 @@ def wifi_report(topology: Topology, states: SourceStates, now: float, ssid_histo
         if not radio:
             radio_origin = node.router_tracker
             radio = source_value(states, node.router_tracker, "bssid", now, node.network_max_age)
-        ap = topology.network_sources.radios.get(radio)
+        ap = topology.declared_radios.radios.get(radio)
         reported_medium = _reported_medium(states, node, now)
         issues = _link_issues(topology, node, reported_medium, radio, ap)
         source = states.get(ssid_origin) if ssid_origin else None

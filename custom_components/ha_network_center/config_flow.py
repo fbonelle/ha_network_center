@@ -12,6 +12,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
+from .backup_steps import BackupSteps
 from .branding import async_display_name
 from .const import (
     APPEARANCE,
@@ -23,26 +24,26 @@ from .const import (
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
     NETWORK_CONTROLS,
+    PANEL_STEPS,
+    PROBE_START_HOUR,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
-    PROBE_START_HOUR,
     SUPERVISION_DEFAULTS,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
     network_options,
 )
 from .discovery import EXCLUDED_DEVICES
-from .backup_steps import BackupSteps
 from .discovery_steps import DiscoverySteps
+from .document import configuration
 from .equipment_edits import parent_choices
 from .equipment_form import EquipmentForm
 from .equipment_removal import Removal, erase_departed, read_neighbors
-from .event import record_change
 from .flow_base import entity_field, seconds_field, select_field
+from .journal import record_change
 from .provider_settings import DISABLED_SOURCES, source_catalog
 from .setting_changes import watched
 from .source_repairs import REPAIR_TARGET
-from .transfer import configuration
 from .tree_yaml import keyed
 from .wan import WAN_AGES, WAN_FIELDS, WAN_LINE
 
@@ -69,10 +70,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> TopologyOptions:
         return TopologyOptions()
-
-
-# Option steps the panel may open directly from Administration (see open_equipment_options).
-PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "remove_node", "restore_settings")
 
 
 class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):

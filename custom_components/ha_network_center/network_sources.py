@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from .declared_radios import bssid
 from .freshness import identifier_issue, observation_issue
 from .network_evidence import Association, Capability, Client, Coverage, Evidence, EvidenceStore, Report
 
@@ -16,16 +16,6 @@ if TYPE_CHECKING:
     from .models import Node
     from .provider_settings import SourceStates
     from .topology import Topology
-
-RADIO_NODES = {"router", "gateway", "access_point"}
-_BSSID = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", re.I)
-
-
-def bssid(value: str) -> str | None:
-    address = value.strip().lower().replace("-", ":")
-    if _BSSID.fullmatch(address) and address != "00:00:00:00:00:00" and not int(address[:2], 16) & 1:
-        return address
-    return None
 
 
 def state_bssid(state: State, entity: str) -> str | None:
@@ -53,39 +43,12 @@ def client_band(state: State | None, now: float, max_age: float) -> float | None
 
 
 class NetworkSources:
+    """What the trackers and BSSID sensors of one declared tree say of its clients, with the time each reading holds."""
+
     def __init__(self, topology: Topology) -> None:
+        self.declared = topology.declared_radios
         self.store = EvidenceStore()
-        self.radios: dict[str | None, str] = {}
-        self.radio_bands: dict[str | None, float] = {}
-        self.ap_names: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
         self.seen: dict[tuple[str, str, Capability], tuple[Any, ...]] = {}
-        for node in topology.nodes.values():
-            if (node.radio_bssids or node.reported_ap_name) and node.node_type not in RADIO_NODES:
-                raise ValueError("Radio settings require a wireless infrastructure node")
-            for raw in node.radio_bssids.split():
-                mac, separator, band = raw.partition("@")
-                address = bssid(mac)
-                if separator:
-                    if band not in {"2.4", "5", "6"}:
-                        raise ValueError("Invalid radio band")
-                    self.radio_bands[address] = float(band)
-                if not address or address in self.radios:
-                    raise ValueError("Invalid or ambiguous radio address")
-                self.radios[address] = str(node.node_id)
-            if node.node_type in RADIO_NODES:
-                # Only resolve vendor AP names inside the configured observer's branch.
-                names = {n.strip().casefold() for n in (node.name, node.reported_ap_name) if n.strip()}
-                ancestor: Node | None = node
-                while ancestor:
-                    for name in names:
-                        self.ap_names[str(ancestor.node_id), name].append(str(node.node_id))
-                    ancestor = topology.nodes.get(ancestor.parent_id) if ancestor.parent_id else None
-            if bool(node.router_tracker) != bool(node.tracker_router_id):
-                raise ValueError("Router tracker and observing router must be configured together")
-            if node.tracker_router_id:
-                router = topology.nodes.get(node.tracker_router_id)
-                if not router or router.node_type not in {"router", "gateway"} or router == node:
-                    raise ValueError("Invalid observing router")
 
     def _read(self, node: Node, entity: str, state: State | None, capability: Capability, value: Any, now: float, *,
               partial: bool = False, stable: bool = False) -> tuple[Evidence, ...]:
@@ -122,7 +85,7 @@ class NetworkSources:
         if node.bssid_entity:
             state = states.get(node.bssid_entity)
             if state is not None and not identifier_issue(state, now, node.network_max_age):
-                mapped = self.radio_bands.get(state_bssid(state, node.bssid_entity))
+                mapped = self.declared.bands.get(state_bssid(state, node.bssid_entity))
                 if mapped is not None:
                     return mapped, "bssid"
         return None, None
@@ -174,7 +137,7 @@ class NetworkSources:
             if (present and state is not None and entry and entry.platform == "tplink_router"
                     and state.attributes.get("connection") in ("host", "guest", "IoT")):
                 name = state.attributes.get("ap_name")
-                matches = self.ap_names.get((router, name.strip().casefold()), ()) if isinstance(name, str) else ()
+                matches = self.declared.ap_names.get((router, name.strip().casefold()), ()) if isinstance(name, str) else ()
                 if len(matches) == 1:
                     ap = Association(matches[0])
             # Some firmware silently omits AP detail during a partial mesh poll.
@@ -189,7 +152,7 @@ class NetworkSources:
             entity = node.bssid_entity
             state = states.get(entity)
             address = state_bssid(state, entity) if state else None
-            parent = self.radios.get(address)
+            parent = self.declared.radios.get(address)
             associations = self._read(node, entity, state, Capability.ASSOCIATIONS,
                                       Association(parent, address) if parent else None, now, stable=True)
             if associations and isinstance(associations[0].value, Association):

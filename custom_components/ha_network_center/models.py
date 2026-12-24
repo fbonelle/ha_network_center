@@ -156,3 +156,8 @@ class Observation:
     entity_id: str | None = None
     service: bool = False
     reason: str | None = None
+
+
+def node_identifier(entry_id: str, node_id: UUID) -> str:
+    """Return the stable identifier shared by one equipment's device and entities."""
+    return f"{entry_id}_{node_id}"

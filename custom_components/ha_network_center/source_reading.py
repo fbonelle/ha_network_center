@@ -21,7 +21,7 @@ from .link_quality import link_sources, read_link_from
 from .listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios
 from .measurements import measurement
 from .models import Node
-from .network_sources import client_band
+from .network_sources import NetworkSources, client_band
 from .refresh_readings import RefreshReadings
 from .setting_preview import power_switch_quality, switch_says_off
 from .sources import read_connectivity, read_trackers, tracker_silence
@@ -59,6 +59,7 @@ class SourceReading:
     hass: HomeAssistant
     last_answer: dict[UUID, float]
     maintenance_store: Any
+    network_sources: NetworkSources
     observation_summary: tuple[Any, ...] | None
     observer_id: UUID | None
     placement_summary: tuple[int, int] | None
@@ -101,7 +102,7 @@ class SourceReading:
         said: dict[str, dict[str, Any]] = {}
         if LISTENER_SOURCE not in self.source_states.disabled:
             index = self.listener_cache.get(entities)
-            radios = self.topology.network_sources.radios
+            radios = self.topology.declared_radios.radios
             heard = heard_clients(index, self.source_states, radios)
             said = client_capabilities(index, self.source_states)
             readings.heard_radios = heard_radios(index, self.source_states, radios)
@@ -127,9 +128,9 @@ class SourceReading:
     def _place_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
         """Attach one equipment to its observed network and radio, within the declared trees."""
         if node.router_tracker or node.bssid_entity:
-            readings.wifi_bands[node.node_id] = self.topology.network_sources.band(node, self.source_states, now)
+            readings.wifi_bands[node.node_id] = self.network_sources.band(node, self.source_states, now)
         if not (node.parent_id or node.is_root) and (node.router_tracker or node.bssid_entity):
-            network, radio = self.topology.network_sources.attachment(node, self.source_states, entities, now)
+            network, radio = self.network_sources.attachment(node, self.source_states, entities, now)
             # A client its tracker no longer reports stays on the network of the router declared
             # for that tracker: it is absent, not unattached, and is placed when it comes back.
             if not network and node.router_tracker and node.tracker_router_id:
@@ -176,7 +177,7 @@ class SourceReading:
         if (node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
                 or self.topology.children[node.node_id]):
             return
-        access_point = self.topology.network_sources.radios.get(latest.bssid)
+        access_point = self.topology.declared_radios.radios.get(latest.bssid)
         if access_point is None:
             return
         known = str(node.parent_id) if node.parent_id else readings.observed_wifi.get(node.node_id)

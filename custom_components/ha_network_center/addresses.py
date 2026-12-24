@@ -39,8 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_plan import handed_out, sweep_scope
-from .address_readings import (address_readings, IDENTITY_FIELDS, followed_addresses, kept_identity, released_addresses,
-                               reported_hostname, reported_identity)
+from .address_readings import IDENTITY_FIELDS, address_readings, followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity
 from .address_sweep import host_interfaces, resolve_addresses, sweep_plan, sweep_status, unknown_devices
 from .const import (
     ADDRESS_SWEEP,
@@ -50,23 +49,23 @@ from .const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
 )
-from .event import journal_committed, record_change
+from .document import NODE
+from .equipment_edits import tracking
+from .identity_probes import proposed_name
+from .journal import journal_committed, record_change
+from .models import meaningful_hostname, named_by_mac
+from .network_info import vendors
+from .network_inventory import DEVICE, NETWORK, arp_neighbors, presentation, preview, readable
+from .probe_runner import Interruptible, ProbeRunner, probe_key
+from .probe_schedule import due, interval_hours, next_cycle, start_hour
+from .provider_settings import DISABLED_SOURCES
+from .reverse_dns import is_private, private_resolver, reverse_names
+from .run_log import failure_line
+from .store_writes import GroupedWrites
 from .stored_records import decode_address_state, decode_list, decode_pending_change
 from .thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from .thresholds import resolve as resolve_thresholds
-from .equipment_edits import tracking
-from .identity_probes import proposed_name
-from .models import meaningful_hostname, named_by_mac
-from .network_info import vendors
-from .run_log import failure_line
-from .network_inventory import DEVICE, NETWORK, arp_neighbors, presentation, preview, readable
-from .probe_runner import Interruptible, ProbeRunner
-from .provider_settings import DISABLED_SOURCES
-from .probe_runner import probe_key
-from .probe_schedule import due, interval_hours, next_cycle, start_hour
-from .reverse_dns import is_private, private_resolver, reverse_names
-from .store_writes import GroupedWrites
-from .transfer import NODE
+from .topology import parse_nodes
 from .wifi_networks import completed_radios
 
 if TYPE_CHECKING:
@@ -828,8 +827,6 @@ class AddressMonitor(Interruptible):
 
     def _written(self, changed: Mapping[str, Mapping[str, Any]]) -> tuple[Any, list[dict[str, Any]]]:
         """The records with their changes and the topology they describe, or None when the graph refuses them."""
-        from .coordinator import parse_nodes
-
         stored = []
         try:
             for record in self.entry.data.get("nodes", []):

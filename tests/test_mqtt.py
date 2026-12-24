@@ -7,7 +7,7 @@ from unittest import TestCase
 from uuid import UUID
 
 from custom_components.ha_network_center import discovery
-from custom_components.ha_network_center.discovery import interface_mac_sensor, mqtt_device, published_macs
+from custom_components.ha_network_center.registry import interface_mac_sensor, mqtt_device, published_macs
 from custom_components.ha_network_center.models import Node, Source
 from custom_components.ha_network_center.sources import mqtt_presence, read_connectivity
 from homeassistant.core import State

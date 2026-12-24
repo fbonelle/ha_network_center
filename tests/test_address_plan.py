@@ -17,9 +17,10 @@ from custom_components.ha_network_center.address_plan import (
 from custom_components.ha_network_center.address_sweep import sweep_plan, sweep_status, unknown_devices
 from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.network_inventory import NETWORK
-from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.equipment_edits import edited_record
-from custom_components.ha_network_center.transfer import NODE, export_yaml, parse_import_yaml
+from custom_components.ha_network_center.document import NODE, export_yaml, parse_import_yaml
 
 ROUTER, GATEWAY, NAS, PRINTER, PHONE, CAMERA, OLD, SWITCH = (str(UUID(int=n)) for n in range(1, 9))
 LAN = IPv4Network("192.168.1.0/24")

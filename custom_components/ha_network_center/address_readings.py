@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
-from .discovery import hardware_identity
 from .models import meaningful_hostname
 from .network_inventory import NETWORK, handed_out, readable
+from .registry import hardware_identity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant

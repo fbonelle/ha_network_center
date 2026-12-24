@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest import TestCase
 
-from custom_components.ha_network_center.event import KINDS
+from custom_components.ha_network_center.journal import KINDS
 from custom_components.ha_network_center.stored_records import (
     decode_address_state,
     decode_list,

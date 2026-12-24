@@ -19,18 +19,18 @@ from .attachment import NETWORK_OWNERS, access_point_candidates
 from .const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
+from .declared_radios import RADIO_NODES
 from .icons import equipment_icon
 from .link_detection import detected_payload
 from .link_quality import LinkSources
 from .models import Node, named_by_mac
-from .network_sources import RADIO_NODES
 from .node_entities import NodeEntities
 from .organization import organization
 from .provider_settings import SourceStates
+from .radio_changes import radio_load
 from .radios import radio_payload
 from .refresh_readings import compact
 from .sources import read_services
-from .radio_changes import radio_load
 from .thresholds import LINK_UNKNOWN_DAYS, RADIO_LOADED_PERCENT
 from .topology import Topology
 

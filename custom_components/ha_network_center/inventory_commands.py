@@ -15,14 +15,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MERGED_NODES, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
-from .coordinator import parse_nodes
+from .const import DOMAIN, MERGED_NODES, PROFILE_FIELDS, PROFILE_MAX_LENGTH, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
+from .document import _uuid, fingerprint
 from .equipment_edits import tracking as tracking_of
 from .equipment_merge import merge_plan
-from .event import record_change
 from .inventory_insights import (
-    PROFILE_FIELDS,
-    PROFILE_MAX_LENGTH,
     attachment,
     confirmed_reports,
     identify,
@@ -33,18 +30,16 @@ from .inventory_insights import (
     unique_address,
     updated_profiles,
 )
-from .listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
-from .network_info import add_vendors, describe_network_identity
+from .journal import record_change
 from .known_devices import annotate_known
+from .listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
+from .models import node_identifier
+from .network_info import add_vendors, describe_network_identity
 from .network_inventory import arp_neighbors, presentation
 from .network_inventory import decision as inventory_decision
 from .network_inventory import preview as inventory_preview
-from .node_entities import node_identifier
 from .provider_settings import DISABLED_SOURCES, source_catalog
-from .transfer import (
-    _uuid,
-    fingerprint,
-)
+from .topology import parse_nodes
 from .websocket_api import _entry
 from .wifi import inventory
 

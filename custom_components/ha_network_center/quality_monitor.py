@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SUPERVISION_ENABLED
-from .event import journal_committed, record_change
+from .journal import journal_committed, record_change
 from .network_quality import read_quality
 from .thresholds import LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 

@@ -17,13 +17,13 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
-from .coordinator import parse_nodes
-from .equipment_edits import branch_of
+from .document import _uuid
 from .entity_uses import uses
+from .equipment_edits import branch_of
 from .equipment_removal import Removal, erase, read_neighbors
-from .event import record_change
+from .journal import record_change
 from .setting_changes import watched
-from .transfer import _uuid
+from .topology import parse_nodes
 from .websocket_api import _entry
 
 if TYPE_CHECKING:

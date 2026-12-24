@@ -39,7 +39,12 @@ from .measurements import measurement
 from .models import Node
 from .sources import kuma_host_binding
 from .thresholds import (
-    DEFAULTS, LATENCY_FAILED_MS, LINK_STALE_MINUTES, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, signal_level,
+    DEFAULTS,
+    LATENCY_FAILED_MS,
+    LINK_STALE_MINUTES,
+    RESPONSE_FAST_MS,
+    RESPONSE_SLOW_MS,
+    signal_level,
 )
 from .wifi import tracker_medium
 

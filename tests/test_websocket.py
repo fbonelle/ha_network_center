@@ -8,7 +8,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center import inventory_commands, report_commands, settings_commands, websocket_api
-from custom_components.ha_network_center.coordinator import parse_nodes
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.thresholds import DEFAULTS as THRESHOLDS
 
 

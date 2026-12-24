@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
-from .discovery import device_macs
 from .provider_settings import device_enabled
+from .registry import device_macs
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant

@@ -18,8 +18,9 @@ from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from .discovery import EXCLUDED_DEVICES
-from .event import record_change
+from .journal import record_change
 from .network_inventory import adopt_router_tracker
+from .topology import parse_nodes
 from .wan import WAN_FIELDS, WAN_LINE
 
 if TYPE_CHECKING:
@@ -461,8 +462,6 @@ class RegistryLifecycle:
             await asyncio.sleep(SETTLE_SECONDS)
 
     async def apply(self) -> None:
-        from .coordinator import parse_nodes
-
         runtime = self.entry.runtime_data
         async with runtime.import_lock:
             notes: list[dict[str, Any]] = []

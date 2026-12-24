@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import re
-
 from homeassistant.helpers import entity_registry as er
 
 from .models import Node
 
-ICON_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_-]{0,95}\Z")
 DOMAIN_ICONS = {
     "camera": "mdi:cctv", "climate": "mdi:thermostat", "light": "mdi:lightbulb",
     "lock": "mdi:lock", "vacuum": "mdi:robot-vacuum",

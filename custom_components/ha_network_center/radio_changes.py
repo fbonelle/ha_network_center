@@ -23,12 +23,9 @@ from json import dumps
 from typing import Any, NamedTuple
 
 from .finite import is_finite
+from .listeners import SECURITIES
 from .radios import radio_place
 
-# How a network is protected, as a listener reports it (docs/listener-contract.md).
-SECURITIES = ("open", "owe", "wep", "wpa", "wpa_wpa2", "wpa2", "wpa2_wpa3", "wpa3", "enterprise")
-# The aids to roaming a radio announces: 802.11k, 802.11v and 802.11r.
-ROAMING = ("k", "v", "r")
 CHANNEL, SECURITY = "channel", "security"
 # A network name protected in several ways on one equipment reads as those ways joined.
 SEVERAL = "+"

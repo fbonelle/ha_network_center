@@ -115,7 +115,7 @@ def _band_text(band: float | None) -> str:
 def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], trackers: Iterable[str], now: float) -> dict[str, str]:
     """Where a router that lists the device now places it: the link, the band, the access point and the network name."""
     entities = er.async_get(hass)
-    sources = runtime.topology.network_sources
+    declared = runtime.topology.declared_radios
     names = {str(node_id): node.name for node_id, node in runtime.topology.nodes.items()}
     found: list[dict[str, str]] = []
     for tracker in trackers:
@@ -133,7 +133,7 @@ def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], tracker
             place["band"] = _band_text(band)
             place["network"] = ssid(state.attributes.get("ssid")) or ""
             if named := _line(state.attributes.get("ap_name")):
-                known = sources.ap_names.get((router or "", named.casefold()), ())
+                known = declared.ap_names.get((router or "", named.casefold()), ())
                 place["access_point"] = names.get(known[0], named) if len(known) == 1 else named
         found.append({field: value for field, value in place.items() if value})
     return max(found, key=len, default={})
@@ -141,7 +141,7 @@ def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], tracker
 
 def _heard(hass: HomeAssistant, runtime: Any, macs: Iterable[str]) -> dict[str, str]:
     """Where a Wi-Fi listener hears the device now: the access point of its BSSID, the band and the network name."""
-    radios = runtime.topology.network_sources.radios
+    radios = runtime.topology.declared_radios.radios
     clients = heard_clients(ListenerIndex.read(er.async_get(hass)), hass.states, radios)
     heard = next((clients[mac] for mac in macs if mac in clients), None)
     if heard is None:

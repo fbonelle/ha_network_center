@@ -10,7 +10,8 @@ from uuid import UUID
 
 from custom_components.ha_network_center import node_entities
 from custom_components.ha_network_center.models import Node
-from custom_components.ha_network_center.node_entities import NodeEntities, node_identifier
+from custom_components.ha_network_center.node_entities import NodeEntities
+from custom_components.ha_network_center.models import node_identifier
 from custom_components.ha_network_center.topology import Topology
 
 ENTRY = "synthetic-entry"

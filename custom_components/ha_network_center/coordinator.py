@@ -34,7 +34,6 @@ from .alert_rules import DailyDigests
 from .alert_settings import AlertSettings
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
-from .radio_changes import RadioChangeTracker, security_findings
 from .const import (
     DOMAIN,
     FAILURE_GRACE,
@@ -43,28 +42,29 @@ from .const import (
     SUPERVISION_DEFAULTS,
 )
 from .equipment_edits import tracking
-from .event import record_change
 from .finite import is_finite
 from .health import Health, evaluate
 from .identity_probes import PROBES
 from .incidents import reconcile
+from .journal import record_change
 from .link_quality import LinkSources, published_links
 from .listeners import LISTENER_SOURCE, ListenerCache, ListenerClearing, ListenerIndex, ListenerSlots, listeners_to_check
 from .maintenance_state import MaintenanceState
-from .models import Node, Source, Status
+from .models import Node, Status
+from .network_sources import NetworkSources
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
-from .provider_settings import SourceStates
-from .radios import legacy_strings, radio_objects, radios_of
-from .refresh_readings import RefreshReadings, published_power
-from .source_repairs import SourceRepairs
 from .option_updates import OptionUpdates
+from .provider_settings import SourceStates
+from .radio_changes import RadioChangeTracker, security_findings
 from .refresh_effects import EffectGuard, failure_of
+from .refresh_readings import RefreshReadings, published_power
 from .run_log import RunLog
 from .setting_preview import SettingPreview, presence_changes
 from .snapshot_builder import SnapshotInputs, annotate_row, build_snapshot, keep_unchanged, lost_source_rows, node_evidence
 from .snapshot_publisher import SnapshotPublisher
 from .source_reading import SourceReading
+from .source_repairs import SourceRepairs
 from .storage import IncidentJournal, maintenance_store
 from .stored_records import Notice, decode_former_alert, decode_notice, former_notice
 from .summary import summarize
@@ -80,38 +80,6 @@ if TYPE_CHECKING:
     from .summary import Summary
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
-    """Validate stored node records and build the topology they describe."""
-    nodes = []
-    for raw in records:
-        data = dict(raw)
-        data["individual_delay"] = "absence_alert_minutes" in raw
-        data["node_id"] = UUID(data["node_id"])
-        if data.get("assigned_router_id"):
-            data["assigned_router_id"] = UUID(data["assigned_router_id"])
-        if data.get("tracker_router_id"):
-            data["tracker_router_id"] = UUID(data["tracker_router_id"])
-        if data.get("parent_id"):
-            data["parent_id"] = UUID(data["parent_id"])
-        if data.get("state_source"):
-            data["state_source"] = Source(data["state_source"])
-        data["label_ids"] = tuple(data.get("label_ids", ()))
-        data["service_entities"] = tuple(data.get("service_entities", ()))
-        data["inventory_entities"] = tuple(data.get("inventory_entities", ()))
-        data["mac_addresses"] = tuple(data.get("mac_addresses", ()))
-        if data.get("dhcp_range"):
-            data["dhcp_range"] = tuple(data["dhcp_range"])
-        data["static_ranges"] = tuple(tuple(span) for span in data.get("static_ranges", ()))
-        radios = radios_of(raw)
-        if "wifi_radios" in raw:
-            # The flat lists the Wi-Fi evidence reads are derived from the declared radios.
-            data["radio_bssids"], data["broadcast_ssids"] = legacy_strings(radios)
-        data["wifi_radios"] = radio_objects(radios)
-        if not data.get("inventory_hidden"):
-            nodes.append(Node(**data))
-    return Topology(nodes)
 
 
 # The top-level snapshot fields other parts of the integration publish between two refreshes,
@@ -137,6 +105,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.paused_since: float | None = None
         self.resumed_at = 0.0
         self.topology = topology
+        # What the trackers and sensors of this tree said: another tree starts without readings.
+        self.network_sources = NetworkSources(topology)
         self.observer_id = observer_id
         self.health: dict[UUID, Any] = {}
         # Equipment whose way of reading presence an administrator just changed, with the
@@ -743,7 +713,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             network_controls=self.network_controls, address_sweep=self.address_sweep,
             reverse_dns=self.reverse_dns, identity_probes=self.identity_probes, probe_cycle=self.probe_cycle,
             address_plans=self._address_plans(), address_findings=self.address_findings,
-            access_point_detail_missing=self.topology.network_sources.missing_ap_detail(
+            access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
@@ -915,6 +885,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 self.reassess[key] = (fields, self.reassess.get(key, (None, earlier.own.value))[1])
         self.ssid_history = {key: value for key, value in self.ssid_history.items() if key in topology.nodes}
         self.topology = topology
+        self.network_sources = NetworkSources(topology)
         self._candidate_memo = {}
         self._link_sources = {}
         self.configuration_revision += 1

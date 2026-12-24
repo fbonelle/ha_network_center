@@ -23,9 +23,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import KNOWN_REFUSED, MAX_KNOWN_REFUSED, REPORT_REVIEWS
-from .discovery import device_macs
 from .models import meaningful_hostname
 from .network_inventory import INFRASTRUCTURE_TYPES, fill_from_evidence, inventory_rows
+from .registry import device_macs
 from .removed_devices import identifiers, seen_by, trace
 
 if TYPE_CHECKING:

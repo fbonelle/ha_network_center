@@ -4,10 +4,12 @@ import logging
 from collections.abc import Iterable, Mapping
 from ipaddress import IPv4Address, IPv4Network
 from types import MappingProxyType
+from typing import Any
 from uuid import UUID
 
-from .models import Node
-from .network_sources import NetworkSources
+from .declared_radios import DeclaredRadios
+from .models import Node, Source
+from .radios import legacy_strings, radio_objects, radios_of
 
 _LOGGER = logging.getLogger(__name__)
 _ACCESS_POINTS = {"router", "gateway", "access_point"}
@@ -68,7 +70,7 @@ class Topology:
             parent = by_id[node_id].parent_id
             roots[node_id] = roots[parent] if parent is not None else node_id
         self.roots: Mapping[UUID, UUID] = MappingProxyType(roots)
-        self.network_sources = NetworkSources(self)
+        self.declared_radios = DeclaredRadios(self)
 
     def _estimate_wifi_parents(self, field: str, allowed_types: set[str]) -> dict[UUID, UUID]:
         """Project unambiguous subnet matches without changing the physical graph."""
@@ -113,3 +115,35 @@ class Topology:
             target_chain.append(current)
             current = self.nodes[current].parent_id
         return ()
+
+
+def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
+    """Validate stored node records and build the topology they describe."""
+    nodes = []
+    for raw in records:
+        data = dict(raw)
+        data["individual_delay"] = "absence_alert_minutes" in raw
+        data["node_id"] = UUID(data["node_id"])
+        if data.get("assigned_router_id"):
+            data["assigned_router_id"] = UUID(data["assigned_router_id"])
+        if data.get("tracker_router_id"):
+            data["tracker_router_id"] = UUID(data["tracker_router_id"])
+        if data.get("parent_id"):
+            data["parent_id"] = UUID(data["parent_id"])
+        if data.get("state_source"):
+            data["state_source"] = Source(data["state_source"])
+        data["label_ids"] = tuple(data.get("label_ids", ()))
+        data["service_entities"] = tuple(data.get("service_entities", ()))
+        data["inventory_entities"] = tuple(data.get("inventory_entities", ()))
+        data["mac_addresses"] = tuple(data.get("mac_addresses", ()))
+        if data.get("dhcp_range"):
+            data["dhcp_range"] = tuple(data["dhcp_range"])
+        data["static_ranges"] = tuple(tuple(span) for span in data.get("static_ranges", ()))
+        radios = radios_of(raw)
+        if "wifi_radios" in raw:
+            # The flat lists the Wi-Fi evidence reads are derived from the declared radios.
+            data["radio_bssids"], data["broadcast_ssids"] = legacy_strings(radios)
+        data["wifi_radios"] = radio_objects(radios)
+        if not data.get("inventory_hidden"):
+            nodes.append(Node(**data))
+    return Topology(nodes)

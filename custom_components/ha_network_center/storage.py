@@ -163,3 +163,11 @@ class IncidentJournal:
 def maintenance_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """Return the private store holding the maintenance windows of one entry."""
     return Store(hass, 1, f"ha_network_center.{entry_id}.maintenance", private=True)
+
+
+def import_backup(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    return Store(hass, 1, f"ha_network_center.{entry_id}.import-backup", private=True)
+
+
+def recovery_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    return Store(hass, 1, f"ha_network_center.{entry_id}.supervision_backup", private=True)

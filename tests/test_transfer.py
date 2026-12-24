@@ -3,16 +3,8 @@
 from types import SimpleNamespace
 import unittest
 
-from custom_components.ha_network_center.transfer import (
-    MAX_DOCUMENT_BYTES,
-    configuration,
-    export_yaml,
-    fingerprint,
-    full_backup,
-    parse_backup,
-    parse_yaml,
-    prepare_import,
-)
+from custom_components.ha_network_center.document import MAX_DOCUMENT_BYTES, configuration, export_yaml, fingerprint, parse_yaml, prepare_import
+from custom_components.ha_network_center.backup import full_backup, parse_backup
 
 
 ROOT = "00000000-0000-0000-0000-000000000001"
@@ -78,7 +70,7 @@ class TransferTests(unittest.TestCase):
                 parse_backup(export_yaml({**backup, "supervision": invalid}))
 
     def test_a_typed_identity_of_any_accepted_length_round_trips(self):
-        from custom_components.ha_network_center.inventory_insights import PROFILE_MAX_LENGTH
+        from custom_components.ha_network_center.const import PROFILE_MAX_LENGTH
 
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={"identity_profiles": {"mac:02:00:00:00:00:01": {"model": "x" * PROFILE_MAX_LENGTH}}})
@@ -90,7 +82,7 @@ class TransferTests(unittest.TestCase):
             parse_backup(export_yaml(backup))
 
     def test_an_earlier_backup_keeps_the_rules_and_identities_it_could_not_carry(self):
-        from custom_components.ha_network_center.transfer import kept_options
+        from custom_components.ha_network_center.backup import kept_options
 
         rules = {"area:synthetic_area": {"minutes": 15}}
         current = {"alert_rules": rules, "identity_profiles": {"key": {"model": "Box 2"}}, "status_animations": True}
@@ -202,7 +194,7 @@ class ImportReasonTests(unittest.TestCase):
     """Refused imports reach the panel as a stable reason and the place in the document."""
 
     def test_reasons_and_locations(self):
-        from custom_components.ha_network_center.transfer import import_reason
+        from custom_components.ha_network_center.document import import_reason
         cases = {
             "nodes.nas.uplink.speed_mbps requires ethernet": "invalid_value:nodes.nas.uplink.speed_mbps",
             "Physical topology contains a cycle": "cycle",

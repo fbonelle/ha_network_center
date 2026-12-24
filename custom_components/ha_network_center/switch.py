@@ -9,8 +9,8 @@ from homeassistant.const import EntityCategory
 from homeassistant.helpers.entity_platform import async_get_current_platform
 
 from .const import NETWORK_CONTROLS, set_network_control
-from .setting_changes import setting_origin
 from .entity import NodeEntity, RuntimeEntity
+from .setting_changes import setting_origin
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry

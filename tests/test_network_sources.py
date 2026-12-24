@@ -9,6 +9,7 @@ from homeassistant.core import State
 from homeassistant.util.dt import utc_from_timestamp
 
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.network_sources import NetworkSources
 from custom_components.ha_network_center.topology import Topology
 
 
@@ -24,7 +25,7 @@ class NetworkSourceTests(TestCase):
         self.client = Node(UUID(int=3), "Client", router_tracker="device_tracker.client",
                            tracker_router_id=self.router.node_id, bssid_entity="sensor.radio",
                            network_max_age=20)
-        self.sources = Topology((self.router, self.ap, self.client)).network_sources
+        self.sources = NetworkSources(Topology((self.router, self.ap, self.client)))
         self.states = {}
         self.registry = SimpleNamespace(async_get=lambda _: SimpleNamespace(platform=self.platform))
 
@@ -57,14 +58,14 @@ class NetworkSourceTests(TestCase):
         self.platform = "tplink_router"
         ap = replace(self.ap, reported_ap_name="Upstairs")
         remote = replace(ap, node_id=UUID(int=4), parent_id=None, radio_bssids="")
-        self.sources = Topology((self.router, ap, self.client, remote)).network_sources
+        self.sources = NetworkSources(Topology((self.router, ap, self.client, remote)))
         tracker = self.client.router_tracker
         self.states[tracker] = sample(tracker, "home", connection="host", ap_name=" upstairs ")
         self.assertEqual(self.read(101)[1], str(ap.node_id))
-        self.sources = Topology((self.router, ap, self.client, replace(remote, parent_id=self.router.node_id))).network_sources
+        self.sources = NetworkSources(Topology((self.router, ap, self.client, replace(remote, parent_id=self.router.node_id))))
         self.assertEqual(self.read(102), (str(self.router.node_id), None))
         router = replace(self.router, reported_ap_name="*Router")
-        self.sources = Topology((router, ap, self.client)).network_sources
+        self.sources = NetworkSources(Topology((router, ap, self.client)))
         self.states[tracker] = sample(tracker, "home", connection="host", ap_name="*Router")
         self.assertEqual(self.read(103)[1], str(router.node_id))
 
@@ -73,7 +74,7 @@ class NetworkSourceTests(TestCase):
         topology = Topology((self.router, self.ap, self.client))
         tracker = self.client.router_tracker
         options = {}
-        missing = lambda: topology.network_sources.missing_ap_detail(  # noqa: E731
+        missing = lambda: NetworkSources.missing_ap_detail(  # noqa: E731
             topology, self.states, self.registry, lambda _entry: options)
         self.assertEqual(missing(), [])
         self.states[tracker] = sample(tracker, "home", connection="host")
@@ -107,7 +108,7 @@ class NetworkSourceTests(TestCase):
 
     def test_single_band_radio_requires_an_available_client_bssid(self):
         ap = replace(self.ap, radio_bssids=self.ap.radio_bssids + "@2.4")
-        sources = Topology((ap, self.router, self.client)).network_sources
+        sources = NetworkSources(Topology((ap, self.router, self.client)))
         entity = self.client.bssid_entity
         self.states[entity] = sample(entity, self.ap.radio_bssids)
         self.assertEqual(sources.band(self.client, self.states, 101), (2.4, "bssid"))

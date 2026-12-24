@@ -10,14 +10,14 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 
-from .coordinator import parse_nodes
+from .document import _uuid
 from .equipment_removal import read_neighbors
-from .event import record_change
+from .journal import record_change
 from .known_devices import abandoned, annotate_known, refusing, taking, without_addresses
 from .listener_forget import forget_clients
 from .network_inventory import presentation, preview
 from .setting_changes import watched
-from .transfer import _uuid
+from .topology import parse_nodes
 from .websocket_api import _entry
 
 if TYPE_CHECKING:

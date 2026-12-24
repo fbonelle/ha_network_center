@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from .const import MERGED_NODES, REPORT_REVIEWS
+from .const import IDENTITY_PROFILES, MERGED_NODES, REPORT_REVIEWS
+from .document import NODE, configuration, fingerprint, prepare_import
 from .radios import radios_of
-from .transfer import IDENTITY_PROFILES, NODE, configuration, fingerprint, prepare_import
 from .tree_yaml import REFERENCES
-
 
 _RADIO_FIELDS = ("wifi_radios", "radio_bssids", "broadcast_ssids")
 # Lists that are one declaration rather than a set of items: the address ranges. Two equal

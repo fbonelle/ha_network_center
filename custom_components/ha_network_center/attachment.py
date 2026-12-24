@@ -10,9 +10,9 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
+from .declared_radios import RADIO_NODES
 from .models import Node
 from .topology import Topology
-from .network_sources import RADIO_NODES
 
 NETWORK_OWNERS = frozenset({"gateway", "router"})
 

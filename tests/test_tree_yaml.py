@@ -8,9 +8,8 @@ from uuid import UUID
 import jsonschema
 import yaml
 
-from custom_components.ha_network_center.transfer import (
-    NODE_FIELDS, configuration, export_yaml, parse_backup, parse_import_yaml, parse_yaml, prepare_import,
-)
+from custom_components.ha_network_center.document import NODE_FIELDS, configuration, export_yaml, parse_import_yaml, parse_yaml, prepare_import
+from custom_components.ha_network_center.backup import parse_backup
 from custom_components.ha_network_center.tree_yaml import PATHS
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"

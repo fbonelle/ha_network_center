@@ -18,8 +18,8 @@ from typing import Any
 from uuid import UUID
 
 from .const import VERSION
-from .topology import Topology
 from .sources import silence
+from .topology import Topology
 
 
 @dataclass(frozen=True, slots=True)

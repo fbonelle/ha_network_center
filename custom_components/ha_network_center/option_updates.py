@@ -27,7 +27,6 @@ from .const import (
     LOST_SOURCES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
-    WIFI_SECURITY_SEEN,
     SOURCE_FIELDS,
     STALE_FAULT_DAYS,
     STATUS_ANIMATIONS,
@@ -36,6 +35,7 @@ from .const import (
     SUPERVISION_ENABLED,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
+    WIFI_SECURITY_SEEN,
 )
 from .listeners import LISTENER_RADIOS, chosen_radios
 from .network_sources import NetworkSources
@@ -75,6 +75,7 @@ class OptionUpdates:
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
     listener_radios: dict[str, str]
+    network_sources: NetworkSources
     offline_since: dict[str, float]
     paused_since: float | None
     quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
@@ -136,7 +137,7 @@ class OptionUpdates:
             self.source_repairs.disabled_sources = disabled
             self.source_repairs.associations_checked_at = None
             self.ssid_history.clear()
-            self.topology.network_sources = NetworkSources(self.topology)
+            self.network_sources = NetworkSources(self.topology)
             if refresh:
                 self.request_refresh(None)
 

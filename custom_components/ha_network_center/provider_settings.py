@@ -76,7 +76,7 @@ def _entity_capability(entity: Any, domain: str) -> str | None:
 
 def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
     """Discover loaded contributors by their actual capabilities, including custom domains."""
-    from .discovery import device_macs
+    from .registry import device_macs
 
     loaded = set(hass.config.components)
     entries = {item.entry_id: item.domain for item in hass.config_entries.async_entries()

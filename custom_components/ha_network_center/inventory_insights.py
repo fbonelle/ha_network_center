@@ -11,7 +11,7 @@ from ipaddress import IPv4Address, IPv4Network
 from json import dumps
 from typing import Any
 
-from .network_sources import bssid
+from .declared_radios import bssid
 from .radios import legacy_strings, radios_of
 
 RETENTION = 31
@@ -268,11 +268,6 @@ def identity_facts(reports: Iterable[Mapping[str, Any]], info: Mapping[str, Any]
         fields = values if source == "ssdp" else [("vendor" if source == "oui" else "service", value) for value in values]
         facts.extend({"field": field, "value": value, "source": source} for field, value in fields)
     return facts
-
-
-# The descriptive fields an administrator may type for one inventory record, and their length.
-PROFILE_FIELDS = ("manufacturer", "type", "model")
-PROFILE_MAX_LENGTH = 160
 
 
 def updated_profiles(profiles: Mapping[str, Mapping[str, str]], key: str,

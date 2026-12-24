@@ -13,7 +13,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN
-from .event import record_change
+from .journal import record_change
+from .models import node_identifier
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -23,11 +24,6 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def node_identifier(entry_id: str, node_id: UUID) -> str:
-    """Return the stable identifier shared by one equipment's device and entities."""
-    return f"{entry_id}_{node_id}"
 
 
 def supervising_branches(topology: Topology) -> set[UUID]:

@@ -8,9 +8,9 @@ from uuid import UUID
 
 from homeassistant.const import ATTR_DEVICE_CLASS
 
-from .listeners import LISTENER_SOURCE, is_listener_tracker, listener_listens, tracker_is_current
 from .const import DOMAIN
 from .freshness import observation_issue
+from .listeners import LISTENER_SOURCE, is_listener_tracker, listener_listens, tracker_is_current
 from .measurements import connectivity
 from .models import DEFAULT_CONNECTIVITY_MAX_AGE, Observation, Source
 

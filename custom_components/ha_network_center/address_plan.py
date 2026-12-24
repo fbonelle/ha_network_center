@@ -299,3 +299,13 @@ def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[
     equipment answers now is the record's status, which the panel reads beside the plan.
     """
     return [_network_plan(owner, network, records, unknown, changes, tracking) for owner, network in owners(records, host_networks)]
+
+
+def private_ipv4(value: Any) -> str | None:
+    """A usable private IPv4 host address, or None: no network, broadcast, loopback or public address."""
+    try:
+        ip = IPv4Address(str(value).strip())
+    except ValueError:
+        return None
+    usable = ip.is_private and not (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast)
+    return str(ip) if usable else None

@@ -22,17 +22,17 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, DOMAIN, VIRTUAL_NEIGHBORS
+from .declared_radios import bssid
 from .discovery_notice import Words, compose, decode_facts, device_facts
-from .event import KINDS, journal_committed, record_change
 from .infrastructure import host_network, infrastructure_sample
 from .inventory_insights import attachment_finding, capture, compare, restore_days, retain
-from .network_info import add_vendors
+from .journal import KINDS, journal_committed, record_change
 from .known_devices import annotate_known
+from .listener_forget import forget_clients
+from .network_info import add_vendors
 from .network_inventory import arp_neighbors, presentation, preview
 from .notifications import send_notice
 from .provider_settings import DISABLED_SOURCES
-from .listener_forget import forget_clients
-from .network_sources import bssid
 from .removed_devices import MAX_REMOVED, decode_trace, settle
 from .run_log import failure_line
 from .store_writes import GroupedWrites

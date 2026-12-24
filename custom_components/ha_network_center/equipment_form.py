@@ -21,14 +21,14 @@ from homeassistant.helpers.translation import async_get_translations
 
 from .address_plan import ASSIGNMENTS, without_ranges
 from .const import DOMAIN
-from .discovery import device_macs
-from .event import record_change
+from .document import NODE
 from .flow_base import FlowBase, entity_field, seconds_field, select_field
+from .journal import record_change
 from .models import MAX_CONNECTIVITY_MAX_AGE
 from .organization import missing_organization
 from .ports import without_switch_ports
+from .registry import device_macs
 from .sources import is_kuma_status
-from .transfer import NODE
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult

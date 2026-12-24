@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from .run_log import MECHANISMS
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
@@ -60,8 +62,6 @@ EVENT_FAMILIES = {
     "settings_changed": "system", "discovery_run": "system", "discovery_failed": "system",
     "interrogation_requested": "system",
 }
-# The mechanisms whose automatic passes are counted per day (``run_log.MECHANISMS``), in the order they are told.
-RUN_MECHANISMS = ("discovery", "addresses", "probes", "reverse_dns")
 FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
 
 
@@ -420,7 +420,7 @@ def assemble_day(inputs: DayInputs) -> dict[str, Any]:
 def _runs(inputs: DayInputs) -> list[dict[str, Any]]:
     """One routine line per mechanism for the automatic passes of the day, at the time of the last one."""
     lines = []
-    for mechanism in RUN_MECHANISMS:
+    for mechanism in MECHANISMS:
         counters = inputs.runs.get(mechanism)
         if not counters or not (counters.get("runs") or counters.get("failed")):
             continue

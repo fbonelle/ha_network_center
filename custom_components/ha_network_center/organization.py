@@ -11,8 +11,8 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN
-from .discovery import hardware_identity
-from .node_entities import node_identifier
+from .models import node_identifier
+from .registry import hardware_identity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant

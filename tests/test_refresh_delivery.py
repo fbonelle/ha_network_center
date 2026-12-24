@@ -11,7 +11,8 @@ from uuid import UUID
 from homeassistant.core import CoreState, State
 
 from custom_components.ha_network_center import refresh_effects, snapshot_publisher
-from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.provider_settings import SourceStates
 from custom_components.ha_network_center.refresh_effects import EffectGuard, failure_of

@@ -10,6 +10,7 @@ from uuid import UUID
 from custom_components.ha_network_center.coordinator import Runtime
 from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.network_sources import NetworkSources
 from custom_components.ha_network_center.thresholds import DEFAULTS, LAST_RADIO_DAYS
 from custom_components.ha_network_center.topology import Topology
 
@@ -80,6 +81,7 @@ class AbsentClientTests(TestCase):
                       tracker_router_id=ROUTER.node_id)
         coordinator = runtime(ROUTER, LIVING, absent)
         coordinator.source_states = SimpleNamespace(get=lambda entity: None)
+        coordinator.network_sources = NetworkSources(coordinator.topology)
         now = readings(wifi={absent.node_id: {"radio_ap": None}})
         Runtime._place_node(coordinator, absent, now, SimpleNamespace(async_get=lambda entity: None), 1000)
         self.assertEqual(now.network_routers, {absent.node_id: str(ROUTER.node_id)},

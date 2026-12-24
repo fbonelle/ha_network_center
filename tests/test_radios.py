@@ -11,7 +11,8 @@ from uuid import UUID
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.equipment_merge import _merged_fields
@@ -22,7 +23,7 @@ from custom_components.ha_network_center.radios import (
     radios_of,
     validated_radios,
 )
-from custom_components.ha_network_center.transfer import NODE, configuration, export_yaml, parse_yaml, prepare_import
+from custom_components.ha_network_center.document import NODE, configuration, export_yaml, parse_yaml, prepare_import
 from custom_components.ha_network_center.wifi_networks import (
     completed_radios,
     deduced_access_point,
@@ -156,8 +157,8 @@ class OlderListsTests(TestCase):
         self.assertEqual(names_of(hall.wifi_radios), {"home", "home_2g"})
         upstairs = topology.nodes[UUID(UPSTAIRS)]
         self.assertEqual(upstairs.broadcast_ssids.splitlines(), ["home_2g", "home", "guests"])
-        self.assertEqual(topology.network_sources.radios[UP_6], UPSTAIRS)
-        self.assertEqual(topology.network_sources.radio_bands[UP_24], 2.4)
+        self.assertEqual(topology.declared_radios.radios[UP_6], UPSTAIRS)
+        self.assertEqual(topology.declared_radios.bands[UP_24], 2.4)
         self.assertEqual(radio_payload(upstairs.wifi_radios)[1], {
             "band_ghz": 5, "standard": "wifi6", "max_rate_mbps": 2402, "channel_width_mhz": 160,
             "networks": [{"ssid": "home", "bssid": UP_5}, {"ssid": "guests"}]})

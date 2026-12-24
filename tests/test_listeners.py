@@ -46,14 +46,15 @@ from custom_components.ha_network_center.listeners import (
 )
 from custom_components.ha_network_center.link_quality import tracker_reading
 from custom_components.ha_network_center.models import Node
+from custom_components.ha_network_center.network_sources import NetworkSources
 from custom_components.ha_network_center.node_rows import NodeRows
 from custom_components.ha_network_center.provider_settings import SourceStates
 from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.source_reading import SourceReading
 from custom_components.ha_network_center.sources import _tracker_kind, read_trackers
 
-from custom_components.ha_network_center.coordinator import parse_nodes
-from custom_components.ha_network_center.transfer import NODE
+from custom_components.ha_network_center.topology import parse_nodes
+from custom_components.ha_network_center.document import NODE
 
 ROUTER, UPSTAIRS, CELLAR, CLIENT, OTHER = (str(UUID(int=n)) for n in range(1, 6))
 UP_24, UP_5, CELLAR_24 = "5e:e9:31:7a:40:05", "5e:e9:31:7a:40:06", "5e:e9:31:7a:50:16"
@@ -1055,7 +1056,8 @@ class RefreshWiringTests(TestCase):
         steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks",
                  "_read_ports", "_remember_radios", "_detect_links")
         target = SimpleNamespace(
-            topology=topology, source_states=SimpleNamespace(get=states.get, disabled=set(disabled)), ssid_history={},
+            topology=topology, network_sources=NetworkSources(topology), ssid_history={},
+            source_states=SimpleNamespace(get=states.get, disabled=set(disabled)),
             hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, **{step: MagicMock() for step in steps})
         target._place_heard = lambda node, readings, latest: SourceReading._place_heard(target, node, readings, latest)
         if placing:
@@ -1086,8 +1088,8 @@ class RefreshWiringTests(TestCase):
         # The other router reports the client: its tracker places it on that router's network.
         topology = self.two_networks(router_tracker="device_tracker.router_phone", tracker_router_id=OTHER)
         wifi = defaultdict(lambda: {"radio_ap": None})
-        with patch.object(type(topology.network_sources), "attachment", return_value=(OTHER, None)), \
-                patch.object(type(topology.network_sources), "band", return_value=(None, None)):
+        with patch.object(NetworkSources, "attachment", return_value=(OTHER, None)), \
+                patch.object(NetworkSources, "band", return_value=(None, None)):
             reported = self.read(found, states, topology=topology, wifi=wifi, placing=True)
         self.assertEqual((reported.estimated_wifi.get(client), reported.network_routers[client]), (None, OTHER))
         self.assertEqual(reported.listener_wifi, set(), "a router that reports the client wins over the listener")

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import functools
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
@@ -19,30 +19,24 @@ from .alert_rules import DEFAULT_SCOPE
 from .command_payloads import UpdateNodes
 from .const import (
     DOMAIN,
+    PANEL_STEPS,
     SCHEMA_VERSION,
 )
-from .config_flow import PANEL_STEPS
-from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES, candidates
+from .document import NODE, _uuid, configuration, fingerprint, import_reason
 from .equipment_edits import CHANGE_FIELDS, edited_record, still_referenced
 from .equipment_edits import tracking as tracking_of
+from .journal import record_change
 from .known_devices import former_addresses
-from .event import record_change
+from .models import node_identifier
 from .network_info import network_info
-from .node_entities import node_identifier
 from .placement import placement_candidates, placement_rows
 from .probe_runner import announced_names
 from .provider_settings import DISABLED_SOURCES
 from .setting_changes import setting_origin
 from .source_repairs import REPAIR_TARGET
 from .storage import encode
-from .transfer import (
-    NODE,
-    _uuid,
-    configuration,
-    fingerprint,
-    import_reason,
-)
+from .topology import parse_nodes
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api import ActiveConnection
@@ -656,24 +650,48 @@ def _from_panel(handler: Any) -> Any:
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
     from .declaration_commands import (
-        acknowledge_wifi_security, refuse_wifi_proposal, set_address_ranges, set_switch_ports, set_wifi_radios,
+        acknowledge_wifi_security,
+        refuse_wifi_proposal,
+        set_address_ranges,
+        set_switch_ports,
+        set_wifi_radios,
     )
     from .equipment_commands import (
-        acknowledge_address_changes, acknowledge_lost_sources, link_history, remove_ignored, set_address_alert,
-        set_alerts, setting_preview, tracking_preview,
+        acknowledge_address_changes,
+        acknowledge_lost_sources,
+        link_history,
+        remove_ignored,
+        set_address_alert,
+        set_alerts,
+        setting_preview,
+        tracking_preview,
     )
     from .inventory_commands import (
-        diagnose_equipment, inventory_identity, manage_sources, merge_equipment, network_inventory, set_listener_radio,
+        diagnose_equipment,
+        inventory_identity,
+        manage_sources,
+        merge_equipment,
+        network_inventory,
+        set_listener_radio,
         wifi_sources,
     )
     from .known_commands import drop_address, known_device
-    from .removal_commands import remove_equipment, removal_preview
+    from .removal_commands import removal_preview, remove_equipment
     from .report_commands import inventory_report, journal_day, network_quality
-    from .transfer_commands import export_topology, import_topology
     from .settings_commands import (
-        delivery_status, list_alert_rules, read_thresholds, retention_preview, set_discovery_setting, set_display,
-        interrogate_now, set_supervision, set_thresholds, test_notification, update_network_control,
+        delivery_status,
+        interrogate_now,
+        list_alert_rules,
+        read_thresholds,
+        retention_preview,
+        set_discovery_setting,
+        set_display,
+        set_supervision,
+        set_thresholds,
+        test_notification,
+        update_network_control,
     )
+    from .transfer_commands import export_topology, import_topology
 
     for command in (
         removal_preview, remove_equipment, known_device, drop_address,

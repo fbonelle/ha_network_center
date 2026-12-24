@@ -13,13 +13,12 @@ from custom_components.ha_network_center.address_readings import (
 from custom_components.ha_network_center.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_plan
 from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.equipment_form import _normalized_macs
-from custom_components.ha_network_center.discovery import declared_addresses, interface_ip_sensor
+from custom_components.ha_network_center.registry import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.models import meaningful_hostname, named_by_mac
 from custom_components.ha_network_center import network_inventory
-from custom_components.ha_network_center.network_inventory import (
-    DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview, private_ipv4,
-)
+from custom_components.ha_network_center.network_inventory import DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview
+from custom_components.ha_network_center.address_plan import private_ipv4
 
 
 def published(mock, field):
@@ -240,7 +239,7 @@ class IdentityTests(TestCase):
             self.assertEqual(reported_identity(Obj(), row("b"), {}), {})
             # A supervision tool names itself on the device it watches: the other sources say what it is.
             linked.manufacturer, linked.model = "Demo Watch", "Watched"
-            with patch("custom_components.ha_network_center.discovery.names_its_tool", return_value=True):
+            with patch("custom_components.ha_network_center.registry.names_its_tool", return_value=True):
                 self.assertEqual(reported_identity(Obj(), item, {"device_id": "dev"}),
                                  {"manufacturer": {"value": "Other", "source": "registry"}, "model": {"value": "EX-1", "source": "registry"}})
         self.assertEqual(reported_hostname(item), "new-name", "a MAC address is not a host name")
@@ -352,7 +351,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         printer = row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])
         camera = row(self.other, ["192.168.1.61"], DEVICE, ["device"], macs=[OTHER])
         self.rows[:] = [printer, camera]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes") as parse:
+        with patch("custom_components.ha_network_center.addresses.parse_nodes") as parse:
             await monitor.run()
         self.assertEqual((self.stored(self.node)["ip"], self.stored(self.node)["mac_addresses"]), ("192.168.1.60", [MAC]))
         self.assertEqual(self.stored(self.other)["ip"], "192.168.1.61")
@@ -376,7 +375,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         monitor = AddressMonitor(self.hass, self.entry)
         printer = row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])
         self.rows[:] = [printer]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             self.record.reset_mock()
             # The printer leaves, and the DHCP server hands its address to another device.
@@ -387,7 +386,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.record.assert_not_called()
         self.entry.data["nodes"][0]["ip"] = "192.168.1.170"
         self.rows[:] = [row(self.node, [], macs=[MAC]), row("squatter", ["192.168.1.170"], node=False, macs=[OTHER])]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.assertEqual(self.stored(self.node)["ip"], "192.168.1.170", "a typed address is the administrator's and stays")
 
@@ -400,7 +399,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         async def reading():
             now[0] += 1000.0
             await monitor.run()
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
             await reading()
             observed = monitor.nodes[self.node]["ip_at"]
@@ -424,7 +423,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             monitor.probes.changes = [("mac:" + MAC, "mdns", "printer-old", "printer-new"),
                                       ("mac:" + OTHER, "netbios", "OTHER", "ELSE")]
         monitor.probes.run = probed
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         lines = [call.kwargs for call in self.record.call_args_list if call.kwargs["kind"] == "announced_name_changed"]
         self.assertEqual([(line["node"], line["before"], line["after"], line["sources"]) for line in lines],
@@ -440,7 +439,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             monitor.probes.changes.extend(found)
             found.clear()
         monitor.probes.run = probed
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             async with self.runtime.import_lock:
                 await monitor.run()
             self.assertFalse([call for call in self.record.call_args_list if call.kwargs["kind"] == "announced_name_changed"],
@@ -459,7 +458,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(published(self.runtime.publish_fields, "probe_cycle")["requested"])
         self.assertEqual({key: value for key, value in published(self.runtime.publish_fields, "probe_cycle").items() if key != "requested"},
                          {"interval_hours": 24, "start_hour": None, "next": None})
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.assertIsNone(monitor.probes.forced_at, "no probe and no reverse DNS question left: the request is over")
         self.assertFalse(published(self.runtime.publish_fields, "probe_cycle")["requested"])
@@ -474,7 +473,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                 monitor.interrogate_now()
             return False
         with patch.object(monitor, "_ask_names", side_effect=asked), \
-                patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+                patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             self.assertIsNotNone(monitor.probes.forced_at, "a reading that started before the request does not end it")
             await monitor.run()
@@ -483,7 +482,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_reading_that_only_moves_reading_times_is_written_within_the_hour(self):
         monitor = AddressMonitor(self.hass, self.entry)
         self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             self.assertEqual(self.store.async_save.await_count, 2, "a replaced address is written at once with its Journal line, then once the Recorder holds the line")
             self.store.async_save.reset_mock()
@@ -496,14 +495,14 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         written = self.store.async_delay_save.call_args.args[0]()
         self.assertEqual(written["nodes"][self.node]["ip"], "192.168.1.60", "the grouped write carries the state it is made with")
         self.rows[:] = [row(self.node, ["192.168.1.61"], sources=["tplink_router"], macs=[MAC])]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.assertGreaterEqual(self.store.async_save.await_count, 1, "a replaced address and its Journal line are written at once")
 
     async def test_a_grouped_write_waiting_is_made_at_unload(self):
         monitor = AddressMonitor(self.hass, self.entry)
         self.rows[:] = [row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             await monitor.run()
         self.store.async_save.reset_mock()
@@ -521,7 +520,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         monitor = AddressMonitor(self.hass, self.entry)
         printer = row(self.node, [], macs=[MAC])
         self.rows[:] = [printer]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.record.assert_not_called()
         self.runtime.update_topology.assert_called_once()
@@ -551,7 +550,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         printer = row(self.node, [], macs=[MAC], identity=[{"field": "manufacturer", "value": "Example Works", "source": "registry"},
                                                           {"field": "model", "value": "EX-1", "source": "registry"}])
         self.rows[:] = [printer]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             # The registry device is gone: only the vendor of the MAC prefix is left, then a router's report.
             printer["identity"] = []
@@ -573,7 +572,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.rows[:] = [row(self.node, [], macs=[MAC], tools=["Demo Watch"]), row(self.other, [], macs=[OTHER], identity=[
             {"field": "manufacturer", "value": "Example Works", "source": "tplink_router"}])]
         self.rows[1]["reports"] = [{**row("probe", [], macs=[OTHER]), "tools": ["Demo Watch"]}]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.assertEqual((monitor.nodes[self.node]["manufacturer"], monitor.nodes[self.node]["model"]["value"]),
                          ({"value": "Example Vendor", "source": "oui"}, "EX-9"))
@@ -594,7 +593,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                                            {"node_id": seen, "last_wifi_parent_id": "access-point"}, {"node_id": linked}]}
         monitor = AddressMonitor(self.hass, self.entry)
         self.rows[:] = [row(key, []) for key in (switch, wired, wireless, seen, linked)]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             await monitor.run()
         self.assertEqual([self.stored(key).get("inventory_entities") for key in (switch, wired, wireless, seen)],
@@ -617,7 +616,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             return []
 
         with patch.object(addresses, "vendors", side_effect=edited_meanwhile), \
-                patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+                patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.assertEqual((self.stored(self.node)["name"], self.stored(self.node)["ip"]), ("Renamed", "192.168.1.60"))
         self.assertNotIn("mac_addresses", self.stored(self.other))
@@ -631,7 +630,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.stored(self.node)["ip"], "192.168.1.5", "nothing is written during an import or a form")
         self.assertTrue(any("postponed" in line for line in logs.output))
         self.assertFalse(self.runtime.import_lock.locked())
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
         self.assertEqual(self.stored(self.node)["ip"], "192.168.1.60")
 
@@ -650,7 +649,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                                                              ("02:00:00:00:00:09", "192.168.9.9")]
             self.rows[:] = [row(self.node, ["192.168.1.3"], macs=[MAC]), row("new", ["192.168.1.4"], node=False),
                             {**row("left", ["192.168.1.5"], node=False), "policy": "ignore"}]
-            with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+            with patch("custom_components.ha_network_center.addresses.parse_nodes"):
                 await monitor.run()
             send.assert_awaited_once_with(["192.168.1.1", "192.168.1.3", "192.168.1.4", "192.168.1.5", "192.168.1.6"])
             assert_published(self.runtime.publish_fields, "address_sweep",
@@ -674,7 +673,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         silent = {**row(self.node, [], macs=[MAC]), "address_gaps": ["tplink_router"]}
         self.rows[:] = [present, row(self.other, []), {**row(old, []), "policy": "ignore"},
                         {**row(guest, ["192.168.1.90"]), "policy": "ignore"}]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             self.assertEqual(monitor.findings, {"address_gaps": [], "stale_ignored": [], "backbone_changes": [], "dead_links": []})
             self.rows[0] = silent
@@ -701,7 +700,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         monitor = AddressMonitor(self.hass, self.entry)
         report = {**row("report", [], node=False), "trackers": ["device_tracker.synthetic_nmap"]}
         self.rows[:] = [row(self.node, [], trackers=["device_tracker.synthetic_router"], reports=[report])]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             self.assertEqual(monitor.nodes[self.node]["trackers"],
                              ["device_tracker.synthetic_nmap", "device_tracker.synthetic_router"])
@@ -721,7 +720,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         def ignored(key, **extra):
             return {**row(key, []), "policy": "ignore", **extra}
         self.rows[:] = [ignored(phone), ignored(tag), ignored(gone, located_at=at(-3))]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             # The phone's GPS reported yesterday, the tag is placed by a report attached to its record,
             # and nothing has placed the third one since three days before the first reading.
@@ -744,7 +743,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             {"node_id": ap, "ssid": "unknown", "bssid": "02:00:00:00:10:03"},
             {"node_id": str(UUID(int=99)), "ssid": "home", "bssid": "02:00:00:00:10:04"}]
         monitor = AddressMonitor(self.hass, self.entry)
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes") as parse:
+        with patch("custom_components.ha_network_center.addresses.parse_nodes") as parse:
             await monitor.run()
             record = self.stored(ap)
             self.assertEqual(record["wifi_radios"], [
@@ -832,7 +831,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                                          self.other: {"known_since": 10.0}},
                          "each equipment keeps its readable facts")
         self.rows[:] = [row(self.node, ["192.168.1.5"], sources=["arp"], macs=[MAC])]
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"):
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"):
             await monitor.run()
             await monitor.run()
         self.assertEqual(monitor.findings["backbone_changes"], [])
@@ -854,7 +853,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             monitor.reverse_now = (5, 3)
             return False
 
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"), \
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"), \
                 patch.object(addresses, "sweep_status", return_value=swept), \
                 patch.object(monitor.probes, "run", side_effect=probes), patch.object(monitor, "_ask_names", side_effect=names):
             await monitor.run()
@@ -868,7 +867,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         async def silent(_now):
             return False
 
-        with patch("custom_components.ha_network_center.coordinator.parse_nodes"), \
+        with patch("custom_components.ha_network_center.addresses.parse_nodes"), \
                 patch.object(monitor.probes, "run", side_effect=probes), patch.object(monitor, "_ask_names", side_effect=silent):
             await monitor.run()
         self.assertEqual([item.args[0] for item in self.runtime.run_log.add.call_args_list], ["addresses"],

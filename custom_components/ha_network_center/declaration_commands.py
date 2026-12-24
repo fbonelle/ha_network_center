@@ -15,19 +15,18 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
-from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS
+from .address_plan import MAX_STATIC_RANGES, NETWORK_OWNERS, RANGE_FIELDS, in_another_network
 from .address_plan import declared as declared_ranges
-from .address_plan import in_another_network
-from .command_payloads import SetWifiRadios, SetSwitchPorts, SetAddressRanges
+from .command_payloads import SetAddressRanges, SetSwitchPorts, SetWifiRadios
 from .const import REFUSED_PROPOSALS, WIFI_SECURITY_SEEN
-from .coordinator import parse_nodes
+from .document import NODE, configuration
 from .equipment_commands import _uuid
 from .ports import MAX_PORTS, port_errors
-from .radio_changes import MAX_SEEN, seen_tokens_in_order
 from .ports import applied as applied_ports
 from .ports import declared as declared_ports
+from .radio_changes import MAX_SEEN, seen_tokens_in_order
 from .radios import BACKHAULS, MAX_NETWORKS, MAX_RADIOS, MESH_ROLES, network_name, radios_of, validated_radios
-from .transfer import NODE, configuration
+from .topology import parse_nodes
 from .websocket_api import _entry
 
 if TYPE_CHECKING:

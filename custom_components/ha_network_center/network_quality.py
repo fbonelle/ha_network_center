@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.util import dt as dt_util
 
 from .measurements import LATENCY_CEILING_MS, MEASUREMENTS
-from .thresholds import DEFAULTS, LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 from .recurrence import recurring
+from .thresholds import DEFAULTS, LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant

@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .journal_day import DayInputs
-from .node_entities import node_identifier
+from .models import node_identifier
 from .thresholds import FLAPPING_TRANSITIONS
 
 if TYPE_CHECKING:

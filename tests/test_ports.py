@@ -7,14 +7,15 @@ from uuid import UUID
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
+from custom_components.ha_network_center.coordinator import Runtime
+from custom_components.ha_network_center.topology import parse_nodes
 from custom_components.ha_network_center.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.equipment_edits import edited_record
 from custom_components.ha_network_center.placement import proposed_record
 from custom_components.ha_network_center.ports import (
     applied, declared, path_rates, port_errors, port_facts, validated_ports, without_switch_ports,
 )
-from custom_components.ha_network_center.transfer import NODE, export_yaml, parse_import_yaml
+from custom_components.ha_network_center.document import NODE, export_yaml, parse_import_yaml
 
 GATEWAY, ROUTER, OFFICE, HALL, AP, LAPTOP, NAS, PRINTER, PHONE = (str(UUID(int=n)) for n in range(1, 10))
 

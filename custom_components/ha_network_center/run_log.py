@@ -20,12 +20,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-# The mechanisms counted, in the order the Journal lists them.
 from .finite import is_finite
-from .journal_day import RUN_MECHANISMS as MECHANISMS
 
 _LOGGER = logging.getLogger(__name__)
 
+# The mechanisms counted, in the order the Journal lists them.
+MECHANISMS = ("discovery", "addresses", "probes", "reverse_dns")
 # Days kept, the day in progress included: as long as the Journal keeps its assembled days.
 KEPT_DAYS = 40
 # The counters are written at most once a minute: a pass every few minutes needs no more.

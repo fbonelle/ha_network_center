@@ -15,26 +15,19 @@ from uuid import uuid4
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from .address_plan import private_ipv4
 from .const import DOMAIN, REPORT_REVIEWS
-from .discovery import (
-    EXCLUDED_DEVICES,
-    declared_addresses,
-    device_macs,
-    hardware_identity,
-    names_its_tool,
-    registered_trackers,
-    suggested_sources,
-    tracker_router,
-)
+from .declared_radios import bssid as parse_bssid
+from .discovery import EXCLUDED_DEVICES, registered_trackers, suggested_sources, tracker_router
+from .document import MAX_NODES, NODE, fingerprint
 from .equipment_edits import edited_record, still_referenced, tracking
 from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
 from .models import meaningful_hostname
-from .network_sources import bssid as parse_bssid
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
+from .registry import declared_addresses, device_macs, hardware_identity, names_its_tool
 from .removed_devices import Traces
 from .sources import kuma_host_binding
-from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
 from .wifi import tracker_medium
 
@@ -43,7 +36,6 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .models import Node
-
 
 
 _MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
@@ -78,7 +70,6 @@ def arp_neighbors(path: Path = Path("/proc/net/arp"), *, include_virtual: bool =
     return sorted(rows)
 
 
-
 def readable(text: str) -> str:
     """Read again a name that its source decoded as Latin-1 while it was UTF-8.
 
@@ -92,16 +83,6 @@ def readable(text: str) -> str:
         return text.encode("latin-1").decode("utf-8")
     except (UnicodeEncodeError, UnicodeDecodeError):
         return text
-
-
-def private_ipv4(value: Any) -> str | None:
-    """A usable private IPv4 host address, or None: no network, broadcast, loopback or public address."""
-    try:
-        ip = IPv4Address(str(value).strip())
-    except ValueError:
-        return None
-    usable = ip.is_private and not (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast)
-    return str(ip) if usable else None
 
 
 # How directly an address reading describes the equipment now, the most direct first: a

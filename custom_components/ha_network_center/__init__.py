@@ -14,8 +14,8 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, callback
 from homeassistant.const import __version__ as CORE_VERSION
+from homeassistant.core import Event, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
@@ -26,9 +26,9 @@ from .addresses import AddressMonitor, address_store
 from .alert_rules import digest_store
 from .branding import async_display_name
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
-from .coordinator import Runtime, parse_nodes
-from .event import record_change
+from .coordinator import Runtime
 from .inventory_monitor import InventoryMonitor, history_store
+from .journal import record_change
 from .lifecycle import RegistryLifecycle, reconcile, tell
 from .listeners import listener_name, told_radio
 from .notifications import delivery_store
@@ -37,6 +37,7 @@ from .run_log import run_store
 from .setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .source_repairs import SourceRepairs
 from .storage_check import StorageCheck
+from .topology import parse_nodes
 from .tree_yaml import keyed
 from .wan import wan_settings
 
@@ -261,8 +262,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    from .storage import IncidentJournal, maintenance_store
-    from .transfer import import_backup, recovery_store
+    from .storage import IncidentJournal, import_backup, maintenance_store, recovery_store
 
     journal = IncidentJournal(hass, entry.entry_id)
     await pattern_store(hass, entry.entry_id).async_remove()

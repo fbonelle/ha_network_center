@@ -322,7 +322,7 @@ async def verify_alert_settings(request, hass, entry):
 
 async def verify_known_device(request, hass, entry):
     """A phone that made up another MAC address: proposed, taken by its equipment, its former address erased."""
-    from custom_components.ha_network_center.coordinator import parse_nodes
+    from custom_components.ha_network_center.topology import parse_nodes
     registry, entities = dr.async_get(hass), er.async_get(hass)
     before = [dict(record) for record in entry.data["nodes"]]
     devices = {mac: registry.async_get_or_create(config_entry_id=entry.entry_id, name="phone-synthetic", connections={("mac", mac)})
@@ -593,8 +593,8 @@ async def verify_joined_reports(request, hass, entry):
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.loader import async_get_integration
 
-    from custom_components.ha_network_center.coordinator import parse_nodes
-    from custom_components.ha_network_center.discovery import names_its_tool
+    from custom_components.ha_network_center.topology import parse_nodes
+    from custom_components.ha_network_center.registry import names_its_tool
     registry = dr.async_get(hass)
     before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
     mac, others = "02:00:00:00:02:01", []
@@ -881,7 +881,7 @@ async def main():
             await verify_native_localization(hass)
             await verify_backup_and_removal(hass, entry)
             from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
-            from custom_components.ha_network_center.coordinator import parse_nodes
+            from custom_components.ha_network_center.topology import parse_nodes
             from custom_components.ha_network_center.diagnostics import async_get_config_entry_diagnostics
             from custom_components.ha_network_center.discovery import candidates as registry_candidates
             from custom_components.ha_network_center.organization import organization
@@ -1158,7 +1158,7 @@ nodes:
                         await verify_placements(ws, entry, device.id)
                         # Two changes in one event loop turn must survive native Recorder with their own sources.
                         from homeassistant.components.recorder import get_instance
-                        from custom_components.ha_network_center.event import record_change
+                        from custom_components.ha_network_center.journal import record_change
                         entity = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_network_changes")
                         node_key = entry.data["nodes"][0]["node_id"]
                         for kind in ("review_confirmed", "review_rejected"):
