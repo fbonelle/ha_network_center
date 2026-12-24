@@ -58,13 +58,15 @@ jobs:
   heavy:
     # The heavy checks, in five parts: in parallel on the hosted runners of a pull request, one
     # after the other on the self-hosted runner, so that its measurements are never shared with
-    # another job and no part waits beyond its time limit. A calibration run keeps the
-    # performance part alone, with the time five runs of the load bench take.
+    # another job and no part waits beyond its time limit. The Chrome bench is the longest
+    # part: about 17 minutes on the self-hosted runner, which also hosts other services and is
+    # slower while they work, hence 30 minutes. A calibration run keeps the performance part
+    # alone, with the time five runs of the load bench take.
     needs: changes
     if: ${{ needs.changes.outputs.heavy == 'true' }}
     name: ${{ matrix.part }}
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
-    timeout-minutes: ${{ inputs.calibrate_load_budgets && 60 || 20 }}
+    timeout-minutes: ${{ inputs.calibrate_load_budgets && 60 || 30 }}
     strategy:
       fail-fast: false
       max-parallel: ${{ github.event_name == 'pull_request' && 5 || 1 }}

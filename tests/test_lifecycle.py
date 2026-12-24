@@ -276,18 +276,29 @@ class SettleTests(IsolatedAsyncioTestCase):
         entry.async_create_background_task.side_effect = lambda hass, work, name: asyncio.create_task(work)
         target = lifecycle.RegistryLifecycle(MagicMock(), entry)
         target.apply = AsyncMock()
-        with patch.object(lifecycle, "SETTLE_SECONDS", 0.02):
+        # The settle time ends when the test says so, never by a clock: a busy machine changes nothing.
+        settled = asyncio.Event()
+        waits = []
+
+        async def settle(seconds):
+            waits.append(seconds)
+            await settled.wait()
+
+        with patch.object(lifecycle, "asyncio", SimpleNamespace(sleep=settle)):
             target.schedule()
             await asyncio.sleep(0)
             target.apply.assert_awaited_once()
             for _ in range(300):
                 target.schedule()
                 await asyncio.sleep(0)
+            target.apply.assert_awaited_once()
+            settled.set()
             await target.pending
             self.assertEqual(target.apply.await_count, 2, "at once, then once for all that followed")
             target.schedule()
             await target.pending
         self.assertEqual(target.apply.await_count, 3, "a later change is reconciled again")
+        self.assertEqual(waits, [lifecycle.SETTLE_SECONDS] * 3, "each reconciliation is followed by the settle time")
 
 
 class LostSourceReviewTests(TestCase):
