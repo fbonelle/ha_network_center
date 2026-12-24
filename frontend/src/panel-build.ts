@@ -384,6 +384,8 @@ function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : vo
   } else content.append(this.deviceControls,this.diagramTools);
   // The map has its own legend to show and hide: only the search stands above it.
   this.deviceControls.toggleAttribute("data-search-only", this.fixedView === "network_graph");
+  // Where the details column is kept beside the drawing, the search and the settings stand in it (see the styles).
+  workspace.toggleAttribute("data-side-tools", this.fixedView === "network_graph" || this.fixedView === "network_map");
   this.diagramTrail.className = "selection-path";
   this.diagramTrail.setAttribute("role","navigation");
   this.diagramStage.className = "diagram-stage";

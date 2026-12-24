@@ -670,8 +670,11 @@ const designStyles = `
   .graph-node:focus-visible {outline:none}
   .graph-node:focus-visible .graph-dot {outline:2px solid var(--topology-accent);outline-offset:3px}
   .graph-node[aria-current] .graph-dot {box-shadow:0 0 0 3px var(--lt-raised),0 0 0 5px var(--topology-accent)}
-  .graph-tools {position:absolute;z-index:6;inset-block-start:8px;inset-inline-end:8px;display:grid;gap:6px;cursor:default}
-  .graph-tools button {width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--divider-color,#8884);border-radius:12px;cursor:pointer;
+  /* One column at the right, and a second one beside it on a stage too short for them all; the
+     map answers between the buttons. */
+  .graph-tools {position:absolute;z-index:6;inset:8px 8px 8px auto;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,40px);
+    justify-content:start;gap:6px;direction:rtl;pointer-events:none}
+  .graph-tools button {pointer-events:auto;width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--divider-color,#8884);border-radius:12px;cursor:pointer;
     color:var(--lt-accent-ink);background:var(--topology-surface);--mdc-icon-size:20px}
   .graph-tools button:hover {background:var(--lt-raised-hover)}
   .graph-tools button[aria-pressed="false"] {color:var(--secondary-text-color)}

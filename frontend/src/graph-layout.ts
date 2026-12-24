@@ -31,6 +31,8 @@ class GraphLayout {
   readonly points = new Map<string, GraphPoint>();
   private links: [GraphPoint, GraphPoint][] = [];
   private heat = 0;
+  /** How hard each axis pulls back: a wide stage lets the network lie down, a tall one stand up. */
+  private pull = {x: graphPull, y: graphPull};
   /** The shape of the tree laid out now: only another one is laid out again. */
   private shape = "";
 
@@ -144,6 +146,15 @@ class GraphLayout {
     }
   }
 
+  /** Take the proportions of the stage, and make room for them when they are others. */
+  fill(width: number, height: number) {
+    if (!width || !height) return;
+    const ratio = Math.min(2.6, Math.max(1 / 2.6, width / height)), pull = {x: graphPull / ratio, y: graphPull * ratio};
+    if (Math.abs(pull.x - this.pull.x) < graphPull * 0.04) return;
+    this.pull = pull;
+    if (this.points.size) this.warm(0.4);
+  }
+
   /** Let every equipment the reader placed go again. */
   release() { for (const point of this.points.values()) point.held = false; }
 
@@ -157,7 +168,7 @@ class GraphLayout {
       if (!one.held) { one.x += dx * pull * share; one.y += dy * pull * share; }
       if (!other.held) { other.x -= dx * pull * (1 - share); other.y -= dy * pull * (1 - share); }
     }
-    for (const point of points) if (!point.held) { point.x -= point.x * graphPull * heat; point.y -= point.y * graphPull * heat; }
+    for (const point of points) if (!point.held) { point.x -= point.x * this.pull.x * heat; point.y -= point.y * this.pull.y * heat; }
     for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
       const one = points[i], other = points[j];
       let dx = other.x - one.x, dy = other.y - one.y;

@@ -123,6 +123,7 @@ class NetworkGraph {
     const {fontSize, fontFamily} = getComputedStyle(this.stage);
     this.letters = {size: parseFloat(fontSize) || 12, family: fontFamily};
     const hub = (node: TopologyNode) => carries(node) || graphCarrierTypes.has(node.node_type ?? "device");
+    this.layout.fill(this.stage.clientWidth, this.stage.clientHeight);
     const changed = this.layout.take(this.shown.map(node => ({id: node.node_id, hub: hub(node),
       parent: node.parent_id && kept.has(node.parent_id) ? node.parent_id : null})));
     if (changed && !this.automatic) this.layout.rest();
@@ -336,7 +337,9 @@ class NetworkGraph {
       this.view.x += (width - before) / 2;
       this.view.y += (height - tall) / 2;
     } else {
+      // The network turns and takes the shape of its stage, as long as the reader has moved nothing.
       this.layout.turn(width, height);
+      if (this.automatic) this.layout.fill(width, height);
       this.fit(false);
     }
     this.wake();
@@ -358,7 +361,7 @@ class NetworkGraph {
     const xs = points.map(point => point.x), ys = points.map(point => point.y);
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
     // Clear of the names on each side, and of the tools on the right.
-    const {width, height} = this.size, wide = width > 600, margin = {left: wide ? 100 : 40, right: wide ? 130 : 52, top: 34, bottom: 44};
+    const {width, height} = this.size, wide = width > 600, margin = {left: wide ? 64 : 40, right: wide ? 84 : 52, top: 34, bottom: 44};
     const zoom = Math.min(1.25, Math.max(graphFitLength / this.spread(), Math.min(
       Math.max(60, width - margin.left - margin.right) / (right - left || 1), Math.max(60, height - margin.top - margin.bottom) / (bottom - top || 1))));
     return {zoom, x: (width + margin.left - margin.right) / 2 - (left + right) / 2 * zoom,

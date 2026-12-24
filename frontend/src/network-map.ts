@@ -48,6 +48,12 @@ class NetworkMap {
   private readonly moves = new Map<string,{along:number; across:number}>();
   // The room added before the first hub for those moved that way, as last drawn.
   private margin = {along:0, across:0};
+  // The stage the drawing takes the shape of, as measured last (no height where it has none of its own).
+  private stage = {width:0, height:0};
+  // A drawing made again at once because its stage was not the one it had been laid out for.
+  private reshaping = false;
+  // The control that had the focus before the last drawing, which gives it back.
+  private focused?: string;
   // A hub is under the finger: nothing is drawn again until it is let go.
   private carrying = false;
   private zoom: number | null = null;
@@ -302,6 +308,21 @@ class NetworkMap {
     const vertical = width < constellationNarrowWidth;
     let lengthAlong = bandStart[deepest] + band[deepest] * 2 + constellationPadding;
     let lengthAcross = cursor - constellationHubGap + constellationPadding;
+    // The drawing takes the shape of its stage: the room left parts the hubs, evenly, while the
+    // rings, the icons and the names keep their size. The most it adds is one and a half times its length.
+    if (this.stage.width) {
+      const {width: wide, height: high} = this.stage, [across, down] = vertical ? [lengthAcross,lengthAlong] : [lengthAlong,lengthAcross];
+      const scale = Math.max(constellationFitFloor, Math.min(1.25, wide / across, vertical || !high ? Infinity : high / down));
+      const part = (axis: "along" | "across", length: number, room: number) => {
+        const free = Math.min(room / scale - length, length * 1.5);
+        if (free < 4) return length;
+        const places = all.map(hub => hub[axis]), first = Math.min(...places), last = Math.max(...places);
+        for (const hub of all) hub[axis] += last > first ? free * (hub[axis] - first) / (last - first) : free / 2;
+        return length + free;
+      };
+      lengthAlong = part("along",lengthAlong,vertical ? high : wide);
+      lengthAcross = part("across",lengthAcross,vertical ? wide : high);
+    }
     // The hubs the reader moved, with their rings: the drawing grows where one goes beyond it.
     const margin = {along:0, across:0};
     if (this.moves.size) {
@@ -321,7 +342,8 @@ class NetworkMap {
     const point = (hub: ConstellationHub) => vertical ? {x:hub.across, y:hub.along} : {x:hub.along, y:hub.across};
 
     const active = (host.getRootNode() as ShadowRoot).activeElement as HTMLElement | null;
-    const focusKey = active?.dataset.mapKey;
+    const focusKey = active?.dataset.mapKey ?? (this.reshaping ? this.focused : undefined);
+    this.focused = focusKey;
     const previousView = host.querySelector<HTMLElement>(".constellation-view");
     const scroll = previousView ? [previousView.scrollLeft, previousView.scrollTop] : [0,0];
     const middle = previousView && vertical !== (this.drawnWidth < constellationNarrowWidth) ? this.inTheMiddle(previousView) : undefined;
@@ -732,14 +754,11 @@ class NetworkMap {
     // Fit the constellation to the space available, or apply the chosen zoom.
     // In the panel and in a card whose rows are set, the stage has a height of its own to fit to.
     const owner = (host.getRootNode() as ShadowRoot).host;
-    const sized = Boolean(owner?.hasAttribute("data-sized"));
-    const embedded = sized || Boolean(owner?.hasAttribute("data-embedded"));
+    const embedded = Boolean(owner?.hasAttribute("data-sized") || owner?.hasAttribute("data-embedded"));
     const unframed = () => Math.max(320, Math.min(innerHeight * 0.72, 760));
     const stageHeight = () => {
-      // A sized card gives its stage what is left under its header: the stage itself is the measure.
-      if (sized && view.clientHeight > 120) return view.clientHeight - 4;
-      const chrome = toolbar.offsetHeight + (parts.at(-1) === frame ? 0 : (parts.at(-1)!.offsetHeight + 8)) + 24;
-      return embedded && host.clientHeight > 200 ? host.clientHeight - chrome : unframed();
+      // In the panel and in a sized card the stage takes what is left: it is itself the measure.
+      return embedded && view.clientHeight > 120 ? view.clientHeight - 4 : unframed();
     };
     const fitScale = () => {
       // The view's own width already leaves room for its scrollbar when it scrolls.
@@ -751,7 +770,7 @@ class NetworkMap {
     };
     const apply = () => {
       const floored = this.zoom === null && fitScale() <= constellationFitFloor && (W * constellationFitFloor > view.clientWidth
-        || H * constellationFitFloor > (sized ? stageHeight() : unframed()));
+        || H * constellationFitFloor > stageHeight());
       const scrolls = this.zoom !== null || vertical || floored;
       view.style.maxHeight = scrolls && !embedded ? unframed() + "px" : "";
       view.toggleAttribute("data-zoomed",scrolls);
@@ -799,6 +818,7 @@ class NetworkMap {
     // Bring a new selection into view, gently, when the constellation is larger than its frame.
     const target = this.selected && this.selected !== this.centred
       ? plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(this.selected)}"]`) : null;
+    const centred = this.centred;
     this.centred = this.selected;
     // A first drawing larger than its frame, with nothing selected, opens on the root of
     // the network rather than on the empty corner of the plane.
@@ -829,11 +849,25 @@ class NetworkMap {
     }
     this.seen = {width:view.clientWidth, height:view.clientHeight, scale};
     this.drawnWidth = width;
-    // Refit when the card changes width; redraw when the orientation must change.
+    /** The stage as it is now, when it is not the one the drawing took the shape of. */
+    const otherStage = () => {
+      const now = {width:view.offsetWidth - 2, height:embedded ? stageHeight() : 0};
+      return view.offsetWidth && (Math.abs(now.width - this.stage.width) > 6 || Math.abs(now.height - this.stage.height) > 6) ? now : undefined;
+    };
+    const stage = this.reshaping ? undefined : otherStage();
+    if (stage) {
+      this.stage = stage;
+      this.centred = centred;
+      this.reshaping = true;
+      try { this.draw(host,nodes,width,scope,config,badge,locale,inspect,move,redraw,attachWaiting,full); }
+      finally { this.reshaping = false; }
+      return;
+    }
+    // Drawn again when its stage takes another shape, or when the orientation must change.
     this.sizing = new ResizeObserver(() => {
-      const now = host.clientWidth;
+      const now = frame.clientWidth;
       if (!now) return;
-      if ((now < constellationNarrowWidth) !== (this.drawnWidth < constellationNarrowWidth)) {
+      if ((now < constellationNarrowWidth) !== (this.drawnWidth < constellationNarrowWidth) || otherStage()) {
         redraw();
         return;
       }
@@ -842,7 +876,7 @@ class NetworkMap {
       if (this.zoom !== null) return;
       if (this.opening) open(fitted);
     });
-    this.sizing.observe(host);
+    this.sizing.observe(frame);
     // A framed stage takes its height from the card, not from the drawing: follow it too.
     if (embedded) this.sizing.observe(view);
     if (focusKey) (host.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(focusKey)}"]`)

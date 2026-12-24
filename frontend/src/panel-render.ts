@@ -210,7 +210,9 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.view === "network_map") {
     const displayed = this.withInternet(visible ? nodes.filter(node => visible.has(node.node_id)) : nodes);
     this.networkMap.selected = this.selection;
-    if (displayed.length) this.networkMap.draw(this.list, displayed, this.list.clientWidth || this.diagramHostWidth,
+    // On a wide panel the frame of the drawing stands in the place of the list, which then has no box of its own.
+    const across = this.list.clientWidth || this.list.querySelector(".constellation-frame")?.clientWidth || this.diagramHostWidth;
+    if (displayed.length) this.networkMap.draw(this.list, displayed, across,
       JSON.stringify([query,statusFilter,linkFilter,this.config.root,this.config.family]), this.config, (target,node)=>this.appendBand(target,node), this.locale, id => void this.selectNode(id), (id,target) => this.openPlacement(id,target), () => this.render(),
       ids => this.openWaitingPlacement(ids), this.fullView.hidden ? undefined : this.fullView);
     else this.list.textContent = this.messages.no_devices_to_display;

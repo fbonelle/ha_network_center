@@ -579,6 +579,26 @@ const panelStyleSheet = `
       :host([data-embedded]) .workspace :is(.constellation-view,.diagram-viewport) {flex:1 0 min(30rem,62dvh)}
       :host([data-embedded]) .workspace .graph-stage {flex:1 0 min(18rem,44dvh)}
       :host([data-embedded]) .workspace :is(.scroll-list:has(> :is(.constellation-frame,.graph-frame)),.constellation-frame,.graph-frame,.diagram-stage) {flex:1 0 auto}
+      /* On a wide panel what goes with the constellation and with the map (the path, the zoom, the
+         search, the filters, the clients to place) stands above the record, in the column kept for
+         it: the drawing has the whole height on its left, and its legend under it. */
+      @container(min-width:740px) {
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) {grid-template-rows:repeat(5,auto) 1fr auto;gap:0 16px;align-items:stretch}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) > .view-content,
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .scroll-list:has(> .constellation-frame) {display:contents}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .diagram-stage {display:none}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .scroll-list {grid-area:1 / 1 / 8 / 2;min-height:min(20rem,52dvh)}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-frame {grid-area:1 / 1 / 7 / 2;min-height:min(24rem,56dvh)}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-view {flex:1 1 0;min-height:0}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-legend {grid-area:7 / 1}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-tools {grid-area:1 / 2;position:static;margin-bottom:6px}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) :is(.device-controls,.view-content > .view-settings) {grid-area:2 / 2;margin:0 0 10px}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .view-settings .device-controls {margin:6px 0 0}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-banner {grid-area:3 / 2}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-hint {grid-area:4 / 2}
+        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-partial {grid-area:5 / 2}
+        :host([data-embedded]) .workspace[data-side-tools] > .inspector:not([hidden]) {grid-area:6 / 2 / 8 / 3;align-self:start}
+      }
       /* The overview is a stack of blocks, not one long list: a card without a set height
          grows with it, as Lovelace cards do, and scrolls inside only once its rows are
          fixed. Lists and drawings keep their own scrolling under a fixed header. */
