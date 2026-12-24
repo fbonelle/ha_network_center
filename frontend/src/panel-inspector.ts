@@ -6,6 +6,7 @@ interface LanTopologyView {
   renderViewLinks: typeof lanTopologyRenderViewLinks;
   recordReadingFacts: typeof lanTopologyRecordReadingFacts;
   recordAddressFacts: typeof lanTopologyRecordAddressFacts;
+  recordFormerAddress: typeof lanTopologyRecordFormerAddress;
   recordLocationFacts: typeof lanTopologyRecordLocationFacts;
   recordHardwareFacts: typeof lanTopologyRecordHardwareFacts;
   recordStateFacts: typeof lanTopologyRecordStateFacts;
@@ -22,6 +23,7 @@ LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetai
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.recordReadingFacts = lanTopologyRecordReadingFacts;
 LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
+LanTopologyView.prototype.recordFormerAddress = lanTopologyRecordFormerAddress;
 LanTopologyView.prototype.recordLocationFacts = lanTopologyRecordLocationFacts;
 LanTopologyView.prototype.recordHardwareFacts = lanTopologyRecordHardwareFacts;
 LanTopologyView.prototype.recordStateFacts = lanTopologyRecordStateFacts;
@@ -278,6 +280,35 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
   }
 }
 
+/** A former MAC address: since when nothing has seen it, and the action that takes it out of the record. */
+function lanTopologyRecordFormerAddress(this: LanTopologyView, node: TopologyNode, item: {mac: string; seen_at: number}, facts: RecordFacts, editable: boolean) {
+  const k = this.messages.known, days = Math.floor((Date.now() / 1000 - item.seen_at) / 86400);
+  facts.add(k.former, item.mac.toUpperCase(), k.former_note.replace("{period}", periodText(this.locale.language, days, "day")));
+  const note = facts.last()?.querySelector(".fact-note");
+  if (!editable || !note) return;
+  const drop = document.createElement("button");
+  drop.type = "button";
+  drop.className = "nc-link";
+  drop.textContent = k.former_drop;
+  drop.setAttribute("aria-label", k.former_drop + " · " + item.mac.toUpperCase());
+  drop.onclick = async () => {
+    const hass = this.current;
+    if (!hass) return;
+    drop.disabled = true;
+    try {
+      await hass.callWS({type: "ha_network_center/drop_address", node_id: node.node_id, mac: item.mac});
+      console.info("[ha_network_center] Former address taken out of an equipment");
+      this.showToast(k.former_done);
+      void this.refreshDetails(node.node_id);
+    } catch (error) {
+      console.warn("[ha_network_center] Former address not taken out: code=%s", requestErrorCode(error));
+      drop.disabled = false;
+      this.showToast(k.former_failed);
+    }
+  };
+  note.append(" · ", drop);
+}
+
 /** Addresses: the MAC address identifies the equipment, its IP address follows it. */
 function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, editable: boolean) {
   facts.group(this.messages.record.group_addresses);
@@ -296,8 +327,12 @@ function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode
     enter.onclick = () => this.editEquipment.click();
     value.append(" ", enter);
   };
-  facts.add(a.mac, macText(node) || (node.unmanaged ? a.none_expected : a.unknown));
+  // An address nothing has seen for a month while another one was is told apart, with the way to take it out.
+  const former = this.record.details?.former_macs ?? [];
+  const current = former.length ? {...node, mac_addresses: (node.mac_addresses ?? []).filter(mac => !former.some(item => item.mac === mac))} : node;
+  facts.add(a.mac, macText(current) || (node.unmanaged ? a.none_expected : a.unknown));
   flag(lacks.has("mac"));
+  for (const item of former) this.recordFormerAddress(node, item, facts, editable);
   // Behind a router no source can read the MAC address: the record says why it has to be typed.
   if (lacks.has("mac") && node.mac_off_link) {
     const why = document.createElement("small");

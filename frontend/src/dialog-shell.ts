@@ -764,7 +764,6 @@ const dialogShellStyles = `
   .nc-report-row:last-child {border-bottom:0}
   .nc-report-row > span {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m)}
   .nc-report-row small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-skeleton {display:block;height:12px;border-radius:6px;background:color-mix(in srgb,var(--primary-text-color) 10%,transparent)}
   @media (max-width:600px) {
     .nc-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:92dvh;border-radius:24px 24px 0 0;border-bottom:0}
     .nc-dialog-handle {display:block;align-self:center;width:36px;height:4px;margin:10px 0 0;border-radius:2px;

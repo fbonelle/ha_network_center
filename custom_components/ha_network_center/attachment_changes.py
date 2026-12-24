@@ -92,10 +92,6 @@ class Burst:
         """How many clients left the burst that way."""
         return sum(1 for how, _ in self.left.values() if how == kind)
 
-    def remaining_at(self, at: float) -> int:
-        """How many clients had not left the burst at a past moment."""
-        return max(self.total - sum(1 for _, when in self.left.values() if when <= at), 0)
-
     def payload(self) -> dict[str, Any]:
         """What the Journal reads of the burst."""
         return {"id": self.burst_id, "source": str(self.source), "field": self.field, "after": self.after,

@@ -15,7 +15,15 @@ interface RemovedItem {
   name: string; seen: string[]; returns: boolean; node_id?: string; key?: string; device_id?: string; mqtt?: boolean;
   wireless?: boolean; observer?: boolean; alert_rules?: number; bssids?: number; network?: number; ranges?: boolean;
 }
+/** What uses the entities of the equipment in Home Assistant, by kind; Network Center does not touch it. */
+interface RemovalUses {
+  automations?: string[]; scripts?: string[]; scenes?: string[]; groups?: string[];
+  dashboards?: {title: string | null; path: string | null; cards: number}[];
+  /** Dashboards written in YAML, which are not read, and the kinds that could not be read. */
+  yaml_dashboards?: number; unread?: string[];
+}
 interface RemovalPreview {
+  uses?: RemovalUses; branch_uses?: RemovalUses;
   devices: RemovedItem[]; branch: (RemovedItem & {depth: number})[]; parents: string[]; parent: string | null; token: string;
 }
 interface RemovalRequest {
@@ -152,6 +160,9 @@ class RemovalWindow {
         parts.push(goes);
       }
       if (preview.branch.length) parts.push(this.below(preview), this.question(preview));
+      const uses = this.answer === "remove" ? preview.branch_uses ?? preview.uses : preview.uses;
+      const elsewhere = this.refused() ? undefined : this.used(uses ?? {}, leaving.length);
+      if (elsewhere) parts.push(elsewhere);
       const back = leaving.filter(item => item.returns);
       if (back.length) parts.push(this.connected(back, leaving.length));
       // A device that comes back goes through the discovery again.
@@ -330,6 +341,36 @@ class RemovalWindow {
     option("attach", w.attach, w.attach_hint, detail);
     option("remove", w.remove_too, this.plural(pluralForms(w, "remove_too_hint"), count));
     return choices;
+  }
+
+  /** What uses their entities elsewhere in Home Assistant, named before they go; nothing when nothing does. */
+  private used(uses: RemovalUses, total: number) {
+    const u = this.m.uses, language = this.locale.language;
+    const lines: string[] = [];
+    for (const kind of ["automations", "scripts", "scenes", "groups"] as const) {
+      const names = uses[kind];
+      if (names?.length) lines.push(u[kind].replace("{names}", listText(language, names)));
+    }
+    for (const dashboard of uses.dashboards ?? []) lines.push(u.dashboard.replace("{name}", dashboard.title ?? dashboard.path ?? u.default_dashboard)
+      .replace("{cards}", this.plural(pluralForms(u, "cards"), dashboard.cards)));
+    const unread = [
+      uses.yaml_dashboards ? this.plural(pluralForms(u, "yaml"), uses.yaml_dashboards) : "",
+      uses.unread?.length ? u.unread : "",
+    ].filter(Boolean).join(" ");
+    if (!lines.length) return unread ? this.text(unread, "nc-field-help") : undefined;
+    const block = document.createElement("div");
+    block.className = "nc-effect nc-removal-uses";
+    block.dataset.tone = "warning";
+    const title = document.createElement("strong"), list = document.createElement("ul");
+    title.textContent = total === 1 ? u.title : u.title_many;
+    list.className = "nc-removal-goes";
+    for (const line of lines) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      list.append(item);
+    }
+    block.append(title, list, this.text([u.untouched, unread].filter(Boolean).join(" ")));
+    return block;
   }
 
   /** The devices connected now: they come back at once among the new devices. */

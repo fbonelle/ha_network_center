@@ -10,7 +10,7 @@ from custom_components.ha_network_center import address_readings, address_sweep,
 from custom_components.ha_network_center.address_readings import (
     followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity,
 )
-from custom_components.ha_network_center.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_targets
+from custom_components.ha_network_center.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_plan
 from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.equipment_form import _normalized_macs
 from custom_components.ha_network_center.discovery import declared_addresses, interface_ip_sensor
@@ -45,8 +45,12 @@ class SweepTargetTests(TestCase):
     def adapter(self, name, address, prefix, enabled=True):
         return {"name": name, "enabled": enabled, "ipv4": [{"address": address, "network_prefix": prefix}]}
 
+    @staticmethod
+    def targets(adapters):
+        return sweep_plan(adapters)[:2]
+
     def test_only_the_hosts_own_private_networks_are_swept(self):
-        targets, state = sweep_targets([self.adapter("eth0", "192.168.50.7", 29),
+        targets, state, _ = sweep_plan([self.adapter("eth0", "192.168.50.7", 29),
                                         self.adapter("docker0", "172.17.0.1", 16),
                                         self.adapter("hassio", "172.30.32.1", 23),
                                         self.adapter("wlan0", "10.0.0.2", 30, enabled=False),
@@ -57,15 +61,15 @@ class SweepTargetTests(TestCase):
                          "container, disabled and public networks are left out, and so is the host's own address")
 
     def test_a_network_beyond_the_limit_is_not_swept(self):
-        self.assertEqual(sweep_targets([self.adapter("eth0", "10.0.0.5", 23)])[1], "ok")
-        self.assertEqual(len(sweep_targets([self.adapter("eth0", "10.0.0.5", 23)])[0]), SWEEP_LIMIT - 1)
-        self.assertEqual(sweep_targets([self.adapter("eth0", "10.0.0.5", 22)]), ([], "too_large"))
-        self.assertEqual(sweep_targets([self.adapter("eth0", "10.0.0.5", 24), self.adapter("eth1", "10.0.4.5", 23)]),
+        self.assertEqual(self.targets([self.adapter("eth0", "10.0.0.5", 23)])[1], "ok")
+        self.assertEqual(len(self.targets([self.adapter("eth0", "10.0.0.5", 23)])[0]), SWEEP_LIMIT - 1)
+        self.assertEqual(self.targets([self.adapter("eth0", "10.0.0.5", 22)]), ([], "too_large"))
+        self.assertEqual(self.targets([self.adapter("eth0", "10.0.0.5", 24), self.adapter("eth1", "10.0.4.5", 23)]),
                          ([], "too_large"), "the limit covers every network together")
 
     def test_no_private_network_means_nothing_to_sweep(self):
-        self.assertEqual(sweep_targets([]), ([], "no_network"))
-        self.assertEqual(sweep_targets([self.adapter("lo", "127.0.0.1", 8), {"name": "eth0", "enabled": True, "ipv4": None},
+        self.assertEqual(self.targets([]), ([], "no_network"))
+        self.assertEqual(self.targets([self.adapter("lo", "127.0.0.1", 8), {"name": "eth0", "enabled": True, "ipv4": None},
                                         {"name": "eth2", "enabled": True, "ipv4": [{"address": "bad"}]}]),
                          ([], "no_network"))
 

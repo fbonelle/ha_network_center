@@ -16,6 +16,8 @@ interface StagedRecord {
   policy: Exclude<InventoryPolicy, "review">;
   target: string;
   publish: Set<InventoryRole>;
+  /** The answer to "is it this equipment?", nothing until it is given. */
+  known?: "same" | "other";
 }
 
 interface InventoryRecordHost {
@@ -24,6 +26,8 @@ interface InventoryRecordHost {
   hass(): TopologyHass | undefined;
   /** Sends one decision; resolves with the error code when it was refused. */
   decide(decision: Record<string, unknown>): Promise<string | undefined>;
+  /** Whether a new device is the equipment the inventory proposes; resolves with the refusal code. */
+  answerKnown(row: InventoryRow, same: boolean): Promise<string | undefined>;
   sourceNames(row: InventoryRow): string[];
   providerName(key: string): string;
   compare(row: InventoryRow): void;
@@ -317,13 +321,13 @@ class InventoryRecordDialog {
     return fold;
   }
 
-  private async send(decision: Record<string, unknown>, success: () => void) {
+  private async send(decision: Record<string, unknown> | (() => Promise<string | undefined>), success: () => void) {
     const m = this.host.messages();
     const shell = this.shell;
     if (!m || !shell) return;
     shell.clearBanner();
     shell.setBusy(true);
-    const code = await this.host.decide(decision);
+    const code = await (typeof decision === "function" ? decision() : this.host.decide(decision));
     shell.setBusy(false);
     if (code === undefined) { success(); return; }
     const r = m.record;
@@ -357,7 +361,62 @@ class InventoryRecordDialog {
     else this.shell.dialog.close();
   }
 
+  /**
+   * A new device that carries the name of a known equipment no longer seen, under an address it
+   * made up: is it that equipment? Nothing is chosen in advance. "Another device" brings the usual
+   * questions about a new device, and this one is not asked again for the two.
+   */
+  private renderKnown(row: InventoryRow, known: InventoryRow, m: TopologyMessages) {
+    const k = m.known, shell = this.shell!, staged = this.stage(row);
+    const language = this.host.hass()?.language ?? "en";
+    const about = document.createElement("div");
+    about.className = "nc-effect";
+    const title = document.createElement("strong"), text = document.createElement("p");
+    title.textContent = k.title;
+    text.textContent = [k.text.replace("{name}", known.name),
+      row.known_seen_at ? k.last_seen.replace("{when}", formatTopologyMoment(language, row.known_seen_at * 1000)) : "", k.why].filter(Boolean).join(" ");
+    about.append(title, text);
+    const choices = document.createElement("fieldset");
+    choices.className = "nc-choices";
+    const legend = document.createElement("legend");
+    legend.textContent = k.question.replace("{name}", known.name);
+    choices.append(legend);
+    for (const [answer, name, hint] of [["same", k.same, k.same_hint], ["other", k.other, k.other_hint]] as const) {
+      const box = document.createElement("div"), label = document.createElement("label"), input = document.createElement("input");
+      box.className = "nc-choice";
+      input.type = "radio";
+      input.name = "known-" + row.key.replace(/[^\w-]/g, "");
+      input.dataset.known = answer;
+      input.checked = staged.known === answer;
+      input.onchange = () => { staged.known = answer; this.render(); shell.body.querySelector<HTMLElement>(`[data-known="${answer}"]`)?.focus(); };
+      const words = document.createElement("span"), heading = document.createElement("span"), line = document.createElement("small");
+      words.className = "nc-choice-text";
+      heading.textContent = name;
+      line.textContent = hint;
+      words.append(heading, line);
+      label.append(input, words);
+      box.append(label);
+      choices.append(box);
+    }
+    shell.clearBanner();
+    shell.body.replaceChildren(this.facts(row, m), about, choices, this.details(row, m));
+    const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
+    shell.setActions([
+      // Later: the question stays in the review queue.
+      {label: k.later, kind: "secondary", onClick: () => { staged.known = undefined; if (last) shell.requestClose(); else this.advance(row.key); }},
+      {label: m.record.save, kind: "primary", disabled: !staged.known, onClick: () => void this.send(
+        () => this.host.answerKnown(row, staged.known === "same"), () => {
+          if (staged.known === "other") { staged.known = undefined; this.render(); shell.focusTitle(); return; }
+          this.staged.delete(row.key);
+          this.advance(row.key);
+          this.shell?.showResult(k.done.replace("{name}", known.name));
+        })},
+    ], staged.known ? "" : k.nothing_chosen);
+  }
+
   private renderTriage(row: InventoryRow, m: TopologyMessages) {
+    const known = row.known_as ? this.host.rows().find(other => other.key === row.known_as) : undefined;
+    if (known) { this.renderKnown(row, known, m); return; }
     const r = m.record;
     const shell = this.shell!;
     const staged = this.stage(row);

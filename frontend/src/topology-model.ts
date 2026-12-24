@@ -214,6 +214,8 @@ interface NodeDetails {
   source_device_id: string | null;
   // When the address the record carries was last observed; null for a typed address.
   ip_at?: number | null;
+  /** The MAC addresses of the equipment nothing has seen for a month while another one was. */
+  former_macs?: {mac: string; seen_at: number}[];
   // The names the device announces to the identification probes (mDNS, NetBIOS, SNMP), each with
   // when it was last asked and, while it has not announced the same name again, the former one.
   announced_names?: {source: ProbeName; name: string; at: number; previous?: string; changed_at?: number}[];

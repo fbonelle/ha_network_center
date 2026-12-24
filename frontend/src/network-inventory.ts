@@ -5,6 +5,9 @@ interface InventoryRow {
   report_review?: {owner:string; status:"confirmed" | "rejected"; auto?:boolean};
   // A configured router, switch or access point whose address is next to this new device's.
   suggested_owner?: string;
+  // The configured equipment a new device probably is, under another made-up address, and when it was last seen.
+  known_as?: string;
+  known_seen_at?: number;
   reports?: InventoryRow[]; providers?: string[]; mac_group?: string;
   sources: string[]; ip_conflict?: boolean; ips: string[]; macs: string[]; trackers: string[]; conflict: boolean; publish: InventoryRole[];
   // Reported identity facts (manufacturer, model, type) with the source of each.
@@ -27,18 +30,19 @@ function pendingReports(item:InventoryRow) {
 }
 
 // What asks for a decision: an owner with a waiting report, or a new device whose address
-// is next to one of a configured equipment and may be another interface of it.
+// is next to one of a configured equipment and may be another interface of it, or that carries
+// the name of one that is no longer seen.
 function awaitsReview(item:InventoryRow) {
-  return pendingReports(item).length > 0 || Boolean(item.suggested_owner);
+  return pendingReports(item).length > 0 || Boolean(item.suggested_owner ?? item.known_as);
 }
 
-// Decisions one record asks for: one per waiting report, one for an interface proposal.
+// Decisions one record asks for: one per waiting report, one for a proposed equipment.
 function reviewCount(item:InventoryRow) {
-  return pendingReports(item).length + (item.suggested_owner ? 1 : 0);
+  return pendingReports(item).length + (item.suggested_owner ?? item.known_as ? 1 : 0);
 }
 
 function newDevice(item:InventoryRow) {
-  return !item.node && item.policy === "review" && !item.suggested_owner;
+  return !item.node && item.policy === "review" && !item.suggested_owner && !item.known_as;
 }
 
 /**
@@ -105,6 +109,7 @@ class NetworkInventory {
       messages: () => this.messages,
       hass: this.hass,
       decide: decision => this.decide(decision),
+      answerKnown: (row, same) => this.answerKnown(row, same),
       sourceNames: row => this.sourceNames(row),
       providerName: key => this.providerName(key),
       compare: row => this.compare(row),
@@ -222,6 +227,21 @@ class NetworkInventory {
     return this.data?.rows.find(row => row.node === nodeId);
   }
   /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
+  /** Answers whether a new device is the equipment proposed, then reads the inventory again. */
+  private async answerKnown(row: InventoryRow, same: boolean) {
+    const hass = this.hass();
+    if (!hass || !row.known_as) return "failed";
+    try {
+      await hass.callWS({type: "ha_network_center/known_device", key: row.key, node_id: row.known_as, same});
+    } catch (error) {
+      const code = requestErrorCode(error);
+      console.warn("[ha_network_center] Known device not answered: code=%s", code);
+      if (code === "inventory_changed") void this.load();
+      return code;
+    }
+    console.info("[ha_network_center] Known device answered: same=%s", same);
+    return await this.load() ? undefined : this.lastError || "failed";
+  }
   async decide(decision: Record<string, unknown>) {
     const result = await this.load({...decision, token: this.data?.token ?? ""});
     return result ? undefined : this.lastError || "failed";
@@ -528,6 +548,8 @@ class NetworkInventory {
             category==="duplicates" && pending.length ? labels.panel_tasks.proposal_line.replace("{names}", pending.map(r=>
               r.name + ((r.providers ?? []).length ? " (" + (r.providers ?? []).map(providerName).join(", ") + ")" : "")).join(", ")) : "",
             category==="duplicates" && near ? labels.panel_tasks.interface_line.replace("{name}", near.name) : "",
+            category==="duplicates" && item.known_as ? labels.known.line.replace("{name}",
+              this.data!.rows.find(other => other.key === item.known_as)?.name ?? "") : "",
             category==="ignored" && !item.node ? labels.panel_tasks.excluded_line
               : (category==="known" || category==="ignored") && item.policy!=="review" ? tracked[item.policy] : "",
             // A name an identification probe obtained, proposed for a device known by its MAC address only.

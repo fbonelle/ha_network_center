@@ -23,7 +23,7 @@ interface JournalDay {
 interface JournalSubject {node_id?: string | null; key?: string; name: string}
 
 /** The lines of a change an administrator made, marked apart from the observations. */
-const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
+const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged", "mac_replaced",
   "topology_imported", "switched_off", "switched_off_withdrawn", "maintenance", "settings_changed", "discovery_run",
   "interrogation_requested", "review_confirmed", "review_rejected", "review_cleared"]);
 
@@ -146,6 +146,9 @@ class JournalWording {
     // A fault that ended because a setting changed did not end by an answer.
     if (entry.kind === "fault_resolved" && entry.detail.resolution === "setting_changed") return lines.fault_closed_setting;
     if (entry.kind === "alert_rule_removed" && entry.detail.scope === "network") return lines.alert_rule_removed_network;
+    // An equipment that took a new address, or only gave up a former one.
+    if (entry.kind === "mac_replaced") return after ? [this.m.known.journal_taken, [before, after].filter(Boolean).join(" → ")].join(" · ")
+      : this.m.known.journal_dropped + " · " + String(before ?? "");
     if (entry.kind === "setting_applied") {
       const statuses = this.m.statuses as Record<string, string>;
       const state = (raw: unknown) => statuses[String(raw)] ?? String(raw ?? "—");

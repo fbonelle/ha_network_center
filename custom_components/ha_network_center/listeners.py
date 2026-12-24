@@ -227,9 +227,6 @@ class ListenerIndex:
                 listener.radios.append(entry.entity_id)
         return index
 
-    def client_trackers(self) -> list[str]:
-        return [entity for listener in self.listeners.values() for entity in listener.clients]
-
     def radio_sensors(self) -> list[str]:
         return [entity for listener in self.listeners.values() for entity in listener.radios]
 

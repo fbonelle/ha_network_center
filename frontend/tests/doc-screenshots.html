@@ -243,6 +243,11 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
      reports: [report("r1", "Demo Router", "02:00:00:00:00:02", ["demo_router"]), report("r2", "Demo tracker", "02:00:00:00:00:02", ["demo_tracker"])]},
     {key: "nas", name: "NAS", policy: "supervise", node: "nas", device: null, sources: ["topology", "arp"], ips: ["192.0.2.20"], macs: ["02:00:00:00:00:20"],
      trackers: [], conflict: false, publish: [], reports: [report("r3", "Demo storage", "02:00:00:00:00:20", ["demo_storage"])]},
+    // A phone that made up another address, on the window that asks whether it is the one already known.
+    ...(view === "known" ? [{key: "mac:02:00:5e:10:00:71", name: "phone-demo", policy: "review", node: null, device: null, sources: ["wifi_listener"], macs: ["02:00:5e:10:00:71"],
+      ips: ["192.0.2.71"], trackers: [], conflict: false, publish: [], known_as: "phone1", known_seen_at: now - 3 * 86400, seen_now: ["wifi_listener"]},
+      {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: null, sources: ["topology"], ips: [], macs: ["02:00:5e:10:00:14"],
+        trackers: [], conflict: false, publish: []}] : []),
     {key: "station", name: fr ? "Station météo" : "Weather station", policy: "review", node: null, device: null, sources: ["dhcp", "arp"],
      ips: ["192.0.2.30"], macs: ["02:00:00:00:00:30"], trackers: [], conflict: false, publish: []}]};
 const rules = [
@@ -270,7 +275,10 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         const gone = new Set([...message.node_ids, ...branch.map(item => item.node_id)]);
         return {devices: [...chosen.map(removed), ...message.keys.map(key => ({key, name: inventory.rows.find(row => row.key === key).name, seen: [], returns: false}))],
           branch, parents: branch.length ? nodes.filter(node => !gone.has(node.node_id)).map(node => node.node_id) : [],
-          parent: chosen.length === 1 ? chosen[0].parent_id : null, token: "synthetic"};
+          parent: chosen.length === 1 ? chosen[0].parent_id : null, token: "synthetic",
+          // What uses its entities elsewhere, for the picture of a single equipment.
+          uses: message.node_ids.includes("nas") ? {automations: [fr ? "Sauvegarde de nuit" : "Night backup"], scripts: [fr ? "Éteindre le bureau" : "Turn the office off"],
+            dashboards: [{title: fr ? "Maison" : "House", path: "house", cards: 2}], yaml_dashboards: 1} : {}};
       }
       // Observing the printer that does not answer ends its incident and leaves its state as it is.
       case "ha_network_center/setting_preview": return {before: "offline", after: "offline", incident: "closes"};
@@ -279,7 +287,11 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/alert_rules": return {rules};
       case "ha_network_center/delivery_status": return {last: {at: now - 5400, purpose: "alert", outcome: "delivered"}};
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
-      case "ha_network_center/get_node": return {node: {signal_at: now - 40}};
+      case "ha_network_center/get_node": return {node: {signal_at: now - 40, former_macs: message.node_id === "nas" && params.get("check") === "former"
+        ? [{mac: "02:00:5e:10:00:0e", seen_at: now - 34 * 86400}] : []}};
+      case "ha_network_center/known_device":
+        inventory.rows = inventory.rows.filter(row => row.key !== message.key || !message.same).map(row => row.key === message.key ? {...row, known_as: undefined} : row);
+        return {};
       case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
       case "ha_network_center/set_thresholds":
         Object.assign(snapshot.thresholds, message.values);
@@ -550,7 +562,7 @@ if (cardViews[view]) {
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
-    removal: "administration", removebranch: "administration"};
+    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -783,6 +795,21 @@ if (cardViews[view]) {
     if (input.closest("label").querySelector("select").hidden) throw new Error("A cable must ask where it is plugged in");
     const box = dialog.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+  }
+  if (view === "known") {
+    // The question about a new device that is probably one already known.
+    await settle(400);
+    const line = [...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes("phone-demo"));
+    if (!line) throw new Error("The new device does not wait in the review queue");
+    line.click();
+    await settle(400);
+    if (!root.querySelector("dialog[open] [data-known]")) throw new Error("The window does not ask whether it is the known device");
+  }
+  if (view === "uses") {
+    const panel = document.querySelector("ha-network-center-panel");
+    panel.removeEquipment({nodeIds: ["nas"]});
+    await settle(500);
+    if (!root.querySelector(".nc-removal-uses")) throw new Error("The window does not say what uses the equipment");
   }
   if (view === "removal" || view === "removebranch") {
     // One device that carries others is removed from the selection of the equipment table: its

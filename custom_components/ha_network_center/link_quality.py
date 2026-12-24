@@ -162,11 +162,6 @@ def sensor_signal(states: Any, sensors: tuple[str, ...] | None, now: float) -> t
     return found[0] if len(found) == 1 and not math.isnan(found[0][0]) else None
 
 
-def device_signal(states: Any, entities: Any, devices: Any, device_id: str | None, now: float) -> tuple[float, float] | None:
-    """The Wi-Fi signal the linked Home Assistant device measures itself, when exactly one of its sensors is one."""
-    return sensor_signal(states, signal_sensors(entities, devices, device_id), now)
-
-
 def response_sensor(node: Node, entities: Any) -> str | None:
     """The response time sensor of the Uptime Kuma monitor bound as the record's host reachability.
 
@@ -225,12 +220,6 @@ def read_link_from(node: Node, states: Any, sources: LinkSources, now: float,
         if value is not None:
             reading.update(response_ms=value, response_entity=entity_id)
     return reading
-
-
-def read_link(node: Node, states: Any, entities: Any, now: float, devices: Any = None,
-              limits: Mapping[str, float] = DEFAULTS) -> dict[str, Any]:
-    """Everything known now about the link of one equipment; empty when nothing is."""
-    return read_link_from(node, states, link_sources(node, entities, devices), now, limits)
 
 
 def _held(before: Any, current: float, step: float) -> bool:

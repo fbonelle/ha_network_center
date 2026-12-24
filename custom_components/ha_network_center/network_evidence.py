@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from ipaddress import IPv4Interface, IPv6Interface
 from math import isfinite
-from typing import Any, ClassVar, Literal, Protocol
+from typing import Any, ClassVar, Literal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,12 +111,6 @@ class Report:
             raise ValueError("Observation outside capability or collection time")
         if len({(f.subject, f.series) for f in self.facts}) != len(self.facts):
             raise ValueError("Duplicate subject and series in report")
-
-
-class NetworkSource(Protocol):
-    """A scoped reader; push adapters can submit the same Report on updates."""
-
-    async def collect(self, capability: Capability, scope: str) -> Report: ...
 
 
 class EvidenceStore:
