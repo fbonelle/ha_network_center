@@ -14,8 +14,8 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-    from .coordinator import Runtime
-    from .models import Node
+    from .model.models import Node
+    from .runtime.coordinator import Runtime
 
 PARALLEL_UPDATES = 0
 

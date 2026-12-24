@@ -87,6 +87,10 @@ interface TopologyNode {
   // Radios of the router's tree that may serve a client waiting for placement, and those its
   // network name sets aside.
   access_point_candidates?: string[];
+  /** What its router calls the access point of a client, when no record answers to that name. */
+  unknown_access_point?: string;
+  /** The names a router gives this access point. */
+  reported_ap_names?: string[];
   access_point_excluded?: string[];
   is_root?: boolean;
   // Time of the last host answer, published only while the equipment does not answer.
@@ -190,6 +194,34 @@ interface SecurityFinding {
   kind: "open" | "mismatch"; ssid: string; token: string; seen: boolean;
   node_ids?: string[]; protections?: {security: WifiSecurity; node_ids: string[]}[];
 }
+/** A router whose integration names no access point of its Wi-Fi clients, and the option of that integration to look at. */
+interface AccessPointAdvice {
+  router_id: string;
+  cause: "option_off" | "collection_stopped";
+  domain: string;
+  integration: string;
+  /** The name of the option as the integration shows it, by language; English serves the others. */
+  option: {en: string} & Record<string, string>;
+}
+
+/** An access point a router names for its clients and that no record answers to. */
+interface UnknownAccessPoint {
+  router_id: string;
+  /** The name, or the MAC address (`by`), as the router gives it. */
+  reported: string;
+  by: "name" | "mac";
+  /** The name of the integration that reports it. */
+  integration: string;
+  /** The name Home Assistant knows for that MAC address. */
+  label?: string;
+  /** The clients linked to it that wait for their access point. */
+  node_ids: string[];
+  /** To ask; known for certain and written at the next address reading; or left by an administrator who does not know. */
+  state: "ask" | "certain" | "left";
+  /** The record most probably meant, and why. */
+  suggestion?: {node_id: string; reason: "mac" | "name" | "declared" | "heard" | "no_mac" | "only"; count?: number};
+}
+
 interface WifiProposal { node_id: string; ssid: string; bssid: string; band_ghz?: number; client_id?: string; ambiguous: boolean }
 
 interface NodeDetails {
@@ -309,9 +341,8 @@ interface Snapshot {
   // The thresholds in force (Configuration › Thresholds).
   /** The thresholds in force, all of them: the backend alone knows their defaults. */
   thresholds: ThresholdValues;
-  // Routers whose TP-Link wireless clients report no serving access point: their
-  // EasyMesh client collection is off, so the panel names that option.
-  access_point_detail_missing?: {router_id: string; cause: "option_off" | "collection_stopped"}[];
+  access_point_detail_missing?: AccessPointAdvice[];
+  unknown_access_points?: UnknownAccessPoint[];
   /** The Wi-Fi listeners that need attention: offline, capture stopped, or no longer hearing the radio they follow. */
   listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   change_entity_id?: string | null;
@@ -586,9 +617,11 @@ function seenWired(node: TopologyNode): boolean {
 }
 
 // Only a client that answers can be placed with evidence: one that is offline, asleep or unknown
-// is counted apart, with its access point unknown, rather than offered for placement.
+// is counted apart, with its access point unknown, rather than offered for placement. A client
+// whose router names an access point no record answers to is not asked about: one question about
+// that access point places all its clients.
 function isWaitingPlacement(node: TopologyNode): boolean {
-  return isUnassigned(node) && node.effective_status === "online";
+  return isUnassigned(node) && !node.unknown_access_point && node.effective_status === "online";
 }
 
 // Wi-Fi clients known only on their router's network, counted the same way on every screen:
@@ -600,7 +633,7 @@ const restingStatuses: ReadonlySet<string> = new Set(["sleeping", "maintenance",
 function countUnplaced(nodes: TopologyNode[]): UnplacedCounts {
   const counts: UnplacedCounts = {waiting: 0, offline: 0, resting: 0};
   for (const node of nodes) {
-    if (!isUnassigned(node)) continue;
+    if (!isUnassigned(node) || node.unknown_access_point) continue;
     if (isWaitingPlacement(node)) counts.waiting++;
     else if (restingStatuses.has(node.effective_status)) counts.resting++;
     else counts.offline++;

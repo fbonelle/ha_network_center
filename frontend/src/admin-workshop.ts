@@ -23,6 +23,8 @@ interface AdminWorkshopHost {
   showToast(text: string, follow?: {label: string; onClick: () => void}): void;
   waitingNodeIds(): string[];
   openWaitingPlacement(ids: string[]): void;
+  /** Asks which records are the access points a router names. */
+  openAccessPoints(questions: UnknownAccessPoint[]): void;
   /** Opens the radios and networks of an access point, router or gateway. */
   openRadios(nodeId: string): void;
   /** Opens what the address plans contradict, as a window over Administration. */

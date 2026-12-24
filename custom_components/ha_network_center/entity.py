@@ -14,11 +14,11 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.util import slugify
 
 from .const import DOMAIN
-from .node_entities import node_identifier
+from .model.models import node_identifier
 
 if TYPE_CHECKING:
-    from .coordinator import Runtime
-    from .models import Node
+    from .model.models import Node
+    from .runtime.coordinator import Runtime
 
 
 class RuntimeEntity(Entity):

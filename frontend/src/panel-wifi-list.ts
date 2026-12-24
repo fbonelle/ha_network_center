@@ -127,6 +127,8 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     // Only the clients that answer are offered for placement: absent ones wait for evidence,
     // and those whose unknown access point was accepted are not asked about again.
     const present = members.filter(isWaitingPlacement);
+    const inGroup = new Set(members.map(node => node.node_id));
+    const named = unplaced ? accessPointsToIdentify(this.snapshot).filter(item => item.node_ids.some(id => inGroup.has(id))) : [];
     if (unplaced && present.length) {
       const attach = document.createElement("button");
       attach.type = "button";
@@ -134,6 +136,14 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       attach.textContent = this.format(groups.attach, {count: present.length});
       attach.onclick = () => this.openWaitingPlacement(present.map(node => node.node_id));
       explanation.append(" ", attach);
+    }
+    if (named.length) {
+      const identify = document.createElement("button");
+      identify.type = "button";
+      identify.className = "secondary-action";
+      identify.textContent = this.messages.unknown_ap.action;
+      identify.onclick = () => this.openAccessPoints(named);
+      explanation.append(" ", identify);
     }
     const tiles = document.createElement("ul");
     tiles.className = "wifi-tiles";

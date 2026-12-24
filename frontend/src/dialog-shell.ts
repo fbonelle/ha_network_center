@@ -506,6 +506,12 @@ const dialogShellStyles = `
   .nc-waiting-client + .nc-waiting-client {margin-top:16px}
   .nc-waiting-client legend {padding:0;font-size:var(--nc-font-l);font-weight:500;overflow-wrap:anywhere}
   :is(.nc-waiting-known,.nc-waiting-all-note,.nc-waiting-count) {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s);overflow-wrap:anywhere}
+  /* The devices linked to the access point asked about, above its choices. */
+  .nc-ap-clients {display:grid;gap:2px;padding:12px 16px;border-radius:16px;overflow-wrap:anywhere;
+    background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+  .nc-ap-clients span {font-size:var(--nc-font-m);line-height:20px}
+  .nc-ap-clients small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .nc-waiting-choice .nc-ap-effect {flex:1 1 100%;margin-inline-start:34px}
   .nc-waiting-pending {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   /* What became of a device's answer once saved: the warning tone when it was refused. */
   .nc-waiting-outcome {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}

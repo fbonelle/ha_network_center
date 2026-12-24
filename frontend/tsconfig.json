@@ -51,6 +51,7 @@
     "src/network-quality.ts", "src/network-overview.ts", "src/network-infrastructure.ts",
     "src/attachment-commit.ts",
     "src/waiting-placement.ts",
+    "src/access-point-window.ts",
     "src/declaration-window.ts",
     "src/radio-window.ts", "src/port-window.ts", "src/address-plan.ts", "src/equipment-removal.ts", "src/link-quality.ts",
     "src/topology-model.ts",

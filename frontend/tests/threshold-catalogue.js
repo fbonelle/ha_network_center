@@ -1,4 +1,4 @@
-// Written from custom_components/ha_network_center/thresholds.py by tests/test_thresholds.py
+// Written from custom_components/ha_network_center/model/thresholds.py by tests/test_thresholds.py
 // (UPDATE_FIXTURES=1 writes it again): the fixtures answer the panel with the backend's own catalogue.
 window.thresholdCatalogue = {
  "signal_good_dbm": {

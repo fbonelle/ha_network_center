@@ -274,7 +274,7 @@ Ignored devices have one list, **Inventory → Ignored**: it includes the device
 
 ### Administration tab
 
-**Administration** is the network workshop, in five sections with their counts: **To do** gathers what needs a decision, one card each with its action, which opens in a window over Administration: recipients that did not get their [alerts](#alerts), alerts that do not leave Home Assistant, devices that have not answered for more than several days (3 by default, set under **Configuration → Supervision**), with the date of the oldest fault, with **Switched off on purpose…**, **Devices to place** (Wi-Fi clients without a known access point, clients seen on a cable without knowing where, devices whose link nobody knows), Wi-Fi declarations the router contradicts, devices waiting in the inventory and network sources to check. The other cards of **To do** (missing addresses, names to give, access points to complete, the address plan, sources Home Assistant deleted) are described below, each with its subject.
+**Administration** is the network workshop, in five sections with their counts: **To do** gathers what needs a decision, one card each with its action, which opens in a window over Administration: recipients that did not get their [alerts](#alerts), alerts that do not leave Home Assistant, devices that have not answered for more than several days (3 by default, set under **Configuration → Supervision**), with the date of the oldest fault, with **Switched off on purpose…**, [access points a router names](#an-access-point-the-router-names) and no record answers to, **Devices to place** (Wi-Fi clients without a known access point, clients seen on a cable without knowing where, devices whose link nobody knows), Wi-Fi declarations the router contradicts, devices waiting in the inventory and network sources to check. The other cards of **To do** (missing addresses, names to give, access points to complete, the address plan, sources Home Assistant deleted) are described below, each with its subject.
 
 **Equipment** lists every configured device from the root to the clients, with what it hangs from, its tracking, its presence source and its own settings; a device without a declared parent names the access point an observation places it under, with the origin of that placement, or the network of its router; a name opens its editor, and a selection can be attached to another device with **Attach to…**, given another tracking or put in maintenance at once; **Remove…** [removes the selection](#remove-equipment). The selection bar stays at the bottom of the view while the table scrolls. Under a switch, the move offers no Wi-Fi link. **Add** starts from the inventory, which gathers Home Assistant devices, router trackers and DHCP leases, or from a blank record. A device added from the inventory with its router tracker joins its router's network at once, with that tracker as its presence, and waits among the devices to place.
 
@@ -421,7 +421,7 @@ In **Configuration → Network sources → Home Assistant Wi-Fi entities**, filt
 
 ![Wi-Fi source inventory](screenshots/wifi-sources-en.jpg)
 
-For a Wi-Fi client, optionally select a sensor whose state is its current BSSID. On each router or access point, declare its radios and their BSSIDs in [Radios and Wi-Fi networks](#radios-and-wi-fi-networks-of-an-access-point). TP-Link wireless trackers can also identify an AP through a unique matching topology name within the reporting router’s declared branch. Both observations must agree when available. Set the observation lifetime to suit the source’s reporting interval.
+For a Wi-Fi client, optionally select a sensor whose state is its current BSSID. On each router or access point, declare its radios and their BSSIDs in [Radios and Wi-Fi networks](#radios-and-wi-fi-networks-of-an-access-point). The trackers of some integrations also name the access point of a Wi-Fi client, looked for within the reporting router’s declared branch: TP-Link Router and FRITZ!Box Tools by its name (the name of the record, or its **Access point name reported by the router**, one name per line), UniFi Network by its MAC address. When no record answers, you are [asked which one it is](#an-access-point-the-router-names). Both observations must agree when available. Set the observation lifetime to suit the source’s reporting interval.
 
 The diagram and Wi-Fi view show observed associations. Router presence alone establishes network membership. A missing report expires, a configured physical parent takes priority, and these observations do not affect incident or device availability calculations.
 
@@ -527,6 +527,20 @@ The same window, **Place the devices**, asks where the devices that answer are a
 A client without a declared link that the router sees on a cable is asked a different question: where it is plugged in, offering its router and the switches declared under it, or another router or switch, never a Wi-Fi access point, and attaches it with a wired link; **On Wi-Fi** says that it is on Wi-Fi after all. A client declared on Wi-Fi keeps the access point question, since a router sees the clients of an access point outside its mesh as wired. A client its router no longer reports stays on that router's network, counted with the absent clients, and is offered again when it comes back.
 
 ![Synthetic clients without a known access point](screenshots/waiting-placement-en.png)
+
+### An access point the router names
+
+Some routers say which access point serves each device, by a name of their own (`fritz.box`) or by its MAC address. When no record answers to it, one question settles all its devices at once: **Access point to identify**, in **Administration → To do**, in the overview, in the Wi-Fi tab, and in the record of each device linked to it. These devices then leave **Devices to place**.
+
+The window names the access point, the devices linked to it and the record most probably meant, with why: its record has this MAC address or this name, devices linked to it are already declared there, the [Wi-Fi listener](#wi-fi-listeners) hears them on it, or it is the only one left. Nothing is chosen for you:
+
+- **The proposed record**, or **Another access point…**: any access point, router or gateway on that router's network. A plain device can be chosen too, and the window says that its record becomes an access point.
+- **An access point without a record yet…** opens a new record where what is known is already filled in.
+- **I don't know, stop asking**: its devices stay on the router's network. The record of any of them still offers **Identify…**.
+
+The name of your record does not change: the name given by the router is kept beside it, and shown in the record as **Name given by the router**, with **Correct…**. A record can hold several names. **Undo** takes the answer back just after it, and the Journal keeps it.
+
+**Most often nothing is asked.** When the integration of your router also gives the MAC address of its access points, as TP-Link Router and UniFi Network do, the record that carries that address is recognised by itself. A name learned this way is written in the record at the next address reading, and the Journal says so.
 
 ### Detected link
 

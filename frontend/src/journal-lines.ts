@@ -149,6 +149,13 @@ class JournalWording {
     // An equipment that took a new address, or only gave up a former one.
     if (entry.kind === "mac_replaced") return after ? [this.m.known.journal_taken, [before, after].filter(Boolean).join(" → ")].join(" · ")
       : this.m.known.journal_dropped + " · " + String(before ?? "");
+    // The access point a router names: a record took that name or address, by itself or by an answer, or gave it up.
+    if (entry.kind === "access_point_identified") {
+      const words = this.m.unknown_ap, name = String(after ?? before ?? "");
+      const told = this.format(!after ? words.journal_given_up : entry.detail.by === "mac" ? words.journal_learned : words.journal_taken, {name});
+      return after && count ? told + " · " + formatTopologyMessage(pluralText(pluralForms(words, "journal_clients"), this.hass.language, count),
+        this.hass.language, {count}) : told;
+    }
     if (entry.kind === "setting_applied") {
       const statuses = this.m.statuses as Record<string, string>;
       const state = (raw: unknown) => statuses[String(raw)] ?? String(raw ?? "—");
@@ -457,7 +464,7 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
     return strong;
   })();
   // What an administrator did, apart from what was observed: the mark follows the subject on its line.
-  if (journalActionKinds.has(entry.kind)) {
+  if (journalActionKinds.has(entry.kind) || (entry.kind === "access_point_identified" && entry.detail.by !== "mac")) {
     const tag = document.createElement("span");
     tag.className = "journal-action-tag";
     tag.textContent = wording.actionTag();

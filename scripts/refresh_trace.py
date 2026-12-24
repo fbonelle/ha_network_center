@@ -85,7 +85,7 @@ async def trace(size: int) -> list[dict[str, Any]]:
         # Home Assistant starts on the real clock; the scenario runs on its own.
         entry = await add_entry(hass)
         with patch.object(dt_util, "utcnow", clock.utcnow), patch.object(dt_util, "now", clock.local), \
-                patch("custom_components.ha_network_center.coordinator.async_track_time_interval",
+                patch("custom_components.ha_network_center.runtime.coordinator.async_track_time_interval",
                       return_value=lambda: None):
             runtime = entry.runtime_data
             if runtime.address_monitor is not None:
@@ -113,7 +113,7 @@ async def trace(size: int) -> list[dict[str, Any]]:
                     state(str(tracker), "home", {"source_type": "router", "connection": "wifi",
                                                  "ssid": "Home" if n % 3 else "Home-IoT", "ip": f"192.0.2.{n % 250}",
                                                  "mac": f"02:00:00:00:{n // 256:02x}:{n % 256:02x}"})
-            from custom_components.ha_network_center.coordinator import parse_nodes
+            from custom_components.ha_network_center.model.topology import parse_nodes
 
             hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records})
             runtime.update_topology(parse_nodes(records), None)

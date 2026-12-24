@@ -238,6 +238,7 @@
               "identity_updated": "Gyártó vagy típus frissítve",
               "announced_name_changed": "Megváltozott meghirdetett név",
               "bssid_learned": "Megtudott BSSID egy megadott hálózathoz",
+              "access_point_identified": "A router által megnevezett hozzáférési pont azonosítva",
               "infra_gateway": "Megváltozott az alapértelmezett átjáró",
               "infra_gateway_mac": "Megváltozott az átjáró MAC-címe",
               "infra_dhcp_server": "Megváltozott a DHCP-kiszolgáló",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Sugárzott SSID-k (soronként egy)",
               "radio_bssids": "A rádiók BSSID-i (szóközzel elválasztva)",
-              "reported_ap_name": "A router által jelentett hozzáférésipont-név",
+              "reported_ap_name": "A router által jelentett hozzáférésipont-név (soronként egy)",
               "network_max_age": "Egy hálózati megfigyelés érvényessége (másodperc)",
               "wifi_subnets": "Wi-Fi-kliensek alhálózatai (IPv4 CIDR, szóközzel elválasztva)",
               "lan_subnets": "Az eszköz által irányított LAN-alhálózatok (IPv4 CIDR)"

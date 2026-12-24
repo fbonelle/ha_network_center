@@ -144,7 +144,7 @@ class RefreshCounter:
 
 def subscribe(hass: HomeAssistant, subscriber: Subscriber, msg_id: int) -> None:
     """Subscribe like the panel: an incremental feed of the topology, fields removed from a row included."""
-    from custom_components.ha_network_center import websocket_api
+    from custom_components.ha_network_center.panel import websocket_api
 
     inspect.unwrap(websocket_api.subscribe_topology)(
         hass, subscriber, {"id": msg_id, "type": "ha_network_center/subscribe_topology", "incremental": True,

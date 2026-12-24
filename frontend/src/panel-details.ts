@@ -17,6 +17,7 @@ interface LanTopologyView {
   accessLabel: typeof lanTopologyAccessLabel;
   openPlacement: typeof lanTopologyOpenPlacement;
   openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
+  openAccessPoints: typeof lanTopologyOpenAccessPoints;
   openRadios: typeof lanTopologyOpenRadios;
   openPorts: typeof lanTopologyOpenPorts;
   openRanges: typeof lanTopologyOpenRanges;
@@ -44,6 +45,7 @@ LanTopologyView.prototype.positionInspector = lanTopologyPositionInspector;
 LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
 LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
+LanTopologyView.prototype.openAccessPoints = lanTopologyOpenAccessPoints;
 LanTopologyView.prototype.openRadios = lanTopologyOpenRadios;
 LanTopologyView.prototype.openPorts = lanTopologyOpenPorts;
 LanTopologyView.prototype.openRanges = lanTopologyOpenRanges;
@@ -307,6 +309,16 @@ function lanTopologyOpenPlacement(this: LanTopologyView, id?: string, target?: s
 function lanTopologyOpenWaitingPlacement(this: LanTopologyView, ids: string[]) {
   if (!this.current || !this.snapshot) return;
   showWaitingPlacement(this.shadowRoot!, this.current, this.snapshot.nodes, this.locale, ids, () => this.snapshot?.nodes ?? []);
+}
+
+/** Asks which records are the access points a router names, over the view in use. */
+function lanTopologyOpenAccessPoints(this: LanTopologyView, questions: AccessPointQuestion[]) {
+  if (!this.current) return;
+  showAccessPointWindow({root: this.shadowRoot!, hass: this.current, locale: this.locale, snapshot: () => this.snapshot,
+    showToast: (text, follow) => this.showToast(text, follow),
+    create: known => {
+      if (this.current) void this.panelOptions.open(this.current, "add_node", this.messages.workshop.add_blank, this.messages, undefined, undefined, known);
+    }}, questions);
 }
 
 // The radios of an access point, router or gateway and the networks each broadcasts, in a

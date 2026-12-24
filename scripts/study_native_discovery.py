@@ -13,7 +13,7 @@ from homeassistant.components import ssdp, zeroconf
 from homeassistant.core import HomeAssistant, callback
 from zeroconf import DNSAddress, DNSOutgoing, DNSPointer, DNSService
 
-from custom_components.ha_network_center.network_info import mdns_services, ssdp_devices
+from custom_components.ha_network_center.sources.network_info import mdns_services, ssdp_devices
 
 SERVICE = "_lan-lab._tcp.local."
 INSTANCE = "fixture." + SERVICE

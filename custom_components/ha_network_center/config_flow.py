@@ -12,7 +12,6 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .branding import async_display_name
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -23,28 +22,30 @@ from .const import (
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
     NETWORK_CONTROLS,
+    PANEL_STEPS,
+    PROBE_START_HOUR,
     SHOW_SIDEBAR_PANEL,
     STATUS_ANIMATIONS,
-    PROBE_START_HOUR,
     SUPERVISION_DEFAULTS,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
     network_options,
 )
-from .discovery import EXCLUDED_DEVICES
-from .backup_steps import BackupSteps
-from .discovery_steps import DiscoverySteps
-from .equipment_edits import parent_choices
-from .equipment_form import EquipmentForm
-from .equipment_removal import Removal, erase_departed, read_neighbors
-from .event import record_change
-from .flow_base import entity_field, seconds_field, select_field
-from .provider_settings import DISABLED_SOURCES, source_catalog
-from .setting_changes import watched
-from .source_repairs import REPAIR_TARGET
-from .transfer import configuration
-from .tree_yaml import keyed
-from .wan import WAN_AGES, WAN_FIELDS, WAN_LINE
+from .forms.backup_steps import BackupSteps
+from .forms.discovery_steps import DiscoverySteps
+from .forms.equipment_form import EquipmentForm
+from .forms.flow_base import entity_field, seconds_field, select_field
+from .inventory.discovery import EXCLUDED_DEVICES
+from .inventory.equipment_removal import Removal, erase_departed, read_neighbors
+from .inventory.source_repairs import REPAIR_TARGET
+from .model.document import configuration
+from .model.equipment_edits import parent_choices
+from .model.tree_yaml import keyed
+from .panel.branding import async_display_name
+from .runtime.setting_changes import watched
+from .sources.provider_settings import DISABLED_SOURCES, source_catalog
+from .sources.wan import WAN_AGES, WAN_FIELDS, WAN_LINE
+from .storage.journal import record_change
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
@@ -69,10 +70,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> TopologyOptions:
         return TopologyOptions()
-
-
-# Option steps the panel may open directly from Administration (see open_equipment_options).
-PANEL_STEPS = ("add_node", "detect_trackers", "dhcp_preview", "discover", "discovery_exclusions", "remove_node", "restore_settings")
 
 
 class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):

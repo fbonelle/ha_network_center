@@ -238,6 +238,7 @@
               "identity_updated": "Fabricante o modelo actualizado",
               "announced_name_changed": "Nombre anunciado cambiado",
               "bssid_learned": "BSSID aprendido para una red declarada",
+              "access_point_identified": "Punto de acceso nombrado por el router identificado",
               "infra_gateway": "Cambio de puerta de enlace",
               "infra_gateway_mac": "Cambio de MAC de la puerta de enlace",
               "infra_dhcp_server": "Cambio de servidor DHCP",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "SSID emitidos (uno por línea)",
               "radio_bssids": "BSSID de las radios (separados por espacios)",
-              "reported_ap_name": "Nombre del punto de acceso indicado por el router",
+              "reported_ap_name": "Nombre del punto de acceso indicado por el router (uno por línea)",
               "network_max_age": "Vigencia de la observación de red (segundos)",
               "wifi_subnets": "Subredes de clientes Wi-Fi (CIDR IPv4, separadas por espacios)",
               "lan_subnets": "Subredes LAN enrutadas (CIDR IPv4)"

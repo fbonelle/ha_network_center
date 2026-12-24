@@ -238,6 +238,7 @@
               "identity_updated": "Producător sau model actualizat",
               "announced_name_changed": "Nume anunțat schimbat",
               "bssid_learned": "BSSID aflat pentru o rețea declarată",
+              "access_point_identified": "Punct de acces numit de router identificat",
               "infra_gateway": "Gateway implicit schimbat",
               "infra_gateway_mac": "MAC-ul gateway-ului s-a schimbat",
               "infra_dhcp_server": "Server DHCP schimbat",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "SSID-uri difuzate (câte unul pe linie)",
               "radio_bssids": "BSSID-urile radiourilor (separate prin spații)",
-              "reported_ap_name": "Numele punctului de acces raportat de router",
+              "reported_ap_name": "Numele punctului de acces raportat de router (câte unul pe linie)",
               "network_max_age": "Valabilitatea unei observații de rețea (secunde)",
               "wifi_subnets": "Subrețelele clienților Wi-Fi (IPv4 CIDR, separate prin spații)",
               "lan_subnets": "Subrețelele LAN rutate de acest dispozitiv (IPv4 CIDR)"

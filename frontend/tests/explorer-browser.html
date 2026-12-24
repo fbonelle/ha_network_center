@@ -60,7 +60,7 @@ const settle = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnima
 try {
   await customElements.whenDefined(card.localName);
   const config = {type:"custom:"+card.localName,root:branch[0],show_link_speed:true,show_wifi_band:true};
-  const snapshot = {thresholds:Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])), revision:1,nodes,incidents:[],access_point_detail_missing:[{router_id:"router",cause:"option_off"}]};
+  const snapshot = {thresholds:Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])), revision:1,nodes,incidents:[],access_point_detail_missing:[{router_id:"router",cause:"option_off",domain:"tplink_router",integration:"TP-Link Router",option:{en:"Collect ap_name/signal of EasyMesh clients",fr:"Collecter ap_name/signal des clients EasyMesh"}}]};
   let publish;
   const hass = {language,connection:{subscribeMessage:async callback => {publish=callback;callback(snapshot);return ()=>{};}},
     callWS:async msg => msg.type==="ha_network_center/get_node" ? {node:{}} : snapshot};

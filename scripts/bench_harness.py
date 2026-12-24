@@ -91,7 +91,7 @@ async def add_entry(hass: HomeAssistant) -> Any:
 
 async def load_topology(hass: HomeAssistant, entry: Any, size: int) -> list[dict[str, object]]:
     """Give the loaded entry a synthetic topology of ``size`` equipment, every one answering."""
-    from custom_components.ha_network_center.coordinator import parse_nodes
+    from custom_components.ha_network_center.model.topology import parse_nodes
 
     records = topology(size)
     set_states(hass, records)

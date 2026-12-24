@@ -18,7 +18,10 @@ interface OverviewHandlers {
   // Link label of an equipment's uplink (medium and speed).
   link(node: TopologyNode): string;
   // Routers whose integration does not report each client's access point, and why.
-  accessPointDetail: {router_id: string; cause: "option_off" | "collection_stopped"}[];
+  accessPointDetail: AccessPointAdvice[];
+  // The access points a router names and no record answers to, and what asks which records they are.
+  unknownAccessPoints: UnknownAccessPoint[];
+  identify(questions: UnknownAccessPoint[]): void;
   // Opens a Home Assistant integration page.
   openIntegration(domain: string): void;
   // The device whose record the host shows, marked in the blocks.
@@ -43,6 +46,15 @@ function silentText(m: TopologyMessages, language: string, node: TopologyNode) {
   const text = formatTopologyMessage(words[cause], language, {source, age: silent?.since == null ? "" : agoText(language, silent.since, true)});
   // Without a named source the sentence ends before the part that names it.
   return source || !words[cause].includes("{source}") ? text : text.slice(0, text.lastIndexOf(" · "));
+}
+
+/**
+ * The name of the option to turn on, in the reader's language when the integration has it. An update
+ * serves this page before Home Assistant restarts: the former backend, still running, gives no name.
+ */
+function adviceOption(advice: AccessPointAdvice, language: string): string {
+  const names = (advice as Partial<AccessPointAdvice>).option;
+  return names?.[language] ?? names?.en ?? advice.integration ?? "";
 }
 
 class NetworkOverview {
@@ -158,7 +170,7 @@ class NetworkOverview {
     // Per router network: the clients that answer and can be placed, and the absent ones,
     // counted as everywhere else (offline apart from intended states).
     const unplacedByRouter = new Map<string, TopologyNode[]>();
-    for (const node of nodes.filter(isUnassigned)) {
+    for (const node of nodes.filter(item => isUnassigned(item) && !item.unknown_access_point)) {
       const router = node.network_router_id ?? "";
       unplacedByRouter.set(router, [...unplacedByRouter.get(router) ?? [], node]);
     }
@@ -166,6 +178,28 @@ class NetworkOverview {
     // that places them. When none answers there is nothing to do: one quiet line says so,
     // with the absent ones.
     const asked: HTMLElement[] = [], quiet: HTMLElement[] = [];
+    // First the access points no record answers to: one answer places all their clients.
+    for (const [router, questions] of unknownAccessPointsByRouter(handlers.unknownAccessPoints)) {
+      const group = document.createElement("div"), text = document.createElement("div"), actions = document.createElement("div");
+      group.className = "overview-unplaced";
+      group.setAttribute("role", "group");
+      text.className = "overview-unplaced-text";
+      const title = document.createElement("strong"), explained = document.createElement("small");
+      title.textContent = pluralText(pluralForms(m.unknown_ap, "todo_title"), locale.language, questions.length);
+      explained.textContent = unknownAccessPointText(m, locale.language, names.get(router) ?? m.unknown, questions);
+      group.setAttribute("aria-label", title.textContent + " · " + explained.textContent);
+      text.append(title, explained);
+      const identify = document.createElement("button");
+      identify.type = "button";
+      identify.className = "overview-unplaced-action";
+      identify.dataset.primary = "";
+      identify.textContent = m.unknown_ap.action;
+      identify.onclick = () => handlers.identify(questions);
+      actions.className = "overview-unplaced-actions";
+      actions.append(identify);
+      group.append(text, actions);
+      asked.push(group);
+    }
     for (const [router, members] of unplacedByRouter) {
       const counts = countUnplaced(members);
       const absent = counts.offline + counts.resting;
@@ -213,19 +247,20 @@ class NetworkOverview {
       }
       // The router integration may not say which access point serves each client: name the
       // option that makes it say so. With the option on, the collection has stopped.
-      const cause = handlers.accessPointDetail.find(item => item.router_id === router)?.cause;
-      if (cause) {
+      const advice = handlers.accessPointDetail.find(item => item.router_id === router);
+      if (advice) {
+        const named = {integration: advice.integration, option: adviceOption(advice, locale.language)};
         const hint = document.createElement("p");
         hint.className = "overview-unplaced-hint";
-        hint.textContent = cause === "collection_stopped" ? home.mesh_collection_stopped : home.mesh_detail_hint;
+        hint.textContent = formatTopologyMessage(advice.cause === "collection_stopped" ? home.mesh_collection_stopped : home.mesh_detail_hint, locale.language, named);
         text.append(hint);
         const integration = document.createElement("button");
         integration.type = "button";
         integration.className = "overview-unplaced-action";
-        integration.textContent = home.open_router_integration;
+        integration.textContent = formatTopologyMessage(home.open_router_integration, locale.language, named);
         integration.dataset.external = "";
         integration.title = m.opens_in_home_assistant;
-        integration.onclick = () => handlers.openIntegration("tplink_router");
+        integration.onclick = () => handlers.openIntegration(advice.domain);
         actions.append(integration);
       }
       if (actions.childElementCount) group.append(actions);

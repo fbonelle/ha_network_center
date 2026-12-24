@@ -59,6 +59,7 @@ function adminWorkshopContradictions(this: AdminWorkshop, snapshot: Snapshot) {
 function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
   const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
   return (alertsStayLocal(snapshot) ? 1 : 0) + (snapshot.alerts_unreached?.length ?? 0) + (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
+    + unknownAccessPointsByRouter(accessPointsToIdentify(snapshot)).size
     + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
     + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
     + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
@@ -231,6 +232,13 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
           "secondary", () => { this.expandedStale = !this.expandedStale; this.renderTodo(); }),
         this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
       ], list));
+  }
+  // The access points a router names and no record answers to: one answer places all their clients.
+  for (const [router, questions] of unknownAccessPointsByRouter(accessPointsToIdentify(snapshot))) {
+    const open = this.button(m.unknown_ap.action, "secondary", () => this.host.openAccessPoints(questions));
+    open.setAttribute("aria-haspopup", "dialog");
+    cards.push(this.card("warning", this.host.plural(pluralForms(m.unknown_ap, "todo_title"), questions.length),
+      unknownAccessPointText(m, language, snapshot.nodes.find(node => node.node_id === router)?.name ?? m.unknown, questions), [open]));
   }
   // The devices that answer while nothing says where they are attached, on one card: the Wi-Fi
   // clients without a known access point, the clients seen on a cable without knowing where, and

@@ -238,6 +238,7 @@
               "identity_updated": "Fabrikant of model bijgewerkt",
               "announced_name_changed": "Aangekondigde naam gewijzigd",
               "bssid_learned": "BSSID geleerd voor een opgegeven netwerk",
+              "access_point_identified": "Door de router genoemd toegangspunt herkend",
               "infra_gateway": "Standaardgateway gewijzigd",
               "infra_gateway_mac": "MAC-adres van gateway gewijzigd",
               "infra_dhcp_server": "DHCP-server gewijzigd",
@@ -584,7 +585,7 @@
             "data": {
               "broadcast_ssids": "Uitgezonden SSIDs (één per regel)",
               "radio_bssids": "Radio-BSSID’s (gescheiden door spaties)",
-              "reported_ap_name": "Naam van het toegangspunt volgens de router",
+              "reported_ap_name": "Naam van het toegangspunt volgens de router (één per regel)",
               "network_max_age": "Geldigheid van netwerkwaarnemingen (seconden)",
               "wifi_subnets": "Subnetten van wifi-clients (IPv4-CIDR, gescheiden door spaties)",
               "lan_subnets": "LAN-subnetten van deze router (IPv4-CIDR)"
