@@ -62,7 +62,8 @@ class AlertSettingsSection {
     const m = this.host.messages(), alerts = this.host.snapshot()?.alert_settings;
     if (!alerts) return "";
     const quiet = alerts.quiet_start && alerts.quiet_end
-      ? m.alert_rules.quiet.replace("{start}", alerts.quiet_start).replace("{end}", alerts.quiet_end) : "";
+      ? m.alert_rules.quiet.replace("{start}", clockText(this.host.language(), alerts.quiet_start))
+        .replace("{end}", clockText(this.host.language(), alerts.quiet_end)) : "";
     return [alerts.targets.length ? recipientNames(this.host.hass(), this.host.language(), alerts.targets) : m.alerts.summary_none,
       quiet].filter(Boolean).join(" · ");
   }
@@ -201,11 +202,7 @@ class AlertSettingsSection {
       select.dataset.control = control;
       select.setAttribute("aria-label", a.quiet + " · " + label);
       select.add(new Option(a.quiet_none, ""));
-      for (const hour of [...new Set([...hours, ...(value ? [value] : [])])].sort()) {
-        const [h, minutes] = hour.split(":").map(Number);
-        select.add(new Option(new Date(2026, 0, 1, h, minutes)
-          .toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"})), hour));
-      }
+      for (const hour of [...new Set([...hours, ...(value ? [value] : [])])].sort()) select.add(new Option(clockText(language, hour), hour));
       select.value = value ?? "";
       return select;
     };
@@ -382,6 +379,9 @@ const alertStyles = `
   .nc-alert-row > .nc-field-help {flex:1 1 16rem;min-width:0}
   .nc-alerts > section {margin:0}
   .nc-alerts > .nc-settings-block {grid-template-columns:minmax(0,1fr)}
+  /* The rules are a third block of the section, drawn like the two others. */
+  .nc-alerts > .alert-rules {margin:0;padding:16px 20px;border:1px solid var(--divider-color);border-radius:20px;background:none}
+  .nc-alerts > .alert-rules h3 {font-size:var(--nc-font-l)}
   .nc-alert-controls,.nc-alert-delay {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
   .nc-alert-word {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .nc-alerts :is(select,input[type=number]) {box-sizing:border-box;width:auto;min-height:40px;min-width:0;max-width:100%;padding:0 10px;margin:0;

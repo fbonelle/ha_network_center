@@ -80,7 +80,7 @@ class AlertRulesList {
     if (rule.recovery) parts.push(m.recovery);
     if (rule.connected) parts.push(m.connected);
     if (rule.digest) parts.push(m.digest);
-    if (rule.quiet_start && rule.quiet_end) parts.push(m.quiet.replace("{start}", rule.quiet_start).replace("{end}", rule.quiet_end));
+    if (rule.quiet_start && rule.quiet_end) parts.push(m.quiet.replace("{start}", clockText(this.locale, rule.quiet_start)).replace("{end}", clockText(this.locale, rule.quiet_end)));
     parts.push(rule.target ? recipientName(hass, rule.target) : this.commonShown ? this.messages!.alerts.common : m.persistent);
     return parts.join(" · ");
   }

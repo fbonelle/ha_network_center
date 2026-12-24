@@ -247,9 +247,7 @@ class NetworkInventory {
     return result ? undefined : this.lastError || "failed";
   }
   providerName(key:string) {
-    return this.hass()?.localize?.("component."+key+".title")
-      || ({tplink_router:"TP-Link Router",nmap_tracker:"Nmap Tracker",dlna_dmr:"DLNA Digital Media Renderer",
-        mdns:"mDNS",netbios:"NetBIOS",snmp:"SNMP"} as Record<string,string>)[key] || key.replaceAll("_"," ");
+    return providerTitle(this.hass(), key);
   }
   private sourceNames(item:InventoryRow) {
     const topology = this.messages?.topology ?? "";

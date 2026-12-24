@@ -154,7 +154,9 @@ test("a source of the inventory carries one name, in the list and in the compari
   // The comparison never falls back on the title Home Assistant gives an integration of the same name.
   const hass = {localize: key => key === "component.dhcp.title" ? "DHCP Discovery" : key === "component.tplink_router.title" ? "TP-Link Router" : ""};
   assert.deepEqual(["dhcp", "arp", "registry", "wifi_listener", "tplink_router", "panel", "unknown_key"].map(key => originLabel(m, hass, key)),
-    ["DHCP", "ARP", "Home Assistant", m.listeners.name, "TP-Link Router", m.changes.origins.panel, "unknown_key"]);
+    ["DHCP", "ARP", "Home Assistant", m.listeners.name, "TP-Link Router", m.changes.origins.panel, "unknown key"]);
+  // An integration whose title Home Assistant has not loaded keeps the name its makers use, everywhere.
+  assert.equal(originLabel(m, {}, "tplink_router"), "TP-Link Router");
 });
 
 test("a listener says the frames it hears a minute, and those it drops", () => {
