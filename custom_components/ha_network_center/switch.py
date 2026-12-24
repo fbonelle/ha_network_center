@@ -10,15 +10,15 @@ from homeassistant.helpers.entity_platform import async_get_current_platform
 
 from .const import NETWORK_CONTROLS, set_network_control
 from .entity import NodeEntity, RuntimeEntity
-from .setting_changes import setting_origin
+from .runtime.setting_changes import setting_origin
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-    from .coordinator import Runtime
-    from .models import Node
+    from .model.models import Node
+    from .runtime.coordinator import Runtime
 
 # Entities only read the shared runtime snapshot; no update request to serialize.
 PARALLEL_UPDATES = 0

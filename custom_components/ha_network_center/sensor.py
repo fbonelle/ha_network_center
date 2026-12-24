@@ -12,16 +12,16 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity import NodeEntity, RuntimeEntity
-from .models import Status
-from .summary import SUMMARY_STATES
+from .model.models import Status
+from .model.summary import SUMMARY_STATES
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-    from .coordinator import Runtime
-    from .models import Node
+    from .model.models import Node
+    from .runtime.coordinator import Runtime
 
 # Entities only read the shared runtime snapshot; no update request to serialize.
 PARALLEL_UPDATES = 0

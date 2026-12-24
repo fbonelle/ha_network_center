@@ -20,26 +20,26 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, Home
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
-from . import websocket_api
-from .absence_alerts import absence_store
-from .addresses import AddressMonitor, address_store
-from .alert_rules import digest_store
-from .branding import async_display_name
+from .addresses.monitor import AddressMonitor, address_store
+from .alerts.absence_alerts import absence_store
+from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
-from .coordinator import Runtime
-from .inventory_monitor import InventoryMonitor, history_store
-from .journal import record_change
-from .lifecycle import RegistryLifecycle, reconcile, tell
-from .listeners import listener_name, told_radio
-from .notifications import delivery_store
-from .quality_monitor import pattern_store, schedule_quality
-from .run_log import run_store
-from .setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
-from .source_repairs import SourceRepairs
-from .storage_check import StorageCheck
-from .topology import parse_nodes
-from .tree_yaml import keyed
-from .wan import wan_settings
+from .history.quality_monitor import pattern_store, schedule_quality
+from .inventory.lifecycle import RegistryLifecycle, reconcile, tell
+from .inventory.source_repairs import SourceRepairs
+from .model.alert_rules import digest_store
+from .model.topology import parse_nodes
+from .model.tree_yaml import keyed
+from .panel import websocket_api
+from .panel.branding import async_display_name
+from .runtime.coordinator import Runtime
+from .runtime.inventory_monitor import InventoryMonitor, history_store
+from .runtime.setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
+from .sources.listeners import listener_name, told_radio
+from .sources.wan import wan_settings
+from .storage.journal import record_change
+from .storage.run_log import run_store
+from .storage.storage_check import StorageCheck
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -262,7 +262,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    from .storage import IncidentJournal, import_backup, maintenance_store, recovery_store
+    from .storage.incident_journal import IncidentJournal, import_backup, maintenance_store, recovery_store
 
     journal = IncidentJournal(hass, entry.entry_id)
     await pattern_store(hass, entry.entry_id).async_remove()

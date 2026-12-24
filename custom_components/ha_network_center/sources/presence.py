@@ -1,0 +1,347 @@
+"""Read configured connectivity sources without making network requests."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from homeassistant.const import ATTR_DEVICE_CLASS
+
+from ..const import DOMAIN
+from ..model.freshness import observation_issue
+from ..model.models import DEFAULT_CONNECTIVITY_MAX_AGE, Observation, Source
+from .listeners import LISTENER_SOURCE, is_listener_tracker, listener_listens, tracker_is_current
+from .measurements import connectivity
+
+if TYPE_CHECKING:
+    from homeassistant.core import State
+
+    from ..model.models import Node
+    from .provider_settings import SourceStates
+
+CONNECTIVITY_PROVIDERS: dict[Any, Source] = {"ping": Source.PING_ENTITY, "uptime_kuma": Source.KUMA, "mqtt": Source.MQTT}
+
+
+def is_kuma_status(entry: Any) -> bool:
+    """Identify the official Uptime Kuma status sensor using registry metadata."""
+    return bool(entry and entry.platform == "uptime_kuma" and entry.domain == "sensor"
+                and entry.translation_key == "status")
+
+
+def kuma_host_binding(entry: Any, state_source: Any, kuma_mode: Any) -> bool:
+    """Whether a record's presence entity is an Uptime Kuma monitor read as the equipment's host reachability.
+
+    Supervision reads a native status sensor bound without a mode as an application service
+    (see ``read_connectivity``): only a monitor explicitly read as host reachability times the
+    equipment's link and names its address.
+    """
+    provider = state_source or CONNECTIVITY_PROVIDERS.get(entry.platform if entry else None)
+    return is_kuma_status(entry) and provider == Source.KUMA and kuma_mode == "reachability"
+
+
+def max_age(node: Node, default: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> float:
+    """Age after which a connectivity reading of this equipment no longer counts."""
+    return node.connectivity_max_age if node.connectivity_max_age is not None else default
+
+
+def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_id: UUID | None, same_tree: bool, now: float,
+                      default_max_age: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> tuple[Observation | None, dict[str, Any]]:
+    """Return usable evidence and a stable diagnostic for the selected entity."""
+    age = max_age(node, default_max_age)
+    if not node.state_entity:
+        return None, {"quality": "not_configured"}
+
+    entity_id = node.state_entity
+    entry = entities.async_get(entity_id)
+    provider = node.state_source or CONNECTIVITY_PROVIDERS.get(
+        entry.platform if entry else None, Source.CONNECTIVITY_ENTITY,
+    )
+    native_kuma = is_kuma_status(entry)
+    service = provider == Source.KUMA and (node.kuma_mode or ("service" if native_kuma else "reachability")) == "service"
+    diagnostic: dict[str, Any] = {"provider": provider.value, "max_age": age}
+    if provider == Source.PING_ENTITY:
+        diagnostic["scope"] = (
+            "missing_observer" if observer_id is None else "declared_path" if same_tree else "no_declared_path"
+        )
+    elif provider == Source.KUMA:
+        diagnostic["scope"] = "service" if service else "reachability"
+
+    state = states.get(entity_id)
+    observed_at = state.last_reported.timestamp() if state is not None else now
+    if entry and (entry.disabled_by or entry.platform in getattr(states, "disabled", ())):
+        quality, reachable = "disabled", None
+    elif provider == Source.MQTT and not _is_connectivity(state):
+        quality, reachable = mqtt_presence(state, now, age, _broker_connected(states), getattr(states, "started_at", 0.0))
+        if reachable is False:
+            # The broker holds the device's last will: while Home Assistant's client stays
+            # connected, "unavailable" is a current fact, not an old reading.
+            observed_at = now
+    elif entity_id.startswith("sensor."):
+        quality, reachable = _kuma_connectivity(state, now, age) if (
+            native_kuma and provider == Source.KUMA
+        ) else ("incompatible_source", None)
+    else:
+        # An integration that publishes on change writes "on" once, when the device connects:
+        # while the entity is available its state, whatever its age, is the current one.
+        # A local one turns the entity unavailable when it loses the device: a current
+        # absence, except just after a Home Assistant start, while devices reconnect. A cloud
+        # one also loses its entities with its service or the Internet access: unavailable
+        # then says nothing about the device.
+        push = push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
+        if push == "local" and _is_connectivity(state) and state is not None and state.state == "unavailable":
+            quality, reachable = _pushed_absence(state, now, age, getattr(states, "started_at", 0.0))
+        else:
+            status, quality = connectivity(state, now, float("inf") if push else age)
+            reachable = status == "online" if quality == "observed" else None
+        if push and reachable is not None:
+            observed_at = now
+    if node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None:
+        if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
+                or state.state == "up" and native_kuma and not service):
+            diagnostic["last_checkin"] = state.last_reported.timestamp()
+    diagnostic["quality"] = "service_down" if service and reachable is False else quality
+    if quality == "stale" and state is not None:
+        # Since when the source says nothing: it no longer moves until the next report.
+        diagnostic["reported_at"] = state.last_reported.timestamp()
+    if reachable is None or state is None or (service and not reachable):
+        return None, diagnostic
+
+    return Observation(
+        entity_id, provider.value, node.node_id, provider, observed_at, observed_at + age,
+        reachable, observer_node_id=observer_id if provider == Source.PING_ENTITY else None,
+        entity_id=entity_id, service=service,
+    ), diagnostic
+
+
+def _pushed_absence(state: State, now: float, max_age: float, started_at: float | None) -> tuple[str, bool | None]:
+    """Read an unavailable entity of a local integration that publishes on change.
+
+    After a Home Assistant start (``started_at``, None until it has started) the entity is
+    unavailable until the integration reaches its device again: that says nothing until the
+    reading age has passed. Unavailable afterwards, the device is gone.
+    """
+    if state.attributes.get("restored"):
+        return "restored", None
+    if started_at is None or (state.last_changed.timestamp() < started_at and now - started_at < max_age):
+        return "awaiting_announcement", None
+    return "observed", False
+
+
+def push_class(states: Any, platform: str) -> str | None:
+    """``local`` or ``cloud`` when the platform publishes on change; readers without the check poll."""
+    check = getattr(states, "push_class", None)
+    return check(platform) if check is not None else None
+
+
+def _is_connectivity(state: State | None) -> bool:
+    return state is not None and state.domain == "binary_sensor" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
+
+
+def _broker_connected(states: Any) -> bool:
+    """Whether Home Assistant's MQTT client is connected; readers without the check count as connected."""
+    check = getattr(states, "mqtt_connected", None)
+    return True if check is None else bool(check())
+
+
+def mqtt_presence(state: State | None, now: float, max_age: float, connected: bool,
+                  started_at: float | None = 0.0) -> tuple[str, bool | None]:
+    """Read an MQTT device's own entity as host presence.
+
+    A device that declares a last will turns its entities unavailable when it leaves the
+    broker: that is a negative reading as long as Home Assistant's own client is connected.
+    A recent message (within the reading age) proves the device is connected. An old
+    value without news says nothing, nor does anything while the client is disconnected,
+    so a broker outage never reads as every MQTT device going offline.
+
+    After a Home Assistant start (``started_at``, None until it has started) an entity is
+    unavailable until its device announces itself again, which a device without a retained
+    availability message does only at its next message: that first unavailability says
+    nothing until the reading age has passed. One that becomes unavailable afterwards is
+    the device's last will, a current absence.
+    """
+    if state is None:
+        return "missing", None
+    if not connected:
+        return "broker_disconnected", None
+    if state.attributes.get("restored"):
+        return "restored", None
+    if state.state == "unavailable":
+        if started_at is None or (state.last_changed.timestamp() < started_at and now - started_at < max_age):
+            return "awaiting_announcement", None
+        return "observed", False
+    age = now - state.last_reported.timestamp()
+    if age < 0:
+        return "timestamp_ahead", None
+    if age >= max_age:
+        return "stale", None
+    return "observed", True
+
+
+def _kuma_connectivity(state: State | None, now: float, max_age: float) -> tuple[str, bool | None]:
+    if (issue := observation_issue(state, now, max_age)) or state is None:
+        return issue or "missing", None
+    if state.attributes.get(ATTR_DEVICE_CLASS) != "enum":
+        return "incompatible_source", None
+    if state.state in ("up", "down"):
+        return "observed", state.state == "up"
+    if state.state in ("pending", "maintenance"):
+        return f"monitor_{state.state}", None
+    return "invalid_value", None
+
+
+def read_services(node: Node, states: SourceStates, entities: Any, now: float,
+                  default_max_age: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> list[dict[str, Any]]:
+    """Read each configured application monitor independently of host health."""
+    services = []
+    for entity_id in node.service_entities:
+        entry = entities.async_get(entity_id)
+        state = states.get(entity_id)
+        if entry is None and state is None:
+            quality = "missing"
+        elif not is_kuma_status(entry):
+            quality = "incompatible_source"
+        elif entry.disabled_by or entry.platform in getattr(states, "disabled", ()):
+            quality = "disabled"
+        else:
+            quality, reachable = _kuma_connectivity(state, now, max_age(node, default_max_age))
+            if reachable is not None:
+                quality = "online" if reachable else "service_down"
+        services.append({"entity_id": entity_id, "name": state.name if state else entity_id, "quality": quality})
+    return services
+
+
+# Why nothing is known of an equipment, from the quality of its presence source.
+SILENT_CAUSES = {"stale": "stale", "unavailable": "unavailable", "missing": "unavailable", "restored": "unavailable",
+                 "disabled": "disabled", "awaiting_announcement": "starting", "broker_disconnected": "broker",
+                 "not_configured": "none", "away": "away"}
+
+
+def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
+    """What an equipment without a known state lacks: the cause, its source, and since when a stale source is silent."""
+    cause = SILENT_CAUSES.get(str(diagnostic.get("quality")), "other")
+    found: dict[str, Any] = {"cause": cause}
+    if diagnostic.get("provider") and cause != "none":
+        found["provider"] = diagnostic["provider"]
+    if cause == "stale" and diagnostic.get("reported_at") is not None:
+        found["since"] = diagnostic["reported_at"]
+    return found
+
+
+# Trackers that scan the network from the Home Assistant host rather than read a router's client list.
+SCAN_TRACKER_PLATFORMS = frozenset({"nmap_tracker", "ping"})
+# When the trackers of an equipment disagree, the most direct one decides: the router that
+# serves the client, then a scan of the network, then a position (a phone's GPS).
+TRACKER_RANK = {"router": 0, "scan": 1, "gps": 2}
+# The kinds that list the clients they see: two routers, or two scans, each see their own part of
+# the network, so one that does not see the equipment says nothing against one that sees it. Two
+# positions are statements about one place, where the most recent is right.
+LISTING_KINDS = frozenset({"router", "scan"})
+
+
+def _tracker_kind(entry: Any, state: State | None) -> str | None:
+    """``router``, ``scan`` or ``gps``; None for a tracker that says nothing of the network (Bluetooth).
+
+    A Wi-Fi listener's tracker ranks as a scan: it hears a client only while the client
+    transmits, so a device asleep reads away from it while its router still lists it.
+    """
+    if entry.platform in SCAN_TRACKER_PLATFORMS or is_listener_tracker(entry):
+        return "scan"
+    source_type = state.attributes.get("source_type") if state is not None else None
+    if source_type == "gps" or entry.platform == "mobile_app":
+        return "gps"
+    return "router" if source_type in ("router", None) else None
+
+
+def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
+                  attached: Collection[str] = ()) -> tuple[Observation | None, list[dict[str, Any]]]:
+    """Read presence from every tracker attached to the record, as weak evidence.
+
+    The tracker adopted with the record's device counts while it still belongs to that
+    device. For a record without a presence entity of its own, the declared router tracker
+    and the trackers of its attached reports (``attached``, as the last address reading
+    found them) count too. A tracker read within the record's reading age counts; a stale,
+    unavailable or disabled one counts neither way. A Wi-Fi listener's tracker that says
+    home counts whatever its age while its listener listens (``current``): the listener
+    publishes on change only. Among those that count the most direct kind
+    decides (``TRACKER_RANK``), even when it says absent. Between two routers or two scans,
+    one that sees the equipment decides over one that does not (``LISTING_KINDS``), then the
+    most recent; between two positions, the most recent. Returns the decision and each
+    tracker read, the one that decides marked.
+    """
+    candidates: dict[str, str | None] = {}
+    if node.inventory_tracker and node.device_id:
+        candidates[node.inventory_tracker] = node.device_id
+    if not node.state_entity:
+        for tracker in (node.router_tracker, *attached):
+            if tracker:
+                # Declared or attached, the tracker counts whichever device it belongs to.
+                candidates[tracker] = None
+    listed: list[dict[str, Any]] = []
+    for tracker, device_id in candidates.items():
+        entry = entities.async_get(tracker)
+        if not entry or entry.platform == DOMAIN or (device_id is not None and entry.device_id != device_id):
+            continue
+        state = states.get(tracker)
+        if (kind := _tracker_kind(entry, state)) is None:
+            continue
+        item: dict[str, Any] = {"entity_id": tracker, "kind": kind}
+        disabled = getattr(states, "disabled", ())
+        if entry.disabled_by or entry.platform in disabled or (LISTENER_SOURCE in disabled and is_listener_tracker(entry)):
+            item["quality"] = "disabled"
+        elif (is_listener_tracker(entry) and state is not None and state.state not in ("unknown", "unavailable")
+              and not listener_listens(entry, states, entities)):
+            # Its listener is idle or its capture stopped: what the tracker still says, present or
+            # away, was not heard now, and counts neither way.
+            item["quality"] = "listener_idle"
+        elif tracker_is_current(entry, state, states, entities):
+            # A listener says so once, when the client joins: it holds while the listener listens.
+            item["quality"], item["current"] = "observed", True
+        else:
+            item["quality"] = observation_issue(state, now, node.network_max_age) or "observed"
+        if state is not None and item["quality"] not in ("missing", "disabled"):
+            item["at"] = state.last_reported.timestamp()
+        if item["quality"] == "observed" and state is not None:
+            item["home"] = state.state == "home"
+        listed.append(item)
+    counted = [item for item in listed if "home" in item]
+    if not counted:
+        return None, listed
+
+    def moment(item: Mapping[str, Any]) -> float:
+        """When the tracker's statement holds: now for one that is current, else its last report."""
+        return now if item.get("current") else item["at"]
+
+    def order(item: Mapping[str, Any]) -> tuple[int, bool, float]:
+        """The most direct kind, then a tracker that sees the equipment, then the most recent."""
+        return TRACKER_RANK[item["kind"]], item["kind"] in LISTING_KINDS and not item["home"], -moment(item)
+
+    chosen = min(counted, key=order)
+    chosen["decides"] = True
+    seen = moment(chosen)
+    return Observation(chosen["entity_id"], "registry_tracker", node.node_id, Source.DEVICE,
+                       seen, seen + node.network_max_age, chosen["home"], entity_id=chosen["entity_id"]), listed
+
+
+def tracker_silence(listed: Collection[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Why the trackers of a record without a presence entity leave it without news, as a connectivity diagnostic.
+
+    A tracker that decides and says away is weak evidence: the record stays without news,
+    and the reason is that its tracker reports it absent, not that nothing is configured.
+    """
+    if any(item.get("decides") and item.get("home") is False for item in listed):
+        return {"provider": "tracker", "quality": "away"}
+    if not listed or any("home" in item for item in listed):
+        return None
+    qualities = {item["quality"] for item in listed}
+    quality = "stale" if "stale" in qualities else "disabled" if qualities == {"disabled"} else "unavailable"
+    found: dict[str, Any] = {"provider": "tracker", "quality": quality}
+    if quality == "stale":
+        found["reported_at"] = max(item["at"] for item in listed if item["quality"] == "stale")
+    return found
+
+
+def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float,
+                          attached: Collection[str] = ()) -> Observation | None:
+    """The presence the trackers of the record decide, as ``read_trackers`` reads it."""
+    return read_trackers(node, states, entities, now, attached)[0]

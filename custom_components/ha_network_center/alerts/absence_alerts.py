@@ -1,0 +1,119 @@
+"""Time continuous, evidenced host absence independently of LAN health."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from homeassistant.helpers.storage import Store
+
+from ..model.finite import is_finite
+from ..model.models import Status
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
+    from ..model.topology import Topology
+
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class Absence:
+    since: float
+    minutes: int
+    notified_at: float | None = None
+    credit: float = 0
+    started: float | None = None
+    waiting: bool = False
+
+    def elapsed(self, now: float) -> float:
+        return self.credit + (0 if self.waiting else max(0, now - self.since))
+
+    def snapshot(self) -> dict[str, Any]:
+        return {"started": self.started, "notified": self.notified_at, "waiting": self.waiting,
+                "due": None if self.waiting or self.notified_at is not None else self.since + self.minutes * 60 - self.credit}
+
+
+def absence_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    return Store(hass, 1, f"ha_network_center.{entry_id}.absences", private=True)
+
+
+def checkpoint(episodes: dict[UUID, Any], now: float) -> dict[str, Any]:
+    return {str(key): {"minutes": item.minutes, "elapsed": item.elapsed(now),
+                       "started": item.started, "notified": item.notified_at}
+            for key, item in episodes.items()}
+
+
+def restore_episodes(data: Mapping[str, Any], topology: Topology, effective: Any = None) -> dict[UUID, Absence]:
+    result: dict[UUID, Absence] = {}
+    if not isinstance(data, dict):
+        return result
+    for key, node in (effective if effective is not None else topology.nodes).items():
+        row = data.get(str(key))
+        if not isinstance(row, dict) or not node.absence_alert_minutes or row.get("minutes") != node.absence_alert_minutes:
+            continue
+        times: list[Any] = [row.get("elapsed"), row.get("started")]
+        if row.get("notified") is not None:
+            times.append(row["notified"])
+        if all(is_finite(t) and t >= 0 for t in times):
+            result[key] = Absence(0, node.absence_alert_minutes, notified_at=row.get("notified"),
+                                  credit=row["elapsed"], started=row["started"], waiting=True)
+    return result
+
+
+def due_alerts(episodes: dict[UUID, Absence], topology: Topology, health: Any, now: float, recovered: Any = None, fresh: Any = None, effective: Any = None) -> list[Any]:
+    """Advance configured equipment timers even when the published snapshot is unchanged."""
+    due = []
+    for key in episodes.keys() - topology.nodes.keys():
+        del episodes[key]
+    for key, node in (effective if effective is not None else topology.nodes).items():
+        state = health[key]
+        negative = state.reason in {"pending", "no_response", "checkin_overdue"} or (
+            state.own == Status.SLEEPING and state.source is not None
+        )
+        episode = episodes.get(key)
+        if (not node.absence_alert_minutes or node.importance == "ignored" or state.maintenance_inherited
+                or state.effective in {Status.POWERED_OFF, Status.MAINTENANCE}):
+            episodes.pop(key, None)
+            continue
+        if state.effective == Status.UNREACHABLE:
+            # The failure upstream is the one told. An equipment already told absent waits: its return is still told.
+            if episode is not None and episode.notified_at is not None:
+                episode.credit = episode.elapsed(now)
+                episode.waiting = True
+            else:
+                episodes.pop(key, None)
+            continue
+        if episode and episode.waiting and fresh is not None and key not in fresh:
+            continue
+        if not negative:
+            if episode and episode.notified_at is not None:
+                if state.own != Status.ONLINE:
+                    episode.credit = episode.elapsed(now)
+                    episode.waiting = True
+                    continue
+                if recovered is not None:
+                    recovered.append((node, episode.started if episode.started is not None else now - episode.elapsed(now)))
+            elif episode and episode.waiting and state.own != Status.ONLINE:
+                continue
+            episodes.pop(key, None)
+            continue
+        if episode is None:
+            episode = episodes[key] = Absence(now, node.absence_alert_minutes, started=now)
+            _LOGGER.debug("Started equipment absence timer: minutes=%d", episode.minutes)
+        elif episode.minutes != node.absence_alert_minutes:
+            # A changed delay keeps the absence already observed: only the moment of the alert moves.
+            episode.minutes = node.absence_alert_minutes
+            _LOGGER.debug("Equipment absence timer follows its new delay: minutes=%d", episode.minutes)
+        if episode.waiting:
+            episode.since = now
+            episode.waiting = False
+        if episode.notified_at is None and episode.elapsed(now) >= episode.minutes * 60:
+            episode.notified_at = now
+            due.append(node)
+    return due

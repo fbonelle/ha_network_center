@@ -12,8 +12,6 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .backup_steps import BackupSteps
-from .branding import async_display_name
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -33,19 +31,21 @@ from .const import (
     VIRTUAL_NEIGHBORS,
     network_options,
 )
-from .discovery import EXCLUDED_DEVICES
-from .discovery_steps import DiscoverySteps
-from .document import configuration
-from .equipment_edits import parent_choices
-from .equipment_form import EquipmentForm
-from .equipment_removal import Removal, erase_departed, read_neighbors
-from .flow_base import entity_field, seconds_field, select_field
-from .journal import record_change
-from .provider_settings import DISABLED_SOURCES, source_catalog
-from .setting_changes import watched
-from .source_repairs import REPAIR_TARGET
-from .tree_yaml import keyed
-from .wan import WAN_AGES, WAN_FIELDS, WAN_LINE
+from .forms.backup_steps import BackupSteps
+from .forms.discovery_steps import DiscoverySteps
+from .forms.equipment_form import EquipmentForm
+from .forms.flow_base import entity_field, seconds_field, select_field
+from .inventory.discovery import EXCLUDED_DEVICES
+from .inventory.equipment_removal import Removal, erase_departed, read_neighbors
+from .inventory.source_repairs import REPAIR_TARGET
+from .model.document import configuration
+from .model.equipment_edits import parent_choices
+from .model.tree_yaml import keyed
+from .panel.branding import async_display_name
+from .runtime.setting_changes import watched
+from .sources.provider_settings import DISABLED_SOURCES, source_catalog
+from .sources.wan import WAN_AGES, WAN_FIELDS, WAN_LINE
+from .storage.journal import record_change
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry, ConfigFlowResult

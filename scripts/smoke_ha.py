@@ -322,7 +322,7 @@ async def verify_alert_settings(request, hass, entry):
 
 async def verify_known_device(request, hass, entry):
     """A phone that made up another MAC address: proposed, taken by its equipment, its former address erased."""
-    from custom_components.ha_network_center.topology import parse_nodes
+    from custom_components.ha_network_center.model.topology import parse_nodes
     registry, entities = dr.async_get(hass), er.async_get(hass)
     before = [dict(record) for record in entry.data["nodes"]]
     devices = {mac: registry.async_get_or_create(config_entry_id=entry.entry_id, name="phone-synthetic", connections={("mac", mac)})
@@ -366,7 +366,7 @@ async def verify_addresses(request, entry, client):
     """Read the addresses on the real registries, with the sweep off then on, and rename a record."""
     from unittest.mock import AsyncMock, patch
 
-    from custom_components.ha_network_center import addresses
+    from custom_components.ha_network_center.addresses import monitor as addresses
 
     runtime = entry.runtime_data
     hass = runtime.hass
@@ -397,12 +397,12 @@ async def verify_addresses(request, entry, client):
     assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
     # The reverse DNS probe is off until an administrator turns it on. Turned on, it reads the
     # addresses at once; with no anonymous equipment and no private name server it sends nothing.
-    from custom_components.ha_network_center import reverse_dns
+    from custom_components.ha_network_center.addresses import reverse_dns
     assert runtime.get_snapshot()["network_controls"]["reverse_dns"] is False
     assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
     with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
             patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)), \
-            patch("custom_components.ha_network_center.infrastructure.host_network", AsyncMock(return_value={})):
+            patch("custom_components.ha_network_center.sources.infrastructure.host_network", AsyncMock(return_value={})):
         with patch.object(monitor, "tick", AsyncMock()) as started:
             assert (await request("set_network_control", key="reverse_dns", enabled=True))["success"]
             await hass.async_block_till_done(wait_background_tasks=True)
@@ -418,7 +418,7 @@ async def verify_addresses(request, entry, client):
     # reads the addresses at once and asks only devices at a private address of the host's own
     # networks: the remaining record has no address, so nothing is sent.
     assert runtime.get_snapshot()["identity_probes"] == {probe: {"state": "off"} for probe in ("mdns", "netbios", "snmp")}
-    from custom_components.ha_network_center import probe_runner
+    from custom_components.ha_network_center.addresses import probe_runner
     with patch.object(probe_runner, "mdns_name", AsyncMock(return_value=(None, False))) as question, \
             patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)):
         with patch.object(monitor, "tick", AsyncMock()) as started:
@@ -593,8 +593,8 @@ async def verify_joined_reports(request, hass, entry):
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.loader import async_get_integration
 
-    from custom_components.ha_network_center.topology import parse_nodes
-    from custom_components.ha_network_center.registry import names_its_tool
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    from custom_components.ha_network_center.sources.registry import names_its_tool
     registry = dr.async_get(hass)
     before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
     mac, others = "02:00:00:00:02:01", []
@@ -781,8 +781,8 @@ async def verify_paused_listeners(hass, entry):
     """
     from homeassistant.components.mqtt.services import MQTT_PUBLISH_SCHEMA
 
-    from custom_components.ha_network_center import listeners
-    from custom_components.ha_network_center.provider_settings import DISABLED_SOURCES
+    from custom_components.ha_network_center.sources import listeners
+    from custom_components.ha_network_center.sources.provider_settings import DISABLED_SOURCES
 
     runtime = entry.runtime_data
     assert runtime.paused_since is not None and not runtime.listener_clearing.armed
@@ -867,7 +867,8 @@ async def main():
         # Use a dedicated container with no published port.
         await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}, "automation": [NIGHT]}, hass)
         await hass.async_start()
-        from custom_components.ha_network_center import alert_delivery, lifecycle
+        from custom_components.ha_network_center.alerts import alert_delivery
+        from custom_components.ha_network_center.inventory import lifecycle
         # Each registry change and each alert is checked right after it: nothing is gathered here.
         lifecycle.SETTLE_SECONDS = 0
         alert_delivery.GROUP_SECONDS = 0
@@ -881,10 +882,10 @@ async def main():
             await verify_native_localization(hass)
             await verify_backup_and_removal(hass, entry)
             from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
-            from custom_components.ha_network_center.topology import parse_nodes
+            from custom_components.ha_network_center.model.topology import parse_nodes
             from custom_components.ha_network_center.diagnostics import async_get_config_entry_diagnostics
-            from custom_components.ha_network_center.discovery import candidates as registry_candidates
-            from custom_components.ha_network_center.organization import organization
+            from custom_components.ha_network_center.inventory.discovery import candidates as registry_candidates
+            from custom_components.ha_network_center.sources.organization import organization
 
             expected_core = os.environ.get("HA_NETWORK_CENTER_EXPECTED_CORE", MIN_CORE)
             assert __version__ == expected_core, f"Running Core {__version__}, expected {expected_core}"
@@ -1158,7 +1159,7 @@ nodes:
                         await verify_placements(ws, entry, device.id)
                         # Two changes in one event loop turn must survive native Recorder with their own sources.
                         from homeassistant.components.recorder import get_instance
-                        from custom_components.ha_network_center.journal import record_change
+                        from custom_components.ha_network_center.storage.journal import record_change
                         entity = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_network_changes")
                         node_key = entry.data["nodes"][0]["node_id"]
                         for kind in ("review_confirmed", "review_rejected"):
@@ -1182,7 +1183,7 @@ nodes:
                             assert abs(network["available"] + network["down"] + network["unknown"] - 86400) < 1
                         # The aggregate that dates a run Home Assistant did not close finds the
                         # last row of the status sensors in a span, and nothing in an empty one.
-                        from custom_components.ha_network_center.network_quality import _last_status_rows
+                        from custom_components.ha_network_center.history.network_quality import _last_status_rows
                         moment = datetime.now(UTC).timestamp()
                         dated = await get_instance(hass).async_add_executor_job(
                             _last_status_rows, hass, ["sensor.ha_network_center", "sensor.ha_network_center_wan"],
@@ -1320,7 +1321,7 @@ nodes:
             assert hass.states.get(maintenance).state == "off"
             assert not runtime.snapshot["nodes"][0]["maintenance"]
             assert next(iter(runtime.incidents.values())).incident_id != incident_id
-            with TestCase().assertNoLogs("custom_components.ha_network_center.coordinator", level="DEBUG"):
+            with TestCase().assertNoLogs("custom_components.ha_network_center.runtime.coordinator", level="DEBUG"):
                 runtime.refresh()
                 runtime.refresh()
             unchanged = hass.states.get(node_entities["status"]).last_reported
@@ -1591,8 +1592,8 @@ nodes:
             )
             entity_registry.async_update_entity(disabled.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
             assert hass.states.get(ping.entity_id) is None
-            from custom_components.ha_network_center.discovery import suggested_sources
-            from custom_components.ha_network_center.network_inventory import preview as inventory_preview
+            from custom_components.ha_network_center.inventory.discovery import suggested_sources
+            from custom_components.ha_network_center.inventory.network_inventory import preview as inventory_preview
             assert ping_device.id not in {r["device_id"] for r in registry_candidates(hass, runtime.topology)}
             assert ping_device.id not in {r["device"] for r in inventory_preview(hass, entry)["rows"]}
             assert suggested_sources(hass, ping_device.id) == {
@@ -1891,8 +1892,8 @@ async def verify_damaged_stores(hass, entry):
     Each store holds fourteen damaged records and a sound one; the log, checked at the end of this
     script, counts the fourteen.
     """
-    from custom_components.ha_network_center.absence_alerts import absence_store
-    from custom_components.ha_network_center.inventory_monitor import history_store
+    from custom_components.ha_network_center.alerts.absence_alerts import absence_store
+    from custom_components.ha_network_center.runtime.inventory_monitor import history_store
 
     waiting = {"kind": "notification", "id": "sound", "phase": "ready", "names": ["Synthetic newcomer"]}
     alert = {"kind": "group", "notification_id": "synthetic", "title": "Synthetic", "message": "Synthetic",

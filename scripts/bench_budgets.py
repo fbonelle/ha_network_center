@@ -1,7 +1,7 @@
 """Budgets of the load bench: the figures they apply to, their calibration, and what a run concludes.
 
 ``load_bench.py`` measures; this module decides. It is kept apart, without any import of
-Home Assistant, so that the decision is tested for itself (``tests/test_bench_budgets.py``).
+Home Assistant, so that the decision is tested for itself (``tests/tooling/test_bench_budgets.py``).
 
 A time and a size do not weigh the same. The machine that measures also hosts other services:
 the same code gives a time that moves with what its neighbours do, so a time above its budget

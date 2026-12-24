@@ -10,7 +10,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN
-from .journal import KINDS
+from .storage.journal import KINDS
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry

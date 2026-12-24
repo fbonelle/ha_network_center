@@ -2,7 +2,7 @@
 
 [Development guide](development.md) · [Adding a connector](connectors.md)
 
-Each configured source instance has a stable local identifier. Its adapter translates vendor data into a read-only [Report](../custom_components/ha_network_center/network_evidence.py). The contract is independent of Home Assistant, polling, and authentication. The integration reads explicitly selected Home Assistant tracker and BSSID entities. The Livebox and TP-Link integrations own their router sessions.
+Each configured source instance has a stable local identifier. Its adapter translates vendor data into a read-only [Report](../custom_components/ha_network_center/model/network_evidence.py). The contract is independent of Home Assistant, polling, and authentication. The integration reads explicitly selected Home Assistant tracker and BSSID entities. The Livebox and TP-Link integrations own their router sessions.
 
 ## Identity and scope
 

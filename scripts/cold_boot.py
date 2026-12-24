@@ -20,12 +20,24 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 
+# The files the versions before 2026.12.3.14 kept at the root of the integration under the name of a folder.
+FORMER_FILES = ("addresses.py", "sources.py", "storage.py")
+
+
+def leave_former_files(config):
+    """An update copied over a former version leaves its files behind: the folders must win over them."""
+    for name in FORMER_FILES:
+        former = Path(config, "custom_components", "ha_network_center", name)
+        assert former.with_suffix("").is_dir(), f"no folder takes the place of {name}"
+        former.write_text('raise RuntimeError("a file of a former version was loaded")\n')
+
+
 async def boot(config, phase):
     hass = HomeAssistant(config)
     loader.async_setup(hass)
     await async_from_config_dict({"frontend": {}, "recorder": {"commit_interval": 0}, "history": {}, "http": {"server_port": 18123}}, hass)
     await hass.async_start()
-    from custom_components.ha_network_center import alert_delivery
+    from custom_components.ha_network_center.alerts import alert_delivery
     # Outages that come together are told together after half a minute: here each is checked right after it.
     alert_delivery.GROUP_SECONDS = 0
     node_id = UUID(int=1)
@@ -125,4 +137,5 @@ if __name__ == "__main__":
                 package.extractall(config)
             for phase in ("prepare", "recover"):
                 subprocess.run([sys.executable, __file__, config, phase], check=True, timeout=120)
+                leave_former_files(config)
         print("Cold boot preserved the open incident and recovered when the source appeared")

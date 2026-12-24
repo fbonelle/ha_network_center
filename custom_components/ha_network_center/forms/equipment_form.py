@@ -1,0 +1,430 @@
+"""The equipment form of the options flow: its sections, its checks and its step.
+
+Mixed into the options flow, which keeps the steps that lead to it (choosing, adding or
+discovering an equipment) and the helpers it shares with the other steps.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+from uuid import uuid4
+
+import probatio as vol
+from homeassistant.data_entry_flow import section
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
+
+from ..const import DOMAIN
+from ..model.address_plan import ASSIGNMENTS, without_ranges
+from ..model.document import NODE
+from ..model.models import MAX_CONNECTIVITY_MAX_AGE
+from ..model.ports import without_switch_ports
+from ..sources.organization import missing_organization
+from ..sources.presence import is_kuma_status
+from ..sources.registry import device_macs
+from ..storage.journal import record_change
+from .flow_base import FlowBase, entity_field, seconds_field, select_field
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigFlowResult
+    from homeassistant.core import HomeAssistant
+
+_LOGGER = logging.getLogger(__name__)
+
+# The equipment form in sections, in this order; the first two open. Each field belongs to
+# one section. Wi-Fi radios appear for access points, routers and gateways, for a new record,
+# and whenever the record already sets one of them. The Wi-Fi client section leaves a switch
+# and a wired record that set none of its fields, and the alerts leave an observed record.
+NODE_SECTIONS: dict[str, tuple[str, ...]] = {
+    "identity": ("name", "node_type", "area_id", "label_ids", "icon", "family", "device_id", "is_root"),
+    "position": ("parent_id", "link", "speed_mbps", "link_confirmed"),
+    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "ip_assignment", "unmanaged",
+                 "router_tracker", "tracker_router_id",
+                 "grace_period", "sleepy", "expected_checkin_interval", "checkin_tolerance", "strict"),
+    "services": ("service_entities", "kuma_mode"),
+    "measurements": ("power_switch", "power_sensor", "traffic_sensor"),
+    "alerts": ("importance", "absence_alert_minutes", "absence_notify_recovery", "absence_notify_target"),
+    "wifi": ("ssid_entity", "usual_ssid", "bssid_entity", "access_point_unknown"),
+    "radios": ("broadcast_ssids", "radio_bssids", "reported_ap_name", "network_max_age", "wifi_subnets", "lan_subnets"),
+}
+OPEN_SECTIONS = ("identity", "position")
+RADIO_TYPES = ("access_point", "router", "gateway")
+
+
+def flatten_sections(user_input: dict[str, Any]) -> dict[str, Any]:
+    """The values of a sectioned form as one mapping, as the record stores them."""
+    flat: dict[str, Any] = {}
+    for key, value in user_input.items():
+        if key in NODE_SECTIONS and isinstance(value, dict):
+            flat.update(value)
+        else:
+            flat[key] = value
+    return flat
+
+
+def strands_clients(original: Mapping[str, Any], proposed: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]]) -> bool:
+    """Whether an edit takes the router role from an equipment other records are on the network of.
+
+    The clients it reports, or that are assigned to it, would be left on the network of no
+    router: the form refuses the edit and says to attach them to another router first.
+    """
+    node_id = proposed.get("node_id")
+    return (original.get("node_type") in ("gateway", "router") and proposed.get("node_type", "device") not in ("gateway", "router")
+            and any(record.get(field) == node_id for uid, record in records.items() if uid != node_id
+                    for field in ("assigned_router_id", "tracker_router_id")))
+
+
+class EquipmentForm(FlowBase):
+    """The step that adds or edits one equipment, with the checks of its answers."""
+
+    # State carried from the steps that lead to the form.
+    node_id: str | None
+    discovery_id: str | None
+    original: dict[str, Any]
+    selected_tracker: str
+    tracker_device_id: str
+    tracker_defaults: dict[str, Any]
+    presence_warning: str
+
+    if TYPE_CHECKING:
+        # Defined by the discovery steps, which lead to this form.
+        def _discovered(self, *, include_excluded: bool = False) -> dict[str, dict[str, Any]]: ...
+        def _trackers(self) -> dict[str, Any]: ...
+
+    def _fit_node_fields(self, fields: dict[Any, Any], has_parents: bool, has_routers: bool) -> None:
+        """Drop the equipment form's fields that do not apply to this record or this way in."""
+        if getattr(self, "selected_tracker", None):
+            fields.pop(vol.Optional("router_tracker"))
+            fields[vol.Required("router_tracker", default=self.selected_tracker)] = select_field([self.selected_tracker])
+        elif not has_routers:
+            fields.pop(vol.Optional("tracker_router_id"))
+            fields.pop(vol.Optional("router_tracker"))
+        if self.discovery_id:
+            fields.pop(vol.Optional("device_id"))
+        if not has_parents:
+            fields.pop(vol.Optional("parent_id"))
+        # An equipment that is only observed has no importance to choose, and absence alerts
+        # skip it: its alert settings stay as stored and are not offered.
+        if self.original.get("importance") == "ignored":
+            for key in NODE_SECTIONS["alerts"]:
+                fields.pop(vol.Optional(key), None)
+        # The sources of a Wi-Fi client are not offered to a switch nor to a record that
+        # declares a wired link, unless the record already sets one.
+        wifi = NODE_SECTIONS["wifi"]
+        if ((self.original.get("node_type") == "switch" or self.original.get("link") == "wired")
+                and not any(self.original.get(key) for key in wifi)):
+            for key in wifi:
+                fields.pop(vol.Optional(key), None)
+        # Radio identities are offered to access points, routers and gateways, to a new record,
+        # or to a record that already sets one.
+        radios = NODE_SECTIONS["radios"]
+        if (self.original and self.original.get("node_type", "device") not in RADIO_TYPES
+                and not any(self.original.get(key) for key in radios)):
+            for key in radios:
+                fields.pop(vol.Optional(key), None)
+        # Once the radios are described with their networks (the panel's window), the two
+        # older lists no longer say everything: they are not offered, and the radios are kept.
+        if "wifi_radios" in self.original:
+            for key in ("broadcast_ssids", "radio_bssids"):
+                fields.pop(vol.Optional(key), None)
+
+    def _device_error(self, proposed: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]], node_id: str) -> str | None:
+        """Refuse an unknown Home Assistant device, or one another record already holds by id or MAC."""
+        device_id = proposed.get("device_id")
+        registry = dr.async_get(self.hass)
+        device = registry.async_get(device_id) if device_id else None
+        if device_id and device is None:
+            return "unknown_device"
+        if device is None or device_id == records.get(node_id, {}).get("device_id"):
+            return None
+        macs = device_macs(device, self.hass)
+        linked = {node.get("device_id") for key, node in records.items() if key != node_id}
+        if device_id in linked or any(
+            macs & device_macs(existing, self.hass) for linked_id in linked if linked_id
+            if (existing := registry.async_get(linked_id)) is not None
+        ):
+            return "duplicate_device"
+        return None
+
+    def _loses_tracker_presence(self, proposed: Mapping[str, Any]) -> bool:
+        """Say whether linking another device leaves the record without the presence its adopted tracker gave.
+
+        The tracker adopted with a record counts only while it belongs to the linked
+        device. A record with a reachability entity or a declared router tracker keeps
+        its presence whatever the link.
+        """
+        tracker = self.original.get("inventory_tracker")
+        before = self.original.get("device_id")
+        if (not tracker or not before or proposed.get("device_id") == before
+                or proposed.get("state_entity") or proposed.get("router_tracker")):
+            return False
+        entry = er.async_get(self.hass).async_get(tracker)
+        return entry is not None and entry.device_id == before
+
+    def _binding_error(self, proposed: Mapping[str, Any], user_input: Mapping[str, Any], refused: bool) -> str | None:
+        """Refuse bound entities that cannot play their role, or organisation references that are gone.
+
+        ``refused`` says an earlier check already failed: the entity checks then wait for it to
+        be corrected, while a missing area or label and a non-service monitor are still named.
+        """
+        error = None
+        if proposed.get("router_tracker") and not proposed.get("tracker_router_id"):
+            error = "router_required"
+        if not refused and (state_entity := user_input.get("state_entity")) and not self._valid_node_connectivity(
+            state_entity, proposed.get("state_source"),
+        ):
+            error = "incompatible_source"
+        if missing_organization(self.hass, proposed):
+            error = "missing_references"
+        if any(not is_kuma_status(er.async_get(self.hass).async_get(entity))
+               for entity in proposed.get("service_entities", [])):
+            error = "incompatible_source"
+        if not (refused or error) and any(not self._valid_source(user_input[key], role) for key, role in (
+            ("power_sensor", "power"), ("power_switch", "switch"), ("traffic_sensor", "traffic"),
+        ) if user_input.get(key)):
+            error = "incompatible_source"
+        return error
+
+    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        parents = self._node_choices(self.node_id)
+        router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
+                      if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
+        unrelated_kuma_sensors = _unrelated_kuma_sensors(self.hass)
+        fields = {
+            vol.Required("name"): selector.TextSelector(),
+            vol.Optional("area_id"): selector.AreaSelector(),
+            vol.Optional("label_ids"): selector.LabelSelector(selector.LabelSelectorConfig(multiple=True)),
+            vol.Optional("icon"): selector.IconSelector(),
+            vol.Required("node_type", default="device"): select_field(
+                ["gateway", "router", "switch", "access_point", "server", "device", "observer"],
+                translate=True,
+            ),
+            vol.Optional("is_root", default=False): selector.BooleanSelector(),
+            vol.Optional("device_id"): selector.DeviceSelector(),
+            vol.Optional("parent_id"): select_field(parents),
+            vol.Optional("link"): select_field(["wired", "wifi", "mesh", "unknown"], translate=True),
+            vol.Optional("speed_mbps"): selector.SelectSelector({"options": ["10", "100", "1000", "2500", "5000", "10000", "25000", "40000", "100000"], "custom_value": True, "mode": selector.SelectSelectorMode.DROPDOWN}),
+            vol.Optional("link_confirmed", default=False): selector.BooleanSelector(),
+            vol.Optional("family"): selector.TextSelector(),
+            vol.Optional("ip"): selector.TextSelector(),
+            vol.Optional("mac_addresses"): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
+            vol.Optional("unmanaged", default=False): selector.BooleanSelector(),
+            vol.Optional("ip_assignment", default="dynamic"): select_field(list(ASSIGNMENTS), translate=True),
+            vol.Optional("router_tracker"): entity_field("device_tracker"),
+            vol.Optional("tracker_router_id"): select_field([p for p in parents if p["value"] in router_ids]),
+            vol.Optional("ssid_entity"): entity_field("sensor"),
+            vol.Optional("usual_ssid"): selector.TextSelector(),
+            vol.Optional("broadcast_ssids"): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+            vol.Optional("bssid_entity"): entity_field("sensor"),
+            vol.Optional("access_point_unknown", default=False): selector.BooleanSelector(),
+            vol.Optional("radio_bssids"): selector.TextSelector(),
+            vol.Optional("reported_ap_name"): selector.TextSelector(),
+            vol.Optional("network_max_age"): seconds_field(1, MAX_CONNECTIVITY_MAX_AGE),
+            vol.Optional("wifi_subnets"): selector.TextSelector(),
+            vol.Optional("lan_subnets"): selector.TextSelector(),
+            vol.Optional("state_entity"): selector.EntitySelector(selector.EntitySelectorConfig(
+                filter=[
+                    {"domain": "binary_sensor", "device_class": "connectivity"},
+                    {"domain": "sensor", "device_class": "enum", "integration": "uptime_kuma"},
+                    # An MQTT device's own readings: their availability and freshness say
+                    # whether it is still connected to the broker.
+                    {"domain": "sensor", "integration": "mqtt"},
+                    {"domain": "binary_sensor", "integration": "mqtt"},
+                ],
+                exclude_entities=unrelated_kuma_sensors,
+            )),
+            vol.Optional("state_source"): select_field(["entity", "ping_entity", "uptime_kuma", "mqtt"], translate=True),
+            vol.Optional("connectivity_max_age"): seconds_field(1, MAX_CONNECTIVITY_MAX_AGE),
+            vol.Optional("service_entities"): selector.EntitySelector(selector.EntitySelectorConfig(
+                multiple=True, filter={"domain": "sensor", "integration": "uptime_kuma", "device_class": "enum"},
+                exclude_entities=unrelated_kuma_sensors,
+            )),
+            vol.Optional("kuma_mode"): select_field(["service", "reachability"], translate=True),
+            vol.Optional("power_switch"): entity_field("switch"),
+            vol.Optional("power_sensor"): entity_field("sensor"),
+            vol.Optional("traffic_sensor"): entity_field("sensor"),
+            # Normal or critical: observation only is the tracking, chosen in the panel.
+            vol.Optional("importance"): select_field(["normal", "critical"], translate=True),
+            vol.Optional("expected_checkin_interval"): seconds_field(1, 604800),
+            vol.Optional("checkin_tolerance"): seconds_field(0, 604800),
+            vol.Optional("sleepy", default=False): selector.BooleanSelector(),
+            vol.Optional("strict", default=False): selector.BooleanSelector(),
+            vol.Optional("absence_alert_minutes"): selector.NumberSelector(selector.NumberSelectorConfig(
+                min=0, max=43200, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="min",
+            )),
+            vol.Optional("absence_notify_recovery", default=False): selector.BooleanSelector(),
+            vol.Optional("absence_notify_target"): entity_field("notify"),
+            vol.Optional("grace_period"): seconds_field(0, 86400),
+        }
+        self._fit_node_fields(fields, bool(parents), bool(router_ids))
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            user_input = flatten_sections(user_input)
+            if getattr(self, "selected_tracker", None):
+                selected = self._trackers().get(self.selected_tracker)
+                if not selected or selected[1].id != self.tracker_device_id:
+                    return self.async_abort(reason="configuration_changed")
+                if user_input.get("router_tracker") != self.selected_tracker:
+                    return self.async_abort(reason="configuration_changed")
+            if self.discovery_id and self.discovery_id not in self._discovered():
+                _LOGGER.debug("Discovery import rejected: candidate already linked or no longer eligible")
+                return self.async_abort(reason="configuration_changed")
+            data = self.config_entry.data
+            records = {node["node_id"]: node for node in data.get("nodes", [])}
+            if self.node_id and records.get(self.node_id) != self.original:
+                return self.async_abort(reason="configuration_changed")
+            fields_names = {field.schema for field in fields}
+            node_id = self.node_id or str(uuid4())
+            proposed = {key: value for key, value in self.original.items() if key not in fields_names}
+            proposed.update(user_input)
+            # Ports are declared in the panel: the form keeps them, unless its answers make them
+            # meaningless (another parent, a link that is no longer a cable, a role that is not a switch).
+            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
+                proposed.pop("parent_port", None)
+            # Another parent or a declared link answers the question of the link: it may be asked again.
+            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link", "unknown") != "unknown":
+                proposed.pop("link_unknown", None)
+            without_switch_ports(proposed)
+            # Address ranges are declared in the address plan: they leave with the role that owns a network.
+            without_ranges(proposed)
+            if proposed.get("ip_assignment") == "dynamic":
+                proposed.pop("ip_assignment", None)
+            if not proposed.get("parent_id"):
+                proposed.pop("uplink_port", None)
+            errors.update(_whole_numbers(proposed))
+            errors.update(_normalized_macs(proposed))
+            proposed["node_id"] = node_id
+            if error := self._device_error(proposed, records, node_id):
+                errors["base"] = error
+            if error := self._binding_error(proposed, user_input, bool(errors)):
+                errors["base"] = error
+            if not errors and strands_clients(self.original, proposed, records):
+                errors["base"] = "router_has_clients"
+            # Said once: the same answer sent again goes on without that presence.
+            linked = proposed.get("device_id") or ""
+            if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
+                self.presence_warning = linked
+                errors["base"] = "tracker_presence_lost"
+            if not errors:
+                try:
+                    records[node_id] = NODE(proposed)
+                    if len(records) > 1000:
+                        raise ValueError("Too many nodes")
+                    self._apply_graph(list(records.values()), data.get("observer_node_id"))
+                except (ValueError, vol.Invalid):
+                    errors["base"] = "invalid_topology"
+                else:
+                    _LOGGER.info("Topology configuration form applied: operation=%s",
+                                 "adopt candidate" if self.discovery_id
+                                 else "update node" if self.node_id else "add node")
+                    self._journal_node(node_id, proposed, data.get("nodes", []))
+                    return self.async_create_entry(title="", data=dict(self.config_entry.options))
+            _LOGGER.warning("Topology configuration form rejected: reason=%s", next(iter(errors.values())))
+        suggested = user_input if user_input is not None else {
+            **self.original, **getattr(self, "tracker_defaults", {}),
+            **({"speed_mbps": str(self.original["speed_mbps"])} if "speed_mbps" in self.original else {}),
+        }
+        grouped: dict[str, dict[Any, Any]] = {}
+        for marker, validator in fields.items():
+            name = next(key for key, names in NODE_SECTIONS.items() if marker.schema in names)
+            grouped.setdefault(name, {})[marker] = validator
+        schema = vol.Schema({
+            vol.Required(name): section(vol.Schema(grouped[name]), {"collapsed": name not in OPEN_SECTIONS})
+            for name in NODE_SECTIONS if name in grouped
+        })
+        return self.async_show_form(
+            step_id="node",
+            data_schema=self.add_suggested_values_to_schema(schema, {
+                name: {key: suggested[key] for key in names if key in suggested}
+                for name, names in NODE_SECTIONS.items() if name in grouped
+            }),
+            errors=errors,
+            description_placeholders={"detected": await self._detected_link_text()},
+        )
+
+    async def _detected_link_text(self) -> str:
+        """The link the sources detect for this equipment, in the reader's language, for the help of the link field.
+
+        "Following the observations" is the link left undeclared: the help names what it
+        follows today (the medium, and the band of a Wi-Fi link), or that nothing is detected yet.
+        """
+        language = self.hass.config.language
+        words = await async_get_translations(self.hass, language, "selector", [DOMAIN])
+
+        def word(key: str) -> str:
+            return words.get(f"component.{DOMAIN}.selector.node.options.{key}", key)
+
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        rows = getattr(runtime, "snapshot", None) or {}
+        row: dict[str, Any] = next((item for item in rows.get("nodes", ()) if item.get("node_id") == self.node_id), {}) if self.node_id else {}
+        link = row.get("detected_link")
+        if link not in ("wired", "wifi"):
+            return word("detected_none")
+        text = word(link)
+        band = row.get("detected_band_ghz")
+        if link == "wifi" and isinstance(band, (int, float)):
+            # Every supported language but English writes the decimal comma.
+            figure = f"{band:g}" if language.split("-")[0] == "en" else f"{band:g}".replace(".", ",")
+            text = f"{text} · {figure} GHz"
+        # Where the detection comes from: the router, a radio reading, or the last link known.
+        origin = row.get("detected_link_source")
+        if origin in ("router", "radio", "last_known"):
+            text = f"{text}, {word('detected_' + origin)}"
+        return text
+
+    def _journal_node(self, node_id: str, proposed: dict[str, Any], records: list[dict[str, Any]]) -> None:
+        """Tell the Journal that a record was added, or moved under another parent."""
+        entry_id = self.config_entry.entry_id
+        if not self.node_id:
+            record_change(self.hass, entry_id, "equipment_added", key=node_id, name=proposed["name"],
+                          sources=["options"], node=node_id)
+        elif self.original.get("parent_id") != proposed.get("parent_id"):
+            names = {r["node_id"]: r["name"] for r in records}
+            record_change(self.hass, entry_id, "equipment_moved", key=node_id, name=proposed["name"], sources=["options"],
+                          node=node_id, before=names.get(self.original.get("parent_id") or ""),
+                          after=names.get(proposed.get("parent_id") or ""))
+
+
+def _normalized_macs(proposed: dict[str, Any]) -> dict[str, str]:
+    """Write typed MAC addresses the way records hold them (lower case, colons); name the field on a bad one."""
+    typed = [value.strip() for value in proposed.get("mac_addresses") or () if value.strip()]
+    if not typed:
+        proposed.pop("mac_addresses", None)
+        return {}
+    macs = []
+    for value in typed:
+        digits = re.sub(r"[:.\-\s]", "", value).lower()
+        if not re.fullmatch(r"[0-9a-f]{12}", digits) or int(digits[:2], 16) & 1 or digits == "0" * 12:
+            return {"mac_addresses": "invalid_mac"}
+        macs.append(":".join(digits[i:i + 2] for i in range(0, 12, 2)))
+    proposed["mac_addresses"] = sorted(dict.fromkeys(macs))
+    return {}
+
+
+def _whole_numbers(proposed: dict[str, Any]) -> dict[str, str]:
+    """Turn the absence delay and the declared speed into integers; return the form errors."""
+    errors = {}
+    if "absence_alert_minutes" in proposed:
+        delay = proposed["absence_alert_minutes"]
+        if int(delay) != delay:
+            errors["base"] = "invalid_topology"
+        else:
+            proposed["absence_alert_minutes"] = int(delay)
+    if "speed_mbps" in proposed:
+        speed = str(proposed["speed_mbps"])
+        if proposed.get("link") != "wired" or not speed.isascii() or not speed.isdecimal() or len(speed) > 8 or not 1 <= int(speed) <= 10000000:
+            errors["speed_mbps"] = "invalid_speed"
+        else:
+            proposed["speed_mbps"] = int(speed)
+    return errors
+
+
+def _unrelated_kuma_sensors(hass: HomeAssistant) -> list[str]:
+    """Uptime Kuma sensors that are not a monitor status: kept out of the connectivity choices."""
+    return [entry.entity_id for entry in er.async_get(hass).entities.values()
+            if entry.platform == "uptime_kuma" and entry.domain == "sensor" and not is_kuma_status(entry)]

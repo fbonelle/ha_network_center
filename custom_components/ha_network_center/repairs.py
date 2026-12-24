@@ -13,7 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import selector
 
 from .const import DOMAIN
-from .source_repairs import REPAIR_TARGET
+from .inventory.source_repairs import REPAIR_TARGET
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowContext
