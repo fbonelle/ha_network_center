@@ -379,7 +379,7 @@ try {
     // narrowest width with text twice as large; German for the statuses of the device list.
     await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
     for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["known",["fi","uk"]]]) {
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]]]) {
       for (const language of languages) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);

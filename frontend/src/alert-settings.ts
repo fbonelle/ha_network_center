@@ -37,6 +37,11 @@ function alertsStayLocal(snapshot: Snapshot) {
   return !!alerts && !alerts.targets.length && !alerts.accepted && (alerts.outage || alerts.internet);
 }
 
+/** Whether a sensor tells the state of the Internet access. */
+function internetWatched(snapshot: Snapshot | undefined) {
+  return !!snapshot?.wan && snapshot.wan.status !== "not_configured";
+}
+
 class AlertSettingsSection {
   readonly element = document.createElement("div");
   private who = document.createElement("section");
@@ -73,7 +78,7 @@ class AlertSettingsSection {
         .catch(() => console.debug("[ha_network_center] Delivery status unavailable"));
     }
     // Drawn again only when what it shows changed: a refresh never closes an open list nor takes a field from the reader.
-    const shown = JSON.stringify([alerts, snapshot.address_alert, this.recipients(), this.last, this.listed, this.host.language()]);
+    const shown = JSON.stringify([alerts, snapshot.address_alert, internetWatched(snapshot), this.recipients(), this.last, this.listed, this.host.language()]);
     if (shown === this.shown) return;
     const root = this.element.getRootNode() as Document | ShadowRoot;
     const focused = root.activeElement as HTMLElement | null;
@@ -274,7 +279,9 @@ class AlertSettingsSection {
       .replace("{count}", count.toLocaleString(language)) : a.outage_none, "outage", alerts.outage, alerts.outage_minutes);
     this.what.replaceChildren(this.title(a.what_title), outage.row);
     if (count) this.listImportant(alerts.important, outage.text);
-    this.what.append(this.alertRow(a.internet, a.internet_hint, "internet", alerts.internet, alerts.internet_minutes).row);
+    // Without a sensor of the Internet access the switch is on and nothing can come of it: the line says so.
+    this.what.append(this.alertRow(a.internet, internetWatched(this.host.snapshot()) ? a.internet_hint
+      : a.internet_none.replace("{section}", m.settings.sections.sources), "internet", alerts.internet, alerts.internet_minutes).row);
     this.what.append(this.addressRow());
   }
 

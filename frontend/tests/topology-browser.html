@@ -3608,6 +3608,11 @@
           control("outage").getAttribute("aria-checked")==="true" && control("internet").getAttribute("aria-checked")==="true" &&
           control("address").getAttribute("aria-checked")==="false" && control("outage-minutes").value==="5" && control("internet-minutes").value==="2",
           "The alerts must start as the integration sets them: "+alertsPage.textContent);
+        assert(alertsPage.textContent.includes("Aucun capteur de l’accès Internet n’est encore choisi (Configuration › Sources réseau)"),
+          "An Internet alert nothing can raise must say so");
+        publishAll({...snapshot, revision:++snapshot.revision, wan:{status:"online", quality:{}, metrics:{}, line_entities:[]}});
+        await settle();
+        assert(!alertsPage.textContent.includes("Aucun capteur") && alertsPage.textContent.includes("À la coupure si le téléphone est joignable"), "A chosen sensor must end the warning");
         choose(control("add"), "notify.demo");
         await settle();
         choose(control("quiet-start"), "22:00");
