@@ -28,10 +28,10 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Savoir quelles adresses sont prises, réservées ou libres | [Plan d’adressage](user-guide.md#plan-dadressage) |
 | Construire mon tableau de bord | [Catalogue, options et YAML des onze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
-| Être prévenu quand un appareil reste absent | [Alertes d’absence](user-guide.md#alertes-dabsence-par-équipement) · [Règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
+| Être prévenu quand un équipement important ou Internet tombe en panne | [Alertes](user-guide.md#alertes) |
 | Savoir quelle borne sert un client que le routeur ne sait pas placer, et comment mes réseaux Wi-Fi sont protégés | [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) |
 | Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
-| Consulter la qualité du LAN et d’Internet | [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte) |
+| Consulter la qualité du LAN et d’Internet | [Qualité du réseau](user-guide.md#qualité-du-réseau) |
 
 ## Fonctionnalités
 
@@ -58,7 +58,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 - **Des états qui disent pourquoi.** En ligne, hors ligne, injoignable derrière un parent en panne, en veille, en maintenance, éteint exprès ou sans nouvelles, vus depuis l’observateur que vous choisissez. Un appareil connu par ses trackers est présent ou absent selon le plus direct d’entre eux : la liste des clients du routeur, puis un balayage du réseau, puis une position. L’accessibilité, la puissance et le trafic d’un lien viennent des entités que vous sélectionnez ; la connectivité, les débits et la latence d’Internet ont leurs propres sources.
 - **Incidents.** Une panne avérée ouvre un seul incident pour sa cause et la branche qui en dépend, avec une gravité. Parcourez les incidents actifs et résolus, déclarez un appareil éteint exprès, ou mettez en maintenance un appareil, une branche ou tout le réseau.
-- **Alertes.** Choisissez combien de temps chaque appareil peut rester absent avant une notification, et si son retour est annoncé. Des règles par équipement, étiquette, pièce ou réseau ajoutent les avis de reconnexion, des heures calmes et un résumé quotidien. Une alerte facultative prévient quand l’adresse d’un équipement d’ossature change. [Qualité du réseau et règles d’alerte](user-guide.md#qualité-du-réseau-et-règles-dalerte)
+- **Alertes.** L’ossature, les équipements critiques et l’accès Internet vous préviennent sans rien régler : choisissez votre téléphone, et des heures silencieuses si vous voulez. Ce qui tombe ensemble fait un seul message, et un téléphone injoignable est recontacté. Des règles par équipement, étiquette, pièce ou réseau décident pour les autres, et ajoutent les avis de reconnexion et un récapitulatif quotidien. [Alertes](user-guide.md#alertes)
 - **Pas de surprise après un réglage.** Avant d’enregistrer un changement dans la façon de lire ou de suivre un équipement, le panneau annonce son effet : l’état que prendra l’équipement et ce que devient son incident.
 - **Seuils.** Ce qui compte comme un bon signal, une réponse lente, un appareil instable ou une période dégradée se règle dans **Configuration → Seuils**. [Seuils](user-guide.md#seuils)
 
@@ -111,7 +111,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | **Journal** | Ce qui s’est passé sur le réseau, jour par jour. |
 | **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
 | **Administration** | **À faire**, **Équipements**, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
-| **Configuration** | **Fonctionnement**, **Supervision et alertes**, **Seuils**, **Découverte**, **Sources réseau** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
+| **Configuration** | **Fonctionnement**, **Supervision**, **Alertes**, **Seuils**, **Découverte**, **Sources réseau** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
 
@@ -141,7 +141,7 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 
 | Pour… | Ouvrez |
 | --- | --- |
-| Ajouter, modifier, rattacher ou retirer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
+| Ajouter, modifier, rattacher ou supprimer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
 | Choisir l’observateur et les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
 | Régler les délais, les règles d’alerte, les seuils, la découverte et les sondes facultatives | Le panneau, **Configuration** |
 | Passer par les formulaires de Home Assistant | **Paramètres → Appareils et services → Centre réseau → Configurer** : Équipements, Configurer Internet (WAN), Supervision, Règles d’alerte, Inventaire réseau, Affichage, Sauvegarder et restaurer |
@@ -255,7 +255,7 @@ Le Centre réseau est local et en lecture seule.
 - Le **balayage des adresses** (désactivé par défaut) reste dans les réseaux IPv4 privés auxquels Home Assistant est directement relié, couvre au plus 510 adresses et envoie un datagramme vide par adresse pour que l’hôte la résolve.
 - Le **DNS inverse** (désactivé par défaut) n’interroge que le serveur DNS privé que votre réseau a donné à l’hôte Home Assistant, sur des adresses privées déjà observées. Un serveur DNS public n’est jamais interrogé.
 - Les **sondes d’identification** (chacune désactivée par défaut) sont les seules questions posées aux appareils eux-mêmes : une question de nom mDNS, une question de nom NetBIOS et une lecture SNMP (GET, version 2c, communauté `public`). Chacune n’interroge qu’une adresse privée qu’une lecture du réseau donne à cet instant (la liste des clients d’un routeur, un bail, un voisin) sur les réseaux auxquels Home Assistant est directement relié, jamais un appareil ignoré, au plus une fois par cycle d’interrogation par appareil quelle que soit son adresse (un jour par défaut, une heure au plus court, réglé dans la Configuration, plus une demande à la main), et 50 appareils par relevé. Rien n’est jamais écrit sur un appareil.
-- Un **écouteur Wi-Fi**, si vous en installez un, ne fait qu’écouter : il n’émet rien et ne garde que les trames des BSSID que vous avez déclarés. Centre réseau envoie ces BSSID, et la radio que vous demandez à un écouteur de suivre, sur les sujets MQTT de commande de l’écouteur : c’est le seul endroit, hors de lui-même, où il écrit.
+- Un **écouteur Wi-Fi**, si vous en installez un, ne fait qu’écouter : il n’émet rien et ne garde que les trames des BSSID que vous avez déclarés. Centre réseau envoie ces BSSID, et la radio que vous demandez à un écouteur de suivre, sur les sujets MQTT de commande de l’écouteur. Quand vous supprimez un appareil, il le fait aussi oublier à l’écouteur et efface les messages que celui-ci gardait de lui. Il n’écrit nulle part ailleurs hors de lui-même.
 - Le **diagnostic à la demande** d’un équipement, lancé par un administrateur, envoie un ping à cet équipement et à la passerelle, puis résout `www.home-assistant.io` et vérifie une connexion TLS vers lui. C’est le seul contact hors de votre réseau, et rien de votre réseau n’y est envoyé.
 - Les cartes, les graphiques et les traductions sont servis par Home Assistant lui-même : aucune ressource n’est chargée depuis Internet.
 - Les journaux portent des compteurs et des classifications, jamais de nom d’appareil, d’adresse ni d’identifiant. [Politique de sécurité](../../SECURITY.md)

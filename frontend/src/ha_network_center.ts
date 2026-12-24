@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.12";
+  static readonly integrationVersion = "2026.12.3.13";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -51,6 +51,8 @@ class LanTopologyView extends HTMLElement {
    * configured equipment. `facts` says what the inventory holds for it, once it was read;
    * `open` resolves false when the inventory cannot be read.
    */
+  /** Opens what decides the alert of an equipment: its own form, the alert settings, or a new rule for it alone. */
+  alertWindow?: (nodeId: string, reason: "own" | "settings" | "rule") => void;
   trackingWindow?: {facts(nodeId: string): {entities: number; reports: number} | undefined; open(nodeId: string): Promise<boolean>};
   detailDialog = document.createElement("dialog");
   detailIdentity = document.createElement("div");
@@ -136,6 +138,9 @@ class LanTopologyView extends HTMLElement {
   // Sub-view bar of the panel: the view switch, the explorer path and the
   // attachment action of the device selected in the active view.
   readonly subviewBar = document.createElement("div");
+  /** What concerns the whole panel, above every tab: a disk that takes nothing any more, a page older than the integration. */
+  readonly notices = document.createElement("div");
+  noticesShown = "";
   readonly subviewPath = document.createElement("div");
   readonly subviewTools = document.createElement("div");
   // Set by the panel on its embedded explorer so the path joins the sub-view bar.
@@ -155,9 +160,15 @@ class LanTopologyView extends HTMLElement {
   sourcesSection = document.createElement("details");
   sourcesTitle = document.createElement("summary");
   // The alert rules, listed in Configuration; each opens the native rule form.
-  alertRules = new AlertRulesList(() => this.current, (title, first, saved) => {
+  alertRules = new AlertRulesList(() => this.current, () => !!this.snapshot?.alert_settings?.targets.length, (title, first, saved) => {
     if (this.current) void this.panelOptions.open(this.current, "alert_rules", title, this.messages, first, saved);
   });
+  // Who is told and when, what is told without a rule, then the rules.
+  alertSettings = new AlertSettingsSection({
+    hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages, language: () => this.locale.language,
+    timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
+    openNode: nodeId => { this.showRecord(nodeId); }, showToast: text => this.showToast(text),
+  }, this.alertRules);
   // The two settings above the lists of sources: the Internet sensors and the point the network is watched from.
   internetSetting = sourceSettingRow("mdi:web", () => this.openNativeOptions("wan", this.messages.source_settings.internet));
   observerSetting = sourceSettingRow("mdi:eye-outline", () => this.openNativeOptions("observer", this.messages.source_settings.observer));
@@ -195,7 +206,8 @@ class LanTopologyView extends HTMLElement {
     this.networkInventory.stepAside();
     if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
-  nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length);
+  nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
+  request => this.removeEquipment(request));
   wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
@@ -314,7 +326,7 @@ class LanTopologyView extends HTMLElement {
   thresholdSettings = new ThresholdSettings({
     hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
-  // Configuration: operation, supervision and alerts, thresholds, discovery, network sources, display.
+  // Configuration: operation, supervision, alerts, thresholds, discovery, network sources, display.
   settingsLayout = new SettingsLayout({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
@@ -322,6 +334,7 @@ class LanTopologyView extends HTMLElement {
     summary: section => this.settingsSummary(section),
     attention: section => section === "sources" && this.sourcesNeedAttention(),
     shown: section => this.readSourceCounts(section === "sources"),
+    drawAlerts: () => this.alertSettings.update(),
     openIntegration: () => this.optionsLink.click(),
     setAppearance: appearance => this.setAppearance(appearance),
     showToast: (text, follow) => this.showToast(text, follow),
@@ -342,6 +355,7 @@ class LanTopologyView extends HTMLElement {
     openRadios: nodeId => this.openRadios(nodeId),
     openPlanFindings: () => this.openPlanFindings(),
     openAssignment: ids => this.declareReserved(ids),
+    removeEquipment: request => this.removeEquipment(request),
     openPlacement: () => this.openPlacement(),
     // What Administration asks of the inventory opens over Administration.
     openInventory: category => {
@@ -355,6 +369,8 @@ class LanTopologyView extends HTMLElement {
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
     openSources: () => this.showSourcesWindow(),
+    openAlerts: () => this.showAlertsWindow(),
+    openNotifications: () => this.openHomeAssistantNotifications(),
     yaml: () => this.yamlTransfer.element,
     importFile: text => this.yamlTransfer.loadText(text),
   });

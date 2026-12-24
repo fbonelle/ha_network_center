@@ -145,8 +145,8 @@ try {
         });
         return evaluation.result.value;
       // The interactions fixture runs every scenario in one page, timed reconnections
-      // included: about eleven seconds on a fast machine, so it gets a wider limit.
-      }, `${language} ${view} fixture`, view === "interactions" ? 40_000 : 10_000);
+      // included: about thirty seconds on two cores, so it gets a wider limit.
+      }, `${language} ${view} fixture`, view === "interactions" ? 90_000 : 10_000);
       assert.equal(result.result, "passed", `${language} ${view}: ${result}`);
       if (view === "interactions") {
         // Full screen needs a user gesture, which only the debugging protocol can give the
@@ -297,6 +297,20 @@ try {
         returnByValue:true})).result.value,"tracking window");
       assert.equal(result,"passed",`Tracking window from a record (${language}): ${result}`);
     }
+    // The alerts from what is to do about them to the record of an equipment, then the answers
+    // about a new device that is probably one already known, wide and at phone width.
+    for (const [language,width,shot,check] of [["en",1050,"administration","alerting"],["fr",390,"administration","alerting"],["en",390,"known","answers"],["fr",1050,"known","answers"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot",shot);
+      url.searchParams.set("check",check);
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"alerts and known devices",60_000);
+      assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
+    }
     // A click inside a tab never leaves it: every command of each tab is clicked, with the
     // commands of the windows it opens, at desktop and at phone width.
     const tabs = ["overview","infrastructure","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];
@@ -318,8 +332,8 @@ try {
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
     const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
-      "supervision","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-      "wifientities","effect","bulkeffect","linkquestion","pasted",
+      "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
+      "wifientities","effect","bulkeffect","linkquestion","pasted","removal","removebranch","uses","known",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
       // constellation for its contrast, its stage and targets having their own check below).
       "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation"];
@@ -365,7 +379,7 @@ try {
     // narrowest width with text twice as large; German for the statuses of the device list.
     await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
     for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]]]) {
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]]]) {
       for (const language of languages) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
@@ -401,7 +415,7 @@ try {
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect"]) {
+      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

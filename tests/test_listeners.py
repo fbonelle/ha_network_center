@@ -87,6 +87,11 @@ def entry(entity_id, object_id, *, listener=LISTENER, platform="mqtt", disabled=
                            disabled_by=disabled, device_id=device)
 
 
+def clients_of(index):
+    """The client trackers of every listener."""
+    return [entity for listener in index.listeners.values() for entity in listener.clients]
+
+
 def registry(*entries):
     """The entity registry: its entities, read by entity and by unique identifier."""
     by_entity = {item.entity_id: item for item in entries}
@@ -126,7 +131,7 @@ class RecognitionTests(TestCase):
         self.assertEqual(listener.slots, {n: f"text.listener_bssids_{n}" for n in range(1, 5)})
         self.assertEqual((listener.status, listener.clients, listener.radios),
                          ("sensor.listener_status", ["device_tracker.phone"], ["sensor.radio"]))
-        self.assertEqual(index.client_trackers(), ["device_tracker.phone"])
+        self.assertEqual(clients_of(index), ["device_tracker.phone"])
         self.assertEqual(ListenerIndex.read(SimpleNamespace()).listeners, {}, "a registry without entities lists none")
 
     def test_a_listener_tracker_ranks_as_a_scan_and_a_listener_device_is_not_a_client(self):
@@ -144,10 +149,10 @@ class RecognitionTests(TestCase):
     def test_the_index_is_read_again_only_after_its_delay(self):
         cache = ListenerCache()
         first = registry(entry("device_tracker.phone", "client_020000000021"))
-        self.assertEqual(cache.get(first, now=0).client_trackers(), ["device_tracker.phone"])
-        self.assertEqual(cache.get(registry(), now=listeners.INDEX_SECONDS - 1).client_trackers(), ["device_tracker.phone"])
-        self.assertEqual(cache.get(registry(), now=listeners.INDEX_SECONDS).client_trackers(), [])
-        self.assertEqual(cache.get(first, now=2 * listeners.INDEX_SECONDS).client_trackers(), ["device_tracker.phone"],
+        self.assertEqual(clients_of(cache.get(first, now=0)), ["device_tracker.phone"])
+        self.assertEqual(clients_of(cache.get(registry(), now=listeners.INDEX_SECONDS - 1)), ["device_tracker.phone"])
+        self.assertEqual(clients_of(cache.get(registry(), now=listeners.INDEX_SECONDS)), [])
+        self.assertEqual(clients_of(cache.get(first, now=2 * listeners.INDEX_SECONDS)), ["device_tracker.phone"],
                          "a listener that appears is read at the next delay")
 
 
@@ -1030,7 +1035,7 @@ class PresenceTests(TestCase):
                     "ip_conflict": False, "ips": []}
             with patch.object(network_inventory.er, "async_get", return_value=found), \
                     patch.object(network_inventory, "adopt_router_tracker"):
-                network_inventory._fill_from_evidence(hass, config, item, record)
+                network_inventory.fill_from_evidence(hass, config, item, record)
             return record.get("inventory_tracker")
 
         self.assertIsNone(adopted("device_tracker.heard"), "the tracker belongs to the listener, not to the client's device")

@@ -6,9 +6,11 @@ interface LanTopologyView {
   renderViewLinks: typeof lanTopologyRenderViewLinks;
   recordReadingFacts: typeof lanTopologyRecordReadingFacts;
   recordAddressFacts: typeof lanTopologyRecordAddressFacts;
+  recordFormerAddress: typeof lanTopologyRecordFormerAddress;
   recordLocationFacts: typeof lanTopologyRecordLocationFacts;
   recordHardwareFacts: typeof lanTopologyRecordHardwareFacts;
   recordStateFacts: typeof lanTopologyRecordStateFacts;
+  recordAlertFact: typeof lanTopologyRecordAlertFact;
   recordLinkFact: typeof lanTopologyRecordLinkFact;
   recordTrackerFacts: typeof lanTopologyRecordTrackerFacts;
   recordTechnicalFacts: typeof lanTopologyRecordTechnicalFacts;
@@ -21,9 +23,11 @@ LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetai
 LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.recordReadingFacts = lanTopologyRecordReadingFacts;
 LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
+LanTopologyView.prototype.recordFormerAddress = lanTopologyRecordFormerAddress;
 LanTopologyView.prototype.recordLocationFacts = lanTopologyRecordLocationFacts;
 LanTopologyView.prototype.recordHardwareFacts = lanTopologyRecordHardwareFacts;
 LanTopologyView.prototype.recordStateFacts = lanTopologyRecordStateFacts;
+LanTopologyView.prototype.recordAlertFact = lanTopologyRecordAlertFact;
 LanTopologyView.prototype.recordLinkFact = lanTopologyRecordLinkFact;
 LanTopologyView.prototype.recordTrackerFacts = lanTopologyRecordTrackerFacts;
 LanTopologyView.prototype.recordTechnicalFacts = lanTopologyRecordTechnicalFacts;
@@ -276,6 +280,35 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
   }
 }
 
+/** A former MAC address: since when nothing has seen it, and the action that takes it out of the record. */
+function lanTopologyRecordFormerAddress(this: LanTopologyView, node: TopologyNode, item: {mac: string; seen_at: number}, facts: RecordFacts, editable: boolean) {
+  const k = this.messages.known, days = Math.floor((Date.now() / 1000 - item.seen_at) / 86400);
+  facts.add(k.former, item.mac.toUpperCase(), k.former_note.replace("{period}", periodText(this.locale.language, days, "day")));
+  const note = facts.last()?.querySelector(".fact-note");
+  if (!editable || !note) return;
+  const drop = document.createElement("button");
+  drop.type = "button";
+  drop.className = "nc-link";
+  drop.textContent = k.former_drop;
+  drop.setAttribute("aria-label", k.former_drop + " · " + item.mac.toUpperCase());
+  drop.onclick = async () => {
+    const hass = this.current;
+    if (!hass) return;
+    drop.disabled = true;
+    try {
+      await hass.callWS({type: "ha_network_center/drop_address", node_id: node.node_id, mac: item.mac});
+      console.info("[ha_network_center] Former address taken out of an equipment");
+      this.showToast(k.former_done);
+      void this.refreshDetails(node.node_id);
+    } catch (error) {
+      console.warn("[ha_network_center] Former address not taken out: code=%s", requestErrorCode(error));
+      drop.disabled = false;
+      this.showToast(k.former_failed);
+    }
+  };
+  note.append(" · ", drop);
+}
+
 /** Addresses: the MAC address identifies the equipment, its IP address follows it. */
 function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, editable: boolean) {
   facts.group(this.messages.record.group_addresses);
@@ -294,8 +327,12 @@ function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode
     enter.onclick = () => this.editEquipment.click();
     value.append(" ", enter);
   };
-  facts.add(a.mac, macText(node) || (node.unmanaged ? a.none_expected : a.unknown));
+  // An address nothing has seen for a month while another one was is told apart, with the way to take it out.
+  const former = this.record.details?.former_macs ?? [];
+  const current = former.length ? {...node, mac_addresses: (node.mac_addresses ?? []).filter(mac => !former.some(item => item.mac === mac))} : node;
+  facts.add(a.mac, macText(current) || (node.unmanaged ? a.none_expected : a.unknown));
   flag(lacks.has("mac"));
+  for (const item of former) this.recordFormerAddress(node, item, facts, editable);
   // Behind a router no source can read the MAC address: the record says why it has to be typed.
   if (lacks.has("mac") && node.mac_off_link) {
     const why = document.createElement("small");
@@ -513,6 +550,7 @@ function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, 
   if (node.branch?.counts.supervised) facts.add(this.messages.branch_coverage,
     `${node.branch.counts.known}/${node.branch.counts.supervised}`);
   if (activeIncidents) facts.add(this.messages.active_incidents, activeIncidents);
+  this.recordAlertFact(node, facts);
   this.recordTrackerFacts(facts);
   const source = node.source ?? this.record.details?.source;
   const sourceLabels: Record<string, string> = this.messages.source_labels;
@@ -525,6 +563,36 @@ function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, 
       : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
     facts.add(this.messages.last_evidence, new Intl.RelativeTimeFormat(this.locale.language, {numeric:"auto"}).format(-Math.floor(amount), unit));
   }
+}
+
+/** Whether the absence of this equipment is told: after how long, to whom and why, with the way to change it. */
+function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
+  const settings = this.snapshot?.alert_settings;
+  if (!settings || !node.setup) return;
+  const a = this.messages.alerts, language = this.locale.language, alert = node.alert;
+  if (node.setup.tracking !== "supervise") {
+    facts.add(a.record_label, a.record_none, a.none_observed);
+    return;
+  }
+  const told = !!alert?.minutes;
+  const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule, sleeps: ""}[alert.reason]
+    : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
+    : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
+  facts.add(a.record_label, told ? a.record_after
+    .replace("{duration}", alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}))
+    .replace("{names}", recipientNames(this.current, language, alert.targets)) : a.record_none, reason);
+  const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
+  if (!open || !note) return;
+  // Nothing alerts for an ordinary equipment: a rule of its own is offered; else what decides opens.
+  const adds = !alert && !settings.important.includes(node.node_id);
+  const change = document.createElement("button");
+  change.type = "button";
+  change.className = "nc-link";
+  change.setAttribute("aria-haspopup", "dialog");
+  change.setAttribute("aria-label", (adds ? a.record_add : a.record_edit) + " " + a.record_label);
+  change.textContent = adds ? a.record_add : a.record_edit;
+  change.onclick = () => open(node.node_id, adds ? "rule" : alert?.reason === "own" ? "own" : "settings");
+  note.append(" · ", change);
 }
 
 /** The technical rows of Diagnostics; returns the service monitors of the equipment, shown under its record. */

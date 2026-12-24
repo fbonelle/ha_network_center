@@ -14,9 +14,9 @@ LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
 
 // The commands the record keeps behind More, in the order the menu lists them: those of the
 // hidden holder that are offered, then what the state of the equipment allows.
-function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?: () => void; href?: string}[] {
+function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?: () => void; href?: string; danger?: boolean}[] {
   const node = this.selection && this.selection !== "wan" ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
-  const commands: {label: string; run?: () => void; href?: string}[] = [];
+  const commands: {label: string; run?: () => void; href?: string; danger?: boolean}[] = [];
   if (!node) return commands;
   const offered = (button: HTMLButtonElement) => button.parentElement === this.detailExtras && !button.hidden;
   // In a record too narrow for its row, Maintenance waits behind More with the others.
@@ -39,6 +39,10 @@ function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?:
   }
   const device = this.detailExtras.querySelector("a");
   if (device) commands.push({label: device.textContent ?? "", href: device.getAttribute("href") ?? ""});
+  // Last and apart from the others: what cannot be undone.
+  if (this.manage || this.hasAttribute("data-embedded")) {
+    commands.push({label: this.messages.removal.menu, danger: true, run: () => this.removeEquipment({nodeIds: [node.node_id]})});
+  }
   return commands;
 }
 
@@ -84,6 +88,7 @@ function lanTopologyOpenRecordMenu(this: LanTopologyView) {
     item.type = "button";
     item.className = "nc-menu-item";
     item.textContent = command.label;
+    item.toggleAttribute("data-danger", !!command.danger);
     item.onclick = () => {
       menu.dialog.close();
       command.run?.();

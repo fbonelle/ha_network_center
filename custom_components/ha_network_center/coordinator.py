@@ -11,7 +11,6 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
@@ -29,7 +28,10 @@ from .absence_alerts import Absence, absence_store, restore_episodes
 from .address_alerts import silenced
 from .address_plan import address_plans
 from .alert_delivery import AlertQueue
+from .alert_messages import WORDS, Writer
+from .alert_outages import LOCAL, Outage, Reach, decode_outage, decode_reach, from_former
 from .alert_rules import DailyDigests
+from .alert_settings import AlertSettings
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
 from .radio_changes import RadioChangeTracker, security_findings
@@ -42,6 +44,7 @@ from .const import (
 )
 from .equipment_edits import tracking
 from .event import record_change
+from .finite import is_finite
 from .health import Health, evaluate
 from .identity_probes import PROBES
 from .incidents import reconcile
@@ -63,7 +66,7 @@ from .snapshot_builder import SnapshotInputs, annotate_row, build_snapshot, keep
 from .snapshot_publisher import SnapshotPublisher
 from .source_reading import SourceReading
 from .storage import IncidentJournal, maintenance_store
-from .stored_records import QueuedAlert, decode_queued_alert
+from .stored_records import Notice, decode_former_alert, decode_notice, former_notice
 from .summary import summarize
 from .thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from .thresholds import LATENCY_FAILED_MS
@@ -115,7 +118,8 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
 # each kept on the runtime under the same name (see ``publish_fields``).
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
-    "paused_since", "discovery_settings", "network_controls", "address_alert",
+    "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
+    "storage_failed_at",
 })
 
 
@@ -195,15 +199,21 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.alert_rules: dict[str, Any] = {}
         self.rule_scopes: dict[UUID, str] = {}
         self.absences: dict[UUID, Absence] = {}
-        self.absence_label = "Absence alert"
-        self.recovery_label = "Back online"
+        self.alerts = AlertSettings()
+        self.alert_writer = Writer({})
+        self.outages: list[Outage] = []
+        self.reaches: dict[str, Reach] = {}
+        self.internet_since: float | None = None
+        self.alert_shown: tuple[str, str] | None = None
+        self.alert_returned: set[str] = set()
+        self.covered: dict[UUID, tuple[int, str | None]] = {}
         self.absence_store = absence_store(hass, entry_id)
         self.absence_boot = dt_util.utcnow().timestamp()
         self.absence_last_tick = self.absence_boot
         self.absence_saved_at = 0.0
         self.absence_signature: dict[UUID, dict[str, Any]] = {}
         self.alert_delivery_lock = Lock()
-        self.pending_absences: dict[str, QueuedAlert] = {}
+        self.pending_notices: dict[str, Notice] = {}
         self.delivery_task: Task[None] | None = None
         self.alerts_ready = False
         self.offline_since: dict[str, float] = {}
@@ -305,6 +315,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                                                                   "backbone_changes": []}
         # Alert on a backbone address change: the switch and its recipient, and the words of the notification.
         self.address_alert: dict[str, Any] = {"enabled": False, "target": None}
+        self.alert_settings: dict[str, Any] = {}
+        self.alerts_unreached: list[dict[str, Any]] = []
+        # Since when Home Assistant can no longer write to its disk, as the last check found it.
+        self.storage_failed_at: float | None = None
         self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}",
                                    "reserve": "The address is in the DHCP range: reserve one on the router so that it stops changing"}
 
@@ -342,15 +356,45 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
     def listeners(self, value: set[Callable[..., None]]) -> None:
         self.publisher.listeners = value
 
+    def _restore_alerts(self, saved: Mapping[str, Any]) -> None:
+        """Take back what was left to tell; what cannot be read is set aside alone, the others are told."""
+        node_ids = {str(key) for key in self.topology.nodes}
+        rejected = 0
+        outages, notices, reaches, former = (saved.get(key) for key in ("outages", "notices", "recipients", "pending"))
+        for raw in outages if isinstance(outages, list) else ():
+            if (outage := decode_outage(raw, node_ids)) is not None:
+                self.outages.append(outage)
+            else:
+                rejected += 1
+        for token, raw in notices.items() if isinstance(notices, dict) else ():
+            if isinstance(token, str) and (notice := decode_notice(raw)) is not None:
+                self.pending_notices[token] = notice
+            else:
+                rejected += 1
+        for target, raw in reaches.items() if isinstance(reaches, dict) else ():
+            if isinstance(target, str) and (reach := decode_reach(raw)) is not None:
+                self.reaches[target] = reach
+        # What a version before 2026.12.3.13 had queued.
+        for token, raw in former.items() if isinstance(former, dict) else ():
+            if not isinstance(token, str) or (intent := decode_former_alert(raw, node_ids)) is None:
+                rejected += 1
+            elif intent.get("kind") == "group":
+                self.pending_notices[token] = former_notice(intent)
+            else:
+                self.outages.append(from_former(token, intent))
+        since = saved.get("internet_since")
+        self.internet_since = float(since) if since is not None and is_finite(since) and since >= 0 else None
+        rejected += sum(value is not None and not isinstance(value, kind) for value, kind in
+                        ((outages, list), (notices, dict), (reaches, dict), (former, dict)))
+        if rejected:
+            _LOGGER.warning("Set aside unreadable queued alerts: count=%d", rejected)
+
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
         labels = await async_get_translations(self.hass, self.hass.config.language, "options", [DOMAIN])
-        self.absence_label = labels.get(f"component.{DOMAIN}.options.step.node.data.absence_alert_minutes", "Absence alert")
         events = await async_get_translations(self.hass, self.hass.config.language, "entity", [DOMAIN])
-        self.recovery_label = events.get(
-            f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.absence_recovered",
-            "Back online after absence alert")
         messages = await async_get_translations(self.hass, self.hass.config.language, "exceptions", [DOMAIN])
+        self.alert_writer = Writer({key: text for key in WORDS if (text := messages.get(f"component.{DOMAIN}.exceptions.alert_{key}.message"))})
         self.address_alert_text = {
             "changed": events.get(f"component.{DOMAIN}.entity.event.network_changes.state_attributes.event_type.state.ip_changed",
                                   self.address_alert_text["changed"]),
@@ -364,17 +408,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.digests.restore(await self.digests.store.async_load())
         saved = await self.absence_store.async_load()
         if isinstance(saved, dict):
-            # Each queued notification is decoded on its own: a damaged one is set aside, the others are sent.
-            node_ids = {str(key) for key in self.topology.nodes}
-            pending = saved.get("pending")
-            rejected = 0 if pending is None or isinstance(pending, dict) else 1
-            for token, raw in pending.items() if isinstance(pending, dict) else ():
-                if isinstance(token, str) and (intent := decode_queued_alert(raw, node_ids)) is not None:
-                    self.pending_absences[token] = intent
-                else:
-                    rejected += 1
-            if rejected:
-                _LOGGER.warning("Set aside unreadable queued alerts: count=%d", rejected)
+            self._restore_alerts(saved)
         if self.paused_since is None:
             self.absences = restore_episodes(saved or {}, self.topology, self._alert_nodes())
         if saved:
@@ -656,19 +690,17 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             if node is None or state is None or state.own.value == before:
                 continue
             changed.add(node_id)
-            episode = self.absences.pop(node_id, None)
+            # Its alert ends with it: nobody is told of a return.
+            self.absences.pop(node_id, None)
             self.offline_since.pop(str(node_id), None)
             _LOGGER.info("Equipment state follows a setting: fields=%s, before=%s, after=%s",
                          ",".join(fields), before, state.own.value)
-            self.effects.run("setting_lines", self._tell_setting, node, fields, before, state.own.value,
-                             episode is not None and episode.notified_at is not None)
+            self.effects.run("setting_lines", self._tell_setting, node, fields, before, state.own.value)
         self.reassess = {}
         self.setting_changes = frozenset(changed)
 
-    def _tell_setting(self, node: Node, fields: tuple[str, ...], before: str, after: str, notified: bool) -> None:
-        """The Journal line of a state a setting gave, and the end of the absence alert it had."""
-        if notified:
-            persistent_notification.async_dismiss(self.hass, f"ha_network_center_absence_{self.entry_id}_{node.node_id}")
+    def _tell_setting(self, node: Node, fields: tuple[str, ...], before: str, after: str) -> None:
+        """The Journal line of a state a setting gave."""
         record_change(self.hass, self.entry_id, "setting_applied", key=str(node.node_id), name=node.name, sources=[],
                       node=str(node.node_id), device=node.device_id, before=before, after=after,
                       facts={"setting": list(fields)})
@@ -684,6 +716,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         Returns the snapshot and the evidence of the refresh before, which only the trace of
         the Wi-Fi review compares with: nothing keeps it longer than this refresh.
         """
+        if self.paused_since is not None or not self.alerts_ready:
+            # No supervision tick reads which equipment alerts: the rows say it all the same.
+            self._alert_nodes(readings.network_routers)
         wifi, node_sources = readings.wifi, readings.node_sources
         # What did not change since the refresh before keeps the objects already held, row by
         # row: a refresh then leaves behind what changed, not a new set of containers per
@@ -702,6 +737,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             lan=self.lan_summary.payload() if self.lan_summary else {}, wan=self.wan,
             animations=self.animations, appearance=self.appearance, last_export=self.last_export,
             discovery_settings=self.discovery_settings, address_alert=self.address_alert,
+            alert_settings=self.read_alert_settings(), alerts_unreached=self.alerts_unreached, storage_failed_at=self.storage_failed_at,
             network_controls=self.network_controls, address_sweep=self.address_sweep,
             reverse_dns=self.reverse_dns, identity_probes=self.identity_probes, probe_cycle=self.probe_cycle,
             address_plans=self._address_plans(), address_findings=self.address_findings,
@@ -805,9 +841,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             message += " · " + self.address_alert_text["dependents"].replace("{count}", str(carried))
         if movable:
             message += " · " + self.address_alert_text["reserve"]
-        self.queue_notification(self.address_alert["target"], f"ha_network_center_address_{self.entry_id}_{key}",
+        self.queue_notification(f"ha_network_center_address_{self.entry_id}_{key}",
                                 f"{name} · {self.address_alert_text['changed']}", message, "address", "address")
-        _LOGGER.info("Queued a backbone address alert: external=%s", bool(self.address_alert["target"]))
+        _LOGGER.info("Queued a backbone address alert: external=%s", self.recipients("address") != (LOCAL,))
         return True
 
     @callback

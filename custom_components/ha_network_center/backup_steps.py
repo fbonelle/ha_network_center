@@ -15,6 +15,7 @@ from homeassistant.helpers import selector
 
 from .coordinator import parse_nodes
 from .discovery import EXCLUDED_DEVICES
+from .equipment_removal import departing, erase_departed, options_without
 from .lifecycle import ENTITY_FIELDS
 from .organization import missing_organization
 from .sources import is_kuma_status
@@ -146,7 +147,14 @@ class BackupSteps(FlowBase):
                 return self.async_abort(reason="configuration_changed")
             graph = self.restore_graph
             options = dict(entry.options) if self.restore_options is None else kept_options(entry.options, self.restore_options)
+            departed = sorted({record["node_id"] for record in entry.data.get("nodes", [])} - {record["node_id"] for record in graph["nodes"]})
+            erased = departing(self.hass, entry, departed, graph["nodes"], ())[0] if departed else None
+            options = options_without(options, departed, graph["nodes"])
             self.hass.config_entries.async_update_entry(entry, data={**entry.data, **graph}, options=options)
             runtime.update_topology(parse_nodes(graph["nodes"]), UUID(graph["observer_node_id"]) if graph["observer_node_id"] else None)
             _LOGGER.info("Restored configuration: nodes=%d, supervision=%s", len(graph["nodes"]), self.restore_options is not None)
-            return self.async_create_entry(title="", data=options)
+        if erased is not None:
+            # A record the backup does not hold is removed for good, except from the copy this
+            # restore has just made, which is the way back from it.
+            await erase_departed(self.hass, runtime, erased, departed, backups=False)
+        return self.async_create_entry(title="", data=dict(entry.options))

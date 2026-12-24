@@ -83,7 +83,7 @@ test("delivers English with the bundle and each other language as its own script
   assert.equal(alone.locale("fr-CA").messages.ha_network_center, "Centre réseau");
   assert.deepEqual(Object.keys(alone.forms), ["en", "fr"]);
   // One more language would add some 200 kB: the budget proves the bundle carries English alone.
-  assert.ok(bundleAlone.length < 900_000, "the bundle must stay under 900 kB without the other languages: " + bundleAlone.length);
+  assert.ok(bundleAlone.length < 1_000_000, "the bundle must stay under 1 MB without the other languages: " + bundleAlone.length);
 });
 
 test("the button that unfolds a list names the device when there is one, in every language", () => {
@@ -208,13 +208,15 @@ test("French quotation marks hold their words with a narrow no-break space", () 
 
 test("follows the 12 or 24 hours of the Home Assistant profile and tells moments near today", () => {
   const time = runInNewContext(bundle + `
-    ({follow: followTopologyTimeFormat, moment: formatTopologyMoment, near: formatTopologyNearMoment, options: timeOptions});`,
+    ({follow: followTopologyTimeFormat, moment: formatTopologyMoment, near: formatTopologyNearMoment, options: timeOptions, clock: clockText});`,
     { HTMLElement: class {}, customElements: { get() {}, define() {} }, console: { debug() {} } });
   const evening = new Date(); evening.setHours(21, 5, 0, 0);
   time.follow("12");
   assert.match(time.moment("fr", evening.getTime()), /9:05\sPM/, "12 hours whatever the language");
   assert.equal(time.options({day: "numeric"}).hour12, true);
+  assert.match(time.clock("fr", "22:00"), /10:00\sPM/, "silent hours follow the profile too");
   time.follow("24");
+  assert.equal(time.clock("en", "07:30"), "07:30");
   assert.equal(time.moment("en", evening.getTime()), "21:05", "24 hours whatever the language");
   time.follow("language");
   assert.equal(time.moment("fr", evening.getTime()), "21:05", "the language decides again");

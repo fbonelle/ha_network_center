@@ -625,4 +625,13 @@ const panelStyleSheet = `
       ${dialogShellStyles}
       ${workshopStyles}
       ${settingsStyles}
+      ${alertStyles}
+      /* What concerns the whole panel stands above every tab. */
+      .panel-notices {display:grid;gap:8px;margin:0 0 12px;flex:none}
+      .panel-notices[hidden] {display:none}
+      .panel-notice {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px;border-radius:14px;font-size:var(--nc-font-m);line-height:20px;
+        background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas))}
+      .panel-notice[data-tone=warning] {background:color-mix(in srgb,var(--warning-color,#b17822) 18%,var(--card-background-color,Canvas))}
+      .panel-notice > div {display:grid;gap:2px;flex:1 1 16rem;min-width:0}
+      .panel-notice strong {font-weight:500}
 `;

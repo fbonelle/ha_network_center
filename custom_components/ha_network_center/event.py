@@ -34,7 +34,7 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          # What the integration did by itself after a setting or a registry changed.
          "setting_applied", "alert_rule_removed", "entities_withdrawn", "device_relinked", "source_relinked", "source_lost",
          # Interventions by an administrator, or their end.
-         "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged",
+         "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged", "mac_replaced",
          "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended",
          # The settings an administrator saved, a discovery asked from the panel, a pass that failed.
          "settings_changed", "discovery_run", "discovery_failed", "interrogation_requested")

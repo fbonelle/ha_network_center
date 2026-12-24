@@ -300,7 +300,7 @@ class NetworkOverview {
     body.className = "explorer-text";
     const name = document.createElement("span");
     name.className = "explorer-name";
-    name.textContent = title;
+    writeName(name, title);
     const detail = document.createElement("span");
     detail.className = "overview-meta";
     detail.textContent = text;

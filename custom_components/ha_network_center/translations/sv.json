@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Troligen ett gränssnitt på {name}"
     },
+    "new_device_known": {
+      "message": "Troligen {name}, redan känd: samma namn, ny privat MAC-adress"
+    },
     "new_device_private": {
       "message": "Privat MAC-adress: det kan vara en enhet du redan känner till"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Se de nya enheterna"
+    },
+    "alert_down": {
+      "message": "{name} svarar inte längre"
+    },
+    "alert_downs": {
+      "message": "{count} enheter svarar inte längre"
+    },
+    "alert_back": {
+      "message": "{name} svarar igen"
+    },
+    "alert_backs": {
+      "message": "{count} enheter svarar igen"
+    },
+    "alert_was": {
+      "message": "{name} var borta i {duration}"
+    },
+    "alert_changes": {
+      "message": "{count} ändringar i nätverket"
+    },
+    "alert_morning": {
+      "message": "I morse: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Slut på tysta timmar: {title}"
+    },
+    "alert_since": {
+      "message": "Sedan {time}"
+    },
+    "alert_under": {
+      "message": "under {parent}"
+    },
+    "alert_behind": {
+      "message": "enheter bakom: {count}"
+    },
+    "alert_absent": {
+      "message": "Borta i {duration}, från {start} till {end}"
+    },
+    "alert_from_to": {
+      "message": "Från {start} till {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} har inte svarat sedan {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} svarar igen sedan {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} var borta i {duration}, från {start} till {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internet är nere"
+    },
+    "alert_internet_back": {
+      "message": "Internet är tillbaka"
+    },
+    "alert_internet_lan": {
+      "message": "Hemnätverket fungerar."
+    },
+    "alert_internet_was": {
+      "message": "Avbrott på {duration}, från {start} till {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Internet var nere i {duration}, från {start} till {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internet har varit nere sedan {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Under tiden:"
+    },
+    "alert_late": {
+      "message": "skickat för sent"
+    },
+    "alert_more": {
+      "message": "… och {count} till"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} h {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} h"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}/{month} {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Fördröjning i minuter (0 = av). Exempel: NAS 5, gräsklippare 1440.",
-              "absence_notify_target": "Lämna tomt för en bestående avisering i Home Assistant."
+              "absence_notify_target": "Lämna tomt för att använda de gemensamma mottagarna (Konfiguration › Larm)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "Nätverkscenters övervakning uppdateras inte längre",
       "description": "En oväntad avläsning avbröt övervakningens uppdatering ({error} i {location}). Senast publicerad status behålls och integrationen försöker igen var femte sekund. Slå på felsökningsloggning för Nätverkscenter och rapportera problemet om det kvarstår. Problemet försvinner av sig självt när en uppdatering lyckas."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant kan inte längre skriva till sin disk",
+      "description": "Disken i Home Assistant är full eller skrivskyddad. Varningarna skickas ändå, men inställningar och historik sparas inte längre, och det som ändrats sedan dess går förlorat vid nästa omstart. Frigör utrymme eller kontrollera disken. Ärendet försvinner så snart det går att skriva igen."
     }
   }
 }

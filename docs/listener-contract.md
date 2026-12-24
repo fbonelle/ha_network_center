@@ -37,6 +37,7 @@ QoS 1 and retained, except the commands.
 | `follow/set` | Command: a new radio to follow. Not retained. |
 | `log_level` | The level the listener logs at: `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
 | `log_level/set` | Command: another level, until the listener restarts. Not retained. |
+| `forget/set` | Command: clients to forget, written like a slot (19 MAC addresses at most). Not retained. |
 | `client/<mac>/state` | `home` or `not_home`. |
 | `client/<mac>/attributes` | Where and when the client was heard (JSON). |
 | `radio/<bssid>/state` | The radio's primary channel number. |
@@ -137,7 +138,14 @@ refusals in its log, never the addresses.
 
 It is `home` from its first frame, `not_home` once it has not been heard for five minutes
 (`AWAY_AFTER_SECONDS`), and its entity is removed, with every retained message of the client
-cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A removal the broker
+cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A client an
+administrator removes from Network Center leaves at once: on `forget/set`, the listener erases
+its place, what it said it can do and its link addresses, then clears its retained messages,
+whether this run had heard it or not, and announces it again only if it hears it again. A list
+that does not follow the slot form is refused whole. Network Center clears the same messages
+itself first, so that a listener that is switched off leaves nothing behind, and sends the
+command last: a client still there is announced again within milliseconds, and nothing clears
+that announcement. A removal the broker
 did not receive (no session at that moment, or a publication it lost) is kept and sent by the
 next session, unless the client was heard again meanwhile; the same holds for a radio. The
 messages of one change are published whole before those of the next: a client heard again

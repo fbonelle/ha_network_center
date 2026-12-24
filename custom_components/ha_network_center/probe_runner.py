@@ -367,6 +367,10 @@ class ProbeRunner(Interruptible):
         key = probe_key(macs)
         return self.results.get(key, {}) if key else {}
 
+    def forget(self, macs: Sequence[str]) -> bool:
+        """Drop what the probes obtained for a removed device. Returns whether there was something."""
+        return self.results.pop(probe_key(macs) or "", None) is not None
+
     def annotate(self, rows: Iterable[dict[str, Any]]) -> None:
         """Add to inventory rows what the probes obtained: a proposed name, and the manufacturer and model SNMP read.
 

@@ -142,6 +142,12 @@ interface TopologyNode {
   switched_off_since?: number | null;
   // How the record is configured, for the Administration equipment table. Fields left at
   // their default are omitted: no services, not critical, no own absence delay or grace period.
+  /**
+   * Its absence alert: after how many minutes, to whom (nobody: Home Assistant), and what decides
+   * it. Absent when nothing alerts for it; zero minutes for an important equipment its own delay
+   * or a rule silences.
+   */
+  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule" | "sleeps"};
   setup?: {
     tracking: "supervise" | "observe" | "ignore";
     presence: string;
@@ -208,6 +214,8 @@ interface NodeDetails {
   source_device_id: string | null;
   // When the address the record carries was last observed; null for a typed address.
   ip_at?: number | null;
+  /** The MAC addresses of the equipment nothing has seen for a month while another one was. */
+  former_macs?: {mac: string; seen_at: number}[];
   // The names the device announces to the identification probes (mDNS, NetBIOS, SNMP), each with
   // when it was last asked and, while it has not announced the same name again, the former one.
   announced_names?: {source: ProbeName; name: string; at: number; previous?: string; changed_at?: number}[];
@@ -251,6 +259,14 @@ interface Snapshot {
   last_export?: number | null;
   // Supervision settings shared by every equipment (Configuration › Supervision).
   discovery_settings?: {targets: string[]; virtual_neighbors: boolean};
+  /** The common alert settings, and the equipment told without a rule. */
+  alert_settings?: AlertValues;
+  /** The recipients that have not received alerts, since when and how many: they are shown in Home Assistant. */
+  alerts_unreached?: {target: string; since: number; count: number}[];
+  /** Since when Home Assistant cannot write to its disk, in seconds since the epoch; null while it can. */
+  storage_failed_at?: number | null;
+  /** The version of the integration that serves this snapshot. */
+  version?: string;
   /** Alert on a backbone address change: its switch and its recipient (none: a persistent notification). */
   address_alert?: {enabled: boolean; target: string | null};
   network_controls?: Record<NetworkControlKey,boolean>;

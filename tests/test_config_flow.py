@@ -83,7 +83,7 @@ class GraphReplacementTests(unittest.TestCase):
         flow, _ = options()
         runtime = MagicMock()
         runtime.import_lock.locked.return_value = locked
-        entry = SimpleNamespace(data={"nodes": []}, state=state, runtime_data=runtime)
+        entry = SimpleNamespace(data={"nodes": []}, options={}, state=state, runtime_data=runtime)
         return flow, entry, runtime
 
     def records(self):

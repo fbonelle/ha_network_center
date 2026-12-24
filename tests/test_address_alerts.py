@@ -88,6 +88,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.hass.config.components = {"network"}
         self.hass.config_entries.async_update_entry.side_effect = lambda entry, data: setattr(entry, "data", data)
         self.runtime = MagicMock()
+        self.runtime.inventory_monitor.removed, self.runtime.inventory_monitor.follow_removed = [], AsyncMock()
         self.runtime.import_lock = addresses.Lock()
         self.runtime.radio_fills = []
         self.runtime.alert_address_change.return_value = True
@@ -174,7 +175,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime = self.runtime()
         self.assertEqual(runtime.address_alert, {"enabled": False, "target": None})
         self.assertFalse(runtime.alert_address_change(SWITCH, "Office switch", "192.168.1.3", "192.168.1.57", 3))
-        self.assertFalse(runtime.pending_absences)
+        self.assertFalse(runtime.pending_notices)
         runtime.apply_supervision_options({BACKBONE_IP_ALERT: True, BACKBONE_IP_ALERT_TARGET: "notify.synthetic"}, refresh=False)
         self.assertEqual(runtime.address_alert, {"enabled": True, "target": "notify.synthetic"})
         runtime.apply_supervision_options({BACKBONE_IP_ALERT: "yes", BACKBONE_IP_ALERT_TARGET: 3}, refresh=False)
@@ -189,26 +190,27 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(runtime.alert_address_change(HUB, "Media box", "192.168.1.8", "192.168.1.9", 1))
         self.assertNotIn("192.168", "".join(logs.output))
         self.assertNotIn("Media box", "".join(logs.output))
-        intent = next(iter(runtime.pending_absences.values()))
-        self.assertEqual((intent["purpose"], intent["target"]), ("address", "notify.synthetic"))
+        notice = next(iter(runtime.pending_notices.values()))
+        self.assertEqual((notice["purpose"], notice["origin"]), ("address", "address"))
         with patch("custom_components.ha_network_center.alert_delivery.persistent_notification.async_create") as persist, \
-                patch("custom_components.ha_network_center.alert_delivery.send_message", AsyncMock(return_value=True)) as send:
-            await runtime.flush_absences()
-            send.assert_awaited_once_with(runtime.hass, "notify.synthetic",
-                "Media box · IP address changed · 192.168.1.8 → 192.168.1.9 · Equipment that depends on it: 1", "address")
+                patch("custom_components.ha_network_center.alert_delivery.send_alert", AsyncMock(return_value=True)) as send:
+            await runtime.flush_alerts()
+            send.assert_awaited_once_with(runtime.hass, "notify.synthetic", "Media box · IP address changed",
+                "192.168.1.8 → 192.168.1.9 · Equipment that depends on it: 1", "address")
             persist.assert_not_called()
-            # Without a recipient the alert is a persistent notification, and a leaf says nothing of dependents.
+            # Without a recipient of its own, nor common ones, the alert is a persistent notification,
+            # and a leaf says nothing of dependents.
             runtime.apply_supervision_options({BACKBONE_IP_ALERT: True}, refresh=False)
             self.assertTrue(runtime.alert_address_change(HUB, "Media box", "192.168.1.9", "192.168.1.10", 0))
-            await runtime.flush_absences()
+            await runtime.flush_alerts()
             persist.assert_called_once_with(runtime.hass, "192.168.1.9 → 192.168.1.10", title="Media box · IP address changed",
                                             notification_id=f"ha_network_center_address_synthetic-entry_{HUB}")
             # A dynamic address inside the declared DHCP range can move again: the alert says how to keep it.
             self.assertTrue(runtime.alert_address_change(HUB, "Media box", "192.168.1.10", "192.168.1.120", 0, True))
-            await runtime.flush_absences()
+            await runtime.flush_alerts()
             self.assertEqual(persist.call_args.args[1], "192.168.1.10 → 192.168.1.120 · " + runtime.address_alert_text["reserve"])
             self.assertIn("reserve", runtime.address_alert_text["reserve"].lower())
-        self.assertFalse(runtime.pending_absences)
+        self.assertFalse(runtime.pending_notices)
 
     async def test_a_notification_that_waited_goes_to_the_recipient_in_place_when_it_is_sent(self):
         runtime = self.runtime()
@@ -217,20 +219,14 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime.snapshot = {"nodes": [{"node_id": HUB}]}
         self.assertTrue(runtime.alert_address_change(HUB, "Media box", "192.168.1.8", "192.168.1.9", 0))
         runtime._deliver_group("area:cellar", "synthetic-id", "Cellar", "connected")
-        legacy = {"kind": "group", "target": "notify.legacy", "notification_id": "legacy", "purpose": "group", "title": "t",
-                  "message": "m", "at": "2026-12-12T08:00:00+00:00", "phase": "ready"}
-        runtime.pending_absences["legacy"] = legacy
-        runtime.pending_absences["damaged"] = {**legacy, "origin": ["x"], "notification_id": "damaged"}
-        # The recipients change while the notifications wait.
-        runtime.apply_supervision_options({BACKBONE_IP_ALERT: True, BACKBONE_IP_ALERT_TARGET: "notify.after",
-                                           "alert_rules": {"area:cellar": {"minutes": 5, "target": "notify.rule_after"}}}, refresh=False)
+        # The recipients change while the notifications wait: the rule's own goes, the common one takes over.
+        runtime.apply_supervision_options({BACKBONE_IP_ALERT: True, BACKBONE_IP_ALERT_TARGET: "notify.after", "alert_targets": ["notify.common"],
+                                           "alert_rules": {"area:cellar": {"minutes": 5}}}, refresh=False)
         with patch("custom_components.ha_network_center.alert_delivery.persistent_notification.async_create"), \
-                patch("custom_components.ha_network_center.alert_delivery.send_message", AsyncMock(return_value=True)) as send:
-            await runtime.flush_absences()
-        self.assertEqual([call.args[1] for call in send.await_args_list],
-                         ["notify.after", "notify.rule_after", "notify.legacy", "notify.legacy"],
-                         "a notification queued before its origin was kept, or with a damaged one, keeps its recipient")
-        self.assertFalse(runtime.pending_absences)
+                patch("custom_components.ha_network_center.alert_delivery.send_alert", AsyncMock(return_value=True)) as send:
+            await runtime.flush_alerts()
+        self.assertEqual([call.args[1] for call in send.await_args_list], ["notify.after", "notify.common"])
+        self.assertFalse(runtime.pending_notices)
 
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):

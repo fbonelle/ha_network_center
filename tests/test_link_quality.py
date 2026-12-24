@@ -11,8 +11,8 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center import link_quality
 from custom_components.ha_network_center.link_quality import (
-    device_signal, history_buckets, published_links, read_link, response_history, response_level, response_sensor,
-    signal_level, tracker_reading,
+    history_buckets, link_sources, published_links, read_link_from, response_history, response_level, response_sensor,
+    sensor_signal, signal_level, signal_sensors, tracker_reading,
 )
 from custom_components.ha_network_center.models import Node
 from custom_components.ha_network_center.thresholds import (
@@ -98,6 +98,11 @@ class SignalTests(unittest.TestCase):
                 self.assertEqual(tracker_reading(reported, "tplink_router", NOW, 300), {})
 
 
+def device_signal(states, entities, devices, device_id, now):
+    """The signal the linked device measures itself, as a refresh reads it."""
+    return sensor_signal(states, signal_sensors(entities, devices, device_id), now)
+
+
 class DeviceSignalTests(unittest.TestCase):
     def read(self, states, *entries):
         return device_signal(states, Registry(*entries), ON_NETWORK, "device", NOW)
@@ -164,18 +169,18 @@ class ResponseTests(unittest.TestCase):
         registry.entries.update({TRACKER: entry(TRACKER, "tplink_router"), own.entity_id: own})
         states = {TRACKER: tracker(signal=-72, tx_rate=433000), own.entity_id: signal_sensor(own.entity_id, "-60"),
                   RESPONSE: state(RESPONSE, "4.2", {"unit_of_measurement": "ms"})}
-        self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK), {
+        self.assertEqual(read_link_from(node, states, link_sources(node, registry, ON_NETWORK), NOW), {
             "signal_dbm": -72.0, "signal_source": "router", "signal_at": NOW - 10, "rate_down_mbps": 433.0, "response_ms": 4.2,
             "response_entity": RESPONSE})
         states[TRACKER] = tracker(signal=0)
-        self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK)["signal_source"], "device", "without a router figure the device's own counts")
-        self.assertNotIn("signal_dbm", read_link(node, states, registry, NOW), "without the device registry nothing says the device is on the network")
+        self.assertEqual(read_link_from(node, states, link_sources(node, registry, ON_NETWORK), NOW)["signal_source"], "device", "without a router figure the device's own counts")
+        self.assertNotIn("signal_dbm", read_link_from(node, states, link_sources(node, registry, None), NOW), "without the device registry nothing says the device is on the network")
         states[RESPONSE] = state(RESPONSE, "5032", {"unit_of_measurement": "ms"})
-        self.assertNotIn("response_ms", read_link(node, states, registry, NOW), "a monitor that timed out measured nothing")
+        self.assertNotIn("response_ms", read_link_from(node, states, link_sources(node, registry, None), NOW), "a monitor that timed out measured nothing")
         registry.entries[TRACKER] = entry(TRACKER, "tplink_router", disabled="user")
         states[TRACKER] = tracker(signal=-50)
-        self.assertEqual(read_link(node, states, registry, NOW, ON_NETWORK)["signal_source"], "device", "a disabled tracker is not read")
-        self.assertEqual(read_link(Node(NODE_ID, "Bare"), {}, Registry(), NOW), {})
+        self.assertEqual(read_link_from(node, states, link_sources(node, registry, ON_NETWORK), NOW)["signal_source"], "device", "a disabled tracker is not read")
+        self.assertEqual(read_link_from(Node(NODE_ID, "Bare"), {}, link_sources(Node(NODE_ID, "Bare"), Registry(), None), NOW), {})
 
 
 class PublicationTests(unittest.TestCase):

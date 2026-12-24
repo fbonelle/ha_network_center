@@ -205,6 +205,21 @@ class Run(unittest.IsolatedAsyncioTestCase):
             await _until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client")
             self.assertEqual(broker.last(f"{BASE}/radio/02005e000001/state"), "48")
 
+            # Network Center removed two devices: what the broker holds of them is cleared, the one this run
+            # never heard included, and the first is announced again only once it is heard.
+            sent = len(broker.published)
+            broker.send(f"{BASE}/forget/set", "ffffffffffff")
+            broker.send(f"{BASE}/forget/set", "")
+            broker.send(f"{BASE}/forget/set", "02005e100001 02005e100002")
+            await _until(lambda: broker.last(f"{BASE}/client/02005e100002/attributes") == "", "the forgotten clients")
+            cleared = [topic for topic, payload in broker.published[sent:] if not payload]
+            self.assertEqual(cleared, [topic for mac in ("02005e100001", "02005e100002") for topic in (
+                f"homeassistant/device_tracker/hnc_listener_{LISTENER}/client_{mac}/config",
+                f"{BASE}/client/{mac}/state", f"{BASE}/client/{mac}/attributes")], "refused lists clear nothing")
+            self.assertEqual(s._tracker.clients, {})
+            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+            await _until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client heard again")
+
             # The radio to follow, a payload that is no text, and a topic the service does not know.
             broker.send(f"{BASE}/follow/set", "02005e000001")
             await _until(lambda: broker.last(f"{BASE}/follow") == "02005e000001", "the radio to follow")
@@ -370,6 +385,51 @@ class Run(unittest.IsolatedAsyncioTestCase):
         broker, _found, topics = await self.forgetting(heard_again=True)
         self.assertNotIn((topics[0], ""), broker.published, "its entity is never withdrawn")
         self.assertEqual(broker.last(topics[1]), "home")
+
+    async def reconnected(self, kept: list[tuple[str, str]]) -> tuple[_Broker, Service, list[str], int]:
+        """Two clients announced, the session lost, then the broker back with only ``kept`` retained."""
+        broker = _Broker()
+        found, stop, run = self.start(broker, _Card())
+        try:
+            await _until(lambda: _in_session(broker), "the session")
+            topics = found._require_contract().client_removal(CLIENT)
+            broker.send(f"{BASE}/bssids/1/set", "02005e000001")
+            capture = _Capture.last
+            assert capture is not None
+            await _until(lambda: capture.declared == frozenset({AP_5}), "the declared BSSID")
+            capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
+            for mac in (CLIENT, "02:00:5e:10:00:02"):
+                capture.deliver(ClientFrame(mac, AP_5, 5240, -55))
+            await _until(lambda: len(found._received) == 2, "both clients")
+            already = len(broker.published)
+            broker.drop()
+            for topic, payload in kept:
+                broker.send(topic, payload)
+            await _until(lambda: broker.sessions == 2 and any(item == (f"{BASE}/status", "online") for item in broker.published[already:]), "the session back")
+            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
+            await _until(lambda: broker.last(topics[1]) == "home" and CLIENT in found._received, "the client heard again")
+        finally:
+            stop.set()
+            await run
+        return broker, found, topics, already
+
+    async def test_a_client_removed_while_no_session_held_is_not_announced_from_memory(self) -> None:
+        # Its messages were cleared from the broker meanwhile, and the command to forget it was lost.
+        with self.assertLogs("hnc_listener.service", "INFO") as logs:
+            broker, _found, topics, already = await self.reconnected([(f"{BASE}/bssids/1", "02005e000001"),
+                                                                     (f"{BASE}/client/02005e100002/state", "home")])
+        said = [payload != "" for topic, payload in broker.published[already:] if topic == topics[0]]
+        self.assertEqual(said, [False, True], "cleared once more, then announced only once it was heard")
+        online = broker.published.index((f"{BASE}/status", "online"), already)
+        self.assertFalse(any(topic == topics[0] and payload for topic, payload in broker.published[already:online]), "never from memory")
+        self.assertTrue(any("while the broker was out of reach: count=1" in line for line in logs.output))
+        self.assertNotIn(CLIENT, "".join(logs.output))
+
+    async def test_a_broker_that_lost_everything_is_told_everything_again(self) -> None:
+        broker, found, topics, already = await self.reconnected([])
+        online = broker.published.index((f"{BASE}/status", "online"), already)
+        self.assertTrue(any(topic == topics[0] and payload for topic, payload in broker.published[already:online]))
+        self.assertEqual(len(found._received), 2)
 
     def offline_service(self, broker: _Broker) -> Service:
         """A service with its contract and a broker, whose loops do not run: the test asks for each change."""

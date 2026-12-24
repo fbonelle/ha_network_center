@@ -116,6 +116,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
     }
   }
   if ("lan" in delta.changes || "wan" in delta.changes) this.renderOverview();
+  if (this.manage) this.renderNotices();
   if (this.selection === "wan" && "wan" in delta.changes) this.renderInternetDetails();
   if (isPanelPage(this.view) || (this.manage && this.view === "conflicts")) this.renderMaintenance();
   if (this.manage) return;
@@ -143,6 +144,8 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
         row.dataset.health = status;
         const flag = row.querySelector<HTMLElement>(".explorer-flag");
         if (flag) {
+          // The name read aloud says the state too.
+          row.setAttribute("aria-label", (row.getAttribute("aria-label") ?? "").replace(" · " + flag.textContent, " · " + label));
           flag.dataset.health = status;
           flag.textContent = label;
         }

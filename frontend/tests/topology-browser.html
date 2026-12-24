@@ -69,7 +69,7 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
       identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
@@ -91,10 +91,6 @@
               {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
-        if (data?.node_id) {
-          window.removalFirst = data.node_id;
-          return {type:"form",step_id:"confirm_remove",data_schema:[]};
-        }
         if (data?.scope) {
           window.firstRuleAnswer = data.scope;
           return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
@@ -257,7 +253,27 @@
           if (window.radioRefusal) throw {code:window.radioRefusal};
           return {radios:message.radios};
         }
-        if (type === "ha_network_center/remove_ignored") {window.ignoredRemoval=message;return {removed:message.node_ids.length};}
+        // What a removal changes, as the synthetic network stands; a device answers when it is online.
+        if (type === "ha_network_center/removal_preview") {
+          window.removalReads = (window.removalReads ?? 0) + 1;
+          if (window.removalGone) throw {code:"not_found"};
+          const chosen = message.node_ids, records = window.removalNodes ?? nodes;
+          const item = node => ({node_id:node.node_id, name:node.name, seen:node.effective_status==="online" ? ["tplink_router"] : [],
+            returns:node.effective_status==="online", wireless:node.link==="wifi", observer:false, alert_rules:node.node_id==="2" ? 1 : 0,
+            bssids:node.node_type==="access_point" ? 2 : 0, network:0, ranges:false});
+          const below = (ids, depth) => records.filter(node => ids.includes(node.parent_id) && !chosen.includes(node.node_id))
+            .flatMap(node => [{...item(node), depth}, ...below([node.node_id], depth + 1)]);
+          const branch = below(chosen, 1), gone = [...chosen, ...branch.map(node => node.node_id)];
+          return {devices:[...chosen.map(id => item(records.find(node => node.node_id===id) ?? {node_id:id, name:id, effective_status:"offline"})),
+              ...message.keys.map(key => ({key, name:"Prise connectée", seen:window.removalSeen ?? [], returns:!!window.removalSeen}))],
+            branch, parents:branch.length ? records.filter(node => !gone.includes(node.node_id)).map(node => node.node_id) : [],
+            parent:records.find(node => node.node_id===chosen[0])?.parent_id ?? null, token:"removal-" + window.removalReads};
+        }
+        if (type === "ha_network_center/remove_equipment") {
+          (window.removals ??= []).push(message);
+          if (window.removalRefusal) throw {code:window.removalRefusal};
+          return {removed:message.node_ids.length + message.keys.length, returning:0, ...(window.brokerFailed ? {broker_failed:true} : {})};
+        }
         if (type === "ha_network_center/set_switch_ports") {
           window.portWrite=message;
           if (window.portRefusal) throw {code:window.portRefusal};
@@ -280,6 +296,16 @@
           window.rangeWrite=message;
           if (window.rangeRefusal) throw {code:window.rangeRefusal};
           return {dhcp_range:message.dhcp_range, static_ranges:message.static_ranges};
+        }
+        if (type === "ha_network_center/set_alerts") {
+          window.alertWrites = [...(window.alertWrites ?? []), message];
+          if (window.alertRefusal) throw {code:"unknown_recipient"};
+          const {quiet, ...changed} = message, current = {...snapshot.alert_settings};
+          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted"]) if (key in changed) current[key] = changed[key];
+          if (quiet !== undefined) [current.quiet_start, current.quiet_end] = quiet ?? [null, null];
+          snapshot.alert_settings = current;
+          publishAll({...snapshot, revision:++snapshot.revision});
+          return current;
         }
         if (type === "ha_network_center/set_address_alert") {
           window.addressAlertWrites = [...(window.addressAlertWrites ?? []), message];
@@ -1415,6 +1441,33 @@
         assert(!radioWindow.isConnected && !strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
           strip.textContent.includes("Cet appareil n’est plus dans l’inventaire."), "A message must stay once the window in front closes");
         declaring.node_type = declaredType;
+        // A device nothing sees can be removed from its record, in the window of every removal; one that
+        // is connected can only be ignored.
+        const removalInventory = panelRoot.host.networkInventory, strayRow = removalInventory.data.rows.find(item => !item.node && item.policy === "review");
+        removalInventory.record.open([strayRow.key], strayRow.key, "new_devices");
+        await settle();
+        const strayRecord = panelRoot.querySelector("dialog.inventory-record");
+        const strayFates = () => [...strayRecord.querySelectorAll(".nc-choice > label input")];
+        assert(strayFates().length===4, "A device nothing sees offers four answers: "+strayRecord.textContent);
+        strayFates()[3].click();
+        strayRecord.querySelector(".nc-dialog-footer [data-kind=danger]").click();
+        await settle();
+        const strayWindow = panelRoot.querySelector("dialog.nc-removal-window");
+        assert(strayWindow?.open && /Tout ce que Centre réseau en connaît est effacé/.test(strayWindow.textContent) && /Appareil découvert/.test(strayWindow.textContent),
+          "Removing a discovered device opens the same window: "+strayWindow?.textContent);
+        strayWindow.querySelector(".nc-dialog-footer [data-kind=destructive]").click();
+        await settle();
+        assert(!strayWindow.isConnected && !strayRecord.open && window.removals.at(-1).keys.join()===strayRow.key && !("branch" in window.removals.at(-1)),
+          "Once removed, the device gives way to the next one, or its record closes: "+JSON.stringify(window.removals.at(-1)));
+        window.removalSeen = ["wifi_listener"];
+        removalInventory.remove(strayRow);
+        await settle();
+        const seenWindow = panelRoot.querySelector("dialog.nc-removal-window");
+        assert(!seenWindow.querySelector("[data-kind=destructive]") && /Vu par : /.test(seenWindow.textContent) &&
+          seenWindow.querySelector(".nc-dialog-footer [data-kind=primary]").textContent==="Ignorer", "A connected device can only be ignored: "+seenWindow.textContent);
+        seenWindow.querySelector(".nc-dialog-close").click();
+        window.removalSeen = undefined;
+        await settle();
         // Several new devices open their category, whatever category was in view.
         inventoryAction(/^Configurés · /).click();
         await followed(linked("", "new_devices"));
@@ -1704,8 +1757,8 @@
         inventoryAction(/^Nouveaux · 1$/).click();
         await settle();
         networkInventory.querySelector("[data-item]").click();
-        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===3 &&
-          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer three answers, Add first");
+        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===4 &&
+          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer four answers, Add first");
         assert(recordDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="observe","A new device must default to observe");
         recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
         recordAction(/^Ajouter$/).click();
@@ -1943,18 +1996,87 @@
         equipmentRow(3).click();
         equipmentRow(2).click();
         assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
-        // One selected record can be removed from the bar: the native removal opens on it.
-        equipmentRow(3).click();
-        assert(!barActions().some(b=>b.textContent==="Retirer…"), "Removal from the bar is for a single record");
-        equipmentRow(3).click();
-        barActions().find(b=>b.textContent==="Retirer…").click();
+        // Removal: the window says what goes and what lies below, waits for the answer that says what
+        // becomes of it, then sends one request.
+        const removalWindow = () => panelRoot.querySelector("dialog.nc-removal-window");
+        const removalText = () => removalWindow().textContent.replace(/\s+/g," ");
+        const removalAct = () => removalWindow().querySelector('.nc-dialog-footer [data-kind="destructive"]');
+        const removalOpen = async () => { barActions().find(b=>b.textContent==="Supprimer…").click(); await settle(); };
+        window.removalNodes = [
+          {node_id:"0", name:devices[0], node_type:"router", effective_status:"online"},
+          {node_id:"1", name:devices[1], node_type:"access_point", parent_id:"0", link:"wired", effective_status:"offline"},
+          {node_id:"3", name:devices[3], node_type:"switch", parent_id:"1", link:"wired", effective_status:"offline"},
+          {node_id:"2", name:devices[2], parent_id:"3", link:"wifi", effective_status:"online"}];
+        publishAll({...snapshot, revision: 8501, nodes: window.removalNodes.map(node => ({...nodes[+node.node_id], ...node}))});
         await settle();
-        const removal = panelRoot.querySelector("dialog.panel-options");
-        assert(removal?.open && window.optionsTarget==="remove_node" && window.removalFirst==="2",
-          "Removing the selected record must open the native removal on that record");
-        removal.querySelector("footer button").click();
+        for (const row of [0, 1, 2, 3]) if (equipmentRow(row).checked) equipmentRow(row).click();
+        equipmentRow(1).click();
+        window.removalReads = 0;
+        window.removals = [];
+        const removalFocus = barActions().find(b=>b.textContent==="Supprimer…");
+        removalFocus.focus();
+        await removalOpen();
+        assert(removalWindow().open && removalWindow().querySelector(".nc-dialog-title").textContent==="Supprimer " + devices[1] &&
+          /Dessous : 2 équipements · 2 niveaux/.test(removalText()) && /2 BSSID déclarés/.test(removalText()) &&
+          removalWindow().querySelectorAll(".nc-removal-list li").length===2, "The window must name every device below: "+removalText());
+        assert(!removalWindow().querySelector("input:checked") && removalAct().disabled && /Dites d’abord quoi faire/.test(removalText()),
+          "Nothing is chosen in advance, and the removal waits for the answer");
+        removalWindow().querySelector('input[value="attach"]').click();
+        assert(removalWindow().querySelector(".nc-choice select").value==="0" && !removalAct().disabled &&
+          panelRoot.activeElement===removalWindow().querySelector('input[value="attach"]') &&
+          removalText().includes("passe sous " + devices[0]) && removalText().includes("reste sous " + devices[3]),
+          "Attaching proposes the device just above and says where each one goes: "+removalText());
+        const nowhere = removalWindow().querySelector(".nc-choice select");
+        nowhere.value = "";
+        nowhere.dispatchEvent(new Event("change"));
+        assert(removalText().includes("reste sans rattachement"), "A device may be left without a parent");
+        removalWindow().querySelector('input[value="remove"]').click();
+        assert(removalAct().textContent==="Supprimer les 3" && /3 fiches/.test(removalText()) && /1 règle d’alerte/.test(removalText()) &&
+          /redécouvert/.test(removalText()) && removalText().includes("De retour aussitôt par la découverte : " + devices[2]),
+          "Removing the branch counts what goes and names what is found again: "+removalText());
+        // The network changed meanwhile: the reason is told and the window is read again, the answer kept.
+        window.removalRefusal = "settings_changed";
+        removalAct().click();
         await settle();
-        assert(!removal.open, "The removal must close when cancelled");
+        assert(removalWindow().open && /Le réseau a changé entre-temps/.test(removalText()) && window.removals.at(-1).token==="removal-1" &&
+          window.removalReads===2 && removalWindow().querySelector('input[value="remove"]').checked, "A change must read the window again: "+removalText());
+        window.removalRefusal = "unauthorized";
+        removalAct().click();
+        await settle();
+        assert(/Rien n’a été supprimé/.test(removalText()) && window.removalReads===2, "Another refusal reads nothing again");
+        window.removalRefusal = undefined;
+        removalWindow().querySelector('input[value="attach"]').click();
+        removalAct().click();
+        await settle();
+        assert(!removalWindow() && JSON.stringify(window.removals.at(-1))===JSON.stringify({type:"ha_network_center/remove_equipment", node_ids:["1"], keys:[],
+          token:"removal-2", branch:"attach", parent_id:null}) && panelRoot.textContent.includes("1 équipement supprimé."),
+          "One request removes the device and says what becomes of the others: "+JSON.stringify(window.removals.at(-1)));
+        // Several at once: one line each, and a device still answering can be ignored instead only alone.
+        equipmentRow(3).click();
+        await removalOpen();
+        assert(removalWindow().querySelector(".nc-dialog-title").textContent==="Supprimer 2 équipements" && removalText().includes(devices[1]) &&
+          !removalWindow().querySelector('.nc-dialog-footer [data-kind="secondary"]'), "A selection is named line by line: "+removalText());
+        removalWindow().querySelector('.nc-dialog-footer [data-kind="quiet"]').click();
+        await settle();
+        assert(!removalWindow() && window.removals.length===3, "Cancelling removes nothing");
+        equipmentRow(1).click();
+        await removalOpen();
+        assert(/Connecté en ce moment/.test(removalText()) && /TP-Link|tplink/i.test(removalText()), "A device that answers says who sees it: "+removalText());
+        [...removalWindow().querySelectorAll(".nc-dialog-footer button")].find(b=>b.textContent==="Ignorer plutôt").click();
+        await settle();
+        assert(!removalWindow() && window.bulkUpdate.tracking==="ignore" && window.bulkUpdate.node_ids.join()==="2", "It can be ignored instead");
+        // What cannot be read offers no removal.
+        window.removalGone = true;
+        await removalOpen();
+        assert(!removalAct() && /n’est plus dans la liste/.test(removalText()), "Without its impact nothing can be removed: "+removalText());
+        removalWindow().querySelector(".nc-dialog-close").click();
+        window.removalGone = undefined;
+        await settle();
+        equipmentRow(3).click();
+        publishAll({...snapshot, revision: 8502, nodes: nodes.map(node => node.node_id==="3" ? {...node, node_type:"switch", setup:{tracking:"observe"}} : node)});
+        await settle();
+        window.removalNodes = undefined;
+        for (const row of [0, 1, 2, 3]) if (equipmentRow(row).checked !== (row === 2)) equipmentRow(row).click();
         barActions().find(b=>b.textContent==="Rattacher à…").click();
         const moveDialog = panelRoot.querySelector("dialog.workshop-dialog");
         const moveParent = moveDialog.querySelector("select");
@@ -2502,19 +2624,25 @@
         assert(staleIgnored?.querySelector("p").textContent.replace(/\s/g," ")==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
           "The ignored records no longer seen must be counted: "+staleIgnored?.textContent);
         staleIgnored.querySelector("button").click();
-        const staleDialog = panelRoot.querySelector("dialog.workshop-dialog");
-        const staleTicks = [...staleDialog.querySelectorAll(".nc-stale-list input")];
-        const staleRemove = () => [...staleDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
-        assert(staleDialog.open && staleTicks.map(tick=>tick.checked).join()==="true,false" && staleRemove().textContent==="Retirer 1 fiche" &&
-          /Home Assistant la liste encore/.test(staleDialog.querySelectorAll(".nc-stale-list small")[1].textContent) &&
-          /^vue pour la dernière fois le 2 oct\.? 2026$/.test(staleDialog.querySelectorAll(".nc-stale-list small")[0].textContent),
-          "A record Home Assistant still lists must not be ticked in advance: "+staleDialog.querySelector(".nc-stale-list").textContent);
-        staleTicks[0].click();
-        assert(staleRemove().disabled, "Nothing ticked leaves nothing to remove");
-        staleTicks[0].click();
-        staleRemove().click();
         await settle();
-        assert(!staleDialog.open && window.ignoredRemoval.node_ids.join()==="old1", "Only the ticked record is removed: "+JSON.stringify(window.ignoredRemoval));
+        const staleTicks = () => [...removalWindow().querySelectorAll(".nc-stale-list input")];
+        assert(staleTicks().map(tick=>tick.checked).join()==="true,true" && removalAct().textContent==="Supprimer les 2" &&
+          /^vue pour la dernière fois le 2 oct\.? 2026$/.test(removalWindow().querySelectorAll(".nc-stale-list small")[0].textContent),
+          "Every ignored record is offered, ticked: "+removalText());
+        staleTicks()[1].click();
+        assert(removalAct().disabled, "Nothing can be sent until the choice left is read again");
+        await settle();
+        staleTicks()[0].click();
+        await settle();
+        assert(removalAct().disabled, "Nothing ticked leaves nothing to remove");
+        staleTicks()[0].click();
+        await settle();
+        window.brokerFailed = true;
+        removalAct().click();
+        await settle();
+        window.brokerFailed = undefined;
+        assert(!removalWindow() && window.removals.at(-1).node_ids.join()==="old1" &&
+          panelRoot.textContent.includes("n’ont pas encore pu être effacés du serveur MQTT"), "Only the ticked record is removed: "+JSON.stringify(window.removals.at(-1)));
         // A switch declares its ports in a window; its record shows those in use, and an equipment the capacity of its path.
         const portNodes = findingNodes.map(node => node.node_id==="sw1" ? {...node, ports:{count:4, used:2, plugged:2, speed_mbps:1000, uplink_port:1}}
           : node.node_id===findingNodes[2].node_id ? {...node, parent_id:"sw1", link:"wired", speed_mbps:1000,
@@ -2851,7 +2979,7 @@
           wifiView.querySelectorAll('.wifi-signal[data-level="weak"] .signal-bar-empty').length===2,
           "A tile must show the signal of its client, its level and what the radio negotiated: "+signals.join("|"));
         // The figure is readable without a pointer, and the three levels are explained once.
-        const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-line .wifi-dbm")?.textContent ?? "-");
+        const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal .wifi-dbm")?.textContent ?? "-");
         assert(figuresOf.join("|")==="-|−58 dBm|−76 dBm" &&
           wifiView.querySelector(".wifi-tools .wifi-legend").textContent==="Bon à partir de −60 dBm, correct jusqu’à −70 dBm, faible en dessous.",
           "A tile must write its signal in dBm and the view must explain the levels: "+figuresOf.join("|"));
@@ -3014,11 +3142,11 @@
         configTab.click();
         await settle();
         assert(!configPage.hidden && adminPage.hidden && configTab.getAttribute("aria-pressed") === "true", "Configuration did not open");
-        // Five sections in a fixed order, each with its summary; one section shown at a time.
+        // Seven sections in a fixed order, each with its summary; one section shown at a time.
         const settingsTab = name => configPage.querySelector('.nc-settings-list [data-section="'+name+'"]');
         const settingsPanel = name => configPage.querySelector('.nc-settings-panel[data-section="'+name+'"]');
         const settings = [...configPage.querySelectorAll(".nc-settings-list button")].map(button => button.dataset.section);
-        assert(settings.join() === "operation,supervision,thresholds,discovery,sources,display" &&
+        assert(settings.join() === "operation,supervision,alerts,thresholds,discovery,sources,display" &&
           configPage.querySelector(".operation > h3 .section-name").textContent === "Fonctionnement du réseau", `Unexpected configuration sections ${settings}`);
         // Configuration › Supervision shows the published values and saves them at once.
         const supervision = settingsPanel("supervision").querySelector(":scope > details");
@@ -3038,7 +3166,7 @@
         const settingsSearch = configPage.querySelector('.nc-settings-nav input[type="search"]');
         settingsSearch.value = "Destinataires";
         settingsSearch.dispatchEvent(new Event("input"));
-        assert(settingsTab("discovery").getAttribute("aria-selected")==="true" && settingsTab("display").hidden,
+        assert(settingsTab("alerts").getAttribute("aria-selected")==="true" && !settingsTab("discovery").hidden && settingsTab("display").hidden,
           "A search must open the section that holds the setting");
         settingsSearch.value = "";
         settingsSearch.dispatchEvent(new Event("input"));
@@ -3209,7 +3337,7 @@
         assert(absentListener.hidden, "The search must hide the block it does not match");
         sourceFilter.value = ""; sourceFilter.dispatchEvent(new Event("input"));
         delete window.listenerRows;
-        const switches = [...configPage.querySelectorAll('input[data-control]')];
+        const switches = [...configPage.querySelectorAll('.network-switches input[data-control]')];
         // Nine switches, the probes last: the sweep, reverse DNS, then the three identification probes,
         // all off until an administrator turns them on.
         const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
@@ -3281,6 +3409,8 @@
         window.controlWrites = writesBeforeWindow;
         if (sectionBefore) settingsTab(sectionBefore).click();
         await settle();
+        settingsTab("discovery").click();
+        await settle();
         const addRecipient = discovery.querySelector("fieldset select");
         choose(addRecipient,"notify.demo");
         await settle();
@@ -3302,8 +3432,8 @@
         await settle();
         assert(!flowDialog.open && window.flowMethod==="POST","WAN form did not save");
         // Alert rules: listed in the order they apply, each opening its own native form.
-        settingsTab("supervision").click();
-        const ruleItems = [...settingsPanel("supervision").querySelectorAll(":scope > .alert-rules li button")];
+        settingsTab("alerts").click();
+        const ruleItems = [...settingsPanel("alerts").querySelectorAll(".alert-rules li button")];
         assert(ruleItems.length===2 && ruleItems[0].textContent.includes("Leaf") && ruleItems[0].textContent.includes("Demo")
           && /5\smin/.test(ruleItems[0].textContent) && /Removed from Home Assistant|Supprimé de Home Assistant/.test(ruleItems[1].textContent)
           && ruleItems[1].textContent.includes("22:00–07:00"),"Alert rules must be listed with their scope, delay, recipient and quiet hours");
@@ -3469,37 +3599,72 @@
         await settle();
         assert(window.__thresholdCalls[1].values.signal_good_dbm===-60 && settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
           "Restored defaults must be saved: "+JSON.stringify(window.__thresholdCalls[1]));
-        settingsTab("supervision").click();
+        // Configuration › Alerts: who is told and when, then what is told without a rule, each saved as it changes.
+        settingsTab("alerts").click();
         await settle();
-        // Under the alert rules: a recipient can be tested and the last send is reported.
-        const delivery = settingsPanel("supervision").querySelector(".nc-delivery");
-        choose(delivery.querySelector("select"), "notify.demo");
-        [...delivery.querySelectorAll("button")].find(b=>b.textContent==="Envoyer un essai").click();
+        const alertsPage = settingsPanel("alerts"), control = name => alertsPage.querySelector('[data-control="'+name+'"]');
+        assert(settingsTab("alerts").querySelector("small").textContent==="Aucun destinataire" && !control("test") &&
+          [...alertsPage.querySelectorAll("h4 .nc-save-mode")].map(label=>label.dataset.mode).join()==="now,now" &&
+          control("outage").getAttribute("aria-checked")==="true" && control("internet").getAttribute("aria-checked")==="true" &&
+          control("address").getAttribute("aria-checked")==="false" && control("outage-minutes").value==="5" && control("internet-minutes").value==="2",
+          "The alerts must start as the integration sets them: "+alertsPage.textContent);
+        assert(alertsPage.textContent.includes("Aucun capteur de l’accès Internet n’est encore choisi (Configuration › Sources réseau)"),
+          "An Internet alert nothing can raise must say so");
+        publishAll({...snapshot, revision:++snapshot.revision, wan:{status:"online", quality:{}, metrics:{}, line_entities:[]}});
         await settle();
-        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(delivery.textContent),
-          "A test send must reach the integration and report its outcome");
-        // The alert on a backbone address change: off by default, its recipient editable meanwhile.
-        const addressAlert = settingsPanel("supervision").querySelector(".nc-address-alert");
-        const alertSwitch = () => addressAlert.querySelector('[role="switch"]');
-        assert(addressAlert.querySelector("h4").textContent==="Changement d’adresse de l’ossature ✓S’applique tout de suite" &&
-          alertSwitch().getAttribute("aria-checked")==="false" && addressAlert.querySelector("select").value==="" &&
-          addressAlert.querySelector("select option").textContent==="Notification persistante de Home Assistant",
-          "The address alert must be off by default, as a persistent notification: "+addressAlert.textContent);
-        alertSwitch().click();
+        assert(!alertsPage.textContent.includes("Aucun capteur") && alertsPage.textContent.includes("À la coupure si le téléphone est joignable"), "A chosen sensor must end the warning");
+        choose(control("add"), "notify.demo");
         await settle();
-        choose(addressAlert.querySelector("select"), "notify.demo");
+        choose(control("quiet-start"), "22:00");
         await settle();
-        assert(JSON.stringify(window.addressAlertWrites)===JSON.stringify([{type:"ha_network_center/set_address_alert", enabled:true},
-          {type:"ha_network_center/set_address_alert", target:"notify.demo"}]) && alertSwitch().getAttribute("aria-checked")==="true" &&
-          addressAlert.querySelector("select").value==="notify.demo",
-          "Each part of the address alert must be saved on its own and shown as stored: "+JSON.stringify(window.addressAlertWrites));
-        window.addressAlertRefusal = true;
-        alertSwitch().click();
+        assert(window.alertWrites.length===1, "One silent hour alone must wait for the other");
+        choose(control("quiet-end"), "07:00");
         await settle();
-        assert(alertSwitch().getAttribute("aria-checked")==="true" &&
+        control("outage-minutes").value = "0";
+        control("outage-minutes").dispatchEvent(new Event("change"));
+        await settle();
+        assert(control("outage-minutes").value==="5" && window.alertWrites.length===2 && /entre 1\smin et 1\s440\smin/.test(panelRoot.querySelector(".nc-toast")?.textContent),
+          "A delay out of its range must be refused in words and give its value back: "+panelRoot.querySelector(".nc-toast")?.textContent);
+        control("outage-minutes").value = "8";
+        control("outage-minutes").dispatchEvent(new Event("change"));
+        await settle();
+        control("internet").focus();
+        control("internet").click();
+        await settle();
+        assert(panelRoot.activeElement===control("internet") && control("internet-minutes").disabled, "The switch just used must keep the focus, and its delay wait for it");
+        assert(JSON.stringify(window.alertWrites.map(({type, ...change}) => change))===JSON.stringify([{targets:["notify.demo"]}, {quiet:["22:00","07:00"]},
+          {outage_minutes:8}, {internet:false}]) && settingsTab("alerts").querySelector("small").textContent==="Demo · silence 22:00–07:00",
+          "Each alert setting must be saved on its own: "+JSON.stringify(window.alertWrites)+" / "+settingsTab("alerts").textContent);
+        control("important").click();
+        assert(control("important").getAttribute("aria-expanded")==="true" && alertsPage.querySelectorAll(".nc-todo-list li").length===1, "The important equipment must be named on demand");
+        choose(control("quiet-start"), "");
+        await settle();
+        assert(window.alertWrites.at(-1).quiet===null && control("quiet-end").value==="", "No start must mean no silent hours");
+        window.alertRefusal = true;
+        control("outage").click();
+        await settle();
+        assert(control("outage").getAttribute("aria-checked")==="true" &&
           panelRoot.querySelector(".nc-toast")?.textContent.includes("Le réglage n’a pas pu être enregistré."),
           "A refused setting must be shown as it is stored, with its refusal: "+panelRoot.querySelector(".nc-toast")?.textContent);
-        window.addressAlertRefusal = false;
+        window.alertRefusal = false;
+        control("test").click();
+        await settle();
+        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(alertsPage.textContent),
+          "A test send must reach every recipient and report its outcome");
+        control("address").click();
+        await settle();
+        publishAll({...snapshot, revision:++snapshot.revision, address_alert:{enabled:true, target:"notify.demo"}});
+        await settle();
+        assert(control("address").getAttribute("aria-checked")==="true" && alertsPage.textContent.includes("Cette alerte va à Demo."), "A recipient of its own must be told");
+        snapshot.address_alert = {enabled:true, target:"notify.demo"};
+        control("address-common").click();
+        await settle();
+        assert(JSON.stringify(window.addressAlertWrites)===JSON.stringify([{type:"ha_network_center/set_address_alert", enabled:true},
+          {type:"ha_network_center/set_address_alert", target:null}]) && !control("address-common"),
+          "The address alert must be saved on its own and give up its own recipient: "+JSON.stringify(window.addressAlertWrites));
+        alertsPage.querySelector(".recipient-chip button").click();
+        await settle();
+        assert(window.alertWrites.at(-1).targets.length===0 && !alertsPage.querySelector(".recipient-chip"), "A recipient must be removable");
         // Configuration › Display stores the animation switch for the whole integration.
         settingsTab("display").click();
         const display = settingsPanel("display").querySelector(":scope > details");

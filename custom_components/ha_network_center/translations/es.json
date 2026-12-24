@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Probablemente una interfaz de {name}"
     },
+    "new_device_known": {
+      "message": "Probablemente {name}, ya conocido: mismo nombre, nueva dirección MAC privada"
+    },
     "new_device_private": {
       "message": "Dirección MAC privada: puede ser un equipo que ya conoce"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Ver los equipos nuevos"
+    },
+    "alert_down": {
+      "message": "{name} ya no responde"
+    },
+    "alert_downs": {
+      "message": "{count} dispositivos ya no responden"
+    },
+    "alert_back": {
+      "message": "{name} vuelve a responder"
+    },
+    "alert_backs": {
+      "message": "{count} dispositivos vuelven a responder"
+    },
+    "alert_was": {
+      "message": "{name} estuvo ausente {duration}"
+    },
+    "alert_changes": {
+      "message": "{count} cambios en la red"
+    },
+    "alert_morning": {
+      "message": "Esta mañana: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Fin de las horas de silencio: {title}"
+    },
+    "alert_since": {
+      "message": "Desde las {time}"
+    },
+    "alert_under": {
+      "message": "bajo {parent}"
+    },
+    "alert_behind": {
+      "message": "dispositivos detrás: {count}"
+    },
+    "alert_absent": {
+      "message": "Ausente {duration}, de {start} a {end}"
+    },
+    "alert_from_to": {
+      "message": "De {start} a {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} no responde desde las {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} vuelve a responder desde las {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} estuvo ausente {duration}, de {start} a {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internet está cortado"
+    },
+    "alert_internet_back": {
+      "message": "Internet ha vuelto"
+    },
+    "alert_internet_lan": {
+      "message": "La red de casa funciona."
+    },
+    "alert_internet_was": {
+      "message": "Corte de {duration}, de {start} a {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Internet estuvo cortado {duration}, de {start} a {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internet está cortado desde las {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Mientras tanto:"
+    },
+    "alert_late": {
+      "message": "enviado con retraso"
+    },
+    "alert_more": {
+      "message": "… y {count} más"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} h {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} h"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}/{month} {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Demora en minutos (0 = desactivada). Ejemplo: NAS 5, cortacésped 1440.",
-              "absence_notify_target": "Deja vacío para una notificación persistente en Home Assistant."
+              "absence_notify_target": "Deja vacío para usar los destinatarios comunes (Configuración › Alertas)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "La supervisión de Centro de red dejó de actualizarse",
       "description": "Una lectura inesperada interrumpió la actualización de la supervisión ({error} en {location}). Se conserva el último estado publicado y la integración reintenta cada 5 segundos. Activa el registro de depuración de Centro de red e informa del problema si persiste. Este aviso desaparece cuando una actualización tiene éxito."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant ya no puede escribir en su disco",
+      "description": "El disco de Home Assistant está lleno o es de solo lectura. Las alertas de Centro de red siguen saliendo, pero los ajustes y el historial ya no se guardan, y lo cambiado desde entonces se perderá en el próximo reinicio. Libere espacio o revise el disco. Este aviso desaparece en cuanto se pueda volver a escribir."
     }
   }
 }

@@ -9,15 +9,10 @@ from custom_components.ha_network_center.stored_records import (
     decode_address_state,
     decode_list,
     decode_pending_change,
-    decode_queued_alert,
 )
 
 LINE = {"kind": "discovery_run", "change_id": "c1", "occurred_at": "2026-12-20T10:00:00+00:00", "key": "entry", "name": "",
         "sources": ["dhcp"], "count": 41, "facts": {"found": 2}}
-ABSENCE = {"origin": None, "node": "n1", "elapsed": None, "at": "2026-12-20T10:00:00+00:00", "source": "ping", "minutes": 10,
-           "target": "notify.phone", "recovery": False, "quiet": False, "phase": "ready"}
-GROUP = {"kind": "group", "target": None, "notification_id": "id", "purpose": "address", "origin": "address", "title": "Router",
-         "message": "192.0.2.1 → 192.0.2.2", "at": "2026-12-20T10:00:00+00:00", "phase": "sending"}
 
 
 class PendingChangeTests(TestCase):
@@ -43,32 +38,6 @@ class PendingChangeTests(TestCase):
         self.assertEqual(decode_list([LINE, {"kind": "x"}, LINE], lambda raw: decode_pending_change(raw, KINDS)), ([LINE, LINE], 1))
         self.assertEqual(decode_list(None, lambda raw: raw), ([], 0), "nothing stored is nothing to set aside")
         self.assertEqual(decode_list({"a": 1}, lambda raw: raw), ([], 1), "a document of the wrong shape is set aside whole")
-
-
-class QueuedAlertTests(TestCase):
-    def test_both_kinds_of_notification_read_back_as_written(self):
-        self.assertEqual(decode_queued_alert(ABSENCE, {"n1"}), ABSENCE)
-        self.assertEqual(decode_queued_alert(GROUP, ()), GROUP)
-        self.assertEqual(decode_queued_alert({**ABSENCE, "elapsed": 3600.5, "failures": 2}, {"n1"})["failures"], 2)
-
-    def test_an_absence_alert_needs_its_equipment_and_fields_of_the_right_type(self):
-        for broken in ({**ABSENCE, "node": "gone"}, {**ABSENCE, "minutes": "10"}, {**ABSENCE, "minutes": True},
-                       {**ABSENCE, "elapsed": "1h"}, {**ABSENCE, "elapsed": float("nan")}, {**ABSENCE, "phase": "sent"},
-                       {**ABSENCE, "phase": ["ready"]}, {**ABSENCE, "phase": {}}, {**ABSENCE, "node": ["n1"]}, {**GROUP, "kind": ["group"]},
-                       {**ABSENCE, "recovery": "yes"}, {**ABSENCE, "target": 3}, {**ABSENCE, "failures": "2"},
-                       {k: v for k, v in ABSENCE.items() if k != "source"}):
-            self.assertIsNone(decode_queued_alert(broken, {"n1"}), broken)
-
-    def test_a_rule_notification_needs_its_text_and_a_known_purpose(self):
-        for broken in ({**GROUP, "title": None}, {**GROUP, "purpose": "sms"}, {**GROUP, "origin": 4},
-                       {k: v for k, v in GROUP.items() if k != "message"}):
-            self.assertIsNone(decode_queued_alert(broken, ()), broken)
-        older = {k: v for k, v in GROUP.items() if k not in ("purpose", "origin")}
-        self.assertEqual(decode_queued_alert(older, ()), older, "a notification queued by an earlier version is still sent")
-
-    def test_a_field_a_later_version_added_is_left_out_and_the_alert_kept(self):
-        self.assertEqual(decode_queued_alert({**ABSENCE, "channel": "push"}, {"n1"}), ABSENCE)
-        self.assertEqual(decode_queued_alert({**GROUP, "channel": "push"}, ()), GROUP)
 
 
 class AddressStateTests(TestCase):

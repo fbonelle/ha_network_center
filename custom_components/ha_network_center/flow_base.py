@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, cast
 from uuid import UUID
 
@@ -87,7 +87,7 @@ class FlowBase(config_entries.OptionsFlow):
             state.state in ("unknown", "unavailable") and unit is None
         )
 
-    def _apply_graph(self, records: list[dict[str, Any]], raw_observer: str | None) -> None:
+    def _apply_graph(self, records: list[dict[str, Any]], raw_observer: str | None, options: Mapping[str, Any] | None = None) -> None:
         entry = self.config_entry
         records = keyed(records)
         topology = parse_nodes(records)
@@ -99,6 +99,6 @@ class FlowBase(config_entries.OptionsFlow):
             raise ValueError("Configuration update already in progress")
         self.hass.config_entries.async_update_entry(entry, data={
             **entry.data, "nodes": records, "observer_node_id": raw_observer,
-        })
+        }, options=entry.options if options is None else options)
         if runtime is not None:
             runtime.update_topology(topology, observer)

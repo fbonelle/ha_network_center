@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.12"
+VERSION = "2026.12.3.13"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -88,6 +88,10 @@ BACKBONE_IP_ALERT_TARGET = "backbone_ip_alert_target"
 # Networks the clients report for an access point that an administrator refused to declare:
 # each is ``[node_id, ssid, bssid or None]`` and is no longer proposed until the refusal is withdrawn.
 REFUSED_PROPOSALS = "refused_wifi_proposals"
+# The new devices answered to be another one than a known equipment: record identifier → their MAC addresses.
+KNOWN_REFUSED = "known_refused"
+# How many of them are kept per equipment: the oldest leaves first.
+MAX_KNOWN_REFUSED = 64
 # The findings about the protection of the Wi-Fi networks an administrator marked as seen.
 WIFI_SECURITY_SEEN = "wifi_security_seen"
 # The fields of a record that name the entities it reads: losing one is told, and repaired when it can be.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -14,8 +14,17 @@ if TYPE_CHECKING:
 
 
 
-def effective_rule(node: Node, rules: Mapping[str, Any], organization: Mapping[str, Any], network: Any) -> tuple[Node, str | None]:
-    """Individual, then label in stable ID order, then area, then router."""
+# The scope of an equipment no rule covers, told as one of the important ones.
+DEFAULT_SCOPE = "default"
+
+
+def effective_rule(node: Node, rules: Mapping[str, Any], organization: Mapping[str, Any], network: Any,
+                   default: int | None = None) -> tuple[Node, str | None]:
+    """Individual, then label in stable ID order, then area, then router, then ``default``.
+
+    ``default`` is the delay, in minutes, of an important equipment no rule covers. The delay
+    of the record itself, zero included, always wins.
+    """
     scopes = [f"device:{node.node_id}"] + [f"label:{label}" for label in sorted(organization.get("label_ids", ()))]
     scopes.extend((f"area:{organization.get('area_id')}", f"network:{network}"))
     for scope in scopes:
@@ -25,6 +34,8 @@ def effective_rule(node: Node, rules: Mapping[str, Any], organization: Mapping[s
             return replace(node, absence_alert_minutes=rule["minutes"],
                            absence_notify_target=rule.get("target"),
                            absence_notify_recovery=rule.get("recovery", False)), scope
+    if default and not node.individual_delay and not node.absence_alert_minutes:
+        return replace(node, absence_alert_minutes=default, absence_notify_recovery=True), DEFAULT_SCOPE
     return node, None
 
 
@@ -86,6 +97,14 @@ class DailyDigests:
                               and type(v) is int and v > 0}
                     if values:
                         self.rows.setdefault(scope, {})[day] = values
+
+    def forget_removed(self, present: Collection[str]) -> None:
+        """Drop the counters of the equipment that is no longer in the topology."""
+        gone = [scope for scope in self.rows if scope.partition(":")[0] in ("device", "network") and scope.partition(":")[2] not in present]
+        for scope in gone:
+            del self.rows[scope]
+        if gone:
+            self.store.async_delay_save(lambda: self.rows, 1)
 
     def record(self, scope: str, kind: str, day: str) -> None:
         row = self.rows.setdefault(scope, {}).setdefault(day, {})

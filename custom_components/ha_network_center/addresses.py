@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import probatio as vol
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
@@ -75,7 +76,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 # The fields of the observed state that move at every reading without changing what the panel shows.
-_READING_TIMES = frozenset({"ip_at", "seen_at"})
+_READING_TIMES = frozenset({"ip_at", "seen_at", "mac_seen"})
 JOURNAL_KINDS = ("ip_changed", "identity_updated", "announced_name_changed", "bssid_learned", "entities_withdrawn",
                  "discovery_failed", "interrogation_requested")
 # The optional entities that only a Wi-Fi client can fill.
@@ -145,6 +146,8 @@ class AddressMonitor(Interruptible):
         self.unknown: list[dict[str, str]] = []
         self.readings = 0
         self.sweep_limited = False
+        # The addresses the last sweep asked, empty while it is off: the ARP table then tells who answers now.
+        self.swept: frozenset[str] = frozenset()
         self.resolver: str | None = None
         # The counts of reverse DNS's last questions and when they were asked, kept across restarts.
         self.reverse_counts: dict[str, float] | None = None
@@ -303,6 +306,7 @@ class AddressMonitor(Interruptible):
             self.networks = tuple(sorted({interface.network for interface in host_interfaces(adapters)},
                                          key=lambda item: (int(item.network_address), item.prefixlen)))
         self.sweep_limited = False
+        self.swept = frozenset()
         if not self.entry.options.get(ADDRESS_SWEEP):
             return [], "off"
         if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) or adapters is None:
@@ -313,6 +317,7 @@ class AddressMonitor(Interruptible):
         targets, state, self.sweep_limited = sweep_plan(adapters, sweep_scope(records, self.networks, known))
         if targets:
             sent = await resolve_addresses(targets)
+            self.swept = frozenset(targets)
             _LOGGER.debug("Address sweep finished: addresses=%d, sent=%d", len(targets), sent)
         return targets, state
 
@@ -334,7 +339,9 @@ class AddressMonitor(Interruptible):
             if self.closed or runtime is None:
                 return
             self.stage = "inventory"
-            rows = presentation(preview(self.hass, self.entry, neighbors), include_optional=True)["rows"]
+            inventory = preview(self.hass, self.entry, neighbors)
+            await runtime.inventory_monitor.follow_removed(inventory)
+            rows = presentation(inventory, include_optional=True)["rows"]
             swept = sweep_status(state, targets, neighbors, rows, self.sweep_limited)
             self._publish_sweep(swept)
             self.unknown = unknown_devices(rows)
@@ -571,8 +578,7 @@ class AddressMonitor(Interruptible):
                 state["trackers"] = trackers
             else:
                 state.pop("trackers", None)
-            macs = sorted(row["macs"])
-            if macs and not row.get("conflict") and set(macs) > set(record.get("mac_addresses", ())):
+            if macs := self._note_macs(state, row, record, now):
                 changed[key]["mac_addresses"] = macs
             if key in wanted:
                 if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp):
@@ -747,6 +753,24 @@ class AddressMonitor(Interruptible):
         return item
 
     @staticmethod
+    def _note_macs(state: dict[str, Any], row: Mapping[str, Any], record: Mapping[str, Any], now: float) -> list[str]:
+        """Keep when each MAC address of an equipment was last seen; return its addresses when the row completes them.
+
+        A former address the administrator took out stays out, unless something sees it again. The
+        first reading of an address is a starting point: what was never seen is counted from it.
+        """
+        seen = {mac for source in (row, *row.get("reports", ())) for mac in source.get("macs_now", ())}
+        if left_out := [mac for mac in state.get("left_out", ()) if mac not in seen]:
+            state["left_out"] = left_out
+        else:
+            state.pop("left_out", None)
+        own, found = set(record.get("mac_addresses", ())), set(row["macs"]).difference(left_out)
+        complete = sorted(found) if not row.get("conflict") and found > own else []
+        times = state.get("mac_seen", {})
+        state["mac_seen"] = {mac: now if mac in seen else times.get(mac, now) for mac in complete or own}
+        return complete
+
+    @staticmethod
     def _note_presence(state: dict[str, Any], row: Mapping[str, Any], now: float) -> None:
         """Keep when a source last saw the equipment, and since when one lists it without its address."""
         state.setdefault("known_since", now)
@@ -870,6 +894,37 @@ class AddressMonitor(Interruptible):
                     # The address plan is published with the snapshot.
                     runtime.request_refresh(None)
             return len(done)
+
+    async def leave_out(self, node: str, macs: Collection[str]) -> None:
+        """Keep former addresses out of a record: the next readings do not give them back while nothing sees them."""
+        state = self.nodes.setdefault(node, {})
+        state["left_out"] = sorted({*state.get("left_out", ()), *macs})
+        state["mac_seen"] = {known: at for known, at in state.get("mac_seen", {}).items() if known not in macs}
+        await self._save_erased()
+
+    async def forget(self, removed: Collection[str], devices: Iterable[Sequence[str]], ips: Collection[str] = ()) -> None:
+        """Erase the addresses and names of removed records, and what the probes obtained for each device.
+
+        ``devices`` gives the MAC addresses of each, and ``ips`` the addresses of those without a
+        record, which the address plan shows as unknown.
+
+        The reading in progress is not waited for: what it obtains meanwhile goes with the next
+        removal, or thirty days after the device was last seen.
+        """
+        self.unknown = [item for item in self.unknown if item["ip"] not in ips]
+        known = [self.nodes.pop(key, None) for key in removed]
+        if any([self.probes.forget(macs) for macs in devices] + [state is not None for state in known]):
+            await self._save_erased()
+
+    async def _save_erased(self) -> None:
+        """Write the store after something was erased, so that a stop does not bring it back."""
+        if self.closed:
+            return
+        try:
+            await self.writes.save()
+        except (OSError, HomeAssistantError) as err:
+            # The removal stands: the next reading writes the store again.
+            _LOGGER.warning("Address store not written after a removal: error=%s; tried again at the next reading", type(err).__name__)
 
     def payload(self) -> dict[str, Any]:
         """What the store keeps: the state per equipment, the Journal lines waiting, the probes and their counts."""

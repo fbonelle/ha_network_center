@@ -36,6 +36,7 @@ from .quality_monitor import pattern_store, schedule_quality
 from .run_log import run_store
 from .setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .source_repairs import SourceRepairs
+from .storage_check import StorageCheck
 from .tree_yaml import keyed
 from .wan import wan_settings
 
@@ -132,6 +133,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, core_configuration_changed))
     entry.async_on_unload(monitor.stop)
+    disk = StorageCheck(hass, entry.entry_id, lambda failed_at: entry.runtime_data.publish_fields(storage_failed_at=failed_at))
+    disk.start()
+    entry.async_on_unload(disk.stop)
+    entry.async_create_background_task(hass, disk.check(), "Ask the disk whether it can be written")
     async def resume_delivery(_now: Any) -> None:
         await monitor.flush_pending()
         entry.runtime_data.schedule_delivery()

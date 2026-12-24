@@ -7,7 +7,7 @@ from typing import Any
 
 from .const import MERGED_NODES, REPORT_REVIEWS
 from .radios import radios_of
-from .transfer import NODE, configuration, fingerprint, prepare_import
+from .transfer import IDENTITY_PROFILES, NODE, configuration, fingerprint, prepare_import
 from .tree_yaml import REFERENCES
 
 
@@ -133,6 +133,11 @@ def merge_plan(data: Mapping[str, Any], options: Mapping[str, Any], keep: str, r
     aliases = {k: keep if v == remove else v for k, v in options.get(MERGED_NODES, {}).items()}
     aliases[remove] = keep
     updated_options[MERGED_NODES] = aliases
+    profiles = dict(options.get(IDENTITY_PROFILES, {}))
+    if retired := profiles.pop(remove, None):
+        # The manufacturer and the model typed on the removed record fill what the survivor does not name.
+        profiles[keep] = {**retired, **profiles.get(keep, {})}
+        updated_options[IDENTITY_PROFILES] = profiles
     reviews = {k: {**v, "owner": keep if v["owner"] == remove else v["owner"]}
                for k, v in options.get(REPORT_REVIEWS, {}).items()}
     for record in (primary, secondary):

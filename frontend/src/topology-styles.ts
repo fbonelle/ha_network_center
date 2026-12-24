@@ -93,6 +93,23 @@ const statusStyles = `
   .status-pill:is([data-health="degraded"],[data-health="normal"]) {--tone:var(--warning-color,#b17822)}
 `;
 
+/** Writes facts separated by points, each of which moves whole to the next line rather than being broken in two. */
+function writeParts(target: HTMLElement, text: string) {
+  const parts = text.split(" · ");
+  target.replaceChildren(...parts.flatMap((part, index) => {
+    const piece = document.createElement("span");
+    piece.className = "nc-part";
+    piece.textContent = part;
+    return index ? [document.createTextNode(" · "), piece] : [piece];
+  }));
+}
+
+/** Writes the name of an equipment. One still named by its MAC address breaks between two pairs, never inside one. */
+function writeName(target: HTMLElement, name: string) {
+  target.replaceChildren(...(/^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(name)
+    ? name.split(/(?<=:)/).flatMap((pair, index) => index ? [document.createElement("wbr"), pair] : [pair]) : [name]));
+}
+
 function statusPill(state: string, text: string) {
   const pill = document.createElement("span");
   pill.className = "status-pill";
@@ -248,7 +265,8 @@ const designStyles = `
   /* Wi-Fi: fixed-height tiles, one status line, status words only for exceptions. */
   .scroll-list > h3 {font-size:var(--nc-font-m);font-weight:500;margin:16px 4px 10px}
   .scroll-list > h3:first-child {margin-top:4px}
-  .wifi-tiles {grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:8px}
+  /* Wide enough for a MAC address and its band, whole, on the second line. */
+  .wifi-tiles {grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:8px}
   .wifi-tiles > li {margin:0}
   .wifi-tile,.wifi-tile[aria-pressed="true"] {display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;
     column-gap:12px;row-gap:2px;align-content:center;height:64px;min-height:0;box-sizing:border-box;padding:0 14px;
@@ -262,18 +280,17 @@ const designStyles = `
     width:11px;height:11px;border-radius:50%;border:2px solid var(--topology-surface);background:var(--status-tone,var(--topology-wire))}
   .wifi-tile strong {display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;font-weight:500;font-size:var(--nc-font-m)}
   .wifi-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* The band is short and says what the tile is about: the address gives way first, then the band
-     itself ("unknown band" beside a state), so that the signal figure after it is never cut. */
-  .wifi-line .radio-band {display:block;flex:0 1 auto;min-width:3ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  /* The address reads whole; a band in many words ("unknown band") gives way beside it. */
+  .wifi-line .radio-band {display:block;flex:0 1000 auto;min-width:3ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     border:0;padding:0;background:transparent;font-weight:400;font-size:inherit;color:inherit}
   .wifi-line .radio-band::before,.wifi-line .status-pill:not([data-health="online"]) + small::before {content:"·";margin-inline-end:6px}
   .wifi-line .status-pill[data-health="online"] + .radio-band::before {content:none}
   .wifi-line .radio-band > ha-icon {display:none}
   .wifi-line {display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .wifi-line small {flex:0 1000 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:inherit}
-  /* A tile that shows its state (offline, asleep…) gives the address's room to the state and
-     the band, which then read whole; the address stays in the record. */
-  .wifi-line .status-pill:not([data-health="online"]) ~ small {display:none}
+  .wifi-line small {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:inherit}
+  /* A tile that shows its state (offline, asleep…) keeps its address beside it; its band is in the
+     record, unless it has no address to show. */
+  .wifi-line .status-pill:not([data-health="online"]) ~ small ~ .radio-band {display:none}
   .wifi-line .status-pill {flex:none;padding:0;font-size:inherit;background:transparent}
   .wifi-line .status-pill::before {display:none}
   .wifi-line .status-pill[data-health="online"] {display:none}
@@ -365,14 +382,16 @@ const designStyles = `
   .explorer-icon::after {content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;
     background:var(--status-tone,var(--disabled-text-color,#8a8f95));box-shadow:0 0 0 2px var(--lt-raised)}
   .explorer-text {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-  .explorer-name {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .explorer-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .explorer-meta .status-pill[data-health="online"] {display:none}
-  :host([data-all-status-labels]) .explorer-meta .status-pill[data-health="online"] {display:inline-flex}
+  /* Nothing is cut: a long name goes on to a second line, and so does what follows it. */
+  .explorer-name {font-weight:500;overflow-wrap:anywhere}
+  .explorer-meta {display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .explorer-meta > span {min-width:0}
+  /* A piece of a line (a speed, a count of clients) goes whole to the next one when it does not fit. */
+  .nc-part {display:inline-block;max-width:100%}
+  .explorer-flag[data-health="online"] ~ .explorer-address,.explorer-flag:not([data-health="online"]) ~ .explorer-about {display:none}
   .explorer-flag {flex:none}
   .explorer-flag[data-health="online"] {display:none}
   :host([data-all-status-labels]) .explorer-flag[data-health="online"] {display:inline-flex}
-  .explorer-meta {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .explorer-rail {flex:none;align-self:stretch;width:64px;min-height:160px;display:flex;flex-direction:column;align-items:center;gap:8px;
     padding:14px 4px;box-sizing:border-box;border:0;border-radius:var(--lt-radius);background:var(--lt-raised);color:var(--primary-text-color);
     font:inherit;cursor:pointer;--lt-tone:var(--lt-tone-device)}
@@ -681,7 +700,8 @@ const designStyles = `
   .inventory-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-block:.6rem}
   .inventory-toolbar p {color:var(--secondary-text-color);font-size:var(--nc-font-s);margin:0}
   .inventory-results small {display:block;color:var(--secondary-text-color);margin-block:.3rem}
-  .changes-area.view-content,.changes-area .network-changes {border:0;box-shadow:none;background:transparent}
+  /* The Journal starts where the other tabs do. */
+  .changes-area.view-content,.changes-area .network-changes {margin:0;padding:0;border:0;box-shadow:none;background:transparent}
   .administration [hidden] {display:none!important}
   .supervision-fields fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:12px}
   @container(max-width:640px){
@@ -707,7 +727,10 @@ const designStyles = `
   /* Today stays readable when it is the day shown: it is disabled, not hidden. */
   .change-controls button:disabled {opacity:1;color:var(--secondary-text-color);background:transparent}
   .change-controls .date-medium {display:none}
-  .network-changes ol > li {grid-template-columns:auto minmax(0,1fr)}
+  /* The times share one column, as wide as the longest, each on the line of its subject. */
+  .network-changes ol {display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px}
+  .network-changes ol > li {grid-column:1/-1;grid-template-columns:auto minmax(0,1fr);grid-template-columns:subgrid}
+  .network-changes ol > li > time {line-height:24px;font-variant-numeric:tabular-nums}
   /* A line filtered out (family, search, folded routine) takes no room, whatever its grid display. */
   .network-changes [hidden] {display:none!important}
   /* The label of an event still in progress keeps the width of its words. */
@@ -1029,8 +1052,7 @@ const designStyles = `
   .wifi-tools .view-switch {margin:0}
   .wifi-tools > span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .wifi-legend {flex-basis:100%;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .wifi-line .wifi-dbm {flex:none;font-variant-numeric:tabular-nums}
-  .wifi-line .wifi-dbm::before {content:"·";margin-inline-end:6px}
+  .wifi-dbm {font-variant-numeric:tabular-nums}
   .wifi-weak {min-height:30px;padding:4px 12px;border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 55%,transparent);border-radius:999px;
     font:inherit;font-size:var(--nc-font-s);color:inherit;background:none;cursor:pointer}
   .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}

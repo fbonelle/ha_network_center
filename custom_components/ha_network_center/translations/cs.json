@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Pravděpodobně rozhraní zařízení {name}"
     },
+    "new_device_known": {
+      "message": "Pravděpodobně {name}, již známé: stejný název, nová soukromá MAC adresa"
+    },
     "new_device_private": {
       "message": "Soukromá MAC adresa: může to být zařízení, které už znáte"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Zobrazit nová zařízení"
+    },
+    "alert_down": {
+      "message": "{name} už neodpovídá"
+    },
+    "alert_downs": {
+      "message": "Zařízení bez odpovědi: {count}"
+    },
+    "alert_back": {
+      "message": "{name} znovu odpovídá"
+    },
+    "alert_backs": {
+      "message": "Zařízení, která znovu odpovídají: {count}"
+    },
+    "alert_was": {
+      "message": "{name}: nepřítomnost {duration}"
+    },
+    "alert_changes": {
+      "message": "Změny v síti: {count}"
+    },
+    "alert_morning": {
+      "message": "Dnes ráno: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Konec tichých hodin: {title}"
+    },
+    "alert_since": {
+      "message": "Od {time}"
+    },
+    "alert_under": {
+      "message": "pod {parent}"
+    },
+    "alert_behind": {
+      "message": "zařízení za ním: {count}"
+    },
+    "alert_absent": {
+      "message": "Nepřítomnost {duration}, od {start} do {end}"
+    },
+    "alert_from_to": {
+      "message": "Od {start} do {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} neodpovídá od {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} znovu odpovídá od {time}."
+    },
+    "alert_was_line": {
+      "message": "{name}: nepřítomnost {duration}, od {start} do {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internet nefunguje"
+    },
+    "alert_internet_back": {
+      "message": "Internet opět funguje"
+    },
+    "alert_internet_lan": {
+      "message": "Domácí síť funguje."
+    },
+    "alert_internet_was": {
+      "message": "Výpadek {duration}, od {start} do {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Výpadek internetu {duration}, od {start} do {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internet nefunguje od {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Mezitím:"
+    },
+    "alert_late": {
+      "message": "odesláno se zpožděním"
+    },
+    "alert_more": {
+      "message": "… a další: {count}"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} h {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} h"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}. {month}. {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Prodleva v minutách (0 = vypnuto). Příklad: NAS 5, sekačka 1440.",
-              "absence_notify_target": "Pro trvalé oznámení Home Assistantu nechte prázdné."
+              "absence_notify_target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Upozornění)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "Dohled Centra sítě se přestal aktualizovat",
       "description": "Neočekávané čtení přerušilo aktualizaci dohledu ({error} v {location}). Poslední zveřejněný stav zůstává a integrace to zkouší znovu každých 5 sekund. Zapněte ladicí protokolování Centra sítě a problém nahlaste, pokud přetrvává. Tento problém zmizí sám, jakmile se aktualizace podaří."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant už nemůže zapisovat na svůj disk",
+      "description": "Disk Home Assistant je plný nebo jen pro čtení. Upozornění se dál odesílají, ale nastavení a historie se už neukládají a pozdější změny se při příštím restartu ztratí. Uvolněte místo nebo zkontrolujte disk. Toto hlášení zmizí, jakmile bude zápis opět možný."
     }
   }
 }

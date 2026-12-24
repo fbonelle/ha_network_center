@@ -1,10 +1,10 @@
-// Configuration: five sections in a fixed order, each with its one-line summary in a list on
+// Configuration: seven sections in a fixed order, each with its one-line summary in a list on
 // the side, and one section shown at a time. A search finds a setting by its words and opens
 // its section. Shared settings say that they apply to every user; what belongs to this
 // device alone is stated apart. The sections keep their own components: the network
-// switches, the supervision thresholds, the alert rules, discovery, the sources and display.
+// switches, the supervision delays, the alerts, the thresholds, discovery, the sources and display.
 
-type SettingsSection = "operation" | "supervision" | "thresholds" | "discovery" | "sources" | "display";
+type SettingsSection = "operation" | "supervision" | "alerts" | "thresholds" | "discovery" | "sources" | "display";
 /**
  * Show or hide the bar that holds unsaved edits. The bar stays at the bottom of the view:
  * when it appears, the field being edited is moved clear of it.
@@ -18,7 +18,7 @@ function showSaveBar(bar: HTMLElement, visible: boolean) {
   if (row) requestAnimationFrame(() => row.scrollIntoView({block: "nearest"}));
 }
 
-const settingsSections: SettingsSection[] = ["operation", "supervision", "thresholds", "discovery", "sources", "display"];
+const settingsSections: SettingsSection[] = ["operation", "supervision", "alerts", "thresholds", "discovery", "sources", "display"];
 
 interface SettingsLayoutHost {
   hass(): TopologyHass | undefined;
@@ -29,6 +29,8 @@ interface SettingsLayoutHost {
   /** The summary of each section, as its closed details state it. */
   summary(section: SettingsSection): string;
   attention(section: SettingsSection): boolean;
+  /** Draws the alert settings: a search finds their words before the section was opened. */
+  drawAlerts(): void;
   /** A section was chosen: what it reads only while in view can be read now. */
   shown(section: SettingsSection): void;
   openIntegration(): void;
@@ -50,12 +52,6 @@ class SettingsLayout {
   private integration = document.createElement("button");
   private section: SettingsSection = "operation";
   private colours = document.createElement("div");
-  private addressAlert = document.createElement("div");
-  private addressAlertShown = "";
-  private delivery = document.createElement("div");
-  private deliveryRead = false;
-  private last?: {at: number; purpose: string; outcome: string} | null;
-  private testTarget = document.createElement("select");
 
   constructor(private host: SettingsLayoutHost) {
     this.element.className = "nc-settings";
@@ -102,8 +98,6 @@ class SettingsLayout {
     this.integration.dataset.external = "";
     this.integration.onclick = () => this.host.openIntegration();
     this.colours.className = "nc-settings-block";
-    this.addressAlert.className = "nc-address-alert";
-    this.delivery.className = "nc-delivery";
     this.nav.append(this.search, this.list, this.noMatch, this.device, this.integration);
     this.content.append(this.heading, ...this.panels.values());
     this.element.append(this.nav, this.content);
@@ -112,7 +106,6 @@ class SettingsLayout {
   /** Places each section's components; called once the panel has built them. */
   mount(parts: Record<SettingsSection, HTMLElement[]>) {
     for (const section of settingsSections) this.panels.get(section)!.append(...parts[section]);
-    this.panels.get("supervision")!.append(this.addressAlert, this.delivery);
     this.panels.get("display")!.prepend(this.colours);
   }
 
@@ -170,17 +163,14 @@ class SettingsLayout {
     const title = document.createElement("h3");
     title.textContent = s.sections[this.section];
     const scope = document.createElement("small");
-    // The thresholds are set here only: the integration options do not repeat them.
-    scope.textContent = this.section === "thresholds" ? m.thresholds.scope : s.scope;
+    // The thresholds and the alerts are set here only: the integration options do not repeat them.
+    scope.textContent = this.section === "thresholds" || this.section === "alerts" ? m.thresholds.scope : s.scope;
     this.heading.replaceChildren(title, scope);
     this.integration.textContent = s.integration;
     this.integration.title = this.host.messages().opens_in_home_assistant;
     this.renderDevice();
     if (snapshot) this.renderColours(snapshot);
-    if (this.section === "supervision") {
-      this.renderAddressAlert();
-      this.renderDelivery();
-    }
+    this.host.drawAlerts();
   }
 
   /** Keeps the sections whose words contain the search; opens the first when the current one goes. */
@@ -226,111 +216,6 @@ class SettingsLayout {
     note.textContent = s.colours_card;
     this.colours.replaceChildren(title, choice, note);
   }
-
-  /** The alert on a backbone address change: its switch, off by default, and its recipient. */
-  private renderAddressAlert() {
-    const hass = this.host.hass();
-    const s = this.host.messages().settings;
-    const alert = this.host.snapshot()?.address_alert ?? {enabled: false, target: null};
-    if (!hass) return;
-    const recipients = Object.keys(hass.states ?? {}).filter(id => id.startsWith("notify.")).sort();
-    if (alert.target && !recipients.includes(alert.target)) recipients.unshift(alert.target);
-    // Redrawn only when what it shows changed, so an open recipient list is never closed by a refresh.
-    const shown = JSON.stringify([alert, recipients, this.host.language()]);
-    if (shown === this.addressAlertShown) return;
-    this.addressAlertShown = shown;
-    const save = async (change: {enabled?: boolean; target?: string | null}) => {
-      try {
-        await hass.callWS({type: "ha_network_center/set_address_alert", ...change});
-        console.info("[ha_network_center] Backbone address alert saved: fields=%s", Object.keys(change).join(","));
-      } catch (error) {
-        console.warn("[ha_network_center] Backbone address alert refused: code=%s", requestErrorCode(error));
-        this.host.showToast(s.alert_address_failed);
-        this.addressAlertShown = "";
-        this.renderAddressAlert();
-      }
-    };
-    const title = document.createElement("h4");
-    // Its switch and its recipient are saved as they change, unlike the delays above.
-    title.append(s.alert_address_title, " ", saveModeLabel("now", s.save_now));
-    const toggle = shellSwitchRow(s.alert_address_switch, s.alert_address_effect, alert.enabled, enabled => void save({enabled}));
-    // The recipient stays editable while the alert is off, like the discovery recipients.
-    const select = document.createElement("select");
-    select.append(new Option(s.alert_address_persistent, ""), ...recipients.map(id =>
-      new Option(String(hass.states?.[id]?.attributes?.friendly_name ?? id), id)));
-    select.value = alert.target ?? "";
-    select.onchange = () => void save({target: select.value || null});
-    const label = document.createElement("label");
-    label.className = "nc-address-alert-recipient";
-    const name = document.createElement("span");
-    name.textContent = s.alert_address_recipient;
-    label.append(name, select);
-    const note = document.createElement("small");
-    note.className = "nc-field-help";
-    note.textContent = s.alert_address_note;
-    this.addressAlert.replaceChildren(title, toggle, label, note);
-  }
-
-  /** Under the alert rules: test a recipient and read the outcome of the last send. */
-  private renderDelivery() {
-    const hass = this.host.hass();
-    const m = this.host.messages();
-    const s = m.settings;
-    if (!hass) return;
-    if (!this.deliveryRead) {
-      this.deliveryRead = true;
-      void hass.callWS<{last: SettingsLayout["last"]}>({type: "ha_network_center/delivery_status"})
-        .then(result => { this.last = result.last; this.renderDelivery(); })
-        .catch(() => console.debug("[ha_network_center] Delivery status unavailable"));
-    }
-    const recipients = Object.keys(hass.states ?? {}).filter(id => id.startsWith("notify.")).sort();
-    const selected = this.testTarget.value;
-    this.testTarget.replaceChildren(new Option(s.test_choose, ""), ...recipients.map(id =>
-      new Option(String(hass.states?.[id]?.attributes?.friendly_name ?? id), id)));
-    this.testTarget.value = recipients.includes(selected) ? selected : "";
-    this.testTarget.setAttribute("aria-label", s.test_choose);
-    const send = document.createElement("button");
-    send.type = "button";
-    send.className = "nc-button";
-    send.dataset.kind = "secondary";
-    send.textContent = s.test_send;
-    send.disabled = !this.testTarget.value;
-    this.testTarget.onchange = () => { send.disabled = !this.testTarget.value; };
-    send.onclick = async () => {
-      send.disabled = true;
-      try {
-        const result = await hass.callWS<{delivered: boolean; last: SettingsLayout["last"]}>({
-          type: "ha_network_center/test_notification", entity_id: this.testTarget.value, message: s.test_message});
-        this.last = result.last;
-        console.info("[ha_network_center] Test notification answered: delivered=%s", result.delivered);
-        this.host.showToast(result.delivered ? s.test_delivered : s.test_failed);
-      } catch (error) {
-        console.warn("[ha_network_center] Test notification request failed: code=%s", requestErrorCode(error));
-        this.host.showToast(s.test_failed);
-      } finally {
-        send.disabled = false;
-        this.renderDelivery();
-      }
-    };
-    const row = document.createElement("div");
-    row.className = "nc-todo-actions";
-    row.append(this.testTarget, send);
-    const last = document.createElement("small");
-    last.className = "nc-field-help";
-    const record = this.last;
-    if (record) {
-      const when = new Intl.DateTimeFormat(this.host.language(), timeOptions({dateStyle: "medium", timeStyle: "short",
-        timeZone: this.host.timeZone()})).format(new Date(record.at * 1000));
-      const outcomes: Record<string, string> = {delivered: s.outcome_delivered, failed: s.outcome_failed, timeout: s.outcome_timeout};
-      last.textContent = s.last_delivery.replace("{outcome}", outcomes[record.outcome] ?? record.outcome).replace("{when}", when);
-    } else last.textContent = s.no_delivery;
-    const fallback = document.createElement("small");
-    fallback.className = "nc-field-help";
-    fallback.textContent = s.fallback;
-    const title = document.createElement("h4");
-    title.textContent = s.test_title;
-    this.delivery.replaceChildren(title, row, last, fallback);
-  }
 }
 
 const settingsStyles = `
@@ -360,12 +245,6 @@ const settingsStyles = `
   .nc-settings-panel > details > summary {display:none}
   .nc-settings-panel > :is(details,section,.alert-rules,.operation) {margin:0}
   .nc-settings-block {display:grid;gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
-  .nc-delivery,.nc-address-alert {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
-  .nc-delivery h4,.nc-address-alert h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
-  .nc-address-alert .nc-switch-row {padding:0;border-bottom:0}
-  .nc-address-alert-recipient {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:var(--nc-font-m)}
-  .nc-delivery select,.nc-address-alert select {min-height:40px;min-width:0;max-width:100%;padding:0 10px;border:1px solid var(--divider-color);border-radius:10px;font:inherit;
-    color:inherit;background:transparent}
   /* A setting: its name and effect on the left, its value and unit on the right. */
   .nc-setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(11rem,15rem);gap:8px 16px;align-items:start;padding-block:12px;
     border-top:1px solid var(--divider-color)}

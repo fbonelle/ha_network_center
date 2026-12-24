@@ -1,7 +1,7 @@
 """The settings of the integration an administrator changes, told in the Journal's System family.
 
 Every saved change of a setting of Configuration (the Operation switches, the supervision
-delays, the thresholds, the alert rules and the backbone address alert, the recipients, the
+delays, the thresholds, the alerts and their rules, the recipients, the
 network sources and the radio a Wi-Fi listener follows, the display, the Internet access and
 the observer) becomes one Journal line,
 whatever the way it was saved: the panel, the integration options, or a Configuration switch
@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+from .alert_settings import ALERT_DEFAULTS, ALERT_SETTINGS, ALERTS_LOCAL_ACCEPTED
 from .const import (
     ADDRESS_SWEEP, ADDRESS_SWEEP_MINUTES, APPEARANCE, AUTO_DISCOVERY, BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET,
     CONNECTIVITY_DEFAULT_AGE, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, FAILURE_GRACE,
@@ -38,13 +39,13 @@ OPTION_SETTINGS = (
     SUPERVISION_ENABLED, AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, ADDRESS_SWEEP, REVERSE_DNS,
     PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP,
     FAILURE_GRACE, CONNECTIVITY_DEFAULT_AGE, INCIDENT_RETENTION, INCIDENT_LIMIT, STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES,
-    PROBE_INTERVAL_HOURS, PROBE_START_HOUR, "alert_rules", BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS,
+    PROBE_INTERVAL_HOURS, PROBE_START_HOUR, "alert_rules", *(key for key in ALERT_SETTINGS if key != ALERTS_LOCAL_ACCEPTED), BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS,
     DISABLED_SOURCES, *WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE,
 )
 # What an absent setting means, so that a form writing a default for the first time tells nothing.
 # A setting not named here means none when absent or empty.
 DEFAULTS: dict[str, Any] = {SUPERVISION_ENABLED: True, SHOW_SIDEBAR_PANEL: True, STATUS_ANIMATIONS: True,
-                            APPEARANCE: "integration", **SUPERVISION_DEFAULTS, **WAN_AGES,
+                            APPEARANCE: "integration", **SUPERVISION_DEFAULTS, **WAN_AGES, **ALERT_DEFAULTS,
                             **dict.fromkeys((AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, ADDRESS_SWEEP, REVERSE_DNS,
                                              PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP, BACKBONE_IP_ALERT, VIRTUAL_NEIGHBORS), False)}
 # The setting stored with the topology: the equipment Home Assistant is seen from.

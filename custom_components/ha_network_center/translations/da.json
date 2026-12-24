@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Sandsynligvis en grænseflade på {name}"
     },
+    "new_device_known": {
+      "message": "Sandsynligvis {name}, allerede kendt: samme navn, ny privat MAC-adresse"
+    },
     "new_device_private": {
       "message": "Privat MAC-adresse: det kan være en enhed, du allerede kender"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Se de nye enheder"
+    },
+    "alert_down": {
+      "message": "{name} svarer ikke længere"
+    },
+    "alert_downs": {
+      "message": "{count} enheder svarer ikke længere"
+    },
+    "alert_back": {
+      "message": "{name} svarer igen"
+    },
+    "alert_backs": {
+      "message": "{count} enheder svarer igen"
+    },
+    "alert_was": {
+      "message": "{name} var væk i {duration}"
+    },
+    "alert_changes": {
+      "message": "{count} ændringer på netværket"
+    },
+    "alert_morning": {
+      "message": "I morges: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Slut på stille timer: {title}"
+    },
+    "alert_since": {
+      "message": "Siden {time}"
+    },
+    "alert_under": {
+      "message": "under {parent}"
+    },
+    "alert_behind": {
+      "message": "enheder bag den: {count}"
+    },
+    "alert_absent": {
+      "message": "Væk i {duration}, fra {start} til {end}"
+    },
+    "alert_from_to": {
+      "message": "Fra {start} til {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} har ikke svaret siden {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} svarer igen siden {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} var væk i {duration}, fra {start} til {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internettet er nede"
+    },
+    "alert_internet_back": {
+      "message": "Internettet er tilbage"
+    },
+    "alert_internet_lan": {
+      "message": "Hjemmenetværket virker."
+    },
+    "alert_internet_was": {
+      "message": "Afbrydelse på {duration}, fra {start} til {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Internettet var nede i {duration}, fra {start} til {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internettet har været nede siden {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Imens:"
+    },
+    "alert_late": {
+      "message": "sendt forsinket"
+    },
+    "alert_more": {
+      "message": "… og {count} mere"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} t {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} t"
+    },
+    "alert_clock": {
+      "message": "{hour}.{minute}"
+    },
+    "alert_date": {
+      "message": "{day}/{month} {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Forsinkelse i minutter (0 = fra). Eksempel: NAS 5, plæneklipper 1440.",
-              "absence_notify_target": "Lad feltet være tomt for en vedvarende notifikation i Home Assistant."
+              "absence_notify_target": "Lad feltet være tomt for at bruge de fælles modtagere (Konfiguration › Alarmer)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "Netværkscenters overvågning opdateres ikke længere",
       "description": "En uventet aflæsning afbrød overvågningens opdatering ({error} i {location}). Den senest udgivne tilstand bevares, og integrationen prøver igen hvert 5. sekund. Slå fejlfindingslogning til for Netværkscenter, og meld problemet, hvis det varer ved. Problemet forsvinder af sig selv, når en opdatering lykkes."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant kan ikke længere skrive til sin disk",
+      "description": "Home Assistants disk er fuld eller skrivebeskyttet. Advarslerne sendes stadig, men indstillinger og historik gemmes ikke længere, og det, der er ændret siden, går tabt ved næste genstart. Frigør plads, eller kontrollér disken. Meddelelsen forsvinder, så snart der igen kan skrives."
     }
   }
 }

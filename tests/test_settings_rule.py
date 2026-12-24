@@ -165,26 +165,23 @@ class AppliedSettingTests(unittest.TestCase):
     def applied(self, before, after, episode=None):
         fake = coordinator(Topology(nodes()), {DEVICE: after}, reassess={DEVICE: (("sleepy",), before)},
                            absences={DEVICE: episode} if episode else {}, offline_since={str(DEVICE): 5.0, "kept": 1.0})
-        with patch("custom_components.ha_network_center.coordinator.record_change") as record, \
-                patch("custom_components.ha_network_center.coordinator.persistent_notification") as notification:
+        with patch("custom_components.ha_network_center.coordinator.record_change") as record:
             Runtime._apply_settings(fake)
-        return fake, record, notification
+        return fake, record
 
     def test_a_state_a_setting_gave_is_told_as_an_intervention_and_ends_the_alert_silently(self):
-        fake, record, notification = self.applied("offline", Health(own=Status.SLEEPING), Absence(10.0, 30, notified_at=50.0))
+        fake, record = self.applied("offline", Health(own=Status.SLEEPING), Absence(10.0, 30, notified_at=50.0))
         self.assertEqual(record.call_args.args[2], "setting_applied")
         details = record.call_args.kwargs
         self.assertEqual((details["key"], details["before"], details["after"], details["facts"]),
                          (str(DEVICE), "offline", "sleeping", {"setting": ["sleepy"]}))
-        notification.async_dismiss.assert_called_once_with(fake.hass, f"ha_network_center_absence_entry_{DEVICE}")
         self.assertEqual((fake.absences, fake.offline_since, fake.setting_changes, fake.reassess),
                          ({}, {"kept": 1.0}, frozenset({DEVICE}), {}))
 
     def test_a_setting_that_leaves_the_state_as_it_was_tells_nothing_and_keeps_the_alert(self):
         episode = Absence(10.0, 30, notified_at=50.0)
-        fake, record, notification = self.applied("offline", Health(own=Status.OFFLINE), episode)
+        fake, record = self.applied("offline", Health(own=Status.OFFLINE), episode)
         record.assert_not_called()
-        notification.async_dismiss.assert_not_called()
         self.assertEqual((fake.absences, fake.setting_changes, fake.reassess), ({DEVICE: episode}, frozenset(), {}))
 
     def test_a_return_a_setting_gave_is_neither_a_reconnection_nor_a_return_after_a_day(self):
@@ -197,7 +194,7 @@ class AppliedSettingTests(unittest.TestCase):
                 snapshot={"nodes": [old]}, topology=topology, rule_scopes={DEVICE: "device:x"}, alert_rules={"device:x": rule},
                 alerts_ready=True, offline_since={str(DEVICE): 0.0}, node_evidence={}, hass=MagicMock(), entry_id="entry",
                 setting_changes=frozenset({DEVICE}) if by_setting else frozenset(), digests=MagicMock(),
-                rule_text={"connected": "connected"}, scope_name=lambda scope: "scope", _deliver_group=MagicMock())
+                rule_text={"connected": "connected"}, scope_name=lambda scope: "scope", _quiet=lambda scope: False, _deliver_group=MagicMock())
             with patch("custom_components.ha_network_center.alert_delivery.record_change") as record:
                 AlertQueue._record_transitions(fake, {"nodes": [row]}, 90_000.0)
             self.assertEqual(fake._deliver_group.called, not by_setting)

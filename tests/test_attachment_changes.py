@@ -127,8 +127,6 @@ class AttachmentTrackerTests(unittest.TestCase):
                          "the line names the access point before the burst, not the router")
         self.assertEqual(tracker.progress(2_000 + STABLE_SECONDS), [])
         self.assertEqual((burst.remaining, burst.count("moved"), burst.count("returned")), (len(clients) - 1, 1, 0))
-        self.assertEqual(burst.remaining_at(1_999), len(clients))
-        self.assertEqual(burst.remaining_at(2_000 + STABLE_SECONDS), len(clients) - 1)
 
     def test_a_client_its_router_no_longer_reports_does_not_hold_the_end(self):
         tracker, clients, burst = self.started()

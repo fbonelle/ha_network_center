@@ -11,6 +11,8 @@
     --card-background-color: #fff;
     --primary-background-color: #f4f6f8;
     --divider-color: #d3dce3;
+    /* Home Assistant's own red: without it every critical text would be drawn grey. */
+    --error-color: #db4437;
   }
   body { font: 16px system-ui, sans-serif; margin: 0; background: var(--primary-background-color); }
   /* The dark gallery shot follows Home Assistant's dark theme colours. */
@@ -91,6 +93,9 @@ Object.assign(nodes.find(node => node.node_id === "nas"), {identity: {manufactur
   model: "DS-4", model_source: "registry"}});
 Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufacturer: "Example Print", manufacturer_source: "oui"}});
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
+// The backbone is told of without a rule; the NAS by its own.
+for (const node of nodes) if (ids.includes(node.node_id)) node.alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "important"};
+nodes.find(node => node.node_id === "nas").alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "rule"};
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
 // Declared radios: the router and the two access points say what they broadcast. The hall
@@ -183,6 +188,11 @@ const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24",
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
+  // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
+  alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
+    internet: true, internet_minutes: 2, accepted: false, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
+  alerts_unreached: view === "administration" ? [{target: "notify.tablet_demo", since: now - 5 * 3600, count: 2}] : [], storage_failed_at: null,
+  address_alert: {enabled: false, target: null},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
     address_sweep: true, reverse_dns: true, probe_mdns: true, probe_netbios: true, probe_snmp: false},
   address_sweep: {state: "ok", addresses: 253, answered: 27, unknown: 2},
@@ -233,6 +243,11 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
      reports: [report("r1", "Demo Router", "02:00:00:00:00:02", ["demo_router"]), report("r2", "Demo tracker", "02:00:00:00:00:02", ["demo_tracker"])]},
     {key: "nas", name: "NAS", policy: "supervise", node: "nas", device: null, sources: ["topology", "arp"], ips: ["192.0.2.20"], macs: ["02:00:00:00:00:20"],
      trackers: [], conflict: false, publish: [], reports: [report("r3", "Demo storage", "02:00:00:00:00:20", ["demo_storage"])]},
+    // A phone that made up another address, on the window that asks whether it is the one already known.
+    ...(view === "known" ? [{key: "mac:02:00:5e:10:00:71", name: "phone-demo", policy: "review", node: null, device: null, sources: ["wifi_listener"], macs: ["02:00:5e:10:00:71"],
+      ips: ["192.0.2.71"], trackers: [], conflict: false, publish: [], known_as: "phone1", known_seen_at: now - 3 * 86400, seen_now: ["wifi_listener"]},
+      {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: null, sources: ["topology"], ips: [], macs: ["02:00:5e:10:00:14"],
+        trackers: [], conflict: false, publish: []}] : []),
     {key: "station", name: fr ? "Station météo" : "Weather station", policy: "review", node: null, device: null, sources: ["dhcp", "arp"],
      ips: ["192.0.2.30"], macs: ["02:00:00:00:00:30"], trackers: [], conflict: false, publish: []}]};
 const rules = [
@@ -240,22 +255,59 @@ const rules = [
   {scope: "label:cameras", kind: "label", name: fr ? "Caméras" : "Cameras", known: true, minutes: 10, connected: true},
   {scope: "area:cellar", kind: "area", name: fr ? "Cave" : "Cellar", known: true, minutes: 0, digest: true, quiet_start: "22:00", quiet_end: "07:00"},
   {scope: "network:router", kind: "network", name: names[1], known: true, minutes: 30}];
+// What the backend tells its subscribers: a scenario changes the snapshot, then publishes it.
+const feeds = new Set();
+// What the backend tells between two whole snapshots: the fields that changed, and the rows'.
+const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, changes, {revision: snapshot.revision + 1});
+  for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
+const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
 const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris"},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
-  connection: {subscribeMessage: async callback => { callback(snapshot); return () => {}; }},
+  connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
   callWS: async message => {
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
       case "ha_network_center/network_inventory": return inventory;
+      // What a removal changes: every device below at each level, those that answer coming back at once.
+      case "ha_network_center/removal_preview": {
+        const below = (ids, depth) => nodes.filter(node => ids.includes(node.parent_id) && !message.node_ids.includes(node.node_id))
+          .flatMap(node => [{...removed(node), depth}, ...below([node.node_id], depth + 1)]);
+        const removed = node => ({node_id: node.node_id, name: node.name, seen: node.effective_status === "online" ? ["tplink_router"] : [],
+          returns: node.effective_status === "online", wireless: node.link === "wifi", observer: false, alert_rules: node.node_id === "client2" ? 1 : 0,
+          bssids: node.node_id === "ap" ? 4 : 0, network: 0, ranges: false, device_id: "demo-" + node.node_id});
+        const chosen = nodes.filter(node => message.node_ids.includes(node.node_id)), branch = below(message.node_ids, 1);
+        const gone = new Set([...message.node_ids, ...branch.map(item => item.node_id)]);
+        return {devices: [...chosen.map(removed), ...message.keys.map(key => ({key, name: inventory.rows.find(row => row.key === key).name, seen: [], returns: false}))],
+          branch, parents: branch.length ? nodes.filter(node => !gone.has(node.node_id)).map(node => node.node_id) : [],
+          parent: chosen.length === 1 ? chosen[0].parent_id : null, token: "synthetic",
+          // What uses its entities elsewhere, for the picture of a single equipment.
+          uses: message.node_ids.includes("nas") ? {automations: [fr ? "Sauvegarde de nuit" : "Night backup"], scripts: [fr ? "Éteindre le bureau" : "Turn the office off"],
+            dashboards: [{title: fr ? "Maison" : "House", path: "house", cards: 2}], yaml_dashboards: 1} : {}};
+      }
       // Observing the printer that does not answer ends its incident and leaves its state as it is.
       case "ha_network_center/setting_preview": return {before: "offline", after: "offline", incident: "closes"};
       // Observing a selection ends the incident of the one that does not answer.
       case "ha_network_center/tracking_preview": return {closes: message.node_ids.filter(id => id === "printer"), opens: []};
       case "ha_network_center/alert_rules": return {rules};
+      // Each answer to an alert setting comes back through the snapshot, as from the backend.
+      case "ha_network_center/set_alerts": {
+        (window.sent ??= []).push(message);
+        const {type, quiet, ...changed} = message;
+        snapshot.alert_settings = {...snapshot.alert_settings, ...changed, ...(quiet !== undefined ? {quiet_start: quiet?.[0] ?? null, quiet_end: quiet?.[1] ?? null} : {})};
+        publish({});
+        return snapshot.alert_settings;
+      }
+      case "ha_network_center/drop_address": (window.sent ??= []).push(message); window.addressDropped = true; return {};
+      case "ha_network_center/delivery_status": return {last: {at: now - 5400, purpose: "alert", outcome: "delivered"}};
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
-      case "ha_network_center/get_node": return {node: {signal_at: now - 40}};
+      case "ha_network_center/get_node": return {node: {signal_at: now - 40, former_macs: message.node_id === "nas" && ["former", "alerting"].includes(params.get("check")) && !window.addressDropped
+        ? [{mac: "02:00:5e:10:00:0e", seen_at: now - 34 * 86400}] : []}};
+      case "ha_network_center/known_device":
+        (window.sent ??= []).push(message);
+        inventory.rows = inventory.rows.filter(row => row.key !== message.key || !message.same).map(row => row.key === message.key ? {...row, known_as: undefined} : row);
+        return {};
       case "ha_network_center/thresholds": return {values: snapshot.thresholds, catalogue: thresholdCatalogue, ordered: thresholdOrdered};
       case "ha_network_center/set_thresholds":
         Object.assign(snapshot.thresholds, message.values);
@@ -390,7 +442,7 @@ if (cardViews[view]) {
     // A dark system scheme shows the cards in Home Assistant's dark theme, as the panel does.
     if (view === "card-dark" || matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
     // The inconsistencies card shows a client declared on Wi-Fi that its router reports as wired.
-    if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["medium_difference", "reported_wired"];
+    if (view === "conflicts-card") nodes.find(node => node.node_id === "client4").wifi_issues = ["reported_wired"];
     // The header of a card shows the Internet access and its latest measurements.
     snapshot.wan = {status: "online", access: "xgs-pon", quality: {download: "observed", upload: "observed", latency: "observed"},
       metrics: {download: {value: 218, unit: "Mbit/s"}, upload: {value: 83, unit: "Mbit/s"}, latency: {value: 12, unit: "ms"}}, line_entities: []};
@@ -525,7 +577,8 @@ if (cardViews[view]) {
     pasted: "administration", comparison: "inventory",
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration"};
+    wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
+    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -720,6 +773,11 @@ if (cardViews[view]) {
     root.querySelector('.nc-settings-list [data-section="supervision"]').click();
     await settle(200);
   }
+  if (view === "alerts") {
+    // Who is told and when, what is told without a rule, then the rules.
+    root.querySelector('.nc-settings-list [data-section="alerts"]').click();
+    await settle(300);
+  }
   if (view === "explorer" && params.get("check") === "tracking") {
     // The record of an equipment opens the tracking window over the Network view, in the
     // reader's language, although the Inventory tab was never shown.
@@ -738,6 +796,79 @@ if (cardViews[view]) {
     if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
       throw new Error("The record does not name what the inventory holds");
   }
+  if (view === "administration" && params.get("check") === "alerting") {
+    // Alerts nobody receives are the first things to do; what decides them opens over the tab.
+    const card = title => [...root.querySelectorAll(".nc-todo-card")].find(item => item.querySelector("h3").textContent.includes(title));
+    const press = (host, text) => {
+      const button = [...host.querySelectorAll("button")].find(item => item.textContent.includes(text));
+      if (!button) throw new Error("No command " + text + " in: " + host.textContent.slice(0, 200));
+      button.focus();
+      button.click();
+    };
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const missed = card(fr ? "n’a pas reçu 2 alertes" : "has not received 2 alerts");
+    const local = card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant");
+    must(missed && local && missed.dataset.tone === "critical" && missed.compareDocumentPosition(local) & 4,
+      "To do must start with the alerts nobody received: " + [...root.querySelectorAll(".nc-todo-card h3")].map(item => item.textContent).join(" | "));
+    root.querySelector('.nc-workshop [role="tab"][data-tab="todo"]').click();
+    let drawer = 0;
+    document.addEventListener("hass-show-notifications", () => { drawer++; });
+    press(missed, fr ? "Voir les alertes" : "See the alerts");
+    must(drawer === 1, "The alerts must open in Home Assistant's own list");
+    press(local, fr ? "Choisir un destinataire" : "Choose a recipient");
+    await settle(200);
+    const dialog = [...root.querySelectorAll("dialog[open]")].find(item => item.querySelector(".nc-alerts"));
+    must(dialog && root.querySelector(".nc-workshop") && !root.querySelector(".nc-workshop").hidden, "The alert settings must open over Administration");
+    const add = dialog.querySelector('[data-control="add"]');
+    add.value = "notify.mobile_demo";
+    add.dispatchEvent(new Event("change"));
+    await settle(200);
+    must(JSON.stringify(window.sent.at(-1)) === JSON.stringify({type: "ha_network_center/set_alerts", targets: ["notify.mobile_demo"]})
+      && dialog.querySelector(".recipient-chip"), "A recipient chosen in the window must be saved: " + JSON.stringify(window.sent));
+    dialog.querySelector(".nc-dialog-close").click();
+    await settle(200);
+    must(!card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant"), "A recipient ends the question");
+    publish({alert_settings: {...snapshot.alert_settings, targets: []}, alerts_unreached: []});
+    await settle(200);
+    press(card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant"), fr ? "Cela me convient" : "That suits me");
+    await settle(200);
+    must(window.sent.at(-1).accepted === true && !card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant"), "The answer must end the question");
+    // The panel says that nothing is saved any more, and that it runs an older version than the integration.
+    const notices = root.querySelector(".panel-notices");
+    must(notices.hidden, "No notice without a reason");
+    publishDelta({storage_failed_at: now - 600, version: "2099.1.0.0"});
+    await settle(200);
+    const shown = [...notices.querySelectorAll(".panel-notice")];
+    must(shown.length === 2 && shown[0].getAttribute("role") === "alert" && shown[0].textContent.includes(fr ? "ne peut plus rien enregistrer" : "can no longer save anything")
+      && shown[1].textContent.includes("2099.1.0.0") && shown[1].querySelector("button"), "The two notices must be told: " + notices.textContent);
+    publishDelta({storage_failed_at: null, version: undefined});
+    await settle(200);
+    must(notices.hidden, "The notices must leave with their reason");
+    // The record of an equipment says whom its absence alerts, why, and leads to what decides it; a former address leaves it.
+    const panel = document.querySelector("ha-network-center-panel");
+    const record = async node => {
+      panel.showRecord(node);
+      await settle(500);
+      const host = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+      must(host, "The record did not open");
+      return host;
+    };
+    const alertLine = host => [...host.querySelectorAll("dt")].find(item => item.textContent === (fr ? "Alerte" : "Alert"))?.nextElementSibling;
+    const router = await record("router");
+    must(/5\smin/.test(alertLine(router)?.textContent), "The record must say its alert: " + alertLine(router)?.textContent);
+    publishDelta({}, {router: {alert: {minutes: 0, targets: [], reason: "rule"}}});
+    await settle(200);
+    must(alertLine(router)?.textContent.includes(fr ? "sa règle ne demande pas d’alerte d’absence" : "its rule asks for no absence alert"),
+      "An important equipment a rule silences must say so");
+    const nas = await record("nas");
+    must(/5\smin/.test(alertLine(nas)?.textContent) && alertLine(nas).textContent.includes(fr ? "Mobile de démo" : "Demo phone") && alertLine(nas).querySelector("button"),
+      "The record must say after how long and whom its absence alerts: " + alertLine(nas)?.textContent);
+    must(nas.textContent.includes("02:00:5E:10:00:0E"), "The record must show the former address: " + nas.querySelector("dl")?.textContent.slice(0, 500));
+    press(nas, fr ? "Retirer cette adresse" : "Take this address out");
+    await settle(400);
+    must(window.sent.at(-1).type === "ha_network_center/drop_address" && window.sent.at(-1).mac === "02:00:5e:10:00:0e" && !nas.textContent.includes("02:00:5E:10:00:0E"),
+      "A former address must leave the record: " + JSON.stringify(window.sent.at(-1)));
+  }
   if (view === "linkquestion") {
     // Administration places the devices nothing describes, in one window that asks each its question.
     const card = [...root.querySelectorAll(".nc-todo-card")].find(item => /^(Appareils à placer|Devices to place)/.test(item.querySelector("h3").textContent));
@@ -751,6 +882,70 @@ if (cardViews[view]) {
     input.click();
     await settle(100);
     if (input.closest("label").querySelector("select").hidden) throw new Error("A cable must ask where it is plugged in");
+    const box = dialog.getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+  }
+  if (view === "known") {
+    // The question about a new device that is probably one already known.
+    await settle(400);
+    const line = [...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes("phone-demo"));
+    if (!line) throw new Error("The new device does not wait in the review queue");
+    line.click();
+    await settle(400);
+    const dialog = root.querySelector("dialog.inventory-record[open]"), choice = answer => dialog.querySelector('[data-known="' + answer + '"]');
+    if (!choice("same")) throw new Error("The window does not ask whether it is the known device");
+    if (params.get("check") === "answers") {
+      // Nothing is chosen in advance; "another device" asks no more and offers the usual answers,
+      // "the same" is said by a result.
+      const save = () => dialog.querySelector('.nc-dialog-footer [data-kind="primary"]');
+      if (dialog.querySelector("input:checked") || !save().disabled) throw new Error("Nothing may be chosen in advance");
+      const kept = inventory.rows;
+      choice("other").click();
+      await settle(100);
+      if (root.activeElement !== choice("other") || save().disabled) throw new Error("The answer must keep the focus and allow Save");
+      save().click();
+      await settle(400);
+      if (window.sent.at(-1).same !== false || choice("same") || !dialog.querySelector('input[name^="fate-"]')) throw new Error("Another device must get the usual question: " + dialog.textContent.slice(0, 300));
+      inventory.rows = kept;
+      dialog.querySelector(".nc-dialog-close").click();
+      await settle(200);
+      const panel = document.querySelector("ha-network-center-panel");
+      await panel.networkInventory.load();
+      await settle(200);
+      [...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes("phone-demo")).click();
+      await settle(400);
+      choice("same").click();
+      await settle(100);
+      save().click();
+      await settle(400);
+      if (window.sent.at(-1).same !== true || window.sent.at(-1).node_id !== "phone1") throw new Error("The same device must be answered for its equipment: " + JSON.stringify(window.sent.at(-1)));
+      if (!root.textContent.includes(fr ? "Téléphone 1 a pris sa nouvelle adresse MAC" : "Phone 1 took its new MAC address")) throw new Error("The answer must be told");
+    }
+  }
+  if (view === "uses") {
+    const panel = document.querySelector("ha-network-center-panel");
+    panel.removeEquipment({nodeIds: ["nas"]});
+    await settle(500);
+    if (!root.querySelector(".nc-removal-uses")) throw new Error("The window does not say what uses the equipment");
+  }
+  if (view === "removal" || view === "removebranch") {
+    // One device that carries others is removed from the selection of the equipment table: its
+    // branch is attached elsewhere, or removed with it.
+    const workshop = root.querySelector(".nc-workshop") ?? root, target = nodes.find(node => node.node_id === (view === "removal" ? "hall" : "ap"));
+    workshop.querySelector('[role="tab"][data-tab="equipment"]').click();
+    await settle(300);
+    const row = [...workshop.querySelectorAll('.nc-workshop-panel[data-tab="equipment"] .nc-row:not(.nc-row-head)')]
+      .find(item => item.querySelector("button")?.textContent === target.name);
+    row.querySelector("input").click();
+    await settle(100);
+    workshop.querySelector('.nc-selection-bar [data-kind="danger"]').click();
+    await settle(300);
+    const dialog = root.querySelector("dialog.nc-removal-window[open]");
+    if (!dialog) throw new Error("The removal window did not open");
+    if (!dialog.querySelector('.nc-dialog-footer [data-kind="destructive"]').disabled) throw new Error("A branch must wait for its answer");
+    dialog.querySelector('input[value="' + (view === "removal" ? "attach" : "remove") + '"]').click();
+    await settle(100);
+    dialog.querySelector(".nc-dialog-body").scrollTop = 0;
     const box = dialog.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }

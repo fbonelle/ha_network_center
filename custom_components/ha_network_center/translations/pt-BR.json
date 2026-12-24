@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Provavelmente uma interface de {name}"
     },
+    "new_device_known": {
+      "message": "Provavelmente {name}, já conhecido: mesmo nome, novo endereço MAC privado"
+    },
     "new_device_private": {
       "message": "Endereço MAC privado: pode ser um dispositivo que você já conhece"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Ver os novos dispositivos"
+    },
+    "alert_down": {
+      "message": "{name} não responde mais"
+    },
+    "alert_downs": {
+      "message": "{count} dispositivos não respondem mais"
+    },
+    "alert_back": {
+      "message": "{name} voltou a responder"
+    },
+    "alert_backs": {
+      "message": "{count} dispositivos voltaram a responder"
+    },
+    "alert_was": {
+      "message": "{name} ficou ausente por {duration}"
+    },
+    "alert_changes": {
+      "message": "{count} mudanças na rede"
+    },
+    "alert_morning": {
+      "message": "Hoje de manhã: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Fim das horas de silêncio: {title}"
+    },
+    "alert_since": {
+      "message": "Desde {time}"
+    },
+    "alert_under": {
+      "message": "sob {parent}"
+    },
+    "alert_behind": {
+      "message": "dispositivos atrás dele: {count}"
+    },
+    "alert_absent": {
+      "message": "Ausente por {duration}, de {start} a {end}"
+    },
+    "alert_from_to": {
+      "message": "De {start} a {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} não responde desde {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} voltou a responder às {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} ficou ausente por {duration}, de {start} a {end}."
+    },
+    "alert_internet_down": {
+      "message": "A Internet caiu"
+    },
+    "alert_internet_back": {
+      "message": "A Internet voltou"
+    },
+    "alert_internet_lan": {
+      "message": "A rede de casa funciona."
+    },
+    "alert_internet_was": {
+      "message": "Queda de {duration}, de {start} a {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "A Internet ficou fora do ar por {duration}, de {start} a {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "A Internet está fora do ar desde {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Enquanto isso:"
+    },
+    "alert_late": {
+      "message": "enviado com atraso"
+    },
+    "alert_more": {
+      "message": "… e mais {count}"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} h {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} h"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}/{month} {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Prazo em minutos (0 = desativado). Exemplo: NAS 5, cortador de grama 1440.",
-              "absence_notify_target": "Deixe vazio para uma notificação persistente do Home Assistant."
+              "absence_notify_target": "Deixe vazio para usar os destinatários comuns (Configuração › Alertas)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "A supervisão da Central de rede parou de atualizar",
       "description": "Uma leitura inesperada interrompeu a atualização da supervisão ({error} em {location}). O último estado publicado é mantido e a integração tenta de novo a cada 5 segundos. Ative o registro de depuração da Central de rede e relate o problema se ele persistir. Este problema se encerra sozinho quando uma atualização é bem-sucedida."
+    },
+    "storage_unwritable": {
+      "title": "O Home Assistant não consegue mais gravar no disco",
+      "description": "O disco do Home Assistant está cheio ou somente leitura. Os alertas continuam sendo enviados, mas as configurações e o histórico não são mais guardados, e o que mudou desde então será perdido na próxima reinicialização. Libere espaço ou verifique o disco. Este aviso desaparece assim que a gravação voltar a funcionar."
     }
   }
 }

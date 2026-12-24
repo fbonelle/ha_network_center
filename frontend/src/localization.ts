@@ -124,7 +124,7 @@ const KNOWN_ERROR_CODES = new Set([
   "backup_failed", "busy", "existing_tracker", "in_use", "invalid_association", "invalid_format", "invalid_placement",
   "invalid_ports", "invalid_radio", "invalid_radios", "invalid_ranges", "invalid_setting", "invalid_thresholds", "invalid_topology",
   "inventory_changed", "inventory_in_use", "not_found", "not_loaded", "revision_conflict", "settings_changed",
-  "settings_unavailable", "stale", "too_many", "unavailable", "unknown_node", "unknown_recipient", "unknown_source",
+  "settings_unavailable", "stale", "still_seen", "too_many", "unavailable", "unknown_node", "unknown_recipient", "unknown_source",
   // Home Assistant's WebSocket API.
   "home_assistant_error", "id_reuse", "not_allowed", "not_supported", "service_validation_error", "timeout",
   "unauthorized", "unknown_command", "unknown_error",
@@ -176,6 +176,12 @@ function deviceHour12() {
 /** Date and time options with the profile's 12 or 24 hours; a format without a time is unchanged by it. */
 function timeOptions<T extends Intl.DateTimeFormatOptions>(options: T): T {
   return topologyHour12 === undefined ? options : {...options, hour12: topologyHour12};
+}
+
+/** A time of day the backend writes "22:00", with the reader's 12 or 24 hours. */
+function clockText(language: string, clock: string) {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return new Date(2026, 0, 1, hours, minutes).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
 }
 
 // One way to write a moment across the panel: the time alone today, the day and month this
@@ -232,6 +238,12 @@ function inventorySourceLabel(m: TopologyMessages, key: string): string | undefi
 function originLabel(m: TopologyMessages, hass: TopologyHass | undefined, key: string) {
   const known = (m.changes.origins as Record<string, string>)[key] ?? inventorySourceLabel(m, key);
   if (known) return known;
-  const title = hass?.localize?.(`component.${key}.title`);
-  return title || key;
+  return providerTitle(hass, key);
+}
+
+/** The name of an integration: the one Home Assistant gives, else the one its makers use, else its key in words. */
+function providerTitle(hass: TopologyHass | undefined, key: string) {
+  return hass?.localize?.(`component.${key}.title`)
+    || ({tplink_router: "TP-Link Router", nmap_tracker: "Nmap Tracker", dlna_dmr: "DLNA Digital Media Renderer",
+      mdns: "mDNS", netbios: "NetBIOS", snmp: "SNMP"} as Record<string, string>)[key] || key.replaceAll("_", " ");
 }

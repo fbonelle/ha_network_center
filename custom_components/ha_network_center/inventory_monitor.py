@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from homeassistant.components import persistent_notification
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
@@ -24,9 +27,13 @@ from .event import KINDS, journal_committed, record_change
 from .infrastructure import host_network, infrastructure_sample
 from .inventory_insights import attachment_finding, capture, compare, restore_days, retain
 from .network_info import add_vendors
+from .known_devices import annotate_known
 from .network_inventory import arp_neighbors, presentation, preview
 from .notifications import send_notice
 from .provider_settings import DISABLED_SOURCES
+from .listener_forget import forget_clients
+from .network_sources import bssid
+from .removed_devices import MAX_REMOVED, decode_trace, settle
 from .run_log import failure_line
 from .store_writes import GroupedWrites
 from .stored_records import PHASES, decode_list, decode_pending_change
@@ -66,6 +73,13 @@ def sightings(rows: Iterable[Mapping[str, Any]], known: Collection[str]) -> tupl
             seen.add(key)
         seen.update(keys)
     return seen, changes
+
+
+def without_devices(day: Mapping[str, Any], gone: Collection[str]) -> dict[str, Any]:
+    """The inventory kept for a day, without the devices removed since."""
+    return {**day, "devices": {key: device for key, device in day["devices"].items() if key not in gone},
+            "coverage": {key: network for key, network in day["coverage"].items() if key not in gone},
+            "findings": {token: issue for token, issue in day["findings"].items() if issue["key"] not in gone}}
 
 
 def valid_output(item: Any) -> bool:
@@ -183,6 +197,10 @@ class InventoryMonitor:
         self.addresses: dict[str, Any] = {}
         self.days: dict[str, Any] = {}
         self.recognized: set[str] = set()
+        # The traces of the removed devices a source still names, until something sees them again.
+        self.removed: list[dict[str, Any]] = []
+        # The MAC addresses of removed clients whose listener messages the broker could not clear yet.
+        self.to_forget: set[str] = set()
         self.next: str | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
@@ -198,6 +216,16 @@ class InventoryMonitor:
     async def restore(self) -> None:
         data = await self.store.async_load()
         if data is not None:
+            if isinstance(data, dict):
+                self.removed, unreadable = decode_list(data.get("removed"), decode_trace)
+                if unreadable:
+                    _LOGGER.warning("Set aside unreadable traces of removed devices: count=%d", unreadable)
+                waiting = data.get("to_forget")
+                self.to_forget = {mac for raw in waiting if isinstance(raw, str) and (mac := bssid(raw))} if isinstance(waiting, list) else set()
+                if data.get("seen", ()) is None:
+                    # Devices were removed before the first scan: the baseline is still to establish.
+                    self.writes.loaded(self.current())
+                    return
             if not (isinstance(data, dict) and isinstance(data.get("seen"), list)
                     and all(isinstance(k, str) for k in data["seen"]) and isinstance(data.get("last"), str)
                     and isinstance(data.get("count"), int)):
@@ -328,7 +356,9 @@ class InventoryMonitor:
             snapshot = preview(self.hass, self.entry, neighbors)
             if self._stopped(automatic):
                 return snapshot
+            removed = self._still_removed(snapshot)
             rows = presentation(snapshot)["rows"]
+            annotate_known(self.entry, rows)
             seen, changes = sightings(rows, self.seen or ())
             if self.seen is None:
                 changes = []
@@ -391,7 +421,8 @@ class InventoryMonitor:
             pending = self.pending + batch
             payload = self.payload(seen, addresses, now.isoformat(), len(changes), days, recognized)
             self.stage = "store"
-            await self.writes.save({**payload, "pending": pending, "outputs": outputs})
+            await self.writes.save({**payload, "pending": pending, "outputs": outputs, "removed": removed})
+            self.removed = removed
             self.outputs = outputs
             self.found.update({item["id"]: newcomers for item in found_outputs if item["kind"] == "notification"})
             self.pending = pending
@@ -486,6 +517,18 @@ class InventoryMonitor:
         except Exception as err:  # noqa: BLE001 - what the probes cannot say withholds no notification
             _LOGGER.warning("New device identification failed: error=%s", type(err).__name__)
 
+    def _recognised(self, addresses: AddressMonitor, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """New devices once they were asked: a name just announced can tell that one is an equipment already known."""
+        try:
+            listed = presentation(preview(self.hass, self.entry, ()))["rows"]
+            addresses.probes.annotate(listed)
+            annotate_known(self.entry, listed)
+        except Exception as err:  # noqa: BLE001 - what cannot be recognised withholds no notification
+            _LOGGER.warning("Known devices not compared with a new one: error=%s", type(err).__name__)
+            return rows
+        known = {row["key"]: row["known_as"] for row in listed if row.get("known_as")}
+        return [{**row, "known_as": known.get(row["key"])} for row in rows]
+
     async def identify(self, item: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
         """Ask new devices with the probes turned on before they are told, and complete their facts.
 
@@ -504,6 +547,7 @@ class InventoryMonitor:
             stopped.cancel()
         if asked not in done:
             _LOGGER.debug("New device identification still running: the notification leaves without it")
+        rows = self._recognised(addresses, rows)
         found = item.get("devices") or [{} for _row in rows]
         return {**item, "devices": [self.describe(row, facts.get("at", dt_util.utcnow().timestamp()))
                                     for row, facts in zip(rows, found, strict=True)]}
@@ -531,11 +575,97 @@ class InventoryMonitor:
 
     def current(self) -> dict[str, Any]:
         """The payload of the discovery state as it stands."""
-        return self.payload(self.seen or (), self.addresses, self.last, self.count, self.days, self.recognized)
+        return self.payload(self.seen, self.addresses, self.last, self.count, self.days, self.recognized)
 
-    def payload(self, seen: Collection[str], addresses: dict[str, Any], last: str | None, count: int, days: dict[str, Any], recognized: Collection[str]) -> dict[str, Any]:
-        return {"seen": sorted(seen), "addresses": addresses, "last": last, "count": count,
+    def payload(self, seen: Collection[str] | None, addresses: dict[str, Any], last: str | None, count: int, days: dict[str, Any], recognized: Collection[str]) -> dict[str, Any]:
+        return {"seen": None if seen is None else sorted(seen), "removed": self.removed,
+                **({"to_forget": sorted(self.to_forget)} if self.to_forget else {}), "addresses": addresses, "last": last, "count": count,
                 "days": days, "recognized": sorted(recognized), "pending": self.pending, "outputs": self.outputs}
+
+    def _still_removed(self, snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """The removed devices a reading leaves aside; one it sees again is a new device from then on."""
+        if not self.removed:
+            return self.removed
+        unread = {*self.entry.options.get(DISABLED_SOURCES, ()), *(() if snapshot["arp_available"] else ("arp",))}
+        registry = dr.async_get(self.hass)
+        kept = settle(self.entry.entry_id, self.removed, [*snapshot["rows"], *snapshot["set_aside"]], unread,
+                      (device.id for device in (*registry.devices, *registry.child_devices)))
+        if len(kept) < len(self.removed):
+            _LOGGER.info("Removed devices seen again or no longer named: count=%d", len(self.removed) - len(kept))
+        return kept
+
+    async def follow_removed(self, snapshot: Mapping[str, Any]) -> None:
+        """Follow the removed devices in an address reading, whatever the discovery switch."""
+        await self._finish_forgetting()
+        if not self.removed:
+            return
+        async with self.lock:
+            kept = self._still_removed(snapshot)
+            if kept != self.removed and not self.closed:
+                self.removed = kept
+                await self.writes.save()
+
+    async def forget_later(self, macs: Collection[str]) -> None:
+        """Keep the clients whose listener messages the broker could not clear, for the next readings to try again."""
+        async with self.lock:
+            self.to_forget.update(macs)
+            await self.keep_erased()
+
+    async def _finish_forgetting(self) -> None:
+        """Clear from the broker what it was out of reach for when a device was removed.
+
+        A device added again since then is one of the equipment: what its listener says of it stays.
+        """
+        if not self.to_forget or self.closed:
+            return
+        declared = {mac for record in self.entry.data.get("nodes", []) for mac in record.get("mac_addresses", ())}
+        if not await forget_clients(self.hass, self.to_forget - declared) or self.closed:
+            return
+        async with self.lock:
+            self.to_forget = set()
+            await self.keep_erased()
+
+    @callback
+    def forget(self, keys: Collection[str], macs: Collection[str], traces: Sequence[dict[str, Any]]) -> None:
+        """Erase what the discovery knows of removed devices: first sightings, addresses, days, notifications to send.
+
+        ``keys`` are their inventory and registry keys, records included. ``traces`` keep them
+        out while nothing sees them. The caller holds the lock and saves.
+        """
+        gone = set(keys)
+        if self.seen is not None:
+            self.seen = self.seen.difference({"key:" + key for key in gone}, {"mac:" + mac for mac in macs})
+        self.addresses = {key: ip for key, ip in self.addresses.items() if key not in gone}
+        self.days = {day: without_devices(sample, gone) for day, sample in self.days.items()}
+        # An event or a notification still to deliver tells nothing of a device that is gone.
+        self.outputs = [output for item in self.outputs if (output := self._without(item, gone)) is not None]
+        self.removed = [*self.removed, *traces][-MAX_REMOVED:]
+
+    def _without(self, item: dict[str, Any], gone: Collection[str]) -> dict[str, Any] | None:
+        """An output waiting to be delivered without the removed devices, or None when nothing is left of it."""
+        if item["kind"] != "notification":
+            return None if item["key"] in gone or item.get("node_id") in gone else item
+        devices = item.get("devices")
+        if devices is None:
+            return item
+        kept = [(name, device) for name, device in zip(item["names"], devices, strict=True) if device.get("key") not in gone]
+        if not kept:
+            self.found.pop(item["id"], None)
+            return None
+        return {**item, "names": [name for name, _ in kept], "devices": [device for _, device in kept]}
+
+    async def erase(self, keys: Collection[str], macs: Collection[str], traces: Sequence[dict[str, Any]]) -> None:
+        """Erase removed devices and save it, for a caller that does not hold the lock."""
+        async with self.lock:
+            self.forget(keys, macs, traces)
+            await self.keep_erased()
+
+    async def keep_erased(self) -> None:
+        """Save what was erased, under the lock. The removal stands without it: the next pass writes the store again."""
+        try:
+            await self.writes.save()
+        except (OSError, HomeAssistantError) as err:
+            _LOGGER.warning("Discovery store not written after a removal: error=%s; tried again at the next scan", type(err).__name__)
 
     async def report(self, start: str | None = None, end: str | None = None, review: Any = None) -> dict[str, Any]:
         async with self.lock:
@@ -550,7 +680,7 @@ class InventoryMonitor:
                 if self.closed or end != today.isoformat() or key not in latest.get("findings", {}):
                     raise ValueError("stale")
                 recognized = self.recognized | {key} if review["recognized"] else self.recognized - {key}
-                await self.writes.save(self.payload(self.seen or (), self.addresses, self.last, self.count, self.days, recognized))
+                await self.writes.save(self.payload(self.seen, self.addresses, self.last, self.count, self.days, recognized))
                 self.recognized = recognized
                 _LOGGER.info("Inventory finding review updated: recognized=%s", review["recognized"])
             baseline = self.days.get(start)

@@ -14,6 +14,7 @@ import probatio as vol
 import yaml
 from homeassistant.helpers.storage import Store
 
+from .alert_settings import ALERT_SCHEMA, ALERT_SETTINGS
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -22,6 +23,8 @@ from .const import (
     DISCOVERY_NOTIFY_TARGETS,
     MERGED_NODES,
     NETWORK_CONTROLS,
+    KNOWN_REFUSED,
+    MAX_KNOWN_REFUSED,
     REFUSED_PROPOSALS,
     WIFI_SECURITY_SEEN,
     REPORT_REVIEWS,
@@ -320,7 +323,7 @@ def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
     keys = (*WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE, EXCLUDED_DEVICES,
             *SUPERVISION_RANGES, PROBE_START_HOUR, *NETWORK_CONTROLS, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS, DISABLED_SOURCES, MERGED_NODES, REPORT_REVIEWS,
-            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, LISTENER_RADIOS,
+            BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, *ALERT_SETTINGS, ALERT_RULES, IDENTITY_PROFILES, REFUSED_PROPOSALS, KNOWN_REFUSED, LISTENER_RADIOS,
             WIFI_SECURITY_SEEN)
     # The alert rules, the typed identities and the changed thresholds are always written, empty
     # when there are none: a backup without them was made by a version that did not carry them
@@ -363,6 +366,7 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(VIRTUAL_NEIGHBORS)] = bool
         options[vol.Optional(DISCOVERY_NOTIFY_TARGETS)] = [vol.Match(r"^notify\.[a-z0-9_]+$")]
         options[vol.Optional(BACKBONE_IP_ALERT)] = bool
+        options.update({vol.Optional(key): check for key, check in ALERT_SCHEMA.items()})
         options[vol.Optional(BACKBONE_IP_ALERT_TARGET)] = vol.Match(r"^notify\.[a-z0-9_]+$")
         options[vol.Optional(ALERT_RULES)] = {vol.Match(ALERT_SCOPE): ALERT_RULE}
         options[vol.Optional(IDENTITY_PROFILES)] = {str: {vol.Optional(field): vol.All(str, vol.Length(min=1, max=PROFILE_MAX_LENGTH))
@@ -371,6 +375,9 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         options[vol.Optional(REFUSED_PROPOSALS)] = [vol.ExactSequence([
             vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=64)),
             vol.Any(None, vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"))])]
+        # The new devices answered to be another one than a known equipment.
+        options[vol.Optional(KNOWN_REFUSED)] = {vol.All(str, _uuid): vol.All(
+            [vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")], vol.Length(max=MAX_KNOWN_REFUSED))}
         # The findings about the protection of the Wi-Fi networks marked as seen.
         options[vol.Optional(WIFI_SECURITY_SEEN)] = vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_SEEN))
         # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.

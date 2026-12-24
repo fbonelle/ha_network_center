@@ -565,8 +565,10 @@ const dialogShellStyles = `
   .nc-button[data-kind=secondary] {color:inherit;background:color-mix(in srgb,var(--primary-text-color) 9%,transparent)}
   .nc-button[data-kind=quiet] {color:var(--lt-accent-ink,var(--topology-accent));background:transparent;padding:0 12px}
   /* The one action that cannot be undone, filled in the critical colour. */
-  .nc-button[data-kind=destructive] {color:#fff;background:var(--topology-critical)}
-  .nc-button[data-kind=danger] {color:var(--topology-critical);background:transparent;padding:0 12px}
+  /* Darkened, so that its white text reads in every theme. */
+  .nc-button[data-kind=destructive] {color:#fff;background:color-mix(in srgb,var(--topology-critical) 68%,#000)}
+  /* The critical colour mixed with the body text: it reads at 4.5:1 on every theme. */
+  .nc-button[data-kind=danger] {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText));background:transparent;padding:0 12px}
   .nc-button:disabled,.nc-button[data-busy] {opacity:.5;cursor:default}
   .nc-button:focus-visible,.nc-icon-button:focus-visible,.nc-dialog-close:focus-visible,.nc-switch:focus-visible,
     .nc-segmented button:focus-visible,.nc-choice:focus-within {outline:2px solid var(--topology-accent);outline-offset:2px}
@@ -585,7 +587,7 @@ const dialogShellStyles = `
   .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
   .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
-  .nc-field-error {color:var(--topology-critical)}
+  .nc-field-error {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
   .nc-switch-row {display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--divider-color)}
   .nc-switch-row:last-child {border-bottom:0}
   .nc-switch-text {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m);line-height:20px}
@@ -619,6 +621,31 @@ const dialogShellStyles = `
   .nc-stale-list label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
   .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The removal window: what goes, then each device below, indented by its level. */
+  .nc-menu-item[data-danger] {margin-top:8px;color:color-mix(in srgb,var(--topology-critical) 65%,var(--primary-text-color))}
+  .nc-dialog.nc-removal-window {width:min(36rem,calc(100vw - 2rem))}
+  .nc-removal-window .nc-dialog-body {gap:18px}
+  .nc-removal-window .nc-dialog-body > p {margin:0;font-size:var(--nc-font-m);line-height:20px}
+  .nc-removal-window .nc-dialog-body > p a {display:inline-block;min-height:24px;line-height:24px;color:var(--lt-accent-ink,var(--topology-accent))}
+  .nc-removal-part {display:grid;gap:8px}
+  .nc-removal-part > h3 {margin:0}
+  .nc-removal-goes {margin:0;border:0;padding:0;padding-inline-start:18px;display:grid;gap:4px;font-size:var(--nc-font-m);line-height:20px;overflow-wrap:anywhere}
+  .nc-removal-list {margin:0;padding:0;list-style:none;border:1px solid var(--divider-color);border-radius:12px;max-height:16rem;overflow:auto;
+    overscroll-behavior:contain}
+  .nc-removal-list:focus-visible {outline:2px solid var(--topology-accent);outline-offset:2px}
+  .nc-removal-list li {display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px;padding:8px 12px;padding-inline-start:calc(12px + var(--depth,0) * 20px)}
+  .nc-removal-list li + li {border-top:1px solid var(--divider-color)}
+  .nc-removal-list li > span:not(.nc-chip) {flex:1 1 9em;min-width:0;display:grid;font-size:var(--nc-font-m);line-height:20px;overflow-wrap:anywhere}
+  .nc-removal-list small {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
+  .nc-removal-dot {flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--secondary-text-color)}
+  .nc-removal-dot[data-status=online] {background:var(--topology-positive)}
+  .nc-removal-dot:is([data-status=offline],[data-status=unreachable]) {background:var(--topology-critical)}
+  .nc-removal-dot[data-status=unknown] {background:var(--topology-warning)}
+  @media (max-width:600px) {
+    .nc-removal-list {max-height:13rem}
+    .nc-removal-list li {padding-inline-start:calc(12px + var(--depth,0) * 14px)}
+    .nc-removal-window [data-waiting] {display:none}
+  }
   /* Radios and networks of an access point: one card per radio, then a grid of names by radio. */
   .nc-dialog.nc-radio-window {width:min(72rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
   .nc-radio-window .nc-dialog-body {container-type:inline-size}
@@ -737,7 +764,6 @@ const dialogShellStyles = `
   .nc-report-row:last-child {border-bottom:0}
   .nc-report-row > span {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m)}
   .nc-report-row small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-skeleton {display:block;height:12px;border-radius:6px;background:color-mix(in srgb,var(--primary-text-color) 10%,transparent)}
   @media (max-width:600px) {
     .nc-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:92dvh;border-radius:24px 24px 0 0;border-bottom:0}
     .nc-dialog-handle {display:block;align-self:center;width:36px;height:4px;margin:10px 0 0;border-radius:2px;

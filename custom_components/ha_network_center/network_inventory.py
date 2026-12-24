@@ -18,10 +18,11 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN, REPORT_REVIEWS
 from .discovery import EXCLUDED_DEVICES, declared_addresses, device_macs, registered_trackers, suggested_sources, tracker_router
 from .equipment_edits import edited_record, still_referenced, tracking
-from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_state
+from .listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
 from .network_sources import bssid as parse_bssid
 from .provider_settings import DISABLED_SOURCES, device_enabled
 from .radios import radios_of
+from .removed_devices import Traces
 from .sources import kuma_host_binding
 from .transfer import MAX_NODES, NODE, fingerprint
 from .tree_yaml import keyed
@@ -110,6 +111,14 @@ def _note_address(item: dict[str, Any], ip: str, source: str, rank: int = NETWOR
     item["ip_rank"][ip] = min(rank, item["ip_rank"].get(ip, rank))
 
 
+def _note_seen(item: dict[str, Any], source: str, mac: str | None = None) -> None:
+    """Note that a source sees the device of a row on the network now, and under which address when it says so."""
+    if source not in item["seen_now"]:
+        item["seen_now"].append(source)
+    if mac in item["macs"] and mac not in item["macs_now"]:
+        item["macs_now"].append(mac)
+
+
 def handed_out(holder: Collection[str], own: Collection[str], owner: Mapping[str, Any]) -> bool:
     """Whether the device of MAC addresses ``holder`` holding an address means the equipment no longer does.
 
@@ -188,6 +197,26 @@ def _monitored_hosts(hass: HomeAssistant, record: Mapping[str, Any], entities: A
     return [ip] if (ip := private_ipv4(host.state)) else []
 
 
+def _note_neighbour(item: dict[str, Any], mac: str, answered: bool) -> None:
+    """Note an address the host's neighbour table holds: its device spoke lately, and now when it ``answered`` the sweep.
+
+    A lease alone says nothing of now.
+    """
+    if answered:
+        _note_seen(item, "arp")
+    if mac not in item["macs_now"]:
+        item["macs_now"].append(mac)
+
+
+def _tracked_address(state: Any, dev: Any) -> str | None:
+    """The MAC address a tracker sees: the one it publishes, else the only one of its device."""
+    value = state.attributes.get("mac")
+    if isinstance(value, str) and (mac := parse_bssid(value)):
+        return mac
+    own = device_macs(dev)
+    return next(iter(own)) if len(own) == 1 else None
+
+
 def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, members: list[Any], trackers: list[str]) -> None:
     """Add a registry device's identity facts, tracker reports and providers to its row."""
     # Child devices carry no hardware identity: reading it would only return defaults
@@ -224,6 +253,9 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
                 # A tracker that places the device has seen it, with or without an address: at home for a
                 # router or a radio, anywhere for a GPS. One that says "away" has only failed to see it.
                 item["located_at"] = max(item.get("located_at", 0.0), state.last_reported.timestamp())
+            if state.state == "home" and state.attributes.get("source_type") != "gps":
+                # A position says nothing of the network: a phone switched off for good keeps its last one.
+                _note_seen(item, entity.platform, _tracked_address(state, dev))
     if not isinstance(dev, dr.ChildDeviceEntry):
         for ip, source in declared_addresses(hass, dev, members):
             item["declared"].append((DEVICE if source == "device" else PAGE, ip, source))
@@ -237,8 +269,12 @@ def _enrich_from_device(hass: HomeAssistant, item: dict[str, Any], dev: Any, mem
 
 def _registry_owner(device_id: str, macs: set[str], trackers: list[str], key: str | None, refs: set[str],
                     excluded: Collection[str], owners: Mapping[str, set[str]], rows: Mapping[str, dict[str, Any]],
-                    registry_mac_counts: Counter[str], reviews: Mapping[str, Any]) -> tuple[str | None, bool]:
-    """Return the configured row a registry device belongs to, and whether it is only a source of it."""
+                    registry_mac_counts: Counter[str], apart: Collection[str]) -> tuple[str | None, bool]:
+    """Return the configured row a registry device belongs to, and whether it is only a source of it.
+
+    A device ``apart`` is never joined by its address alone: an administrator reviewed it as a
+    report, or removed it.
+    """
     # A configured router tracker or Ping probe identifies a source device.
     # Shared tracker hubs cannot identify a single physical client.
     companion = (not key and device_id not in excluded and len(refs) == 1 and len(trackers) <= 1)
@@ -247,12 +283,12 @@ def _registry_owner(device_id: str, macs: set[str], trackers: list[str], key: st
     matches = set().union(*(owners[m] for m in macs))
     if not key and not refs and device_id not in excluded and len(matches) == 1 and all(registry_mac_counts[m] == 1 for m in macs):
         candidate = rows[next(iter(matches))]
-        if candidate["node"] and not candidate["device"] and device_id not in reviews:
+        if candidate["node"] and not candidate["device"] and device_id not in apart:
             key = candidate["key"]
     return key, companion
 
 
-def _source_devices(record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> set[str]:
+def source_devices(record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> set[str]:
     """Registry devices whose router tracker or Ping probe identifies this configured equipment."""
     devices = set()
     for field in ("router_tracker", "inventory_tracker", "state_entity"):
@@ -326,6 +362,7 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
                 item["trackers"] = sorted({*item["trackers"], tracker})
             if heard_now:
                 item["located_at"] = max(float(item.get("located_at") or 0.0), time.time())
+                _note_seen(item, LISTENER_SOURCE, mac)
 
 
 def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
@@ -338,8 +375,18 @@ def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], 
     return item
 
 
-def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, dict[str, Any]]:
-    """Match only registry identities or unique MACs. Never join two IPs or names."""
+def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = (),
+                   aside: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
+    """Match only registry identities or unique MACs. Never join two IPs or names.
+
+    The devices an administrator removed stay out until something sees them again; ``aside``
+    receives their rows.
+    """
+    runtime = getattr(entry, "runtime_data", None)
+    stored = getattr(getattr(runtime, "inventory_monitor", None), "removed", ())
+    removed = Traces(entry.entry_id if stored else "", stored)
+    # The addresses the last sweep asked: the host's neighbour table then tells who answers now.
+    swept: Collection[str] = getattr(getattr(runtime, "address_monitor", None), "swept", frozenset())
     records = entry.data.get("nodes", [])
     disabled = set(entry.options.get(DISABLED_SOURCES, ()))
     rows = {}
@@ -353,7 +400,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
         item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
                     device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False,
-                    publish=[], providers=[], identity=[], observations={}, address_gaps=[])
+                    publish=[], providers=[], identity=[], observations={}, address_gaps=[], seen_now=[], macs_now=[])
         rows[key] = item
         for mac in macs:
             owners[mac].add(key)
@@ -364,20 +411,14 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         device = r.get("device_id")
         if device:
             by_device[device] = key
-        for device_id in _source_devices(r, entities, disabled):
+        for device_id in source_devices(r, entities, disabled):
             source_nodes[device_id].add(key)
         item = row(key, r["name"], tracking(r), "topology", key, device, r.get("mac_addresses", ()))
-        if r.get("node_type"):
-            item["identity"].append({"field": "type", "value": r["node_type"], "source": "topology"})
-        if r.get("node_type") in INTERFACE_OWNER_TYPES:
-            # The BSSIDs a radio equipment declares let a radio interface its router reports
-            # as a client be recognised, whatever its distance from the equipment's own MAC.
-            item["bssids"] = sorted({network["bssid"] for radio in radios_of(r)
-                                     for network in radio.get("networks", ()) if network.get("bssid")})
-        item["publish"] = list(r.get("inventory_entities", ()))
+        _describe_record(item, r)
         item["declared"].extend((MONITOR, host, "uptime_kuma") for host in _monitored_hosts(hass, r, entities, disabled))
 
     registry_mac_counts = Counter(m for dev in devices.devices if not dev.disabled_by for m in device_macs(dev, hass, disabled))
+    apart = {*entry.options.get(REPORT_REVIEWS, {}), *(dev.id for dev in devices.devices if removed.names(dev.id))}
     for dev in [*devices.devices, *devices.child_devices]:
         if not _inventoried(hass, dev, disabled):
             continue
@@ -387,7 +428,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         if not (macs or trackers or dev.id in by_device or dev.id in source_nodes):
             continue
         key, companion = _registry_owner(dev.id, macs, trackers, by_device.get(dev.id), source_nodes.get(dev.id, set()),
-                                         excluded, owners, rows, registry_mac_counts, entry.options.get(REPORT_REVIEWS, {}))
+                                         excluded, owners, rows, registry_mac_counts, apart)
         if key:
             item = _join_registry_report(rows[key], dev.id, macs, companion)
             for mac in macs:
@@ -410,13 +451,60 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
             if source not in item["sources"]:
                 item["sources"].append(source)
             _note_address(item, ip, source)
+            if source == "arp":
+                _note_neighbour(item, mac, ip in swept)
 
     for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
         observe(mac, ip, name, source)
     _join_heard_clients(hass, entities, disabled, rows, owners,
                         lambda mac: row("mac:" + mac, mac, "review", LISTENER_SOURCE, macs=[mac]))
+    _see_lone_trackers(hass, entities, disabled, rows, owners)
+    if removed.removed:
+        _leave_out(rows, owners, removed, aside)
     _mark_conflicts(hass, rows, owners)
     return rows
+
+
+def _describe_record(item: dict[str, Any], record: Mapping[str, Any]) -> None:
+    """Add what a record declares to its row: its role, the BSSIDs it broadcasts, the entities it publishes."""
+    if record.get("node_type"):
+        item["identity"].append({"field": "type", "value": record["node_type"], "source": "topology"})
+    if record.get("node_type") in INTERFACE_OWNER_TYPES:
+        # The BSSIDs a radio equipment declares let a radio interface its router reports
+        # as a client be recognised, whatever its distance from the equipment's own MAC.
+        item["bssids"] = sorted({network["bssid"] for radio in radios_of(record)
+                                 for network in radio.get("networks", ()) if network.get("bssid")})
+    item["publish"] = list(record.get("inventory_entities", ()))
+
+
+def _see_lone_trackers(hass: HomeAssistant, entities: Any, disabled: Collection[str], rows: Mapping[str, dict[str, Any]],
+                       owners: Mapping[str, set[str]]) -> None:
+    """Note what a tracker without a device in Home Assistant sees now, on the rows of its MAC address.
+
+    Several router integrations publish their clients that way when no other integration
+    holds a device of that address. Such a tracker makes no row by itself; it says that the
+    device of a row another source names is there.
+    """
+    for entity in (getattr(entities, "entities", None) or {}).values():
+        if not entity.entity_id.startswith("device_tracker.") or entity.device_id or entity.platform in disabled or entity.platform == DOMAIN:
+            continue
+        state = hass.states.get(entity.entity_id)
+        if state is None or state.state != "home" or state.attributes.get("source_type") == "gps" or listener_object(entity) is not None:
+            continue
+        value = state.attributes.get("mac")
+        mac = parse_bssid(value) if isinstance(value, str) else None
+        for key in owners.get(mac or "", ()):
+            _note_seen(rows[key], entity.platform, mac)
+
+
+def _leave_out(rows: dict[str, dict[str, Any]], owners: Mapping[str, set[str]], removed: Traces, aside: list[dict[str, Any]] | None) -> None:
+    """Take the devices an administrator removed out of the rows, until something sees them again."""
+    for key in [key for key, item in rows.items() if removed.leaves_out(item)]:
+        item = rows.pop(key)
+        for mac in item["macs"]:
+            owners[mac].discard(key)
+        if aside is not None:
+            aside.append(item)
 
 
 def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]]) -> None:
@@ -443,7 +531,8 @@ def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], own
 
 
 def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, Any]:
-    rows = inventory_rows(hass, entry, neighbors)
+    aside: list[dict[str, Any]] = []
+    rows = inventory_rows(hass, entry, neighbors, aside)
     records = entry.data.get("nodes", [])
     reviews = entry.options.get(REPORT_REVIEWS, {})
     for key, review in reviews.items():
@@ -451,7 +540,9 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
             rows[key]["report_review"] = review
     return {"rows": sorted(rows.values(), key=lambda r: (r["name"].casefold(), r["key"])),
             "arp_available": neighbors is not None,
-            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps", "located_at"}}
+            # The rows of the removed devices, for the monitor alone: no view shows them.
+            "set_aside": aside,
+            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps", "located_at", "seen_now", "macs_now"}}
                                            for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
 
 
@@ -511,7 +602,7 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
         for r in group.values():
             r["mac_group"] = ", ".join(sorted(addresses))
     _suggest_interfaces(rows)
-    return {**snapshot, "rows": rows}
+    return {**{key: value for key, value in snapshot.items() if key != "set_aside"}, "rows": rows}
 
 
 INFRASTRUCTURE_TYPES = frozenset({"gateway", "router", "switch", "access_point"})
@@ -614,7 +705,7 @@ def adopt_router_tracker(hass: HomeAssistant, records: Collection[Mapping[str, A
     return True
 
 
-def _fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[str, Any], record: dict[str, Any]) -> None:
+def fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[str, Any], record: dict[str, Any]) -> None:
     """Complete a record from its inventory evidence without overwriting what it already declares."""
     if item["device"]:
         record["device_id"] = item["device"]
@@ -658,7 +749,7 @@ def decision(hass: HomeAssistant, entry: ConfigEntry, request: Mapping[str, Any]
     policy = request["policy"]
     uid = target or str(uuid4())
     record = dict(records.get(uid, {"node_id": uid, "name": item["name"][:120]}))
-    _fill_from_evidence(hass, entry, item, record)
+    fill_from_evidence(hass, entry, item, record)
     if policy == "ignore" and still_referenced(entry.data.get("observer_node_id"), records, [uid]):
         raise ValueError("inventory_in_use")
     record = edited_record(record, {"tracking": policy})

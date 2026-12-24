@@ -9,7 +9,9 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 
+from .equipment_removal import departing, erase_departed, read_neighbors
 from .event import record_change
+from .setting_changes import watched
 from .transfer import (
     MAX_DOCUMENT_BYTES,
     configuration,
@@ -115,7 +117,10 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
             _LOGGER.debug("YAML confirmation rejected: preview is out of date")
             connection.send_error(msg["id"], "revision_conflict", "Preview the import again")
             return
+        departed = sorted(previous.keys() - {n["node_id"] for n in document["nodes"]})
+        erased = None
         if current != document:
+            neighbors = await read_neighbors(hass, entry) if departed else ()
             backup = import_backup(hass, entry.entry_id)
             await backup.async_save(current)
             if await backup.async_load() != current:
@@ -126,9 +131,14 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
                 _LOGGER.debug("YAML import stopped: configuration changed during backup")
                 connection.send_error(msg["id"], "revision_conflict", "Preview the import again")
                 return
+            options = dict(entry.options)
+            if departed:
+                erased, options = departing(hass, entry, departed, document["nodes"], neighbors)
             hass.config_entries.async_update_entry(entry, data={
                 **entry.data, "nodes": document["nodes"], "observer_node_id": document["observer_node_id"],
-            })
+            }, options=options)
+            # The import has its own Journal line: what goes with a removed record is no setting saved.
+            runtime.settings_seen = watched(entry.options, entry.data)
             runtime.update_topology(topology, observer)
             record_change(hass, entry.entry_id, "topology_imported", key="topology", name="", sources=["panel"],
                           before=msg["mode"], after=f"+{diff['added']} ~{diff['updated']} -{diff['removed']}")
@@ -136,4 +146,8 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
                          msg["mode"], diff["added"], diff["updated"], diff["removed"])
         else:
             _LOGGER.debug("YAML import was already applied: configuration is unchanged")
-        connection.send_result(msg["id"], {**result, "applied": True})
+    if erased is not None:
+        # A record the document no longer holds is removed for good, except from the copy this
+        # import has just made, which is the way back from it.
+        await erase_departed(hass, runtime, erased, departed, backups=False)
+    connection.send_result(msg["id"], {**result, "applied": True})

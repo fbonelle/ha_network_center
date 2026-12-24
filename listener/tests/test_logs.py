@@ -41,13 +41,19 @@ class _Talkative(_Broker):
 
 
 class _Records(logging.Handler):
-    """Every record of every logger, as the container log would hold it."""
+    """Every record of every logger, as the container log would hold it.
+
+    The tests run their event loop in debug mode, which the service never does: what asyncio then
+    says of a slow step tells how busy the test machine is, and no container log holds it.
+    """
 
     def __init__(self) -> None:
         super().__init__(logging.DEBUG)
         self.lines: list[tuple[str, str]] = []
 
     def emit(self, record: logging.LogRecord) -> None:
+        if record.name == "asyncio" and record.getMessage().startswith("Executing "):
+            return
         self.lines.append((record.levelname, record.getMessage()))
 
     def at(self, level: str) -> list[str]:

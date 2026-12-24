@@ -14,7 +14,7 @@ from custom_components.ha_network_center.address_plan import (
     SCOPE_LISTED, address_plans, declared, handed_out, in_another_network, owners, plan_network, sweep_scope,
     validated_ranges, without_ranges,
 )
-from custom_components.ha_network_center.address_sweep import sweep_plan, sweep_status, sweep_targets, unknown_devices
+from custom_components.ha_network_center.address_sweep import sweep_plan, sweep_status, unknown_devices
 from custom_components.ha_network_center.addresses import AddressMonitor
 from custom_components.ha_network_center.network_inventory import NETWORK
 from custom_components.ha_network_center.coordinator import Runtime, parse_nodes
@@ -214,7 +214,7 @@ class SweepTests(TestCase):
         self.assertNotIn("192.168.1.10", targets, "the host's own address is still left out")
         self.assertEqual(sweep_scope(records(ROUTER={"dhcp_range": None, "static_ranges": None}), (LAN,), []), {},
                          "without a declared range the network is swept whole")
-        self.assertEqual(sweep_targets(self.adapters, {}), (targets, "ok"))
+        self.assertEqual(sweep_plan(self.adapters, {})[:2], (targets, "ok"))
 
     def test_a_prefix_that_reaches_beyond_the_private_blocks_never_takes_the_sweep_outside_them(self):
         # An adapter of 192.168.1.1/15 covers 192.168.0.0 to 192.169.255.255: the second half is public.
@@ -228,7 +228,7 @@ class SweepTests(TestCase):
     def test_a_large_network_with_a_declared_range_can_be_swept(self):
         wide = IPv4Network("192.168.0.0/21")
         adapters = [{"name": "eth0", "enabled": True, "ipv4": [{"address": "192.168.0.10", "network_prefix": 21}]}]
-        self.assertEqual(sweep_targets(adapters), ([], "too_large"))
+        self.assertEqual(sweep_plan(adapters)[:2], ([], "too_large"))
         nodes = records(ROUTER={"lan_subnets": "192.168.0.0/21", "ip": "192.168.0.1", "static_ranges": None,
                                 "dhcp_range": ["192.168.1.50", "192.168.1.199"]})
         scope = sweep_scope(nodes, (wide,), [])
@@ -239,7 +239,7 @@ class SweepTests(TestCase):
         self.assertEqual(sweep_plan(adapters, {wide: 100_000}), ([], "too_large", False), "ranges that are only counted are too large")
         nodes = records(ROUTER={"lan_subnets": "192.168.0.0/21", "ip": "192.168.0.1", "static_ranges": None,
                                 "dhcp_range": ["192.168.1.1", "192.168.3.254"]})
-        self.assertEqual(sweep_targets(adapters, sweep_scope(nodes, (wide,), [])), ([], "too_large"), "the limit applies to what is asked")
+        self.assertEqual(sweep_plan(adapters, sweep_scope(nodes, (wide,), []))[:2], ([], "too_large"), "the limit applies to what is asked")
         # A range of a network the host is not attached to bounds nothing.
         self.assertEqual(sweep_scope(records(), (IPv4Network("10.0.0.0/24"),), []), {})
 
@@ -331,7 +331,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime.hass.async_create_task = MagicMock(side_effect=lambda job, *args: job.close())
         runtime.address_alert = {"enabled": True, "target": None}
         self.assertTrue(runtime.alert_address_change(SWITCH, "Switch", "192.168.1.3", "192.168.1.60", 0, True))
-        message = next(iter(runtime.pending_absences.values()))["message"]
+        message = next(iter(runtime.pending_notices.values()))["message"]
         self.assertEqual(message, "192.168.1.3 → 192.168.1.60 · The address is in the DHCP range: reserve one on the router so that it stops changing")
 
 

@@ -21,7 +21,8 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Place network clients](#place-network-clients)
 - [Ports of a switch and end-to-end rate](#ports-of-a-switch-and-end-to-end-rate)
 - [Maintenance and recovery](#maintenance-and-recovery)
-- [Network quality and alert rules](#network-quality-and-alert-rules)
+- [Alerts](#alerts)
+- [Network quality](#network-quality)
 - [Recurring degradation and infrastructure changes](#recurring-degradation-and-infrastructure-changes)
 - [Journal](#journal)
 - [Equipment diagnostics and history](#equipment-diagnostics-and-history)
@@ -243,13 +244,13 @@ In the explorer each row starts with the IP address of its equipment, or its MAC
 
 ### The record of an equipment
 
-Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**) and opening its device in Home Assistant. Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
+Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**), opening its device in Home Assistant and, last, [removing it](#remove-equipment). Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
 
 The record reads in three tabs: **Overview**, **Diagnostics** and **Last 24 h**. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
 
 ### Wi-Fi tab
 
-In **Wi-Fi**, each group has one title, the access point or the router network whose access point is still to identify, and says where its attachment comes from (reported by the access point, estimated from the IP address, the last access point known, known only on the router network, or declared in the topology); an access point appears once, and when its clients come from different evidence the line names each with its count; a group whose access point is unknown offers **Choose the access point of these N clients**.
+In **Wi-Fi**, each group has one title, the access point or the router network whose access point is still to identify, and says where its attachment comes from (reported by the access point, estimated from the IP address, the last access point known, known only on the router network, or declared in the topology); an access point appears once, and when its clients come from different evidence the line names each with its count; a group whose access point is unknown offers **Choose the access point of these N clients**. A client shows its name and its signal, then its whole address and its band; one that does not answer shows its state instead of its band.
 
 ### Quality tab
 
@@ -269,13 +270,13 @@ A device opened from a review list opens in a dialog above the list, a bottom sh
 
 A configured device opens its **Tracking and reports** window over the list, without leaving the Inventory tab: its tracking, the entities it publishes and its reports, with **Save** once something changed; closing the window before saving warns once, and closing again leaves without saving. **Open the record** in that window shows the device's record in its place, still in the Inventory tab; **← Tracking and reports** above the record returns to the window, and closing the record closes both and puts you back on the row.
 
-Ignored devices have one list, **Inventory → Ignored**: it includes the devices left out of discovery in earlier versions, and each line has **Stop ignoring it…**.
+Ignored devices have one list, **Inventory → Ignored**: it includes the devices left out of discovery in earlier versions, and each line has **Stop ignoring it…** and **Remove…**.
 
 ### Administration tab
 
-**Administration** is the network workshop, in five sections with their counts: **To do** gathers what needs a decision, one card each with its action, which opens in a window over Administration: devices that have not answered for more than several days (3 by default, set under **Configuration → Supervision and alerts**), with the date of the oldest fault, with **Switched off on purpose…**, **Devices to place** (Wi-Fi clients without a known access point, clients seen on a cable without knowing where, devices whose link nobody knows), Wi-Fi declarations the router contradicts, devices waiting in the inventory and network sources to check. The other cards of **To do** (missing addresses, names to give, access points to complete, the address plan, sources Home Assistant deleted) are described below, each with its subject.
+**Administration** is the network workshop, in five sections with their counts: **To do** gathers what needs a decision, one card each with its action, which opens in a window over Administration: recipients that did not get their [alerts](#alerts), alerts that do not leave Home Assistant, devices that have not answered for more than several days (3 by default, set under **Configuration → Supervision**), with the date of the oldest fault, with **Switched off on purpose…**, **Devices to place** (Wi-Fi clients without a known access point, clients seen on a cable without knowing where, devices whose link nobody knows), Wi-Fi declarations the router contradicts, devices waiting in the inventory and network sources to check. The other cards of **To do** (missing addresses, names to give, access points to complete, the address plan, sources Home Assistant deleted) are described below, each with its subject.
 
-**Equipment** lists every configured device from the root to the clients, with what it hangs from, its tracking, its presence source and its own settings; a device without a declared parent names the access point an observation places it under, with the origin of that placement, or the network of its router; a name opens its editor, and a selection can be attached to another device with **Attach to…**, given another tracking or put in maintenance at once; with a single record selected, **Remove…** opens its removal. The selection bar stays at the bottom of the view while the table scrolls. Under a switch, the move offers no Wi-Fi link. **Add** starts from the inventory, which gathers Home Assistant devices, router trackers and DHCP leases, or from a blank record. A device added from the inventory with its router tracker joins its router's network at once, with that tracker as its presence, and waits among the devices to place.
+**Equipment** lists every configured device from the root to the clients, with what it hangs from, its tracking, its presence source and its own settings; a device without a declared parent names the access point an observation places it under, with the origin of that placement, or the network of its router; a name opens its editor, and a selection can be attached to another device with **Attach to…**, given another tracking or put in maintenance at once; **Remove…** [removes the selection](#remove-equipment). The selection bar stays at the bottom of the view while the table scrolls. Under a switch, the move offers no Wi-Fi link. **Add** starts from the inventory, which gathers Home Assistant devices, router trackers and DHCP leases, or from a blank record. A device added from the inventory with its router tracker joins its router's network at once, with that tracker as its presence, and waits among the devices to place.
 
 **Maintenance and switch-offs** lists what is paused with its end, **Extend by one hour** and **End now**, and the devices switched off on purpose with **Withdraw the declaration**; a new maintenance chooses one device, says what it covers below it, or the whole network, and names its action (“Put 5 devices in maintenance”). Maintenance is offered only where it pauses something: supervised equipment, or equipment that carries supervised equipment; observed equipment alone has none.
 
@@ -285,7 +286,7 @@ The equipment editor groups its fields in sections, identity and position first,
 
 ### Configuration tab
 
-**Configuration** holds the settings shared by every user in six sections listed on the side with their summary (one strip that scrolls sideways on a phone), and a search that opens the section holding a setting: **Operation** (the immediate switches, one per line with what each does), **Supervision and alerts** (durations with their unit, “Changed · 2 min by default · restore” under a value that differs from its default, one bar that saves the edits together, then the alert rules, **Send a test** to a recipient and the outcome of the last send), **Thresholds** (what counts as good, slow, old or unstable, see [Thresholds](#thresholds)), **Discovery**, **Network sources** and **Display**, whose **Colours** choose between the integration's teal and the Home Assistant theme; a colour set in a card wins over both. A block says what belongs to this device alone, and a link opens the integration options. The observer is chosen under **Configuration → Network sources**.
+**Configuration** holds the settings shared by every user in seven sections listed on the side with their summary (one strip that scrolls sideways on a phone), and a search that opens the section holding a setting: **Operation** (the immediate switches, one per line with what each does), **Supervision** (durations with their unit, “Changed · 2 min by default · restore” under a value that differs from its default, one bar that saves the edits together), **Alerts** (who is told, when and of what, see [Alerts](#alerts)), **Thresholds** (what counts as good, slow, old or unstable, see [Thresholds](#thresholds)), **Discovery**, **Network sources** and **Display**, whose **Colours** choose between the integration's teal and the Home Assistant theme; a colour set in a card wins over both. A block says what belongs to this device alone, and a link opens the integration options. The observer is chosen under **Configuration → Network sources**.
 
 ## Interpret states and entities
 
@@ -332,7 +333,7 @@ An equipment that **answers without a known MAC or IP address** says so in orang
 - larger networks are not swept, and the switch then says so, unless you declared their address ranges in the [address plan](#address-plan): the sweep then asks those ranges and the addresses already known outside them, and the limit of 510 applies to what is asked;
 - it needs the **ARP** source, in **Configuration → Network sources**.
 
-The period of the readings, 5 minutes by default, is set in **Configuration → Supervision and alerts → Read the addresses again every**. Turning the sweep on, or changing that period, starts a reading at once. Beside its switch, the sweep then says what it does: the addresses asked at each reading, how many answered, and how many of those belong to a device the inventory does not know yet. The same switch exists as a Home Assistant entity, **Address sweep**, for your automations.
+The period of the readings, 5 minutes by default, is set in **Configuration → Supervision → Read the addresses again every**. Turning the sweep on, or changing that period, starts a reading at once. Beside its switch, the sweep then says what it does: the addresses asked at each reading, how many answered, and how many of those belong to a device the inventory does not know yet. The same switch exists as a Home Assistant entity, **Address sweep**, for your automations.
 
 **Administration → To do** follows what the readings leave to you:
 
@@ -340,10 +341,10 @@ The period of the readings, 5 minutes by default, is set in **Configuration → 
 - **Addresses a source no longer gives.** A router that lists equipment as present without its IP address for more than a day is named, with the equipment concerned and how many of them it gave an address for before. Check that integration, or reload it.
 - **Home Assistant device not found.** When the Home Assistant device a record is linked to no longer exists, the record follows by itself the device that takes its place: the same device once its integration creates it again, else the single device that carries one of its MAC addresses. The Journal says so. This also works when the integration is removed and set up again later: the record keeps for 30 days what it lost and takes it back when it returns. A record linked to a device this Home Assistant never held (after an import, for example) is listed here when no single device can take its place; opening it lets you choose its device again.
 - **Source deleted in Home Assistant.** When Home Assistant deletes an entity a record reads (its presence source, a power or traffic sensor, a tracker, an SSID or BSSID sensor), the record follows by itself the entity that certainly replaces it: the same entity created again by its integration, or the single one of that integration created under the same name. The Journal tells both cases. When nothing certainly replaces it, the record is listed here with what it lost: open it to choose another source, or select **Got it** to take it off the list. For 30 days the record still takes the entity back by itself if its integration creates it again.
-- **Ignored records no longer seen.** An ignored record no source has seen for 30 days is offered for removal; a tracker that still locates the device (a GPS, or a Bluetooth tracker that has it at home) counts as a source that sees it, even without an address. **Review and remove…** names each one and removes only those you leave ticked; a device Home Assistant still lists is not ticked in advance, because it would come back among the new devices. Nothing is ever removed automatically.
+- **Ignored records no longer seen.** An ignored record no source has seen for 30 days is offered for removal; a tracker that still locates the device (a GPS, or a Bluetooth tracker that has it at home) counts as a source that sees it, even without an address. **Review and remove…** names each one and [removes](#remove-equipment) only those you leave ticked. Nothing is ever removed automatically.
 - **Backbone addresses that changed.** A gateway, router, switch or access point (or any equipment others are attached to) whose IP address changed in the last 7 days is listed with both addresses: probes, port forwards and bookmarks may still aim at the old one. **Got it** takes the card away; the Journal keeps its line, marked **backbone**.
 
-To be told when it happens, turn on **Configuration → Supervision and alerts → Backbone address change**. The alert is **off by default**. Choose a notification service as its recipient, or leave **Home Assistant persistent notification**. One notification is sent per change, with both addresses and how many devices depend on that equipment; an equipment under maintenance raises none, and a first address is never a change. The Journal line then also says **alert sent**.
+To be told when it happens, turn on **Configuration → Alerts → The IP address of a backbone device changes**. The alert is **off by default** and goes to the common [recipients](#alerts); if you gave it one of its own earlier, the section names it and offers **Use the common recipients**. One notification is sent per change, with both addresses and how many devices depend on that equipment; an equipment under maintenance raises none, and a first address is never a change. The Journal line then also says **alert sent**.
 
 **Manufacturer and model** are filled in automatically from the most precise source: the Home Assistant device linked to the record, then what a router or another integration reports, then what the device declares over SNMP when that probe is on, then the vendor of the MAC prefix. When a more precise source appears, the record is updated and the Journal says so; when one reading updates several equipment, the Journal gives one line that counts and names them. In the inventory, a manufacturer read over SNMP or deduced from the MAC prefix names that origin beside it. A manufacturer or a model you typed in the identification window always wins.
 
@@ -366,7 +367,7 @@ Beside its switch, the probe says when it last asked, how many names it asked fo
 
 They follow the same limits: only a private address a network reading gives now (a router's client list, a lease, a neighbour) on a network Home Assistant is directly attached to, for a configured equipment or a device of the inventory, never an ignored one; a configured equipment is asked at the address the reading follows for it, never at an address typed by hand; one question per device, per probe and per interrogation cycle, whatever its address, 50 devices per reading at most, four at a time, with a 2-second wait. Every known device is asked, named or not: the record lists under **Announced names** each name the device gives, with its probe and when it was asked. A device that does not answer keeps what it announced before. A name that changes keeps the former one beside it, in orange, until the device announces the same name again: another device may hold the address. The Journal tells it (**Announced name changed**, under Wi-Fi and addresses). The names are **proposed**, only while the equipment still carries its MAC address as a name, with the probe that obtained them (**obtained by mDNS**, **obtained by NetBIOS**, **obtained by SNMP**), in that order, before the reverse DNS name; a host name a source reports always wins, and nothing is renamed without you. The manufacturer and model SNMP reads fill the record with **filled in automatically · SNMP**, above the vendor of the MAC prefix only: any other source wins. The record also shows the **SNMP description** as read; it is never used to guess a model. In the inventory, a device known by its MAC address only shows **Proposed name: … (mDNS)**. The **Names to give** card of **Administration → To do** offers **Turn on mDNS and NetBIOS** while they are off. Beside its switch, each probe says when it last asked, how many devices and how many answered; these figures survive a restart. Turned off, a probe forgets what it obtained.
 
-**When the devices are asked.** In **Configuration → Supervision and alerts → Address reading**, beside how often the addresses are read again, **Ask the devices every** sets the interval, from 1 hour to 30 days (1 day by default), and **Starting at** the hour a cycle opens at. Without a fixed hour, each device is asked again once its interval has passed, as the readings find it. With an hour, say 03:00 every day, every device is asked from 03:00; a device absent then, a phone outside the house, is asked as soon as it comes back. An interval in whole days keeps its hour through daylight saving changes; one of more than a day that is not whole days (36 hours, say) counts its hours from a fixed day, so its opening moves by an hour when the clocks change. Both wait for the **Save** button. Under the probes in **Configuration → Operation**, **Ask now** asks every known device once more, even one already asked in the cycle, and says when the next cycle opens; the Journal notes the request under System, marked **Action**.
+**When the devices are asked.** In **Configuration → Supervision → Address reading**, beside how often the addresses are read again, **Ask the devices every** sets the interval, from 1 hour to 30 days (1 day by default), and **Starting at** the hour a cycle opens at. Without a fixed hour, each device is asked again once its interval has passed, as the readings find it. With an hour, say 03:00 every day, every device is asked from 03:00; a device absent then, a phone outside the house, is asked as soon as it comes back. An interval in whole days keeps its hour through daylight saving changes; one of more than a day that is not whole days (36 hours, say) counts its hours from a fixed day, so its opening moves by an hour when the clocks change. Both wait for the **Save** button. Under the probes in **Configuration → Operation**, **Ask now** asks every known device once more, even one already asked in the cycle, and says when the next cycle opens; the Journal notes the request under System, marked **Action**.
 
 ## Address plan
 
@@ -472,7 +473,7 @@ A router sees the clients of an access point outside its mesh as wired, and does
   - **Journal.** A radio that moves to **another channel**, and a network whose **protection changes**, are told under **Wi-Fi and addresses** once the new value has held for the stable time of the Wi-Fi changes (ten minutes by default). The first value heard is a starting point, not a change. The radios of a mesh that change together make one line, which names the router and the other access points.
   - **In Home Assistant.** The clients a radio announces and the occupancy of its channel are two diagnostic sensors of the listener device, with their history and statistics; they are published when they move, at most once a minute.
 - **What a device can do.** When a listener hears a device join the network, it reads what the device announces about itself: its Wi-Fi generation and the bands it supports. The record of the device shows it under **Device Wi-Fi** (**Wi-Fi 4 · 2.4 GHz only**), with when the listener heard it. It tells an old 2.4 GHz-only device, which can never use your 5 GHz radios, from one that merely sits on 2.4 GHz today. A device announces on a band only what exists there, so the listener keeps the best of what it heard; nothing is shown until a device was heard joining.
-- **BSSIDs to listen to.** Network Center sends each listener, for its four **BSSIDs to listen to** entities (76 BSSIDs at most), the declared BSSIDs that listener can hear, those of the bands it announces (2.4 and 5 GHz when it announces none; the 6 GHz radios when it announces 6 GHz) and those whose band you have not declared, while supervision runs, and only when they differ. It publishes them itself on the listener's MQTT command topics, which its contract fixes, and the entities show what the listener applied: with the radio to follow (below), those topics are the only place outside itself it writes to. The listener keeps only the frames of those BSSIDs. The Docker listener hears 6 GHz when its Wi-Fi card may listen on that band; [its installation page](../listener/README.md) says what the card must show.
+- **BSSIDs to listen to.** Network Center sends each listener, for its four **BSSIDs to listen to** entities (76 BSSIDs at most), the declared BSSIDs that listener can hear, those of the bands it announces (2.4 and 5 GHz when it announces none; the 6 GHz radios when it announces 6 GHz) and those whose band you have not declared, while supervision runs, and only when they differ. It publishes them itself on the listener's MQTT command topics, which its contract fixes, and the entities show what the listener applied: with the radio to follow (below) and [the removal of a device](#remove-equipment), it is the only thing it writes outside itself. The listener keeps only the frames of those BSSIDs. The Docker listener hears 6 GHz when its Wi-Fi card may listen on that band; [its installation page](../listener/README.md) says what the card must show.
 - **Radio to follow.** By default a listener shares its time between the channels of your radios, so it hears each client part of the time. Under **Configuration → Network sources → Wi-Fi listeners**, **Radio to follow** lets you choose one declared radio for a listener, by its name (its equipment, its band and, when the equipment has two radios on one band, *5 GHz – 1* or *5 GHz – 2*): the listener then stays on that radio, hears its clients all the time, and follows it when it changes channel. It no longer hears the radios on other channels, which suits a second listener, or a listener placed near one access point. The list offers the radios of the bands that listener hears and that declare a BSSID; **Automatic** gives the default back. The choice applies at once. A listener that has not heard its radio for two minutes is shown in the warning tone (*no longer hears the radio it follows*) while it looks for it on the other channels.
 - **Turning it off.** **Configuration → Network sources → Wi-Fi listeners** turns the source off for Network Center: nothing a listener publishes is read from that moment, presence included, and its BSSID entities are emptied, so the listener keeps nothing; Network Center asks again until the listener confirms it, even while supervision is paused, and a listener that was offline is emptied when it comes back. Under the switch, each listener has its block: its state, the bands it hears, how many declared radios it listens to and how many clients it hears. While it listens, it also says how well it hears your radios (**Reception of the radios: 11 heard well, 2 weak**, by the same levels as a Wi-Fi signal), names the ones it hears weakly with the advice to move it closer or to add a second listener, and gives the frames it hears a minute and those it drops because it cannot keep up. A listener that stays on the radio it follows does not listen to the others, and says so: **Followed radio: heard well. The 5 others are not listened to while it follows it.** While it looks for that radio it goes through every channel again, and the usual counts come back. In Home Assistant these are diagnostic sensors of the listener device (the signal of each radio in dBm, frames heard and dropped a minute, clients heard), with their history. A listener that is offline, or whose capture stopped, is shown in the warning tone with what to do, and **Administration → To do** lists the network sources among what needs attention. Without any listener the section simply says **No listener installed (optional)**: there is nothing to turn on, and nothing is reported.
 - **Who is heard.** A client is a device that exchanges data with one of your declared BSSIDs, or that one of them has just accepted. A device that only tries to join (a wrong password, a neighbour's phone that knows the network name) is not a client: it is neither listed nor placed. A listener keeps at most 512 clients and announces at most 30 new ones a minute, so that frames carrying invented addresses cannot fill Home Assistant with devices.
@@ -556,6 +557,36 @@ The record of any device also gives its **End-to-end rate**: “at most” the s
 
 In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see the [tree reference](tree-yaml.md#field-reference).
 
+## Remove equipment
+
+[Français](fr/user-guide.md#supprimer-un-équipement)
+
+**Remove…** erases everything Network Center knows of a device: its record, its entities, its settings, its alert rules, its addresses, its incidents and its discovery history. It stops there: Home Assistant, your router and other integrations are not touched. You find it:
+
+- in the record of a device, last command of **More**;
+- in **Administration → Equipment**, for one or several selected devices;
+- in **Inventory → New**, as the fourth answer, and in **Inventory → Ignored**, on each line.
+
+![Removal window](screenshots/removal-window-en.png)
+
+**Devices below.** When other devices are declared under the one you remove, the window names them all, level by level, and waits for your answer: attach them elsewhere, or remove the whole branch. The list then says what becomes of each. A Wi-Fi client that loses its access point is not attached to a switch: it stays on its router's network and waits among the devices to place.
+
+![Removal of a whole branch](screenshots/removal-branch-window-en.png)
+
+**A device connected now** is found again by the discovery as soon as it is removed: the window warns you and names it. To stop seeing it, ignore it. A device you never added and that is connected can only be ignored. A GPS position does not count as connected.
+
+**What uses it elsewhere.** The entities of the equipment leave with it. The window names the automations, scripts, scenes, groups and dashboards that use them, those of the branch included when you remove it. Network Center changes none of them: they will no longer find these entities. Dashboards written in YAML are not read; the window says how many there are.
+
+![Removal of an equipment that automations and a dashboard use](screenshots/removal-uses-en.png)
+
+**If it comes back one day**, it goes through the discovery like a device never seen, with its notification if you turned it on. It takes back neither its former name, nor its place, nor its settings.
+
+**On the MQTT broker**, Network Center erases only what its own Wi-Fi listeners kept of the device, which removes their tracker of it from Home Assistant, even when the listener is switched off. The messages of other integrations stay. If the broker does not answer, the device is removed all the same and a message says that those messages remain. A device the listener hears again is announced again at once, as one never heard. A listener older than 2026.12.3.13 does not know the command that makes it forget a device: it announces a removed device again only once it, or Home Assistant, restarts, whether it hears it or not. Update it.
+
+The Journal keeps its past lines, and says when the device was removed. Settings backups you made earlier still hold it.
+
+Home Assistant may still know a device you removed, and would name it again at each reading. To keep it out, Network Center keeps a digest that gives back neither its name nor its address and that no screen shows. It goes when the device comes back, or when Home Assistant no longer knows it.
+
 ## Maintenance and recovery
 
 [Français](fr/user-guide.md#maintenance-transfert-et-retour-arrière)
@@ -572,7 +603,7 @@ In a panel equipment record, choose **Edit** to open its existing settings direc
 
 Discovery and notification settings are covered in the [inventory guide](network-inventory.md#discovery-and-supervision-controls).
 
-**Configuration → Supervision and alerts** holds the settings shared by every equipment, also offered in **Configure → Supervision**:
+**Configuration → Supervision** holds the settings shared by every equipment, also offered in **Configure → Supervision**:
 
 | Setting | Default | Range | Effect |
 | --- | --- | --- | --- |
@@ -591,7 +622,7 @@ Each duration is typed as a number and a unit. Select **Save** to apply the chan
 
 Times read in 12 or 24 hours as your Home Assistant profile says (**Profile → Time format**): the panel, the cards, the Journal and the quality charts all follow it.
 
-In **Configuration**, search integrations and discovery methods by name. Sources already in use appear first. Each block says beside its title how it is saved: **Applies at once** for the switches, the network sources, the discovery window, the backbone address alert and the colours; **With the Save button** for the delays, the thresholds and the declaration windows; the alert rules are each saved in their own window.
+In **Configuration**, search integrations and discovery methods by name. Sources already in use appear first. Each block says beside its title how it is saved: **Applies at once** for the switches, the network sources, the discovery window, the alerts and the colours; **With the Save button** for the delays, the thresholds and the declaration windows; the alert rules are each saved in their own window.
 
 Select **Maintenance** in a device’s details, or **Maintenance…** on an incident, to choose a duration at once: 15 min, 1 h, 4 h, until the next 8:00 or no time limit; the dialog says how many devices below it are covered, and **Undo** stays available for ten seconds. **Other settings in Administration…** opens **Administration → Maintenance and switch-offs** with that device selected. Use these controls to pause supervision for the network or a node and its descendants. Select a preset duration or leave it open-ended. Maintenance survives a reload and is separate from device power control. The Home Assistant maintenance switches can also enable or disable supervision.
 
@@ -633,15 +664,51 @@ Wherever Network Center calls a reading good, slow, old or unstable, the limit i
 
 Four pairs keep their order, and the section says which one is wrong: a good signal above a weak one, the fast response time under the slow one, the slow response time under the failed latency, the green availability above the orange one. The limits of the probes (the address sweep, reverse DNS and the identification probes) and the technical limits stay fixed. The figures this guide quotes elsewhere are these defaults.
 
-### Equipment absence alerts
+## Alerts
 
-Open **Network → equipment → Edit**. Set **Absence alert** in minutes and optionally select a notification recipient. Enter **0** to disable the absence alert for this device. Clear the delay to inherit the applicable label, area or network rule. For example, set **5 minutes** for a NAS and **1440 minutes** for a mower. The range is 1 minute to 30 days. **Diagnostics** displays the saved delay. An empty recipient sends a persistent Home Assistant notification. So does a recipient that fails or does not answer within 10 seconds, for absence alerts, alert rules and discovery notifications alike. Alert-rule notifications wait in the same queue as absence alerts, so a restart does not lose them. A discovery notification is sent after the scan has finished, so a slow recipient never delays the next scan; if Home Assistant stops while it is being sent, it appears once as a persistent notification at the next start.
+**Configuration → Alerts** says who is told, when and of what. Everything but the rules is saved as it changes.
 
-The delay starts with an observed loss of connectivity. A sleeping mower with a working Ping source can trigger an alert while remaining neutral in overall network health. Unknown readings, recovery, maintenance, suspension of supervision interrupt the pending interval. An ignored equipment record or an outage attributed to an upstream device does not send an individual alert. Each continuous observed absence sends one alert independently of discovery notifications.
+![Alert settings with synthetic recipients](screenshots/alerts-en.png)
 
-Open **Diagnostics** for the facts grouped by **State**, **Path and sources** and **Alerts**, and the last 24 hours of the Journal for this device, network lines included. It gives the first observation, expected alert time and trigger time. After a Home Assistant start, each status sensor keeps its last status, marked **Pending confirmation**, until supervision confirms it. After a restart, the observed duration resumes on fresh evidence and excludes downtime. Recovery dismisses the persistent alert. Enable **Notify when back online** for a return message with the observed duration. Recorder supplies the alert and recovery entries in the Journal and equipment history.
+### What alerts you with nothing to set
 
-## Network quality and alert rules
+- **An important device no longer answers.** The backbone (routers, switches, access points, and whatever carries other equipment) and the equipment marked critical, after 5 minutes. Its return is told too, with how long it was away. **Show the N** lists them. An observed equipment never alerts: supervise it first. Nor does one declared with an intermittent connection, unless it misses an expected check-in: its silence is normal.
+- **The Internet access is down**, after 2 minutes: when it goes down if your phone can still be reached, and always when it comes back, with how long it lasted.
+- **The IP address of a backbone equipment changes**, turned off by default (see [Addresses](#addresses-mac-ip-and-the-address-sweep)).
+
+Each has its switch, and the first two their delay, from 1 to 1,440 minutes. When a router takes others down with it, you are told of the router, with how many devices are behind it, not of each of them.
+
+### Who is told, and when
+
+Under **Recipients**, choose one or several notification entities of Home Assistant: the app of a phone creates one by itself. **Without a recipient, alerts show in Home Assistant only**, and **Administration → To do** says so until you choose one or select **That suits me**.
+
+During the **silent hours** nothing is sent. At the end, one message says what is still down, and an Internet outage that ended in the night. What came back meanwhile is in the Journal.
+
+Equipment that stops together makes **one message**, sent 30 seconds after the first alert. An absence that is over before you could be told makes one message, not two.
+
+**Send a test** writes to every recipient and says which ones it did not reach. The line beside it gives the outcome of the last send.
+
+**When a recipient cannot be reached**, Home Assistant shows the alert at once, and Network Center tries again after 1, 5 and 15 minutes, then every hour, for a day. The message then says that it is late. **Administration → To do** names the recipient, how many alerts it has not received and since when. A message sent to a phone while the Internet access is down may be lost without anyone saying so: it is told again once the access is back.
+
+### For the other equipment
+
+A **rule** covers an equipment, a Home Assistant label or area, or a whole network, and wins over the settings above for the equipment it covers. Rules are listed in the order they apply: equipment, label, area, then network. Each line shows the absence delay, what else is reported, the silent hours and the recipient. Select a rule to change or remove it in its form; **Add a rule** asks first what it covers. A rule sets the absence delay, the return and connection notifications and an optional daily summary, which counts the transitions observed on days with activity. Its recipient and its silent hours are optional: left empty, the common ones apply. A label or area removed from Home Assistant keeps its rule, shown as removed, so it can still be deleted.
+
+**An important equipment covered by a rule that has no absence delay is not told as absent**: the rule decides. Its record says so.
+
+### The delay of one equipment
+
+Open the record of an equipment and select **Edit**. **Absence alert** takes minutes, from 1 minute to 30 days: 5 for a NAS, 1,440 for a mower. It wins over every rule. **0** turns the absence alert of this equipment off, even if it is important. Left empty, the rules apply, then the alert of the important equipment. **Notify when back online** also tells the return. An empty recipient uses the common ones.
+
+The record says, under **State → Alert**, after how long, whom and why this equipment alerts, or why it does not, with **Change…** or **Add…**.
+
+The delay starts with the first absence observed. A sleeping mower with a working Ping source can trigger an alert while staying neutral in the health of the network. An unknown reading, a return, a maintenance or a pause of supervision interrupts the count. Each continuous absence is told once. **Diagnostics** gives the start of the absence, the time the alert is due and its time. After a restart the time already observed is kept and the count resumes with the next valid reading; the time Home Assistant was stopped is left out. The Journal and the history of the equipment keep the alert and the return.
+
+### When Home Assistant can no longer save
+
+A full or write-protected disk stops Home Assistant from saving without any visible sign. Network Center writes a few bytes every five minutes to find out: a banner above every tab, and an entry in Repairs, then say since when. **Alerts still leave.** What is no longer kept is your settings and the history: free some space, and the banner leaves by itself.
+
+## Network quality
 
 Open the **Quality** tab and select **24 hr**, **7 days** or **30 days**. The header says which period is shown and when the report was read; a period read a moment ago reopens at once.
 
@@ -659,7 +726,7 @@ The colours of the availability, the five minutes of a degraded period and the f
 
 ![Network quality report with a synthetic equipment](screenshots/network-quality-en.png)
 
-**Configuration → Supervision and alerts** lists, under the delays, the saved alert rules in the order they apply: equipment, label, area, then network. Each line shows the absence delay, what else is reported, the quiet hours and the recipient. Select a rule to change or remove it in its form; **Add a rule** asks first for an equipment, network, Home Assistant area or label. A label or area removed from Home Assistant keeps its rule, shown as removed, so it can still be deleted. Set the absence delay, recipient, local quiet hours, return and connection notifications, and the optional daily summary. The daily summary counts observed transitions on days with activity. An explicit equipment absence setting wins, including zero. For inherited rules the order is equipment scope, label, area, then router. Diagnostics shows the applied delay and inherited scope. Select a service to open its Home Assistant entity. Polling sources also offer a refresh button.
+The Diagnostics of an equipment open the Home Assistant entity of a service when you select it. Polling sources also offer a refresh button.
 
 ## Recurring degradation and infrastructure changes
 
@@ -699,7 +766,7 @@ Network Center tracks the Home Assistant registry identity of each selected sour
 
 ## Delivery and recovery
 
-The Journal distinguishes simultaneous changes. Merge previews list affected device and network alert rules. Choose which rule to retain if both differ. A restarted delivery with an uncertain external result uses a local Home Assistant notification. The daily quality assessment catches up after startup and retries temporary failures.
+The Journal distinguishes simultaneous changes. Merge previews list affected device and network alert rules. Choose which rule to retain if both differ. When a restart leaves a send uncertain, Home Assistant shows the alert too. The daily quality assessment catches up after startup and retries temporary failures.
 
 Discovery saves new observations and enabled alerts together. If Home Assistant restarts during delivery, it resumes pending work. Discovery events include a stable `change_id` for automations that need to ignore repeats. If an external notification may already have arrived, recovery uses a local notification. Daily degradation reports also resume pending Journal entries.
 

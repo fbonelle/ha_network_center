@@ -150,21 +150,28 @@ class NetworkExplorer {
       text.className = "explorer-text";
       const name = document.createElement("span");
       name.className = "explorer-name";
-      name.textContent = node.name;
-      // One information line: the IP address (the MAC address when no IP is known), then the
-      // link medium and speed; a state other than online is shown as a word on the right,
-      // as the overview does.
+      writeName(name, node.name);
+      // Under the name: the IP address (the MAC address when no IP is known), then the link medium
+      // and speed. A state other than online comes first on that line, so the name keeps the whole
+      // width; the link is then left to the record.
       const meta = document.createElement("span");
       meta.className = "explorer-meta";
       const status = m.statuses[node.effective_status as keyof typeof m.statuses] ?? m.unknown;
-      meta.textContent = [equipmentAddress(m, node), node.parent_id || node.link && node.link !== "unknown" ? link(node) : "",
+      const about = [equipmentAddress(m, node), node.parent_id || node.link && node.link !== "unknown" ? link(node) : "",
         node.mapAssociation === "estimated" ? estimatedLabel(m, node)
           : node.mapAssociation === "last_known" ? m.wifi_last_known : ""].filter(Boolean).join(" · ");
-      text.append(name,meta);
-      item.append(icon,text);
+      // Both are drawn, and the style sheet shows the one that suits the state: a live change of
+      // state only changes the flag.
+      const words = document.createElement("span"), address = document.createElement("span");
+      words.className = "explorer-about";
+      writeParts(words, about);
+      address.className = "explorer-address";
+      address.textContent = equipmentAddress(m, node);
       const flag = statusPill(node.effective_status,status);
       flag.classList.add("explorer-flag");
-      item.append(flag);
+      meta.append(flag,words,address);
+      text.append(name,meta);
+      item.append(icon,text);
       const branch = children.has(node.node_id);
       if (branch) {
         item.setAttribute("aria-expanded",String(onPath));
@@ -173,8 +180,8 @@ class NetworkExplorer {
         count.textContent = total(node.node_id).toLocaleString(locale.language);
         count.append(equipmentIcon("switch","mdi:chevron-right"));
         item.append(count);
-        item.setAttribute("aria-label",[node.name,status,meta.textContent,span(node.node_id)].filter(Boolean).join(" · "));
-      } else item.setAttribute("aria-label",[node.name,status,meta.textContent].filter(Boolean).join(" · "));
+        item.setAttribute("aria-label",[node.name,status,about,span(node.node_id)].filter(Boolean).join(" · "));
+      } else item.setAttribute("aria-label",[node.name,status,about].filter(Boolean).join(" · "));
       item.onclick = () => choose(node.node_id);
       return item;
     };

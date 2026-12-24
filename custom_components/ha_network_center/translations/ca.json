@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Probablement una interfície de {name}"
     },
+    "new_device_known": {
+      "message": "Probablement {name}, ja conegut: mateix nom, nova adreça MAC privada"
+    },
     "new_device_private": {
       "message": "Adreça MAC privada: pot ser un equip que ja coneixeu"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Mostra els equips nous"
+    },
+    "alert_down": {
+      "message": "{name} ja no respon"
+    },
+    "alert_downs": {
+      "message": "{count} dispositius ja no responen"
+    },
+    "alert_back": {
+      "message": "{name} torna a respondre"
+    },
+    "alert_backs": {
+      "message": "{count} dispositius tornen a respondre"
+    },
+    "alert_was": {
+      "message": "{name} ha estat absent {duration}"
+    },
+    "alert_changes": {
+      "message": "{count} canvis a la xarxa"
+    },
+    "alert_morning": {
+      "message": "Aquest matí: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Fi de les hores de silenci: {title}"
+    },
+    "alert_since": {
+      "message": "Des de les {time}"
+    },
+    "alert_under": {
+      "message": "sota {parent}"
+    },
+    "alert_behind": {
+      "message": "dispositius al darrere: {count}"
+    },
+    "alert_absent": {
+      "message": "Absent {duration}, de {start} a {end}"
+    },
+    "alert_from_to": {
+      "message": "De {start} a {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} no respon des de les {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} torna a respondre des de les {time}."
+    },
+    "alert_was_line": {
+      "message": "{name} ha estat absent {duration}, de {start} a {end}."
+    },
+    "alert_internet_down": {
+      "message": "Internet està tallat"
+    },
+    "alert_internet_back": {
+      "message": "Internet ha tornat"
+    },
+    "alert_internet_lan": {
+      "message": "La xarxa de casa funciona."
+    },
+    "alert_internet_was": {
+      "message": "Tall de {duration}, de {start} a {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Internet ha estat tallat {duration}, de {start} a {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Internet està tallat des de les {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Mentrestant:"
+    },
+    "alert_late": {
+      "message": "enviat amb retard"
+    },
+    "alert_more": {
+      "message": "… i {count} més"
+    },
+    "alert_minutes": {
+      "message": "{minutes} min"
+    },
+    "alert_hours": {
+      "message": "{hours} h {minutes} min"
+    },
+    "alert_days": {
+      "message": "{days} d {hours} h"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}/{month} {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Retard en minuts (0 = desactivada). Exemple: NAS 5, tallagespa 1440.",
-              "absence_notify_target": "Deixeu-ho buit per rebre una notificació persistent al Home Assistant."
+              "absence_notify_target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Alertes)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "La supervisió de Centre de xarxa ha deixat d’actualitzar-se",
       "description": "Una lectura inesperada ha interromput l’actualització de la supervisió ({error} a {location}). Es conserva l’últim estat publicat i la integració ho torna a provar cada 5 segons. Activa el registre de depuració de Centre de xarxa i informa del problema si persisteix. Aquest avís desapareix quan una actualització té èxit."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant ja no pot escriure al seu disc",
+      "description": "El disc de Home Assistant és ple o només de lectura. Les alertes continuen sortint, però els paràmetres i l’historial ja no es conserven, i el que ha canviat des d’aleshores es perdrà en el proper reinici. Allibereu espai o reviseu el disc. Aquest avís desapareix tan bon punt s’hi pugui tornar a escriure."
     }
   }
 }

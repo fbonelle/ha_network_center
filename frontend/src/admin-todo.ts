@@ -12,6 +12,7 @@ interface AdminWorkshop {
   lostSources: typeof adminWorkshopLostSources;
   acknowledgeLostSources: typeof adminWorkshopAcknowledgeLostSources;
   radiosToComplete: typeof adminWorkshopRadiosToComplete;
+  acceptLocalAlerts: typeof adminWorkshopAcceptLocalAlerts;
   renderTodo: typeof adminWorkshopRenderTodo;
   confirmSwitchOff: typeof adminWorkshopConfirmSwitchOff;
   confirmUnmanaged: typeof adminWorkshopConfirmUnmanaged;
@@ -30,6 +31,7 @@ AdminWorkshop.prototype.acknowledgeAddressChanges = adminWorkshopAcknowledgeAddr
 AdminWorkshop.prototype.lostSources = adminWorkshopLostSources;
 AdminWorkshop.prototype.acknowledgeLostSources = adminWorkshopAcknowledgeLostSources;
 AdminWorkshop.prototype.radiosToComplete = adminWorkshopRadiosToComplete;
+AdminWorkshop.prototype.acceptLocalAlerts = adminWorkshopAcceptLocalAlerts;
 AdminWorkshop.prototype.renderTodo = adminWorkshopRenderTodo;
 AdminWorkshop.prototype.confirmSwitchOff = adminWorkshopConfirmSwitchOff;
 AdminWorkshop.prototype.confirmUnmanaged = adminWorkshopConfirmUnmanaged;
@@ -56,7 +58,7 @@ function adminWorkshopContradictions(this: AdminWorkshop, snapshot: Snapshot) {
 
 function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
   const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
-  return (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
+  return (alertsStayLocal(snapshot) ? 1 : 0) + (snapshot.alerts_unreached?.length ?? 0) + (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
     + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
     + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
     + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
@@ -165,6 +167,19 @@ function adminWorkshopRadiosToComplete(this: AdminWorkshop, snapshot: Snapshot) 
   return snapshot.nodes.filter(node => proposed.has(node.node_id) || radiosLackBand(node) || radiosHeardToFill(node));
 }
 
+/** Alerts shown in Home Assistant alone are enough for this administrator: the question is not asked again. */
+async function adminWorkshopAcceptLocalAlerts(this: AdminWorkshop) {
+  const hass = this.host.hass();
+  if (!hass) return;
+  try {
+    await hass.callWS({type: "ha_network_center/set_alerts", accepted: true});
+    console.info("[ha_network_center] Alerts kept in Home Assistant");
+  } catch (error) {
+    console.warn("[ha_network_center] Alert settings refused: code=%s", requestErrorCode(error));
+    this.host.showToast(this.host.messages().settings.alert_address_failed);
+  }
+}
+
 function adminWorkshopRenderTodo(this: AdminWorkshop) {
   const panel = this.panels.get("todo")!;
   const snapshot = this.host.snapshot()!;
@@ -172,6 +187,21 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   const w = m.workshop;
   const language = this.host.language();
   const cards: HTMLElement[] = [];
+  // The alerts first: whether an outage would be told at all, and whether the last ones were received.
+  for (const missed of snapshot.alerts_unreached ?? []) {
+    const name = recipientName(this.host.hass(), missed.target);
+    cards.push(this.card("critical", this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count).replace("{name}", name),
+      m.alerts.todo_unreached.replace("{when}", formatTopologyNearMoment(language, missed.since * 1000, m.addresses.moment_at, this.host.timeZone())), [
+        this.button(m.alerts.todo_unreached_show, "secondary", () => this.host.openNotifications()),
+        this.button(m.alerts.todo_settings, "quiet", () => this.host.openAlerts()),
+      ]));
+  }
+  if (alertsStayLocal(snapshot)) {
+    cards.push(this.card("warning", m.alerts.todo_local_title, m.alerts.todo_local, [
+      this.button(m.alerts.todo_local_choose, "secondary", () => this.host.openAlerts()),
+      this.button(m.alerts.todo_local_accept, "quiet", () => void this.acceptLocalAlerts()),
+    ]));
+  }
   const stale = this.staleFaults(snapshot);
   if (stale.length) {
     const days = snapshot.supervision?.stale_fault_days ?? 3;
@@ -489,62 +519,12 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
   }));
 }
 
-/**
- * Removes ignored records nobody has seen for thirty days, after a confirmation that names them.
- * A device Home Assistant still lists would come back among the new devices: it is not
- * ticked in advance, and the window says so.
- */
-function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id: string; name: string; seen_at?: number | null; listed: boolean}[]) {
-  const m = this.host.messages(), a = m.addresses, language = this.host.language();
-  const shell = this.dialogShell();
-  const chosen = new Set(stale.filter(item => !item.listed).map(item => item.node_id));
-  const list = document.createElement("ul");
-  list.className = "nc-stale-list";
-  // Drawn again at each tick: the action counts the ticked records.
-  let actions = () => {};
-  for (const record of stale) {
-    const item = document.createElement("li");
-    const label = document.createElement("label");
-    const tick = document.createElement("input");
-    tick.type = "checkbox";
-    tick.checked = chosen.has(record.node_id);
-    tick.onchange = () => {
-      if (tick.checked) chosen.add(record.node_id); else chosen.delete(record.node_id);
-      actions();
-    };
-    const name = document.createElement("span");
-    name.textContent = record.name;
-    const detail = document.createElement("small");
-    detail.textContent = [record.seen_at ? a.stale_seen.replace("{when}", new Intl.DateTimeFormat(language,
-      {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()}).format(new Date(record.seen_at * 1000)))
-      : a.stale_never, record.listed ? a.stale_listed : ""].filter(Boolean).join(" · ");
-    label.append(tick, name, detail);
-    item.append(label);
-    list.append(item);
-  }
-  const remove = async () => {
-    const hass = this.host.hass();
-    if (!hass) return;
-    shell.setBusy(true);
-    try {
-      await hass.callWS({type: "ha_network_center/remove_ignored", node_ids: [...chosen]});
-      console.info("[ha_network_center] Removed stale ignored records: count=%d", chosen.size);
-      shell.dialog.close();
-      this.host.showToast(this.host.plural(pluralForms(a, "stale_done"), chosen.size));
-      this.update();
-    } catch (error) {
-      const code = requestErrorCode(error);
-      console.warn("[ha_network_center] Removal of ignored records refused: code=%s", code);
-      shell.showBanner("warning", m.record.conflict_title, code === "in_use" ? m.workshop.in_use : m.workshop.failed);
-    } finally { shell.setBusy(false); }
-  };
-  actions = adminWorkshopConfirmList(this, {icon: "mdi:broom", title: a.todo_stale_title,
-    subtitle: this.host.plural(pluralForms(a, "todo_stale"), stale.length)
-      .replace("{period}", periodText(language, this.host.snapshot()?.thresholds.stale_ignored_days ?? 0, "day"))},
-  list, a.stale_text, () => ({
-    label: this.host.plural(pluralForms(a, "stale_remove"), chosen.size), kind: "destructive", disabled: !chosen.size,
-    onClick: () => void remove(),
-  }));
+/** Offers the removal of the ignored records nobody has seen for long: all ticked, each free to be left out. */
+function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id: string; name: string; seen_at?: number | null}[]) {
+  const a = this.host.messages().addresses;
+  const day = new Intl.DateTimeFormat(this.host.language(), {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()});
+  this.host.removeEquipment({nodeIds: stale.map(record => record.node_id), choice: new Map(stale.map(record => [record.node_id,
+    record.seen_at ? a.stale_seen.replace("{when}", day.format(new Date(record.seen_at * 1000))) : a.stale_never]))});
 }
 
 async function adminWorkshopSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {

@@ -29,6 +29,8 @@ interface AdminWorkshopHost {
   openPlanFindings(): void;
   /** Opens the window that says how the given equipment get their address. */
   openAssignment(nodeIds: string[]): void;
+  /** Opens the window that removes equipment, with what depends on it. */
+  removeEquipment(request: RemovalRequest): void;
   openPlacement(): void;
   openInventory(category: InventoryCategory): void;
   openInconsistencies(): void;
@@ -36,6 +38,10 @@ interface AdminWorkshopHost {
   sourcesSummary(): string;
   sourcesNeedAttention(): boolean;
   openSources(): void;
+  /** The alert settings, over Administration. */
+  openAlerts(): void;
+  /** Home Assistant's own notification drawer. */
+  openNotifications(): void;
   /** The YAML import and export section, shown under Import and backup. */
   yaml(): HTMLElement;
   /** A local file chosen for import: the YAML section previews it. */
@@ -71,7 +77,11 @@ function treeOrder(nodes: TopologyNode[], language: string) {
   return ordered;
 }
 
+/** A command of the selection, as the bar shows it and as the menu of a phone lists it with what it does. */
+interface SelectionCommand {label: string; hint: string; danger?: boolean; run: () => void}
+
 class AdminWorkshop {
+  private selectionMenu?: DialogShell;
   readonly element = document.createElement("div");
   private nav = document.createElement("div");
   panels = new Map<WorkshopTab, HTMLElement>();
@@ -277,7 +287,7 @@ class AdminWorkshop {
     const speed = node.link === "wired" && node.speed_mbps
       ? (node.speed_mbps >= 1000 ? (node.speed_mbps / 1000).toLocaleString(language) + " Gbit/s"
         : node.speed_mbps.toLocaleString(language) + " Mbit/s") : "";
-    return {text: [names.get(node.parent_id), [link.toLocaleLowerCase(language), speed].filter(Boolean).join(" ")].join(" · "), warning: false};
+    return {text: [names.get(node.parent_id), [node.link === "wired" ? link.toLocaleLowerCase(language) : link, speed].filter(Boolean).join(" ")].join(" · "), warning: false};
   }
 
   private renderEquipment() {
@@ -313,16 +323,28 @@ class AdminWorkshop {
     // Maintenance covers the selected records it pauses something for: observed equipment
     // alone opens no incident, so the action leaves the bar when no other record is selected.
     const pausable = [...this.selected].filter(id => maintenancePauses(snapshot.nodes, id));
-    bar.append(count,
-      this.button(w.move, "secondary", () => this.openMove()),
-      this.button(w.tracking, "secondary", () => this.openTracking()),
+    const commands: SelectionCommand[] = [
+      {label: w.move, hint: m.selection.move, run: () => this.openMove()},
+      {label: w.tracking, hint: m.selection.tracking, run: () => this.openTracking()},
       // How the selected equipment get their address: reserved on the router, set on the equipment, or dynamic.
-      this.button(m.plan.assign_action, "secondary", () => this.host.openAssignment([...this.selected])),
-      ...(pausable.length ? [this.button(w.maintenance, "secondary", () => this.host.quickMaintenance(pausable))] : []),
-      // One selected record can be removed from here: the native removal opens on it.
-      ...(this.selected.size === 1 ? [this.button(w.remove_selected, "secondary",
-        () => this.host.openOptions("remove_node", w.remove, undefined, {node_id: [...this.selected][0]}))] : []),
-      this.button(w.clear, "quiet", () => { this.selected.clear(); this.renderEquipment(); }));
+      {label: m.plan.assign_action, hint: m.selection.address, run: () => this.host.openAssignment([...this.selected])},
+      ...(pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, run: () => this.host.quickMaintenance(pausable)}] : []),
+      {label: m.removal.menu, hint: m.selection.remove, danger: true, run: () => this.host.removeEquipment({nodeIds: [...this.selected]})},
+    ];
+    const clear = () => { this.selected.clear(); this.renderEquipment(); };
+    const wide = document.createElement("span");
+    wide.className = "nc-selection-commands";
+    wide.append(...commands.map(command => this.button(command.label, command.danger ? "danger" : "secondary", command.run)),
+      this.button(w.clear, "quiet", clear));
+    // On a phone the bar keeps one line: a cross that clears the selection, its count, and one
+    // button that lists the same commands.
+    const cross = this.button("✕", "quiet", clear);
+    cross.classList.add("nc-selection-clear");
+    cross.setAttribute("aria-label", w.clear);
+    const actions = this.button(m.selection.actions, "primary", () => this.openSelectionMenu(commands, count.textContent ?? ""));
+    actions.classList.add("nc-selection-actions");
+    actions.setAttribute("aria-haspopup", "dialog");
+    bar.append(cross, count, wide, actions);
     // The table: one row per record, selection first; the name opens the editor.
     const table = document.createElement("div");
     table.className = "nc-table";
@@ -408,6 +430,39 @@ class AdminWorkshop {
   }
 
   /** The starting points of a new record, each with the source it comes from. */
+  /** One line of a menu: what it opens, with a word on what it does; a choice closes the menu and runs. */
+  private menuEntry(shell: DialogShell, title: string, hint: string, action: () => void) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "nc-menu-item nc-menu-rich";
+    const name = document.createElement("span");
+    name.textContent = title;
+    const line = document.createElement("small");
+    line.textContent = hint;
+    button.append(name, line);
+    button.onclick = () => { shell.dialog.close(); action(); };
+    return button;
+  }
+
+  /** What the selection can do, on a phone: the commands the wide bar shows, the removal last and apart. */
+  private openSelectionMenu(commands: SelectionCommand[], count: string) {
+    const m = this.host.messages(), language = this.host.language();
+    const shell = this.selectionMenu ??= new DialogShell("selection-menu", m.record.close);
+    const names = (this.host.snapshot()?.nodes ?? []).filter(node => this.selected.has(node.node_id)).map(node => node.name);
+    shell.setHeader({icon: "mdi:checkbox-multiple-marked-outline", title: count,
+      subtitle: listText(language, names.length > 4 ? [...names.slice(0, 3), "+" + (names.length - 3)] : names)});
+    const list = document.createElement("div");
+    list.className = "nc-menu-list";
+    for (const command of commands) {
+      const entry = this.menuEntry(shell, command.label, command.hint, command.run);
+      entry.toggleAttribute("data-danger", !!command.danger);
+      list.append(entry);
+    }
+    shell.body.replaceChildren(list);
+    shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}]);
+    shell.show(this.element.getRootNode() as Node);
+  }
+
   private openAddMenu() {
     const m = this.host.messages();
     const w = m.workshop;
@@ -415,18 +470,7 @@ class AdminWorkshop {
     shell.setHeader({icon: "mdi:plus-network-outline", title: w.add_title});
     const list = document.createElement("div");
     list.className = "nc-menu-list";
-    const entry = (title: string, hint: string, action: () => void) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "nc-menu-item nc-menu-rich";
-      const name = document.createElement("span");
-      name.textContent = title;
-      const line = document.createElement("small");
-      line.textContent = hint;
-      button.append(name, line);
-      button.onclick = () => { shell.dialog.close(); action(); };
-      return button;
-    };
+    const entry = (title: string, hint: string, action: () => void) => this.menuEntry(shell, title, hint, action);
     const step = (target: string, title: string) => () => this.host.openOptions(target, title);
     list.append(
       // The inventory already gathers Home Assistant devices, router trackers and DHCP

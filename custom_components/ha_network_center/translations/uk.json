@@ -323,6 +323,9 @@
     "new_device_interface": {
       "message": "Імовірно, інтерфейс пристрою {name}"
     },
+    "new_device_known": {
+      "message": "Імовірно {name}, уже відомий: та сама назва, нова приватна MAC-адреса"
+    },
     "new_device_private": {
       "message": "Приватна MAC-адреса: можливо, це пристрій, який ви вже знаєте"
     },
@@ -340,6 +343,96 @@
     },
     "new_device_open_all": {
       "message": "Переглянути нові пристрої"
+    },
+    "alert_down": {
+      "message": "{name} більше не відповідає"
+    },
+    "alert_downs": {
+      "message": "Пристрої без відповіді: {count}"
+    },
+    "alert_back": {
+      "message": "{name} знову відповідає"
+    },
+    "alert_backs": {
+      "message": "Пристрої, що знову відповідають: {count}"
+    },
+    "alert_was": {
+      "message": "{name}: відсутність {duration}"
+    },
+    "alert_changes": {
+      "message": "Зміни в мережі: {count}"
+    },
+    "alert_morning": {
+      "message": "Сьогодні вранці: {title}"
+    },
+    "alert_quiet_over": {
+      "message": "Кінець тихих годин: {title}"
+    },
+    "alert_since": {
+      "message": "З {time}"
+    },
+    "alert_under": {
+      "message": "під {parent}"
+    },
+    "alert_behind": {
+      "message": "пристрої за ним: {count}"
+    },
+    "alert_absent": {
+      "message": "Відсутність {duration}, з {start} до {end}"
+    },
+    "alert_from_to": {
+      "message": "З {start} до {end}"
+    },
+    "alert_down_line": {
+      "message": "{name} не відповідає з {time}."
+    },
+    "alert_back_line": {
+      "message": "{name} знову відповідає з {time}."
+    },
+    "alert_was_line": {
+      "message": "{name}: відсутність {duration}, з {start} до {end}."
+    },
+    "alert_internet_down": {
+      "message": "Інтернету немає"
+    },
+    "alert_internet_back": {
+      "message": "Інтернет знову працює"
+    },
+    "alert_internet_lan": {
+      "message": "Домашня мережа працює."
+    },
+    "alert_internet_was": {
+      "message": "Перерва {duration}, з {start} до {end}."
+    },
+    "alert_internet_was_line": {
+      "message": "Перерва в інтернеті {duration}, з {start} до {end}."
+    },
+    "alert_internet_down_line": {
+      "message": "Інтернету немає з {time}."
+    },
+    "alert_meanwhile": {
+      "message": "Тим часом:"
+    },
+    "alert_late": {
+      "message": "надіслано із запізненням"
+    },
+    "alert_more": {
+      "message": "… і ще {count}"
+    },
+    "alert_minutes": {
+      "message": "{minutes} хв"
+    },
+    "alert_hours": {
+      "message": "{hours} год {minutes} хв"
+    },
+    "alert_days": {
+      "message": "{days} д {hours} год"
+    },
+    "alert_clock": {
+      "message": "{hour}:{minute}"
+    },
+    "alert_date": {
+      "message": "{day}.{month} {time}"
     }
   },
   "options": {
@@ -471,7 +564,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Затримка у хвилинах (0 = вимкнено). Приклад: NAS 5, газонокосарка 1440.",
-              "absence_notify_target": "Залиште порожнім для постійного сповіщення Home Assistant."
+              "absence_notify_target": "Залиште порожнім, щоб використовувати спільних одержувачів (Конфігурація › Сповіщення)."
             }
           },
           "wifi": {
@@ -753,6 +846,10 @@
     "supervision_refresh_failed": {
       "title": "Нагляд Центру мережі перестав оновлюватися",
       "description": "Неочікуване читання перервало оновлення нагляду ({error} у {location}). Останній опублікований стан зберігається, а інтеграція повторює спробу кожні 5 секунд. Увімкніть журнал налагодження для Центру мережі й повідомте про проблему, якщо вона триває. Ця проблема зникне сама, щойно оновлення вдасться."
+    },
+    "storage_unwritable": {
+      "title": "Home Assistant більше не може записувати на свій диск",
+      "description": "Диск Home Assistant заповнений або доступний лише для читання. Сповіщення й далі надсилаються, але налаштування та історія більше не зберігаються, а подальші зміни буде втрачено під час наступного перезапуску. Звільніть місце або перевірте диск. Це повідомлення зникне, щойно запис знову запрацює."
     }
   }
 }

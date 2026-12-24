@@ -182,7 +182,7 @@ class WordingTests(TestCase):
 
         english = {key: fields(value["message"]) for key, value in json.loads((TRANSLATIONS / "en.json").read_text())["exceptions"].items()
                    if key.startswith("new_device_")}
-        self.assertEqual(len(english), 16)
+        self.assertEqual(len(english), 17)
         for language in LANGUAGES:
             with self.subTest(language=language):
                 messages = json.loads((TRANSLATIONS / f"{language}.json").read_text())["exceptions"]

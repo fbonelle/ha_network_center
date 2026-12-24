@@ -83,6 +83,25 @@ async def send_notice(hass: HomeAssistant, targets: Sequence[str], title: str, t
     return await _send(hass, calls, purpose)
 
 
+async def send_alert(hass: HomeAssistant, target: str, title: str, text: str, purpose: str) -> bool:
+    """Send one alert to one recipient; False when it certainly did not leave.
+
+    An alert goes through the notify entity of a phone, never through the action of the
+    companion app: that action keeps its failures for itself, and an alert must be known not
+    to have been delivered. A recipient that is not there is not written to.
+    """
+    state = hass.states.get(target)
+    if state is None or state.state == "unavailable":
+        _LOGGER.warning("Notification recipient unavailable: purpose=%s", purpose)
+        _record(hass, purpose, "unavailable")
+        return False
+    if state.attributes.get("supported_features", 0) & NotifyEntityFeature.TITLE:
+        message = {"title": title, "message": text or title}
+    else:
+        message = {"message": f"{title}\n{text}" if text else title}
+    return await _send(hass, [("send_message", message, {"entity_id": [target]})], purpose)
+
+
 def _phone_action(hass: HomeAssistant, entity_id: str) -> str | None:
     """The notify action of the companion app behind a notify entity, when it certainly is that phone's own.
 

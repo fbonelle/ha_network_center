@@ -50,6 +50,13 @@ class MergeTests(unittest.TestCase):
         self.assertEqual((survivor["dhcp_range"], survivor["static_ranges"]),
                          (["192.168.1.100", "192.168.1.199"], static))
 
+    def test_the_identity_typed_on_the_removed_record_is_not_lost(self):
+        options = {"identity_profiles": {self.old: {"manufacturer": "Former", "model": "Synthetic 1"}, self.keep: {"manufacturer": "Kept"}}}
+        _, _, merged = merge_plan(self.data, options, self.keep, self.old, {"device_id": "primary"})
+        self.assertEqual(merged["identity_profiles"], {self.keep: {"manufacturer": "Kept", "model": "Synthetic 1"}})
+        _, _, merged = merge_plan(self.data, {}, self.keep, self.old, {"device_id": "primary"})
+        self.assertNotIn("identity_profiles", merged)
+
     def test_rule_transfer_conflicts_and_preview_invalidation(self):
         choices = {"device_id": "primary"}
         rules = {f"device:{self.old}": {"minutes": 5}, f"network:{self.old}": {"minutes": 30}}

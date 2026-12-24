@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.ha_network_center import backup_steps, config_flow, equipment_form, flow_base
+from custom_components.ha_network_center import equipment_removal as removal
 from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
 from custom_components.ha_network_center.const import (
     BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, PROBE_START_HOUR,
@@ -302,12 +303,34 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(form["description_placeholders"]["children"], "Synthetic Printer")
         parents = [item["value"] for item in form["data_schema"].schema[next(iter(form["data_schema"].schema))].config["options"]]
         self.assertEqual(parents, [ROUTER], "the removed node and its branch are not offered as parents")
-        saved = run(flow.async_step_confirm_remove({"parent_id": ROUTER}))
+        entry.options = {"identity_profiles": {CLIENT: {"model": "Synthetic"}, PRINTER: {}}}
+        with patch.object(removal, "presentation", return_value={"rows": []}), patch.object(removal, "preview"), \
+                patch.object(removal.er, "async_get"), patch.object(config_flow, "read_neighbors", AsyncMock(return_value=[])):
+            saved = run(flow.async_step_confirm_remove({"parent_id": ROUTER}))
         self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
         remaining = {record["node_id"]: record for record in entry.data["nodes"]}
         self.assertNotIn(CLIENT, remaining)
+        self.assertEqual(saved["data"], {"identity_profiles": {PRINTER: {}}}, "what was decided about it goes with it")
         self.assertEqual(remaining[PRINTER]["parent_id"], ROUTER)
         self.assertIsNone(entry.data["observer_node_id"])
+
+    def test_a_setting_saved_while_the_broker_is_told_is_kept(self):
+        """The records and the options go in one write, before anything is awaited."""
+        flow, entry = options_flow()
+        entry.options = {"alert_rules": {f"device:{PRINTER}": {}}, "failure_grace_seconds": 60}
+        run(flow.async_step_remove_node({"node_id": PRINTER}))
+
+        async def meanwhile(*_args):
+            self.assertEqual(entry.options["alert_rules"], {}, "already written")
+            entry.options = {**entry.options, "failure_grace_seconds": 777}
+
+        entry.runtime_data = MagicMock()
+        entry.runtime_data.import_lock.locked.return_value = False
+        with patch.object(removal, "presentation", return_value={"rows": []}), patch.object(removal, "preview"), \
+                patch.object(removal.er, "async_get"), patch.object(config_flow, "read_neighbors", AsyncMock(return_value=[])), \
+                patch.object(config_flow, "erase_departed", side_effect=meanwhile):
+            saved = run(flow.async_step_confirm_remove({}))
+        self.assertEqual(saved["data"], {"alert_rules": {}, "failure_grace_seconds": 777})
 
     def test_removal_aborts_after_a_concurrent_change(self):
         flow, entry = options_flow()

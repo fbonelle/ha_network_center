@@ -35,6 +35,7 @@ from .inventory_insights import (
 )
 from .listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
 from .network_info import add_vendors, describe_network_identity
+from .known_devices import annotate_known
 from .network_inventory import arp_neighbors, presentation
 from .network_inventory import decision as inventory_decision
 from .network_inventory import preview as inventory_preview
@@ -275,6 +276,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
     await add_vendors(result["rows"], entry.options.get(DISABLED_SOURCES, ()))
     if (addresses := getattr(entry.runtime_data, "address_monitor", None)) is not None:
         addresses.annotate(result["rows"])
+    annotate_known(entry, result["rows"])
     result["scan_status"] = monitor.status()
     result["aliases"] = entry.options.get(MERGED_NODES, {})
     _LOGGER.debug("Network inventory reviewed: rows=%d", len(result["rows"]))

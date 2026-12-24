@@ -84,13 +84,6 @@ def sweep_plan(adapters: Iterable[Mapping[str, Any]],
     return sorted((str(host) for host in hosts), key=lambda value: tuple(map(int, value.split(".")))), "ok", bounded
 
 
-def sweep_targets(adapters: Iterable[Mapping[str, Any]],
-                  scope: Mapping[IPv4Network, Sequence[Any] | int] | None = None) -> tuple[list[str], str]:
-    """The addresses a sweep resolves, and why there are none when the list is empty."""
-    targets, state, _ = sweep_plan(adapters, scope)
-    return targets, state
-
-
 async def resolve_addresses(targets: Sequence[str]) -> int:
     """Make the host resolve each address: one empty datagram, sent in small bursts.
 

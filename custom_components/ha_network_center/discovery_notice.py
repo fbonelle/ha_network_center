@@ -44,7 +44,7 @@ _LONGEST_TEXT = 80
 _CLOCK_TOLERANCE_SECONDS = 86_400.0
 # The facts kept with a waiting notification, all texts but the time of the discovery and the private address.
 _TEXTS = ("key", "name", "inventory_name", "named_by", "manufacturer", "model", "mac", "ip", "link", "band",
-          "access_point", "network", "router", "interface_of")
+          "access_point", "network", "router", "interface_of", "known")
 _PROBE_NAMES = {"mdns": "mDNS", "netbios": "NetBIOS", "snmp": "SNMP"}
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~&:/@=\"'])")
 
@@ -172,6 +172,9 @@ def device_facts(hass: HomeAssistant, entry: ConfigEntry, row: Mapping[str, Any]
         facts.update(heard if heard and place.get("link") != "wifi" else {**heard, **place})
         owner = next((record["name"] for record in entry.data.get("nodes", ()) if record["node_id"] == row.get("suggested_owner")), "")
         facts["interface_of"] = _line(owner)
+    if row.get("known_as"):
+        # An equipment already known, most often a phone that changed its made-up address.
+        facts["known"] = _line(next((record["name"] for record in entry.data.get("nodes", ()) if record["node_id"] == row["known_as"]), ""))
     return {field: value for field, value in facts.items() if value or field == "at"}
 
 
@@ -237,7 +240,9 @@ def _details(facts: Mapping[str, Any], words: Words) -> list[str]:
         lines.append(words.say("inventory", name=facts["inventory_name"]))
     if facts.get("interface_of"):
         lines.append(words.say("interface", name=facts["interface_of"]))
-    if facts.get("private"):
+    if facts.get("known"):
+        lines.insert(0, words.say("known", name=facts["known"]))
+    elif facts.get("private"):
         lines.append(words.say("private"))
     if "at" in facts:
         lines.append(words.say("seen", time=_moment(facts["at"])))

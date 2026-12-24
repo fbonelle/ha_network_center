@@ -3,6 +3,8 @@
   "name": "Network Center",
   "after_dependencies": [
     "dhcp",
+    "group",
+    "lovelace",
     "mqtt",
     "network",
     "notify",
@@ -34,5 +36,5 @@
     "dbus-fast>=5.0.22,<6",
     "pysnmp>=7.1.27,<8"
   ],
-  "version": "2026.12.3.12"
+  "version": "2026.12.3.13"
 }
