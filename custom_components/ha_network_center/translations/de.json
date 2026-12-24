@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Netzwerktopologie",
+        "name": "Lokales Netzwerk",
         "state": {
           "ok": "Betriebsbereit",
           "unknown": "Unbekannt",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Aktive Netzwerkstörungen"
+        "name": "Aktive Störungen"
       },
       "wan_status": {
-        "name": "Internetstatus (WAN)",
+        "name": "Internetzugang",
         "state": {
           "online": "Verfügbar",
           "offline": "Ausgefallen",
@@ -191,7 +191,7 @@
         "name": "Wartung"
       },
       "lan_maintenance": {
-        "name": "Netzwerkwartung"
+        "name": "Wartung"
       },
       "automatic_discovery": {
         "name": "Automatische Erkennung"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}.{month}. {time}"
+    },
+    "remove_device_network": {
+      "message": "Dieses Gerät enthält, was das ganze Netzwerk betrifft. Es wird mit der Integration entfernt."
+    },
+    "remove_device_busy": {
+      "message": "Netzwerkzentrale schreibt gerade eine andere Änderung. Versuchen Sie es gleich noch einmal."
+    },
+    "remove_device_needed": {
+      "message": "Andere Geräte hängen von diesem ab, oder das Netzwerk wird von ihm aus beobachtet. Entfernen Sie es in Netzwerkzentrale: Dort wird gefragt, was mit dem Rest geschieht."
     }
   },
   "options": {

@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Centrum sítě",
+        "name": "Místní síť",
         "state": {
           "ok": "V provozu",
           "unknown": "Neznámý",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Centrum sítě: aktivní incidenty"
+        "name": "Aktivní incidenty"
       },
       "wan_status": {
-        "name": "Centrum sítě: WAN",
+        "name": "Přístup k internetu",
         "state": {
           "online": "Dostupný",
           "offline": "Nefunkční",
@@ -191,7 +191,7 @@
         "name": "Údržba"
       },
       "lan_maintenance": {
-        "name": "Centrum sítě: údržba"
+        "name": "Údržba"
       },
       "automatic_discovery": {
         "name": "Automatické objevování"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}. {month}. {time}"
+    },
+    "remove_device_network": {
+      "message": "Toto zařízení obsahuje vše, co se týká celé sítě. Zmizí spolu s integrací."
+    },
+    "remove_device_busy": {
+      "message": "Centrum sítě právě zapisuje jinou změnu. Zkuste to za okamžik znovu."
+    },
+    "remove_device_needed": {
+      "message": "Na tomto zařízení závisejí další, nebo se z něj síť sleduje. Odeberte ho v Centru sítě, které se zeptá, co se stane se zbytkem."
     }
   },
   "options": {

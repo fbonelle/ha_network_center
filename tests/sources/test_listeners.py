@@ -775,8 +775,8 @@ class FollowTests(TestCase):
 
     def test_a_listener_is_named_by_its_device(self):
         devices = MagicMock()
-        devices.async_get_device = lambda identifiers: (
-            SimpleNamespace(name_by_user="Attic", name="Wi-Fi listener") if identifiers == {("mqtt", f"hnc_listener_{LISTENER}")} else None)
+        kept = {("mqtt", f"hnc_listener_{LISTENER}"): SimpleNamespace(name_by_user="Attic", name="Wi-Fi listener")}
+        devices.async_get_devices = lambda identifiers: [kept[key] for key in identifiers if key in kept]
         self.assertEqual((listener_name(devices, LISTENER), listener_name(devices, SECOND)), ("Attic", None))
 
 

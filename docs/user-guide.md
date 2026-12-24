@@ -100,7 +100,7 @@ Node details separately show the configured provider, reading quality and the so
 | Mapping | Behavior |
 | --- | --- |
 | Device | Link the physical device through the native device picker. Its manufacturer and model appear in details when available. When a device's presence comes from the router tracker adopted with it, linking another device is refused once, with the way to keep that presence: choose the tracker under **Presence**, with the router that reports it. |
-| Area and floor | Select an **Area** on the topology node, or leave it empty to use the linked device’s area and then the topology device’s native area. The area registry supplies the floor. |
+| Area and floor | Select an **Area** on the topology node, or leave it empty to follow the linked device’s area. The device Network Center creates is in that area too, and [an area chosen on its page](#the-devices-in-home-assistant) becomes the one of the node. The area registry supplies the floor. |
 | Labels | Select one or more native **Labels**. Details combine these with labels on the linked and topology devices. Explicit area and label selections also apply to the integration-owned device for Home Assistant targeting. |
 | Entities | Select host connectivity, service monitors, power, switch state and traffic separately. WAN sources are configured at integration level. A remote monitor can belong to a different HA device or area. |
 | Network connections | Declare the physical parent and link medium. Registry relationships can represent integration bridges and do not establish Ethernet or Wi-Fi cabling. |
@@ -293,7 +293,6 @@ The equipment editor groups its fields in sections, identity and position first,
 [Français](fr/user-guide.md#interpréter-les-états)
 
 - Each configured node has a Home Assistant device with connectivity, status and maintenance entities. A branch sensor appears when a node has a physical child and its branch holds at least one supervised equipment: a branch where everything is only observed has nothing to summarize, so its sensor is withdrawn (the Journal says so) and comes back with supervision. Parent relationships are visible in the device registry, and renaming a node preserves its entity identifiers.
-- That device carries the MAC addresses of the record. Home Assistant uses them to link it to the devices other integrations have for the same hardware: each one lists the others on its page, in **Linked devices**. An equipment without a MAC address, such as an unmanaged switch, cannot be linked.
 - The LAN summary counts observed and supervised nodes separately. Ignored nodes, sleeping devices, planned power-offs and maintenance are excluded from the supervision denominator. Its `counts` attribute holds `total`, `supervised` (equipment in the supervision denominator) with one count per status, `known` (supervised equipment whose state is decided), `observe_only` (equipment whose tracking is Observe), `sleeping`, `powered_off` and `maintenance`. Since 2026.12.2.3, `known` and `observe_only` replace the former `observed` and `ignored`, whose names said something else than what they counted: update a template or an automation that reads them. A local, non-critical fault can affect its branch while the LAN remains operational.
 - The connectivity entity of an equipment is unknown only when nothing is known. A sleeping equipment, or one switched off on purpose, reads disconnected; under maintenance the entity keeps showing what is really read; while a new failure waits for its grace period, the last value stands. The optional presence tracker reads away once the router, or the equipment's own reachability source, says it is away. The band and access point entities of an equipment that cannot be on Wi-Fi (a switch, or a device behind a declared cable, that no source ever saw on Wi-Fi) are withdrawn by themselves, with a line in the Journal.
 - **A setting never invents an event.** Renaming an equipment, moving it, changing its link, its importance, its grace period or its absence delay leaves its state, its incident and its absence alert as they are. Changing how its presence is read (its presence entity, its maximum ages, its intermittent connection settings, its trackers, its tracking) reads it again at once from what Home Assistant holds, without passing through an unknown state. If that gives another state, the Journal tells it once as an intervention, “State following a setting”; the incident it ends is closed “following a setting”, and no return notification is sent. Resuming a paused supervision works the same way: every equipment keeps its state and is read again at once.
@@ -307,6 +306,18 @@ The equipment editor groups its fields in sections, identity and position first,
 - Incidents are correlated from qualified failures. If a later qualified upstream outage explains a downstream incident, the devices move into the upstream incident and the downstream incident closes with the correlation reason. Maintenance suppresses notifications in its scope. A persistent fault goes through its grace period again after maintenance ends.
 
 **Live readings.** The cards update when Home Assistant reports a change from a configured source. Multiple cards share a connection. Source freshness, grace periods and maintenance expiry are also checked every five seconds. The update rate of each physical measurement depends on its source integration.
+
+### The devices in Home Assistant
+
+Each configured equipment has a page under **Settings → Devices & services → Devices**, like any device.
+
+- **Its manufacturer and model** are those of its record, and **Visit** opens that record in Network Center.
+- **Linked devices** lists the devices your other integrations have for the same hardware (your router, UPnP, Nmap…), and their pages list this one. Home Assistant links them by the MAC addresses of the record: an equipment without one, such as an unmanaged switch, cannot be linked.
+- **Its name and its room are the same on both sides.** Change them on that page or in Network Center: the last change wins. An equipment without a room of its own is in the room of the Home Assistant device it is linked to, and follows it.
+- **Remove device** removes the equipment as **Remove…** does in Network Center. Home Assistant only asks you to confirm: when other equipment depends on this one, it is refused with a sentence that sends you to Network Center, whose [removal window](#remove-equipment) asks what becomes of the rest.
+- **Download diagnostics** gives what Network Center reads and decides of this equipment, without its name, its addresses or your network names: you can join it to a report.
+
+One more device, **Network Center**, holds what concerns the whole network: the state of the local network, the open incidents, the Internet access, the network changes, the maintenance and the switches of **Configuration → Operation**.
 
 ## Addresses: MAC, IP and the address sweep
 
@@ -580,7 +591,8 @@ In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see 
 
 - in the record of a device, last command of **More**;
 - in **Administration → Equipment**, for one or several selected devices;
-- in **Inventory → New**, as the fourth answer, and in **Inventory → Ignored**, on each line.
+- in **Inventory → New**, as the fourth answer, and in **Inventory → Ignored**, on each line;
+- on the [page of its device](#the-devices-in-home-assistant) in Home Assistant, for an equipment no other depends on.
 
 ![Removal window](screenshots/removal-window-en.png)
 

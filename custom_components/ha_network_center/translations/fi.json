@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Verkkokeskus",
+        "name": "Lähiverkko",
         "state": {
           "ok": "Toimii",
           "unknown": "Tuntematon",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Verkkokeskus: aktiiviset häiriöt"
+        "name": "Aktiiviset häiriöt"
       },
       "wan_status": {
-        "name": "Verkkokeskus: WAN",
+        "name": "Internet-yhteys",
         "state": {
           "online": "Käytettävissä",
           "offline": "Ei toimi",
@@ -191,7 +191,7 @@
         "name": "Huolto"
       },
       "lan_maintenance": {
-        "name": "Verkkokeskus: huolto"
+        "name": "Huolto"
       },
       "automatic_discovery": {
         "name": "Automaattinen etsintä"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}.{month}. {time}"
+    },
+    "remove_device_network": {
+      "message": "Tämä laite sisältää koko verkkoa koskevat asiat. Se poistuu integraation mukana."
+    },
+    "remove_device_busy": {
+      "message": "Verkkokeskus tallentaa juuri toista muutosta. Yritä hetken kuluttua uudelleen."
+    },
+    "remove_device_needed": {
+      "message": "Muut laitteet ovat riippuvaisia tästä, tai verkkoa tarkkaillaan tästä laitteesta. Poista se Verkkokeskuksessa, joka kysyy, mitä muille tehdään."
     }
   },
   "options": {

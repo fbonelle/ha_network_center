@@ -233,7 +233,7 @@ A router may see the Ethernet uplink of an access point. For a client behind it,
 
 ## What Network Center adds to Home Assistant
 
-Each configured equipment is a Home Assistant device. Home Assistant's Recorder keeps the history of its entities.
+Each configured equipment is a Home Assistant device, linked to the devices your other integrations have for the same hardware; what concerns the whole network has a device of its own, **Network Center**. Home Assistant's Recorder keeps the history of their entities. [The devices in Home Assistant](docs/user-guide.md#the-devices-in-home-assistant)
 
 | Entity | For | What it says |
 | --- | --- | --- |
@@ -242,8 +242,8 @@ Each configured equipment is a Home Assistant device. Home Assistant's Recorder 
 | **Branch** (sensor) | An equipment with children, while its branch supervises something | The health of everything below it. |
 | **Maintenance** (switch) | Each supervised equipment | Pauses its supervision. |
 | **Network presence** (device tracker), **Wi-Fi band**, **Observed access point** (sensors) | Optional, chosen per equipment in its **Tracking and reports** window | Presence on the network, and for a Wi-Fi client its band and its access point. |
-| **Network Center**, **Network Center Active Incidents**, **Network Center WAN** (sensors) | The network | The health of the local network with its counts, the open incidents and the Internet access. |
-| **Network Center Maintenance**, **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS**, **Identification by SNMP** (switches) | The network | Maintenance of the whole network and the nine controls of **Configuration → Operation**. |
+| **Local network**, **Active incidents**, **Internet access** (sensors) | The network | The health of the local network with its counts, the open incidents and the Internet access. |
+| **Maintenance**, **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS**, **Identification by SNMP** (switches) | The network | Maintenance of the whole network and the nine controls of **Configuration → Operation**. |
 | **Network changes** (event) | The network | Each change of the Journal: a new device, an address, an access point, an intervention. |
 
 For automations, the integration also fires `ha_network_center_incident_opened`, `ha_network_center_incident_updated` and `ha_network_center_incident_resolved` on the Home Assistant event bus and, when **Discovery events** is on, `ha_network_center_device_discovered` and `ha_network_center_source_discovered`. [States and entities](docs/user-guide.md#interpret-states-and-entities) · [Optional entities](docs/network-inventory.md#home-assistant-entities)

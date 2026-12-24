@@ -10,6 +10,8 @@ from .radios import Radio
 
 DEFAULT_CONNECTIVITY_MAX_AGE = 300
 MAX_CONNECTIVITY_MAX_AGE = 604800
+# The longest name of an equipment.
+MAX_NAME_LENGTH = 120
 _MAC_NAME = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
 
 
@@ -159,6 +161,6 @@ class Observation:
     reason: str | None = None
 
 
-def node_identifier(entry_id: str, node_id: UUID) -> str:
+def node_identifier(entry_id: str, node_id: UUID | str) -> str:
     """Return the stable identifier shared by one equipment's device and entities."""
     return f"{entry_id}_{node_id}"

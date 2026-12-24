@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.util import slugify
 
 from .const import DOMAIN
+from .inventory.own_devices import network_device
 from .model.models import node_identifier
 
 if TYPE_CHECKING:
@@ -34,6 +35,8 @@ class RuntimeEntity(Entity):
 
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
+        # What concerns the whole network has one device; an equipment names its own (``NodeEntity``).
+        self._attr_device_info = network_device(runtime.entry_id)
 
     async def async_added_to_hass(self) -> None:
         """Follow runtime refreshes until the entity is removed."""

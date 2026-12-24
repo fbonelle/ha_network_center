@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Hálózati központ",
+        "name": "Helyi hálózat",
         "state": {
           "ok": "Működik",
           "unknown": "Ismeretlen",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Hálózati központ: aktív incidensek"
+        "name": "Aktív incidensek"
       },
       "wan_status": {
-        "name": "Hálózati központ: WAN",
+        "name": "Internet-hozzáférés",
         "state": {
           "online": "Elérhető",
           "offline": "Nem működik",
@@ -191,7 +191,7 @@
         "name": "Karbantartás"
       },
       "lan_maintenance": {
-        "name": "Hálózati központ: karbantartás"
+        "name": "Karbantartás"
       },
       "automatic_discovery": {
         "name": "Automatikus felderítés"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{month}.{day}. {time}"
+    },
+    "remove_device_network": {
+      "message": "Ez az eszköz tartalmazza mindazt, ami az egész hálózatra vonatkozik. Az integrációval együtt távozik."
+    },
+    "remove_device_busy": {
+      "message": "A Hálózati központ éppen egy másik módosítást ment. Próbálja újra egy pillanat múlva."
+    },
+    "remove_device_needed": {
+      "message": "Más eszközök függnek ettől, vagy innen figyelik a hálózatot. Távolítsa el a Hálózati központban, amely megkérdezi, mi legyen a többivel."
     }
   },
   "options": {

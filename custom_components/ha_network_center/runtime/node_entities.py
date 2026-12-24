@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
@@ -14,12 +14,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from ..const import DOMAIN
+from ..inventory.own_devices import Given, chosen_elsewhere, labels_taken_out, node_device, record_address, room_of_link, room_to_give, row_identity, user_name
 from ..model.models import node_identifier
 from ..storage.journal import record_change
 
 if TYPE_CHECKING:
     from uuid import UUID
 
+    from ..model.models import Node
     from ..model.topology import Topology
     from .coordinator import Runtime
 
@@ -54,6 +56,12 @@ def device_connections(topology: Topology) -> dict[UUID, set[tuple[str, str]]]:
             for node_id, node in topology.nodes.items()}
 
 
+def _forget_entity(entities: er.EntityRegistry, entity: er.RegistryEntry) -> None:
+    """Remove an entity of removed equipment, without what a user set on it: Home Assistant would keep it."""
+    entities.async_update_entity(entity.entity_id, name=None, area_id=None, labels=set(), aliases=[])
+    entities.async_remove(entity.entity_id)
+
+
 class NodeEntities:
     """Keeps per-equipment devices and entities in step with the configured topology."""
     def __init__(self, runtime: Runtime, entry_id: str) -> None:
@@ -68,7 +76,11 @@ class NodeEntities:
         self.published: set[UUID] = set()
         # The equipment each platform has entities for.
         self.platform_nodes: dict[str, set[UUID]] = {}
-        self.organization_settings: dict[UUID, Any] = {}
+        # What the last pass read in each record and left on its device: what differs since was
+        # changed on the page of that device.
+        self.given: dict[UUID, Given] = {}
+        # True while this class writes the device registry: the events it causes are no choice of a user.
+        self.writing = False
         self.pending: Topology | None = None
         self.task: Any = None
 
@@ -94,6 +106,20 @@ class NodeEntities:
         """Wait for the running synchronization to finish."""
         if self.task is not None:
             await self.task
+
+    @callback
+    def follow_rows(self) -> Callable[[], None]:
+        """Keep the devices in step with the published rows; returns what ends it."""
+        self.runtime.listeners.add(self._published)
+        return lambda: self.runtime.listeners.discard(self._published)
+
+    @callback
+    def _published(self) -> None:
+        """The snapshot moved to its next revision: another identity or room is written on the devices."""
+        delta = self.runtime.last_delta
+        if delta is None or any({"identity", "organization"}.intersection(fields)
+                                for part in (delta["node_changes"], delta.get("node_removed", {})) for fields in part.values()):
+            self.describe(self.runtime.topology)
 
     async def _run(self) -> None:
         while self.pending is not None:
@@ -140,6 +166,45 @@ class NodeEntities:
                 changed += 1
         return changed
 
+    @callback
+    def describe(self, topology: Topology) -> None:
+        """Write on the page of each device what its record says: its maker and model, its room, its labels, its address in the panel.
+
+        A room or a name changed on that page since the last pass is left alone: the record takes
+        it first (``adopt_user_changes``), which brings the next pass.
+        """
+        registry = dr.async_get(self.hass)
+        rows = {row["node_id"]: row for row in self.runtime.snapshot.get("nodes", ())}
+        described = 0
+        self.writing = True
+        try:
+            for node_id, node in topology.nodes.items():
+                if (device := node_device(self.hass, self.entry_id, node_id)) is None:
+                    continue
+                wanted = self._description(device, node, rows.get(str(node_id), {}))
+                if changes := {field: value for field, value in wanted.items() if getattr(device, field) != value}:
+                    registry.async_update_device(device.id, **changes)
+                    described += 1
+        finally:
+            self.writing = False
+        self.given = {node_id: given for node_id, given in self.given.items() if node_id in topology.nodes}
+        if described:
+            _LOGGER.debug("Described the devices of the equipment: changed=%d", described)
+
+    def _description(self, device: dr.DeviceEntry, node: Node, row: Mapping[str, Any]) -> dict[str, Any]:
+        """The fields the device of one record should have, and what this pass leaves on it."""
+        given = self.given.get(node.node_id)
+        room = node.area_id if node.area_id and ar.async_get(self.hass).async_get_area(node.area_id) else None
+        area_id = room_to_give(room, room_of_link(self.hass, node.device_id), device.area_id, given)
+        labels = frozenset(key for key in node.label_ids if lr.async_get(self.hass).async_get_label(key))
+        # A room chosen on the page of the device stays to be told apart until the record takes it.
+        waiting = given is not None and chosen_elsewhere(room, device.area_id, given)
+        self.given[node.node_id] = Given(room, given.area_id if given and waiting else area_id, labels)
+        return {**row_identity(row), "configuration_url": record_address(node.node_id), "area_id": area_id,
+                "labels": (device.labels - (given.labels if given else frozenset())) | (labels - labels_taken_out(labels, device, given)),
+                # One name on both sides: the record took the one given on the page of the device.
+                "name_by_user": None if user_name(device) == node.name else device.name_by_user}
+
     async def _sync(self, topology: Topology) -> None:
         registry = dr.async_get(self.hass)
         entities = er.async_get(self.hass)
@@ -159,41 +224,24 @@ class NodeEntities:
                 _LOGGER.warning("Skipped removal of a topology device with entities owned elsewhere")
                 continue
             for entity in members:
-                entities.async_remove(entity.entity_id)
-            if device.connections:
-                # Home Assistant keeps a trace of a removed device for a while: it holds no address.
-                registry.async_update_device(device.id, new_connections=set())
+                _forget_entity(entities, entity)
+            # Home Assistant keeps a trace of a removed device, to give it back what a user set on it:
+            # equipment that is removed comes back as a new one, so nothing of it stays there.
+            registry.async_update_device(device.id, new_connections=set(), name_by_user=None, area_id=None, labels=set())
             registry.async_remove_device(device.id)
             removed += 1
 
         devices: dict[UUID | None, str] = {}
-        organization_settings: dict[UUID, Any] = {}
         added = topology.nodes.keys() - self.published
         for node_id in topology.order:
             node = topology.nodes[node_id]
-            device = registry.async_get_or_create(
+            devices[node_id] = registry.async_get_or_create(
                 config_entry_id=self.entry_id,
                 identifiers={(DOMAIN, node_identifier(self.entry_id, node_id))},
                 name=node.name,
                 via_device_id=devices.get(node.parent_id),
-            )
-            previous_area, previous_labels = self.organization_settings.get(node_id, (None, frozenset()))
-            area_id = node.area_id if node.area_id and ar.async_get(self.hass).async_get_area(node.area_id) else None
-            labels = frozenset(key for key in node.label_ids if lr.async_get(self.hass).async_get_label(key))
-            organization_settings[node_id] = (area_id, labels)
-            area_changed = area_id != previous_area and (area_id or device.area_id == previous_area)
-            labels_changed = labels != previous_labels
-            if area_changed and labels_changed:
-                registry.async_update_device(device.id, area_id=area_id, labels=(device.labels - previous_labels) | labels)
-            elif area_changed:
-                registry.async_update_device(device.id, area_id=area_id)
-            elif labels_changed:
-                registry.async_update_device(device.id, labels=(device.labels - previous_labels) | labels)
-            if area_changed or labels_changed:
-                _LOGGER.debug("Applied native organization to topology device: area_changed=%s, labels_changed=%s",
-                              bool(area_changed), labels_changed)
-            devices[node_id] = device.id
-        self.organization_settings = organization_settings
+            ).id
+        self.describe(topology)
         connected = self._declare_addresses(registry, topology)
         for domain, (factory, add) in self.platforms.items():
             # An equipment that is only observed never opens an incident: it gets no

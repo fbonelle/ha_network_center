@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Topología de red",
+        "name": "Red local",
         "state": {
           "ok": "Operativa",
           "unknown": "Desconocido",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Incidencias activas de la red"
+        "name": "Incidencias activas"
       },
       "wan_status": {
-        "name": "Estado de Internet (WAN)",
+        "name": "Acceso a Internet",
         "state": {
           "online": "Disponible",
           "offline": "Caída",
@@ -191,7 +191,7 @@
         "name": "Mantenimiento"
       },
       "lan_maintenance": {
-        "name": "Mantenimiento de la red"
+        "name": "Mantenimiento"
       },
       "automatic_discovery": {
         "name": "Detección automática"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Este dispositivo reúne lo que concierne a toda la red. Se elimina con la integración."
+    },
+    "remove_device_busy": {
+      "message": "Centro de red está escribiendo otro cambio. Inténtelo de nuevo en un momento."
+    },
+    "remove_device_needed": {
+      "message": "Otros equipos dependen de este, o la red se observa desde él. Elimínelo en Centro de red, que pregunta qué ocurre con el resto."
     }
   },
   "options": {

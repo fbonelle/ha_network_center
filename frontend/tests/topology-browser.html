@@ -418,10 +418,12 @@
             trackers:[], conflict:false, policy:"supervise", publish:[]};
           if (message.scan) window.didScan = true;
           const action = message.decision?.report_action;
-          if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
+          // Attached, the interface joins its equipment and leaves the inventory.
+          if (action === "attach") window.interfaceAttached = true;
+          else if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},...(window.interfaceAttached ? [] : [{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}])] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources" && window.sourceFault) throw Error("synthetic sources failure");
@@ -1379,8 +1381,12 @@
         await settle();
         assert(window.inventoryDecision?.key==="iface" && window.inventoryDecision.owner==="sample" &&
           window.inventoryDecision.report_action==="attach", "Attaching the interface must name its equipment");
-        proposalDialog.close();
-        await settle();
+        // The last record of the queue left the inventory with its answer: the window closes rather than
+        // standing empty, the outcome is told over the list and the focus stays on the page.
+        assert(!proposalDialog.open && /«\sUplink interface\s» associé à «\s(Station météo|Weather station)\s»/.test(panelRoot.querySelector(".nc-toast")?.textContent ?? "") &&
+          panelRoot.activeElement?.getAttribute("aria-pressed")==="true",
+          "An answered record that left must close its window and say so: "+proposalDialog.open+" / "+panelRoot.querySelector(".nc-toast")?.textContent+" / "+panelRoot.activeElement?.outerHTML.slice(0,120));
+        window.interfaceAttached = false;
         // The link of a notification reaches the panel while it is already open: Home Assistant
         // changes the address and announces it. The view and the record it names open, from
         // another tab, then again from the same one; an address of another page opens nothing.

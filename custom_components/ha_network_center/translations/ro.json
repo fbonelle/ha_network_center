@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Centru de rețea",
+        "name": "Rețea locală",
         "state": {
           "ok": "Funcțional",
           "unknown": "Necunoscut",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Centru de rețea: incidente active"
+        "name": "Incidente active"
       },
       "wan_status": {
-        "name": "Centru de rețea: WAN",
+        "name": "Acces la internet",
         "state": {
           "online": "Disponibil",
           "offline": "Nefuncțional",
@@ -191,7 +191,7 @@
         "name": "Mentenanță"
       },
       "lan_maintenance": {
-        "name": "Centru de rețea: mentenanță"
+        "name": "Mentenanță"
       },
       "automatic_discovery": {
         "name": "Descoperire automată"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Acest dispozitiv cuprinde ce privește toată rețeaua. Pleacă odată cu integrarea."
+    },
+    "remove_device_busy": {
+      "message": "Centru de rețea scrie o altă modificare. Încercați din nou peste o clipă."
+    },
+    "remove_device_needed": {
+      "message": "Alte echipamente depind de acesta sau rețeaua este observată de aici. Eliminați-l în Centru de rețea, care întreabă ce se întâmplă cu restul."
     }
   },
   "options": {

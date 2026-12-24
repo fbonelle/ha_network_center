@@ -100,7 +100,7 @@ La fiche distingue le fournisseur configuré, la qualité de la mesure et la sou
 | Association | Fonctionnement |
 | --- | --- |
 | Appareil | Le sélecteur natif associe l’appareil physique. Son fabricant et son modèle apparaissent dans la fiche lorsque le registre les fournit. Quand la présence d’un équipement vient du traceur du routeur adopté avec lui, lier un autre appareil est refusé une fois, avec le moyen de garder cette présence : choisir le traceur dans **Présence**, avec le routeur qui le signale. |
-| Pièce et étage | Choisissez une **Pièce**, ou laissez le champ vide pour reprendre la pièce de l’appareil associé, puis celle de l’appareil créé par Centre réseau. L’étage découle de la pièce. |
+| Pièce et étage | Choisissez une **Pièce**, ou laissez le champ vide pour suivre celle de l’appareil associé. L’appareil créé par Centre réseau est dans cette pièce aussi, et [une pièce choisie sur sa page](#les-appareils-dans-home-assistant) devient celle de la fiche. L’étage découle de la pièce. |
 | Étiquettes | Sélectionnez plusieurs **Étiquettes**. La fiche réunit celles de la configuration et celles des deux appareils. La pièce et les étiquettes choisies explicitement s’appliquent aussi à l’appareil créé par Centre réseau pour le ciblage dans Home Assistant. |
 | Entités | Configurez séparément la connectivité de l’hôte, les services Kuma, la puissance, l’état de l’interrupteur et le trafic. Les sources WAN se règlent au niveau de l’intégration. La sonde peut se trouver dans une autre pièce que l’équipement supervisé. |
 | Liaisons réseau | Déclarez le parent physique et le type de liaison. Un intermédiaire dans le registre HA peut être un pont d’intégration. Il ne prouve pas le câblage. |
@@ -294,7 +294,6 @@ L’éditeur d’équipement range ses champs par sections, identité et place d
 [English](../user-guide.md#interpret-states-and-entities)
 
 - Chaque nœud a un appareil et des entités de connectivité, d’état et de maintenance. Un nœud qui a un enfant physique expose aussi un capteur de branche, dès que sa branche compte au moins un équipement supervisé : une branche où tout est seulement observé n’a rien à résumer, son capteur est donc retiré (le Journal le dit) et revient avec la supervision. Les relations de parenté sont visibles dans le registre des appareils. Les identifiants des entités sont conservés au renommage.
-- Cet appareil porte les adresses MAC de la fiche. Home Assistant s’en sert pour le relier aux appareils que d’autres intégrations ont pour le même matériel : chacun liste les autres sur sa page, dans **Appareils connectés**. Un équipement sans adresse MAC, comme un switch non manageable, ne peut pas être relié.
 - La synthèse LAN distingue les équipements observés des équipements supervisés. Le dénominateur exclut les nœuds ignorés, en veille, coupés exprès ou en maintenance. Son attribut `counts` contient `total`, `supervised` (équipements du dénominateur de supervision) avec un compte par état, `known` (équipements supervisés dont l’état est décidé), `observe_only` (équipements dont le suivi est Observer), `sleeping`, `powered_off` et `maintenance`. Depuis la 2026.12.2.3, `known` et `observe_only` remplacent les anciens `observed` et `ignored`, dont les noms disaient autre chose que ce qu’ils comptaient : mettez à jour un modèle ou une automatisation qui les lit. Une panne locale ordinaire peut dégrader sa branche tout en laissant le LAN opérationnel.
 - L’entité de connectivité d’un équipement n’est inconnue que lorsque rien n’est connu. Un équipement en veille, ou éteint exprès, se lit déconnecté ; en maintenance, l’entité continue d’afficher ce qui est réellement lu ; pendant qu’une nouvelle panne attend la fin de son délai, la dernière valeur reste. Le traceur de présence optionnel se lit absent dès que le routeur, ou la source de joignabilité propre de l’équipement, le dit absent. Les entités de bande et de borne d’un équipement qui ne peut pas être en Wi-Fi (un switch, ou un appareil derrière un câble déclaré, qu’aucune source n’a jamais vu en Wi-Fi) sont retirées d’elles-mêmes, avec une ligne dans le Journal.
 - **Un réglage n’invente jamais un événement.** Renommer un équipement, le déplacer, changer son lien, son importance, son délai de grâce ou son délai d’absence laisse son état, son incident et son alerte d’absence tels quels. Changer la façon dont sa présence est lue (son entité de présence, ses âges maximaux, ses réglages de connexion intermittente, ses traceurs, son suivi) le relit aussitôt à partir de ce que Home Assistant détient, sans passer par un état inconnu. Si cela donne un autre état, le Journal le raconte une fois comme une intervention, « État suite à un réglage » ; l’incident que cela termine est clos « suite à un réglage », et aucune notification de retour n’est envoyée. La reprise d’une supervision en pause fonctionne de la même façon : chaque équipement garde son état et est relu aussitôt.
@@ -308,6 +307,18 @@ L’éditeur d’équipement range ses champs par sections, identité et place d
 - Un incident repose sur un défaut qualifié. Si une panne en amont confirmée plus tard explique un incident en aval, les appareils sont regroupés dans l’incident amont. L’historique de l’incident en aval indique ce rattachement. Une maintenance suspend les notifications dans son périmètre. À la reprise, un défaut persistant repasse par le délai de grâce.
 
 **Valeurs en direct.** Les cartes se mettent à jour dès que Home Assistant signale un changement sur une source configurée. Plusieurs cartes partagent le même abonnement. La fraîcheur des mesures, les délais de grâce et la fin de maintenance sont aussi vérifiés toutes les cinq secondes. La cadence de mesure de chaque équipement dépend de son intégration source.
+
+### Les appareils dans Home Assistant
+
+Chaque équipement configuré a sa page dans **Paramètres → Appareils et services → Appareils**, comme tout appareil.
+
+- **Son fabricant et son modèle** sont ceux de sa fiche, et **Visiter** ouvre cette fiche dans Centre réseau.
+- **Appareils connectés** liste les appareils que vos autres intégrations ont pour le même matériel (votre routeur, UPnP, Nmap…), et leurs pages listent celui-ci. Home Assistant les relie par les adresses MAC de la fiche : un équipement qui n’en a pas, comme un switch non manageable, ne peut pas être relié.
+- **Son nom et sa pièce sont les mêmes des deux côtés.** Changez-les sur cette page ou dans Centre réseau : le dernier changement gagne. Un équipement sans pièce à lui est dans celle de l’appareil Home Assistant auquel il est lié, et la suit.
+- **Supprimer l’appareil** retire l’équipement comme le fait **Supprimer…** dans Centre réseau. Home Assistant ne demande qu’une confirmation : quand d’autres équipements dépendent de celui-ci, il refuse avec une phrase qui vous envoie dans Centre réseau, dont la [fenêtre de suppression](#supprimer-un-équipement) demande ce que devient le reste.
+- **Télécharger les diagnostics** donne ce que Centre réseau lit et décide de cet équipement, sans son nom, ses adresses ni le nom de vos réseaux : vous pouvez les joindre à un signalement.
+
+Un appareil de plus, **Centre réseau**, porte ce qui concerne tout le réseau : l’état du réseau local, les incidents ouverts, l’accès Internet, les changements du réseau, la maintenance et les interrupteurs de **Configuration → Fonctionnement**.
 
 ## Adresses : MAC, IP et balayage
 
@@ -581,7 +592,8 @@ Dans un arbre YAML, un switch écrit `ports` et un équipement branché `uplink.
 
 - dans la fiche d’un équipement, dernière commande de **Plus** ;
 - dans **Administration → Équipements**, pour un ou plusieurs équipements sélectionnés ;
-- dans **Inventaire → Nouveaux**, comme quatrième réponse, et dans **Inventaire → Ignorés**, sur chaque ligne.
+- dans **Inventaire → Nouveaux**, comme quatrième réponse, et dans **Inventaire → Ignorés**, sur chaque ligne ;
+- sur la [page de son appareil](#les-appareils-dans-home-assistant) dans Home Assistant, pour un équipement dont aucun autre ne dépend.
 
 ![Fenêtre de suppression](../screenshots/removal-window-fr.png)
 

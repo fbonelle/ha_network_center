@@ -185,7 +185,7 @@ class InventoryTests(TestCase):
             return Obj(name=name, integration_type=kind)
         self.hass.config_entries = Obj(async_get_entry=lambda key: Obj(domain=key) if key != "gone" else None)
         def identity(entry, manufacturer, model="EX-1"):
-            return hardware_identity(self.hass, Obj(manufacturer=manufacturer, model=model, config_entry_id=entry))
+            return hardware_identity(self.hass, Obj(manufacturer=manufacturer, model=model, config_entry_id=entry, identifiers=set()))
         with patch("custom_components.ha_network_center.sources.registry.async_get_loaded_integration", side_effect=loaded):
             self.assertEqual(identity("demo_watch", "Demo Watch"), {}, "its own name is no maker, and its model describes the tool")
             self.assertEqual(identity("demo_watch", "Example Works"), {"manufacturer": "Example Works", "model": "EX-1"})

@@ -10,6 +10,7 @@ from homeassistant.helpers.entity_platform import async_get_current_platform
 
 from .const import NETWORK_CONTROLS, set_network_control
 from .entity import NodeEntity, RuntimeEntity
+from .inventory.own_devices import network_device
 from .runtime.setting_changes import setting_origin
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ class NetworkControl(SwitchEntity):
         self.key = key
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = network_device(entry.entry_id)
         self.entity_id = f"switch.ha_network_center_{key}"
 
     async def async_added_to_hass(self) -> None:

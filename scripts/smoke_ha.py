@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
 from unittest import TestCase
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 from zipfile import ZipFile
 
@@ -25,6 +26,7 @@ from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, floor_registry as fr, label_registry as lr
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -581,6 +583,7 @@ async def verify_addresses(request, entry, client):
     await verify_alert_settings(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
+    await verify_device_pages(hass, entry)
     await hass.async_block_till_done()
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
     # Acknowledging a change that is not listed changes nothing.
@@ -654,14 +657,78 @@ async def verify_joined_reports(request, hass, entry):
                    if identifier in device.identifiers)
 
 
+async def verify_device_pages(hass, entry):
+    """What Home Assistant offers on the page of a device: who made it, its room, its name, its diagnostics, its removal."""
+    from homeassistant.components.config.device_registry import _async_remove_device
+
+    from custom_components.ha_network_center.diagnostics import async_get_device_diagnostics
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    runtime, registry, entities = entry.runtime_data, dr.async_get(hass), er.async_get(hass)
+    before, options, observer = [dict(record) for record in entry.data["nodes"]], dict(entry.options), entry.data.get("observer_node_id")
+    # What concerns the whole network has a device of its own, under the name of the integration.
+    network = registry.async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+    assert network.name == "Network Center" and network.entry_type == dr.DeviceEntryType.SERVICE and network.sw_version, network
+    general = {entity.entity_id for entity in er.async_entries_for_device(entities, network.id)}
+    assert {"sensor.ha_network_center", "sensor.ha_network_center_wan", "event.ha_network_center_network_changes",
+            "switch.ha_network_center_maintenance", "switch.ha_network_center_address_sweep"} <= general, general
+    assert not [entity.entity_id for entity in er.async_entries_for_config_entry(entities, entry.entry_id) if entity.device_id is None]
+    assert hass.states.get("sensor.ha_network_center").attributes["friendly_name"] == "Network Center Local network"
+    carrier, carried = "00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": carrier, "name": "Synthetic shelf", "is_root": True, "mac_addresses": ["02:00:00:00:03:01"]},
+        {"node_id": carried, "name": "Synthetic lamp", "parent_id": carrier, "mac_addresses": ["02:00:00:00:03:02"]}]},
+        options={**options, "identity_profiles": {carried: {"manufacturer": "Example Works", "model": "EX-1"}}})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+    runtime.refresh()
+
+    def page(node):
+        return registry.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_{node}"), entry.entry_id)
+    lamp = page(carried)
+    assert (lamp.manufacturer, lamp.model) == ("Example Works", "EX-1"), lamp
+    assert lamp.configuration_url == f"homeassistant://ha_network_center?view=topology&equipment={carried}"
+    # A name and a room chosen on that page become those of the record.
+    room = ar.async_get(hass).async_create("Synthetic attic")
+    registry.async_update_device(lamp.id, name_by_user="Synthetic lantern", area_id=room.id)
+    await hass.async_block_till_done()
+    await runtime.registry_lifecycle.pending
+    await runtime.node_entities.wait()
+    record = next(record for record in entry.data["nodes"] if record["node_id"] == carried)
+    assert (record["name"], record["area_id"]) == ("Synthetic lantern", room.id), record
+    lamp = page(carried)
+    assert (lamp.name, lamp.name_by_user, lamp.area_id) == ("Synthetic lantern", None, room.id), lamp
+    told = await async_get_device_diagnostics(hass, entry, lamp)
+    assert told["known"] and not [name for name in ("Synthetic", "02:00", carried, carrier) if name in str(told)], told
+    # Home Assistant removes from that page an equipment nothing depends on, and refuses the others with a reason.
+    assert entry.supports_remove_device
+    for refused in (network, page(carrier)):
+        try:
+            await _async_remove_device(hass, MagicMock(), {"id": 1, "device_id": refused.id})
+        except HomeAssistantError as err:
+            assert "Network Center" in str(err) or "integration" in str(err), err
+        else:
+            raise AssertionError("A device others depend on was removed")
+        assert registry.async_get(refused.id) is not None
+    answered = MagicMock()
+    await _async_remove_device(hass, answered, {"id": 1, "device_id": lamp.id})
+    answered.send_message.assert_called_once()
+    assert page(carried) is None and carried not in str(entry.data["nodes"]) and carried not in str(entry.options.get("identity_profiles"))
+    (trace,) = [kept for kept in registry._deleted_devices.values() if kept.id == lamp.id]
+    assert (trace.connections, trace.name_by_user, trace.area_id) == (set(), None, None), trace
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before, "observer_node_id": observer}, options=options)
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+
+
 async def verify_native_localization(hass):
     names = {
-        "en": "Network Center", "fr": "Topologie réseau", "es": "Topología de red",
-        "it": "Topologia di rete", "de": "Netzwerktopologie", "ca": "Topologia de xarxa",
-        "nl": "Netwerktopologie",
-        "pl": "Centrum sieci", "pt-BR": "Central de rede", "hu": "Hálózati központ",
-        "ro": "Centru de rețea", "sv": "Nätverkscenter", "cs": "Centrum sítě",
-        "da": "Netværkscenter", "nb": "Nettverkssenter", "fi": "Verkkokeskus", "uk": "Центр мережі",
+        "en": "Local network", "fr": "Réseau local", "es": "Red local", "it": "Rete locale",
+        "de": "Lokales Netzwerk", "ca": "Xarxa local", "nl": "Lokaal netwerk", "pl": "Sieć lokalna",
+        "pt-BR": "Rede local", "hu": "Helyi hálózat", "ro": "Rețea locală", "sv": "Lokalt nätverk",
+        "cs": "Místní síť", "da": "Lokalt netværk", "nb": "Lokalt nettverk", "fi": "Lähiverkko",
+        "uk": "Локальна мережа",
     }
     from custom_components.ha_network_center.const import CATALOG_LANGUAGES
     assert set(names) == {"en", *CATALOG_LANGUAGES}

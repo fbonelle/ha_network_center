@@ -65,9 +65,10 @@ def _bare(name: Any) -> str:
 def hardware_identity(hass: HomeAssistant, device: Any) -> dict[str, str]:
     """The manufacturer and the model a registry device states, as read.
 
-    A child device carries none. The device of a supervision tool says nothing of either (``names_its_tool``).
+    A child device carries none. The device of a supervision tool says nothing of either (``names_its_tool``),
+    nor do the devices of this integration, which repeat what its own records say.
     """
-    if isinstance(device, dr.ChildDeviceEntry) or names_its_tool(hass, device):
+    if isinstance(device, dr.ChildDeviceEntry) or is_own_device(device) or names_its_tool(hass, device):
         return {}
     return {field: value for field in ("manufacturer", "model") if isinstance(value := getattr(device, field, None), str) and value.strip()}
 

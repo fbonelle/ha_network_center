@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Netværkscenter",
+        "name": "Lokalt netværk",
         "state": {
           "ok": "Fungerer",
           "unknown": "Ukendt",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Netværkscenter: aktive hændelser"
+        "name": "Aktive hændelser"
       },
       "wan_status": {
-        "name": "Netværkscenter: WAN",
+        "name": "Internetadgang",
         "state": {
           "online": "Tilgængelig",
           "offline": "Nede",
@@ -191,7 +191,7 @@
         "name": "Vedligeholdelse"
       },
       "lan_maintenance": {
-        "name": "Netværkscenter: vedligeholdelse"
+        "name": "Vedligeholdelse"
       },
       "automatic_discovery": {
         "name": "Automatisk registrering"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Denne enhed samler det, der gælder hele netværket. Den forsvinder med integrationen."
+    },
+    "remove_device_busy": {
+      "message": "Netværkscenter er ved at skrive en anden ændring. Prøv igen om et øjeblik."
+    },
+    "remove_device_needed": {
+      "message": "Andre enheder afhænger af denne, eller netværket observeres herfra. Fjern den i Netværkscenter, som spørger, hvad der skal ske med resten."
     }
   },
   "options": {

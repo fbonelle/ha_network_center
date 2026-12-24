@@ -16,7 +16,8 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
         entry.data, entry.options = {}, {"show_sidebar_panel": False}
         hass.config_entries.async_forward_entry_setups = AsyncMock(side_effect=[RuntimeError(), None])
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
-        with patch.object(ha_network_center, "Runtime") as factory, patch.object(ha_network_center, "_async_sync_sidebar_panel", AsyncMock()):
+        with (patch.object(ha_network_center, "Runtime") as factory, patch.object(ha_network_center, "_async_sync_sidebar_panel", AsyncMock()),
+              patch.object(ha_network_center, "async_display_name", AsyncMock(return_value="Network Center"))):
             runtime = factory.return_value
             runtime.restore = AsyncMock()
             runtime.node_entities.wait = AsyncMock()

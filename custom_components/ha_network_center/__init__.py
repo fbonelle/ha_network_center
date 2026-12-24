@@ -26,12 +26,14 @@ from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .history.quality_monitor import pattern_store, schedule_quality
 from .inventory.lifecycle import RegistryLifecycle, reconcile, tell
+from .inventory.own_devices import register_network_device
 from .inventory.source_repairs import SourceRepairs
 from .model.alert_rules import digest_store
 from .model.topology import parse_nodes
 from .model.tree_yaml import keyed
 from .panel import websocket_api
 from .panel.branding import async_display_name
+from .panel.device_removal import remove_from_device_page
 from .runtime.coordinator import Runtime
 from .runtime.inventory_monitor import InventoryMonitor, history_store
 from .runtime.setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
@@ -105,12 +107,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.runtime_data.stop)
     entry.runtime_data.start()
     try:
+        # Before the entities that belong to it; its name follows the language of Home Assistant.
+        register_network_device(hass, entry.entry_id, await async_display_name(hass))
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         entry.runtime_data.alerts_ready = True
         tell(hass, entry.entry_id, reconciled)
         entry.runtime_data.refresh()
         entry.runtime_data.node_entities.request_sync()
         await entry.runtime_data.node_entities.wait()
+        entry.async_on_unload(entry.runtime_data.node_entities.follow_rows())
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
     except (Exception, CancelledError):
         entry.runtime_data.stop()
@@ -259,6 +264,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         frontend.remove_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center unloaded")
     return True
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry) -> bool:
+    """The removal Home Assistant offers on the page of a device: the one of the panel, for one equipment alone."""
+    return await remove_from_device_page(hass, entry, device)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

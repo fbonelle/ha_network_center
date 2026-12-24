@@ -541,7 +541,7 @@ def told_radio(topology: Topology, bssid: str | None) -> dict[str, Any] | None:
 
 def listener_name(devices: Any, listener_id: str) -> str | None:
     """The name of a listener's device, as its user named it, from the device registry."""
-    device = devices.async_get_device(identifiers={("mqtt", f"hnc_listener_{listener_id}")})
+    device = next(iter(devices.async_get_devices(identifiers={("mqtt", f"hnc_listener_{listener_id}")})), None)
     return (device.name_by_user or device.name) if device else None
 
 

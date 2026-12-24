@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Nettverkssenter",
+        "name": "Lokalt nettverk",
         "state": {
           "ok": "Fungerer",
           "unknown": "Ukjent",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Nettverkssenter: aktive hendelser"
+        "name": "Aktive hendelser"
       },
       "wan_status": {
-        "name": "Nettverkssenter: WAN",
+        "name": "Internettilgang",
         "state": {
           "online": "Tilgjengelig",
           "offline": "Nede",
@@ -191,7 +191,7 @@
         "name": "Vedlikehold"
       },
       "lan_maintenance": {
-        "name": "Nettverkssenter: vedlikehold"
+        "name": "Vedlikehold"
       },
       "automatic_discovery": {
         "name": "Automatisk oppdagelse"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Denne enheten samler det som gjelder hele nettverket. Den forsvinner med integrasjonen."
+    },
+    "remove_device_busy": {
+      "message": "Nettverkssenter holder på å skrive en annen endring. Prøv igjen om et øyeblikk."
+    },
+    "remove_device_needed": {
+      "message": "Andre enheter er avhengige av denne, eller nettverket observeres herfra. Fjern den i Nettverkssenter, som spør hva som skal skje med resten."
     }
   },
   "options": {

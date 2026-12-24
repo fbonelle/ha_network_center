@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Central de rede",
+        "name": "Rede local",
         "state": {
           "ok": "Operacional",
           "unknown": "Desconhecido",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Central de rede: incidentes ativos"
+        "name": "Incidentes ativos"
       },
       "wan_status": {
-        "name": "Central de rede: WAN",
+        "name": "Acesso à Internet",
         "state": {
           "online": "Disponível",
           "offline": "Fora do ar",
@@ -191,7 +191,7 @@
         "name": "Manutenção"
       },
       "lan_maintenance": {
-        "name": "Central de rede: manutenção"
+        "name": "Manutenção"
       },
       "automatic_discovery": {
         "name": "Descoberta automática"
@@ -434,6 +434,15 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Este dispositivo reúne o que diz respeito a toda a rede. Ele sai com a integração."
+    },
+    "remove_device_busy": {
+      "message": "Central de rede está gravando outra alteração. Tente de novo em instantes."
+    },
+    "remove_device_needed": {
+      "message": "Outros equipamentos dependem deste, ou a rede é observada a partir dele. Remova-o na Central de rede, que pergunta o que fazer com o restante."
     }
   },
   "options": {

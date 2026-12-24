@@ -28,11 +28,16 @@ def missing_organization(hass: HomeAssistant, record: Mapping[str, Any]) -> list
     return missing + [key for key in record.get("label_ids", []) if not lr.async_get(hass).async_get_label(key)]
 
 
+def linked_room(hass: HomeAssistant, device: dr.AnyDeviceEntry | None) -> str | None:
+    """The room of a device; a part of another device without a room of its own is in the room of the whole."""
+    return dr.async_get_effective_area_id(hass, device) if device else None
+
+
 def organization(hass: HomeAssistant, node: Node, entry_id: str) -> dict[str, Any]:
     devices = dr.async_get(hass)
     linked = devices.async_get(node.device_id) if node.device_id else None
     own = devices.async_get_device_by_identifier((DOMAIN, node_identifier(entry_id, node.node_id)), entry_id)
-    area_id = node.area_id or (linked and linked.area_id) or (own and own.area_id)
+    area_id = node.area_id or linked_room(hass, linked) or (own and own.area_id)
     area = ar.async_get(hass).async_get_area(area_id) if area_id else None
     floor = fr.async_get(hass).async_get_floor(area.floor_id) if area and area.floor_id else None
     hardware = hardware_identity(hass, linked) if isinstance(linked, dr.DeviceEntry) else {}

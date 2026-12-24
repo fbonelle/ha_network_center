@@ -14,7 +14,7 @@ import probatio as vol
 import yaml
 
 from .address_plan import ASSIGNMENTS, validated_ranges
-from .models import MAX_CONNECTIVITY_MAX_AGE, Source
+from .models import MAX_CONNECTIVITY_MAX_AGE, MAX_NAME_LENGTH, Source
 from .ports import validated_ports
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
 from .topology import parse_nodes
@@ -54,7 +54,7 @@ def _ip(value: Any) -> str:
 
 NODE_FIELDS = vol.Schema({
     vol.Required("node_id"): vol.All(str, _uuid),
-    vol.Required("name"): vol.All(str, vol.Length(min=1, max=120)),
+    vol.Required("name"): vol.All(str, vol.Length(min=1, max=MAX_NAME_LENGTH)),
     vol.Optional("area_id"): vol.All(str, vol.Length(min=1, max=255)),
     vol.Optional("label_ids"): vol.All([vol.All(str, vol.Length(min=1, max=255))], vol.Unique()),
     vol.Optional("icon"): vol.Match(ICON_PATTERN),
