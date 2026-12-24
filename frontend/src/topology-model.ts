@@ -361,7 +361,7 @@ interface ImportPreview {
 }
 
 interface TopologyHass {
-  config?: {time_zone?:string};
+  config?: {time_zone?:string; components?:string[]};
   locale?: {time_zone?:string; time_format?:string};
   callWS<T>(message: object): Promise<T>;
   callApi?<T>(method: string, path: string, data?: object): Promise<T>;
@@ -406,6 +406,14 @@ function suggestedNameNote(messages: TopologyMessages, source: TopologyNode["sug
 function addressSourceLabel(messages: TopologyMessages, source: string | null | undefined): string {
   const names: Record<string, string> = messages.addresses.sources;
   return source ? names[source] ?? names.router : "";
+}
+
+/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place. */
+function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string) {
+  const top = host.querySelector(list)?.scrollTop ?? 0;
+  host.replaceChildren(page);
+  const drawn = page.querySelector(list);
+  if (drawn && top) drawn.scrollTop = top;
 }
 
 /** What an equipment that answers lacks, in words; empty when it lacks nothing. */

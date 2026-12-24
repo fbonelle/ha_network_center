@@ -137,6 +137,13 @@ class InterfaceAddressTests(TestCase):
         self.assertEqual(discovery.device_macs(self.device, hass), {"02:11:22:33:44:55"})
         self.assertEqual(discovery.device_macs(self.device), set(), "without hass only registry connections count")
 
+    def test_the_devices_of_this_integration_are_no_source(self):
+        # Each declares the addresses of its record so that Home Assistant links it to the others.
+        own = SimpleNamespace(id="own", connections={("mac", "02:11:22:33:44:55")}, identifiers={("ha_network_center", "entry_node")})
+        other = SimpleNamespace(id="other", connections=own.connections, identifiers={("synthetic", "x")})
+        self.assertEqual(discovery.device_macs(own), set())
+        self.assertEqual(discovery.device_macs(other), {"02:11:22:33:44:55"})
+
     def test_names_that_identify_an_interface_address(self):
         for name in ("MAC-Address", "Adresse MAC", "WiFi MAC", "mac_address", "Ethernet MAC"):
             with self.subTest(name=name):

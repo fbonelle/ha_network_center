@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from custom_components.ha_network_center.const import DOMAIN
 from custom_components.ha_network_center.inventory import lifecycle
 
 
@@ -87,7 +88,7 @@ class LifecycleTests(TestCase):
         # device, a disabled one or another kind of address leave the record as it is.
         twin = device("twin", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac))
         for found in ((anew, twin), (device("kept", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac)),),
-                      (device("own", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac), identifiers=[(lifecycle.DOMAIN, "x")]),),
+                      (device("own", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac), identifiers=[(DOMAIN, "x")]),),
                       (device("off", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac), disabled="user"),),
                       (device("radio", (lifecycle.dr.CONNECTION_BLUETOOTH, mac)),), ()):
             with self.subTest(found=[item.id for item in found]):

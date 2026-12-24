@@ -55,7 +55,7 @@ from ..model.probe_schedule import due, interval_hours, next_cycle, start_hour
 from ..model.thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
 from ..model.topology import parse_nodes
-from ..sources.network_info import vendors
+from ..sources.network_info import NO_VENDOR, vendors
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi_networks import completed_radios
 from ..storage.journal import journal_committed, record_change
@@ -129,6 +129,18 @@ def _forget_tool(state: dict[str, Any], row: Mapping[str, Any]) -> bool:
     for field in IDENTITY_FIELDS:
         if isinstance(state.get(field), dict) and state[field].get("source") == "registry":
             state.pop(field)
+    return True
+
+
+def _forget_registry(state: dict[str, Any]) -> bool:
+    """Drop the manufacturer an earlier version read from a MAC prefix that names no maker.
+
+    Like the name of a supervision tool, it leaves without a Journal line. Returns whether it was dropped.
+    """
+    kept = state.get("manufacturer")
+    if not isinstance(kept, dict) or kept.get("source") != "oui" or kept.get("value") not in NO_VENDOR:
+        return False
+    state.pop("manufacturer")
     return True
 
 
@@ -654,7 +666,7 @@ class AddressMonitor(Interruptible):
         """
         key = record["node_id"]
         line = None
-        corrected = _forget_tool(state, row)
+        corrected = _forget_tool(state, row) or _forget_registry(state)
         identity = reported_identity(self.hass, row, record)
         probed = self.probes.results_for(row["macs"])
         # What SNMP reads fills what no source gives, above the vendor of the MAC prefix only.

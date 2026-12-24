@@ -241,9 +241,29 @@ function originLabel(m: TopologyMessages, hass: TopologyHass | undefined, key: s
   return providerTitle(hass, key);
 }
 
-/** The name of an integration: the one Home Assistant gives, else the one its makers use, else its key in words. */
+// The names integrations give themselves in their manifests, read once per page.
+const integrationNames = new Map<string, string>();
+
+/**
+ * Reads the names of these integrations before they are drawn. Home Assistant only gives the
+ * page the titles it already needed, and a custom integration often has none: its manifest
+ * names it. A key the catalogs name, an entity, a name already known or an integration that is
+ * not loaded asks nothing; a refusal leaves the key in words.
+ */
+async function learnIntegrationNames(hass: TopologyHass, m: TopologyMessages, keys: Iterable<string>) {
+  const loaded = hass.config?.components;
+  const unknown = [...new Set(keys)].filter(key => !key.includes(".") && !integrationNames.has(key) && (loaded?.includes(key) ?? true)
+    && !(key in m.changes.origins) && !inventorySourceLabel(m, key));
+  if (!unknown.length) return;
+  try {
+    const manifests = await hass.callWS<{domain: string; name: string}[]>({type: "manifest/list", integrations: unknown});
+    for (const manifest of manifests) integrationNames.set(manifest.domain, manifest.name);
+  } catch { console.debug("[ha_network_center] Integration names unavailable"); }
+}
+
+/** The name of an integration: the one Home Assistant gives, else that of its manifest, else the one its makers use, else its key in words. */
 function providerTitle(hass: TopologyHass | undefined, key: string) {
-  return hass?.localize?.(`component.${key}.title`)
+  return hass?.localize?.(`component.${key}.title`) || integrationNames.get(key)
     || ({tplink_router: "TP-Link Router", nmap_tracker: "Nmap Tracker", dlna_dmr: "DLNA Digital Media Renderer",
       mdns: "mDNS", netbios: "NetBIOS", snmp: "SNMP"} as Record<string, string>)[key] || key.replaceAll("_", " ");
 }

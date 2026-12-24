@@ -16,9 +16,10 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
-from ..const import ACCESS_POINTS_LEFT, DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from ..const import ACCESS_POINTS_LEFT, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
+from ..sources.registry import is_own_device
 from ..sources.wan import WAN_FIELDS, WAN_LINE
 from ..storage.journal import record_change
 from .discovery import EXCLUDED_DEVICES
@@ -67,7 +68,7 @@ def replacement_device(registry: dr.DeviceRegistry, record: Mapping[str, Any], l
     macs = set(record.get("mac_addresses", ()))
     owners = [device for device in registry.devices
               if device.id not in linked and not device.disabled_by
-              and not any(domain == DOMAIN for domain, _ in device.identifiers)
+              and not is_own_device(device)
               and any(kind == dr.CONNECTION_NETWORK_MAC and dr.format_mac(value) in macs for kind, value in device.connections)]
     return owners[0] if macs and len(owners) == 1 else None
 

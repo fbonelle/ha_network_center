@@ -46,8 +46,25 @@ class SyncQueueTests(unittest.IsolatedAsyncioTestCase):
 class SyncTests(unittest.IsolatedAsyncioTestCase):
     def registries(self, devices=(), members=None):
         device_registry = MagicMock()
-        device_registry.async_get_or_create.side_effect = lambda **kwargs: SimpleNamespace(
-            id="device-" + next(iter(kwargs["identifiers"]))[1], area_id=None, labels=set())
+        # The devices of the entry as the registry keeps them, by their identifier.
+        kept = device_registry.kept = {next(iter(device.identifiers)): device for device in devices}
+
+        def create(**kwargs):
+            (identifier,) = kwargs["identifiers"]
+            return kept.setdefault(identifier, SimpleNamespace(id="device-" + identifier[1], identifiers={identifier}, area_id=None,
+                                                               labels=set(), connections=set()))
+
+        def update(device_id, **changes):
+            device = next(device for device in kept.values() if device.id == device_id)
+            wanted = changes.get("new_connections", device.connections)
+            if any(other is not device and other.connections & wanted for other in kept.values()):
+                raise AssertionError("The registry refuses an address two devices of one entry carry")
+            device.connections = wanted
+        device_registry.async_get_or_create.side_effect = create
+        device_registry.async_update_device.side_effect = update
+        device_registry.async_get_device_by_identifier.side_effect = lambda identifier, _entry: kept.get(identifier)
+        device_registry.async_get_device_by_connection.side_effect = lambda connection, _entry: next(
+            (device for device in kept.values() if connection in device.connections), None)
         entity_registry = MagicMock()
         entity_registry.async_get_entity_id.return_value = None
         patches = [
@@ -78,6 +95,36 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
         # A second pass with the same topology adds nothing.
         await target._sync(topology)
         add.assert_awaited_once()
+
+    async def test_each_device_declares_the_addresses_of_its_record(self):
+        """Home Assistant then lists it with the devices other integrations have for the same hardware."""
+        first, second, third = ("02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:03")
+        device_registry, _ = self.registries()
+        target = NodeEntities(SimpleNamespace(hass=MagicMock()), ENTRY)
+
+        def addresses():
+            return {node_id: {mac for _, mac in device_registry.kept[(node_entities.DOMAIN, node_identifier(ENTRY, node_id))].connections}
+                    for node_id in (ROUTER, PHONE)}
+
+        def tree(router, phone):
+            return Topology([Node(ROUTER, "Router", node_type="router", is_root=True, mac_addresses=router),
+                             Node(PHONE, "Phone", parent_id=ROUTER, mac_addresses=phone)])
+        await target._sync(tree((first,), (second, third)))
+        self.assertEqual(addresses(), {ROUTER: {first}, PHONE: {second, third}})
+        # A pass that changes nothing writes nothing.
+        device_registry.async_update_device.reset_mock()
+        await target._sync(tree((first,), (second, third)))
+        device_registry.async_update_device.assert_not_called()
+        # An address that moves to a record read before the one that gives it up.
+        await target._sync(tree((first, third), (second,)))
+        self.assertEqual(addresses(), {ROUTER: {first, third}, PHONE: {second}})
+        # An address two records carry says nothing of which one it is: neither declares it.
+        await target._sync(tree((first, second), (second,)))
+        self.assertEqual(addresses(), {ROUTER: {first}, PHONE: set()})
+        # An address another device of the entry holds is left to it rather than failing the pass.
+        device_registry.kept["other"] = SimpleNamespace(id="other", connections={("mac", third)}, identifiers={("other", "x")})
+        await target._sync(tree((first,), (second, third)))
+        self.assertEqual(addresses(), {ROUTER: {first}, PHONE: {second}})
 
     async def test_observed_equipment_has_no_maintenance_switch(self):
         _, entity_registry = self.registries()
@@ -136,16 +183,17 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
             told.assert_not_called()
 
     async def test_a_device_of_removed_equipment_is_removed_with_its_entities(self):
-        stale = SimpleNamespace(id="stale", identifiers={(node_entities.DOMAIN, node_identifier(ENTRY, PHONE))})
+        stale = SimpleNamespace(id="stale", identifiers={(node_entities.DOMAIN, node_identifier(ENTRY, PHONE))}, connections={("mac", "02:00:00:00:00:02")})
         entity = SimpleNamespace(platform=node_entities.DOMAIN, config_entry_id=ENTRY, entity_id="sensor.synthetic_phone")
         device_registry, entity_registry = self.registries([stale], {"stale": [entity]})
         target = NodeEntities(SimpleNamespace(hass=MagicMock()), ENTRY)
         await target._sync(Topology([Node(ROUTER, "Router", is_root=True)]))
         entity_registry.async_remove.assert_any_call("sensor.synthetic_phone")
         device_registry.async_remove_device.assert_called_once_with("stale")
+        self.assertEqual(stale.connections, set(), "what Home Assistant keeps of a removed device holds no address")
 
     async def test_a_device_shared_with_another_integration_is_kept(self):
-        stale = SimpleNamespace(id="shared", identifiers={(node_entities.DOMAIN, node_identifier(ENTRY, PHONE))})
+        stale = SimpleNamespace(id="shared", identifiers={(node_entities.DOMAIN, node_identifier(ENTRY, PHONE))}, connections=set())
         foreign = SimpleNamespace(platform="synthetic_other", config_entry_id="other", entity_id="sensor.synthetic_other")
         device_registry, _ = self.registries([stale], {"shared": [foreign]})
         target = NodeEntities(SimpleNamespace(hass=MagicMock()), ENTRY)

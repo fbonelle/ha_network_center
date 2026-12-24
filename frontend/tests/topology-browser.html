@@ -105,6 +105,8 @@
         return () => {};
       }},
       callWS: async (message) => {
+        // The name an integration gives itself: a custom one often has no title among the translations.
+        if (message.type === "manifest/list") return message.integrations.filter(domain => domain === "demo_cloud").map(domain => ({domain, name:"Demo Cloud"}));
         if (message.type==="frontend/get_translations") return {resources:{
           "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
           "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
@@ -1904,7 +1906,7 @@
           [...announced[0].querySelectorAll(".status-pill")].map(pill=>pill.dataset.health).join()==="offline,online" &&
           announced[0].querySelector(".nc-effect-more").textContent.startsWith("L’incident ouvert sera clos comme « suite à un réglage », sans notification de retour.") &&
           announced[1].dataset.tone==="warning" && announced[1].querySelector("strong").textContent==="Source qui ne publie qu’à ses changements" &&
-          announced[1].textContent.includes("(demo_cloud)") && announced[1].textContent.includes("cela ne dit rien de l’appareil") &&
+          announced[1].textContent.includes("(Demo Cloud)") && announced[1].textContent.includes("cela ne dit rien de l’appareil") &&
           ![...equipmentEditor.querySelectorAll("footer button")].at(-1).disabled,
           "The form must announce the state, the incident and the push source above its buttons: "+effect.textContent);
         // Another name changes nothing in how the presence is read: no question, no block.

@@ -40,6 +40,7 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
     body.inert=true;
     try {
       const report=await hass.callWS<DailyInventory>({type:"ha_network_center/inventory_report",start,end,review});
+      await learnIntegrationNames(hass,m,[...report.changes ?? [],...report.findings ?? []].flatMap(item=>item.sources));
       if (current!==generation || !fold.isConnected) return;
       body.replaceChildren();
       for (const [label,value,isStart] of [[m.insights.from,report.start,true],[m.insights.to,report.end,false]] as const) {
@@ -117,6 +118,7 @@ function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
       const data=await hass.callWS<{profile:Profile;candidates:{field:Field;value:string;sources:string[]}[];facts:{field:string;value:string;source:string;report?:string;at?:number}[];read_at:string;
         router:string|null;ap:string|null;band:number|null;link:string|null;observations:Record<string,number>}>({
         type:"ha_network_center/inventory_identity",key});
+      await learnIntegrationNames(hass,m,[...data.facts.map(f=>f.source),...Object.keys(data.observations),...data.candidates.flatMap(item=>item.sources)]);
       if(!fold.isConnected)return;
       const lines=[m.insights.read+" · "+new Date(data.read_at).toLocaleString(hass.language,{timeZone:hass.config?.time_zone}),
         ...data.facts.map(f=>[reportText(m,f.field),f.value,originLabel(m,hass,f.source),f.report,f.at ? new Date(f.at*1000).toLocaleString(hass.language):null].filter(Boolean).join(" · ")),

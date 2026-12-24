@@ -77,6 +77,14 @@ function localDates(text: string, language: string) {
     new Date(Number(year), Number(month) - 1, Number(day), 12).toLocaleDateString(language, {day: "numeric", month: "numeric"}));
 }
 
+/** What the lines of a day name as a source: the integrations among them are named before the lines are written. */
+function journalOrigins(entries: JournalEntry[]): string[] {
+  const texts = (value: unknown) => Array.isArray(value) ? value.map(String) : [];
+  return entries.flatMap(({detail}) => [...texts(detail.sources),
+    ...(Array.isArray(detail.settings) ? detail.settings as {key?: string; before?: unknown; after?: unknown}[] : [])
+      .filter(setting => setting.key === "disabled_network_sources").flatMap(setting => [...texts(setting.before), ...texts(setting.after)])]);
+}
+
 class JournalWording {
   constructor(private m: TopologyMessages, private hass: TopologyHass, private zone: string | undefined) {}
   time(seconds: number) {

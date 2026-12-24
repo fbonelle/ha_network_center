@@ -527,6 +527,14 @@ if (cardViews[view]) {
         const size = parseFloat(getComputedStyle(label).fontSize) * scale;
         if (Math.abs(size - 12) > 0.5) throw new Error("A hub name reads at " + size.toFixed(1) + " px");
       }
+      // At that size, no name shown covers another device: the rings leave them their room.
+      const covers = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const icons = [...card.querySelectorAll(".constellation-node > .constellation-icon")];
+      for (const label of card.querySelectorAll(".constellation-node > .constellation-label")) {
+        if (getComputedStyle(label).opacity !== "1" || !label.getClientRects().length) continue;
+        const covered = icons.find(icon => icon.parentElement !== label.parentElement && covers(label.getBoundingClientRect(), icon.getBoundingClientRect()));
+        if (covered) throw new Error("The name " + label.textContent + " covers " + covered.parentElement.textContent);
+      }
       // The keyboard reaches a device; the page around the card never scrolls sideways.
       const leaf = card.querySelector(".constellation-leaf:not(.constellation-fold)") ?? card.querySelector(".constellation-leaf");
       leaf.focus();
@@ -1155,6 +1163,26 @@ if (cardViews[view]) {
       // The report holds no way to another tab: the day of a period is read in the Journal tab.
       if (root.querySelector(".quality-journal")) throw new Error("The quality report must not lead to the Journal");
     }
+  }
+  if (params.get("check") === "place") {
+    // A list that scrolls inside its view keeps its place when a device is chosen in it, then
+    // when the state of the network changes.
+    const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
+    const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
+    const name = {infrastructure: ".infrastructure-rows", overview: ".overview-watch-lines"}[view];
+    const list = () => find(name);
+    if (list().scrollHeight < list().clientHeight + 40) throw new Error("The list is too short to scroll: nothing is checked");
+    list().scrollTop = 40;
+    [...list().querySelectorAll("button")].at(-1).click();
+    await settle(400);
+    if (Math.abs(list().scrollTop - 40) > 1) throw new Error("Choosing a device moved the list to " + list().scrollTop);
+    const changed = snapshot.nodes.at(-1);
+    changed.effective_status = changed.effective_status === "online" ? "offline" : "online";
+    const before = list();
+    publish({nodes: [...snapshot.nodes]});
+    await settle(400);
+    if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
+    if (Math.abs(list().scrollTop - 40) > 1) throw new Error("A change of state moved the list to " + list().scrollTop);
   }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every

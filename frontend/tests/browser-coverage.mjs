@@ -313,6 +313,20 @@ try {
         returnByValue:true})).result.value,"alerts and known devices",60_000);
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
+    // A list that scrolls inside its view keeps its place when a device is chosen and when the
+    // network changes, on a window short enough for it to scroll.
+    for (const [language,shot] of [["fr","infrastructure"],["en","overview"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width:1300,height:520,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot",shot);
+      url.searchParams.set("check","place");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"place of a list",60_000);
+      assert.equal(result,"passed",`Place kept in ${shot} (${language}): ${result}`);
+    }
     // A click inside a tab never leaves it: every command of each tab is clicked, with the
     // commands of the windows it opens, at desktop and at phone width.
     const tabs = ["overview","infrastructure","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];

@@ -72,6 +72,11 @@ def hardware_identity(hass: HomeAssistant, device: Any) -> dict[str, str]:
     return {field: value for field in ("manufacturer", "model") if isinstance(value := getattr(device, field, None), str) and value.strip()}
 
 
+def is_own_device(device: Any) -> bool:
+    """Whether this integration registered the device, for one of its own records."""
+    return any(identifier[0] == DOMAIN for identifier in device.identifiers)
+
+
 def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collection[str] | None = None) -> set[str]:
     """Return normalized MAC connections for a registry device.
 
@@ -79,8 +84,11 @@ def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collec
     (MQTT discovery rarely fills the registry connections) contributes that address too,
     unless the MQTT source is turned off for this integration. A caller that already holds
     the turned-off sources passes them as ``disabled``; otherwise they are read from the entry.
+
+    The devices of this integration give none: they repeat the addresses of its own records,
+    and must never count as another source that saw them.
     """
-    if isinstance(device, dr.ChildDeviceEntry):
+    if isinstance(device, dr.ChildDeviceEntry) or is_own_device(device):
         return set()
     macs = {dr.format_mac(value) for kind, value in device.connections
             if kind == dr.CONNECTION_NETWORK_MAC}

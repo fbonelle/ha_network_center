@@ -105,7 +105,7 @@ class SourcePolicyTests(unittest.TestCase):
             hass.config.components = {e.platform for e in items}
             hass.config_entries.async_entries.return_value = []
             with patch("custom_components.ha_network_center.sources.provider_settings.dr.async_get") as devices:
-                devices.return_value.devices = [SimpleNamespace(id="one", disabled_by=None, connections=set(), config_entries=set())]
+                devices.return_value.devices = [SimpleNamespace(id="one", disabled_by=None, connections=set(), identifiers=set(), config_entries=set())]
                 devices.return_value.child_devices = []
                 config = SimpleNamespace(data={}, options={})
                 hass.data = {DATA_INTEGRATIONS: {}}

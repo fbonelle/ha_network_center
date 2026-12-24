@@ -582,6 +582,21 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list],
                          "what replaces the tool is a first identity, not a change")
 
+    async def test_a_manufacturer_read_from_a_prefix_that_names_no_maker_leaves_without_a_line(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        kept = {"value": "IEEE Registration Authority", "source": "oui"}
+        monitor.nodes[self.node] = {"manufacturer": dict(kept), "model": {"value": "EX-9", "source": "registry"}}
+        monitor.nodes[self.other] = {"manufacturer": dict(kept)}
+        self.rows[:] = [row(self.node, [], macs=[MAC]), row(self.other, [], macs=[OTHER], identity=[
+            {"field": "manufacturer", "value": "Example Works", "source": "tplink_router"}])]
+        with patch("custom_components.ha_network_center.addresses.monitor.parse_nodes"), patch(
+                "custom_components.ha_network_center.addresses.monitor.vendors", AsyncMock(return_value=[])):
+            await monitor.run()
+        self.assertNotIn("manufacturer", monitor.nodes[self.node])
+        self.assertEqual(monitor.nodes[self.node]["model"]["value"], "EX-9", "what another source said stays")
+        self.assertEqual(monitor.nodes[self.other]["manufacturer"], {"value": "Example Works", "source": "tplink_router"})
+        self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list])
+
     async def test_wifi_entities_with_nothing_to_measure_are_withdrawn_and_dead_links_are_listed(self):
         switch, wired, wireless, seen, linked = (str(UUID(int=n)) for n in range(11, 16))
         self.entry.data = {"nodes": [

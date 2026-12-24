@@ -92,8 +92,7 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
     if (lines.length) blocks.push(settingEffectBlock(alarming ? "warning" : "info", e.title, lines));
   }
   if (preview.push) {
-    const domain = preview.integration ?? "";
-    const integration = hass.localize?.(`component.${domain}.title`) || domain;
+    const integration = providerTitle(hass, preview.integration ?? "");
     const text = preview.push === "cloud" ? e.push_local + " " + e.push_cloud_more : e.push_local;
     blocks.push(settingEffectBlock("warning", e.push_title, [settingEffectLine(text.replaceAll("{integration}", integration), {})]));
   }
@@ -141,8 +140,11 @@ class SettingEffect {
 
   /** One equipment: the fields of its form, or the tracking chosen in its tracking window. */
   ask(hass: TopologyHass, m: TopologyMessages, nodeId: string, changes: Record<string, unknown>, context: SettingEffectContext) {
-    this.show(JSON.stringify([nodeId, changes, context]), async () => settingEffectBlocks(
-      await hass.callWS<SettingPreview>({type: "ha_network_center/setting_preview", node_id: nodeId, changes}), context, m, hass));
+    this.show(JSON.stringify([nodeId, changes, context]), async () => {
+      const preview = await hass.callWS<SettingPreview>({type: "ha_network_center/setting_preview", node_id: nodeId, changes});
+      if (preview.integration) await learnIntegrationNames(hass, m, [preview.integration]);
+      return settingEffectBlocks(preview, context, m, hass);
+    });
   }
 
   /** A selection: the tracking about to be applied to several equipment. */

@@ -355,6 +355,8 @@ class NetworkInventory {
     this.body.inert = true;
     try {
       const result = await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory", scan, include_optional:includeOptional, ...(decision ? {decision} : {})});
+      if (generation === this.generation) await learnIntegrationNames(hass, this.messages!,
+        result.rows.flatMap(row => [row, ...(row.reports ?? [])]).flatMap(row => row.providers ?? []));
       if (generation !== this.generation) return this.superseding(generation);
       if (!this.data && !this.category) {
         this.category = result.rows.some(awaitsReview) ? "duplicates" : result.rows.some(newDevice) ? "new_devices" : "known";

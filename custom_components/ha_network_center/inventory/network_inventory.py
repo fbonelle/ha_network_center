@@ -28,7 +28,7 @@ from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, is_listener_devi
 from ..sources.network_sources import tracker_connector
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
-from ..sources.registry import declared_addresses, device_macs, hardware_identity, names_its_tool
+from ..sources.registry import declared_addresses, device_macs, hardware_identity, is_own_device, names_its_tool
 from ..sources.wifi import tracker_medium
 from .discovery import EXCLUDED_DEVICES, registered_trackers, suggested_sources, tracker_router
 from .removed_devices import Traces
@@ -303,7 +303,7 @@ def _inventoried(hass: HomeAssistant, dev: Any, disabled: Collection[str]) -> bo
     """
     if dev.disabled_by or (disabled and not device_enabled(hass, dev, disabled)) or is_listener_device(dev):
         return False
-    return isinstance(dev, dr.ChildDeviceEntry) or not any(i and i[0] == DOMAIN for i in dev.identifiers)
+    return isinstance(dev, dr.ChildDeviceEntry) or not is_own_device(dev)
 
 
 def _address_observations(hass: HomeAssistant, disabled: Collection[str],

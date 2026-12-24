@@ -594,6 +594,7 @@ async def verify_joined_reports(request, hass, entry):
     from homeassistant.loader import async_get_integration
 
     from custom_components.ha_network_center.model.topology import parse_nodes
+    from custom_components.ha_network_center.model.models import node_identifier
     from custom_components.ha_network_center.sources.registry import names_its_tool
     registry = dr.async_get(hass)
     before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
@@ -628,12 +629,29 @@ async def verify_joined_reports(request, hass, entry):
     assert record["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"] and record["inventory_entities"] == ["presence"], record
     joined, = (await listed()).values()
     assert joined["node"] == target["node_id"] and len(joined["reports"]) == 2, joined
-    for device in (phone, *watched):
+    # The device of the record declares its addresses: Home Assistant lists it with those the other
+    # integrations have for the same hardware, by the rule of its own command, and no reading counts it as a report.
+    registry.async_remove_device(phone.id)
+    entry.runtime_data.update_topology(parse_nodes(entry.data["nodes"]), entry.runtime_data.observer_id)
+    await entry.runtime_data.node_entities.wait()
+    identifier = (DOMAIN, node_identifier(entry.entry_id, UUID(target["node_id"])))
+    own = registry.async_get_device_by_identifier(identifier, entry.entry_id)
+    assert own.connections == {("mac", value) for value in record["mac_addresses"]}, own.connections
+    linked = registry.async_get_devices(identifiers=own.identifiers, connections=own.connections)
+    assert {device.id for device in linked} == {own.id, *(device.id for device in watched)}, linked
+    rows = (await request("network_inventory"))["result"]["rows"]
+    assert own.id not in str(rows), "the integration read its own device as a source"
+    for device in watched:
         registry.async_remove_device(device.id)
     for item in others:
         del hass.config_entries._entries[item.entry_id]
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
     entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+    # What Home Assistant keeps of the device of a removed record holds no address.
+    await entry.runtime_data.node_entities.wait()
+    assert registry.async_get(own.id) is None
+    assert not any(value in str(device.connections) for device in registry._deleted_devices.values() for value in record["mac_addresses"]
+                   if identifier in device.identifiers)
 
 
 async def verify_native_localization(hass):

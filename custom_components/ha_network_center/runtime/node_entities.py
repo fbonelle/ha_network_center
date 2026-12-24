@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -39,6 +40,18 @@ def supervising_branches(topology: Topology) -> set[UUID]:
         if topology.nodes[node_id].importance != "ignored" or any(child in supervised for child in topology.children[node_id]):
             supervised.add(node_id)
     return {node_id for node_id, children in topology.children.items() if children and node_id in supervised}
+
+
+def device_connections(topology: Topology) -> dict[UUID, set[tuple[str, str]]]:
+    """The network connections the device of each equipment declares: the MAC addresses of its record.
+
+    They tell Home Assistant that this device and those of the other integrations are the same
+    hardware: it then lists them on each other's page. An address several records carry says
+    nothing of which one it is, and is declared by none.
+    """
+    carried = Counter(mac for node in topology.nodes.values() for mac in {*node.mac_addresses})
+    return {node_id: {(dr.CONNECTION_NETWORK_MAC, mac) for mac in node.mac_addresses if carried[mac] == 1}
+            for node_id, node in topology.nodes.items()}
 
 
 class NodeEntities:
@@ -108,6 +121,25 @@ class NodeEntities:
                        for node_id in topology.order if node_id in new_branches])
         return branch_nodes
 
+    def _declare_addresses(self, registry: dr.DeviceRegistry, topology: Topology) -> int:
+        """Give each device the addresses of its record, and return how many devices changed."""
+        wanted = device_connections(topology)
+        devices = {node_id: device for node_id in wanted if (device := registry.async_get_device_by_identifier(
+            (DOMAIN, node_identifier(self.entry_id, node_id)), self.entry_id)) is not None}
+        # An address that left a record is given up first: the record that takes it may come before.
+        for node_id, device in devices.items():
+            if device.connections - wanted[node_id]:
+                devices[node_id] = registry.async_update_device(device.id, new_connections=device.connections & wanted[node_id]) or device
+        changed = 0
+        for node_id, device in devices.items():
+            # Home Assistant refuses an address another device of this entry holds.
+            free = {connection for connection in wanted[node_id]
+                    if (holder := registry.async_get_device_by_connection(connection, self.entry_id)) is None or holder.id == device.id}
+            if device.connections != free:
+                registry.async_update_device(device.id, new_connections=free)
+                changed += 1
+        return changed
+
     async def _sync(self, topology: Topology) -> None:
         registry = dr.async_get(self.hass)
         entities = er.async_get(self.hass)
@@ -128,6 +160,9 @@ class NodeEntities:
                 continue
             for entity in members:
                 entities.async_remove(entity.entity_id)
+            if device.connections:
+                # Home Assistant keeps a trace of a removed device for a while: it holds no address.
+                registry.async_update_device(device.id, new_connections=set())
             registry.async_remove_device(device.id)
             removed += 1
 
@@ -159,6 +194,7 @@ class NodeEntities:
                               bool(area_changed), labels_changed)
             devices[node_id] = device.id
         self.organization_settings = organization_settings
+        connected = self._declare_addresses(registry, topology)
         for domain, (factory, add) in self.platforms.items():
             # An equipment that is only observed never opens an incident: it gets no
             # maintenance switch, and loses it when its tracking changes to observation.
@@ -186,5 +222,5 @@ class NodeEntities:
             self.optional_nodes[role] = desired
         self.published_branches = branch_nodes
         self.published = set(topology.nodes)
-        _LOGGER.debug("Synchronized node entities: devices=%d, added=%d, removed=%d, branch_sensors=%d, platforms=%d",
-                      len(devices), len(added), removed, len(branch_nodes), len(self.platforms))
+        _LOGGER.debug("Synchronized node entities: devices=%d, added=%d, removed=%d, addresses_declared=%d, branch_sensors=%d, platforms=%d",
+                      len(devices), len(added), removed, connected, len(branch_nodes), len(self.platforms))
