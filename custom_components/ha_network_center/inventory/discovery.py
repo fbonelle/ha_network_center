@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Collection
+from collections import Counter, defaultdict
+from collections.abc import Collection, Mapping
 from itertools import chain
 from typing import TYPE_CHECKING, Any
 
@@ -116,30 +116,39 @@ def router_trackers(hass: HomeAssistant, records: list[dict[str, Any]], excluded
     return result
 
 
-def tracker_router(hass: HomeAssistant, records: Collection[Any], tracker: str,
-                   own_id: str | None = None) -> str | None:
-    """The configured router whose integration provides this client tracker, when exactly one does.
+def routers_by_entry(hass: HomeAssistant, records: Collection[Any]) -> dict[str, set[str]]:
+    """The configured routers behind each integration entry that lists clients.
 
     A router is recognised by its linked device, or by another record that already declares
     it for a tracker of the same integration entry.
     """
-    entities = er.async_get(hass)
-    entity = entities.async_get(tracker)
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+    found: defaultdict[str, set[str]] = defaultdict(set)
+    for record in records:
+        if record.get("node_type") in ("router", "gateway") and record.get("device_id"):
+            if (linked := devices.async_get(record["device_id"])) is not None:
+                for entry_id in device_entry_ids(linked):
+                    found[entry_id].add(record["node_id"])
+        if record.get("router_tracker") and record.get("tracker_router_id"):
+            other = entities.async_get(record["router_tracker"])
+            if other is not None and other.config_entry_id:
+                found[other.config_entry_id].add(record["tracker_router_id"])
+    return dict(found)
+
+
+def tracker_router(hass: HomeAssistant, records: Collection[Any], tracker: str, own_id: str | None = None,
+                   routers: Mapping[str, set[str]] | None = None) -> str | None:
+    """The configured router whose integration provides this client tracker, when exactly one does.
+
+    ``routers`` is what ``routers_by_entry`` read of these records, for a caller that asks for
+    several trackers.
+    """
+    entity = er.async_get(hass).async_get(tracker)
     # A Wi-Fi listener's tracker belongs to the listener's integration (MQTT), never to a router.
     if entity is None or not entity.config_entry_id or is_listener_tracker(entity):
         return None
-    devices = dr.async_get(hass)
-    routers = set()
-    for record in records:
-        linked = devices.async_get(record["device_id"]) if record.get("device_id") else None
-        if (record.get("node_type") in ("router", "gateway") and linked is not None
-                and entity.config_entry_id in device_entry_ids(linked)):
-            routers.add(record["node_id"])
-        other = entities.async_get(record["router_tracker"]) if record.get("router_tracker") else None
-        if other is not None and other.config_entry_id == entity.config_entry_id and record.get("tracker_router_id"):
-            routers.add(record["tracker_router_id"])
-    routers.discard(own_id)
-    return next(iter(routers)) if len(routers) == 1 else None
+    found = (routers_by_entry(hass, records) if routers is None else routers).get(entity.config_entry_id, set()) - {own_id}
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def tracker_matches(hass: HomeAssistant, entry: er.RegistryEntry, device: Any, records: list[dict[str, Any]]

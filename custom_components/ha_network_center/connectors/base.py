@@ -49,6 +49,22 @@ class ByMac:
 
 
 @dataclass(frozen=True, slots=True)
+class ByDevice:
+    """The access point that serves a client is the device Home Assistant says it is connected through.
+
+    Home Assistant defines that field for every device ("Connected via"), so there is no
+    attribute to name. Only an integration that keeps it current for each client may be read
+    this way: most write there, once and for all, the router that lists the client, whichever
+    access point serves it. The router itself is never one: an integration names it too when
+    it does not know better.
+    """
+
+
+# The rules that designate an access point by its MAC address rather than by its name.
+BY_MAC = (ByMac, ByDevice)
+
+
+@dataclass(frozen=True, slots=True)
 class Words:
     """An attribute whose words are the integration's own: what each one means (wired, Wi-Fi or a band in GHz)."""
 
@@ -103,7 +119,7 @@ class Tracker:
     band: Words | None = None
     # The attribute that names the Wi-Fi network it is on.
     network: str = "ssid"
-    access_point: ByName | ByMac | None = None
+    access_point: ByName | ByMac | ByDevice | None = None
     # Without this attribute the report of a Wi-Fi client is incomplete: what it said before is kept.
     partial_without: str | None = None
     infrastructure: Infrastructure | None = None

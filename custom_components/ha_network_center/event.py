@@ -10,6 +10,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN
+from .inventory.own_devices import network_device
 from .storage.journal import KINDS
 
 if TYPE_CHECKING:
@@ -35,6 +36,7 @@ class NetworkChange(EventEntity):
         self.entry_id = entry_id
         self._attr_event_types = list(KINDS)
         self._attr_unique_id = f"{entry_id}_network_changes"
+        self._attr_device_info = network_device(entry_id)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

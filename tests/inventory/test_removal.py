@@ -9,11 +9,13 @@ from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import State
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.ha_network_center.inventory import equipment_removal as removal
 from custom_components.ha_network_center.runtime import inventory_monitor
 from custom_components.ha_network_center.inventory import listener_forget, network_inventory, removed_devices
+from custom_components.ha_network_center.panel import device_removal
 from custom_components.ha_network_center.panel import removal_commands as commands
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.equipment_edits import branch_of, parent_choices, without_records
@@ -585,6 +587,50 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.runtime.forget_removed.assert_called_once_with()
         self.runtime.publish_fields.assert_called_once_with(address_findings={"stale_ignored": [], "address_gaps": [{"source": "x", "node_ids": [ROUTER]}]})
         self.assertEqual((self.journal.call_args.kwargs["count"], self.journal.call_args.kwargs["after"]), (4, None))
+
+    async def from_the_device_page(self, *identifiers):
+        return await device_removal.remove_from_device_page(
+            self.hass, self.entry, Obj(identifiers={("ha_network_center", identifier) for identifier in identifiers}))
+
+    async def test_the_page_of_a_device_removes_the_equipment_it_stands_for(self):
+        self.runtime.node_entities.wait = AsyncMock()
+        self.assertTrue(await self.from_the_device_page(f"test_{TABLET}"))
+        self.assertNotIn(TABLET, [node["node_id"] for node in self.entry.data["nodes"]])
+        self.monitor.forget.assert_called_once()
+        self.listeners.assert_awaited_once_with(self.hass, {MACS["tablet"]})
+        self.runtime.node_entities.wait.assert_awaited_once_with()
+        told = self.journal.call_args
+        self.assertEqual((told.args[2], told.kwargs["key"], told.kwargs["sources"], told.kwargs["facts"]),
+                         ("equipment_removed", TABLET, ["registry"], None), "the Journal says it came from Home Assistant")
+        # Its record is gone already: Home Assistant only has its device left to remove.
+        self.journal.reset_mock()
+        self.assertTrue(await self.from_the_device_page(f"test_{TABLET}"))
+        self.journal.assert_not_called()
+
+    async def test_the_page_of_a_device_refuses_what_only_the_panel_can_ask(self):
+        """Home Assistant asks for a mere confirmation: what others depend on is removed in the panel."""
+        words = {f"component.ha_network_center.exceptions.remove_device_{reason}.message": reason for reason in ("network", "busy", "needed")}
+        self.enterContext(patch.object(device_removal, "async_get_translations", AsyncMock(return_value=words)))
+        before = self.entry.data
+
+        async def refused(identifier):
+            with self.assertLogs(device_removal._LOGGER, "WARNING") as logs, self.assertRaises(HomeAssistantError) as raised:
+                await self.from_the_device_page(identifier)
+            self.assertFalse([name for name in ("Router", "NAS", "Tablet", TABLET, NAS) if name in f"{raised.exception}{logs.output}"])
+            return str(raised.exception)
+        # The device of the whole network, an equipment that carries others, the point the network is watched from.
+        self.assertEqual([await refused(name) for name in ("test", f"test_{POINT}", f"test_{NAS}")], ["network", "needed", "needed"])
+        self.entry.data = {**before, "nodes": [node if node["node_id"] != TABLET else {**node, "parent_id": None, "assigned_router_id": SWITCH}
+                                               for node in before["nodes"] if node["node_id"] != NAS]}
+        self.assertEqual(await refused(f"test_{SWITCH}"), "needed", "others are on its network")
+        self.entry.data = before
+        self.runtime.import_lock.locked.return_value = True
+        self.assertEqual(await refused(f"test_{TABLET}"), "busy")
+        self.assertEqual(self.entry.data, before)
+        self.monitor.forget.assert_not_called()
+        self.journal.assert_not_called()
+        self.entry.state = ConfigEntryState.NOT_LOADED
+        self.assertFalse(await self.from_the_device_page(f"test_{TABLET}"), "nothing is removed while the integration is not loaded")
 
     async def test_a_discovered_device_goes_with_its_decisions(self):
         token = (await self.call(commands.removal_preview, keys=["stray"]))["token"]

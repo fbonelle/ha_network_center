@@ -18,7 +18,7 @@ class DhcpPreviewTests(IsolatedAsyncioTestCase):
         self.cache[self.mac] = {"ip": "192.0.2.1", "hostname": "test"}
         self.hass = Obj(data={DATA_DHCP: cache}, config=Obj(components={"dhcp"}))
         self.device = Obj(id="one", name="Lab", name_by_user=None, disabled_by=None,
-                          connections={("mac", "02:00:00:00:00:01")})
+                          connections={("mac", "02:00:00:00:00:01")}, identifiers=set())
         self.devices = [self.device]
         self.nodes = [{"node_id": "client", "name": "Printer", "ip": "192.0.2.1"}]
         self.enterContext(patch("custom_components.ha_network_center.inventory.dhcp_discovery.dr.async_get",

@@ -12,8 +12,9 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.runtime.inventory_monitor import sightings
+from custom_components.ha_network_center.inventory.discovery import routers_by_entry
 from custom_components.ha_network_center.inventory.network_inventory import (
-    adopt_router_tracker, arp_neighbors, decision, inventory_rows, presentation, preview, readable,
+    adopt_router_tracker, arp_neighbors, decision, inventory_rows, listed_tracker, presentation, preview, readable,
 )
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.sources.presence import inventory_observation, read_trackers, silence, tracker_silence
@@ -185,7 +186,7 @@ class InventoryTests(TestCase):
             return Obj(name=name, integration_type=kind)
         self.hass.config_entries = Obj(async_get_entry=lambda key: Obj(domain=key) if key != "gone" else None)
         def identity(entry, manufacturer, model="EX-1"):
-            return hardware_identity(self.hass, Obj(manufacturer=manufacturer, model=model, config_entry_id=entry))
+            return hardware_identity(self.hass, Obj(manufacturer=manufacturer, model=model, config_entry_id=entry, identifiers=set()))
         with patch("custom_components.ha_network_center.sources.registry.async_get_loaded_integration", side_effect=loaded):
             self.assertEqual(identity("demo_watch", "Demo Watch"), {}, "its own name is no maker, and its model describes the tool")
             self.assertEqual(identity("demo_watch", "Example Works"), {"manufacturer": "Example Works", "model": "EX-1"})
@@ -490,18 +491,59 @@ class InventoryTests(TestCase):
         records = [{"node_id": router, "name": "Synthetic Router", "node_type": "router", "device_id": "router-device"}]
         entities = Obj(async_get=lambda entity_id: Obj(config_entry_id="router-entry", platform="tplink_router"))
         devices = Obj(async_get=lambda device_id: Obj(config_entry_id="router-entry", config_entries={"router-entry"}))
-        state = Obj(state="home", attributes={"source_type": "router", "connection": "host"})
         with patch("custom_components.ha_network_center.inventory.discovery.er.async_get", return_value=entities), \
                 patch("custom_components.ha_network_center.inventory.discovery.dr.async_get", return_value=devices):
             record = {"node_id": client, "name": "Synthetic Client", "inventory_tracker": "device_tracker.client"}
-            self.assertTrue(adopt_router_tracker(self.hass, records, record, state))
-            self.assertEqual((record["router_tracker"], record["tracker_router_id"], record["link"]),
-                             ("device_tracker.client", router, "wifi"))
+            self.assertTrue(adopt_router_tracker(self.hass, records, record))
+            self.assertEqual((record["router_tracker"], record["tracker_router_id"]), ("device_tracker.client", router))
+            self.assertNotIn("link", record, "what the router says of the link stays a reading: an administrator declares it")
             placed = {"node_id": client, "name": "Placed", "inventory_tracker": "device_tracker.client", "parent_id": router}
-            self.assertFalse(adopt_router_tracker(self.hass, records, placed, state), "a declared place is kept")
+            self.assertFalse(adopt_router_tracker(self.hass, records, placed), "a declared place is kept")
             two = [*records, {"node_id": str(UUID(int=9)), "name": "Second", "node_type": "router", "device_id": "other"}]
             unsure = {"node_id": client, "name": "Unsure", "inventory_tracker": "device_tracker.client"}
-            self.assertFalse(adopt_router_tracker(self.hass, two, unsure, state), "two possible routers decide nothing")
+            self.assertFalse(adopt_router_tracker(self.hass, two, unsure), "two possible routers decide nothing")
+
+    def test_a_client_takes_the_only_tracker_a_router_of_the_topology_lists_it_with(self):
+        router, point, client, other = (str(UUID(int=number)) for number in range(7, 11))
+        records = [{"node_id": router, "name": "Synthetic box", "node_type": "gateway", "device_id": "box"},
+                   {"node_id": point, "name": "Synthetic access point", "node_type": "access_point", "parent_id": router, "device_id": "point"}]
+        kinds = {"device_tracker.listed": ("box-entry", "synthetic_box"), "device_tracker.point": ("point-entry", "synthetic_point"),
+                 "device_tracker.scan": ("scan-entry", "nmap_tracker"), "device_tracker.second": ("box-entry", "synthetic_box")}
+        entities = {entity: Obj(entity_id=entity, unique_id=entity, config_entry_id=entry, platform=platform, disabled_by=None,
+                                capabilities={"tracking_type": "connection"}) for entity, (entry, platform) in kinds.items()}
+        devices = {name: Obj(config_entry_id=f"{name}-entry", config_entries={f"{name}-entry"}) for name in ("box", "point")}
+        states = {}
+        hass = Obj(states=Obj(get=states.get))
+        module = "custom_components.ha_network_center.inventory.discovery."
+        with patch(module + "er.async_get", return_value=Obj(async_get=entities.get)), patch(module + "dr.async_get", return_value=Obj(async_get=devices.get)):
+            routers = routers_by_entry(hass, records)
+            self.assertEqual(routers, {"box-entry": {router}}, "an access point that lists the network is no router of it")
+
+            def listed(*trackers, known=(), **record):
+                every = [*records, *known]
+                return listed_tracker(hass, every, {"node_id": client, "name": "Client", **record}, trackers, routers)
+
+            found = {"router_tracker": "device_tracker.listed", "tracker_router_id": router}
+            self.assertEqual(listed("device_tracker.listed"), found)
+            self.assertEqual(listed("device_tracker.listed", "device_tracker.point", "device_tracker.scan"), found, "the others are of no router")
+            self.assertEqual(listed("device_tracker.listed", assigned_router_id=router), found)
+            for title, trackers, record in (
+                ("no tracker", (), {}), ("a tracker that left", ("device_tracker.gone",), {}), ("none of a router", ("device_tracker.point", "device_tracker.scan"), {}),
+                ("two of the same router", ("device_tracker.listed", "device_tracker.second"), {}),
+                ("declared on another network", ("device_tracker.listed",), {"assigned_router_id": other}),
+                ("a declared parent", ("device_tracker.listed",), {"parent_id": point}), ("the root", ("device_tracker.listed",), {"is_root": True}),
+                ("a tracker of its own", ("device_tracker.listed",), {"router_tracker": "device_tracker.own", "tracker_router_id": other}),
+                ("the backbone", ("device_tracker.listed",), {"node_type": "switch"}), ("ignored", ("device_tracker.listed",), {"inventory_hidden": True}),
+                ("a tracker another record declares", ("device_tracker.listed",),
+                 {"known": [{"node_id": other, "router_tracker": "device_tracker.listed", "tracker_router_id": router}]}),
+            ):
+                with self.subTest(title=title):
+                    self.assertEqual(listed(*trackers, **record), {})
+            states["device_tracker.listed"] = Obj(attributes={"source_type": "gps"})
+            self.assertEqual(listed("device_tracker.listed"), {}, "a position lists no client")
+            states.clear()
+            entities["device_tracker.listed"].disabled_by = "user"
+            self.assertEqual(listed("device_tracker.listed"), {}, "nor a disabled tracker")
 
     def test_declared_router_tracker_is_presence_only_without_a_probe(self):
         state = Obj(state="home", last_reported=Obj(timestamp=lambda: 100), attributes={"source_type": "router"})

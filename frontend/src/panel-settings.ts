@@ -132,13 +132,7 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
       type:"ha_network_center/network_sources",...(change ? {change} : {})});
     // Integrations are named as Home Assistant names them, from their manifests; the Wi-Fi
     // listeners are a source of this integration, named in the reader's language.
-    const unnamed = rows.filter(row => !row.native && row.key !== "wifi_listener" && !this.integrationNames.has(row.key)).map(row => row.key);
-    if (unnamed.length) {
-      try {
-        const manifests = await this.current.callWS<{domain:string; name:string}[]>({type:"manifest/list", integrations:unnamed});
-        for (const manifest of manifests) this.integrationNames.set(manifest.domain, manifest.name);
-      } catch { console.debug("[ha_network_center] Integration names unavailable"); }
-    }
+    await learnIntegrationNames(this.current, this.messages, rows.filter(row => !row.native).map(row => row.key));
     this.sourceControlsBody.replaceChildren();
     // The listeners are a source of their own: without any listener there is nothing to turn on or off.
     const absent = (row: {key: string; listeners?: ListenerRow[]}) => row.key === "wifi_listener" && !row.listeners?.length;
@@ -160,7 +154,7 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
           void this.loadSourceControls({key:row.key,enabled});
         };
         const name = row.key === "wifi_listener" ? this.messages.listeners.name
-          : (!row.native && (this.integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
+          : (!row.native && (integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
         input.setAttribute("aria-label",this.messages.panel_tasks.use_source+" · "+name);
         // The group legend already states whether the source is used.
         label.append(input,name);

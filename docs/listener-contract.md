@@ -136,8 +136,9 @@ removed) to make room, and a new client is refused while every client kept is `h
 client refused is announced by a later frame, once there is room. The listener counts the
 refusals in its log, never the addresses.
 
-It is `home` from its first frame, `not_home` once it has not been heard for five minutes
-(`AWAY_AFTER_SECONDS`), and its entity is removed, with every retained message of the client
+It is `home` from its first frame, `not_home` once it has not been heard for fifteen minutes
+(`AWAY_AFTER_SECONDS`: a card that hops between channels hears each a fraction of the time, and
+many devices talk every few minutes only), and its entity is removed, with every retained message of the client
 cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A client an
 administrator removes from Network Center leaves at once: on `forget/set`, the listener erases
 its place, what it said it can do and its link addresses, then clears its retained messages,
@@ -170,7 +171,7 @@ Attributes (`client/<mac>/attributes`):
 | `band` | `2.4`, `5` or `6`. |
 | `frequency`, `channel` | Where its radio is (MHz, channel number): the channel that BSSID announces, and the frequency the frame was received on until a beacon was heard. A frame received one or two channels beside its own changes nothing. |
 | `listener_rssi` | The signal of the last frame the client itself sent, **at the listener**, in dBm, or null (a client known only by what its access point sent it). It says how well the listener hears the client, never the quality of the client's link. |
-| `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). |
+| `last_seen`, `last_seen_ts` | When the client was last heard, as of this publication (ISO 8601 UTC, Unix seconds). Published again when the client goes `not_home`: with `bssid`, it is then the last known access point of the client. |
 | `capabilities` | What the client said it can do when it asked to join (its association or reassociation request), or null until one was heard: `standard`, the newest Wi-Fi generation whose capabilities it announced (`wifi4` to `wifi7`, `wifi6e` once it says it works on 6 GHz; null when it announced none), `bands`, those of the operating classes it listed (`2.4`, `5`, `6`; empty when it listed none), and `heard`, `heard_ts`, when that was learnt. A client announces on a band only what exists there, so the listener keeps the best of what it said and publishes it again only when it grows, never because the client joined again saying the same. |
 | `links` | For a multi-link (Wi-Fi 7) client, the addresses it sends from, one per link, when they differ from `mac`; an empty list otherwise. A listener that leaves the field out knows none. |
 

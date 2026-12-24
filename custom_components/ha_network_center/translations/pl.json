@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Centrum sieci",
+        "name": "Sieć lokalna",
         "state": {
           "ok": "Działa",
           "unknown": "Nieznane",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Centrum sieci: aktywne incydenty"
+        "name": "Aktywne incydenty"
       },
       "wan_status": {
-        "name": "Centrum sieci: WAN",
+        "name": "Dostęp do Internetu",
         "state": {
           "online": "Dostępny",
           "offline": "Nie działa",
@@ -191,7 +191,7 @@
         "name": "Konserwacja"
       },
       "lan_maintenance": {
-        "name": "Centrum sieci: konserwacja"
+        "name": "Konserwacja"
       },
       "automatic_discovery": {
         "name": "Automatyczne wykrywanie"
@@ -305,9 +305,6 @@
     },
     "new_device_model": {
       "message": "Model: {model}"
-    },
-    "new_device_wired": {
-      "message": "Sieć kablowa"
     },
     "new_device_router": {
       "message": "widziane przez {router}"
@@ -434,6 +431,15 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "To urządzenie zawiera to, co dotyczy całej sieci. Znika razem z integracją."
+    },
+    "remove_device_busy": {
+      "message": "Centrum sieci zapisuje inną zmianę. Spróbuj ponownie za chwilę."
+    },
+    "remove_device_needed": {
+      "message": "Od tego urządzenia zależą inne albo sieć jest z niego obserwowana. Usuń je w Centrum sieci, które zapyta, co zrobić z resztą."
     }
   },
   "options": {

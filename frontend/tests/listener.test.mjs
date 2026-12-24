@@ -7,11 +7,12 @@ import { bundle, languages } from "./bundle-source.mjs";
 
 const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, listenersToCheck, lanTopologySourcesSummary,
   lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
-  listenerReception, listenerWeakHint, listenerFrames, topologyLocale, originLabel, inventorySourceLabel} = runInNewContext(
+  listenerReception, listenerWeakHint, listenerFrames, topologyLocale, originLabel, inventorySourceLabel, learnIntegrationNames,
+  journalOrigins} = runInNewContext(
   bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,listenersToCheck,lanTopologySourcesSummary,"
     + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn,"
-    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel})",
-  {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
+    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel,learnIntegrationNames,journalOrigins})",
+  {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: {debug() {}}});
 
 test("an access point a listener places a client under names the listener", () => {
   const m = topologyMessagesEn;
@@ -172,4 +173,31 @@ test("a listener says the frames it hears a minute, and those it drops", () => {
     for (const key of ["reception", "heard_good_other", "heard_fair_one", "heard_weak_other", "heard_silent_one", "weak_hint", "frames_other",
       "dropped_none", "dropped_other", "frames_line"]) assert.ok(words[key], language + " " + key);
   }
+});
+
+test("an integration without a title in Home Assistant is named by its manifest, asked once", async () => {
+  const m = topologyMessagesEn, asked = [];
+  const hass = {config: {components: ["demo_box", "demo_mesh", "arp"]}, localize: () => "", callWS: async message => {
+    asked.push(message);
+    return [{domain: "demo_box", name: "Demo Box"}, {domain: "demo_mesh", name: "Demo Mesh"}];
+  }};
+  assert.equal(originLabel(m, hass, "demo_box"), "demo box", "until its manifest is read, its key in words");
+  // What the catalogs name, an entity and an integration that is no longer loaded ask nothing.
+  await learnIntegrationNames(hass, m, ["demo_box", "arp", "wifi_listener", "device_tracker.phone", "removed_box", "demo_box", "demo_mesh"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [{type: "manifest/list", integrations: ["demo_box", "demo_mesh"]}]);
+  assert.equal(originLabel(m, hass, "demo_box"), "Demo Box");
+  assert.equal(originLabel(m, {...hass, localize: () => "Boîte de démo"}, "demo_box"), "Boîte de démo", "the title in the reader's language comes first");
+  assert.equal(originLabel(m, hass, "removed_box"), "removed box");
+  await learnIntegrationNames(hass, m, ["demo_box", "demo_mesh"]);
+  assert.equal(asked.length, 1, "a name already known is not asked again");
+  // A refusal leaves the key in words and is asked again the next time.
+  const refused = {config: {components: ["demo_late"]}, callWS: async () => { throw new Error("refused"); }};
+  await learnIntegrationNames(refused, m, ["demo_late"]);
+  assert.equal(originLabel(m, refused, "demo_late"), "demo late");
+});
+
+test("the Journal names the integrations its lines and its settings cite", () => {
+  const entries = [{detail: {sources: ["demo_box", "device_tracker.phone"]}}, {detail: {}},
+    {detail: {settings: [{key: "disabled_network_sources", before: [], after: ["demo_mesh"]}, {key: "alert_targets", after: ["notify.phone"]}]}}];
+  assert.deepEqual([...journalOrigins(entries)], ["demo_box", "device_tracker.phone", "demo_mesh"]);
 });

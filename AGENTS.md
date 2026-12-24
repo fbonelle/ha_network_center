@@ -13,7 +13,7 @@ Read [SPECIFICATION.md](SPECIFICATION.md) before changing behavior. Its linked s
 - Log only allowlisted operational facts. Keep device names, entity and registry identifiers, IP/MAC addresses, credentials, confirmation tokens, document contents and raw external exceptions out of logs, including browser traces. Use parameterized Python logging, and verify useful output and redaction on affected paths.
 - Write project and contributor documentation in English. Maintain the user-facing integration, Lovelace card and sidebar guides in English and French as GitHub-rendered Markdown. Keep the language links, installation steps and screenshots in sync. Use synthetic data for screenshots and refresh them when the documented interface changes.
 - Keep what is particular to one integration of Home Assistant in its connector (`connectors/<domain>.py`, see [Adding a connector](docs/connectors.md)): no other module tests an integration's domain or attribute names. Keep the folders of the integration in one direction: each reads only those before it in [the architecture page](docs/architecture.md).
-- When adding or changing a supported source, update the English and French README catalogues in the same change. Group entries by use case, describe what the integration actually consumes, and keep setup links current. Link to the catalogues from user guides.
+- When adding or changing a supported source, update the English and French README catalogues in the same change. Group entries by use case, in alphabetical order within each list, describe what the integration actually consumes, and keep setup links current. Link to the catalogues from user guides.
 
 ## Code Review Rules
 

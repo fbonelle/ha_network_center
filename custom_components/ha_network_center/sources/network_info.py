@@ -72,14 +72,19 @@ async def ssdp_devices(hass: HomeAssistant, ip: str) -> list[str]:
     return [value for field, value in await ssdp_identity(hass, ip) if field == "type"]
 
 
+# What the vendor file writes for a prefix that names nobody: IEEE cut it into smaller blocks
+# held by several makers, or its holder asked not to be named.
+NO_VENDOR = frozenset({"IEEE Registration Authority", "Private"})
+
+
 async def vendors(macs: Collection[str]) -> list[str]:
-    """Look up valid globally assigned unicast MACs in the bundled vendor file."""
+    """Look up valid globally assigned unicast MACs in the bundled vendor file; a prefix that names no maker gives none."""
     eligible = [mac for mac in macs if re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac, re.I)
                 and not int(mac[:2], 16) & 3 and mac != "00:00:00:00:00:00"]
     if not eligible:
         return []
     await aiooui.async_load()
-    return sorted({value for mac in eligible if (value := aiooui.get_vendor(mac))})
+    return sorted({value for mac in eligible if (value := aiooui.get_vendor(mac)) and value not in NO_VENDOR})
 
 
 async def add_vendors(rows: Iterable[dict[str, Any]], disabled: Collection[str]) -> None:

@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Nätverkscenter",
+        "name": "Lokalt nätverk",
         "state": {
           "ok": "Fungerar",
           "unknown": "Okänd",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Nätverkscenter: aktiva incidenter"
+        "name": "Aktiva incidenter"
       },
       "wan_status": {
-        "name": "Nätverkscenter: WAN",
+        "name": "Internetåtkomst",
         "state": {
           "online": "Tillgänglig",
           "offline": "Nere",
@@ -191,7 +191,7 @@
         "name": "Underhåll"
       },
       "lan_maintenance": {
-        "name": "Nätverkscenter: underhåll"
+        "name": "Underhåll"
       },
       "automatic_discovery": {
         "name": "Automatisk upptäckt"
@@ -305,9 +305,6 @@
     },
     "new_device_model": {
       "message": "Modell: {model}"
-    },
-    "new_device_wired": {
-      "message": "Kabel-tv-nät"
     },
     "new_device_router": {
       "message": "sedd av {router}"
@@ -434,6 +431,15 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Den här enheten samlar det som gäller hela nätverket. Den försvinner med integrationen."
+    },
+    "remove_device_busy": {
+      "message": "Nätverkscenter skriver just nu en annan ändring. Försök igen om en stund."
+    },
+    "remove_device_needed": {
+      "message": "Andra enheter är beroende av den här, eller så observeras nätverket härifrån. Ta bort den i Nätverkscenter, som frågar vad som ska hända med resten."
     }
   },
   "options": {

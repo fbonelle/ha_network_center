@@ -32,6 +32,7 @@ from custom_components.ha_network_center.sources.listeners import (
     followed_radio,
     heard_clients,
     heard_radios,
+    last_heard,
     is_listener_device,
     is_listener_tracker,
     listener_name,
@@ -50,6 +51,7 @@ from custom_components.ha_network_center.sources.network_sources import NetworkS
 from custom_components.ha_network_center.runtime.node_rows import NodeRows
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
 from custom_components.ha_network_center.model.refresh_readings import RefreshReadings
+from custom_components.ha_network_center.model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS, LAST_RADIO_DAYS
 from custom_components.ha_network_center.runtime.source_reading import SourceReading
 from custom_components.ha_network_center.sources.presence import _tracker_kind, read_trackers
 
@@ -228,6 +230,30 @@ class HeardTests(TestCase):
         self.assertEqual(heard_clients(self.index, states, self.radios)[PHONE].bssid, UP_5, "an absent tracker says nothing")
         states["device_tracker.phone"] = State("device_tracker.phone", "home", {"mac": "not a mac", "bssid": UP_5})
         self.assertEqual(heard_clients(self.index, states, self.radios), {})
+
+    def test_a_client_no_listener_hears_now_keeps_the_radio_and_the_time_of_its_last_frame(self):
+        states = Index({
+            **self.listening,
+            "device_tracker.phone": client_state("device_tracker.phone", PHONE, UP_5, state="not_home", seen=100),
+            "device_tracker.phone_other": client_state("device_tracker.phone_other", PHONE, UP_24, state="not_home", band="2.4", seen=200),
+            "device_tracker.laptop": client_state("device_tracker.laptop", LAPTOP, "5e:e9:31:7a:40:99", state="not_home")})
+        self.assertEqual(last_heard(self.index, states, self.radios, 1000.0), {PHONE: Heard("device_tracker.phone_other", UP_24, 2.4, 200.0)},
+                         "the latest of two listeners, and nothing of a BSSID nobody declares")
+        states["device_tracker.phone"] = client_state("device_tracker.phone", PHONE, UP_5, seen=900)
+        self.assertEqual(last_heard(self.index, states, self.radios, 1000.0)[PHONE].at, 200.0, "what a listener hears now is not past")
+        # A capture that stopped, or an idle listener: what it wrote before stays a fact of the past.
+        for state in ("error", "idle"):
+            with self.subTest(state=state):
+                stopped = Index({**states, "sensor.listener_status": status(state=state)})
+                self.assertEqual(last_heard(self.index, stopped, self.radios, 1000.0)[PHONE], Heard("device_tracker.phone", UP_5, 5.0, 900.0))
+        # Without the time of the last frame, or with one that cannot be one, nothing is said; a clock ahead is brought back to now.
+        for seen, expected in ((None, None), (float("nan"), None), (True, None), ("100", None), (1000.0 + 2 * 86400, None), (1500.0, 1000.0)):
+            with self.subTest(seen=seen):
+                alone = Index({**self.listening, "device_tracker.phone": client_state("device_tracker.phone", PHONE, UP_5, state="not_home", seen=seen)})
+                self.assertEqual([found.at for found in last_heard(self.index, alone, self.radios, 1000.0).values()], [] if expected is None else [expected])
+        for state in ("unavailable", "unknown"):
+            gone = Index({**self.listening, "device_tracker.phone": client_state("device_tracker.phone", PHONE, UP_5, state=state)})
+            self.assertEqual(last_heard(self.index, gone, self.radios, 1000.0), {}, state)
 
     def test_what_a_client_said_it_can_do_is_read_from_every_listener(self):
         def tracker(entity_id, state, capabilities, mac=PHONE):
@@ -775,8 +801,8 @@ class FollowTests(TestCase):
 
     def test_a_listener_is_named_by_its_device(self):
         devices = MagicMock()
-        devices.async_get_device = lambda identifiers: (
-            SimpleNamespace(name_by_user="Attic", name="Wi-Fi listener") if identifiers == {("mqtt", f"hnc_listener_{LISTENER}")} else None)
+        kept = {("mqtt", f"hnc_listener_{LISTENER}"): SimpleNamespace(name_by_user="Attic", name="Wi-Fi listener")}
+        devices.async_get_devices = lambda identifiers: [kept[key] for key in identifiers if key in kept]
         self.assertEqual((listener_name(devices, LISTENER), listener_name(devices, SECOND)), ("Attic", None))
 
 
@@ -1058,7 +1084,9 @@ class RefreshWiringTests(TestCase):
         target = SimpleNamespace(
             topology=topology, network_sources=NetworkSources(topology), ssid_history={},
             source_states=SimpleNamespace(get=states.get, disabled=set(disabled)),
-            hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, **{step: MagicMock() for step in steps})
+            hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, thresholds=dict(THRESHOLD_DEFAULTS),
+            **{step: MagicMock() for step in steps})
+        target._read_heard = lambda *values: SourceReading._read_heard(target, *values)
         target._place_heard = lambda node, readings, latest: SourceReading._place_heard(target, node, readings, latest)
         if placing:
             # The real placement of each equipment, with what its router tracker reports.
@@ -1111,6 +1139,27 @@ class RefreshWiringTests(TestCase):
         self.assertEqual(readings.listener_wifi, {UUID(CLIENT)})
         self.assertEqual(readings.heard_bssids, {UUID(CLIENT): UP_5})
         self.assertEqual(readings.heard_radios, {UP_5: {"bssid": UP_5, "band_ghz": 5.0, "channel": 48}})
+
+    def test_a_refresh_keeps_where_a_listener_last_heard_a_client(self):
+        found, states = self.heard()
+        client = UUID(CLIENT)
+        readings = self.read(found, states)
+        self.assertEqual((readings.left_radios, readings.radio_macs), ({}, {client: {PHONE: 1000.0}}), "heard now: nothing is past")
+        states["device_tracker.phone"] = client_state("device_tracker.phone", PHONE, UP_5, state="not_home", seen=400.0)
+        readings = self.read(found, states)
+        self.assertEqual(readings.left_radios, {client: (UPSTAIRS, 400.0, 5.0)})
+        self.assertEqual(readings.radio_macs, {client: {PHONE: 400.0}})
+        self.assertEqual((readings.estimated_wifi, readings.listener_wifi, readings.heard_bssids), ({}, set(), {}), "it places nothing now")
+        # A declared place or a declared cable needs no memory; the address stays one of a radio.
+        for change in ({"parent_id": CELLAR}, {"link": "wired"}):
+            with self.subTest(change=change):
+                declared = self.read(found, states, topology=house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None, **change}))
+                self.assertEqual((declared.left_radios, declared.radio_macs), ({}, {client: {PHONE: 400.0}}))
+        # Older than the last access point is kept for, it says nothing.
+        old = client_state("device_tracker.phone", PHONE, UP_5, state="not_home", seen=1.0)
+        with patch.dict(THRESHOLD_DEFAULTS, {LAST_RADIO_DAYS: 0.01}):
+            past = self.read(found, {**states, "device_tracker.phone": old})
+        self.assertEqual((past.left_radios, past.radio_macs), ({}, {}))
 
     def test_a_refresh_reads_nothing_with_the_source_off_or_without_a_listener(self):
         found, states = self.heard()
@@ -1221,6 +1270,7 @@ class BoundedReadingTests(TestCase):
             state = states.get("sensor.listener_status")
             read = [listener_state(state), sorted(supported_bands(state)), follow_state(state, 1000.0),
                     {mac: [heard.bssid, heard.band_ghz, heard.at] for mac, heard in heard_clients(index, states, radios).items()},
+                    {mac: [heard.bssid, heard.band_ghz, heard.at] for mac, heard in last_heard(index, states, radios, 1000.0).items()},
                     client_capabilities(index, states), heard_radios(index, states, radios),
                     reception(index.listeners[LISTENER], states, topology, {2.4, 5.0}),
                     listener_rows(hass, index, devices, topology, {LISTENER: UP_5}, 1000.0),

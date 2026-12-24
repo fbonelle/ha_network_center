@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import probatio as vol
 from homeassistant.components import websocket_api
@@ -18,7 +18,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
 from ..inventory.entity_uses import uses
-from ..inventory.equipment_removal import Removal, erase, read_neighbors
+from ..inventory.equipment_removal import Erased, Removal, erase, read_neighbors
 from ..model.document import _uuid
 from ..model.equipment_edits import branch_of
 from ..model.topology import parse_nodes
@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from homeassistant.components.websocket_api import ActiveConnection
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+
+    from ..model.topology import Topology
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,8 +96,7 @@ async def remove_equipment(hass: HomeAssistant, connection: ActiveConnection, ms
         return
     neighbors = await read_neighbors(hass, entry)
     runtime = entry.runtime_data
-    monitor = runtime.inventory_monitor
-    async with monitor.lock:
+    async with runtime.inventory_monitor.lock:
         # Nothing is awaited between reading the records and writing them.
         if not (removal := await _read(hass, connection, msg, entry, neighbors)):
             return
@@ -103,31 +104,67 @@ async def remove_equipment(hass: HomeAssistant, connection: ActiveConnection, ms
         if refusal is None:
             removed = [*removal.node_ids, *((node for node, _ in removal.branch) if msg.get("branch") == "remove" else ())]
             try:
-                nodes, observer = removal.without(removed, msg.get("parent_id"))
-                topology = parse_nodes(nodes)
+                left = tree_left(removal, removed, msg.get("parent_id"))
             except (ValueError, vol.Invalid):
                 refusal = "invalid_placement"
         if refusal is not None:
             _LOGGER.warning("Equipment removal rejected: reason=%s", refusal)
             connection.send_error(msg["id"], refusal, "Nothing was removed")
             return
-        erased = removal.erased(removed, dt_util.utcnow().timestamp())
-        returning = sum(removal.returns(node) for node in removed)
-        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": nodes, "observer_node_id": observer},
-                                               options=removal.options(removed, nodes))
-        # The removal has its own Journal line: the rule or the followed radio that goes with it is no setting saved.
-        runtime.settings_seen = watched(entry.options, entry.data)
-        if removed:
-            runtime.update_topology(topology, _node_id(topology, observer))
-            _drop_findings(runtime, removed)
-        monitor.forget(erased.keys, erased.macs, erased.traces)
-        await monitor.keep_erased()
-    _tell(hass, entry, removal, msg)
-    cleared = await erase(hass, runtime, erased, removed)
-    _LOGGER.info("Equipment removed: records=%d, discovered=%d, still_seen=%d, traces=%d",
-                 len(removed), len(removal.keys), returning, len(erased.traces))
-    connection.send_result(msg["id"], {"removed": len(removed) + len(removal.keys), "returning": returning,
+        written = await write_removal(hass, entry, removal, removed, left)
+    tell_removal(hass, entry, removal, "panel", msg.get("branch"), msg.get("parent_id"))
+    cleared = await finish_removal(hass, runtime, removal, removed, written)
+    connection.send_result(msg["id"], {"removed": len(removed) + len(removal.keys), "returning": written.returning,
                                           **({} if cleared else {"broker_failed": True})})
+
+
+class Written(NamedTuple):
+    """What a removal wrote: what is left to erase, and how many of the removed devices something sees now."""
+
+    erased: Erased
+    returning: int
+
+
+class Left(NamedTuple):
+    """The tree a removal leaves."""
+
+    nodes: list[dict[str, Any]]
+    observer: str | None
+    topology: Topology
+
+
+def tree_left(removal: Removal, removed: Sequence[str], parent: str | None) -> Left:
+    """The tree without the removed records; ``ValueError`` for a parent that cannot take what they carried."""
+    nodes, observer = removal.without(removed, parent)
+    return Left(nodes, observer, parse_nodes(nodes))
+
+
+async def write_removal(hass: HomeAssistant, entry: ConfigEntry, removal: Removal, removed: Sequence[str], left: Left) -> Written:
+    """Write the tree that is left, without what the options and the discovery keep of the removed records.
+
+    The caller holds the lock of the discovery, and has checked the removal. Nothing is awaited
+    before the records are written.
+    """
+    runtime = entry.runtime_data
+    written = Written(removal.erased(removed, dt_util.utcnow().timestamp()), sum(removal.returns(node) for node in removed))
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": left.nodes, "observer_node_id": left.observer},
+                                           options=removal.options(removed, left.nodes))
+    # The removal has its own Journal line: the rule or the followed radio that goes with it is no setting saved.
+    runtime.settings_seen = watched(entry.options, entry.data)
+    if removed:
+        runtime.update_topology(left.topology, _node_id(left.topology, left.observer))
+        _drop_findings(runtime, removed)
+    runtime.inventory_monitor.forget(written.erased.keys, written.erased.macs, written.erased.traces)
+    await runtime.inventory_monitor.keep_erased()
+    return written
+
+
+async def finish_removal(hass: HomeAssistant, runtime: Any, removal: Removal, removed: Sequence[str], written: Written) -> bool:
+    """Erase the removed devices from every store; returns whether the MQTT broker could be cleared of them."""
+    cleared = await erase(hass, runtime, written.erased, removed)
+    _LOGGER.info("Equipment removed: records=%d, discovered=%d, still_seen=%d, traces=%d",
+                 len(removed), len(removal.keys), written.returning, len(written.erased.traces))
+    return cleared
 
 
 def _refusal(removal: Removal, msg: Mapping[str, Any], importing: bool) -> str | None:
@@ -155,13 +192,14 @@ def _drop_findings(runtime: Any, removed: Collection[str]) -> None:
         runtime.publish_fields(address_findings=kept)
 
 
-def _tell(hass: HomeAssistant, entry: ConfigEntry, removal: Removal, msg: Mapping[str, Any]) -> None:
-    """One Journal line per removed device, with what became of the equipment under it."""
-    parent = removal.records.get(msg.get("parent_id") or "", {}).get("name")
+def tell_removal(hass: HomeAssistant, entry: ConfigEntry, removal: Removal, origin: str,
+                 branch: str | None = None, parent_id: str | None = None) -> None:
+    """One Journal line per removed device, with where it was asked and what became of the equipment under it."""
+    parent = removal.records.get(parent_id or "", {}).get("name")
     for node in removal.node_ids:
         below = [uid for uid, _ in branch_of(removal.records.values(), [node]) if uid not in removal.node_ids]
-        record_change(hass, entry.entry_id, "equipment_removed", key=node, name=removal.records[node]["name"], sources=["panel"],
-                      node=node, count=len(below) or None, facts={"branch": msg["branch"]} if below else None,
-                      after=parent if below and msg["branch"] == "attach" else None)
+        record_change(hass, entry.entry_id, "equipment_removed", key=node, name=removal.records[node]["name"], sources=[origin],
+                      node=node, count=len(below) or None, facts={"branch": branch} if below else None,
+                      after=parent if below and branch == "attach" else None)
     for key in removal.keys:
-        record_change(hass, entry.entry_id, "equipment_removed", key=key, name=removal.rows[key]["name"], sources=["panel"])
+        record_change(hass, entry.entry_id, "equipment_removed", key=key, name=removal.rows[key]["name"], sources=[origin])

@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.14
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.15
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,7 +61,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.14`) est celle
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.15`) est celle
 qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
 et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
 publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
@@ -117,7 +117,7 @@ retenus sous `ha_network_center/listener/<id>/` et
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. Sans TLS, le mot de passe et tout ce qui est publié traversent le réseau en clair : sans conséquence sur la machine du serveur MQTT lui-même, à éviter à travers un réseau que vous ne maîtrisez pas. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Préfixe de découverte MQTT de Home Assistant. |
-| `AWAY_AFTER_SECONDS` | `300` | Un client non entendu depuis ce délai est absent (30 à 86 400). |
+| `AWAY_AFTER_SECONDS` | `900` | Un client non entendu depuis ce délai est absent (30 à 86 400). La carte écoute chaque canal tour à tour et beaucoup d'appareils ne parlent que toutes les quelques minutes : un délai plus court les déclare absents alors qu'ils sont là. |
 | `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). L'écouteur garde au plus 512 clients : au-delà, celui qui est absent depuis le plus longtemps part le premier. |
 | `DWELL_MS` | `250` | Temps passé sur chaque canal quand il y en a plusieurs (120 à 5 000). |
 | `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. L'entité **Niveau de journal** de l'écouteur le change pendant qu'il tourne. Voir [Lire le journal](#lire-le-journal). |
@@ -138,7 +138,7 @@ journal est en anglais.
 Un démarrage, au niveau `INFO` :
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.14 starting: language=fr away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.15 starting: language=fr away_after=900s dwell=250ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0

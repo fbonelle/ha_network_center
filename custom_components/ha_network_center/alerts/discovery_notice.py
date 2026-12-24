@@ -18,6 +18,7 @@ from ipaddress import AddressValueError, IPv4Address
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -115,27 +116,29 @@ def _band_text(band: float | None) -> str:
 
 
 def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], trackers: Iterable[str], now: float) -> dict[str, str]:
-    """Where a router that lists the device now places it: the link, the band, the access point and the network name."""
-    entities = er.async_get(hass)
+    """Where a router that lists the device now places it: the link, the band, the access point and the network name.
+
+    Only Wi-Fi is told: a router says "wired" of the clients of an access point outside its
+    mesh too, and the notice then names the router alone.
+    """
+    entities, devices = er.async_get(hass), dr.async_get(hass)
     declared = runtime.topology.declared_radios
     names = {str(node_id): node.name for node_id, node in runtime.topology.nodes.items()}
     found: list[dict[str, str]] = []
     for tracker in trackers:
-        state = hass.states.get(tracker)
-        if (is_listener_tracker(entities.async_get(tracker)) or state is None or state.state != "home"
+        state, listed = hass.states.get(tracker), entities.async_get(tracker)
+        if (is_listener_tracker(listed) or state is None or state.state != "home"
                 or state.attributes.get("source_type") != "router" or observation_issue(state, now, DEFAULT_CONNECTIVITY_MAX_AGE)):
             continue
         router = tracker_router(hass, records, tracker)
         place = {"router": names.get(router or "", "")}
         source = tracker_connector(entities, tracker)
         band = client_band(state, now, DEFAULT_CONNECTIVITY_MAX_AGE, source)
-        medium = tracker_medium(state, source)
-        if medium:
-            place["link"] = medium
-        if medium == "wifi":
+        if tracker_medium(state, source) == "wifi":
+            place["link"] = "wifi"
             place["band"] = _band_text(band)
             place["network"] = ssid(state.attributes.get(source.tracker.network)) or ""
-            if known := serving_access_point(declared, router or "", source, state.attributes):
+            if known := serving_access_point(declared, router or "", source, state.attributes, listed, devices):
                 place["access_point"] = names.get(known, "")
             elif isinstance(rule := source.tracker.access_point, ByName):
                 # An access point nobody declared is told by the name the router gives it.
@@ -172,7 +175,7 @@ def device_facts(hass: HomeAssistant, entry: ConfigEntry, row: Mapping[str, Any]
     if runtime is not None:
         place = _routed(hass, runtime, entry.data.get("nodes", ()), row.get("trackers", ()), now)
         heard = {} if LISTENER_SOURCE in entry.options.get(DISABLED_SOURCES, ()) else _heard(hass, runtime, macs)
-        # A router sees the clients of an access point outside its mesh on a cable: the radio heard wins then.
+        # A router that says nothing of a radio gives way to the one heard.
         # What the router names of a Wi-Fi client (its access point, its band) wins over what is heard.
         facts.update(heard if heard and place.get("link") != "wifi" else {**heard, **place})
         owner = next((record["name"] for record in entry.data.get("nodes", ()) if record["node_id"] == row.get("suggested_owner")), "")
@@ -222,8 +225,6 @@ def _link(facts: Mapping[str, Any], words: Words) -> list[str]:
     parts = []
     if facts.get("link") == "wifi":
         parts.append("Wi-Fi " + words.band(facts["band"]) if facts.get("band") else "Wi-Fi")
-    elif facts.get("link") == "wired":
-        parts.append(words.say("wired"))
     if facts.get("access_point"):
         parts.append(facts["access_point"])
     elif facts.get("router"):

@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Network Center",
+        "name": "Local network",
         "state": {
           "ok": "Operational",
           "unknown": "Unknown",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Network Center Active Incidents"
+        "name": "Active incidents"
       },
       "wan_status": {
-        "name": "Network Center WAN",
+        "name": "Internet access",
         "state": {
           "online": "Available",
           "offline": "Down",
@@ -191,7 +191,7 @@
         "name": "Maintenance"
       },
       "lan_maintenance": {
-        "name": "Network Center Maintenance"
+        "name": "Maintenance"
       },
       "automatic_discovery": {
         "name": "Automatic discovery"
@@ -305,9 +305,6 @@
     },
     "new_device_model": {
       "message": "Model: {model}"
-    },
-    "new_device_wired": {
-      "message": "Cable"
     },
     "new_device_router": {
       "message": "seen by {router}"
@@ -434,6 +431,15 @@
     },
     "alert_date": {
       "message": "{month}-{day} {time}"
+    },
+    "remove_device_network": {
+      "message": "This device holds what concerns the whole network. It leaves with the integration."
+    },
+    "remove_device_busy": {
+      "message": "Network Center is writing another change. Try again in a moment."
+    },
+    "remove_device_needed": {
+      "message": "Other equipment depends on this one, or it is the point the network is watched from. Remove it in Network Center, which asks what becomes of the rest."
     }
   },
   "options": {

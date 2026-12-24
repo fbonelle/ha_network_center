@@ -251,7 +251,7 @@ class ListenerCache:
 
 @dataclass(frozen=True)
 class Heard:
-    """A client a listener hears now with a declared BSSID."""
+    """A client a listener hears, or heard last, with a declared BSSID, and when."""
     entity_id: str
     bssid: str
     band_ghz: float | None
@@ -286,22 +286,57 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
     """
     heard: dict[str, Heard] = {}
     for listener in index.listeners.values():
-        if listener_state(states.get(listener.status) if listener.status else None) != "listening":
+        if not _listening(listener, states):
             continue
         for entity_id in listener.clients:
             state = states.get(entity_id)
-            if state is None or state.state != "home":
+            if state is None or state.state != "home" or (client := _declared_client(state, radios)) is None:
                 continue
-            attributes = state.attributes
-            mac = parse_bssid(attributes["mac"]) if isinstance(attributes.get("mac"), str) else None
-            address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
-            if mac is None or address is None or address not in radios:
-                continue
+            mac, address = client
             reported = state.last_reported.timestamp()
-            at = _moment(attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS) or reported
+            at = _moment(state.attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS) or reported
             if (previous := heard.get(mac)) is None or at > previous.at:
-                heard[mac] = Heard(entity_id, address, _BANDS.get(str(attributes.get("band"))), at)
+                heard[mac] = Heard(entity_id, address, _BANDS.get(str(state.attributes.get("band"))), at)
     return heard
+
+
+def last_heard(index: ListenerIndex, states: Any, radios: Mapping[str | None, str], now: float) -> dict[str, Heard]:
+    """The clients no listener hears now, by MAC address: the declared BSSID each was last heard with, and when.
+
+    A listener that no longer hears a client keeps, with its tracker, the BSSID and the time
+    of its last frame (``last_seen_ts``): a fact of the past, which stays true while the
+    listener is idle or its capture stopped. Silence is no departure: a client that talks
+    rarely, or that a listener shared between several channels misses, is still where it was.
+    Without that time a report says nothing, and the latest one decides between two listeners.
+    """
+    found: dict[str, Heard] = {}
+    for listener in index.listeners.values():
+        listening = _listening(listener, states)
+        for entity_id in listener.clients:
+            state = states.get(entity_id)
+            if (state is None or state.state not in ("home", "not_home") or (listening and state.state == "home")
+                    or (client := _declared_client(state, radios)) is None):
+                continue
+            at = _moment(state.attributes.get("last_seen_ts"), now + CLOCK_TOLERANCE_SECONDS)
+            if at is None:
+                continue
+            mac, address = client
+            if (previous := found.get(mac)) is None or at > previous.at:
+                found[mac] = Heard(entity_id, address, _BANDS.get(str(state.attributes.get("band"))), min(at, now))
+    return found
+
+
+def _listening(listener: Listener, states: Any) -> bool:
+    """Whether a listener hears now what its trackers say."""
+    return listener_state(states.get(listener.status) if listener.status else None) == "listening"
+
+
+def _declared_client(state: State, radios: Mapping[str | None, str]) -> tuple[str, str] | None:
+    """The MAC address of a client's tracker and the declared BSSID it names, when it gives both."""
+    attributes = state.attributes
+    mac = parse_bssid(attributes["mac"]) if isinstance(attributes.get("mac"), str) else None
+    address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
+    return (mac, address) if mac is not None and address is not None and address in radios else None
 
 
 def client_capabilities(index: ListenerIndex, states: Any) -> dict[str, dict[str, Any]]:
@@ -541,7 +576,7 @@ def told_radio(topology: Topology, bssid: str | None) -> dict[str, Any] | None:
 
 def listener_name(devices: Any, listener_id: str) -> str | None:
     """The name of a listener's device, as its user named it, from the device registry."""
-    device = devices.async_get_device(identifiers={("mqtt", f"hnc_listener_{listener_id}")})
+    device = next(iter(devices.async_get_devices(identifiers={("mqtt", f"hnc_listener_{listener_id}")})), None)
     return (device.name_by_user or device.name) if device else None
 
 

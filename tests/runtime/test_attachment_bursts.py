@@ -39,6 +39,24 @@ def readings(where):
 
 
 class AttachmentBurstTests(TestCase):
+    def test_a_cable_report_set_aside_starts_no_change_of_medium(self):
+        # The clients of an access point outside the mesh, "wired" for their router since ever: a listener
+        # that starts to hear them sets that report aside, and none of them moved.
+        coordinator = runtime()
+        with patch("custom_components.ha_network_center.runtime.wifi_refresh.record_change") as record:
+            for now, medium in ((0, {"reported_medium": "wired"}), (100, {"reported_medium": "wifi", "bridged_wired": True}),
+                                (200 + STABLE_SECONDS, {"reported_medium": "wifi", "bridged_wired": True}),
+                                (300 + STABLE_SECONDS, {"reported_medium": "wired"}), (400 + 2 * STABLE_SECONDS, {"reported_medium": "wired"})):
+                current = readings({node: UPSTAIRS for node in (*CLIENTS, LONE)})
+                current.wifi = defaultdict(lambda medium=medium: dict(medium))
+                Runtime._track_attachments(coordinator, current, now)
+            record.assert_not_called()
+            for now in (500 + 2 * STABLE_SECONDS, 600 + 3 * STABLE_SECONDS):
+                current = readings({node: UPSTAIRS for node in (*CLIENTS, LONE)})
+                current.wifi = defaultdict(lambda: {"reported_medium": "wifi"})
+                Runtime._track_attachments(coordinator, current, now)
+            self.assertEqual(record.call_args.args[2], "clients_reassigned", "a router that says Wi-Fi itself is a change")
+
     def test_a_router_naming_itself_for_many_clients_at_once_is_one_event(self):
         coordinator = runtime()
         upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}

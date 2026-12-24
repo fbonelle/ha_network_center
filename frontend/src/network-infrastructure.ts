@@ -157,7 +157,7 @@ class NetworkInfrastructure {
       rows = fresh;
     };
     page.append(rows);
-    host.replaceChildren(page);
+    replaceInPlace(host, page, ".infrastructure-rows");
     if (typing) this.search.focus({preventScroll: true});
   }
 

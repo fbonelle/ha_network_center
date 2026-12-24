@@ -40,6 +40,8 @@ interface InventoryRecordHost {
   /** The published row of a configured equipment, when the topology holds it. */
   node(nodeId: string): TopologyNode | undefined;
   identity(key: string): HTMLElement | undefined;
+  /** Tells the outcome of an answer whose record left with it, over the list the window gave way to. */
+  told(text: string): void;
   /** The row's own line in the list, to focus once the dialog closes. */
   closed(key: string): void;
 }
@@ -345,23 +347,47 @@ class InventoryRecordDialog {
   }
 
   /** After a triage or review decision the next record of the queue opens. */
-  private advance(key: string) {
+  private advance(key: string, said: string, undo?: {label: string; onClick: () => void}) {
+    const next = this.following(key);
+    if (!next && !this.live().includes(key)) {
+      // The queue is over and the record left the inventory with its answer: there is nothing left to
+      // show here, and the outcome is told over the list.
+      this.shell?.dialog.close();
+      this.host.told(said);
+      return;
+    }
+    if (next) this.show(next);
+    else this.render();
+    this.shell?.showResult(said, undo);
+  }
+
+  /** The next record of the queue nobody answered yet, once this one is answered or left. */
+  private following(key: string) {
     this.handled.add(key);
-    const live = this.live();
-    const next = live.slice(live.indexOf(key) + 1).find(candidate => !this.handled.has(candidate));
-    if (next) {
-      this.key = next;
-      this.render();
-      this.shell?.focusTitle();
-    } else this.render();
+    // A record that left with its answer is no longer among the live ones: its place in the queue remains.
+    const live = new Set(this.live());
+    return this.queue.slice(this.queue.indexOf(key) + 1).find(candidate => live.has(candidate) && !this.handled.has(candidate));
+  }
+
+  private show(key: string) {
+    this.key = key;
+    this.render();
+    this.shell?.focusTitle();
+  }
+
+  /** A question left for later: the next record of the queue, which has one. */
+  private later(key: string) {
+    const next = this.following(key);
+    if (next) this.show(next);
   }
 
   /** The device of a record was removed from its own window: the next record of the queue takes its place, or the dialog closes. */
   gone(key: string) {
     if (!this.shell?.open || key !== this.key) return;
-    const live = this.live();
     this.staged.delete(key);
-    if (live.slice(live.indexOf(key) + 1).some(candidate => !this.handled.has(candidate))) this.advance(key);
+    const next = this.following(key);
+    // The window of the removal has told the outcome already.
+    if (next) this.show(next);
     else this.shell.dialog.close();
   }
 
@@ -407,13 +433,12 @@ class InventoryRecordDialog {
     const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
     shell.setActions([
       // Later: the question stays in the review queue.
-      {label: k.later, kind: "secondary", onClick: () => { staged.known = undefined; if (last) shell.requestClose(); else this.advance(row.key); }},
+      {label: k.later, kind: "secondary", onClick: () => { staged.known = undefined; if (last) shell.requestClose(); else this.later(row.key); }},
       {label: m.record.save, kind: "primary", disabled: !staged.known, onClick: () => void this.send(
         () => this.host.answerKnown(row, staged.known === "same"), () => {
           if (staged.known === "other") { staged.known = undefined; this.render(); shell.focusTitle(); return; }
           this.staged.delete(row.key);
-          this.advance(row.key);
-          this.shell?.showResult(k.done.replace("{name}", known.name));
+          this.advance(row.key, k.done.replace("{name}", known.name));
         })},
     ], staged.known ? "" : k.nothing_chosen);
   }
@@ -434,7 +459,8 @@ class InventoryRecordDialog {
     if (near) {
       shell.showBanner("info", r.interface_title.replace("{name}", near.name), r.interface_text,
         {label: r.interface_action, onClick: () => void this.send(
-          {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key))});
+          {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key,
+            r.associated.replace("{name}", macLike(row.name) ? r.unidentified : row.name).replace("{target}", near.name)))});
     } else shell.clearBanner();
     const choices = document.createElement("fieldset");
     choices.className = "nc-choices";
@@ -525,8 +551,7 @@ class InventoryRecordDialog {
             : r.added.replace("{name}", display);
           console.info("[ha_network_center] Triaged an inventory device: fate=%s", staged.fate);
           this.staged.delete(row.key);
-          this.advance(row.key);
-          this.shell?.showResult(text);
+          this.advance(row.key, text);
         });
       },
     }]);
@@ -622,9 +647,10 @@ class InventoryRecordDialog {
           this.render();
         });
         // Another report of the same owner keeps the record open on it.
-        if (this.pendingReports(this.row(row.key) ?? row).length) this.render();
-        else this.advance(row.key);
-        this.shell?.showResult(text, {label: r.undo, onClick: undo});
+        if (this.pendingReports(this.row(row.key) ?? row).length) {
+          this.render();
+          this.shell?.showResult(text, {label: r.undo, onClick: undo});
+        } else this.advance(row.key, text, {label: r.undo, onClick: undo});
       });
     };
     shell.setActions([

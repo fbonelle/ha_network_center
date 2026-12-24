@@ -65,11 +65,17 @@ def _bare(name: Any) -> str:
 def hardware_identity(hass: HomeAssistant, device: Any) -> dict[str, str]:
     """The manufacturer and the model a registry device states, as read.
 
-    A child device carries none. The device of a supervision tool says nothing of either (``names_its_tool``).
+    A child device carries none. The device of a supervision tool says nothing of either (``names_its_tool``),
+    nor do the devices of this integration, which repeat what its own records say.
     """
-    if isinstance(device, dr.ChildDeviceEntry) or names_its_tool(hass, device):
+    if isinstance(device, dr.ChildDeviceEntry) or is_own_device(device) or names_its_tool(hass, device):
         return {}
     return {field: value for field in ("manufacturer", "model") if isinstance(value := getattr(device, field, None), str) and value.strip()}
+
+
+def is_own_device(device: Any) -> bool:
+    """Whether this integration registered the device, for one of its own records."""
+    return any(identifier[0] == DOMAIN for identifier in device.identifiers)
 
 
 def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collection[str] | None = None) -> set[str]:
@@ -79,8 +85,11 @@ def device_macs(device: Any, hass: HomeAssistant | None = None, disabled: Collec
     (MQTT discovery rarely fills the registry connections) contributes that address too,
     unless the MQTT source is turned off for this integration. A caller that already holds
     the turned-off sources passes them as ``disabled``; otherwise they are read from the entry.
+
+    The devices of this integration give none: they repeat the addresses of its own records,
+    and must never count as another source that saw them.
     """
-    if isinstance(device, dr.ChildDeviceEntry):
+    if isinstance(device, dr.ChildDeviceEntry) or is_own_device(device):
         return set()
     macs = {dr.format_mac(value) for kind, value in device.connections
             if kind == dr.CONNECTION_NETWORK_MAC}

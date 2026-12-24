@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.14
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.15
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -60,7 +60,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-The image is published under two tags. Its exact version (`2026.12.3.14`) is the one
+The image is published under two tags. Its exact version (`2026.12.3.15`) is the one
 qualified with the integration of the same number: use it to stay on a version you chose, and
 change it when you update the integration. `latest` follows the highest version released: use
 it to follow the releases without editing the file. A listener and an integration
@@ -114,7 +114,7 @@ broker.
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on the host of the broker itself, to avoid across a network you do not control. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
-| `AWAY_AFTER_SECONDS` | `300` | A client not heard for this long is away (30–86,400). |
+| `AWAY_AFTER_SECONDS` | `900` | A client not heard for this long is away (30–86,400). The card listens to each channel in turn and many devices talk every few minutes only: a shorter delay turns them away while they are there. |
 | `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). The listener keeps at most 512 clients: beyond, the one away for the longest leaves first. |
 | `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
 | `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. The **Log level** entity of the listener changes it while it runs. See [Reading the log](#reading-the-log). |
@@ -134,7 +134,7 @@ fact: the fact in words, then its counts as `key=value`.
 A start, at `INFO`:
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.14 starting: language=en away_after=300s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.15 starting: language=en away_after=900s dwell=250ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0

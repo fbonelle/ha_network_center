@@ -49,7 +49,7 @@ Vu pour la première fois à 15:16
 | --- | --- |
 | Nom, dans le titre | Le nom donné dans Home Assistant, sinon celui que l’appareil annonce à une sonde, sinon son nom d’hôte, son fabricant ou son adresse MAC |
 | Fabricant et modèle | Le registre de Home Assistant, un routeur, SNMP, sinon le fabricant du préfixe de l’adresse MAC |
-| Câble ou Wi-Fi, borne, réseau | Le routeur qui liste l’appareil, complété par l’[écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi) si vous en avez un |
+| Wi-Fi, borne, réseau | Le routeur qui liste l’appareil, complété par l’[écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi) si vous en avez un. Un câble n’est pas annoncé : un routeur dit aussi « filaire » des clients Wi-Fi d’une borne extérieure à son maillage |
 | Sans doute une interface de… | Une adresse MAC voisine de celle d’un routeur, d’un switch ou d’une borne que vous avez configurés |
 | Adresse MAC privée | L’adresse a été choisie par l’appareil, comme le font les téléphones : c’est peut-être un appareil que vous connaissez déjà |
 | Probablement …, déjà connu | L’appareil porte le nom d’un de vos équipements, que rien ne voit en ce moment (voir [Un téléphone qui change d’adresse MAC](#un-téléphone-qui-change-dadresse-mac)) |

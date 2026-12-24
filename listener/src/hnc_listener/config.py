@@ -110,7 +110,9 @@ def load(env: Mapping[str, str] | None = None) -> Config:
     ca_file = text("MQTT_CA_FILE")
     if ca_file and not Path(ca_file).is_file():
         raise ConfigError("MQTT_CA_FILE cannot be read")
-    away = number("AWAY_AFTER_SECONDS", 300, 30, 86_400)
+    # Hopping between channels, the card hears each radio a fraction of the time, and many
+    # devices talk every few minutes only: a shorter silence is seldom a departure.
+    away = number("AWAY_AFTER_SECONDS", 900, 30, 86_400)
     forget = number("FORGET_AFTER_DAYS", 7, 1, 365) * 86_400
     return Config(
         interface=interface,

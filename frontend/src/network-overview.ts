@@ -318,7 +318,7 @@ class NetworkOverview {
     // The access points, then what needs attention. On a narrow view what needs attention
     // comes first (see the styles).
     page.append(points, watch);
-    host.replaceChildren(page);
+    replaceInPlace(host, page, ".overview-watch-lines");
   }
 
   private watchItem(kind: string, icon: string | null | undefined, health: string, title: string, text: string,

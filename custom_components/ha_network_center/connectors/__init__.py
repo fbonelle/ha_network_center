@@ -5,12 +5,12 @@ An integration that follows the conventions needs no file. To add one, see ``doc
 
 from __future__ import annotations
 
-from . import fritz, glances, nmap_tracker, nut, ping, speedtestdotnet, tplink_router, unifi, upnp, uptime_kuma
+from . import fritz, glances, livebox, nmap_tracker, nut, ping, speedtestdotnet, tplink_router, unifi, upnp, uptime_kuma
 from .base import Connector
 
 # One line per connector: the list is explicit because reading the folder would block Home Assistant.
 CONNECTORS: dict[str, Connector] = {module.CONNECTOR.domain: module.CONNECTOR for module in (
-    fritz, glances, nmap_tracker, nut, ping, speedtestdotnet, tplink_router, unifi, upnp, uptime_kuma,
+    fritz, glances, livebox, nmap_tracker, nut, ping, speedtestdotnet, tplink_router, unifi, upnp, uptime_kuma,
 )}
 # An integration without a file: everything about it is read by the common words.
 PLAIN = Connector(domain="", name="")

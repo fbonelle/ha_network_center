@@ -99,8 +99,8 @@ class SettingLineTests(unittest.IsolatedAsyncioTestCase):
         entry = SimpleNamespace(entry_id="test", options={"listener_radios": {"020000000001": "02:00:00:00:00:0b"}}, data={},
                                 runtime_data=SimpleNamespace(settings_seen=before, topology=topology))
         devices = MagicMock()
-        devices.async_get_device = lambda identifiers: (
-            SimpleNamespace(name_by_user=None, name="Attic listener") if identifiers == {("mqtt", "hnc_listener_020000000001")} else None)
+        kept = {("mqtt", "hnc_listener_020000000001"): SimpleNamespace(name_by_user=None, name="Attic listener")}
+        devices.async_get_devices = lambda identifiers: [kept[key] for key in identifiers if key in kept]
         with patch.object(integration, "record_change") as record, patch.object(integration.dr, "async_get", return_value=devices):
             integration._tell_settings(MagicMock(), entry)
             entry.options = {}

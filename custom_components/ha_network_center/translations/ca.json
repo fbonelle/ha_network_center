@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Topologia de xarxa",
+        "name": "Xarxa local",
         "state": {
           "ok": "Operativa",
           "unknown": "Desconegut",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Incidències actives de la xarxa"
+        "name": "Incidències actives"
       },
       "wan_status": {
-        "name": "Estat d’Internet (WAN)",
+        "name": "Accés a Internet",
         "state": {
           "online": "Disponible",
           "offline": "Caiguda",
@@ -191,7 +191,7 @@
         "name": "Manteniment"
       },
       "lan_maintenance": {
-        "name": "Manteniment de la xarxa"
+        "name": "Manteniment"
       },
       "automatic_discovery": {
         "name": "Detecció automàtica"
@@ -305,9 +305,6 @@
     },
     "new_device_model": {
       "message": "Model: {model}"
-    },
-    "new_device_wired": {
-      "message": "Cable"
     },
     "new_device_router": {
       "message": "vist per {router}"
@@ -434,6 +431,15 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Aquest dispositiu reuneix el que afecta tota la xarxa. S’elimina amb la integració."
+    },
+    "remove_device_busy": {
+      "message": "Centre de xarxa està escrivint un altre canvi. Torneu-ho a provar d’aquí a un moment."
+    },
+    "remove_device_needed": {
+      "message": "Altres equips depenen d’aquest, o la xarxa s’observa des d’ell. Elimineu-lo a Centre de xarxa, que pregunta què passa amb la resta."
     }
   },
   "options": {

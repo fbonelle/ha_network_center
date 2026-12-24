@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Topologie réseau",
+        "name": "Réseau local",
         "state": {
           "ok": "Opérationnel",
           "unknown": "Inconnu",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Incidents actifs du réseau"
+        "name": "Incidents actifs"
       },
       "wan_status": {
-        "name": "État Internet (WAN)",
+        "name": "Accès Internet",
         "state": {
           "online": "Disponible",
           "offline": "Coupé",
@@ -191,7 +191,7 @@
         "name": "Maintenance"
       },
       "lan_maintenance": {
-        "name": "Maintenance du réseau"
+        "name": "Maintenance"
       },
       "automatic_discovery": {
         "name": "Découverte automatique"
@@ -305,9 +305,6 @@
     },
     "new_device_model": {
       "message": "Modèle : {model}"
-    },
-    "new_device_wired": {
-      "message": "Câble"
     },
     "new_device_router": {
       "message": "vu par {router}"
@@ -434,6 +431,15 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Cet appareil porte ce qui concerne tout le réseau. Il part avec l’intégration."
+    },
+    "remove_device_busy": {
+      "message": "Centre réseau est en train d’écrire un autre changement. Réessayez dans un instant."
+    },
+    "remove_device_needed": {
+      "message": "D’autres équipements dépendent de celui-ci, ou le réseau est observé depuis lui. Supprimez-le dans Centre réseau, qui demande ce que devient le reste."
     }
   },
   "options": {

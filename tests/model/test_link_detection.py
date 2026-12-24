@@ -8,6 +8,8 @@ from unittest import TestCase
 from unittest.mock import MagicMock
 from uuid import UUID
 
+from homeassistant.core import State
+
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.equipment_edits import edited_record
 from custom_components.ha_network_center.model.link_detection import current_link, detected_payload
@@ -299,6 +301,44 @@ class BridgedCableTests(TestCase):
         current.wifi[PHONE.node_id].update(reported_medium=None, wifi_issues=[], wifi_evidence={})
         Runtime._set_aside_bridged_wired(banded, current, 2000, None)
         self.assertEqual(banded.radio_seen.get(PHONE.node_id), (PHONE.router_tracker, 2000))
+
+    def test_an_address_a_listener_heard_on_a_radio_is_never_on_a_cable(self):
+        # The router sees the clients of an access point outside its mesh through that access point's
+        # cable, and never says anything else of them: only the listener knows.
+        mac, client = "02:00:5e:10:00:21", PHONE.node_id
+        def heard(address=mac, at=1000.0, followed=mac, **values):
+            coordinator = bridged_runtime()
+            coordinator.source_states = {PHONE.router_tracker: State(PHONE.router_tracker, "home", {"connection": "wired", "mac": followed})}
+            current = cable_report(radio_macs={client: {address: at}}, **values)
+            Runtime._set_aside_bridged_wired(coordinator, current, 2000, None)
+            Runtime._detect_links(coordinator, current, 2000)
+            return coordinator, current
+        # Heard last twenty minutes ago (a device that talks rarely): the last known link, dated from that frame.
+        coordinator, current = heard(left_radios={client: (str(ROUTER.node_id), 1000.0, 2.4)})
+        info = current.wifi[client]
+        self.assertEqual((info["reported_medium"], info["bridged_wired"], info["wifi_issues"]), ("wifi", True, []))
+        self.assertEqual(coordinator.radio_seen, {client: (PHONE.router_tracker, 1000.0)})
+        self.assertEqual(current.detected_links[client][:3], ("wifi", "last_known", 1000.0))
+        # Heard now: a radio describes the link now.
+        _, now = heard(at=2000, estimated_wifi={client: str(ROUTER.node_id)}, wifi_bands={client: (2.4, "listener")})
+        self.assertEqual(now.detected_links[client], ("wifi", "radio", None, None))
+        # The address of another interface (a laptop's Wi-Fi beside its dock), or one its tracker does not give, proves nothing.
+        for followed in ("02:00:5e:10:00:22", None, 5, "not an address"):
+            with self.subTest(followed=followed):
+                coordinator, current = heard(followed=followed)
+                self.assertEqual(current.wifi[client]["reported_medium"], "wired")
+                self.assertEqual(coordinator.radio_seen, {})
+
+    def test_a_link_nothing_reads_any_more_is_the_last_one_a_listener_heard(self):
+        coordinator, client = bridged_runtime(), PHONE.node_id
+        first = readings(left_radios={client: (str(ROUTER.node_id), 1000.0, 5.0)})
+        Runtime._detect_links(coordinator, first, 2000)
+        self.assertEqual(first.detected_links[client], ("wifi", "last_known", 1000.0, 5.0), "a device only the listener ever described")
+        coordinator.maintenance_store.async_delay_save.assert_called_once()
+        coordinator.last_link[client] = ("wired", 1500.0, None)
+        older = readings(left_radios={client: (str(ROUTER.node_id), 1000.0, 5.0)})
+        Runtime._detect_links(coordinator, older, 2000)
+        self.assertEqual(older.detected_links[client], ("wired", "last_known", 1500.0, None), "a later reading stays")
 
     def test_the_memory_belongs_to_one_tracker_and_lasts_last_radio_days(self):
         keep = DEFAULTS[LAST_RADIO_DAYS] * DAY

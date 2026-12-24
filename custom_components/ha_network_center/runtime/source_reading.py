@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -19,8 +20,9 @@ from ..const import (
 from ..model.attachment import serving_router
 from ..model.models import Node
 from ..model.refresh_readings import RefreshReadings
+from ..model.thresholds import LAST_RADIO_DAYS
 from ..sources.link_quality import link_sources, read_link_from
-from ..sources.listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios
+from ..sources.listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios, last_heard
 from ..sources.measurements import measurement
 from ..sources.network_sources import NetworkSources, client_band, tracker_connector
 from ..sources.presence import read_connectivity, read_trackers, tracker_silence
@@ -39,6 +41,12 @@ _LOGGER = logging.getLogger(__name__)
 # Equipment a listener never places: it carries clients, it is not one.
 INFRASTRUCTURE_TYPES = frozenset({"router", "gateway", "switch", "access_point"})
 
+
+
+def _never_placed(topology: Topology, node: Node) -> bool:
+    """Whether a listener never says where an equipment is: the backbone, and one declared on a cable."""
+    return (node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
+            or bool(topology.children[node.node_id]))
 
 
 def _heard_band(node: Node, readings: RefreshReadings, latest: Heard) -> None:
@@ -100,11 +108,16 @@ class SourceReading:
         self._read_wan(now)
         observer_root = self.topology.roots.get(self.observer_id) if self.observer_id else None
         heard: dict[str, Heard] = {}
+        left: dict[str, Heard] = {}
         said: dict[str, dict[str, Any]] = {}
         if LISTENER_SOURCE not in self.source_states.disabled:
             index = self.listener_cache.get(entities)
             radios = self.topology.declared_radios.radios
             heard = heard_clients(index, self.source_states, radios)
+            # Older than the last access point is kept for, what was heard says nothing any more.
+            oldest = now - self.thresholds[LAST_RADIO_DAYS] * 86400
+            left = {mac: found for mac, found in last_heard(index, self.source_states, radios, now).items()
+                    if mac not in heard and found.at > oldest}
             said = client_capabilities(index, self.source_states)
             readings.heard_radios = heard_radios(index, self.source_states, radios)
         for node in self.topology.nodes.values():
@@ -112,10 +125,8 @@ class SourceReading:
             # What the device said it can do, from the address it joined with: the latest, were it heard with two.
             if said and (told := [said[mac] for mac in node.mac_addresses if mac in said]):
                 readings.wifi_capabilities[node.node_id] = max(told, key=lambda item: item["at"])
-            if heard and (frames := [found for mac in node.mac_addresses if (found := heard.get(mac))]):
-                latest = max(frames, key=lambda item: item.at)
-                readings.heard_bssids[node.node_id] = latest.bssid
-                self._place_heard(node, readings, latest)
+            if heard or left:
+                self._read_heard(node, readings, heard, left, now)
             self._read_node(node, readings, entities, now, observer_root)
         # Before anything reads the medium a router reports: a Wi-Fi interface on a cable is
         # seen through a bridge.
@@ -132,7 +143,7 @@ class SourceReading:
         if node.router_tracker or node.bssid_entity:
             readings.wifi_bands[node.node_id] = self.network_sources.band(node, self.source_states, now, entities)
         if not (node.parent_id or node.is_root) and (node.router_tracker or node.bssid_entity):
-            network, radio = self.network_sources.attachment(node, self.source_states, entities, now)
+            network, radio = self.network_sources.attachment(node, self.source_states, entities, now, readings.devices)
             # A client its tracker no longer reports stays on the network of the router declared
             # for that tracker: it is absent, not unattached, and is placed when it comes back.
             if not network and node.router_tracker and node.tracker_router_id:
@@ -161,6 +172,21 @@ class SourceReading:
                 if (ap := associations.get(node.node_id)) and serving_router(self.topology, UUID(ap)) != node.assigned_router_id:
                     associations.pop(node.node_id)
 
+    def _read_heard(self, node: Node, readings: RefreshReadings, heard: Mapping[str, Heard],
+                    left: Mapping[str, Heard], now: float) -> None:
+        """What the listeners hear of one equipment, or heard last once none hears it any more."""
+        frames = {mac: found for mac in node.mac_addresses if (found := heard.get(mac))}
+        gone = {mac: found for mac in node.mac_addresses if (found := left.get(mac))}
+        if frames or gone:
+            readings.radio_macs[node.node_id] = {**{mac: found.at for mac, found in gone.items()}, **dict.fromkeys(frames, now)}
+        if frames:
+            latest = max(frames.values(), key=lambda item: item.at)
+            readings.heard_bssids[node.node_id] = latest.bssid
+            self._place_heard(node, readings, latest)
+        elif gone and not (node.parent_id or _never_placed(self.topology, node)):
+            latest = max(gone.values(), key=lambda item: item.at)
+            readings.left_radios[node.node_id] = (self.topology.declared_radios.radios[latest.bssid], latest.at, latest.band_ghz)
+
     def _place_heard(self, node: Node, readings: RefreshReadings, latest: Heard) -> None:
         """Place a client a Wi-Fi listener hears with a declared BSSID under that access point.
 
@@ -176,8 +202,7 @@ class SourceReading:
         already declared, or named by a source, under the access point the listener hears it
         with takes that band too, although the listener places nothing then.
         """
-        if (node.is_root or node.link == "wired" or node.node_type in INFRASTRUCTURE_TYPES
-                or self.topology.children[node.node_id]):
+        if _never_placed(self.topology, node):
             return
         access_point = self.topology.declared_radios.radios.get(latest.bssid)
         if access_point is None:

@@ -258,7 +258,7 @@ class Schema(unittest.TestCase):
 class Settings(unittest.TestCase):
     def test_defaults(self) -> None:
         config = load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"})
-        self.assertEqual((config.mqtt_port, config.away_after, config.forget_after, config.dwell), (1883, 300.0, 604_800.0, 0.25))
+        self.assertEqual((config.mqtt_port, config.away_after, config.forget_after, config.dwell), (1883, 900.0, 604_800.0, 0.25))
         self.assertFalse(config.mqtt_tls)
 
     def test_password_file(self) -> None:
@@ -407,7 +407,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
             for change in [*s._tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -57), moment), *s._tracker.tick(moment)]:
                 await s._publish_change(change)
         self.assertEqual(len(broker.published), sent, "a client that stays where it is publishes nothing")
-        for change in s._tracker.tick(now[0] + 540):
+        for change in s._tracker.tick(now[0] + 240 + s._config.away_after):
             await s._publish_change(change)
         self.assertEqual(broker.last(f"{client_base}/state"), "not_home")
         self.assertEqual(json.loads(broker.last(f"{client_base}/attributes") or "{}")["last_seen_ts"], now[0] + 240)

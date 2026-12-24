@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
 from unittest import TestCase
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 from zipfile import ZipFile
 
@@ -25,6 +26,7 @@ from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import __version__
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, floor_registry as fr, label_registry as lr
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -581,6 +583,8 @@ async def verify_addresses(request, entry, client):
     await verify_alert_settings(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
+    await verify_connected_through(hass, entry)
+    await verify_device_pages(hass, entry)
     await hass.async_block_till_done()
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
     # Acknowledging a change that is not listed changes nothing.
@@ -594,6 +598,7 @@ async def verify_joined_reports(request, hass, entry):
     from homeassistant.loader import async_get_integration
 
     from custom_components.ha_network_center.model.topology import parse_nodes
+    from custom_components.ha_network_center.model.models import node_identifier
     from custom_components.ha_network_center.sources.registry import names_its_tool
     registry = dr.async_get(hass)
     before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
@@ -628,22 +633,198 @@ async def verify_joined_reports(request, hass, entry):
     assert record["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"] and record["inventory_entities"] == ["presence"], record
     joined, = (await listed()).values()
     assert joined["node"] == target["node_id"] and len(joined["reports"]) == 2, joined
-    for device in (phone, *watched):
+    # The device of the record declares its addresses: Home Assistant lists it with those the other
+    # integrations have for the same hardware, by the rule of its own command, and no reading counts it as a report.
+    registry.async_remove_device(phone.id)
+    entry.runtime_data.update_topology(parse_nodes(entry.data["nodes"]), entry.runtime_data.observer_id)
+    await entry.runtime_data.node_entities.wait()
+    identifier = (DOMAIN, node_identifier(entry.entry_id, UUID(target["node_id"])))
+    own = registry.async_get_device_by_identifier(identifier, entry.entry_id)
+    assert own.connections == {("mac", value) for value in record["mac_addresses"]}, own.connections
+    linked = registry.async_get_devices(identifiers=own.identifiers, connections=own.connections)
+    assert {device.id for device in linked} == {own.id, *(device.id for device in watched)}, linked
+    rows = (await request("network_inventory"))["result"]["rows"]
+    assert own.id not in str(rows), "the integration read its own device as a source"
+    for device in watched:
         registry.async_remove_device(device.id)
     for item in others:
         del hass.config_entries._entries[item.entry_id]
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
     entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+    # What Home Assistant keeps of the device of a removed record holds no address.
+    await entry.runtime_data.node_entities.wait()
+    assert registry.async_get(own.id) is None
+    assert not any(value in str(device.connections) for device in registry._deleted_devices.values() for value in record["mac_addresses"]
+                   if identifier in device.identifiers)
+
+
+async def verify_connected_through(hass, entry):
+    """A client its box lists takes that tracker, and the repeater Home Assistant says it is connected through."""
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    runtime, registry, entities = entry.runtime_data, dr.async_get(hass), er.async_get(hass)
+    before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
+    box, repeater, tablet = (f"00000000-0000-4000-8000-0000000000d{number}" for number in range(1, 4))
+    other = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain="livebox", entry_id="synthetic_livebox", minor_version=1,
+                        options={}, source="user", subentries_data=None, title="Synthetic box", unique_id=None, version=1,
+                        state=ConfigEntryState.LOADED)
+    hass.config_entries._entries[other.entry_id] = other
+    top = registry.async_get_or_create(config_entry_id=other.entry_id, identifiers={("livebox", "box")}, name="Synthetic box")
+    point = registry.async_get_or_create(config_entry_id=other.entry_id, identifiers={("livebox", "repeater")}, name="Synthetic repeater",
+                                         connections={("mac", "02:00:00:00:04:02")}, via_device_id=top.id)
+    client = registry.async_get_or_create(config_entry_id=other.entry_id, identifiers={("livebox", "tablet")}, name="Synthetic tablet",
+                                          connections={("mac", "02:00:00:00:04:03")}, via_device_id=top.id)
+    tracker = entities.async_get_or_create("device_tracker", "livebox", "tablet", config_entry=other, device_id=client.id,
+                                           suggested_object_id="synthetic_tablet").entity_id
+
+    def listed():
+        hass.states.async_set(tracker, "home", {"source_type": "router", "connection": "wifi", "frequency_band": "2.4GHz",
+                                                "mac": "02:00:00:00:04:03"}, force_update=True)
+    listed()
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": box, "name": "Synthetic box", "node_type": "gateway", "is_root": True, "device_id": top.id},
+        {"node_id": repeater, "name": "Synthetic hall", "node_type": "access_point", "parent_id": box, "mac_addresses": ["02:00:00:00:04:02"]},
+        {"node_id": tablet, "name": "Synthetic tablet", "mac_addresses": ["02:00:00:00:04:03"]}]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+    await runtime.address_monitor.run()
+    await hass.async_block_till_done()
+    record = next(record for record in entry.data["nodes"] if record["node_id"] == tablet)
+    assert (record.get("router_tracker"), record.get("tracker_router_id"), record.get("link")) == (tracker, box, None), record
+
+    def row():
+        listed()
+        runtime.refresh()
+        return next(node for node in runtime.snapshot["nodes"] if node["node_id"] == tablet)
+    # The box names itself while it does not know: nothing is concluded. Then it names the repeater, and is silent again.
+    found = row()
+    assert (found["observed_wifi_parent_id"], found["network_router_id"], found["last_wifi_parent_id"]) == (None, box, None), found
+    registry.async_update_device(client.id, via_device_id=point.id)
+    found = row()
+    assert (found["observed_wifi_parent_id"], found["detected_link"], found["wifi_band_ghz"]) == (repeater, "wifi", 2.4), found
+    registry.async_update_device(client.id, via_device_id=top.id)
+    found = row()
+    assert (found["observed_wifi_parent_id"], found["last_wifi_parent_id"]) == (None, repeater), found
+    await verify_heard_last(hass, runtime, entry, other, row, (box, repeater, tablet), tracker)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    entities.async_clear_config_entry(other.entry_id)
+    registry.async_clear_config_entry(other.entry_id)
+    hass.config_entries._entries.pop(other.entry_id)
+    hass.states.async_remove(tracker)
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+
+
+async def verify_heard_last(hass, runtime, entry, other, row, nodes, tracker):
+    """A client of an access point outside the mesh: "wired" for its router, on Wi-Fi for a listener, even once it is silent."""
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    entities, (box, _repeater, tablet) = er.async_get(hass), nodes
+    prefix, bssid, mac = "hnc_listener_02005e000001_", "02:00:00:00:04:22", "02:00:00:00:04:03"
+    status, heard = (entities.async_get_or_create(domain, "mqtt", prefix + leaf, config_entry=other, suggested_object_id=f"synthetic_{leaf}").entity_id
+                     for domain, leaf in (("sensor", "status"), ("device_tracker", "client_020000000403")))
+    point = {"node_id": "00000000-0000-4000-8000-0000000000d4", "name": "Synthetic garage", "node_type": "access_point", "parent_id": box,
+             "mac_addresses": ["02:00:00:00:04:21"], "wifi_radios": [{"band_ghz": 2.4, "networks": [{"ssid": "Synthetic-Garage", "bssid": bssid}]}]}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*entry.data["nodes"], point]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    runtime.listener_cache = type(runtime.listener_cache)()
+    hass.states.async_set(status, "listening", {"supported_bands": ["2.4", "5"]})
+    seen = time() - 60
+
+    def reading(state, **attributes):
+        hass.states.async_set(heard, state, {"source_type": "router", "mac": mac, "bssid": bssid, "band": "2.4", "last_seen_ts": seen, **attributes})
+        row()
+        # The router lists it on one of its ports, as it does every client of that access point.
+        hass.states.async_set(tracker, "home", {"source_type": "router", "connection": "ethernet", "frequency_band": "Wired", "mac": mac}, force_update=True)
+        runtime.refresh()
+        return next(node for node in runtime.snapshot["nodes"] if node["node_id"] == tablet)
+    found = reading("home")
+    assert (found["estimated_wifi_parent_id"], found["estimated_wifi_source"], found["reported_medium"], found["detected_link_source"]) == (
+        point["node_id"], "listener", "wifi", "radio"), found
+    found = reading("not_home")
+    assert (found["estimated_wifi_parent_id"], found["last_wifi_parent_id"], round(found["last_wifi_at"])) == (None, point["node_id"], round(seen)), found
+    assert (found["detected_link"], found["detected_link_source"], found["reported_medium"]) == ("wifi", "last_known", "wifi"), found
+    for entity_id in (status, heard):
+        entities.async_remove(entity_id)
+        hass.states.async_remove(entity_id)
+    runtime.listener_cache = type(runtime.listener_cache)()
+
+
+async def verify_device_pages(hass, entry):
+    """What Home Assistant offers on the page of a device: who made it, its room, its name, its diagnostics, its removal."""
+    from homeassistant.components.config.device_registry import _async_remove_device
+
+    from custom_components.ha_network_center.diagnostics import async_get_device_diagnostics
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    runtime, registry, entities = entry.runtime_data, dr.async_get(hass), er.async_get(hass)
+    before, options, observer = [dict(record) for record in entry.data["nodes"]], dict(entry.options), entry.data.get("observer_node_id")
+    # What concerns the whole network has a device of its own, under the name of the integration.
+    network = registry.async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+    assert network.name == "Network Center" and network.entry_type == dr.DeviceEntryType.SERVICE and network.sw_version, network
+    general = {entity.entity_id for entity in er.async_entries_for_device(entities, network.id)}
+    assert {"sensor.ha_network_center", "sensor.ha_network_center_wan", "event.ha_network_center_network_changes",
+            "switch.ha_network_center_maintenance", "switch.ha_network_center_address_sweep"} <= general, general
+    assert not [entity.entity_id for entity in er.async_entries_for_config_entry(entities, entry.entry_id) if entity.device_id is None]
+    assert hass.states.get("sensor.ha_network_center").attributes["friendly_name"] == "Network Center Local network"
+    carrier, carried = "00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": carrier, "name": "Synthetic shelf", "is_root": True, "mac_addresses": ["02:00:00:00:03:01"]},
+        {"node_id": carried, "name": "Synthetic lamp", "parent_id": carrier, "mac_addresses": ["02:00:00:00:03:02"]}]},
+        options={**options, "identity_profiles": {carried: {"manufacturer": "Example Works", "model": "EX-1"}}})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+    runtime.refresh()
+
+    def page(node):
+        return registry.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_{node}"), entry.entry_id)
+    lamp = page(carried)
+    assert (lamp.manufacturer, lamp.model) == ("Example Works", "EX-1"), lamp
+    assert lamp.configuration_url == f"homeassistant://ha_network_center?view=topology&equipment={carried}"
+    # A name and a room chosen on that page become those of the record.
+    room = ar.async_get(hass).async_create("Synthetic attic")
+    registry.async_update_device(lamp.id, name_by_user="Synthetic lantern", area_id=room.id)
+    await hass.async_block_till_done()
+    await runtime.registry_lifecycle.pending
+    await runtime.node_entities.wait()
+    record = next(record for record in entry.data["nodes"] if record["node_id"] == carried)
+    assert (record["name"], record["area_id"]) == ("Synthetic lantern", room.id), record
+    lamp = page(carried)
+    assert (lamp.name, lamp.name_by_user, lamp.area_id) == ("Synthetic lantern", None, room.id), lamp
+    told = await async_get_device_diagnostics(hass, entry, lamp)
+    assert told["known"] and not [name for name in ("Synthetic", "02:00", carried, carrier) if name in str(told)], told
+    # Home Assistant removes from that page an equipment nothing depends on, and refuses the others with a reason.
+    assert entry.supports_remove_device
+    for refused in (network, page(carrier)):
+        try:
+            await _async_remove_device(hass, MagicMock(), {"id": 1, "device_id": refused.id})
+        except HomeAssistantError as err:
+            assert "Network Center" in str(err) or "integration" in str(err), err
+        else:
+            raise AssertionError("A device others depend on was removed")
+        assert registry.async_get(refused.id) is not None
+    answered = MagicMock()
+    await _async_remove_device(hass, answered, {"id": 1, "device_id": lamp.id})
+    answered.send_message.assert_called_once()
+    assert page(carried) is None and carried not in str(entry.data["nodes"]) and carried not in str(entry.options.get("identity_profiles"))
+    (trace,) = [kept for kept in registry._deleted_devices.values() if kept.id == lamp.id]
+    assert (trace.connections, trace.name_by_user, trace.area_id) == (set(), None, None), trace
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before, "observer_node_id": observer}, options=options)
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
 
 
 async def verify_native_localization(hass):
     names = {
-        "en": "Network Center", "fr": "Topologie réseau", "es": "Topología de red",
-        "it": "Topologia di rete", "de": "Netzwerktopologie", "ca": "Topologia de xarxa",
-        "nl": "Netwerktopologie",
-        "pl": "Centrum sieci", "pt-BR": "Central de rede", "hu": "Hálózati központ",
-        "ro": "Centru de rețea", "sv": "Nätverkscenter", "cs": "Centrum sítě",
-        "da": "Netværkscenter", "nb": "Nettverkssenter", "fi": "Verkkokeskus", "uk": "Центр мережі",
+        "en": "Local network", "fr": "Réseau local", "es": "Red local", "it": "Rete locale",
+        "de": "Lokales Netzwerk", "ca": "Xarxa local", "nl": "Lokaal netwerk", "pl": "Sieć lokalna",
+        "pt-BR": "Rede local", "hu": "Helyi hálózat", "ro": "Rețea locală", "sv": "Lokalt nätverk",
+        "cs": "Místní síť", "da": "Lokalt netværk", "nb": "Lokalt nettverk", "fi": "Lähiverkko",
+        "uk": "Локальна мережа",
     }
     from custom_components.ha_network_center.const import CATALOG_LANGUAGES
     assert set(names) == {"en", *CATALOG_LANGUAGES}

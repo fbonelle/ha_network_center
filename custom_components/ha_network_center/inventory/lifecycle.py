@@ -16,15 +16,19 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
-from ..const import ACCESS_POINTS_LEFT, DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from ..const import ACCESS_POINTS_LEFT, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
+from ..sources.registry import is_own_device
 from ..sources.wan import WAN_FIELDS, WAN_LINE
 from ..storage.journal import record_change
 from .discovery import EXCLUDED_DEVICES
 from .network_inventory import adopt_router_tracker
+from .own_devices import USER_FIELDS, Given, adopt_user_changes
 
 if TYPE_CHECKING:
+    from uuid import UUID
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -67,7 +71,7 @@ def replacement_device(registry: dr.DeviceRegistry, record: Mapping[str, Any], l
     macs = set(record.get("mac_addresses", ()))
     owners = [device for device in registry.devices
               if device.id not in linked and not device.disabled_by
-              and not any(domain == DOMAIN for domain, _ in device.identifiers)
+              and not is_own_device(device)
               and any(kind == dr.CONNECTION_NETWORK_MAC and dr.format_mac(value) in macs for kind, value in device.connections)]
     return owners[0] if macs and len(owners) == 1 else None
 
@@ -286,8 +290,8 @@ class _Sources:
         return relinked
 
 
-def reconcile(hass: HomeAssistant, entry: ConfigEntry,
-              notes: list[dict[str, Any]] | None = None, now: float | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+def reconcile(hass: HomeAssistant, entry: ConfigEntry, notes: list[dict[str, Any]] | None = None, now: float | None = None,
+              given: Mapping[UUID, Given] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Resolve renames by identity and drop confirmed deletions, never based on sensor state.
 
     A record that loses an entity or its device keeps, apart from itself (``LOST_SOURCES``),
@@ -295,6 +299,10 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry,
     that replaces it exists, for ``LOST_KEEP_SECONDS``. ``notes`` receives what the Journal
     tells of it: a record linked again to its device, a source entity replaced by the one
     that took its place or lost, an alert rule removed with its record.
+
+    A record also takes the name and the room a user chose on the page of its own device.
+    ``given`` is what the devices last received from the records, by equipment; nothing is
+    known of it at a start.
     """
     now = time() if now is None else now
     devices = dr.async_get(hass)
@@ -314,6 +322,7 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry,
         return key not in known_objects.get(kind, ())
 
     records = []
+    last_given = {str(node_id): left for node_id, left in (given or {}).items()}
     remembered = _remembered(entry.options.get(LOST_SOURCES), now)
     for source in entry.data.get("nodes", []):
         record = dict(source)
@@ -343,6 +352,7 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry,
             record.pop("area_id")
         if "label_ids" in record:
             record["label_ids"] = [key for key in record["label_ids"] if exists("label", key)]
+        adopt_user_changes(hass, entry.entry_id, record, last_given.get(record.get("node_id", "")))
         if record.get("node_id") and memory.keys() - {"at", "seen"}:
             remembered[record["node_id"]] = memory
         else:
@@ -436,6 +446,10 @@ class RegistryLifecycle:
         if event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED:
             if data["action"] == "update" and "old_entity_id" not in data:
                 return
+        elif event.event_type == dr.EVENT_DEVICE_REGISTRY_UPDATED and data["action"] == "update":
+            # Only what a user changed on the page of one of our devices concerns the records.
+            if self.entry.runtime_data.node_entities.writing or USER_FIELDS.isdisjoint(data["changes"]) or not self._owned(data["device_id"]):
+                return
         elif event.event_type == dr.EVENT_DEVICE_REGISTRY_UPDATED and data["action"] == "create":
             # A device created anew may be the one a record lost: only then is there something to link.
             devices = dr.async_get(self.hass)
@@ -446,6 +460,10 @@ class RegistryLifecycle:
         elif data["action"] != "remove":
             return
         self.schedule()
+
+    def _owned(self, device_id: str) -> bool:
+        device = dr.async_get(self.hass).async_get(device_id)
+        return device is not None and device.config_entry_id == self.entry.entry_id
 
     @callback
     def schedule(self) -> None:
@@ -468,9 +486,11 @@ class RegistryLifecycle:
         runtime = self.entry.runtime_data
         async with runtime.import_lock:
             notes: list[dict[str, Any]] = []
-            data, options = reconcile(self.hass, self.entry, notes)
+            data, options = reconcile(self.hass, self.entry, notes, given=runtime.node_entities.given)
             previous = self.entry.data.get("nodes", [])
             if data == self.entry.data and options == self.entry.options:
+                # A name typed again as it was, or a room the record already follows: the device is put back in step.
+                runtime.node_entities.describe(runtime.topology)
                 return
             topology = parse_nodes(data["nodes"]) if previous != data.get("nodes", []) else None
             self.hass.config_entries.async_update_entry(self.entry, data=data, options=options)

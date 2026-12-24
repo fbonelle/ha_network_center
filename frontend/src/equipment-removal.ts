@@ -102,6 +102,7 @@ class RemovalWindow {
     try {
       const preview = await this.hass.callWS<RemovalPreview>({type: "ha_network_center/removal_preview",
         node_ids: [...this.chosen], keys: this.request.keys ?? []});
+      await learnIntegrationNames(this.hass, this.m, preview.devices.flatMap(device => device.seen));
       if (generation !== this.generation || !this.shell.open) return;
       this.preview = preview;
       if (!preview.branch.length) this.answer = undefined;

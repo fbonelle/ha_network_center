@@ -126,7 +126,7 @@
         }
       },
       "lan_status": {
-        "name": "Netwerktopologie",
+        "name": "Lokaal netwerk",
         "state": {
           "ok": "Operationeel",
           "unknown": "Onbekend",
@@ -160,10 +160,10 @@
         }
       },
       "active_incidents": {
-        "name": "Actieve netwerkincidenten"
+        "name": "Actieve incidenten"
       },
       "wan_status": {
-        "name": "Internetstatus (WAN)",
+        "name": "Internettoegang",
         "state": {
           "online": "Beschikbaar",
           "offline": "Uitgevallen",
@@ -191,7 +191,7 @@
         "name": "Onderhoud"
       },
       "lan_maintenance": {
-        "name": "Netwerkonderhoud"
+        "name": "Onderhoud"
       },
       "automatic_discovery": {
         "name": "Automatische detectie"
@@ -305,9 +305,6 @@
     },
     "new_device_model": {
       "message": "Model: {model}"
-    },
-    "new_device_wired": {
-      "message": "Kabel"
     },
     "new_device_router": {
       "message": "gezien door {router}"
@@ -434,6 +431,15 @@
     },
     "alert_date": {
       "message": "{day}-{month} {time}"
+    },
+    "remove_device_network": {
+      "message": "Dit apparaat bevat wat het hele netwerk betreft. Het verdwijnt met de integratie."
+    },
+    "remove_device_busy": {
+      "message": "Netwerkcentrum is een andere wijziging aan het opslaan. Probeer het zo meteen opnieuw."
+    },
+    "remove_device_needed": {
+      "message": "Andere apparaten hangen van dit apparaat af, of het netwerk wordt van hieruit geobserveerd. Verwijder het in Netwerkcentrum, dat vraagt wat er met de rest gebeurt."
     }
   },
   "options": {

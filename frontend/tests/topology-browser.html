@@ -105,6 +105,8 @@
         return () => {};
       }},
       callWS: async (message) => {
+        // The name an integration gives itself: a custom one often has no title among the translations.
+        if (message.type === "manifest/list") return message.integrations.filter(domain => domain === "demo_cloud").map(domain => ({domain, name:"Demo Cloud"}));
         if (message.type==="frontend/get_translations") return {resources:{
           "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
           "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
@@ -416,10 +418,12 @@
             trackers:[], conflict:false, policy:"supervise", publish:[]};
           if (message.scan) window.didScan = true;
           const action = message.decision?.report_action;
-          if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
+          // Attached, the interface joins its equipment and leaves the inventory.
+          if (action === "attach") window.interfaceAttached = true;
+          else if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
+          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},...(window.interfaceAttached ? [] : [{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}])] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",macs:["02:00:00:00:00:30"],publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
         }
         if (type === "ha_network_center/wifi_sources" && window.sourceFault) throw Error("synthetic sources failure");
@@ -1377,8 +1381,12 @@
         await settle();
         assert(window.inventoryDecision?.key==="iface" && window.inventoryDecision.owner==="sample" &&
           window.inventoryDecision.report_action==="attach", "Attaching the interface must name its equipment");
-        proposalDialog.close();
-        await settle();
+        // The last record of the queue left the inventory with its answer: the window closes rather than
+        // standing empty, the outcome is told over the list and the focus stays on the page.
+        assert(!proposalDialog.open && /«\sUplink interface\s» associé à «\s(Station météo|Weather station)\s»/.test(panelRoot.querySelector(".nc-toast")?.textContent ?? "") &&
+          panelRoot.activeElement?.getAttribute("aria-pressed")==="true",
+          "An answered record that left must close its window and say so: "+proposalDialog.open+" / "+panelRoot.querySelector(".nc-toast")?.textContent+" / "+panelRoot.activeElement?.outerHTML.slice(0,120));
+        window.interfaceAttached = false;
         // The link of a notification reaches the panel while it is already open: Home Assistant
         // changes the address and announces it. The view and the record it names open, from
         // another tab, then again from the same one; an address of another page opens nothing.
@@ -1904,7 +1912,7 @@
           [...announced[0].querySelectorAll(".status-pill")].map(pill=>pill.dataset.health).join()==="offline,online" &&
           announced[0].querySelector(".nc-effect-more").textContent.startsWith("L’incident ouvert sera clos comme « suite à un réglage », sans notification de retour.") &&
           announced[1].dataset.tone==="warning" && announced[1].querySelector("strong").textContent==="Source qui ne publie qu’à ses changements" &&
-          announced[1].textContent.includes("(demo_cloud)") && announced[1].textContent.includes("cela ne dit rien de l’appareil") &&
+          announced[1].textContent.includes("(Demo Cloud)") && announced[1].textContent.includes("cela ne dit rien de l’appareil") &&
           ![...equipmentEditor.querySelectorAll("footer button")].at(-1).disabled,
           "The form must announce the state, the incident and the push source above its buttons: "+effect.textContent);
         // Another name changes nothing in how the presence is read: no question, no block.

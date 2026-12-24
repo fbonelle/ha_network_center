@@ -98,7 +98,8 @@ class NetworkInventory {
               private openNode: (nodeId: string) => void = () => {},
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
               private carried: (nodeId: string) => number = () => 0,
-              private removal: (request: RemovalRequest) => void = () => {}) {
+              private removal: (request: RemovalRequest) => void = () => {},
+              private told: (text: string) => void = () => {}) {
     this.element.className = "wifi-inventory";
     this.status.setAttribute("role","status");
     this.record = new InventoryRecordDialog({
@@ -115,6 +116,7 @@ class NetworkInventory {
       compare: row => this.compare(row),
       remove: row => this.remove(row),
       identity: key => { const hass = this.hass(); return hass && this.messages ? inventoryIdentity(hass, this.messages, key) : undefined; },
+      told: text => this.told(text),
       closed: key => {
         console.debug("[ha_network_center] Closed an inventory record dialog");
         // Opened from the record of an equipment, the window gives the focus back to that record.
@@ -123,7 +125,9 @@ class NetworkInventory {
         if (returned) { returned(); return; }
         this.selected = key;
         this.draw();
-        this.body.querySelector<HTMLElement>('.inventory-results [data-item="' + CSS.escape(key) + '"]')?.focus({preventScroll:true});
+        // The line of a record that left with its answer is gone: the focus goes to the category in view.
+        (this.body.querySelector<HTMLElement>('.inventory-results [data-item="' + CSS.escape(key) + '"]')
+          ?? this.body.querySelector<HTMLElement>('[aria-pressed="true"]'))?.focus({preventScroll:true});
       },
     }, () => this.dialogHost());
     this.element.append(this.title, this.body, this.status);
@@ -355,6 +359,8 @@ class NetworkInventory {
     this.body.inert = true;
     try {
       const result = await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory", scan, include_optional:includeOptional, ...(decision ? {decision} : {})});
+      if (generation === this.generation) await learnIntegrationNames(hass, this.messages!,
+        result.rows.flatMap(row => [row, ...(row.reports ?? [])]).flatMap(row => row.providers ?? []));
       if (generation !== this.generation) return this.superseding(generation);
       if (!this.data && !this.category) {
         this.category = result.rows.some(awaitsReview) ? "duplicates" : result.rows.some(newDevice) ? "new_devices" : "known";

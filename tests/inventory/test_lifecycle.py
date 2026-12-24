@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from custom_components.ha_network_center.const import DOMAIN
 from custom_components.ha_network_center.inventory import lifecycle
 
 
@@ -22,7 +23,7 @@ class LifecycleTests(TestCase):
                 mock.return_value = self.registry
             else:
                 registry = mock.return_value
-                for name in ("async_get", "async_get_area", "async_get_label"):
+                for name in ("async_get", "async_get_area", "async_get_label", "async_get_device_by_identifier"):
                     getattr(registry, name).return_value = None
 
     def test_deleted_offline_source_across_nodes_wan_and_organization(self):
@@ -34,19 +35,19 @@ class LifecycleTests(TestCase):
         options[lifecycle.EXCLUDED_DEVICES] = ["device"]
         original = {"nodes":[node],lifecycle.IDENTITIES:{old:"registry-id"},
                     "bound_registry_objects":{"device":["device"],"area":["area"],"label":["label"]}}
-        entry = SimpleNamespace(data=original,options=options)
+        entry = SimpleNamespace(entry_id="entry", data=original,options=options)
         data, updated = lifecycle.reconcile(self.hass,entry)
         self.assertEqual(data["nodes"],[{"service_entities":["sensor.alive"],"label_ids":[]}])
         self.assertEqual(updated,{lifecycle.EXCLUDED_DEVICES:[]})
         self.assertFalse(data[lifecycle.IDENTITIES])
         self.assertIn(old,entry.data["nodes"][0]["service_entities"])
-        self.assertEqual(lifecycle.reconcile(self.hass,SimpleNamespace(data=data,options=updated)),(data,updated))
+        self.assertEqual(lifecycle.reconcile(self.hass,SimpleNamespace(entry_id="entry", data=data,options=updated)),(data,updated))
 
     def test_rename_and_reuse_obey_original_identity(self):
         old, new = "sensor.old", "sensor.renamed"
         self.registry.entities.get_entry.return_value = SimpleNamespace(id="original",entity_id=new)
         self.registry.async_get.return_value = SimpleNamespace(id="replacement",entity_id=old)
-        entry = SimpleNamespace(data={"nodes":[{"ssid_entity":old,"service_entities":[old]}],
+        entry = SimpleNamespace(entry_id="entry", data={"nodes":[{"ssid_entity":old,"service_entities":[old]}],
                                       lifecycle.IDENTITIES:{old:"original"}}, options={"wan_download_entity":old})
         data, options = lifecycle.reconcile(self.hass,entry)
         self.assertEqual(data["nodes"],[{"ssid_entity":new,"service_entities":[new]}])
@@ -57,7 +58,7 @@ class LifecycleTests(TestCase):
 
     def test_legacy_tombstone_and_unregistered_source(self):
         self.registry.deleted_entities = {1:SimpleNamespace(entity_id="sensor.deleted")}
-        entry = SimpleNamespace(data={"nodes":[{"ssid_entity":"sensor.deleted","power_sensor":"sensor.not_loaded"}]},options={})
+        entry = SimpleNamespace(entry_id="entry", data={"nodes":[{"ssid_entity":"sensor.deleted","power_sensor":"sensor.not_loaded"}]},options={})
         self.assertEqual(lifecycle.reconcile(self.hass,entry)[0]["nodes"],[{"power_sensor":"sensor.not_loaded"}])
         self.hass.states.get.return_value = object()
         self.assertEqual(lifecycle.reconcile(self.hass,entry)[0],entry.data)
@@ -77,7 +78,7 @@ class LifecycleTests(TestCase):
         def reconciled(*found, records=(record, other)):
             devices.devices = list(found)
             notes: list[dict] = []
-            entry = SimpleNamespace(data={"nodes": [dict(item) for item in records]}, options={})
+            entry = SimpleNamespace(entry_id="entry", data={"nodes": [dict(item) for item in records]}, options={})
             return lifecycle.reconcile(self.hass, entry, notes)[0]["nodes"][0], notes
 
         linked, notes = reconciled(anew)
@@ -87,7 +88,7 @@ class LifecycleTests(TestCase):
         # device, a disabled one or another kind of address leave the record as it is.
         twin = device("twin", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac))
         for found in ((anew, twin), (device("kept", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac)),),
-                      (device("own", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac), identifiers=[(lifecycle.DOMAIN, "x")]),),
+                      (device("own", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac), identifiers=[(DOMAIN, "x")]),),
                       (device("off", (lifecycle.dr.CONNECTION_NETWORK_MAC, mac), disabled="user"),),
                       (device("radio", (lifecycle.dr.CONNECTION_BLUETOOTH, mac)),), ()):
             with self.subTest(found=[item.id for item in found]):
@@ -115,7 +116,7 @@ class LifecycleTests(TestCase):
         def reconciled(*entities, records=None):
             self.registered(*entities)
             notes: list[dict] = []
-            entry = SimpleNamespace(data={"nodes": [dict(item) for item in records or (record,)], lifecycle.IDENTITIES: {old: "old-id"}},
+            entry = SimpleNamespace(entry_id="entry", data={"nodes": [dict(item) for item in records or (record,)], lifecycle.IDENTITIES: {old: "old-id"}},
                                     options={})
             data, updated = lifecycle.reconcile(self.hass, entry, notes, now=1000.0)
             return data, updated, notes
@@ -170,7 +171,7 @@ class LifecycleTests(TestCase):
         record = {"node_id": "camera", "name": "Synthetic camera", "state_entity": old, "state_source": "uptime_kuma",
                   "kuma_mode": "host", "service_entities": [service], "router_tracker": tracker, "tracker_router_id": "router",
                   "device_id": "device", "mac_addresses": ["02:00:00:00:00:21"]}
-        entry = SimpleNamespace(data={"nodes": [router, record], "bound_registry_objects": {"device": ["device"]},
+        entry = SimpleNamespace(entry_id="entry", data={"nodes": [router, record], "bound_registry_objects": {"device": ["device"]},
                                       lifecycle.IDENTITIES: {old: "old-id", service: "service-id", tracker: "tracker-id"}},
                                 options={})
         self.registered()
@@ -183,7 +184,7 @@ class LifecycleTests(TestCase):
         memory = options[lifecycle.LOST_SOURCES]["camera"]
         self.assertEqual((memory["device_id"], memory["at"], memory["router_tracker"]["tracker_router_id"]), ("device", 1000.0, "router"))
         # Nothing changed: the same answer, without a second line.
-        again = SimpleNamespace(data=data, options=options)
+        again = SimpleNamespace(entry_id="entry", data=data, options=options)
         notes = []
         self.assertEqual(lifecycle.reconcile(self.hass, again, notes, now=2000.0), (data, options))
         self.assertEqual(notes, [])
@@ -203,7 +204,7 @@ class LifecycleTests(TestCase):
 
         def later(*entities, records=None, now=3000.0, memory=None):
             self.registered(*entities)
-            entry = SimpleNamespace(data={**again.data, **({"nodes": records} if records else {})},
+            entry = SimpleNamespace(entry_id="entry", data={**again.data, **({"nodes": records} if records else {})},
                                     options={lifecycle.LOST_SOURCES: memory or again.options[lifecycle.LOST_SOURCES]})
             return lifecycle.reconcile(self.hass, entry, None, now=now)
 
@@ -234,7 +235,7 @@ class LifecycleTests(TestCase):
 
     def test_what_a_record_lost_goes_with_the_record_and_an_ignored_one_is_not_told(self):
         memory = {"at": 1000.0, "state_entity": {"entity_id": "binary_sensor.old", "platform": "demo"}}
-        entry = SimpleNamespace(data={"nodes": [{"node_id": "camera", "name": "Synthetic camera"}]},
+        entry = SimpleNamespace(entry_id="entry", data={"nodes": [{"node_id": "camera", "name": "Synthetic camera"}]},
                                 options={lifecycle.LOST_SOURCES: {"camera": memory, "gone": memory, "damaged": "x", "undated": {}}})
         self.registered()
         _data, options = lifecycle.reconcile(self.hass, entry, now=2000.0)
@@ -242,12 +243,12 @@ class LifecycleTests(TestCase):
         # An ignored record loses its sources without a line: nobody reads it. It still gets them back.
         self.registry.deleted_entities = {1: SimpleNamespace(entity_id="binary_sensor.old", id="i", platform="demo")}
         notes: list[dict] = []
-        hidden = SimpleNamespace(data={"nodes": [{"node_id": "old", "name": "Hidden", "inventory_hidden": True,
+        hidden = SimpleNamespace(entry_id="entry", data={"nodes": [{"node_id": "old", "name": "Hidden", "inventory_hidden": True,
                                                   "state_entity": "binary_sensor.old"}]}, options={})
         data, options = lifecycle.reconcile(self.hass, hidden, notes, now=1000.0)
         self.assertEqual((notes, "state_entity" in data["nodes"][0]), ([], False))
         self.registered(self.entity("binary_sensor.old", "new"))
-        data, options = lifecycle.reconcile(self.hass, SimpleNamespace(data=data, options=options), notes, now=2000.0)
+        data, options = lifecycle.reconcile(self.hass, SimpleNamespace(entry_id="entry", data=data, options=options), notes, now=2000.0)
         self.assertEqual((notes, data["nodes"][0]["state_entity"], options[lifecycle.LOST_SOURCES]), ([], "binary_sensor.old", {}))
 
     def test_an_alert_rule_goes_with_its_record_and_a_refusal_too(self):
@@ -259,7 +260,7 @@ class LifecycleTests(TestCase):
         options = {"alert_rules": rules, lifecycle.REFUSED_PROPOSALS: [["router", "Synthetic", None], ["removed", "Synthetic", None], "x"],
                    lifecycle.ACCESS_POINTS_LEFT: [["router", "fritz.box"], ["removed", "fritz.box"], ["router"], 5]}
         notes: list[dict] = []
-        updated = lifecycle.reconcile(self.hass, SimpleNamespace(data={"nodes": records}, options=options), notes)[1]
+        updated = lifecycle.reconcile(self.hass, SimpleNamespace(entry_id="entry", data={"nodes": records}, options=options), notes)[1]
         self.assertEqual(set(updated["alert_rules"]), {"device:screen", "network:router", "label:synthetic", "area:cellar"})
         self.assertEqual(updated[lifecycle.REFUSED_PROPOSALS], [["router", "Synthetic", None]])
         self.assertEqual(updated[lifecycle.ACCESS_POINTS_LEFT], [["router", "fritz.box"]])

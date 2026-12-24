@@ -9,11 +9,11 @@ from custom_components.ha_network_center.inventory.discovery import tracker_matc
 
 class TrackerMatchTests(TestCase):
     def test_interface_identity_beats_matching_names_and_router_sources_are_scoped(self):
-        client = Record(id="observed", connections={("mac", "02:00:00:00:00:01")},
+        client = Record(id="observed", connections={("mac", "02:00:00:00:00:01")}, identifiers=set(),
                         name="Client", name_by_user=None)
         devices = {
-            "other": Record(id="other", connections=client.connections, config_entries={"other"}),
-            "router": Record(id="router", connections=set(), config_entries={"one"}),
+            "other": Record(id="other", connections=client.connections, identifiers=set(), config_entries={"other"}),
+            "router": Record(id="router", connections=set(), identifiers=set(), config_entries={"one"}),
         }
         records = [
             {"node_id": "name", "name": "Client"},

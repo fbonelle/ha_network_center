@@ -347,6 +347,7 @@ class NetworkChanges {
     this.result=undefined;
     try {
       const result = await hass.callWS<JournalDay>({type:"ha_network_center/journal_day",date:this.displayed});
+      await learnIntegrationNames(hass, m, journalOrigins(result.entries));
       if (generation !== this.request) return;
       console.debug("[ha_network_center] Loaded journal lines:", result.entries.length, "routine:", result.counts.routine ?? 0);
       const wording=new JournalWording(m,hass,this.zone);

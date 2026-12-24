@@ -241,6 +241,7 @@ class EquipmentDiagnostic {
     this.status.textContent=m.loading;
     try {
       const result=await hass.callWS<JournalDay>({type:"ha_network_center/journal_day",node_id:node.node_id});
+      await learnIntegrationNames(hass,m,journalOrigins(result.entries));
       if (request!==this.request) return;
       const zone=hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone;
       const wording=new JournalWording(m,hass,zone);

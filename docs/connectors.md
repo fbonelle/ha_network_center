@@ -60,7 +60,7 @@ without counter rollover handling, are for diagnosis.
 
 If every role you need fits, add the integration to the right table of the
 [README catalogue](../README.md#supported-integrations) and of its
-[French version](fr/README.md), grouped by use case. Describe what Network Center actually
+[French version](fr/README.md), grouped by use case and in alphabetical order. Describe what Network Center actually
 consumes, what it tells the user and the setup link, as the existing rows do.
 
 ## Level B: write the connector
@@ -91,7 +91,7 @@ CONNECTOR = Connector(
 | `tracker.link` | The attribute that says how a client is connected, and what its own words mean (`WIRED`, `WIFI` or a band in GHz) | `Words("connection", {"host": WIFI, "iot": WIFI})` for TP-Link Router |
 | `tracker.band` | The attribute that says the band, and its own words | `Words("radio", {"ng": 2.4, "na": 5, "6e": 6})` for UniFi Network |
 | `tracker.network` | The attribute that names the Wi-Fi network, when it is not `ssid` | `"essid"` |
-| `tracker.access_point` | The attribute that names the access point of a client, by its name or by its MAC address (see [the contract](#the-contract-of-an-access-point)) | `ByName("connected_to")`, `ByMac("ap_mac")` |
+| `tracker.access_point` | What designates the access point of a client: an attribute that gives its name or its MAC address, or the device Home Assistant says the client is connected through (see [the contract](#the-contract-of-an-access-point)) | `ByName("connected_to")`, `ByMac("ap_mac")`, `ByDevice()` for Orange Livebox |
 | `tracker.partial_without` | The attribute whose absence marks an incomplete report of a Wi-Fi client: what was said before is kept | `"ap_name"` |
 | `tracker.infrastructure` | How a tracker says that it follows a router or an access point, not a client: by an attribute of its own, or by lacking those every client has | `Infrastructure("is_main_router")`, `Infrastructure(client_marks=frozenset({"oui", "name"}))` |
 | `tracker.rates` | The negotiated rates of a client, and what turns them into Mbit/s | `Rates(down="tx_rate", up="rx_rate", to_mbps=0.001)` |
@@ -102,9 +102,9 @@ CONNECTOR = Connector(
 | `advice` | The option of the integration to turn on when none of its Wi-Fi clients names its access point, with its label by language | TP-Link Router |
 
 An access point found by its name is looked for among the **Access point name reported by the
-router** of the records, then among their own names; one found by its MAC address, among the
-addresses and the declared BSSIDs of the records. Both are looked for below the router that
-reports the client only.
+router** of the records, then among their own names; one found by its MAC address, or by the one of
+the device a client is connected through, among the addresses and the declared BSSIDs of the
+records. Both are looked for below the router that reports the client only.
 
 What a connector says of an attribute is read first, and what that attribute leaves out is read
 in the common ones. A bare number says nothing of a connection (`"5"` may be a count or a port),
@@ -114,8 +114,9 @@ and what stands for the absence of a network (`unknown`, `off`, `<unknown ssid>`
 
 Naming the access point that serves each client takes two facts from an integration:
 
-1. **What designates it**, in the tracker of the client: a name (`ByName`) or a MAC address
-   (`ByMac`). This is the one line of the connector.
+1. **What designates it**: in the tracker of the client, a name (`ByName`) or a MAC address
+   (`ByMac`); or, for an integration that keeps it current, Home Assistant's own field **Connected
+   via** on the device of the client (`ByDevice`). This is the one line of the connector.
 2. **Which MAC address goes by that name.** Nothing to write: Home Assistant defines where every
    integration says it, and Network Center reads it there
    ([`names_by_mac`](../custom_components/ha_network_center/sources/registry.py)): the name and
@@ -129,6 +130,16 @@ One that gives the name alone works too, once: the administrator is asked which 
 record keeps the name beside its own. A router may give an access point several names, as TP-Link
 Router does for clients that left: the record keeps each of them. The panel shows what the router
 writes and the name of its record; no screen, no text and no other module knows a brand.
+
+`ByDevice` is no default, on purpose. Most integrations write in **Connected via** the router that
+lists the client, once and for all: ASUSRouter names its access point there for every device of
+the network, whichever one serves it. Use it only after reading in the source of the integration
+that the field is written again when a client moves. The router itself, the device at the top of
+the chain, designates nothing: an integration names it too while it knows no better.
+
+A medium is never declared from a tracker. A router says "wired" of every client that comes
+through one of its ports, the Wi-Fi clients of an access point outside its mesh included: it stays
+a reading, which a radio that hears the client corrects.
 
 `knows` in [`tests/connectors/examples.py`](../tests/connectors/examples.py) holds how an
 integration tells the second fact, and a check of `test_connectors.py` holds the contract.

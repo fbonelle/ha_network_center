@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.14";
+  static readonly integrationVersion = "2026.12.3.15";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -207,7 +207,7 @@ class LanTopologyView extends HTMLElement {
     if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
-  request => this.removeEquipment(request));
+  request => this.removeEquipment(request), text => this.showToast(text));
   wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
@@ -226,8 +226,6 @@ class LanTopologyView extends HTMLElement {
   sourceSearch = document.createElement("input");
   lastPanelTab?: HTMLElement;
   sourceControlsBody = document.createElement("div");
-  // Display names of integrations, read once from their manifests.
-  integrationNames = new Map<string, string>();
   journalButton = document.createElement("button");
   // Panel tabs of the network quality report and of the device inventory.
   qualityButton = document.createElement("button");

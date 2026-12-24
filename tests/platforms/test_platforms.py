@@ -31,7 +31,7 @@ def health(effective=Status.ONLINE, own=Status.ONLINE, reason="observed", source
 def synthetic_runtime(**values):
     """A runtime carrying the fields entities read, without Home Assistant behind it."""
     runtime = SimpleNamespace(
-        listeners=set(), last_delta=None, health={}, inventory_values={}, node_power={}, branches={},
+        entry_id="entry", listeners=set(), last_delta=None, health={}, inventory_values={}, node_power={}, branches={},
         incidents={}, maintenance={}, global_maintenance=False, revision=7, snapshot={"nodes": []},
         lan_summary=SimpleNamespace(status="ok", payload=lambda: {"counts": {"online": 1}}),
         wan={"status": "online", "quality": {"connectivity": "observed"}, "metrics": {"latency": 12}},
@@ -110,7 +110,7 @@ class EntityLifecycleTests(unittest.IsolatedAsyncioTestCase):
             entity = NodeEntity(runtime, "entry", node(), role)
             self.assertTrue(entity.entity_id.startswith(platform + "."), role)
             self.assertTrue(entity.unique_id.endswith("_" + role))
-            self.assertEqual(next(iter(entity.device_info["identifiers"]))[0], DOMAIN)
+            self.assertEqual(next(iter(entity.device_info.identifiers))[0], DOMAIN)
         self.assertFalse(NodeEntity(runtime, "entry", node(), "band").available)
 
 
@@ -268,6 +268,41 @@ class DiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Synthetic Client", repr(result), "diagnostics carry counts, never names")
         unloaded = await diagnostics.async_get_config_entry_diagnostics(MagicMock(), SimpleNamespace())
         self.assertEqual(unloaded, {"version": VERSION, "loaded": False})
+
+    async def test_one_device_says_what_is_read_of_it_without_naming_anything(self):
+        above = str(UUID(int=2))
+        private = ("Synthetic Client", "192.0.2.7", "02:00:00:00:00:07", "device_tracker.synthetic", "notify.synthetic", "Synthetic Wi-Fi",
+                   "Synthetic page", "sensor.synthetic_time", above)
+        row = {"node_id": str(NODE), "name": "Synthetic Client", "node_type": "device", "effective_status": "online", "reason": "tracker",
+               "parent_id": above, "network_router_id": above, "ip": "192.0.2.7", "ip_source": "arp",
+               "mac_addresses": ["02:00:00:00:00:07"], "observed_ssid": "Synthetic Wi-Fi", "usual_ssid": "Synthetic Wi-Fi",
+               "identity": {"manufacturer": "Synthetic Client maker", "manufacturer_source": "oui"}, "snmp_description": "Synthetic page",
+               "services": [{"entity_id": "sensor.synthetic_time", "name": "Synthetic page"}],
+               "link_quality": {"signal_dbm": -55, "signal_level": "good", "response_entity": "sensor.synthetic_time"},
+               "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "Synthetic Wi-Fi", "bssid": "02:00:00:00:00:07"}]}],
+               "alert": {"minutes": 5, "reason": "important", "targets": ["notify.synthetic"]},
+               "source_diagnostics": {"connectivity": {"provider": "tracker", "quality": "observed", "entity_id": "device_tracker.synthetic"},
+                                      "trackers": [{"entity_id": "device_tracker.synthetic", "kind": "router", "quality": "observed", "home": True}]}}
+        runtime = synthetic_runtime(snapshot={"nodes": [row]}, health={}, topology=SimpleNamespace(nodes={NODE: None}))
+        entry = SimpleNamespace(entry_id="entry", runtime_data=runtime)
+
+        def device(identifier):
+            return SimpleNamespace(identifiers={("ha_network_center", identifier)})
+        result = await diagnostics.async_get_device_diagnostics(MagicMock(), entry, device(f"entry_{NODE}"))
+        self.assertEqual(result["equipment"], {"node_type": "device", "effective_status": "online", "reason": "tracker", "ip_source": "arp"})
+        self.assertEqual((result["address_count"], result["ip_known"], result["service_count"]), (1, True, 1))
+        self.assertEqual(result["identity_sources"], {"manufacturer": "oui", "model": None})
+        self.assertEqual(result["trackers"], [{"kind": "router", "quality": "observed", "home": True}])
+        self.assertEqual((result["link_quality"], result["radios"], result["alert"]),
+                         ({"signal_dbm": -55, "signal_level": "good"}, [{"band_ghz": 5, "network_count": 1}], {"minutes": 5, "reason": "important"}))
+        self.assertEqual([told for told in private if told in repr(result)], [])
+        # The device of the whole network gives the counters of the integration; a device without a row says so.
+        whole = await diagnostics.async_get_device_diagnostics(MagicMock(), entry, device("entry"))
+        self.assertEqual(whole["node_count"], 1)
+        self.assertEqual(await diagnostics.async_get_device_diagnostics(MagicMock(), entry, device("entry_gone")),
+                         {"version": VERSION, "loaded": True, "known": False})
+        self.assertEqual(await diagnostics.async_get_device_diagnostics(MagicMock(), SimpleNamespace(entry_id="entry"), device("entry_gone")),
+                         {"version": VERSION, "loaded": False, "known": False})
 
 
 class RepairTests(unittest.IsolatedAsyncioTestCase):

@@ -372,6 +372,28 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.update_topology.assert_not_called()
         self.record.assert_not_called()
 
+    async def test_a_client_its_router_lists_takes_that_tracker_and_no_link(self):
+        router = str(UUID(int=3))
+        self.entry.data["nodes"].append({"node_id": router, "name": "Synthetic box", "node_type": "gateway", "device_id": "box"})
+        listed = {"router_tracker": "device_tracker.camera", "tracker_router_id": router}
+        monitor = AddressMonitor(self.hass, self.entry)
+        camera = row(self.other, [], macs=[OTHER], trackers=["device_tracker.heard"], reports=[{"trackers": ["device_tracker.camera"], "ips": []}])
+        self.rows[:] = [row(self.node, [], macs=[MAC]), camera]
+        with patch.object(addresses, "routers_by_entry", return_value={"box-entry": {router}}) as routers, \
+                patch.object(addresses, "listed_tracker", return_value=listed) as adopt, \
+                patch("custom_components.ha_network_center.addresses.monitor.parse_nodes") as parse, self.assertLogs(addresses.__name__, "INFO") as logs:
+            await monitor.run()
+        routers.assert_called_once()
+        self.assertEqual((adopt.call_args.args[2]["node_id"], adopt.call_args.args[3], adopt.call_args.args[4]),
+                         (self.other, ["device_tracker.camera", "device_tracker.heard"], {"box-entry": {router}}),
+                         "the trackers of its attached reports count, and an equipment without a tracker asks nothing")
+        stored = self.stored(self.other)
+        self.assertEqual({key: stored.get(key) for key in ("router_tracker", "tracker_router_id", "link")}, {**listed, "link": None})
+        self.runtime.update_topology.assert_called_once_with(parse.return_value, self.runtime.observer_id)
+        self.record.assert_not_called()
+        self.assertTrue(any("router_trackers=1" in line for line in logs.output))
+        self.assertNotIn("device_tracker", "".join(logs.output), "the log counts, and names nothing")
+
     async def test_an_address_handed_to_another_device_is_given_back_without_a_line(self):
         monitor = AddressMonitor(self.hass, self.entry)
         printer = row(self.node, ["192.168.1.60"], sources=["tplink_router"], macs=[MAC])
@@ -581,6 +603,21 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("model", monitor.nodes[self.other], "the model the tool stated goes with it")
         self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list],
                          "what replaces the tool is a first identity, not a change")
+
+    async def test_a_manufacturer_read_from_a_prefix_that_names_no_maker_leaves_without_a_line(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        kept = {"value": "IEEE Registration Authority", "source": "oui"}
+        monitor.nodes[self.node] = {"manufacturer": dict(kept), "model": {"value": "EX-9", "source": "registry"}}
+        monitor.nodes[self.other] = {"manufacturer": dict(kept)}
+        self.rows[:] = [row(self.node, [], macs=[MAC]), row(self.other, [], macs=[OTHER], identity=[
+            {"field": "manufacturer", "value": "Example Works", "source": "tplink_router"}])]
+        with patch("custom_components.ha_network_center.addresses.monitor.parse_nodes"), patch(
+                "custom_components.ha_network_center.addresses.monitor.vendors", AsyncMock(return_value=[])):
+            await monitor.run()
+        self.assertNotIn("manufacturer", monitor.nodes[self.node])
+        self.assertEqual(monitor.nodes[self.node]["model"]["value"], "EX-9", "what another source said stays")
+        self.assertEqual(monitor.nodes[self.other]["manufacturer"], {"value": "Example Works", "source": "tplink_router"})
+        self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list])
 
     async def test_wifi_entities_with_nothing_to_measure_are_withdrawn_and_dead_links_are_listed(self):
         switch, wired, wireless, seen, linked = (str(UUID(int=n)) for n in range(11, 16))

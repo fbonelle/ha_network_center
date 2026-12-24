@@ -23,6 +23,19 @@ class DiscoveryDetailsTests(IsolatedAsyncioTestCase):
                 self.assertEqual(await info.vendors(["00:11:22:00:00:01"]), ["Test"])
             load.assert_awaited_once()
 
+    async def test_a_prefix_that_names_no_maker_gives_no_vendor(self):
+        # IEEE keeps the prefixes it cuts into smaller blocks, and a holder may ask not to be named.
+        names = {"00:11:22:00:00:01": "IEEE Registration Authority", "00:11:23:00:00:01": "Private", "00:11:24:00:00:01": "Test"}
+        with patch.object(info.aiooui, "async_load", new_callable=AsyncMock), patch.object(info.aiooui, "get_vendor", side_effect=names.get):
+            self.assertEqual(await info.vendors(list(names)[:2]), [])
+            self.assertEqual(await info.vendors(names), ["Test"])
+
+    async def test_the_vendor_file_still_writes_these_names(self):
+        # The two names are those of the bundled file: a rename there would show them again.
+        await info.aiooui.async_load()
+        self.assertEqual(info.aiooui.get_vendor("70:b3:d5:00:00:01"), "IEEE Registration Authority")
+        self.assertEqual(await info.vendors(["70:b3:d5:00:00:01"]), [])
+
     async def test_unique_ip_and_source_failure(self):
         node = Obj(ip=ip_address("192.0.2.1"), mac_addresses=(), device_id=None)
         graph = Obj(nodes={"a": node, "b": node})

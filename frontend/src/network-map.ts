@@ -113,7 +113,9 @@ class NetworkMap {
     // Build the hub tree. A device with attached devices is a hub; Wi-Fi clients
     // known only from a router's network gather around a virtual hub.
     const unconfirmed = (node: TopologyNode) => node.mapAssociation === "network" && node.link === "wifi";
-    // Measure the same captions that are drawn, including localized speed and band badges.
+    // Measure the same captions that are drawn, including localized speed and band badges, at the
+    // largest size they take: a name that keeps 12 px on the screen grows in the plane as Fit
+    // shrinks it, and the rings must clear it down to the smallest scale Fit applies.
     const caption = (node: TopologyNode, leaf: boolean) => {
       const span = document.createElement("span");
       span.className = "constellation-label";
@@ -131,15 +133,22 @@ class NetworkMap {
     if (captioned.length) {
       const probe = document.createElement("div");
       probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
-      const measured = captioned.map(node => {
-        const span = caption(node,!children.has(node.node_id));
-        probe.append(span);
+      probe.style.setProperty("--constellation-scale",String(constellationFitFloor));
+      // Each caption hangs from a node like the one it is drawn with, so that the same styles size it.
+      const hang = (span: HTMLElement, kind: "hub" | "attention" | "leaf") => {
+        const node = document.createElement("div");
+        node.className = "constellation-node " + (kind === "hub" ? "constellation-hub" : "constellation-leaf");
+        node.toggleAttribute("data-attention",kind === "attention");
+        node.append(span);
+        probe.append(node);
         return span;
-      });
+      };
+      const measured = captioned.map(node => hang(caption(node,!children.has(node.node_id)),
+        children.has(node.node_id) ? "hub" : attention(node) ? "attention" : "leaf"));
       const ghostLabel = document.createElement("span");
       ghostLabel.className = "constellation-label";
       ghostLabel.textContent = o.unconfirmed;
-      probe.append(ghostLabel);
+      hang(ghostLabel,"hub");
       host.append(probe);
       captionBoxes.set("?",{width:ghostLabel.offsetWidth,height:ghostLabel.offsetHeight});
       measured.forEach((span,i) => {
