@@ -51,6 +51,8 @@ class Outage:
     ended: set[str] = field(default_factory=set)
     # Those written to while the Internet access was down: nothing says the message arrived.
     unsure: set[str] = field(default_factory=set)
+    # Those of them it is to be told again: they may know of the beginning all the same.
+    doubted: set[str] = field(default_factory=set)
     # Those being written to: a restart in between leaves the send uncertain.
     sending: set[str] = field(default_factory=set)
     # Those that could not be reached: Home Assistant shows the alert until they are.
@@ -72,8 +74,9 @@ class Outage:
             return None
         if target in self.told:
             return "back" if self.recovery else None
-        # Over before the end of the silent hours: the Journal keeps it. The Internet access is always told.
-        return None if self.held and self.node is not None else "was"
+        # Over before the end of the silent hours: the Journal keeps it. The Internet access is always
+        # told, and so is whoever may have been told of the beginning.
+        return None if self.held and self.node is not None and target not in self.doubted else "was"
 
     def tell(self, target: str, sure: bool) -> None:
         """Note that a recipient was told what there is to tell now."""
@@ -86,6 +89,7 @@ class Outage:
 
     def doubt(self) -> None:
         """The Internet access is back: what was sent without it is told again, as things stand now."""
+        self.doubted |= self.unsure
         self.told -= self.unsure
         self.ended -= self.unsure
         self.unsure.clear()
@@ -106,7 +110,7 @@ class Outage:
                 **{name: sorted(getattr(self, name)) for name in _SETS}}
 
 
-_SETS = ("told", "ended", "unsure", "sending", "failed")
+_SETS = ("told", "ended", "unsure", "doubted", "sending", "failed")
 
 
 @dataclass(slots=True)

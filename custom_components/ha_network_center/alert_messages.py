@@ -166,8 +166,8 @@ class Writer:
         return {"duration": self.duration(end - item.since), "start": self.moment(item.since, now), "end": self.moment(end, now)}
 
     def _lines(self, items: Sequence[Item], now: float) -> list[str]:
-        """One sentence per item: what is still down first, then what came back."""
-        order = {"down": 0, "was": 1, "back": 2}
+        """One sentence per item: what is still down first, then the ends the reader waits for, then what came and went."""
+        order = {"down": 0, "back": 1, "was": 2}
         ranked = sorted(items, key=lambda item: (item.name is not None, order[item.kind], item.since))
         lines = [self._line(item, now) for item in ranked[:MOST_ITEMS]]
         if len(ranked) > MOST_ITEMS:

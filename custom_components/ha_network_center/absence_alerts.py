@@ -78,8 +78,16 @@ def due_alerts(episodes: dict[UUID, Absence], topology: Topology, health: Any, n
         )
         episode = episodes.get(key)
         if (not node.absence_alert_minutes or node.importance == "ignored" or state.maintenance_inherited
-                or state.effective in {Status.POWERED_OFF, Status.MAINTENANCE, Status.UNREACHABLE}):
+                or state.effective in {Status.POWERED_OFF, Status.MAINTENANCE}):
             episodes.pop(key, None)
+            continue
+        if state.effective == Status.UNREACHABLE:
+            # The failure upstream is the one told. An equipment already told absent waits: its return is still told.
+            if episode is not None and episode.notified_at is not None:
+                episode.credit = episode.elapsed(now)
+                episode.waiting = True
+            else:
+                episodes.pop(key, None)
             continue
         if episode and episode.waiting and fresh is not None and key not in fresh:
             continue

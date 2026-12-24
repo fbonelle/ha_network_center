@@ -60,6 +60,18 @@ class AbsenceTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.tick(90000, False), [])
         self.assertFalse(self.episodes)
 
+    def test_a_return_is_told_after_a_failure_upstream_hid_the_absence(self):
+        self.tick(0, False)
+        self.assertEqual(self.tick(300, False), [self.nas])
+        hidden = {key: replace(state, effective=Status.UNREACHABLE) for key, state in self.states.items()}
+        self.assertEqual(due_alerts(self.episodes, self.graph, hidden, 400), [])
+        self.assertEqual(set(self.episodes), {self.nas.node_id}, "only what was told waits for its return")
+        self.assertEqual(due_alerts(self.episodes, self.graph, hidden, 90000), [])
+        recovered = []
+        self.states = evaluate(self.graph, [Observation("nas", "ping", self.nas.node_id, Source.PING_ENTITY, 90010, 90020, True)], now=90010, previous=self.states)
+        due_alerts(self.episodes, self.graph, self.states, 90010, recovered)
+        self.assertEqual(recovered, [(self.nas, 0)])
+
     def test_restart_freezes_observed_time_until_fresh_evidence(self):
         self.tick(10, False)
         self.tick(310, False)

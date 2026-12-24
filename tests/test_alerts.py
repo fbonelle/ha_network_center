@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import random
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
@@ -12,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.ha_network_center import alert_delivery, notifications
+from custom_components.ha_network_center.absence_alerts import restore_episodes
 from custom_components.ha_network_center.alert_messages import Item, Writer, escaped, plain
 from custom_components.ha_network_center.alert_outages import (
     GIVE_UP_SECONDS, LOCAL, RETRY_SECONDS, Outage, Reach, decode_outage, decode_reach, from_former,
@@ -370,6 +374,52 @@ class ReachTests(Bench):
         self.assertEqual(self.jobs, [], "nothing new is started once the unload began")
 
 
+class HistoryTests(Bench):
+    """Random histories with fixed seeds: whatever happens, nobody is left believing that something is still down."""
+
+    async def history(self, seed):
+        chance = random.Random(seed)
+        options = {"alert_targets": [MOBILE, TABLET][:chance.choice([1, 2])], "outage_alert_minutes": chance.choice([1, 5]),
+                   **({"alert_quiet_start": "13:00", "alert_quiet_end": "14:00"} if chance.random() < .6 else {})}
+        self.observer = chance.choice([None, ROUTER])
+        self.options(**options)
+        down, wan = set(), "online"
+        for _ in range(40):
+            event = chance.random()
+            if event < .3:
+                down ^= {chance.choice([SWITCH, NAS, POINT])}
+            elif event < .4:
+                wan = chance.choice(["online", "offline", "unknown"])
+            elif event < .5:
+                self.away ^= {chance.choice([MOBILE, TABLET])}
+            elif event < .6:
+                saved = json.loads(json.dumps(self.runtime.absence_payload()))
+                self.runtime = self.start(saved, **options)
+                self.runtime.absences = restore_episodes(saved, self.runtime.topology, self.runtime._alert_nodes())
+            await self.through(chance.choice([30, 120, 600]), step=30, down=down, wan=wan)
+        self.away.clear()
+        await self.through(3 * 3600, step=60, wan="online")
+
+    async def test_every_beginning_told_is_followed_by_its_end(self):
+        name = "|".join(map(re.escape, NAMES.values()))
+        told = re.compile(rf"(?P<down>({name})(?= no longer answers| has not answered))|(?P<up>({name})(?= answers again| has answered again| was away))")
+        for seed in range(12):
+            with self.subTest(seed=seed):
+                self.sent.clear()
+                self.shown.clear()
+                self.runtime = self.start()
+                await self.history(seed)
+                self.assertEqual((self.runtime.outages, self.open_text, self.runtime.alerts_unreached), ([], None, []))
+                believed = {}
+                for target, title, text in self.sent:
+                    # Names behind one time they share, under a title that counts them.
+                    if (together := re.match(r"(Since|From) .* · (.*)", text)) and re.match(r"(?:.*: )?\d+ devices", title):
+                        believed |= {(target, each): together[1] == "Since" for each in together[2].split(", ")}
+                    believed |= {(target, match["down"] or match["up"]): bool(match["down"]) for match in told.finditer(f"{title}\n{text}")}
+                self.assertTrue(believed)
+                self.assertFalse([key for key, is_down in believed.items() if is_down])
+
+
 class InternetTests(Bench):
     async def test_an_outage_is_told_during_then_after_with_what_happened_meanwhile(self):
         self.options(alert_targets=[MOBILE])
@@ -386,6 +436,20 @@ class InternetTests(Bench):
         self.assertEqual(self.sent[2:], [(MOBILE, "Internet is back", "Down for 20 min, from 12:00 to 12:19.\nMeanwhile:\nNAS has not answered since 12:13.")])
         await self.through(60, wan="online")
         self.assertEqual([title for _, title, _ in self.sent[3:]], ["NAS answers again"])
+        self.assertEqual(self.runtime.outages, [])
+
+    async def test_what_was_told_without_the_access_is_followed_by_its_end_even_at_night(self):
+        self.options(alert_targets=[MOBILE], alert_quiet_start="12:20", alert_quiet_end="13:00")
+        await self.through(200, wan="offline")
+        await self.through(400, wan="offline", down={NAS})
+        self.assertEqual([title for _, title, _ in self.sent], ["Internet is down", "NAS no longer answers"])
+        await self.through(900, wan="offline", down={NAS})
+        # Back during the silent hours, with the access: the phone may well know of the beginning.
+        await self.through(1200, wan="online")
+        self.assertEqual(len(self.sent), 2)
+        await self.through(1200, wan="online")
+        self.assertEqual(len(self.sent), 3)
+        self.assertIn("NAS was away for", self.sent[2][2])
         self.assertEqual(self.runtime.outages, [])
 
     async def test_a_short_cut_an_unknown_state_and_a_setting_tell_nothing(self):
