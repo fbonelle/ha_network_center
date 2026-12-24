@@ -23,7 +23,7 @@ from .transfer import (
     parse_import_yaml,
     prepare_import,
 )
-from .tree_yaml import PATHS
+from .tree_yaml import PATHS, meaning
 from .websocket_api import _entry, _serves
 
 if TYPE_CHECKING:
@@ -105,8 +105,9 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
             return
         confirmation = fingerprint(current, incoming, msg["mode"])
         previous = {n["node_id"]: n for n in current["nodes"]}
-        cleared = {n["yaml_key"]: sorted(PATHS[field] for field in previous[n["node_id"]].keys() - n.keys() if field in PATHS)
-                   for n in document["nodes"] if n["node_id"] in previous and previous[n["node_id"]].keys() - n.keys()}
+        paths = {**PATHS, "wifi_radios": "wifi.radios"}
+        cleared = {n["yaml_key"]: fields for n in document["nodes"] if n["node_id"] in previous
+                   and (fields := sorted(paths[field] for field in meaning(previous[n["node_id"]]).keys() - meaning(n).keys() if field in paths))}
         result = {"diff": diff, "cleared_fields": cleared}
         if msg.get("confirmation") is None:
             _LOGGER.debug("Prepared YAML import preview: mode=%s, added=%d, updated=%d, removed=%d",
@@ -119,7 +120,7 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
             return
         departed = sorted(previous.keys() - {n["node_id"] for n in document["nodes"]})
         erased = None
-        if current != document:
+        if any(diff[part] for part in ("added", "removed", "updated", "observer_changed")):
             neighbors = await read_neighbors(hass, entry) if departed else ()
             backup = import_backup(hass, entry.entry_id)
             await backup.async_save(current)

@@ -283,6 +283,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
+        # The routers whose network Home Assistant is not attached to, with what they were read for.
+        self._unseen: tuple[Any, frozenset[UUID]] = (None, frozenset())
         self._detected_links: dict[UUID, tuple[str, str, float | None, float | None]] = {}
         self._path_rates: dict[UUID, dict[str, Any]] = {}
         # BSSIDs the clients report that complete a declared radio without ambiguity: the

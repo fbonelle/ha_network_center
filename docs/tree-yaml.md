@@ -85,7 +85,7 @@ An export leaves out a value equal to its default (`role: device`, `type: unknow
 
 ## Preview and validate
 
-Merge matches existing nodes by identity and replaces each supplied node's complete definition. Omitted nodes stay in the tree. Review the fields marked for clearing before confirming. Omitting the observer in a merge preserves the current observer; use `observer: null` to clear it. Replace uses the whole supplied tree. If the configuration changes after preview, run the preview again.
+Merge matches existing nodes by identity and replaces each supplied node's complete definition. Omitted nodes stay in the tree. The preview names real changes only: a default written out, or left out, is none. Review the fields marked for clearing before confirming. Omitting the observer in a merge preserves the current observer; use `observer: null` to clear it. Replace uses the whole supplied tree. If the configuration changes after preview, run the preview again.
 
 The editor schema validates document structure. The import preview also checks references, ID conflicts, cycles and network rules. Download the current export before editing. WAN options and discovery exclusions belong to the full settings backup.
 

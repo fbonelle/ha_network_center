@@ -248,6 +248,13 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
       ips: ["192.0.2.71"], trackers: [], conflict: false, publish: [], known_as: "phone1", known_seen_at: now - 3 * 86400, seen_now: ["wifi_listener"]},
       {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: null, sources: ["topology"], ips: [], macs: ["02:00:5e:10:00:14"],
         trackers: [], conflict: false, publish: []}] : []),
+    // A new phone that three integrations report, on the window that associates it with a configured one.
+    ...(view === "joined" ? [{key: "phone-router", name: "phone-demo", policy: "review", node: null, device: "phone-router", sources: ["registry", "dhcp", "arp"],
+      providers: ["demo_router", "demo_mesh", "demo_scan"], macs: ["02:00:5e:10:00:72"], ips: ["192.0.2.72"], trackers: [], conflict: false, publish: [], seen_now: ["arp"],
+      reports: [report("phone-mesh", "Demo", "02:00:5e:10:00:72", ["demo_mesh"]), report("phone-scan", "Demo 10:00:72", "02:00:5e:10:00:72", ["demo_scan"])]
+        .map(item => ({...item, report_review: {owner: "phone-router", status: "confirmed", auto: true}}))},
+      {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"], ips: ["192.0.2.31"],
+        macs: ["02:00:5e:10:00:14"], trackers: [], conflict: false, publish: []}] : []),
     {key: "station", name: fr ? "Station météo" : "Weather station", policy: "review", node: null, device: null, sources: ["dhcp", "arp"],
      ips: ["192.0.2.30"], macs: ["02:00:00:00:00:30"], trackers: [], conflict: false, publish: []}]};
 const rules = [
@@ -578,7 +585,7 @@ if (cardViews[view]) {
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration",
-    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory"};
+    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -921,6 +928,27 @@ if (cardViews[view]) {
       if (window.sent.at(-1).same !== true || window.sent.at(-1).node_id !== "phone1") throw new Error("The same device must be answered for its equipment: " + JSON.stringify(window.sent.at(-1)));
       if (!root.textContent.includes(fr ? "Téléphone 1 a pris sa nouvelle adresse MAC" : "Phone 1 took its new MAC address")) throw new Error("The answer must be told");
     }
+  }
+  if (view === "joined") {
+    // One line for the three reports of the phone; its window offers every equipment with its address.
+    await settle(400);
+    [...root.querySelectorAll(".inventory-groups button")].find(button => /^(Nouveaux|New|[^·]+) · 2$/.test(button.textContent) && !button.matches('[aria-pressed="true"]')).click();
+    await settle(200);
+    const lines = [...root.querySelectorAll(".inventory-results button")].filter(button => button.textContent.includes("phone-demo"));
+    if (lines.length !== 1) throw new Error("A device several integrations report must show once: " + lines.length);
+    lines[0].click();
+    await settle(400);
+    const dialog = root.querySelector("dialog.inventory-record[open]");
+    dialog.querySelectorAll('input[name^="fate-"]')[1].click();
+    await settle(100);
+    const select = dialog.querySelector(".nc-choice select");
+    if (![...select.options].some(option => option.textContent === (fr ? "Téléphone 1" : "Phone 1") + " · 192.0.2.31")) throw new Error("The list must name each equipment with its address");
+    select.value = "phone1";
+    select.dispatchEvent(new Event("change"));
+    await settle(100);
+    dialog.querySelector(".nc-dialog-body").scrollTop = 0;
+    const box = dialog.getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "uses") {
     const panel = document.querySelector("ha-network-center-panel");

@@ -193,7 +193,7 @@ class NetworkInfrastructure {
     // On a narrow view the address columns fold under the name.
     const folded = document.createElement("span");
     folded.className = "overview-meta infrastructure-folded";
-    folded.textContent = [mac || (missing.has("mac") ? a.missing_mac : ""), node.ip ?? (missing.has("ip") ? a.missing_ip : "")]
+    folded.textContent = [mac || (missing.has("mac") ? a.missing_mac : ""), node.ip ?? (missing.has("ip") ? a.missing_ip : node.ip_off_link ? a.ip_off_link : "")]
       .filter(Boolean).join(" · ") || (node.unmanaged ? a.no_address : "");
     text.append(name, folded);
     open.append(icon, text);
@@ -219,7 +219,9 @@ class NetworkInfrastructure {
       address(null, false);
     } else {
       address(mac, missing.has("mac"));
-      address(node.ip, missing.has("ip"));
+      const cell = address(node.ip ?? (node.ip_off_link ? a.ip_off_link : null), missing.has("ip"));
+      const router = node.ip ? undefined : names.get(node.ip_off_link ?? "");
+      if (router) cell.title = formatTopologyMessage(a.ip_off_link_note, locale.language, {name: router});
     }
 
     const uplink = row.insertCell();

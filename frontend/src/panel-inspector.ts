@@ -346,9 +346,12 @@ function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode
     : node.ip_source ? this.format(a.source, {source: addressSourceLabel(this.messages, node.ip_source)}) : "";
   const lastKnown = node.ip && node.effective_status !== "online" && seenAt
     ? this.format(a.last_known, {when: formatTopologyMoment(this.locale.language, seenAt * 1000)}) : "";
-  facts.add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : lacks.has("ip") ? a.unknown : a.never_seen),
+  // On the network of a router Home Assistant is not attached to, nothing here can read the address: the record says so.
+  const unread = !node.ip && !!node.ip_off_link;
+  const away = unread ? this.snapshot?.nodes.find(item => item.node_id === node.ip_off_link)?.name : undefined;
+  facts.add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : unread ? a.ip_off_link : lacks.has("ip") ? a.unknown : a.never_seen),
     node.ip ? [lastKnown, origin, node.ip_assignment ? this.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
-      .filter(Boolean).join(" · ") : "");
+      .filter(Boolean).join(" · ") : away ? this.format(a.ip_off_link_note, {name: away}) : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
     facts.add(a.hostname, node.suggested_name, suggestedNameNote(this.messages, node.suggested_name_source));

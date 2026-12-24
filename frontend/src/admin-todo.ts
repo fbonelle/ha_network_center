@@ -317,8 +317,11 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     // them all without an address. An address behind a router says why its MAC is to be typed.
     const switches = lacking.filter(node => node.node_type === "switch" && node.address_missing?.length === 2);
     const routed = lacking.filter(node => node.mac_off_link).length;
+    // The advice follows the sweep: turned on already, what it did not find is to be typed.
+    const swept = (snapshot.address_sweep?.state ?? "off") !== "off";
+    const onlyIp = lacking.every(node => node.address_missing?.join() === "ip");
     cards.push(this.card("warning", a.todo_address_title,
-      [this.host.plural(pluralForms(a, "todo_address"), lacking.length), a.todo_address_hint,
+      [this.host.plural(pluralForms(a, onlyIp ? "todo_ip" : "todo_address"), lacking.length), swept ? a.todo_address_swept : a.todo_address_hint,
         routed ? this.host.plural(pluralForms(a, "todo_off_link"), routed) : ""].filter(Boolean).join(" "),
       [toggle, ...(switches.length ? [this.button(this.host.plural(pluralForms(a, "unmanaged_action"), switches.length),
         "quiet", () => this.confirmUnmanaged(switches))] : [])], list));

@@ -134,6 +134,11 @@ class RemovalWindow {
     return block;
   }
   private name(id: string) { return this.nodes().find(node => node.node_id === id)?.name ?? id; }
+  /** The address that tells two devices of one name apart: the IP address, else the MAC address, unless the name is that one. */
+  private address(item: RemovedItem) {
+    const node = this.nodes().find(row => row.node_id === item.node_id);
+    return node ? inventoryAddress({name: node.name, ips: node.ip ? [node.ip] : [], macs: (node.mac_addresses ?? []).map(mac => mac.toUpperCase())}) : "";
+  }
   private status(item: RemovedItem) {
     const node = this.nodes().find(row => row.node_id === item.node_id);
     if (node) return (this.m.statuses as Record<string, string>)[node.effective_status] ?? this.m.unknown;
@@ -218,7 +223,7 @@ class RemovalWindow {
 
   /** The devices chosen together, one line each. */
   private selection(preview: RemovalPreview) {
-    return this.lines(preview.devices.map(item => ({item, depth: 1, detail: this.status(item)})));
+    return this.lines(preview.devices.map(item => ({item, depth: 1, detail: [this.address(item), this.status(item)].filter(Boolean).join(" · ")})));
   }
 
   private lines(rows: {item: RemovedItem; depth: number; detail: string}[]) {
@@ -287,7 +292,7 @@ class RemovalWindow {
       return item.wireless && !radio ? w.line_waits : this.fill(w.line_moves, {name: target.name});
     };
     return this.section(title, this.lines(preview.branch.map(item => ({item, depth: item.depth, detail: [
-      item.wireless ? "Wi-Fi" : "", fate(item),
+      this.address(item), item.wireless ? "Wi-Fi" : "", fate(item),
       ...(this.answer === "remove" && item.alert_rules ? [this.plural(pluralForms(w, "rules"), item.alert_rules)] : []),
       ...(this.answer === "remove" && item.observer ? [w.line_observer] : []),
     ].filter(Boolean).join(" · ")}))));

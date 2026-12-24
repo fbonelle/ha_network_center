@@ -11,6 +11,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN
+from .discovery import hardware_identity
 from .node_entities import node_identifier
 
 if TYPE_CHECKING:
@@ -34,7 +35,7 @@ def organization(hass: HomeAssistant, node: Node, entry_id: str) -> dict[str, An
     area_id = node.area_id or (linked and linked.area_id) or (own and own.area_id)
     area = ar.async_get(hass).async_get_area(area_id) if area_id else None
     floor = fr.async_get(hass).async_get_floor(area.floor_id) if area and area.floor_id else None
-    hardware = linked if isinstance(linked, dr.DeviceEntry) else None
+    hardware = hardware_identity(hass, linked) if isinstance(linked, dr.DeviceEntry) else {}
     labels = set(node.label_ids)
     for device in (linked, own):
         if device:
@@ -44,6 +45,6 @@ def organization(hass: HomeAssistant, node: Node, entry_id: str) -> dict[str, An
         "area": area.name if area else None,
         "floor": floor.name if floor else None,
         "labels": sorted(label.name for key in labels if (label := lr.async_get(hass).async_get_label(key))),
-        "manufacturer": hardware.manufacturer if hardware else None,
-        "model": hardware.model if hardware else None,
+        "manufacturer": hardware.get("manufacturer"),
+        "model": hardware.get("model"),
     }

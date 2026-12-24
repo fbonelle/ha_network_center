@@ -216,6 +216,26 @@ class ImportRemovalTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(entry.runtime_data.import_lock.locked())
 
 
+    async def test_a_document_that_changes_nothing_writes_nothing(self):
+        """Only the writing differs from the stored tree (a default a form stored): the import is told as already applied."""
+        node = "00000000-0000-0000-0000-000000000001"
+        hass, entry, connection = import_setup([{"node_id": node, "yaml_key": "nas", "name": "NAS", "sleepy": False, "ip": "192.0.2.9"}])
+        text = f"schema_version: 1\nnodes:\n  nas:\n    id: {node}\n    name: NAS\n"
+        with patch.object(transfer_commands, "_serves", return_value=True), patch.object(transfer_commands, "record_change") as told:
+            for ip, cleared in (("192.0.2.9", {}), (None, {"nas": ["network.ip"]})):
+                message = {"id": 1, "yaml": text + (f"    network:\n      ip: {ip}\n" if ip else ""), "mode": "replace"}
+                hass.started.clear()
+                await _run(transfer_commands.import_topology, hass, connection, message)
+                previewed = connection.send_result.call_args.args[1]
+                self.assertEqual(previewed["cleared_fields"], cleared, "a default that goes is no field cleared")
+                if ip:
+                    hass.started.clear()
+                    await _run(transfer_commands.import_topology, hass, connection, {**message, "confirmation": previewed["confirmation"]})
+                    self.assertTrue(connection.send_result.call_args.args[1]["applied"])
+            told.assert_not_called()
+        hass.config_entries.async_update_entry.assert_not_called()
+
+
 class ImportBoundaryTests(unittest.IsolatedAsyncioTestCase):
     """The YAML import command refuses a document whole, says why and where, and writes nothing."""
 

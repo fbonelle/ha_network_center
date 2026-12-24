@@ -106,6 +106,9 @@ interface TopologyNode {
   // Its address is routed (outside the networks Home Assistant is attached to): no source
   // can read the MAC address behind it, which has to be typed.
   mac_off_link?: boolean;
+  // It has no known IP address and sits on the network of this router, which Home Assistant is
+  // not attached to: nothing here can read the address, and nobody is asked for it.
+  ip_off_link?: string;
   // Manufacturer and model, each with its source: `manual`, or the source that reported it.
   identity?: {manufacturer?: string; manufacturer_source?: string; model?: string; model_source?: string};
   // Host name reported for an equipment that still carries its MAC address as a name.

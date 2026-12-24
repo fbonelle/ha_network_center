@@ -1468,6 +1468,47 @@
         seenWindow.querySelector(".nc-dialog-close").click();
         window.removalSeen = undefined;
         await settle();
+        // A new device several integrations report is one record: it says how many reports it gathers,
+        // and offers every equipment of the tree with the address that tells it from its namesakes.
+        const joinedRow = {...strayRow, conflict:false, report_review:undefined, key:"joined", name:"phone-demo", macs:["02:00:00:00:00:41"], ips:["192.0.2.41"], sources:["registry","arp"],
+          providers:["nmap_tracker","tplink_router"], reports:["first","second"].map(key => ({...strayRow, key, macs:["02:00:00:00:00:41"], reports:[],
+            report_review:{owner:"joined", status:"confirmed", auto:true}}))};
+        removalInventory.data.rows.push(joinedRow, {...strayRow, key:"away", node:"away", name:"Ancien téléphone", policy:"ignore"});
+        removalInventory.record.open(["joined"], "joined", "new_devices");
+        await settle();
+        const joinedWindow = panelRoot.querySelector("dialog.inventory-record"), joinedText = () => joinedWindow.textContent.replace(/\s+/g," ");
+        const joinedFates = () => [...joinedWindow.querySelectorAll(".nc-choice > label input")];
+        assert(/3 signalements de la même adresse MAC, réunis ici : votre réponse vaut pour tous\./.test(joinedText()),
+          "A device several integrations report must say that one answer is for all: "+joinedText());
+        joinedFates()[1].click();
+        const joinedSelect = () => joinedWindow.querySelector(".nc-choice select");
+        const joinedOwner = removalInventory.data.rows.find(item => item.node && item.device && item.policy !== "ignore" && item.ips.length);
+        const joinedOptions = [...joinedSelect().options].map(option => option.textContent);
+        assert(joinedOptions.includes(joinedOwner.name + " · " + joinedOwner.ips[0]) && !joinedOptions.some(text => text.startsWith("Ancien téléphone")),
+          "Any equipment of the tree can take the device, named with its address: "+joinedOptions.join(" | "));
+        joinedSelect().value = joinedOwner.key;
+        joinedSelect().dispatchEvent(new Event("change"));
+        window.inventoryDecision = undefined;
+        joinedWindow.querySelector('.nc-dialog-footer [data-kind="primary"]').click();
+        await settle();
+        assert(window.inventoryDecision?.key==="joined" && window.inventoryDecision.target===joinedOwner.key && window.inventoryDecision.policy===joinedOwner.policy,
+          "Associating must name the device and the equipment: "+JSON.stringify(window.inventoryDecision));
+        joinedWindow.close();
+        await settle();
+        // An address two records already claim is settled on them first: the window says why.
+        removalInventory.data.rows.push({...joinedRow, key:"claimed", conflict:true});
+        removalInventory.record.open(["claimed"], "claimed", "new_devices");
+        await settle();
+        assert(joinedFates()[1].disabled && /une deuxième fiche porte aussi son adresse MAC/.test(joinedText()),
+          "An address several records claim must say why the device cannot join one: "+joinedText());
+        joinedWindow.close();
+        await settle();
+        // The categories keep clear of the edges of their card, and of the search below them.
+        const inventoryCard = panelRoot.querySelector(".inventory-page > .wifi-inventory").getBoundingClientRect();
+        const categoryBox = panelRoot.querySelector(".inventory-groups").getBoundingClientRect();
+        const searchBox = panelRoot.querySelector(".inventory-main input[type=search]").getBoundingClientRect();
+        assert(categoryBox.top - inventoryCard.top >= 16 && categoryBox.left - inventoryCard.left >= 16 && Math.round(searchBox.top - categoryBox.bottom) >= 12,
+          "The categories must not touch the frame nor the search: "+[categoryBox.top - inventoryCard.top, categoryBox.left - inventoryCard.left, searchBox.top - categoryBox.bottom]);
         // Several new devices open their category, whatever category was in view.
         inventoryAction(/^Configurés · /).click();
         await followed(linked("", "new_devices"));
@@ -2004,9 +2045,9 @@
         const removalOpen = async () => { barActions().find(b=>b.textContent==="Supprimer…").click(); await settle(); };
         window.removalNodes = [
           {node_id:"0", name:devices[0], node_type:"router", effective_status:"online"},
-          {node_id:"1", name:devices[1], node_type:"access_point", parent_id:"0", link:"wired", effective_status:"offline"},
-          {node_id:"3", name:devices[3], node_type:"switch", parent_id:"1", link:"wired", effective_status:"offline"},
-          {node_id:"2", name:devices[2], parent_id:"3", link:"wifi", effective_status:"online"}];
+          {node_id:"1", name:devices[1], node_type:"access_point", parent_id:"0", link:"wired", effective_status:"offline", ip:"192.0.2.211"},
+          {node_id:"3", name:devices[3], node_type:"switch", parent_id:"1", link:"wired", effective_status:"offline", ip:null, mac_addresses:["02:00:00:00:00:33"]},
+          {node_id:"2", name:devices[2], parent_id:"3", link:"wifi", effective_status:"online", ip:"192.0.2.12"}];
         publishAll({...snapshot, revision: 8501, nodes: window.removalNodes.map(node => ({...nodes[+node.node_id], ...node}))});
         await settle();
         for (const row of [0, 1, 2, 3]) if (equipmentRow(row).checked) equipmentRow(row).click();
@@ -2018,7 +2059,8 @@
         await removalOpen();
         assert(removalWindow().open && removalWindow().querySelector(".nc-dialog-title").textContent==="Supprimer " + devices[1] &&
           /Dessous : 2 équipements · 2 niveaux/.test(removalText()) && /2 BSSID déclarés/.test(removalText()) &&
-          removalWindow().querySelectorAll(".nc-removal-list li").length===2, "The window must name every device below: "+removalText());
+          removalWindow().querySelectorAll(".nc-removal-list li").length===2 && removalText().includes("02:00:00:00:00:33 · ") &&
+          removalText().includes("192.0.2.12 · Wi-Fi"), "The window must name every device below, with its address: "+removalText());
         assert(!removalWindow().querySelector("input:checked") && removalAct().disabled && /Dites d’abord quoi faire/.test(removalText()),
           "Nothing is chosen in advance, and the removal waits for the answer");
         removalWindow().querySelector('input[value="attach"]').click();
@@ -2056,6 +2098,9 @@
         await removalOpen();
         assert(removalWindow().querySelector(".nc-dialog-title").textContent==="Supprimer 2 équipements" && removalText().includes(devices[1]) &&
           !removalWindow().querySelector('.nc-dialog-footer [data-kind="secondary"]'), "A selection is named line by line: "+removalText());
+        const removalLines = [...removalWindow().querySelectorAll(".nc-removal-list small")].map(line => line.textContent);
+        assert(removalLines.some(line => /^(\d+\.){3}\d+ · /.test(line)) && removalLines.some(line => /^([0-9A-F]{2}:){5}[0-9A-F]{2} · /.test(line)),
+          "Each device of a selection must be named with its IP address, else its MAC address: "+removalLines.join(" | "));
         removalWindow().querySelector('.nc-dialog-footer [data-kind="quiet"]').click();
         await settle();
         assert(!removalWindow() && window.removals.length===3, "Cancelling removes nothing");
@@ -2415,7 +2460,9 @@
           {node_id:"sw1", name:"Switch A", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"sw2", name:"Switch B", parent_id:"0", link:"wired", node_type:"switch", effective_status:"online", address_missing:["mac","ip"]},
           {node_id:"box", name:"Box", parent_id:"0", link:"wired", node_type:"gateway", effective_status:"online", ip:"192.0.2.129",
-           address_missing:["mac"], mac_off_link:true}];
+           address_missing:["mac"], mac_off_link:true},
+          {node_id:"away", name:"Décodeur", parent_id:"box", link:"wired", node_type:"device", effective_status:"online",
+           mac_addresses:["02:00:00:00:00:b1"], ip_off_link:"box"}];
         const findingSnapshot = {...snapshot, revision: 926, nodes: findingNodes,
           address_findings:{address_gaps:[{source:"tplink_router", node_ids:["2","3"], lost:1}],
             stale_ignored:[{node_id:"old1", name:"Ancienne tablette", seen_at:Date.UTC(2026, 9, 2, 12)/1000, listed:false},
@@ -2434,6 +2481,25 @@
         const addressCard = todoCard("Adresses manquantes");
         assert(addressCard?.querySelector("p").textContent.endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
           "The missing addresses card must say why a routed address has no MAC: "+addressCard?.querySelector("p").textContent);
+        assert(/^3 équipements répondent sans adresse MAC ou IP connue\. Le balayage des adresses est actif et n’a pas trouvé cette adresse/.test(addressCard.querySelector("p").textContent),
+          "A sweep already turned on is not advised again, and an address nothing here can read is not asked for: "+addressCard.querySelector("p").textContent);
+        publishAll({...findingSnapshot, revision: 927, address_sweep:{state:"off", addresses:0},
+          nodes:findingNodes.map(node => node.address_missing ? {...node, address_missing:node.node_id==="sw1" ? ["ip"] : undefined} : node)});
+        await settle();
+        assert(todoCard("Adresses manquantes").querySelector("p").textContent==="1 équipement répond sans adresse IP connue. "+
+          "Activez le balayage des adresses dans Configuration, ou saisissez l’adresse dans la fiche.",
+          "The card names the one address that lacks, and the sweep while it is off: "+todoCard("Adresses manquantes").querySelector("p").textContent);
+        publishAll({...findingSnapshot, revision: 928});
+        await settle();
+        // The record of an equipment on a network Home Assistant does not see says so, without asking for anything.
+        panelRoot.host.showRecord("away");
+        await settle();
+        const awayRecord = panelRoot.querySelector("network-center-tree-card[data-record-window]").shadowRoot;
+        const awayFact = [...awayRecord.querySelectorAll(".inspector-facts dt")].find(term => term.textContent==="Adresse IP").nextElementSibling;
+        assert(/^non lisible d’ici/.test(awayFact.textContent) && awayFact.textContent.includes("il est sur le réseau de Box, que Home Assistant ne voit pas") &&
+          !("missing" in awayFact.dataset) && !awayFact.querySelector("button"), "An address out of reach is explained, not asked for: "+awayFact.textContent);
+        awayRecord.querySelector(".inspector-close").click();
+        await settle();
         const declare = [...addressCard.querySelectorAll("button")].find(b=>b.textContent==="Déclarer 2 switches sans adresse");
         assert(declare, "Two switches without any address must be declared in one action");
         declare.click();
@@ -2955,6 +3021,17 @@
         planMode("backbone").click();
         await settle();
         assert(infraView.querySelector(".infrastructure-table") && planMode("backbone").getAttribute("aria-pressed")==="true", "The backbone must come back from the plan");
+        // Network equipment on a network Home Assistant does not see is told so, and is not among those that lack an address.
+        const infraSnapshot = panel.snapshot;
+        publishAll({...infraSnapshot, revision: infraSnapshot.revision + 1, nodes: [...infraSnapshot.nodes, {node_id:"far", name:"Répéteur lointain", parent_id:"0",
+          link:"wired", node_type:"access_point", effective_status:"online", mac_addresses:["02:00:00:00:00:b4"], ip_off_link:"0"}]});
+        await settle();
+        const farRow = [...infraView.querySelectorAll(".infrastructure-table tbody tr")].find(line => line.textContent.includes("Répéteur lointain"));
+        const farCell = farRow?.querySelectorAll(".infrastructure-address")[1];
+        assert(farCell?.textContent==="non lisible d’ici" && !("missing" in farCell.dataset) && /que Home Assistant ne voit pas$/.test(farCell.title),
+          "The backbone must say why an address cannot be read: "+farRow?.textContent);
+        publishAll({...infraSnapshot, revision: infraSnapshot.revision + 2});
+        await settle();
         // Link quality: the Wi-Fi tab shows the signal of each client, sorts by the weakest and keeps the weak ones;
         // a record reads the signal, the negotiated rates and the response time with its last day.
         const qualityNodes = [...findingNodes.slice(0, 2),

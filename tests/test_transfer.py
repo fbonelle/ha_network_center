@@ -162,6 +162,23 @@ class TransferTests(unittest.TestCase):
             {"kind": "updated", "name": "Client renommé", "fields": ["ip", "name"]},
         ])
 
+    def test_preview_leaves_out_what_only_the_writing_changes(self):
+        """A form stores a default a tree leaves out, and the older radio lists mean the same radios: neither is a change."""
+        stored = {**self.child, "link": "unknown", "sleepy": False, "strict": False, "importance": "normal", "node_type": "access_point",
+                  "inventory_hidden": False, "inventory_entities": [], "label_ids": [], "wifi_subnets": "",
+                  "radio_bssids": "02:00:00:00:00:0a@5", "ip": "192.0.2.9"}
+        current = configuration({"nodes": [self.root, stored], "observer_node_id": ROOT})
+        written = parse_yaml(export_yaml(current))
+        self.assertNotEqual(written["nodes"], current["nodes"], "the two are written differently")
+        _, _, _, diff = prepare_import(current, written, "replace")
+        self.assertEqual(diff, {"added": 0, "updated": 0, "removed": 0, "observer_changed": False, "changes": []})
+        for change, fields in (({"sleepy": True}, ["sleepy"]), ({"absence_alert_minutes": 0}, ["absence_alert_minutes"]),
+                               ({"ip": "192.0.2.10", "strict": False}, ["ip"])):
+            with self.subTest(fields=fields):
+                incoming = {**written, "nodes": [{**node, **change} if node["node_id"] == CHILD else node for node in written["nodes"]]}
+                _, _, _, diff = prepare_import(current, configuration(incoming), "merge")
+                self.assertEqual((diff["updated"], diff["changes"]), (1, [{"kind": "updated", "name": "Client", "fields": fields}]))
+
     def test_rejects_ambiguous_or_unsupported_yaml(self):
         samples = [
             "schema_version: 1\nschema_version: 1\nnodes: []\nobserver_node_id: null",

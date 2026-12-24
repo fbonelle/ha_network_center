@@ -114,6 +114,23 @@ def _keep_hostname(state: dict[str, Any], row: Mapping[str, Any]) -> None:
     elif not meaningful_hostname(state.get("hostname")):
         state.pop("hostname", None)
 
+
+def _forget_tool(state: dict[str, Any], row: Mapping[str, Any]) -> bool:
+    """Drop the identity an earlier version read from a supervision tool: it named the tool, not the equipment.
+
+    What the other sources say, or the vendor of the MAC prefix, then takes its place as a
+    first identity, which the Journal does not tell. Returns whether something was dropped.
+    """
+    kept = state.get("manufacturer")
+    tools = {tool for part in (row, *row.get("reports", ())) for tool in part.get("tools", ())}
+    if not isinstance(kept, dict) or kept.get("value") not in tools or kept.get("source") != "registry":
+        return False
+    for field in IDENTITY_FIELDS:
+        if isinstance(state.get(field), dict) and state[field].get("source") == "registry":
+            state.pop(field)
+    return True
+
+
 class AddressMonitor(Interruptible):
     """Read the addresses on a schedule, sweep when asked to, and write what changed."""
 
@@ -637,6 +654,7 @@ class AddressMonitor(Interruptible):
         """
         key = record["node_id"]
         line = None
+        corrected = _forget_tool(state, row)
         identity = reported_identity(self.hass, row, record)
         probed = self.probes.results_for(row["macs"])
         # What SNMP reads fills what no source gives, above the vendor of the MAC prefix only.
@@ -657,7 +675,7 @@ class AddressMonitor(Interruptible):
         old = " ".join(previous[field]["value"] for field in IDENTITY_FIELDS if field in previous)
         new = " ".join(state[field]["value"] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict))
         # The first identity read is a starting point; a later, more precise one is told.
-        if old and new != old:
+        if old and new != old and not corrected:
             origin = [value["source"] for field, value in identity.items() if value != previous.get(field)]
             line = {"kind": "identity_updated", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
                     "name": record["name"], "node": key, "device": record.get("device_id"),
