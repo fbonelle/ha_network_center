@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import re
+import unicodedata
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
@@ -160,7 +162,7 @@ class TrackerTests(TestCase):
         hass = MagicMock()
         hass.states.get.return_value = tracked(example["tracker"]) if "tracker" in example else None
         entities = [SimpleNamespace(domain="device_tracker", entity_id=TRACKER, platform=domain)] if "tracker" in example else []
-        devices = [SimpleNamespace(name=example["device"], connections={("mac", AP_MAC)})] if "device" in example else []
+        devices = [SimpleNamespace(name=example["device"], connections={("mac", AP_MAC)}, identifiers=set())] if "device" in example else []
         with patch(module + "er.async_entries_for_config_entry", return_value=entities), patch(module + "er.async_get"), \
                 patch(module + "dr.async_entries_for_config_entry", return_value=devices), patch(module + "dr.async_get"):
             return names_by_mac(hass, "entry")
@@ -255,6 +257,22 @@ class CatalogueTests(TestCase):
             text = (ROOT / page).read_text()
             for domain in CONNECTORS:
                 self.assertTrue(f"/integrations/{domain}/" in text or CONNECTORS[domain].name in text, f"{domain} is missing from {page}")
+
+    def test_each_list_of_the_catalogues_is_in_alphabetical_order(self):
+        # Without case nor accents; the row of all the other integrations closes its list.
+        others = {"Other router integrations", "Les autres intégrations de routeur"}
+
+        def order(name: str) -> tuple[bool, str]:
+            plain = unicodedata.normalize("NFD", name.casefold())
+            return name in others, "".join(char for char in plain if not unicodedata.combining(char))
+
+        for page, title in (("README.md", "## Supported integrations"), ("docs/fr/README.md", "## Intégrations prises en charge")):
+            section = (ROOT / page).read_text().split(f"{title}\n", 1)[1].split("\n## ", 1)[0]
+            lists = re.findall(r"^\| ---.*\n((?:\|.*(?:\n|$))+)", section, re.M)
+            self.assertEqual(len(lists), 6, page)
+            for rows in lists:
+                names = [re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", row.split("|")[1]).strip() for row in rows.splitlines()]
+                self.assertEqual(names, sorted(names, key=order), page)
 
     def test_no_integration_that_has_a_connector_is_named_elsewhere_in_the_code(self):
         # What a record stores under the name of an integration belongs to the declared network, and

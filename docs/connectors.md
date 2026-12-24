@@ -60,7 +60,7 @@ without counter rollover handling, are for diagnosis.
 
 If every role you need fits, add the integration to the right table of the
 [README catalogue](../README.md#supported-integrations) and of its
-[French version](fr/README.md), grouped by use case. Describe what Network Center actually
+[French version](fr/README.md), grouped by use case and in alphabetical order. Describe what Network Center actually
 consumes, what it tells the user and the setup link, as the existing rows do.
 
 ## Level B: write the connector
