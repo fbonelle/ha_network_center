@@ -584,6 +584,7 @@ async def verify_addresses(request, entry, client):
     assert (await request("set_address_alert", enabled=False))["success"]
     await verify_alert_settings(request, hass, entry)
     await verify_listener_versions(request, hass, entry)
+    await verify_source_health(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -644,6 +645,75 @@ async def verify_listener_versions(request, hass, entry):
     runtime.listener_cache = type(runtime.listener_cache)()
     await hass.async_block_till_done()
     print("Listener versions verified: behind, told once, set aside, ahead, then the same")
+
+
+async def verify_source_health(request, hass, entry):
+    """An integration Home Assistant no longer starts: still listed, told once it lasts with the equipment it silences, and over once it answers."""
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    from custom_components.ha_network_center.runtime.source_watch import HOLD_SECONDS
+    runtime, registry, entities, domain = entry.runtime_data, dr.async_get(hass), er.async_get(hass), "synthetic_watcher"
+    before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
+    printer = "00000000-0000-4000-8000-0000000000e1"
+    other = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain=domain, entry_id="synthetic_watcher", minor_version=1,
+                        options={}, source="user", subentries_data=None, title="Synthetic watcher", unique_id=None, version=1,
+                        state=ConfigEntryState.LOADED)
+    hass.config_entries._entries[other.entry_id] = other
+    device = registry.async_get_or_create(config_entry_id=other.entry_id, identifiers={(domain, "printer")}, name="Synthetic printer",
+                                          connections={("mac", "02:00:00:00:05:01")})
+    probe = entities.async_get_or_create("binary_sensor", domain, "printer", config_entry=other, device_id=device.id,
+                                         original_device_class="connectivity", suggested_object_id="synthetic_printer_answers").entity_id
+    hass.states.async_set(probe, "on", {"device_class": "connectivity"})
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": printer, "name": "Synthetic printer", "mac_addresses": ["02:00:00:00:05:01"], "state_entity": probe}]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+
+    async def read(age=0):
+        # The ten minutes a failure has to last are lived at once.
+        for key, failure in runtime.source_watch._failing.items():
+            runtime.source_watch._failing[key] = failure._replace(since=failure.since - age)
+        runtime.source_watch.configure()
+        await hass.async_block_till_done()
+        runtime.refresh()
+        snapshot = runtime.get_snapshot()
+        (row,) = [source for source in snapshot["sources"] if source["key"] == domain]
+        (node,) = [node for node in snapshot["nodes"] if node["node_id"] == printer]
+        return row, node
+
+    row, node = await read()
+    assert (row["state"], node["effective_status"]) == ("active", "online"), (row, node)
+    (listed,) = [source for source in (await request("network_sources"))["result"] if source["key"] == domain]
+    assert listed["health"] == {"state": "active"} and listed["brings"] == {"tested": 1}, listed
+    # Home Assistant tries again and again: nothing is told before it has lasted, then the equipment names its source.
+    other._async_set_state(hass, ConfigEntryState.SETUP_RETRY, "refused")
+    hass.states.async_set(probe, "unavailable", {"device_class": "connectivity"})
+    row, node = await read()
+    assert row["state"] == "active" and "source" not in node.get("silent", {}), (row, node)
+    row, node = await read(HOLD_SECONDS)
+    assert (row["state"], row["reason"]) == ("failing", "setup") and node["silent"]["source"] == domain, (row, node)
+    (listed,) = [source for source in (await request("network_sources"))["result"] if source["key"] == domain]
+    assert listed["health"] == {name: row[name] for name in ("state", "reason", "since")} and list(runtime.source_failures) == [domain], listed
+    # An attempt under way is no answer; the integration that starts again is one.
+    other._async_set_state(hass, ConfigEntryState.SETUP_IN_PROGRESS, None)
+    assert (await read())[0]["state"] == "failing"
+    other._async_set_state(hass, ConfigEntryState.LOADED, None)
+    hass.states.async_set(probe, "on", {"device_class": "connectivity"})
+    row, node = await read()
+    assert row["state"] == "active" and "silent" not in node and runtime.source_failures == {}, (row, node)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    entities.async_clear_config_entry(other.entry_id)
+    registry.async_clear_config_entry(other.entry_id)
+    hass.config_entries._entries.pop(other.entry_id)
+    hass.states.async_remove(probe)
+    runtime.source_watch.configure()
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+    print("Source health verified: an integration that no longer starts, the equipment it silences, and its return")
 
 
 async def verify_joined_reports(request, hass, entry):

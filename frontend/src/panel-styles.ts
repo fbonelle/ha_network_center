@@ -542,8 +542,8 @@ const panelStyleSheet = `
       }
       /* Overview and infrastructure on a wide view: the blocks on the left, the record of the
          selected equipment on the right, over the whole height. The blocks and the record are
-         the cells of one grid, so selecting never moves a block. The overview puts the access
-         points on one line, then what needs attention; the infrastructure is one table. Where
+         the cells of one grid, so selecting never moves a block. The overview puts the information
+         sources in the panel, then the access points on one line, then what needs attention; the infrastructure is one table. Where
          the view has a height of its own, the lower block takes what is left of it and scrolls
          under its title, and the record scrolls under its tabs; on a short window the row keeps
          a useful height and the view scrolls as a whole. */
@@ -558,7 +558,13 @@ const panelStyleSheet = `
         .workspace .overview-access-points {grid-area:1 / 1;align-self:stretch}
         .workspace .overview-watch {grid-area:2 / 1;align-self:stretch}
         .workspace .infrastructure {grid-area:1 / 1;align-self:stretch}
+        /* The information sources stand above the two blocks, which then come one row lower. */
+        .workspace:has(> .view-content > .overview-list .overview-sources) {grid-template-rows:auto auto minmax(14rem,1fr)}
+        .workspace .overview-sources {grid-area:1 / 1;align-self:stretch}
+        .workspace .overview-sources + .overview-access-points {grid-area:2 / 1}
+        .workspace .overview-sources ~ .overview-watch {grid-area:3 / 1}
         .workspace:has(> .view-content > .overview-list) > .inspector:not([hidden]) {grid-area:1 / 2 / 3 / 3;align-self:stretch}
+        .workspace:has(> .view-content > .overview-list .overview-sources) > .inspector:not([hidden]) {grid-area:1 / 2 / 4 / 3}
         .workspace:has(> .view-content > .infrastructure-list) > .inspector:not([hidden]) {grid-area:1 / 2;align-self:stretch}
         /* A view with a height of its own: the list of each block scrolls inside it. */
         :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch,.infrastructure) {max-height:100%;display:flex;flex-direction:column;min-height:0}
@@ -567,6 +573,15 @@ const panelStyleSheet = `
         @media (max-height:700px) {
           :host([data-embedded]) .workspace :is(.overview-watch,.infrastructure) {max-height:none}
           :host([data-embedded]) .workspace :is(.overview-watch-lines,.infrastructure-rows) {flex:none;overflow:visible}
+        }
+        /* The information sources leave less height to the last block, and the clients to place less still. */
+        @media (max-height:780px) {
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-watch {max-height:none}
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-watch .overview-watch-lines {flex:none;overflow:visible}
+        }
+        @media (max-height:860px) {
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-access-points:has(.overview-unplaced:not(.overview-unplaced-quiet)) ~ .overview-watch {max-height:none}
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-access-points:has(.overview-unplaced:not(.overview-unplaced-quiet)) ~ .overview-watch .overview-watch-lines {flex:none;overflow:visible}
         }
         :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector:not([hidden]) {max-height:100%;
           display:flex;flex-direction:column;overflow:hidden}

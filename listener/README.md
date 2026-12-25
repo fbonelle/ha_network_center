@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.16
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.17
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -60,7 +60,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-The image is published under two tags. Its exact version (`2026.12.3.16`) is the one
+The image is published under two tags. Its exact version (`2026.12.3.17`) is the one
 qualified with the integration of the same number: use it to stay on a version you chose, and
 change it when you update the integration. `latest` follows the highest version released: use
 it to follow the releases without editing the file. A listener and an integration
@@ -147,7 +147,7 @@ fact: the fact in words, then its counts as `key=value`.
 A start, at `INFO`:
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.16 starting: language=en away_after=900s dwell=1000ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.17 starting: language=en away_after=900s dwell=1000ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -278,7 +278,7 @@ With version 2026.12.3.11, the same card also listened on 80 MHz channels. It re
 and the listener went on with 80 MHz, as it does for any width a card refuses. It used about
 2 % of one processor core and 35 MB of memory, and dropped no frame.
 
-Since version 2026.12.3.16 the listener takes the frames together ten times a second, changes
+Since version 2026.12.3.17 the listener takes the frames together ten times a second, changes
 channel four times less often, and its container check loads nothing of the service. On a real
 network interface fed with synthetic frames, reading 100 frames a second takes 0.9 % of a
 processor core instead of 3.1 %, and 240 frames a second 1.0 % instead of 5.8 %, without losing

@@ -277,7 +277,9 @@
               "settings_changed": "Innstillinger endret",
               "discovery_run": "Oppdagelse kjørt fra panelet",
               "interrogation_requested": "Forespørsel bedt om fra panelet",
-              "discovery_failed": "En oppdagelseskjøring mislyktes"
+              "discovery_failed": "En oppdagelseskjøring mislyktes",
+              "source_failed": "En kilde svarer ikke lenger",
+              "source_recovered": "En kilde svarer igjen"
             }
           }
         }

@@ -22,6 +22,7 @@ from ..model.topology import Topology
 from ..storage.journal import record_change
 from .attachment_changes import AttachmentTracker
 from .radio_changes import RadioChangeTracker
+from .source_watch import restore_failures
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class MaintenanceState:
     _last_radio_saved: dict[UUID, float]
     attachments: AttachmentTracker
     radio_changes: RadioChangeTracker
+    source_failures: dict[str, float]
     entry_id: str
     digests: DailyDigests
     global_maintenance: bool
@@ -149,6 +151,9 @@ class MaintenanceState:
         rejected += self.attachments.restore(data.get("attachments"), {str(node_id): node_id for node_id in self.topology.nodes})
         # The channel and the protection each radio announced before the restart, kept the same way.
         rejected += self.radio_changes.restore(data.get("radio_changes"))
+        # The failing sources the Journal was told of: a start does not tell them again.
+        self.source_failures, damaged = restore_failures(data.get("source_failures"), dt_util.utcnow().timestamp())
+        rejected += damaged
         if rejected:
             _LOGGER.warning("Ignored damaged maintenance data: rejected_entries=%d", rejected)
 
@@ -230,6 +235,7 @@ class MaintenanceState:
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
             "radio_changes": self.radio_changes.export(),
+            "source_failures": dict(self.source_failures),
         }
 
     @callback

@@ -989,7 +989,8 @@ const designStyles = `
   .card-header:is([data-health="down"]) {--status-tone:var(--error-color,#b94444)}
   .card-header:is([data-health="ok"]) {--status-tone:var(--success-color,#34815b)}
 
-  /* Overview, one column: what needs attention first, then the access points. A wide view
+  /* Overview, one column: what needs attention first, then the access points, then the
+     information sources, in one line where they have no room for their drawing. A wide view
      places the blocks, with the record, in the grid of its workspace (see the panel styles). */
   .overview {display:flex;flex-direction:column;gap:16px;align-items:stretch}
   .overview > * {min-width:0}
@@ -1130,6 +1131,10 @@ const designStyles = `
   .overview-watch-item :is(.explorer-name,.overview-meta) {white-space:normal}
   .overview-watch-action {flex:none;font-weight:500;color:var(--lt-accent-ink)}
   .overview-watch-action:empty {display:none}
+  /* A source that fails: how many devices it silences goes under its text where both have no room on one line. */
+  .overview-watch-item[data-group="sources"] {flex-wrap:wrap}
+  .overview-watch-item[data-group="sources"] .explorer-text {flex:1 1 12rem}
+  .overview-watch-item[data-group="sources"] .overview-watch-action {flex:0 1 auto;margin-inline-start:auto;text-align:end}
   /* Two tiles per row in the side column; long names wrap instead of being cut. */
   .overview-empty {margin:0;color:var(--secondary-text-color)}
   /* Access points on one line: a name and a client count each; the line wraps when it must. */
@@ -1145,6 +1150,75 @@ const designStyles = `
   .overview-point[data-health="online"] {--status-tone:var(--success-color,#34815b)}
   .overview-point:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
   .overview-point-count {font-weight:500}
+  /* The information sources (see network-sources.ts): the counts alone on a phone, the groups in
+     two columns with more room, around Network Center with links where the block is wide. */
+  .overview-sources {container:sources / inline-size;order:1}
+  .source-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+  .source-head h3 {flex:1 1 auto;margin:0}
+  .source-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .source-legend span,.source-names > span {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .source-mark {flex:none;box-sizing:border-box;width:9px;height:9px;border-radius:50%;background:var(--success-color,#34815b)}
+  .source-mark[data-state="failing"] {border-radius:2px;background:var(--warning-color,#b17822);transform:rotate(45deg)}
+  .source-mark[data-state="silent"] {border:1.5px solid var(--info-color,#039be5);background:linear-gradient(90deg,var(--info-color,#039be5) 50%,transparent 50%)}
+  .source-mark[data-state="off"] {border:1.5px solid var(--secondary-text-color);background:none}
+  .source-open {min-height:32px;padding:4px 12px;border:0;border-radius:16px;font:inherit;font-size:var(--nc-font-m);font-weight:500;cursor:pointer;color:var(--lt-accent-ink);
+    background:color-mix(in srgb,var(--topology-accent) 14%,var(--topology-surface))}
+  .source-map,.source-wires,.source-hub {display:none}
+  .source-side {display:grid;gap:8px;min-width:0}
+  .source-group {display:grid;align-content:center;gap:4px;min-width:0;min-height:52px;padding:8px 12px;box-sizing:border-box;border:1px solid transparent;border-radius:12px;font:inherit;text-align:start;cursor:pointer;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
+  .source-group:hover {background:var(--lt-raised-hover)}
+  .source-group[data-alert] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 70%,transparent)}
+  .source-title {display:flex;align-items:center;gap:8px;min-width:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-title ha-icon {flex:none;--mdc-icon-size:18px;color:var(--topology-accent)}
+  .source-share {flex:none;margin-inline-start:auto;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+  .source-line {display:flex;gap:12px;min-width:0;font-size:var(--nc-font-s);line-height:1.5;color:var(--secondary-text-color)}
+  .source-names {flex:1 1 0;display:flex;flex-wrap:wrap;gap:0 12px;min-width:0;height:1.5em;overflow:hidden}
+  .source-names > span {height:1.5em}
+  .source-names > span[data-state="failing"] {font-weight:500;color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
+  .source-names > span[data-state="silent"] {color:color-mix(in srgb,var(--info-color,#039be5) 45%,var(--primary-text-color))}
+  .source-more {flex:none}
+  @container sources (min-width:480px) {
+    .source-head {margin-bottom:12px}
+    .source-open {display:none}
+    .source-map {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  }
+  @container sources (min-width:640px) {
+    .source-map {grid-template-columns:minmax(0,1fr) 60px 72px 60px minmax(0,1fr);gap:0}
+    .source-wires {display:block;width:calc(100% + 6px);height:100%}
+    .source-side + .source-hub,.source-wires + .source-hub {display:grid}
+    .source-hub {position:relative;align-content:center;color:var(--primary-text-color)}
+    .source-hub + .source-wires {margin-inline-start:-6px}
+    .source-ring {display:grid;place-items:center;width:72px;height:72px;box-sizing:border-box;border:2px solid var(--topology-accent);border-radius:50%;
+      background:color-mix(in srgb,var(--topology-accent) 26%,var(--topology-surface));position:relative;z-index:1}
+    .source-ring ha-icon {--mdc-icon-size:34px}
+    .source-hub strong {position:absolute;inset-block-start:calc(50% + 42px);inset-inline-start:50%;transform:translateX(-50%);max-width:150px;font-size:var(--nc-font-m);font-weight:500;text-align:center;white-space:nowrap}
+  }
+  .source-wires path {fill:none;stroke:var(--success-color,#34815b);stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+  .source-wires path[data-knot] {stroke-width:7}
+  .source-wires path[data-state="failing"] {stroke:var(--warning-color,#b17822)}
+  .source-wires path[data-state="failing"]:not([data-knot]) {stroke-dasharray:5 6}
+  .source-wires path[data-state="off"] {stroke:color-mix(in srgb,var(--secondary-text-color) 60%,transparent)}
+  /* The detail of the sources, in the place of a record. */
+  .source-details {display:grid;gap:20px;padding-block:12px 4px}
+  .source-details > section {display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0;background:none}
+  .source-details h4 {display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-details h4 ha-icon {--mdc-icon-size:18px;color:var(--topology-accent)}
+  .source-details .source-hint,.source-details .source-refused {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .source-details .source-refused {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color))}
+  .source-details ul {display:grid;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .source-details li {display:grid;gap:4px;min-width:0;margin:0;padding:6px 12px 10px;border-radius:10px;overflow-wrap:break-word;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 5%,var(--topology-surface))}
+  .source-details li .display-switch {padding:0;min-height:32px}
+  .source-details li strong {flex:1 1 auto;min-width:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-details li small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .source-details li[data-state="failing"] small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
+  .source-details li[data-state="silent"] small[data-trouble] {color:color-mix(in srgb,var(--info-color,#039be5) 40%,var(--primary-text-color))}
+  .source-details li a {justify-self:start;min-height:24px;line-height:24px;font-size:var(--nc-font-s);color:var(--lt-accent-ink)}
+  .source-victims {display:flex;flex-wrap:wrap;gap:6px}
+  .source-victims button {min-height:28px;max-width:100%;padding:2px 10px;border:0;border-radius:14px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,var(--topology-surface))}
+  .source-victims button:hover {background:var(--lt-raised-hover)}
   .overview-point[data-idle] .overview-point-count {font-weight:400;color:var(--secondary-text-color)}
   /* What needs attention, in groups; the filter sits beside the title. */
   .overview-watch .overview-head {margin-bottom:4px}
@@ -1352,7 +1426,7 @@ const designStyles = `
     color:var(--lt-accent-ink);font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer}
   .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--nc-on-accent,var(--text-primary-color,#fff))}
   /* The device whose record is shown is marked wherever the overview names it. */
-  :is(.overview-watch-item,.overview-point)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
+  :is(.overview-watch-item,.overview-point,.source-group)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   /* Inventory: the categories, one line of tools and the last discovery stand above the list. */
   .inventory-top {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
   .inventory-top > :is(.inventory-groups,.inventory-toolbar,.inventory-note) {margin:0}

@@ -277,7 +277,9 @@
               "settings_changed": "Ajustes modificados",
               "discovery_run": "Descubrimiento lanzado a mano",
               "interrogation_requested": "Interrogación lanzada a mano",
-              "discovery_failed": "Pasada de descubrimiento fallida"
+              "discovery_failed": "Pasada de descubrimiento fallida",
+              "source_failed": "Una fuente ya no responde",
+              "source_recovered": "Una fuente vuelve a responder"
             }
           }
         }

@@ -277,7 +277,9 @@
               "settings_changed": "Configuració modificada",
               "discovery_run": "Descobriment llançat a mà",
               "interrogation_requested": "Interrogació llançada a mà",
-              "discovery_failed": "Passada de descobriment fallida"
+              "discovery_failed": "Passada de descobriment fallida",
+              "source_failed": "Una font ja no respon",
+              "source_recovered": "Una font torna a respondre"
             }
           }
         }

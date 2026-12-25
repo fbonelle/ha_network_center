@@ -1,0 +1,167 @@
+// The detail of the information sources, in the place of a record: one group or all of them,
+// what each source brings or why it says nothing, its switch, and the equipment it leaves
+// without news. It opens over the view in use, like the record of an equipment.
+
+interface LanTopologyView {
+  renderSourceDetails: typeof lanTopologyRenderSourceDetails;
+  sourceDetailRow: typeof lanTopologySourceDetailRow;
+  readSourceContributions: typeof lanTopologyReadSourceContributions;
+  turnSource: typeof lanTopologyTurnSource;
+  sourceOfSilence: typeof lanTopologySourceOfSilence;
+}
+
+LanTopologyView.prototype.renderSourceDetails = lanTopologyRenderSourceDetails;
+LanTopologyView.prototype.sourceDetailRow = lanTopologySourceDetailRow;
+LanTopologyView.prototype.readSourceContributions = lanTopologyReadSourceContributions;
+LanTopologyView.prototype.turnSource = lanTopologyTurnSource;
+LanTopologyView.prototype.sourceOfSilence = lanTopologySourceOfSilence;
+
+function lanTopologyRenderSourceDetails(this: LanTopologyView) {
+  const m = this.messages, words = m.source_map, language = this.locale.language;
+  const all = sourceGroups(m, this.current, this.snapshot);
+  const groups = this.selection === allSourcesSelection ? all : all.filter(group => sourceSelection(group.key) === this.selection);
+  this.renderRecordTabs(undefined);
+  this.detailRegion.hidden = false;
+  this.detailRegion.removeAttribute("data-empty");
+  this.positionInspector();
+  const victims = new Map(groups.flatMap(group => group.items).filter(item => sourceFails(item.state))
+    .map(item => [item.key, sourceVictims(this.snapshot?.nodes ?? [], item.key)]));
+  // Written again when what it says changes, the age of a failure included, and never because time went by alone.
+  const key = JSON.stringify(["sources", this.selection, language, this.sources.refused, [...(this.sources.brings ?? [])],
+    groups.map(group => group.items.map(item => [item.key, item.name, item.state, sourceTrouble(m, language, item), item.row?.provides])),
+    [...victims.values()].map(nodes => nodes.map(node => [node.node_id, node.name]))]);
+  if (key === this.record.renderKey) return;
+  this.record.renderKey = key;
+  const only = groups.length === 1 && this.selection !== allSourcesSelection ? groups[0] : undefined;
+  this.moveButton.hidden = true;
+  this.detailTitle.textContent = only ? words.groups[only.key] : words.title;
+  this.detailClose.title = m.close_details;
+  this.detailClose.setAttribute("aria-label", m.close_details);
+  this.detailIdentity.replaceChildren(equipmentIcon("device", only?.icon ?? "mdi:lan-connect"));
+  this.detailBadges.replaceChildren();
+  this.diagnosticFold.hidden = true;
+  this.detailActions.querySelector("a")?.remove();
+  // Written again, the command in use keeps the focus, and the list its place.
+  const held = (this.shadowRoot?.activeElement as HTMLElement | null)?.dataset.source, place = this.detailContent.scrollTop;
+  const page = document.createElement("div");
+  page.className = "source-details";
+  if (this.sources.refused) {
+    const refused = document.createElement("p");
+    refused.className = "source-refused";
+    refused.setAttribute("role", "alert");
+    refused.textContent = m.setting_save_failed;
+    page.append(refused);
+  }
+  for (const group of groups) {
+    const section = document.createElement("section"), hint = document.createElement("p");
+    if (!only) {
+      const heading = document.createElement("h4");
+      heading.append(equipmentIcon("device", group.icon), words.groups[group.key]);
+      section.append(heading);
+    }
+    hint.className = "source-hint";
+    hint.textContent = words.hints[group.key];
+    const list = document.createElement("ul");
+    list.append(...group.items.map(item => this.sourceDetailRow(item, victims.get(item.key) ?? [])));
+    section.append(hint, list);
+    page.append(section);
+  }
+  this.detailContent.replaceChildren(page);
+  this.detailContent.scrollTop = place;
+  if (held) page.querySelector<HTMLElement>(`[data-source="${CSS.escape(held)}"]`)?.focus({preventScroll: true});
+}
+
+/** One source: its name and its switch, what it says of itself, then what it brings. */
+function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, victims: TopologyNode[]): HTMLElement {
+  const m = this.messages, words = m.source_map, language = this.locale.language;
+  const row = document.createElement("li"), label = document.createElement("label"), name = document.createElement("strong");
+  row.dataset.state = item.state === "partial" ? "failing" : item.state;
+  label.className = "display-switch";
+  name.textContent = item.name;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("role", "switch");
+  input.setAttribute("aria-label", m.panel_tasks.use_source + " · " + item.name);
+  input.checked = item.state !== "off";
+  input.dataset.source = item.key;
+  // One switch is saved at a time: disabled meanwhile, it would lose the focus.
+  input.onchange = () => {
+    if (this.sources.turning) input.checked = !input.checked;
+    else void this.turnSource(item, input.checked);
+  };
+  label.append(sourceMark(item.state), name, input);
+  row.append(label);
+  const say = (text: string, trouble = false) => {
+    if (!text) return;
+    const line = document.createElement("small");
+    line.textContent = text;
+    line.toggleAttribute("data-trouble", trouble);
+    row.append(line);
+  };
+  const trouble = sourceTrouble(m, language, item);
+  say(trouble, item.state !== "off" && item.state !== "active");
+  // A source that fails or is off brings nothing now; the others say what they give.
+  if (item.state === "active" || item.state === "silent" && !item.row?.reason) say(sourceBrings(m, language, item, this.sources.brings));
+  if (victims.length) {
+    const title = document.createElement("small"), list = document.createElement("div");
+    title.textContent = words.affected_title + " · " + victims.length.toLocaleString(language);
+    list.className = "source-victims";
+    for (const node of [...victims].sort((x, y) => x.name.localeCompare(y.name, language))) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = node.name;
+      open.dataset.source = item.key + ":" + node.node_id;
+      open.onclick = () => void this.selectNode(node.node_id);
+      list.append(open);
+    }
+    row.append(title, list);
+  }
+  // Home Assistant alone can start an integration again, sign in or turn its trackers on.
+  if (item.row && !item.row.native && item.key !== "wifi_listener" && item.state !== "active" && item.state !== "off") {
+    const link = document.createElement("a");
+    link.href = "/config/integrations/integration/" + encodeURIComponent(item.key);
+    link.dataset.external = "";
+    link.title = m.opens_in_home_assistant;
+    link.textContent = words.integration;
+    link.dataset.source = item.key + ":integration";
+    row.append(link);
+  }
+  return row;
+}
+
+/** The detail that names an equipment among those a failing source leaves without news, if any. */
+function lanTopologySourceOfSilence(this: LanTopologyView, nodeId: string | undefined): string | undefined {
+  const key = this.snapshot?.nodes.find(node => node.node_id === nodeId)?.silent?.source;
+  const found = key ? failingSources(sourceGroups(this.messages, this.current, this.snapshot)).find(({item}) => item.key === key) : undefined;
+  return found && sourceSelection(found.group);
+}
+
+/** Reads what each source brings, once each time the detail opens and after a switch was turned. */
+async function lanTopologyReadSourceContributions(this: LanTopologyView, change?: {key: string; enabled: boolean}) {
+  const hass = this.current;
+  if (!hass) return;
+  const rows = await hass.callWS<{key: string; brings?: Partial<Record<SourceContribution, number>>}[]>({
+    type: "ha_network_center/network_sources", ...(change ? {change} : {})});
+  this.sources.brings = new Map(rows.filter(row => row.brings).map(row => [row.key, row.brings!]));
+}
+
+/** Turn a source, or a question Network Center asks by itself, on or off. It applies at once. */
+async function lanTopologyTurnSource(this: LanTopologyView, item: SourceItem, enabled: boolean) {
+  const hass = this.current;
+  if (!hass) return;
+  this.sources.turning = true;
+  this.sources.refused = false;
+  try {
+    if (item.control) await hass.callWS({type: "ha_network_center/set_network_control", key: item.control, enabled});
+    else await this.readSourceContributions({key: item.key, enabled});
+    console.debug("[ha_network_center] Source updated from the overview: enabled=%s", enabled);
+  } catch (error) {
+    this.sources.refused = true;
+    console.warn("[ha_network_center] Source update failed: code=%s", requestErrorCode(error));
+  } finally {
+    this.sources.turning = false;
+    // Refused, the switch goes back to the state in force; saved, the next revision brings the new one.
+    this.record.renderKey = "";
+    if (selectsSources(this.selection)) this.renderSourceDetails();
+  }
+}

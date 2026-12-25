@@ -210,11 +210,26 @@ Filters are grouped by criterion (**Status**, **Link**, **Access point**, **Seve
 
 ![Overview in the sidebar panel](screenshots/panel-overview-en.png)
 
-On a wide screen **Wi-Fi access points** stands on one line at the top, **To watch** takes the rest of the height below, and selecting a device shows its record on the right, in a place that is kept while nothing is selected, so nothing moves. The selected device is outlined wherever the overview names it. On a phone the blocks stack, **To watch** first, then **Wi-Fi access points**, and the record rises from the bottom.
+On a wide screen the **Information sources** stand at the top, then **Wi-Fi access points** on one line, **To watch** takes the rest of the height below, and selecting a device shows its record on the right, in a place that is kept while nothing is selected, so nothing moves. The selected device is outlined wherever the overview names it. On a phone the blocks stack, **To watch** first, then **Wi-Fi access points**, then the sources, and the record rises from the bottom.
 
 **Wi-Fi access points** gives each access point its name, its bands and its number of known clients; an access point without a known client stays on the line with a count of zero, and so does a router or an Internet box whose radios you declared. The clients a router sees on its network while no source names the access point that serves them are not an access point: while some of them answer, a strip under the line of access points says so, for example “3 Wi-Fi clients without a known access point · Router network”, counts the absent ones apart and offers **Place these clients**; when none answers there is nothing to do, and one quiet line under the access points reads “Router network: no client to place. 4 absent clients (3 offline, 1 sleeping or in maintenance) have no known access point for now.” When the TP-Link Router integration does not report the serving access point, the strip or the line says which option to turn on, or, when that option is already on, that its collection stopped and the integration needs reloading, and opens the integration.
 
 An observed device whose state is unknown is left out of **To watch**.
+
+**Information sources**, at the top of a wide screen, shows everything Network Center reads, in six groups around it: **Who is connected**, **Addresses**, **Names and makers**, **Internet**, **Traffic and power** and **Home Assistant devices**. Each source has a mark, by its shape as well as its colour:
+
+| Mark | Meaning |
+| --- | --- |
+| Green dot | **Active**: it answers. |
+| Orange diamond | **No longer answers**, for more than ten minutes. A source of several connections says how many fail. |
+| Blue half dot | **Silent**: it is turned on and answers, but gives nothing. For example a scanner whose trackers are all turned off in Home Assistant, or an integration no equipment uses. |
+| Hollow ring | **Turned off** in Network Center. |
+
+Select a group to read, on the right, what each of its sources brings or why it says nothing, with its switch, which applies at once, and a link to the integration when Home Assistant alone can put it right. On a phone, the block comes last, as its counts alone; **See the details** opens the same page.
+
+When a source no longer answers, **To watch** shows it first, on one line that stands for all the devices it leaves without news; select it to see them. The Journal notes the failure and its end, under **System**. No notification is sent.
+
+![A source that no longer answers, with its detail](screenshots/information-sources-en.png)
 
 **Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment, end devices included, by name, MAC or IP address. Select a row to read its record beside the table.
 
@@ -633,7 +648,7 @@ Home Assistant may still know a device you removed, and would name it again at e
 
 In the schematic and the constellation, a wired link shows its declared Ethernet speed and the state of the device at its far end. Its thickness grows with the speed, from 100 Mbit/s to 10 Gbit/s. While the device responds, a glow runs from the parent to the child, faster on a faster link; while a failure is being checked, the glow turns amber and runs in fits and starts. The colour only changes when something is wrong: red when the device is absent, faded and dotted for the links beyond a fault (only the failing link stays red), blue in maintenance, dotted in allowed sleep or when powered off. A stretch of wire shared by several devices shows the liveliest of them. Measured traffic keeps its own moving dots and replaces the glow on its link.
 
-Under **Configuration → Network sources**, **Internet access (WAN)** says which sensors are read; **Change…** selects the connectivity, throughput, latency and line entities and the allowed age of readings. **Network watched from** names the observer, the point the network is seen from: normally the device that runs Home Assistant; **Change…** selects another one. The two lists below, the integrations and network protocols and the Home Assistant Wi-Fi entities, say what they hold before you open them.
+Under **Configuration → Network sources**, **Internet access (WAN)** says which sensors are read; **Change…** selects the connectivity, throughput, latency and line entities and the allowed age of readings. **Network watched from** names the observer, the point the network is seen from: normally the device that runs Home Assistant; **Change…** selects another one. The two lists below, the integrations and network protocols and the Home Assistant Wi-Fi entities, say what they hold before you open them. A source that no longer answers, or that gives nothing, says why under its switch.
 
 In a panel equipment record, choose **Edit** to open its existing settings directly. **Save** applies the integration’s native validation. **Close** discards your edits. Under **Journal → Network changes**, select an equipment name to open its record.
 

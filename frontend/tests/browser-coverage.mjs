@@ -313,10 +313,24 @@ try {
         returnByValue:true})).result.value,"alerts and known devices",60_000);
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
+    // The information sources on the first page: the drawing, its counts on a phone, their detail,
+    // a switch and its refusal, and the line of a source that fails.
+    for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot","sourcefailure");
+      url.searchParams.set("check","sources");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":sourcefailure")} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"information sources",60_000);
+      assert.equal(result,"passed",`Information sources (${language}, ${width} px): ${result}`);
+    }
     // A list keeps its place when a device is chosen and when the network changes: the list itself
     // where it scrolls, the whole view on a window too short for it. In the inventory, the list
     // alone scrolls under what stands above it.
-    for (const [language,shot,height,check] of [["en","overview",720,"place"],["fr","infrastructure",520,"place"],["en","overview",520,"place"],
+    for (const [language,shot,height,check] of [["en","overview",900,"place"],["fr","infrastructure",520,"place"],["en","overview",720,"place"],["en","overview",520,"place"],
       ["fr","inventory",600,"onelist"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width:1300,height,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
@@ -349,7 +363,7 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
+    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
       "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
@@ -397,7 +411,7 @@ try {
     // narrowest width with text twice as large; German for the statuses of the device list.
     await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
     for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
       for (const language of languages) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
@@ -852,13 +866,13 @@ try {
           `${view} back in the page (${width} px)`);
       }
     }
-    // Visual references of the declarations: the address plan and the declaration windows,
+    // Visual references: the information sources of the first page with one that fails, and of the declarations: the address plan and the declaration windows,
     // the network sources with their Wi-Fi listeners, the link quality, the thresholds and
     // the announcement of what a setting will do, wide and light, then at phone width and dark.
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
+      for (const screen of ["sourcefailure","sourcedetail","plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

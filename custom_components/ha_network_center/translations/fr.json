@@ -277,7 +277,9 @@
               "settings_changed": "Réglages modifiés",
               "discovery_run": "Découverte lancée à la main",
               "interrogation_requested": "Interrogation lancée à la main",
-              "discovery_failed": "Passage de découverte en échec"
+              "discovery_failed": "Passage de découverte en échec",
+              "source_failed": "Une source ne répond plus",
+              "source_recovered": "Une source répond de nouveau"
             }
           }
         }

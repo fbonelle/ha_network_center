@@ -277,7 +277,9 @@
               "settings_changed": "Instellingen gewijzigd",
               "discovery_run": "Detectie handmatig gestart",
               "interrogation_requested": "Ondervraging handmatig gestart",
-              "discovery_failed": "Detectieronde mislukt"
+              "discovery_failed": "Detectieronde mislukt",
+              "source_failed": "Bron antwoordt niet meer",
+              "source_recovered": "Bron antwoordt weer"
             }
           }
         }

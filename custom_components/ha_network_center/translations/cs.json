@@ -277,7 +277,9 @@
               "settings_changed": "Nastavení změněna",
               "discovery_run": "Objevování spuštěno z panelu",
               "interrogation_requested": "Dotazování vyžádáno z panelu",
-              "discovery_failed": "Průchod objevování selhal"
+              "discovery_failed": "Průchod objevování selhal",
+              "source_failed": "Zdroj přestal odpovídat",
+              "source_recovered": "Zdroj opět odpovídá"
             }
           }
         }

@@ -277,7 +277,9 @@
               "settings_changed": "Inställningar ändrade",
               "discovery_run": "Upptäckt körd från panelen",
               "interrogation_requested": "Utfrågning begärd från panelen",
-              "discovery_failed": "En upptäcktskörning misslyckades"
+              "discovery_failed": "En upptäcktskörning misslyckades",
+              "source_failed": "En källa svarar inte längre",
+              "source_recovered": "En källa svarar igen"
             }
           }
         }

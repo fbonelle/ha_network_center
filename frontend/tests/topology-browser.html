@@ -206,7 +206,8 @@
           if (window.sourceFault) throw Error("synthetic sources failure");
           if (message.change) window.arpEnabled=message.change.enabled;
           return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
-                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"},
+                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used",
+                   health:{state:"partial",reason:"setup",since:Date.now()/1000-7200,failing:1,total:2}},
                   // Two listeners, one of them offline; ``window.listenerRows`` empty stands for none installed.
                   ...(window.listenerRows?.length===0
                     ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
@@ -705,6 +706,8 @@
       filter.value = "demo";
       filter.dispatchEvent(new Event("input"));
       assert(providers.querySelectorAll("label:not([hidden])").length===1 && providers.querySelector("label:not([hidden])").textContent.includes("Demo tracker"),"Source filter did not isolate the provider");
+      assert(providers.querySelector("label:not([hidden]) small[data-attention]")?.textContent.replace(/\s/g," ")==="1 connexion sur 2 ne répond plus depuis 2 heures."
+        && !providers.querySelector('label:has([data-source="arp"]) [data-attention]'),"A source that fails must say why under its switch");
       const usedSource=providers.querySelector("label:not([hidden]) input");
       window.sourceFault=true;
       usedSource.click();

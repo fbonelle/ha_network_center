@@ -15,7 +15,7 @@ LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
 // The commands the record keeps behind More, in the order the menu lists them: those of the
 // hidden holder that are offered, then what the state of the equipment allows.
 function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?: () => void; href?: string; danger?: boolean}[] {
-  const node = this.selection && this.selection !== "wan" ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
+  const node = selectsEquipment(this.selection) ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
   const commands: {label: string; run?: () => void; href?: string; danger?: boolean}[] = [];
   if (!node) return commands;
   const offered = (button: HTMLButtonElement) => button.parentElement === this.detailExtras && !button.hidden;
@@ -52,8 +52,8 @@ function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?:
 // One row, whatever the record offers: More when a command waits behind it, and the footer
 // itself only while it has a command to show.
 function lanTopologySyncRecordFooter(this: LanTopologyView) {
-  // The Internet access and an empty record have nothing to pause or to declare.
-  if (!this.selection || this.selection === "wan") this.deviceMaintenance.hidden = this.deviceSwitchedOff.hidden = true;
+  // The Internet access, the sources and an empty record have nothing to pause or to declare.
+  if (!selectsEquipment(this.selection)) this.deviceMaintenance.hidden = this.deviceSwitchedOff.hidden = true;
   const row = this.detailActions, buttons = [this.moreButton, this.deviceMaintenance, this.editEquipment];
   row.removeAttribute("data-narrow");
   this.moreButton.hidden = !this.recordCommands().length;

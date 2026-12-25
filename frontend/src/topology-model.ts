@@ -121,7 +121,9 @@ interface TopologyNode {
   // Why nothing is known of an equipment whose state is unknown, and since when its source is silent.
   silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number;
     // When a tracker of the network last saw an equipment known through its trackers alone.
-    seen_at?: number};
+    seen_at?: number;
+    // The failing source that leaves it without news, when one does.
+    source?: string};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
@@ -349,6 +351,8 @@ interface Snapshot {
   listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   /** The listeners on another version than the integration, those set aside left out. */
   listener_versions?: ListenerVersion[];
+  /** Every information source with its state; null until the backend has read them once. */
+  sources?: SourceRow[] | null;
   change_entity_id?: string | null;
   paused_since?: number | null;
   supervision?: Record<SupervisionSetting, number>;

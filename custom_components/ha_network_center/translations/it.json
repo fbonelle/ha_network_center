@@ -277,7 +277,9 @@
               "settings_changed": "Impostazioni modificate",
               "discovery_run": "Rilevamento avviato a mano",
               "interrogation_requested": "Interrogazione avviata a mano",
-              "discovery_failed": "Passaggio di rilevamento non riuscito"
+              "discovery_failed": "Passaggio di rilevamento non riuscito",
+              "source_failed": "Una fonte non risponde più",
+              "source_recovered": "Una fonte risponde di nuovo"
             }
           }
         }

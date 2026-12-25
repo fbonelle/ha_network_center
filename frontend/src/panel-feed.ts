@@ -102,7 +102,9 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   const mapChanged = this.view === "network_graph" && updates.some(([,fields]) =>
     "effective_status" in fields || "reason" in fields || "organization" in fields);
   const overviewChanged = (this.view === "overview" || this.view === "infrastructure") && updates.some(([,fields]) =>
-    "effective_status" in fields || "mapAssociation" in fields);
+    "effective_status" in fields || "mapAssociation" in fields || "silent" in fields)
+    // What the drawing of the information sources is made of.
+    || (this.view === "overview" && ["sources", "network_controls", "address_sweep", "reverse_dns", "identity_probes"].some(key => key in delta.changes));
   if (full || constellationHealthChanged || mapChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
       (this.view === "conflicts" && "wifi_security" in delta.changes) ||
       ((this.view === "overview" || this.view === "wifi") && "unknown_access_points" in delta.changes) ||

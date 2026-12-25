@@ -100,6 +100,13 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
     console.debug("[ha_network_center] Device details opened from current view");
     if (!this.manage && !this.hasAttribute("data-embedded")) this.applyCardAction(nodeId);
   }
+  if (selectsSources(nodeId)) {
+    // What each source brings is counted while its detail is open, never published. A refusal belongs to the detail it was told in.
+    this.sources.refused = false;
+    this.readSourceContributions().then(() => { if (this.selection === nodeId) this.render(); })
+      .catch((error: unknown) => console.debug("[ha_network_center] Source contributions unavailable: code=%s", requestErrorCode(error)));
+    return;
+  }
   if (nodeId === "wan") return;
   try {
     const response = await hass.callWS<{ node: NodeDetails }>({
@@ -163,7 +170,7 @@ function lanTopologyApplyCardAction(this: LanTopologyView, nodeId: string) {
   const action = this.config.tap_action;
   // No action, "details", or "none" (stored by earlier editors) keep the card's own details;
   // "nothing" opened none, and runs nothing either.
-  if (!action || action.action === "details" || action.action === "none" || action.action === "nothing" || nodeId === "wan") return;
+  if (!action || action.action === "details" || action.action === "none" || action.action === "nothing" || !selectsEquipment(nodeId)) return;
   if (action.action === "more-info") {
     // The device's effective-status entity, read from its details.
     void this.current?.callWS<{node: NodeDetails}>({type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1})

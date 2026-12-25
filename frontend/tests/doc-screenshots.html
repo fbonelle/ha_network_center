@@ -200,7 +200,34 @@ const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24",
     changed: [{node_id: "printer", at: Math.floor(Date.now() / 1000) - 7200, before: "192.168.50.102", after: "192.168.50.101"}],
     unknown: [{ip: "192.168.50.44", name: "", in_static: true}, {ip: "192.168.50.171", name: "esp-7f3a"}]}}] : [];
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
-const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+// Configuration shots open one section each; network shots pick a view of the Network tab.
+const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
+  pasted: "administration", comparison: "inventory",
+  diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
+  plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
+  wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
+  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
+  sourcefailure: "overview", sourcedetail: "overview"};
+// The information sources of the first page: every one answers but a scanner that no longer says who is there.
+// The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
+const failing = view === "sourcefailure" || view === "sourcedetail";
+const demoSources = [
+  ...[["arp", "ARP"], ["dhcp", "DHCP"], ["mdns", "mDNS / DNS-SD"], ["network_manager", "NetworkManager"], ["oui", "IEEE OUI"], ["ssdp", "SSDP / UPnP"]]
+    .map(([key, name]) => ({key, name, native: true, provides: [key], state: "active"})),
+  {key: "wifi_listener", name: "Wi-Fi listeners", native: false, provides: ["listener"], state: "active"},
+  {key: "tplink_router", name: "TP-Link Router", native: false, provides: ["mac", "tracker"],
+    ...(failing ? {state: "failing", reason: "setup", since: now - 5400} : {state: "active"})},
+  {key: "nmap_tracker", name: "Nmap Tracker", native: false, provides: ["tracker"], state: "silent", reason: "trackers_off", count: 14},
+  ...[["ping", "Ping (ICMP)", ["reachability"]], ["uptime_kuma", "Uptime Kuma", ["reachability", "services"]], ["esphome", "ESPHome", ["mac", "reachability"]],
+    ["mqtt", "MQTT", ["mac", "reachability"]], ["speedtestdotnet", "Speedtest.net", ["wan"]], ["upnp", "UPnP/IGD", ["wan", "mac"]],
+    ["glances", "Glances", ["traffic"]], ["nut", "Network UPS Tools", ["power"]], ["apple_tv", "Apple TV", ["mac", "device"]], ["cast", "Google Cast", ["mac"]],
+    ["homekit_controller", "HomeKit", ["mac"]], ["ipp", "Internet Printing Protocol", ["mac", "device"]], ["reolink", "Reolink", ["mac", "device"]], ["sonos", "Sonos", ["mac"]]]
+    .map(([key, name, provides]) => ({key, name, native: false, provides, state: "active"}))];
+const demoBrings = {tplink_router: {present: 14, address: 11}, wifi_listener: {present: 9}, ping: {tested: 6}, uptime_kuma: {tested: 1, services: 3}, esphome: {tested: 2, described: 2},
+  mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
+if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
+  Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
+const snapshot = {revision: 1, nodes, sources: demoSources, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
@@ -401,7 +428,19 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
-      case "ha_network_center/network_sources": return [
+      // The detail of the sources on the first page: what each one brings, and the switch just turned.
+      case "ha_network_center/network_sources": if (tabs[view] !== "configuration") {
+        if (message.change) {
+          (window.sent ??= []).push(message);
+          if (window.refuseSources) throw {code: "not_loaded", message: "refused"};
+          const row = demoSources.find(source => source.key === message.change.key);
+          row.state = message.change.enabled ? "active" : "off";
+          for (const field of ["reason", "since", "count"]) delete row[field];
+          publishDelta({sources: demoSources.map(source => ({...source}))});
+        }
+        return demoSources.map(source => ({...source, enabled: source.state !== "off", state: "used", ...(demoBrings[source.key] ? {brings: demoBrings[source.key]} : {})}));
+      }
+      return [
         {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
         {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
         {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
@@ -459,6 +498,7 @@ if (!customElements.get("ha-card")) customElements.define("ha-card", class exten
 // Lovelace card gallery: the cards of a dashboard, cropped to what they show.
 const cardViews = {
   card: [["network-center-overview-card", {}]],
+  "home-card": [["network-center-home-card", {}]],
   "card-dark": [["network-center-diagram-card", {}]],
   "diagram-card": [["network-center-diagram-card", {}]],
   compact: [["network-center-diagram-card", {compact: true}]],
@@ -620,13 +660,6 @@ if (cardViews[view]) {
     panel.hass = hass;
     await settle();
   }
-  // Configuration shots open one section each; network shots pick a view of the Network tab.
-  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
-    pasted: "administration", comparison: "inventory",
-    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
-    plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -741,6 +774,13 @@ if (cardViews[view]) {
     if (!block?.querySelector(".record-radios-note")) throw new Error("The record of the router does not show what its radios announce");
     block.scrollIntoView({block: "center"});
     await settle(200);
+  }
+  if (view === "sourcedetail") {
+    // The group of the sources that say who is connected, the failing one first, over the overview.
+    (deep(".source-group") ?? deep(".source-open")).click();
+    await settle(400);
+    if (!deep(".source-details")) throw new Error("The detail of the sources did not open");
+    root.activeElement?.blur();
   }
   if (view === "ports") {
     // The record of a switch shows its ports: those in use are deduced from what is declared under it.
@@ -1193,7 +1233,8 @@ if (cardViews[view]) {
     const scroller = () => [list(), list().closest(".workspace")].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
     if (!scroller()) throw new Error("The list is too short to scroll: nothing is checked");
     const kind = scroller().className;
-    if ((innerHeight <= 700) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
+    // The information sources and the clients to place leave the overview less height for its list.
+    if ((innerHeight <= (view === "overview" ? 860 : 700)) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
     scroller().scrollTop = 24;
     [...list().querySelectorAll("button")].at(-1).click();
     await settle(400);
@@ -1205,6 +1246,74 @@ if (cardViews[view]) {
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "sources") {
+    // The information sources on the first page: the drawing around Network Center where there is
+    // room for it, its counts alone on a phone, and the detail that opens over the overview.
+    const words = panel.messages.source_map, wide = innerWidth >= 1000, shown = element => !!element?.getClientRects().length;
+    const block = () => deep(".overview-sources"), detail = () => deep(".source-details"), scope = () => block().getRootNode();
+    const legend = () => [...block().querySelectorAll(".source-legend span")].map(entry => entry.querySelector("i").dataset.state + " " + parseInt(entry.textContent, 10));
+    if (legend().join() !== "active 25,failing 1,silent 1,off 1") throw new Error("The sources are counted " + legend().join());
+    const groups = [...block().querySelectorAll(".source-group")];
+    if (groups.length !== 6 || shown(groups[0]) !== wide || shown(block().querySelector(".source-hub")) !== wide || shown(block().querySelector(".source-open")) === wide)
+      throw new Error("At " + innerWidth + " px the sources are not drawn as they should be");
+    // Every name is either whole on its line or counted beside it.
+    if (wide) for (const group of groups) {
+      const line = group.querySelector(".source-names").getBoundingClientRect(), names = [...group.querySelectorAll(".source-names > span")];
+      const seen = names.filter(name => name.getBoundingClientRect().bottom <= line.bottom + 1), told = parseInt(group.querySelector(".source-more").textContent.replace(/\D/g, "") || "0", 10);
+      if (seen.length + told !== names.length || !seen.length || seen.some(name => name.getBoundingClientRect().right > line.right + 1))
+        throw new Error("A group shows " + seen.length + " names and counts " + told + " of " + names.length);
+    }
+    // One line for the source that fails, first, in the place of the devices it leaves without news.
+    const watch = deep(".overview-watch"), first = watch.querySelector(".overview-watch-group");
+    if (first.dataset.group !== "sources" || first.querySelectorAll(".overview-watch-item").length !== 1 || !first.textContent.includes("TP-Link Router")
+      || !first.querySelector(".overview-watch-action").textContent.includes("4") || watch.querySelectorAll('.overview-watch-item[data-group="silent"]').length !== 1)
+      throw new Error("The failing source must stand for its devices: " + first.textContent);
+    // Its detail opens over the overview, by the group, by that line or by the command of a phone.
+    const press = wide ? () => block().querySelector('.source-group[data-live-node="sources:presence"]') : () => block().querySelector(".source-open");
+    press().click();
+    await settle(300);
+    const heading = () => scope().querySelector(".inspector-heading h2, .inspector-heading h3, .inspector-heading strong");
+    if (!detail() || !heading()?.textContent.includes(wide ? words.groups.presence : words.title) || detail().querySelectorAll("section").length !== (wide ? 1 : 6))
+      throw new Error("The detail of the sources did not open: " + heading()?.textContent);
+    const row = key => detail().querySelector('input[data-source="' + key + '"]').closest("li");
+    if (row("tplink_router").dataset.state !== "failing" || row("tplink_router").querySelectorAll(".source-victims button").length !== 4
+      || row("tplink_router").querySelector("a[data-external]")?.getAttribute("href") !== "/config/integrations/integration/tplink_router" || !row("ping").textContent.includes("6"))
+      throw new Error("The failing source must say why, name its devices and lead to its integration: " + row("tplink_router").textContent);
+    // A switch applies at once and keeps the focus; a refusal gives the state in force back and says so.
+    const turn = async key => { const input = row(key).querySelector("input"); input.focus(); input.click(); await settle(300); };
+    await turn("ping");
+    if (JSON.stringify(window.sent.at(-1).change) !== '{"key":"ping","enabled":false}' || row("ping").dataset.state !== "off" || row("ping").querySelector("input").checked
+      || scope().activeElement !== row("ping").querySelector("input")) throw new Error("The source was not turned off where its switch is: " + row("ping").textContent);
+    if (!legend().includes("off 2")) throw new Error("The drawing does not follow the switch: " + legend().join());
+    window.refuseSources = true;
+    await turn("mqtt");
+    if (row("mqtt").dataset.state !== "active" || !row("mqtt").querySelector("input").checked || detail().querySelector('[role="alert"]')?.textContent !== panel.messages.setting_save_failed
+      || scope().activeElement !== row("mqtt").querySelector("input")) throw new Error("A refused switch must go back and say so");
+    window.refuseSources = false;
+    await turn("ping");
+    if (row("ping").dataset.state !== "active" || detail().querySelector('[role="alert"]')) throw new Error("The source was not turned on again");
+    // A device it leaves without news opens its record over the overview; closing it leaves the view as it was.
+    row("tplink_router").querySelector(".source-victims button:last-child").click();
+    await settle(400);
+    if (detail() || !heading()?.textContent.includes("Client 8") || !deep(".overview")) throw new Error("The device did not open over the overview: " + heading()?.textContent);
+    scope().querySelector(".inspector-close").click();
+    await settle(300);
+    const command = scope().activeElement;
+    if (!shown(command) || command.dataset.liveNode !== "sources:presence") throw new Error("Closing the device must give the focus back to what names it: " + command?.outerHTML.slice(0, 120));
+    press().click();
+    await settle(300);
+    scope().querySelector(".inspector-close").click();
+    await settle(300);
+    if (detail() || scope().activeElement !== press()) throw new Error("Closing the detail must give the focus back to its command");
+    // The source answers again: nothing is left of its failure, and its devices have their own lines while they say
+    // nothing, but the one that is only observed, which asks for nothing.
+    Object.assign(demoSources.find(source => source.key === "tplink_router"), {state: "active", reason: undefined, since: undefined});
+    publishDelta({sources: demoSources.map(source => ({...source}))});
+    await settle(300);
+    const left = [legend().join(), !!deep('.overview-watch-item[data-group="sources"]'), !!deep(".source-group[data-alert]"),
+      deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
+    if (left !== "active 26,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
   }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,

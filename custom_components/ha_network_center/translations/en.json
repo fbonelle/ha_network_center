@@ -277,7 +277,9 @@
               "settings_changed": "Settings changed",
               "discovery_run": "Discovery run from the panel",
               "interrogation_requested": "Interrogation asked from the panel",
-              "discovery_failed": "Discovery pass failed"
+              "discovery_failed": "Discovery pass failed",
+              "source_failed": "Source no longer answers",
+              "source_recovered": "Source answers again"
             }
           }
         }

@@ -277,7 +277,9 @@
               "settings_changed": "Indstillinger ændret",
               "discovery_run": "Registrering kørt fra panelet",
               "interrogation_requested": "Forespørgsel bedt om fra panelet",
-              "discovery_failed": "En registreringskørsel mislykkedes"
+              "discovery_failed": "En registreringskørsel mislykkedes",
+              "source_failed": "En kilde svarer ikke længere",
+              "source_recovered": "En kilde svarer igen"
             }
           }
         }

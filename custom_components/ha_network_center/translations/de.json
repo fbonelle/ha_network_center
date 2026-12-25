@@ -277,7 +277,9 @@
               "settings_changed": "Einstellungen geändert",
               "discovery_run": "Erkennung von Hand gestartet",
               "interrogation_requested": "Abfrage von Hand gestartet",
-              "discovery_failed": "Erkennungsdurchlauf fehlgeschlagen"
+              "discovery_failed": "Erkennungsdurchlauf fehlgeschlagen",
+              "source_failed": "Quelle antwortet nicht mehr",
+              "source_recovered": "Quelle antwortet wieder"
             }
           }
         }

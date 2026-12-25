@@ -211,11 +211,26 @@ La **Vue d’ensemble** répond à une question : y a-t-il quelque chose à fair
 
 ![Vue d’ensemble dans le panneau latéral](../screenshots/panel-overview-fr.png)
 
-Sur un grand écran, **Bornes Wi-Fi** tient sur une ligne en haut, **À surveiller** occupe le reste de la hauteur en dessous, et sélectionner un équipement affiche sa fiche à droite, à une place réservée tant que rien n’est sélectionné, si bien que rien ne bouge. L’équipement sélectionné est entouré partout où la vue d’ensemble le nomme. Sur un téléphone, les pavés s’empilent, **À surveiller** d’abord, puis **Bornes Wi-Fi**, et la fiche monte du bas.
+Sur un grand écran, les **Sources d’information** sont en haut, puis **Bornes Wi-Fi** sur une ligne, **À surveiller** occupe le reste de la hauteur en dessous, et sélectionner un équipement affiche sa fiche à droite, à une place réservée tant que rien n’est sélectionné, si bien que rien ne bouge. L’équipement sélectionné est entouré partout où la vue d’ensemble le nomme. Sur un téléphone, les pavés s’empilent, **À surveiller** d’abord, puis **Bornes Wi-Fi**, puis les sources, et la fiche monte du bas.
 
 **Bornes Wi-Fi** donne à chaque borne son nom, ses bandes et son nombre de clients connus ; une borne sans client connu reste sur la ligne avec un compte de zéro, tout comme un routeur ou une box dont vous avez déclaré les radios. Les clients qu’un routeur voit sur son réseau sans qu’aucune source dise quelle borne les sert ne sont pas une borne : tant que certains répondent, un bandeau sous la ligne des bornes le dit, par exemple « 3 clients Wi-Fi sans borne connue · réseau Routeur », compte les absents à part et propose **Placer ces clients** ; quand aucun ne répond, il n’y a rien à faire, et une ligne discrète sous les bornes indique « Réseau Routeur : aucun client à placer. 4 clients absents (3 hors ligne, 1 en veille ou en maintenance) n’ont pas de borne connue pour l’instant. » Quand l’intégration TP-Link Router ne fournit pas la borne de chaque client, le bandeau ou la ligne indique l’option à activer ou, si elle l’est déjà, que sa collecte s’est arrêtée et qu’il faut recharger l’intégration, puis ouvre l’intégration.
 
 Un équipement observé dont l’état est inconnu ne figure pas dans **À surveiller**.
+
+**Sources d’information**, en haut d’un grand écran, montre tout ce que lit Centre réseau, en six groupes autour de lui : **Qui est connecté**, **Adresses**, **Noms et fabricants**, **Internet**, **Trafic et énergie** et **Fiches Home Assistant**. Chaque source porte une marque, par sa forme autant que par sa couleur :
+
+| Marque | Signification |
+| --- | --- |
+| Point vert | **Active** : elle répond. |
+| Losange orange | **Ne répond plus**, depuis plus de dix minutes. Une source à plusieurs connexions dit combien ne répondent plus. |
+| Demi-point bleu | **Muette** : elle est activée et répond, mais n’apporte rien. Par exemple un scanner dont tous les trackers sont désactivés dans Home Assistant, ou une intégration qu’aucun équipement n’utilise. |
+| Cercle vide | **Désactivée** dans Centre réseau. |
+
+Sélectionnez un groupe pour lire, à droite, ce qu’apporte chacune de ses sources ou pourquoi elle ne dit rien, avec son interrupteur, qui s’applique tout de suite, et un lien vers l’intégration quand seul Home Assistant peut y remédier. Sur un téléphone, le pavé vient en dernier et se réduit aux comptes ; **Voir le détail** ouvre la même page.
+
+Quand une source ne répond plus, **À surveiller** la montre en premier, sur une seule ligne qui remplace tous les appareils qu’elle laisse sans nouvelles ; sélectionnez-la pour les voir. Le Journal note la panne et sa fin, dans **Système**. Aucune notification n’est envoyée.
+
+![Une source qui ne répond plus, avec son détail](../screenshots/information-sources-fr.png)
 
 **Infrastructure**, le deuxième onglet, est l’ossature du réseau en un tableau : passerelles, routeurs, switchs et bornes, indentés sous leur parent, chacun avec son **adresse MAC**, son **adresse IP**, son lien montant et ce qu’il porte. La recherche trouve n’importe quel équipement, appareils terminaux compris, par nom, adresse MAC ou IP. Sélectionnez une ligne pour lire sa fiche à côté du tableau.
 
@@ -634,7 +649,7 @@ Home Assistant peut encore connaître un appareil que vous avez supprimé, et le
 
 Dans le schéma et la constellation, une liaison filaire montre sa vitesse Ethernet déclarée et l’état de l’appareil au bout. Son épaisseur augmente avec la vitesse, de 100 Mbit/s à 10 Gbit/s. Tant que l’appareil répond, une lueur court du parent vers l’enfant, d’autant plus vite que la liaison est rapide ; pendant la vérification d’une panne, la lueur passe en ambre et avance par à-coups. La couleur ne change qu’en cas de problème : rouge quand l’appareil est absent, estompée en pointillé pour les liaisons situées après une panne (seule la liaison en panne reste rouge), bleue en maintenance, pointillée en veille autorisée ou à l’arrêt. Un tronçon partagé par plusieurs appareils montre le plus vivant d’entre eux. Le trafic mesuré garde ses points mobiles et remplace la lueur sur sa liaison.
 
-Dans **Configuration → Sources réseau**, **Accès Internet (WAN)** indique les capteurs lus ; **Modifier…** permet de choisir les entités de connectivité, de débit, de latence et de ligne ainsi que leur durée de validité. **Réseau surveillé depuis** nomme l’observateur, le point d’où le réseau est vu : en général l’appareil qui héberge Home Assistant ; **Modifier…** permet d’en choisir un autre. Les deux listes placées dessous, les intégrations et protocoles réseau et les entités Wi-Fi de Home Assistant, indiquent ce qu’elles contiennent avant d’être ouvertes.
+Dans **Configuration → Sources réseau**, **Accès Internet (WAN)** indique les capteurs lus ; **Modifier…** permet de choisir les entités de connectivité, de débit, de latence et de ligne ainsi que leur durée de validité. **Réseau surveillé depuis** nomme l’observateur, le point d’où le réseau est vu : en général l’appareil qui héberge Home Assistant ; **Modifier…** permet d’en choisir un autre. Les deux listes placées dessous, les intégrations et protocoles réseau et les entités Wi-Fi de Home Assistant, indiquent ce qu’elles contiennent avant d’être ouvertes. Une source qui ne répond plus, ou qui n’apporte rien, dit pourquoi sous son interrupteur.
 
 Dans la fiche d’un équipement du panneau, choisissez **Modifier**. Le formulaire s’ouvre sur cet équipement et retrouve les valeurs enregistrées. **Enregistrer** applique les validations natives de l’intégration. **Fermer** abandonne les modifications. Depuis **Journal → Changements du réseau**, cliquez sur le nom d’un équipement pour ouvrir sa fiche.
 

@@ -99,7 +99,17 @@ def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
             disabled.add(key)
         hass.config_entries.async_update_entry(entry, options={**entry.options, DISABLED_SOURCES: sorted(disabled)})
         _LOGGER.info("Updated network source policy: enabled=%s, disabled_count=%d", change["enabled"], len(disabled))
-    connection.send_result(msg["id"], [{**row, "enabled": row["key"] not in disabled} for row in rows])
+    # What the watch published of each source, and what it brings now: the counts of an open detail.
+    runtime = entry.runtime_data
+    published = {row["key"]: row for row in runtime.sources or ()}
+    brings = runtime.source_watch.contributions() if runtime.source_watch else {}
+    connection.send_result(msg["id"], [
+        {**row, "enabled": row["key"] not in disabled,
+         # A change just made is not read by the watch yet: the panel then goes by the switch.
+         **({"health": {name: value for name, value in health.items() if name not in ("key", "name", "native", "provides")}}
+            if (health := published.get(row["key"])) and (health["state"] != "off") == (row["key"] not in disabled) else {}),
+         **({"brings": brings[row["key"]]} if row["key"] in brings else {})}
+        for row in rows])
 
 
 @websocket_api.websocket_command({

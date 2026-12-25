@@ -261,6 +261,12 @@ async function learnIntegrationNames(hass: TopologyHass, m: TopologyMessages, ke
   } catch { console.debug("[ha_network_center] Integration names unavailable"); }
 }
 
+/** The name of an information source: the Wi-Fi listeners in the reader's language, an integration as Home Assistant names it, else what the backend says. */
+function networkSourceName(m: TopologyMessages, hass: TopologyHass | undefined, source: {key: string; name: string; native?: boolean}): string {
+  return source.key === "wifi_listener" ? m.listeners.name
+    : (!source.native && (integrationNames.get(source.key) || hass?.localize?.("component." + source.key + ".title"))) || source.name;
+}
+
 /** The name of an integration: the one Home Assistant gives, else that of its manifest, else the one its makers use, else its key in words. */
 function providerTitle(hass: TopologyHass | undefined, key: string) {
   return hass?.localize?.(`component.${key}.title`) || integrationNames.get(key)

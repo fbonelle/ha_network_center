@@ -85,7 +85,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Aperçu | Carte et guide | Usage | Type YAML | Accès |
 | --- | --- | --- | --- | --- |
 | <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Vue d’ensemble" width="145"></a> | [Vue d’ensemble](cartes.md#overview) | État du réseau, bornes et ce qui est à surveiller, avec cinq autres vues en onglets. | [`custom:network-center-overview-card`](cartes.md#yaml-overview) | Admin |
-| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Vue d’ensemble sans onglets" width="145"></a> | [Vue d’ensemble sans onglets](cartes.md#overview) | La synthèse du réseau seule : les bornes et ce qui est à surveiller. | [`custom:network-center-home-card`](cartes.md#yaml-home) | Admin |
+| <a href="../screenshots/home-fr.jpg"><img src="../screenshots/home-fr.jpg" alt="Vue d’ensemble sans onglets" width="145"></a> | [Vue d’ensemble sans onglets](cartes.md#overview) | La synthèse du réseau seule : les bornes et ce qui est à surveiller. | [`custom:network-center-home-card`](cartes.md#yaml-home) | Admin |
 | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Infrastructure" width="145"></a> | [Infrastructure](cartes.md#infrastructure) | Lire l’ossature du réseau avec ses adresses MAC et IP. | [`custom:network-center-infrastructure-card`](cartes.md#yaml-infrastructure) | Admin |
 | <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Arbre des équipements" width="145"></a> | [Arbre des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
 | <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Diagramme" width="145"></a> | [Diagramme](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
@@ -107,7 +107,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 
 | Onglet | Ce que vous y trouvez |
 | --- | --- |
-| **Vue d’ensemble** | L’état du réseau, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
+| **Vue d’ensemble** | L’état du réseau, les sources d’information et si chacune répond, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
 | **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, et le plan d’adressage de chaque réseau. |
 | **Réseau** | Toute la topologie en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
 | **Wi-Fi** | Les clients par borne et par bande, avec leur signal. |
@@ -274,7 +274,7 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 
 | Le panneau : ce qui est à surveiller | L’ossature, avec ses adresses |
 | --- | --- |
-| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec les bornes et ce qui est à surveiller" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
+| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec les sources d’information, les bornes et ce qui est à surveiller" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
 
 | Plan d’adressage d’un réseau | Radios et réseaux Wi-Fi d’une borne |
 | --- | --- |

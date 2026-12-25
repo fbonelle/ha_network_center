@@ -277,7 +277,9 @@
               "settings_changed": "Asetukset muutettu",
               "discovery_run": "Etsintä käynnistetty paneelista",
               "interrogation_requested": "Kysely pyydetty paneelista",
-              "discovery_failed": "Etsintäkierros epäonnistui"
+              "discovery_failed": "Etsintäkierros epäonnistui",
+              "source_failed": "Lähde ei enää vastaa",
+              "source_recovered": "Lähde vastaa jälleen"
             }
           }
         }

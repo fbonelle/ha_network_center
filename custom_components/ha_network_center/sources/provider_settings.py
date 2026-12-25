@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import CoreState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -29,6 +29,11 @@ DISABLED_SOURCES = "disabled_network_sources"
 NATIVE = {"network_manager": "NetworkManager", "arp": "ARP", "dhcp": "DHCP", "ssdp": "SSDP / UPnP", "mdns": "mDNS / DNS-SD", "oui": "IEEE OUI"}
 
 
+def configured_entry(entry: Any) -> bool:
+    """Whether a configuration entry is one a user keeps: not an ignored discovery, not one turned off."""
+    return getattr(entry, "source", None) != SOURCE_IGNORE and not getattr(entry, "disabled_by", None)
+
+
 def _configured_capabilities(entry: ConfigEntry) -> tuple[defaultdict[str, set[str]], set[str]]:
     """Return what each configured entity is used for, and the devices bound to equipment."""
     configured: defaultdict[str, set[str]] = defaultdict(set)
@@ -48,7 +53,7 @@ def _configured_capabilities(entry: ConfigEntry) -> tuple[defaultdict[str, set[s
     return configured, configured_devices
 
 
-def _entity_capability(entity: Any, domain: str, lists_clients: bool) -> str | None:
+def entity_capability(entity: Any, domain: str, lists_clients: bool) -> str | None:
     """What one entity, other than a device tracker, can tell this integration about the network.
 
     ``lists_clients``: the integration also follows the clients of a network.
@@ -72,12 +77,17 @@ def _entity_capability(entity: Any, domain: str, lists_clients: bool) -> str | N
 
 
 def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
-    """Discover loaded contributors by their actual capabilities, including custom domains."""
+    """Discover the contributors by their actual capabilities, including custom domains.
+
+    An integration that fails to start is listed like any other: its devices and its entities are
+    still in the registries, and it is precisely the one to look at (see ``source_health``). An
+    ignored discovery, or a connection turned off in Home Assistant, contributes nothing.
+    """
     from .registry import device_macs, follows_connection
 
     loaded = set(hass.config.components)
     entries = {item.entry_id: item.domain for item in hass.config_entries.async_entries()
-               if item.state is ConfigEntryState.LOADED}
+               if configured_entry(item)}
     loaded.update(entries.values())
     configured, configured_devices = _configured_capabilities(entry)
     disabled = set(entry.options.get(DISABLED_SOURCES, ()))
@@ -111,7 +121,7 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
                 evidence[domain].add("tracker")
                 if entity.device_id in eligible_devices and not entity.disabled_by:
                     used.add(domain)
-        elif capability := _entity_capability(entity, domain, domain in listing):
+        elif capability := entity_capability(entity, domain, domain in listing):
             evidence[domain].add(capability)
     evidence.pop("ha_network_center", None)
     rows = []
@@ -119,25 +129,32 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
         dependency = {"dhcp":"dhcp", "mdns":"zeroconf", "ssdp":"ssdp"}.get(key)
         rows.append({"key": key, "name": name, "native": True, "enabled": key not in disabled,
                      "provides": [key], "state": "available" if not dependency or dependency in loaded else "unavailable"})
-    # The Wi-Fi listeners are one source whatever integration carries them (MQTT today), with
-    # each listener's state: Network Center reads their trackers and radios, and fills their slots.
-    runtime = getattr(entry, "runtime_data", None)
-    listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices, getattr(runtime, "topology", None),
-                              chosen_radios(entry.options.get(LISTENER_RADIOS)),
-                              **({"limits": limits} if (limits := getattr(runtime, "thresholds", None)) else {}))
-    said = {item.listener_id: item for item in listener_versions(hass, ListenerIndex.read(er.async_get(hass)), devices, VERSION)}
-    listeners = [{**row, **({"version": item.version, **({"version_gap": item.gap} if item.gap else {})} if (item := said.get(row["id"])) else {})}
-                 for row in listeners]
-    enabled = LISTENER_SOURCE not in disabled
-    rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
-                 "state": ("used" if enabled else "available") if listeners else "unavailable",
-                 "provides": ["listener"] if listeners else ["absent"], "listeners": listeners})
+    rows.append(listener_source(hass, entry))
     for key in sorted((set(evidence) | disabled) - NATIVE.keys() - {LISTENER_SOURCE}):
         capabilities = sorted(evidence.get(key, ()))
         usage = "used" if key in used and key not in disabled else "available" if capabilities else "unavailable"
         rows.append({"key": key, "name": source_name(hass, key), "native": False, "enabled": key not in disabled,
                      "state": usage, "provides": capabilities or ["absent"]})
     return rows
+
+
+def listener_source(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """The Wi-Fi listeners as one source, whatever integration carries them (MQTT today), with each listener's state.
+
+    Network Center reads their trackers and radios, and fills their slots.
+    """
+    runtime, devices = getattr(entry, "runtime_data", None), dr.async_get(hass)
+    index = ListenerIndex.read(er.async_get(hass))
+    listeners = listener_rows(hass, index, devices, getattr(runtime, "topology", None),
+                              chosen_radios(entry.options.get(LISTENER_RADIOS)),
+                              **({"limits": limits} if (limits := getattr(runtime, "thresholds", None)) else {}))
+    said = {item.listener_id: item for item in listener_versions(hass, index, devices, VERSION)}
+    listeners = [{**row, **({"version": item.version, **({"version_gap": item.gap} if item.gap else {})} if (item := said.get(row["id"])) else {})}
+                 for row in listeners]
+    enabled = LISTENER_SOURCE not in entry.options.get(DISABLED_SOURCES, ())
+    return {"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
+            "state": ("used" if enabled else "available") if listeners else "unavailable",
+            "provides": ["listener"] if listeners else ["absent"], "listeners": listeners}
 
 
 def source_name(hass: HomeAssistant, domain: str) -> str:

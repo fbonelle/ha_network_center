@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.16";
+  static readonly integrationVersion = "2026.12.3.17";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -32,6 +32,8 @@ class LanTopologyView extends HTMLElement {
   get selection(): string | undefined { return this.selectionState.id; }
   // The open record: its details and the readings that produced them.
   record: RecordState = {error: false, reading: 0, renderKey: "", tab: "overview"};
+  // The detail of the information sources: what each one brings, whether a switch is being saved, and whether the last one was refused.
+  sources: {brings?: SourceContributions; turning: boolean; refused: boolean} = {turning: false, refused: false};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details

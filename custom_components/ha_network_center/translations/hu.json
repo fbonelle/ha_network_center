@@ -277,7 +277,9 @@
               "settings_changed": "Beállítások módosítva",
               "discovery_run": "A panelről indított felderítés",
               "interrogation_requested": "A panelről kért lekérdezés",
-              "discovery_failed": "Egy felderítési futás sikertelen"
+              "discovery_failed": "Egy felderítési futás sikertelen",
+              "source_failed": "Egy forrás már nem válaszol",
+              "source_recovered": "Egy forrás újra válaszol"
             }
           }
         }

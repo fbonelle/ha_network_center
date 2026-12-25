@@ -60,7 +60,7 @@ EVENT_FAMILIES = {
     "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",
     "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
     "settings_changed": "system", "discovery_run": "system", "discovery_failed": "system",
-    "interrogation_requested": "system",
+    "interrogation_requested": "system", "source_failed": "system", "source_recovered": "system",
 }
 FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
 
@@ -341,6 +341,7 @@ FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_
          "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
          "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic"),
          "interrogation_requested": ("probes",),
+         "source_failed": ("reason", "failing", "total"), "source_recovered": ("since",),
          "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others"),
          "equipment_removed": ("branch",)}
 

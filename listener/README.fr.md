@@ -41,7 +41,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.16
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.17
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,7 +61,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.16`) est celle
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.17`) est celle
 qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
 et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
 publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
@@ -151,7 +151,7 @@ journal est en anglais.
 Un démarrage, au niveau `INFO` :
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.16 starting: language=fr away_after=900s dwell=1000ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.17 starting: language=fr away_after=900s dwell=1000ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -292,7 +292,7 @@ Avec la version 2026.12.3.11, la même carte a aussi écouté des canaux de 80 M
 le 160 MHz, et l'écouteur a continué en 80 MHz, comme pour toute largeur qu'une carte refuse.
 Il a consommé environ 2 % d'un cœur de processeur et 35 Mo de mémoire, sans perdre de trame.
 
-Depuis la version 2026.12.3.16, l'écouteur relève les trames ensemble dix fois par seconde,
+Depuis la version 2026.12.3.17, l'écouteur relève les trames ensemble dix fois par seconde,
 change de canal quatre fois moins souvent, et le contrôle de son conteneur ne charge rien du
 service. Sur une vraie interface réseau alimentée en trames synthétiques, lire 100 trames par
 seconde prend 0,9 % d'un cœur de processeur au lieu de 3,1 %, et 240 trames par seconde 1,0 %

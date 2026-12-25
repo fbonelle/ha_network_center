@@ -277,7 +277,9 @@
               "settings_changed": "Ajustes alterados",
               "discovery_run": "Descoberta executada pelo painel",
               "interrogation_requested": "Consulta pedida pelo painel",
-              "discovery_failed": "Uma passagem de descoberta falhou"
+              "discovery_failed": "Uma passagem de descoberta falhou",
+              "source_failed": "Uma fonte não responde mais",
+              "source_recovered": "Uma fonte voltou a responder"
             }
           }
         }

@@ -41,9 +41,14 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.editEquipment.title = this.messages.discovery.edit;
   this.moreButton.textContent = "⋯ " + this.messages.record.more;
   this.moreButton.setAttribute("aria-label", this.messages.record.more_title);
-  this.editEquipment.hidden = !this.selection || this.selection === "wan" || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
+  this.editEquipment.hidden = !selectsEquipment(this.selection) || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
   if (this.selection === "wan" && this.snapshot) {
     this.renderInternetDetails();
+    this.syncRecordFooter();
+    return;
+  }
+  if (selectsSources(this.selection) && this.snapshot) {
+    this.renderSourceDetails();
     this.syncRecordFooter();
     return;
   }

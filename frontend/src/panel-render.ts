@@ -171,6 +171,8 @@ function lanTopologyRender(this: LanTopologyView) {
       unknownAccessPoints: accessPointsToIdentify(this.snapshot),
       identify: questions => this.openAccessPoints(questions),
       selected: this.selection,
+      // The information sources belong to the panel: a card shows the network itself.
+      sources: this.hasAttribute("data-embedded") ? sourceGroups(this.messages, this.current, this.snapshot) : [],
       openIntegration: domain => {
         history.pushState(null, "", "/config/integrations/integration/" + domain);
         window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));

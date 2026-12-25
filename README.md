@@ -85,7 +85,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Preview | Card and guide | Use | YAML type | Access |
 | --- | --- | --- | --- | --- |
 | <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview" width="145"></a> | [Overview](docs/cards.md#overview) | Network health, access points and what needs attention, with five more views in tabs. | [`custom:network-center-overview-card`](docs/cards.md#yaml-overview) | Admin |
-| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview without tabs" width="145"></a> | [Overview without tabs](docs/cards.md#overview) | The network summary alone: access points and what needs attention. | [`custom:network-center-home-card`](docs/cards.md#yaml-home) | Admin |
+| <a href="docs/screenshots/home-en.jpg"><img src="docs/screenshots/home-en.jpg" alt="Overview without tabs" width="145"></a> | [Overview without tabs](docs/cards.md#overview) | The network summary alone: access points and what needs attention. | [`custom:network-center-home-card`](docs/cards.md#yaml-home) | Admin |
 | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure" width="145"></a> | [Infrastructure](docs/cards.md#infrastructure) | Read the backbone with its MAC and IP addresses. | [`custom:network-center-infrastructure-card`](docs/cards.md#yaml-infrastructure) | Admin |
 | <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device tree" width="145"></a> | [Device tree](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
 | <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Diagram" width="145"></a> | [Diagram](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
@@ -107,7 +107,7 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 
 | Tab | What you find there |
 | --- | --- |
-| **Overview** | Network health, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
+| **Overview** | Network health, the information sources and whether each one answers, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
 | **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, and the address plan of each network. |
 | **Network** | The whole topology in five views: List, Explorer, Schematic, Constellation and Map. |
 | **Wi-Fi** | Clients by access point and band, with their signal. |
@@ -274,7 +274,7 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 | The panel: what needs attention | The backbone, with its addresses |
 | --- | --- |
-| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with access points and what needs attention" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
+| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with the information sources, the access points and what needs attention" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
 
 | Address plan of a network | Radios and Wi-Fi networks of an access point |
 | --- | --- |

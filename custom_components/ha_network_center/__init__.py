@@ -36,6 +36,7 @@ from .panel.branding import async_display_name
 from .panel.device_removal import remove_from_device_page
 from .runtime.coordinator import Runtime
 from .runtime.inventory_monitor import InventoryMonitor, history_store
+from .runtime.source_watch import SourceWatch
 from .runtime.setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .sources.listeners import listener_name, told_radio
 from .sources.wan import wan_settings
@@ -143,6 +144,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     disk.start()
     entry.async_on_unload(disk.stop)
     entry.async_create_background_task(hass, disk.check(), "Ask the disk whether it can be written")
+    # What each source says now, in the panel and in the Journal, whether supervision runs or is paused.
+    sources = SourceWatch(hass, entry, entry.runtime_data)
+    entry.runtime_data.source_watch = sources
+    entry.async_on_unload(sources.stop)
+    sources.start()
     async def resume_delivery(_now: Any) -> None:
         await monitor.flush_pending()
         entry.runtime_data.schedule_delivery()
@@ -153,6 +159,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # From now on an MQTT entity that turns unavailable reports its device's last will.
         if entry.runtime_data.source_states.started_at is None:
             entry.runtime_data.source_states.started_at = time.time()
+            sources.check()
         await entry.runtime_data.seed_last_answers()
 
     # Once Home Assistant has started, Recorder can date the last answer of equipment that
@@ -177,6 +184,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         entry.runtime_data.apply_wan_options(entry.options)
         entry.runtime_data.apply_display_options(entry.options)
         entry.runtime_data.apply_supervision_options(entry.options)
+        entry.runtime_data.source_watch.configure()
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
 
 

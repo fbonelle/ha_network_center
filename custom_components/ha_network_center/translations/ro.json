@@ -277,7 +277,9 @@
               "settings_changed": "Setări modificate",
               "discovery_run": "Descoperire pornită din panou",
               "interrogation_requested": "Interogare cerută din panou",
-              "discovery_failed": "O trecere de descoperire a eșuat"
+              "discovery_failed": "O trecere de descoperire a eșuat",
+              "source_failed": "O sursă nu mai răspunde",
+              "source_recovered": "O sursă răspunde din nou"
             }
           }
         }

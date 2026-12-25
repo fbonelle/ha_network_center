@@ -277,7 +277,9 @@
               "settings_changed": "Zmieniono ustawienia",
               "discovery_run": "Wykrywanie uruchomione z panelu",
               "interrogation_requested": "Odpytywanie zlecone z panelu",
-              "discovery_failed": "Przebieg wykrywania nie powiódł się"
+              "discovery_failed": "Przebieg wykrywania nie powiódł się",
+              "source_failed": "Źródło przestało odpowiadać",
+              "source_recovered": "Źródło znów odpowiada"
             }
           }
         }

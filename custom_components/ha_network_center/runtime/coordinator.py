@@ -55,7 +55,15 @@ from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..sources.link_quality import LinkSources, published_links
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update
-from ..sources.listeners import LISTENER_SOURCE, ListenerCache, ListenerClearing, ListenerIndex, ListenerSlots, listeners_to_check
+from ..sources.listeners import (
+    LISTENER_SOURCE,
+    ListenerCache,
+    ListenerClearing,
+    ListenerIndex,
+    ListenerSlots,
+    listener_object,
+    listeners_to_check,
+)
 from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import SourceStates
 from ..sources.wan import read_wan, wan_entities
@@ -81,6 +89,7 @@ if TYPE_CHECKING:
 
     from ..model.summary import Summary
     from .inventory_monitor import InventoryMonitor
+    from .source_watch import SourceWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,7 +99,7 @@ _LOGGER = logging.getLogger(__name__)
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
     "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
-    "storage_failed_at",
+    "storage_failed_at", "sources",
 })
 
 
@@ -309,6 +318,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.alerts_unreached: list[dict[str, Any]] = []
         # Since when Home Assistant can no longer write to its disk, as the last check found it.
         self.storage_failed_at: float | None = None
+        # What the watch over the sources read last (None before it ran), the failures the Journal
+        # was told of (source → since when), and the connections that fail for good (→ their source).
+        self.source_watch: SourceWatch | None = None
+        self.sources: list[dict[str, Any]] | None = None
+        self.source_failures: dict[str, float] = {}
+        self.failing_connections: dict[str, str] = {}
         # The versions of the listeners, the differences told, and those an administrator set aside.
         self.listener_versions: list[ListenerVersion] = []
         self.version_notices = VersionNotices()
@@ -741,6 +756,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             row = self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
                                      readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
             annotate_row(row, inventory_values, node_sources)
+            if "silent" in row and self.failing_connections and (at_fault := self._source_at_fault(node, row["silent"], node_sources, entities)):
+                row["silent"]["source"] = at_fault
             rows.append(held if (held := published.get(row["node_id"])) == row else row)
         self.listener_versions = listener_versions(
             self.hass, self.listener_cache.get(entities), dr.async_get(self.hass), VERSION, self.versions_seen,
@@ -760,7 +777,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
-            listener_versions=to_update(self.listener_versions),
+            listener_versions=to_update(self.listener_versions), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
@@ -773,6 +790,26 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         previous_evidence, self.node_evidence = self.node_evidence, node_evidence(
             self.topology.nodes, wifi, node_sources, readings.link_quality, self.node_evidence)
         return payload, previous_evidence
+
+    def _source_at_fault(self, node: Node, silent: Mapping[str, Any], node_sources: Mapping[UUID, Any], entities: Any) -> str | None:
+        """The failing source that leaves an equipment without news, when one does.
+
+        Its own presence source, or one of its trackers when it is known through them alone: the
+        entity belongs to a connection that no longer answers, or to a Wi-Fi listener that no
+        longer listens. An equipment whose trackers say it left, or that names no source, is
+        without news for another reason.
+        """
+        if silent["cause"] not in ("stale", "unavailable", "broker"):
+            return None
+        read = [node.state_entity] if node.state_entity else [item["entity_id"] for item in node_sources[node.node_id].get("trackers", ())
+                                                              if item["quality"] != "disabled"]
+        for entity_id in read:
+            if (entry := entities.async_get(entity_id)) is None:
+                continue
+            listener = listener_object(entry)
+            if at_fault := self.failing_connections.get(entry.config_entry_id or "") or (listener and self.failing_connections.get(listener[0])):
+                return at_fault
+        return None
 
     def _read_wan(self, now: float) -> None:
         """Read the Internet access and log status changes once, not on every refresh."""
