@@ -5,7 +5,8 @@
 The listener tells Network Center which access point each Wi-Fi client is talking to, when
 the router does not say it. It uses a spare Wi-Fi card in monitor mode: it only listens,
 transmits nothing, keeps only the frames of the access points Network Center declares, and
-never reads their content, which is encrypted anyway.
+never reads their content, which is encrypted anyway. When you ask for it, it also measures how
+busy each channel is, neighbours included ([Channel analysis](#channel-analysis)).
 
 It publishes to Home Assistant through MQTT discovery: one device tracker per client heard
 (with what the client said it can do when it joined: its Wi-Fi generation and its bands),
@@ -182,7 +183,7 @@ it too).
 
 | Topic | Access | What it carries |
 | --- | --- | --- |
-| `ha_network_center/listener/<id>/#` | read and write | Its status (which the broker turns to offline when it disappears), its state, the BSSID slots and the radio to follow (which Network Center writes under `…/set`), the clients and the radios it hears. It reads them back when it starts, to take up where it stopped. |
+| `ha_network_center/listener/<id>/#` | read and write | Its status (which the broker turns to offline when it disappears), its state, the BSSID slots, the radio to follow and the analysis of the channels (which Network Center writes under `…/set`), the clients and the radios it hears. It reads them back when it starts, to take up where it stopped. |
 | `homeassistant/+/hnc_listener_<id>/+/config` | read and write | The discovery of its entities, and their removal. It reads them only when it is removed (`remove`), to clear an entity whose announcement was interrupted after its discovery; with write access alone, such an entity is left to delete by hand in Home Assistant. |
 | `homeassistant/status` | read | Home Assistant's start, after which the discovery is sent again. |
 
@@ -207,8 +208,8 @@ Home Assistant's own. This is the usual trust of an MQTT broker; the access cont
 is what keeps the listener's account, and any other, to its own topics. See the
 [security policy](../SECURITY.md#what-is-trusted-on-the-mqtt-broker).
 
-Network Center does not widen what this account can reach. It publishes the BSSID slots and
-the radio to follow itself, on the `…/set` topics above, and never through the listener's
+Network Center does not widen what this account can reach. It publishes the BSSID slots, the
+radio to follow and the request for an analysis itself, on the `…/set` topics above, and never through the listener's
 entities: whatever a discovery message says of an entity's own commands, Home Assistant is
 not made to publish anywhere else on the listener's behalf.
 
@@ -250,6 +251,19 @@ Journal; nothing is ever changed on your network because of it. A value no radio
 announce (a channel that does not exist on the band heard, a network name longer than
 32 bytes) is left out.
 
+<a id="channel-analysis"></a>
+
+**Channel analysis.** Asked from Network Center (**Wi-Fi → Advice → Analyse now**, or every
+hour), the listener goes once through every channel its card can use, 3 seconds on each: about
+two minutes on 2.4 and 5 GHz, during which it follows your devices less well. It measures how
+much of the time each channel is taken, your neighbours included, with the durations IEEE 802.11
+gives to each frame, and with the counter of the card when it has one (`iw dev <interface> survey
+dump`; Intel cards count nothing while they listen). A card that does not decode the newest
+frames sees less than there is: the measure is a least one, completed by the load the access
+points announce. Of the neighbours, a percentage and a number of networks per channel leave the
+listener: never a name, an address or an exchange, and the kernel cuts their frames after the
+headers.
+
 **6 GHz.** The listener hears 6 GHz with a Wi-Fi 6E or Wi-Fi 7 card that supports monitor mode
 on that band. It uses the frequencies the card lists as usable when the container starts:
 `iw phy <phy> info` must show 6 GHz frequencies (5955 MHz and above) that are not marked
@@ -285,7 +299,7 @@ processor core instead of 3.1 %, and 240 frames a second 1.0 % instead of 5.8 %,
 any. What it uses with a real card has not been measured again yet.
 
 Not checked on a real card yet: following an announced change of channel, multi-link clients,
-networks hosted by another beacon, 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
+networks hosted by another beacon, 6 GHz, **Radio to follow**, the channel analysis, and cards of other makers. If your card behaves
 otherwise, [open an issue](https://github.com/fbonelle/ha_network_center/issues) with the log
 of the listener at `DEBUG`, which carries no address.
 

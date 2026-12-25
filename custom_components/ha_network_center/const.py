@@ -96,6 +96,8 @@ MAX_KNOWN_REFUSED = 64
 WIFI_SECURITY_SEEN = "wifi_security_seen"
 # The Wi-Fi advice an administrator set aside.
 WIFI_ADVICE_ASIDE = "wifi_advice_aside"
+# Whether the Wi-Fi listeners analyse the channels every hour.
+CHANNEL_ANALYSIS_HOURLY = "channel_analysis_hourly"
 # The access points a router names that an administrator does not know: [router, name or MAC address], no longer asked.
 ACCESS_POINTS_LEFT = "access_points_left"
 MAX_ACCESS_POINTS_LEFT = 64

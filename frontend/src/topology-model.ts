@@ -351,6 +351,11 @@ interface Snapshot {
   listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   /** The listeners on another version than the integration, those set aside left out. */
   listener_versions?: ListenerVersion[];
+  /**
+   * The analysis of the Wi-Fi channels, null without a listener that can make one: whether it runs
+   * every hour and can be asked now, when the one under way ends, and when the last one was made.
+   */
+  channel_analysis?: {hourly: boolean; ready: boolean; ends?: number; failed?: boolean; at?: number; passes?: number} | null;
   /** Every information source with its state; null until the backend has read them once. */
   sources?: SourceRow[] | null;
   change_entity_id?: string | null;

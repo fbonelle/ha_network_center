@@ -13,8 +13,10 @@ interface ChannelMove {
   channel: number;
   width?: number;
   /** No radio of the home is heard there. */
-  free: boolean;
+  free?: boolean;
   utilization?: number;
+  /** How many networks of others an analysis heard there. */
+  neighbours?: number;
   /** An access point listens for radars there before it starts. */
   radar?: boolean;
 }
@@ -60,6 +62,11 @@ interface WifiAdvice {
   radios: ChannelRadio[];
   /** The Zigbee and Thread networks Home Assistant knows the channel of, with the frequencies they take, in MHz. */
   home: (HomeRadioNetwork & {low: number; high: number})[];
+  /** What the analyses of the channels found, once a listener made one. */
+  channels?: ChannelUsage[];
+  rooms?: QuietRoom[];
+  wide?: WideVerdict;
+  narrow?: NarrowPlace[];
   fine: {good: number; fair: number; protected: boolean; spread: boolean; clear: HomeRadioNetwork[]; together: string[][]};
 }
 
@@ -68,7 +75,7 @@ interface WifiAdvice {
 // are not in the snapshot: the time of the reading, by steps of ten minutes, follows them.
 function adviceSignature(snapshot: Snapshot): string {
   const limits = snapshot.thresholds;
-  return JSON.stringify([Math.floor(Date.now() / 600_000), limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.nodes.map(node => {
+  return JSON.stringify([Math.floor(Date.now() / 600_000), !!snapshot.channel_analysis, snapshot.channel_analysis?.at, limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.nodes.map(node => {
     const link = node.link_quality;
     return [node.node_id, node.parent_id, node.observed_wifi_parent_id, node.wifi_radios,
       node.heard_radios?.map(item => [item.bssid, item.channel, item.channel_width_mhz, !item.stations,
@@ -118,7 +125,9 @@ function adviceWords(m: TopologyMessages, language: string, item: AdviceItem, na
   const to = item.to ?? [], moves = to.map(move => named(move.radios) + " → "
     + say(m.radios.heard_channel, {channel: move.channel}) + " · " + (move.width ?? 20).toLocaleString(language) + " MHz");
   const quiet = to.find(move => move.utilization != null);
-  const notes = [to.some(move => move.free) ? w.free_note : "", quiet ? say(w.quiet_note, {load: percentText(language, quiet.utilization!)}) : "",
+  // Without an analysis, whether a neighbour is there is not known; with one, how many are.
+  const notes = [to.some(move => move.free && move.neighbours == null) ? w.free_note : "",
+    ...to.filter(move => move.neighbours).map(move => say(m.channels.neighbours, {channel: move.channel, count: move.neighbours!})), quiet ? say(w.quiet_note, {load: percentText(language, quiet.utilization!)}) : "",
     to.some(move => move.radar) ? w.radar_note : ""].filter(Boolean).join(" ");
   const home = item.home ? homeText(m, language, item.home) : "";
   const told = {moves, notes, basis: ""}, lead = item.level === "act" ? w.do : w.if_slow;
@@ -195,7 +204,7 @@ function channelScale(band: number, bars: ChannelBar[]): {low: number; high: num
   return {low, high: top, ticks: [...channels, ...more].map(channel => [channel, at(channel)] as [number, number]).filter(([, place]) => place < top)};
 }
 
-interface AdviceHandlers {
+interface AdviceHandlers extends AnalysisHandlers {
   inspect(id: string): void;
   setAside(token: string, aside: boolean): void;
   /** Whether an answer is being saved, and whether the last one was refused. */
@@ -213,6 +222,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
   intro.className = "wifi-advice-intro";
   intro.textContent = w.intro;
   page.append(intro);
+  if (snapshot.channel_analysis) page.append(analysisCard(m, language, snapshot.channel_analysis, handlers));
   const answer = reading.answer;
   if (!answer) {
     page.setAttribute("aria-busy", String(!reading.failed));
@@ -237,6 +247,8 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
   }
   const card = (item: AdviceItem) => {
     const box = document.createElement("article"), title = document.createElement("h4"), told = adviceWords(m, language, item, name, limits);
+    // Beside the answer about 40 MHz, the advice against it is the other way: every network at 20 MHz, each on its line.
+    if (item === narrowed) Object.assign(told, {title: m.channels.narrow, moves: narrowLines(m, language, answer.narrow!, name)});
     box.className = "advice-card";
     box.dataset.advice = item.kind;
     box.dataset.level = item.aside ? "aside" : item.level;
@@ -254,6 +266,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
         open.type = "button";
         open.className = "impact-device";
         open.dataset.adviceDevice = client.node_id;
+        open.dataset.kept = "device:" + client.node_id;
         writeName(open, name(client.node_id));
         signal.textContent = [dbmText(language, client.signal_dbm) + " dBm", client.band_ghz ? bandText(language, client.band_ghz) : ""].filter(Boolean).join(" · ");
         open.append(" ", signal);
@@ -270,16 +283,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
       todo.append(lead, " " + told.todo);
       box.append(todo);
     }
-    if (told.moves.length) {
-      const list = document.createElement("ul");
-      list.className = "advice-moves";
-      for (const move of told.moves) {
-        const line = document.createElement("li");
-        line.textContent = move;
-        list.append(line);
-      }
-      box.append(list);
-    }
+    if (told.moves.length) box.append(moveList(told.moves));
     if (told.notes) {
       const notes = document.createElement("p");
       notes.className = "advice-notes";
@@ -292,6 +296,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     answerButton.type = "button";
     answerButton.className = "nc-link";
     answerButton.dataset.adviceToken = item.token;
+    answerButton.dataset.kept = "token:" + item.token;
     answerButton.textContent = item.aside ? w.take_back : w.aside;
     // The same words stand under each piece of advice: its title tells them apart.
     answerButton.setAttribute("aria-label", answerButton.textContent + " · " + told.title);
@@ -302,8 +307,11 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     return box;
   };
   const kept = answer.advice.filter(item => !item.aside), aside = answer.advice.filter(item => item.aside);
+  const narrowed = answer.wide && answer.wide.answer !== "now" && answer.narrow ? answer.advice.find(item => item.kind === "wide") : undefined;
+  if (answer.wide) cards.append(wideCard(m, language, answer.wide, name));
   for (const item of kept) cards.append(card(item));
-  if (!kept.length) {
+  for (const room of answer.rooms ?? []) cards.append(roomCard(m, language, room));
+  if (!kept.length && !answer.wide) {
     const none = document.createElement("p");
     none.className = "advice-none";
     none.textContent = w.none;
@@ -316,7 +324,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     fold.append(label, ...aside.map(card));
     cards.append(fold);
   }
-  const bands = [2.4, 5, 6].filter(band => answer.radios.some(radio => radio.band_ghz === band));
+  const bands = [2.4, 5, 6].filter(band => [...answer.radios, ...answer.channels ?? []].some(item => item.band_ghz === band));
   for (const band of bands) side.append(channelChart(m, language, answer, band, name, handlers));
   if (!bands.length) {
     const none = document.createElement("p");
@@ -324,6 +332,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     none.textContent = w.no_radio;
     side.append(none);
   }
+  if (answer.channels?.length) side.append(channelCard("kept", "", m.channels.kept, "", [], [m.channels.kept_text]));
   const fine = [answer.fine.good || answer.fine.fair ? formatTopologyMessage(w.fine_signal, language, {good: answer.fine.good, fair: answer.fine.fair}) : "",
     answer.fine.spread ? w.fine_spread : "",
     answer.fine.clear.length ? formatTopologyMessage(w.fine_clear, language, {home: homeText(m, language, answer.fine.clear)}) : "",
@@ -353,6 +362,10 @@ function channelChart(m: TopologyMessages, language: string, answer: WifiAdvice,
   box.className = "advice-card channel-chart";
   box.dataset.band = String(band);
   title.textContent = formatTopologyMessage(m.wifi_advice.chart_title, language, {band: bandText(language, band)});
+  box.append(title);
+  const analysed = (answer.channels ?? []).filter(item => item.band_ghz === band);
+  if (analysed.length) box.append(...busyChart(m, language, analysed));
+  if (!bars.length) return box;
   for (const bar of bars) {
     const line = document.createElement("li"), open = document.createElement(bar.nodeId ? "button" : "span"), facts = document.createElement("small");
     const track = document.createElement("div"), room = document.createElement("i");
@@ -360,6 +373,7 @@ function channelChart(m: TopologyMessages, language: string, answer: WifiAdvice,
     writeName(open, bar.name);
     if (open instanceof HTMLButtonElement) {
       open.type = "button";
+      open.dataset.kept = "bar:" + band + ":" + bar.channel + ":" + bar.nodeId;
       open.onclick = () => handlers.inspect(bar.nodeId!);
     }
     facts.textContent = [formatTopologyMessage(m.radios.heard_channel, language, {channel: bar.channel}), bar.width.toLocaleString(language) + " MHz",
@@ -382,6 +396,6 @@ function channelChart(m: TopologyMessages, language: string, answer: WifiAdvice,
     tick.style.insetInlineStart = place(frequency) + "%";
     axis.append(tick);
   }
-  box.append(title, list, axis);
+  box.append(list, axis);
   return box;
 }

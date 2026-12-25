@@ -5,12 +5,14 @@ interface LanTopologyView {
   readWifiAdvice: typeof lanTopologyReadWifiAdvice;
   wifiModeSwitch: typeof lanTopologyWifiModeSwitch;
   setAsideAdvice: typeof lanTopologySetAsideAdvice;
+  askAnalysis: typeof lanTopologyAskAnalysis;
 }
 
 LanTopologyView.prototype.renderWifiList = lanTopologyRenderWifiList;
 LanTopologyView.prototype.readWifiAdvice = lanTopologyReadWifiAdvice;
 LanTopologyView.prototype.wifiModeSwitch = lanTopologyWifiModeSwitch;
 LanTopologyView.prototype.setAsideAdvice = lanTopologySetAsideAdvice;
+LanTopologyView.prototype.askAnalysis = lanTopologyAskAnalysis;
 
 /** Asks for the advice when what it is worked out from changed; the former answer stays until the new one. */
 function lanTopologyReadWifiAdvice(this: LanTopologyView) {
@@ -71,13 +73,30 @@ async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, a
     this.advice.refused = true;
   }
   this.advice.saving = false;
-  const open = this.list.querySelector<HTMLDetailsElement>(".advice-aside")?.open;
   this.render();
   const fold = this.list.querySelector<HTMLDetailsElement>(".advice-aside");
-  if (fold && open) fold.open = true;
   // Inside the folded list its command is out of reach: the focus goes to the list itself.
   const button = this.list.querySelector<HTMLElement>('[data-advice-token="' + token + '"]');
   (button && fold?.contains(button) && !fold.open ? fold.querySelector("summary") : button)?.focus();
+}
+
+/** Asks the Wi-Fi listeners to analyse the channels, now or every hour; where they stand comes with the snapshot. */
+async function lanTopologyAskAnalysis(this: LanTopologyView, hourly?: boolean) {
+  const hass = this.current;
+  if (!hass || this.advice.asking) return;
+  const told = this.advice.askRefused;
+  this.advice.asking = true;
+  this.advice.askRefused = false;
+  // The switch shows the answer it was given until the snapshot follows: it is drawn again for a refusal only.
+  if (hourly === undefined || told) this.render();
+  try {
+    await hass.callWS({type: "ha_network_center/analyze_channels", ...(hourly === undefined ? {} : {hourly})});
+  } catch (error) {
+    console.warn("[ha_network_center] Channel analysis could not be asked: code=%s", requestErrorCode(error));
+    this.advice.askRefused = true;
+  }
+  this.advice.asking = false;
+  if (hourly === undefined || this.advice.askRefused) this.render();
 }
 
 function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, statuses: Record<string, string>, nodes: TopologyNode[], matching: Set<string> | null): void {
@@ -89,10 +108,17 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       const head = document.createElement("div");
       head.className = "wifi-tools";
       head.append(this.wifiModeSwitch());
-      const top = this.list.scrollTop;
+      // Drawn again at each revision: the control in use, the open list and the place in the page stay.
+      const top = this.list.scrollTop, open = this.list.querySelector<HTMLDetailsElement>(".advice-aside")?.open;
+      const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset : undefined;
       this.list.replaceChildren(head, drawWifiAdvice(this.advice, snapshot, this.locale, {
         inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.setAsideAdvice(token, aside),
-        saving: this.advice.saving, refused: this.advice.refused}));
+        saving: this.advice.saving, refused: this.advice.refused, ask: () => void this.askAnalysis(), hourly: value => void this.askAnalysis(value),
+        moment: seconds => this.nearMoment(seconds), asking: this.advice.asking, askRefused: this.advice.askRefused}));
+      const fold = this.list.querySelector<HTMLDetailsElement>(".advice-aside");
+      if (fold && open) fold.open = true;
+      if (held?.kept) this.list.querySelector<HTMLElement>(`[data-kept="${CSS.escape(held.kept)}"]`)?.focus({preventScroll: true});
+      else if (held?.wifiMode) this.list.querySelector<HTMLElement>(`[data-wifi-mode="${held.wifiMode}"]`)?.focus({preventScroll: true});
       this.list.scrollTop = top;
       return;
     }

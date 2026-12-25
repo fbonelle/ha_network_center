@@ -8,13 +8,15 @@ both are possible and only what the two share is certain. So are the two places 
 may take on 6 GHz.
 
 A channel is only ever said to be better than another by what is heard: fewer networks of the home
-on it, or a load announced as clearly lower. What the neighbours use is not known, and is never
-claimed. The radios of one network on one channel are taken together: they share it on purpose.
+on it, or a load clearly lower, as an analysis of the channels measured it (see ``channel_usage``)
+or, without one, as the radios announce it. What the neighbours use is known by an analysis only,
+and is never claimed without one. The radios of one network on one channel are taken together:
+they share it on purpose.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -186,18 +188,28 @@ class Place:
     networks: int
     near: int
     utilization: int | None
+    # The networks of others an analysis heard there; None without one.
+    neighbours: int | None = None
 
     def move(self, unit: Unit) -> dict[str, Any]:
         return {"radios": [item.reference() for item in unit.radios], "channel": self.channel, "free": not self.networks,
-                **({"utilization": self.utilization} if self.utilization is not None else {})}
+                **({"utilization": self.utilization} if self.utilization is not None else {}),
+                **({"neighbours": self.neighbours} if self.neighbours is not None else {})}
 
 
 class Plan24:
-    """The 2.4 GHz band with every network at 20 MHz, as the advice asks; a proposed change counts for the next one."""
+    """The 2.4 GHz band with every network at 20 MHz, as the advice asks; a proposed change counts for the next one.
 
-    def __init__(self, radios: Sequence[HeardRadio], home: Sequence[HomeNetwork]) -> None:
+    ``analysed`` gives the share of the time each channel was found taken by an analysis,
+    neighbours included, and the networks of others heard there; without one the load is the one
+    the radios announce.
+    """
+
+    def __init__(self, radios: Sequence[HeardRadio], home: Sequence[HomeNetwork], analysed: Mapping[int, tuple[int, int]] | None = None) -> None:
         self.units = units_of(radios, 2.4)
         self.home = home
+        self.busy = {channel: item[0] for channel, item in (analysed or {}).items()}
+        self.neighbours = {channel: item[1] for channel, item in (analysed or {}).items()}
 
     def unit(self, radio: HeardRadio) -> Unit:
         return next(unit for unit in self.units if radio in unit.radios)
@@ -208,9 +220,10 @@ class Plan24:
 
     def place(self, unit: Unit, channel: int) -> Place:
         met = self.met(unit, channel)
-        # The load of a channel is known by the radios on it; one nobody of the home stands on says nothing.
-        loads = [other.utilization for other in met if other.utilization is not None]
-        return Place(channel, len(met), sum(overlap(room_24(channel), item.span) for item in self.home), max(loads, default=None))
+        # Without an analysis, the load of a channel is known by the radios on it; one nobody of the home stands on says nothing.
+        loads = [self.busy[channel]] if channel in self.busy else [other.utilization for other in met if other.utilization is not None]
+        return Place(channel, len(met), sum(overlap(room_24(channel), item.span) for item in self.home), max(loads, default=None),
+                     self.neighbours.get(channel))
 
     def take(self, unit: Unit) -> Place:
         """The clear channel a network that stands astride two of them should take, and takes from now on."""
@@ -221,7 +234,7 @@ class Plan24:
 
     def better(self, unit: Unit) -> Place | None:
         """A clear channel certainly better than the present one: fewer networks on it, or a load clearly lower."""
-        now, own = self.place(unit, unit.channel), unit.utilization
+        now, own = self.place(unit, unit.channel), self.busy.get(unit.channel, unit.utilization)
         found = [place for channel in CLEAR_24 if channel != unit.channel and (place := self.place(unit, channel)).near <= now.near
                  and (place.networks < now.networks or (place.networks == now.networks and own is not None and place.utilization is not None
                                                         and place.utilization <= own - QUIETER_BY))]
@@ -258,16 +271,23 @@ def _open_blocks(band: float, width: int) -> list[tuple[int, Span]]:
     return [(channel, spans[0]) for channel in starts if (spans := possible_spans(band, channel, width))]
 
 
-def elsewhere(moving: Sequence[HeardRadio], others: Sequence[HeardRadio], halved: bool) -> tuple[int, int] | None:
-    """A channel of 5 or 6 GHz where no other radio of the home is heard, as wide as now or half as wide: its number and its width."""
+def elsewhere(moving: Sequence[HeardRadio], others: Sequence[HeardRadio], halved: bool,
+              taken: Mapping[tuple[float, int], int] | None = None) -> tuple[int, int] | None:
+    """A channel of 5 or 6 GHz where no other radio of the home is heard, as wide as now or half as wide: its number and its width.
+
+    ``taken`` gives how busy each channel was found by an analysis, neighbours included: the
+    quietest place is then taken, the lowest one otherwise.
+    """
     band, width = moving[0].band, max(item.width for item in moving)
     if halved:
         width //= 2
     # Under 80 MHz a half costs more than sharing.
     if halved and width < 80:
         return None
-    return next(((channel, width) for channel, span in _open_blocks(band, width)
-                 if not any(item.band == band and overlap(span, room) for item in others for room in item.spans)), None)
+    free = [(channel, width) for channel, span in _open_blocks(band, width)
+            if not any(item.band == band and overlap(span, room) for item in others for room in item.spans)]
+    # The busiest channel of a wide block is the one its radio waits for.
+    return min(free, key=lambda place: max((taken or {}).get((band, place[0] + step), 0) for step in range(0, width // 5, 4)), default=None)
 
 
 def moved(radios: Iterable[HeardRadio], channel: int, width: int) -> list[HeardRadio]:

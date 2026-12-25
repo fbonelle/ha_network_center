@@ -119,6 +119,7 @@ OPTIONS: dict[str, Any] = {
     "listener_radios": {"020000000001": "02:00:00:00:b0:24"},
     "listener_versions_seen": {"020000000001": "older:2026.12.3.9", "020000000002": "newer:2027.1.0.0"},
     "week_report": True,
+    "channel_analysis_hourly": True,
     "week_report_day": 2,
     "week_report_hour": 7,
     "wifi_advice_aside": ["0123456789012345", "00000000000001e1"],

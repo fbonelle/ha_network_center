@@ -74,6 +74,7 @@ from ..storage.run_log import RunLog
 from ..storage.stored_records import Notice, decode_former_alert, decode_notice, former_notice
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
+from .channel_watch import ChannelWatch
 from .maintenance_state import MaintenanceState
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
@@ -100,7 +101,7 @@ _LOGGER = logging.getLogger(__name__)
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
     "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
-    "storage_failed_at", "sources",
+    "storage_failed_at", "sources", "channel_analysis",
 })
 
 
@@ -272,6 +273,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass)))
         # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
         self.listener_radios: dict[str, str] = {}
+        # The analyses of the Wi-Fi channels the listeners make when they are asked.
+        self.channel_watch = ChannelWatch(hass, entry_id, lambda: self.listener_cache.get(er.async_get(hass)))
+        self.channel_watch.enabled = lambda: LISTENER_SOURCE not in self.source_states.disabled
+        self.channel_watch.paused = lambda: self.paused_since is not None
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -422,6 +427,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.version_text = {key: messages.get(f"component.{DOMAIN}.exceptions.listener_version_{key}.message", text)
                              for key, text in VERSION_WORDS.items()}
         self.digests.restore(await self.digests.store.async_load())
+        await self.channel_watch.load()
         saved = await self.absence_store.async_load()
         if isinstance(saved, dict):
             self._restore_alerts(saved)
@@ -633,6 +639,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The listeners receive the declared BSSIDs, or nothing while their source is off.
         self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(entities),
                          self.topology, LISTENER_SOURCE not in self.source_states.disabled, now, self.listener_radios)
+        self.effects.run("channel_analysis", self.channel_watch.follow, now)
         payload, previous_evidence = self._build_snapshot(readings, entities, now)
         self.effects.run("listener_versions", self.tell_listener_versions, now)
         if payload == self.snapshot:
@@ -780,7 +787,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
-            listener_versions=to_update(self.listener_versions), sources=self.sources,
+            listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),

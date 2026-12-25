@@ -89,6 +89,26 @@ def frequency_of(channel: int, band: str) -> int | None:
     return None
 
 
+def survey_times(iw_survey: str, frequency: int) -> tuple[int, int] | None:
+    """How long the card listened to ``frequency`` and found it busy, in ms, as ``iw dev <interface> survey dump`` prints them.
+
+    The counters add up since the card started. None for a card that does not count both, and
+    many do not: its channel time is then not known from it.
+    """
+    found: dict[str, int] = {}
+    here = False
+    for line in iw_survey.splitlines():
+        name, _, value = line.strip().partition(":")
+        words = value.split()
+        if name == "frequency":
+            here = bool(words) and words[0].isdigit() and int(words[0]) == frequency
+        elif here and name in ("channel active time", "channel busy time") and words and words[0].isdigit():
+            found[name] = int(words[0])
+    if len(found) < 2:
+        return None
+    return found["channel active time"], found["channel busy time"]
+
+
 def enabled_frequencies(iw_info: str) -> tuple[int, ...]:
     """The 2.4, 5 and 6 GHz frequencies ``iw phy <phy> info`` lists as usable, in order.
 

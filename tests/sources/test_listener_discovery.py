@@ -26,7 +26,7 @@ SCHEMAS = {"sensor": sensor.DISCOVERY_SCHEMA, "text": text.DISCOVERY_SCHEMA, "de
 
 def payloads(language: str) -> list[tuple[str, str]]:
     contract = Contract(LISTENER, "", language, "Wi-Fi listener (Docker)")
-    return [contract.info_config(), *contract.health_configs(), contract.follow_config(), contract.log_level_config(),
+    return [contract.info_config(), *contract.health_configs(), contract.follow_config(), contract.log_level_config(), contract.analysis_config(),
             *contract.slot_configs(),
             contract.client_config(CLIENT), contract.radio_config(RADIO), *contract.radio_measure_configs(RADIO)]
 

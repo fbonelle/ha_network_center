@@ -1303,6 +1303,33 @@ const designStyles = `
   .channel-track i[data-told] {background:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 6px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 6px 10px)}
   .channel-axis {position:relative;height:1.4em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .channel-axis span {position:absolute;transform:translateX(-50%)}
+  /* The analysis of the channels: what it found last and its command, then the switch that repeats it. */
+  .analysis-card {margin-block-end:12px}
+  .analysis-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+  .analysis-text {flex:1 1 14rem;display:grid;gap:2px;min-width:0}
+  .analysis-head .nc-button {margin-inline-start:auto}
+  .analysis-head .nc-button[aria-disabled="true"] {opacity:.5;cursor:default}
+  .analysis-card .nc-switch-row {padding-block:4px 0}
+  .advice-card p[data-tone="warning"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  /* A column per channel, as many as fit on a line: the share of the time, the bar, the channel and the networks of others. */
+  .advice-card .busy-title {color:var(--primary-text-color)}
+  .advice-card .busy-chart {display:grid;grid-template-columns:repeat(auto-fit,minmax(1.8em,1fr));gap:10px 2px;font-size:var(--nc-font-s)}
+  .advice-card .busy-chart[data-long] {grid-template-columns:repeat(auto-fit,minmax(2.3em,1fr))}
+  .advice-card .busy-chart li {display:block;position:relative;font-variant-numeric:tabular-nums}
+  .busy-told {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .busy-column {display:grid;justify-items:center;line-height:1.35;white-space:nowrap}
+  .busy-column [data-part="track"] {position:relative;justify-self:stretch;height:84px;overflow:hidden;border-radius:4px;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent)}
+  .busy-column i {position:absolute;inset-inline:0}
+  .busy-column [data-part="busy"],.busy-column [data-part="networks"] {color:var(--secondary-text-color)}
+  [data-share="own"] {--share:var(--success-color,#34815b)}
+  [data-share="rest"] {--share:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 5px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 5px 8px)}
+  [data-share="peak"] {--share:var(--primary-text-color,CanvasText)}
+  .busy-column i {background:var(--share)}
+  .busy-column i[data-share="peak"] {height:2px;margin-block-end:-1px;opacity:.7}
+  .advice-card .busy-legend {display:flex;flex-wrap:wrap;gap:2px 14px;margin-block-end:4px}
+  .busy-legend [data-share]::before {content:"";display:inline-block;width:10px;height:10px;margin-inline-end:6px;border-radius:2px;background:var(--share);vertical-align:-1px}
+  .busy-legend [data-share="peak"]::before {height:2px;border-radius:0;vertical-align:.25em}
   @container advice (min-width:760px) {
     .advice-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
     .advice-side {margin:0}

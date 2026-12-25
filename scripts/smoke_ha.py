@@ -586,6 +586,7 @@ async def verify_addresses(request, entry, client):
     await verify_listener_versions(request, hass, entry)
     await verify_source_health(request, hass, entry)
     await verify_insights(request, entry)
+    await verify_channel_analysis(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -678,6 +679,58 @@ async def verify_insights(request, entry):
     unknown = await request("equipment_life", node_id="00000000-0000-4000-8000-0000000000ff", days=7)
     assert unknown["error"]["code"] == "unknown_node", unknown
     print("Last days of an equipment verified: read from Recorder and its statistics", flush=True)
+
+
+async def verify_channel_analysis(request, hass, entry):
+    """A listener asked for an analysis on its contract topic: running, then found in the advice, and asked every hour once turned on."""
+    entities, runtime, listener = er.async_get(hass), entry.runtime_data, "a1b2c3d4e5f8"
+    assert (await request("analyze_channels"))["error"]["code"] == "not_found"
+    status, analysis = (entities.async_get_or_create("sensor", "mqtt", f"hnc_listener_{listener}_{leaf}", suggested_object_id=f"hnc_listener_{listener}_{leaf}").entity_id
+                        for leaf in ("status", "analysis"))
+    said = []
+
+    async def publish(call):
+        said.append(dict(call.data))
+
+    former = hass.services.async_services().get("mqtt", {}).get("publish")
+    assert former is None, "the smoke test has no broker"
+    hass.services.async_register("mqtt", "publish", publish)
+
+    async def read(state, **found):
+        hass.states.async_set(status, "listening", {})
+        hass.states.async_set(analysis, state, found)
+        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.refresh()
+        await hass.async_block_till_done()
+        return runtime.get_snapshot()["channel_analysis"]
+
+    try:
+        assert await read("idle") == {"hourly": False, "ready": True}, runtime.get_snapshot()["channel_analysis"]
+        assert (await request("analyze_channels"))["success"]
+        assert said == [{"topic": f"ha_network_center/listener/{listener}/analysis/set", "payload": "start", "qos": 1, "retain": False}], said
+        now = int(dt_util.utcnow().timestamp())
+        assert (await read("running", started_ts=now, expected_s=114))["ends"] == now + 114
+        channel = {"band": "2.4", "channel": 6, "frequency": 2437, "heard": 21, "own": 8, "counted": None, "announced": 55, "networks": 5}
+        done = await read("done", started_ts=now - 114, finished_ts=now, channels=[channel])
+        assert done == {"hourly": False, "ready": True, "at": now, "passes": 1}, done
+        advice = (await request("wifi_advice"))["result"]
+        assert advice["channels"] == [{"band_ghz": 2.4, "channel": 6, "busy": 55, "own": 8, "networks": 5, "peak": 55}], advice
+        assert (await request("analyze_channels", hourly=True))["success"]
+        await hass.async_block_till_done()
+        assert runtime.get_snapshot()["channel_analysis"]["hourly"] and entry.options["channel_analysis_hourly"] is True
+        assert (await request("analyze_channels", hourly=False))["success"]
+        await hass.async_block_till_done()
+        assert "channel_analysis_hourly" not in entry.options and not runtime.get_snapshot()["channel_analysis"]["hourly"]
+    finally:
+        hass.services.async_remove("mqtt", "publish")
+        for entity_id in (status, analysis):
+            entities.async_remove(entity_id)
+            hass.states.async_remove(entity_id)
+        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.refresh()
+        await hass.async_block_till_done()
+    assert runtime.get_snapshot()["channel_analysis"] is None
+    print("Channel analysis verified: asked on its topic, running, found, every hour, and gone with its listener", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

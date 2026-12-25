@@ -183,7 +183,7 @@ async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     home = await read_home_networks(hass, entry)
     snapshot = entry.runtime_data.get_snapshot()
     advice = wifi_advice(snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-                         snapshot.get("wifi_security") or (), home)["advice"]
+                         snapshot.get("wifi_security") or (), home, entry.runtime_data.channel_watch.usage(dt_util.utcnow().timestamp()))["advice"]
     found = summarize_week(days, report, snapshot, waiting, advice)
     _LOGGER.debug("Week summarized: faults=%d, outages=%d, absences=%d, to_look_at=%d, changes=%d", found["faults"]["count"],
                   found["internet"]["outages"], found["absences"]["count"], len(found["look"]), len(found["changes"]))

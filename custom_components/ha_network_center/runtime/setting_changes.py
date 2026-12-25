@@ -2,7 +2,7 @@
 
 Every saved change of a setting of Configuration (the Operation switches, the supervision
 delays, the thresholds, the alerts and their rules, the recipients, the
-network sources and the radio a Wi-Fi listener follows, the display, the Internet access and
+network sources, the radio a Wi-Fi listener follows and the analysis of the channels every hour, the display, the Internet access and
 the observer) becomes one Journal line,
 whatever the way it was saved: the panel, the integration options, or a Configuration switch
 entity of Home Assistant (an automation included). A save that changes several settings at once
@@ -29,6 +29,7 @@ from ..const import (
     AUTO_DISCOVERY,
     BACKBONE_IP_ALERT,
     BACKBONE_IP_ALERT_TARGET,
+    CHANNEL_ANALYSIS_HOURLY,
     CONNECTIVITY_DEFAULT_AGE,
     DISCOVERY_EVENTS,
     DISCOVERY_NOTIFICATIONS,
@@ -60,14 +61,14 @@ OPTION_SETTINGS = (
     PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP,
     FAILURE_GRACE, CONNECTIVITY_DEFAULT_AGE, INCIDENT_RETENTION, INCIDENT_LIMIT, STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES,
     PROBE_INTERVAL_HOURS, PROBE_START_HOUR, "alert_rules", *(key for key in ALERT_SETTINGS if key != ALERTS_LOCAL_ACCEPTED), BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, VIRTUAL_NEIGHBORS,
-    DISABLED_SOURCES, *WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE,
+    DISABLED_SOURCES, CHANNEL_ANALYSIS_HOURLY, *WAN_FIELDS.values(), *WAN_AGES, WAN_LINE, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, APPEARANCE,
 )
 # What an absent setting means, so that a form writing a default for the first time tells nothing.
 # A setting not named here means none when absent or empty.
 DEFAULTS: dict[str, Any] = {SUPERVISION_ENABLED: True, SHOW_SIDEBAR_PANEL: True, STATUS_ANIMATIONS: True,
                             APPEARANCE: "integration", **SUPERVISION_DEFAULTS, **WAN_AGES, **ALERT_DEFAULTS,
                             **dict.fromkeys((AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, ADDRESS_SWEEP, REVERSE_DNS,
-                                             PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP, BACKBONE_IP_ALERT, VIRTUAL_NEIGHBORS), False)}
+                                             PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP, BACKBONE_IP_ALERT, VIRTUAL_NEIGHBORS, CHANNEL_ANALYSIS_HOURLY), False)}
 # The setting stored with the topology: the equipment Home Assistant is seen from.
 OBSERVER = "observer_node_id"
 # The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener.

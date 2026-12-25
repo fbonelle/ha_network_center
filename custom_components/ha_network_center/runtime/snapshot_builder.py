@@ -49,6 +49,7 @@ class SnapshotInputs:
     unknown_access_points: list[dict[str, Any]]
     listener_attention: Any
     listener_versions: list[dict[str, Any]]
+    channel_analysis: dict[str, Any] | None
     sources: list[dict[str, Any]] | None
     radio_proposals: list[dict[str, Any]]
     refused_proposals: frozenset[tuple[str, str, str | None]]
@@ -108,6 +109,7 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "unknown_access_points": inputs.unknown_access_points,
         "listener_attention": inputs.listener_attention,
         "listener_versions": inputs.listener_versions,
+        "channel_analysis": inputs.channel_analysis,
         # Each source with its state: active, silent, failing in part or whole, or turned off.
         "sources": inputs.sources,
         # Networks the clients report that an access point does not declare yet.

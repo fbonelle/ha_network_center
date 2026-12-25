@@ -259,7 +259,7 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         now = datetime(2026, 12, 25, 20, 0, tzinfo=PARIS)
         view = AsyncMock(side_effect=lambda hass, entry, date: {"date": date, "start": 0, "end": 1, "entries": []})
         entry = SimpleNamespace(options={"disabled_network_sources": ["arp"]}, runtime_data=SimpleNamespace(
-            home_networks=None, get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
+            home_networks=None, channel_watch=SimpleNamespace(usage=lambda now: {}), get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
         rows = [{"key": "a", "policy": "review", "node": None}, {"key": "b", "policy": "ignore", "node": None}, {"key": "c", "policy": "review", "node": {}}]
         with patch.object(week_summary, "journal_view", view), patch.object(week_summary, "quality_report", AsyncMock(return_value={})), \
                 patch.object(week_summary, "inventory_preview", MagicMock()), patch.object(week_summary, "presentation", return_value={"rows": rows}), \

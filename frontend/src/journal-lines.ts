@@ -38,7 +38,7 @@ const journalSettingGroups: Record<string, "operation" | "supervision" | "alerts
   outage_alert_minutes: "alerts", internet_alert: "alerts", internet_alert_minutes: "alerts",
   week_report: "alerts", week_report_day: "alerts", week_report_hour: "alerts",
   backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "discovery",
-  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", wan_connectivity_entity: "sources",
+  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", channel_analysis_hourly: "sources", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
   wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "sources", show_sidebar_panel: "display",
   status_animations: "display", appearance: "display"};

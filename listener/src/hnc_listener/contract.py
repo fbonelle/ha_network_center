@@ -11,6 +11,7 @@ Topics under ``ha_network_center/listener/<id>/``:
 - ``bssids/<n>`` and ``bssids/<n>/set``: the BSSID slots, state and command
 - ``follow`` and ``follow/set``: the BSSIDs of the radio to follow, state and command
 - ``forget/set``: the clients to forget, command
+- ``analysis`` and ``analysis/set``: how busy each channel is, as last analysed, and the command that asks for it
 - ``client/<mac>/state`` and ``client/<mac>/attributes``: one client (retained)
 - ``radio/<bssid>/state`` and ``radio/<bssid>/attributes``: one declared radio (retained)
 - ``radio/<bssid>/measures``: what moves on that radio, read by its measure sensors (retained)
@@ -27,6 +28,7 @@ from typing import Any
 
 from . import CONTRACT_VERSION, __version__
 from .addresses import FOLLOW, SLOT_PATTERN, SLOTS, compact
+from .airtime import Occupancy
 from .channels import band_of, channel_of
 from .logs import LEVELS
 from .strings import text
@@ -43,6 +45,11 @@ STATES = (LISTENING, IDLE, ERROR)
 RATE_UNIT = "frames/min"
 # The entity that chooses the level of the log while the listener runs, as the last part of its identifier.
 LOG_LEVEL = "log_level"
+# The analysis of the channels: its entity, its states, and the one command it takes.
+ANALYSIS = "analysis"
+NOT_ANALYSED, ANALYSING, ANALYSED, ANALYSIS_FAILED = "idle", "running", "done", "failed"
+ANALYSIS_STATES = (NOT_ANALYSED, ANALYSING, ANALYSED, ANALYSIS_FAILED)
+START = "start"
 
 
 def _iso(timestamp: float) -> str:
@@ -104,6 +111,14 @@ class Contract:
     @property
     def forget_command_topic(self) -> str:
         return f"{self.base}/forget/set"
+
+    @property
+    def analysis_topic(self) -> str:
+        return f"{self.base}/{ANALYSIS}"
+
+    @property
+    def analysis_command_topic(self) -> str:
+        return f"{self.base}/{ANALYSIS}/set"
 
     @property
     def log_level_topic(self) -> str:
@@ -205,6 +220,20 @@ class Contract:
             "icon": "mdi:math-log",
         }
         return self.config_topic("select", LOG_LEVEL), _dump(payload)
+
+    def analysis_config(self) -> tuple[str, str]:
+        """Where the analysis of the channels stands; what it found is in the attributes."""
+        payload = self._common("sensor", ANALYSIS) | {
+            "name": text(self.language, "analysis"),
+            "state_topic": self.analysis_topic,
+            "value_template": "{{ value_json.state }}",
+            "device_class": "enum",
+            "options": list(ANALYSIS_STATES),
+            "json_attributes_topic": self.analysis_topic,
+            "entity_category": "diagnostic",
+            "icon": "mdi:chart-bar",
+        }
+        return self.config_topic("sensor", ANALYSIS), _dump(payload)
 
     def client_config(self, mac: str) -> tuple[str, str]:
         object_id = f"client_{compact(mac)}"
@@ -381,6 +410,34 @@ def health_payload(*, frames_per_minute: int, dropped_per_minute: int, clients: 
     """What the listener measures of itself over the last minute, and the clients it hears now."""
     return _dump({"contract": CONTRACT_VERSION, "frames_per_minute": frames_per_minute,
                   "dropped_per_minute": dropped_per_minute, "clients": clients})
+
+
+def analysis_payload(state: str, *, dwell: float = 0.0, expected: float = 0.0, started: float | None = None,
+                     finished: float | None = None, channels: Iterable[Occupancy] = ()) -> str:
+    """The analysis of the channels: its state, when it ran, and how busy each channel was.
+
+    ``dwell`` is how long each channel was listened to and ``expected`` how long the whole
+    analysis takes, in seconds. Of each channel: ``heard``, the share of the time the frames
+    heard took, and ``own``, the part of it that the declared radios and their clients took;
+    ``counted``, the share the card counted as busy by itself, null for a card that does not;
+    ``announced``, the highest share a radio of that channel announces, null without one; and
+    ``networks``, how many networks that are not declared were heard there. Nothing names them.
+    """
+    return _dump({
+        "contract": CONTRACT_VERSION,
+        "state": state,
+        "started": _iso(started) if started is not None else None,
+        "started_ts": round(started) if started is not None else None,
+        "finished": _iso(finished) if finished is not None else None,
+        "finished_ts": round(finished) if finished is not None else None,
+        "dwell_ms": round(dwell * 1000),
+        "expected_s": round(expected),
+        "channels": [
+            {"band": band_of(item.frequency), "channel": channel_of(item.frequency), "frequency": item.frequency, "heard": item.heard,
+             "own": item.own, "counted": item.counted, "announced": item.announced, "networks": item.networks}
+            for item in channels
+        ],
+    })
 
 
 def info_payload(

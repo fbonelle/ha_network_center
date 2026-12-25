@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pyroute2 import IPRoute
 
-from .channels import FALLBACK_FREQUENCIES, enabled_frequencies
+from .channels import FALLBACK_FREQUENCIES, enabled_frequencies, survey_times
 
 _LOGGER = logging.getLogger(__name__)
 _IW = "iw"
@@ -128,6 +128,16 @@ class Card:
         """
         wide = [str(width), str(centre)] if width > 20 and centre is not None else []
         await _run("tuning", _IW, "dev", self.interface, "set", "freq", str(frequency), *wide)
+
+    async def survey(self, frequency: int) -> tuple[int, int] | None:
+        """How long the card listened to ``frequency`` and found it busy so far, in ms; None when it does not count it.
+
+        This is what Linux asks the driver of a card (nl80211), and only reads counters.
+        """
+        try:
+            return survey_times(await _run("survey", _IW, "dev", self.interface, "survey", "dump"), frequency)
+        except RadioError:
+            return None
 
     def _set_state(self, state: str) -> None:
         with IPRoute() as ipr:

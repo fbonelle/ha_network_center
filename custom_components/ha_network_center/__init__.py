@@ -35,6 +35,7 @@ from .model.tree_yaml import keyed
 from .panel import websocket_api
 from .panel.branding import async_display_name
 from .panel.device_removal import remove_from_device_page
+from .runtime.channel_watch import analysis_store
 from .runtime.coordinator import Runtime
 from .runtime.inventory_monitor import InventoryMonitor, history_store
 from .runtime.source_watch import SourceWatch
@@ -171,6 +172,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     addresses.configure()
     entry.async_on_unload(schedule_quality(hass, entry))
     entry.async_on_unload(schedule_week_report(hass, entry))
+    entry.async_on_unload(entry.runtime_data.channel_watch.schedule())
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     frontend.add_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)
@@ -254,7 +256,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.source_repairs.clear()
     writes = [("digest", runtime.digests.store, runtime.digests.rows),
               ("absence", runtime.absence_store, runtime.absence_payload()),
-              ("maintenance", runtime.maintenance_store, runtime.maintenance_payload())]
+              ("maintenance", runtime.maintenance_store, runtime.maintenance_payload()),
+              *([("channel_analysis", runtime.channel_watch.store, runtime.channel_watch.payload())] if runtime.channel_watch.waiting else [])]
     if runtime.journal.active or runtime.journal.resolved:
         writes.append(("incidents", runtime.journal.store, runtime.journal.payload()))
     if runtime.run_log.pending:
@@ -287,6 +290,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     journal = IncidentJournal(hass, entry.entry_id)
     await pattern_store(hass, entry.entry_id).async_remove()
     await week_store(hass, entry.entry_id).async_remove()
+    await analysis_store(hass, entry.entry_id).async_remove()
     await digest_store(hass, entry.entry_id).async_remove()
     await absence_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()
