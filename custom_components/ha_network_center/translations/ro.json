@@ -263,7 +263,7 @@
               "alert_rule_removed": "Regulă de alertă eliminată odată cu dispozitivul său",
               "entities_withdrawn": "Entități retrase: nimic de măsurat",
               "source_relinked": "Sursă creată din nou în Home Assistant: citită din nou",
-              "source_lost": "Sursă ștearsă din Home Assistant: nu mai este citită",
+              "source_lost": "Sursă negăsită în Home Assistant: nu mai este citită",
               "device_relinked": "Legat din nou de dispozitivul său Home Assistant",
               "equipment_added": "Dispozitiv adăugat",
               "equipment_removed": "Dispozitiv eliminat",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Verificați înlocuirea",
-        "description": "Adăugate: {added} · Eliminate: {removed} · Actualizate: {updated} · Schimbarea observatorului: {observer} · Setări modificate: {settings}"
+        "description": "Adăugate: {added} · Eliminate: {removed} · Actualizate: {updated} · Schimbarea observatorului: {observer} · Setări modificate: {settings} · Setări pe care copia nu le numește, lăsate neschimbate: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Restaurare chiar dacă lipsesc elemente",
+        "description": "Adăugate: {added} · Eliminate: {removed} · Actualizate: {updated} · Schimbarea observatorului: {observer} · Setări modificate: {settings} · Setări pe care copia nu le numește, lăsate neschimbate: {kept}\n\nNegăsite în acest Home Assistant:\n\n- Entități: {entities}\n- Zone și etichete: {places}\n- Echipamente al căror dispozitiv lipsește: {devices}\n\nTot restul este restaurat. Echipamentele vizate apar în Administrare → De făcut: o entitate care revine în 30 de zile este reluată singură. Zonele și etichetele negăsite sunt scoase."
       },
       "dhcp_preview": {
         "title": "Verificați asocierile DHCP",

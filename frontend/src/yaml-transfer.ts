@@ -1,6 +1,9 @@
 // Administration › YAML import and export: download the configuration or the last automatic
 // backup, then preview and apply a pasted document. The panel owns the connection and the
 // shared busy state; this section owns its form, its preview and its status line.
+/** The largest document the integration reads: a tree of a thousand equipment, whatever each declares. */
+const maximumDocumentBytes = 2 * 1024 * 1024;
+
 interface YamlTransferHost {
   hass(): TopologyHass | undefined;
   // The connection the panel follows; an answer from another connection is ignored.
@@ -30,7 +33,7 @@ class YamlTransfer {
   constructor(private host: YamlTransferHost) {
     this.mode.add(new Option("", "merge"));
     this.mode.add(new Option("", "replace"));
-    this.yaml.maxLength = 524288;
+    this.yaml.maxLength = maximumDocumentBytes;
     this.status.setAttribute("role", "status");
     this.exportButton.type = this.backupButton.type = this.previewButton.type = this.applyButton.type = "button";
     this.yaml.addEventListener("input", () => this.resetPreview());

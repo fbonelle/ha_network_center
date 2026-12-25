@@ -20,7 +20,7 @@ from custom_components.ha_network_center.model.thresholds import (
     RECURRING_LATENCY_FACTOR, RESPONSE_FAST_MS, RESPONSE_SLOW_MS, SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM, SPEC, THRESHOLDS,
     catalogue, changed, refusal, resolve, updated,
 )
-from custom_components.ha_network_center.panel.backup import backup_thresholds, kept_options
+from custom_components.ha_network_center.panel.backup import backup_thresholds, restored_options
 
 NODE = str(UUID(int=1))
 
@@ -97,9 +97,9 @@ class ThresholdTests(unittest.TestCase):
             with self.subTest(damaged=damaged), self.assertRaises(vol.Invalid):
                 backup_thresholds(damaged)
         current = {THRESHOLDS: {SIGNAL_GOOD_DBM: -55}, "status_animations": True}
-        self.assertEqual(kept_options(current, {"status_animations": False}),
+        self.assertEqual(restored_options(current, {"status_animations": False}, 0),
                          {THRESHOLDS: {SIGNAL_GOOD_DBM: -55}, "status_animations": False})
-        self.assertEqual(kept_options(current, {THRESHOLDS: {}})[THRESHOLDS], {}, "a backup that carries them decides")
+        self.assertNotIn(THRESHOLDS, restored_options(current, {THRESHOLDS: None}, 0), "a backup that carries them decides")
 
 
 def entry_with(options=None, nodes=(), **runtime):

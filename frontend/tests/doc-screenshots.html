@@ -271,6 +271,12 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
         .map(item => ({...item, report_review: {owner: "phone-router", status: "confirmed", auto: true}}))},
       {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"], ips: ["192.0.2.31"],
         macs: ["02:00:5e:10:00:14"], trackers: [], conflict: false, publish: []}] : []),
+    // The list of new devices: a manufacturer, a name a probe obtained, and a phone under two private addresses.
+    ...(view === "inventorylist" ? [["printer", fr ? "Imprimante" : "Printer", "192.0.2.34", "02:00:5e:10:01:34", ["dhcp", "arp"], {identity: [{field: "manufacturer", value: "Synthetic Print", source: "registry"}]}],
+      ["plug", "02:00:5e:10:01:41", "192.0.2.41", "02:00:5e:10:01:41", ["dhcp", "arp"], {vendor: "Synthetic Networks", probe_name: {value: "plug-demo", source: "mdns"}}],
+      ["phone-a", "phone-demo", "", "02:00:5e:10:01:71", ["registry", "wifi_listener"]], ["phone-b", "phone-demo", "", "02:00:5e:10:01:72", ["wifi_listener"]]]
+      .map(([key, name, ip, mac, sources, more]) => ({key, name, policy: "review", node: null, device: null, sources, ips: ip ? [ip] : [], macs: [mac], trackers: [],
+        conflict: false, publish: [], ...more})) : []),
     {key: "station", name: fr ? "Station météo" : "Weather station", policy: "review", node: null, device: null, sources: ["dhcp", "arp"],
      ips: ["192.0.2.30"], macs: ["02:00:00:00:00:30"], trackers: [], conflict: false, publish: []}]};
 const rules = [
@@ -620,7 +626,7 @@ if (cardViews[view]) {
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory"};
+    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -651,6 +657,13 @@ if (cardViews[view]) {
     inventoryView.querySelector(".inventory-results [data-item]").click();
     await settle(200);
     // The record shows its question and answers; the technical details stay folded.
+  }
+  if (view === "inventorylist") {
+    // The new devices, as the table lists them, the two addresses of the phone unfolded.
+    [...root.querySelectorAll(".inventory-page .inventory-groups button")][1].click();
+    await settle(200);
+    root.querySelector(".inventory-page .inventory-private-group button").click();
+    root.activeElement?.blur();
   }
   if (view === "wifientities") {
     // The Wi-Fi entities Home Assistant holds, under the network sources: the block is read when it opens.

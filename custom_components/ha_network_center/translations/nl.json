@@ -263,7 +263,7 @@
               "alert_rule_removed": "Meldingsregel verwijderd met zijn apparaat",
               "entities_withdrawn": "Entiteiten ingetrokken: niets te meten",
               "source_relinked": "Bron opnieuw aangemaakt in Home Assistant: wordt weer gelezen",
-              "source_lost": "Bron verwijderd in Home Assistant: wordt niet meer gelezen",
+              "source_lost": "Bron niet gevonden in Home Assistant: wordt niet meer gelezen",
               "device_relinked": "Opnieuw gekoppeld aan zijn Home Assistant-apparaat",
               "equipment_added": "Apparaat toegevoegd",
               "equipment_removed": "Apparaat verwijderd",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Vervanging controleren",
-        "description": "Toegevoegd: {added} · Verwijderd: {removed} · Gewijzigd: {updated} · Waarnemerwijzigingen: {observer} · Gewijzigde instellingen: {settings}"
+        "description": "Toegevoegd: {added} · Verwijderd: {removed} · Gewijzigd: {updated} · Waarnemerwijzigingen: {observer} · Gewijzigde instellingen: {settings} · Instellingen die de back-up niet noemt, ongewijzigd: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Herstellen hoewel er onderdelen ontbreken",
+        "description": "Toegevoegd: {added} · Verwijderd: {removed} · Gewijzigd: {updated} · Waarnemerwijzigingen: {observer} · Gewijzigde instellingen: {settings} · Instellingen die de back-up niet noemt, ongewijzigd: {kept}\n\nNiet gevonden in deze Home Assistant:\n\n- Entiteiten: {entities}\n- Ruimtes en labels: {places}\n- Apparatuur waarvan het apparaat ontbreekt: {devices}\n\nAl het andere wordt hersteld. De betrokken apparatuur staat in Beheer → Te doen: een entiteit die binnen 30 dagen terugkomt, wordt vanzelf weer gebruikt. Niet gevonden ruimtes en labels worden verwijderd."
       },
       "dhcp_preview": {
         "title": "DHCP-koppelingen bekijken",

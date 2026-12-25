@@ -263,7 +263,7 @@
               "alert_rule_removed": "Regola di avviso rimossa con il suo dispositivo",
               "entities_withdrawn": "Entità ritirate: niente da misurare",
               "source_relinked": "Fonte ricreata in Home Assistant: letta di nuovo",
-              "source_lost": "Fonte eliminata in Home Assistant: non più letta",
+              "source_lost": "Fonte non trovata in Home Assistant: non più letta",
               "device_relinked": "Collegato di nuovo al suo dispositivo Home Assistant",
               "equipment_added": "Dispositivo aggiunto",
               "equipment_removed": "Dispositivo rimosso",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Verifica sostituzione",
-        "description": "Aggiunti: {added} · Rimossi: {removed} · Modificati: {updated} · Modifiche osservatore: {observer} · Impostazioni modificate: {settings}"
+        "description": "Aggiunti: {added} · Rimossi: {removed} · Modificati: {updated} · Modifiche osservatore: {observer} · Impostazioni modificate: {settings} · Impostazioni che il backup non nomina, lasciate invariate: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Ripristinare nonostante elementi mancanti",
+        "description": "Aggiunti: {added} · Rimossi: {removed} · Modificati: {updated} · Modifiche osservatore: {observer} · Impostazioni modificate: {settings} · Impostazioni che il backup non nomina, lasciate invariate: {kept}\n\nNon trovati in questo Home Assistant:\n\n- Entità: {entities}\n- Aree ed etichette: {places}\n- Apparati il cui dispositivo manca: {devices}\n\nTutto il resto viene ripristinato. Gli apparati interessati sono elencati in Amministrazione → Da fare: un’entità che torna entro 30 giorni viene ripresa da sola. Le aree e le etichette non trovate vengono tolte."
       },
       "dhcp_preview": {
         "title": "Verifica associazioni DHCP",

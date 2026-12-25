@@ -16,19 +16,22 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import TestCase
+from uuid import UUID
 
 import probatio as vol
 
-from custom_components.ha_network_center.const import PROFILE_FIELDS
-from custom_components.ha_network_center.model.document import NODE_FIELDS, configuration, export_yaml, prepare_import
+from custom_components.ha_network_center.const import LOST_SOURCES, PROFILE_FIELDS, SUPERVISION_CHANGED_AT, SUPERVISION_ENABLED
+from custom_components.ha_network_center.model.document import (
+    MAX_NODES, NODE_FIELDS, configuration, export_yaml, parse_import_yaml, prepare_import)
 from custom_components.ha_network_center.model.radios import _NETWORK_KEYS, _RADIO_KEYS
 from custom_components.ha_network_center.model.thresholds import DEFAULTS, SPEC
 from custom_components.ha_network_center.model.tree_yaml import EXPORT_DEFAULTS
 from custom_components.ha_network_center.panel.backup import (
-    ALERT_RULE, CARRIED_OPTIONS, CARRIED_SINCE, LOCAL_OPTIONS, full_backup, kept_options, parse_backup)
+    ALERT_RULE, CARRIED_OPTIONS, LOCAL_OPTIONS, changed_settings, full_backup, left_alone, parse_backup, restored_options)
 
 from .backup_samples import AWKWARD, CLIENT, GATEWAY, OBSERVER, OPTIONS, RECORDS
 
+NOW = 1_000_000.0
 ROOT = Path(__file__).resolve().parents[2]
 COMPONENT = ROOT / "custom_components/ha_network_center"
 HELP = "say in panel/backup.py whether a backup carries it (CARRIED_OPTIONS) or why not (LOCAL_OPTIONS)"
@@ -38,7 +41,7 @@ FOREIGN_OPTIONS = {"discovery_prefix": "the MQTT integration", "domain_name_serv
 # Where the code reads options through a variable: each goes through a list the dictionary holds.
 LISTED_READS = {
     ("addresses/probe_runner.py", "PROBE_OPTIONS[probe]"), ("alerts/alert_settings.py", "key"), ("config_flow.py", "key"),
-    ("const.py", "key"), ("forms/backup_steps.py", "key"), ("inventory/equipment_removal.py", "name"), ("panel/backup.py", "k"),
+    ("const.py", "key"), ("forms/backup_steps.py", "field"), ("inventory/equipment_removal.py", "name"), ("panel/backup.py", "key"),
     ("panel/equipment_commands.py", "key"), ("panel/settings_commands.py", "key"), ("runtime/option_updates.py", "key"),
     ("runtime/setting_changes.py", "key"), ("sources/network_sources.py", "source.advice.option"), ("sources/wan.py", "key"),
     ("switch.py", "self.key")}
@@ -129,14 +132,14 @@ class EverythingComesBackTests(TestCase):
     maxDiff = None
 
     def test_every_option_comes_back(self):
-        _, restored = carried(RECORDS, {**OPTIONS, **dict.fromkeys(LOCAL_OPTIONS, "kept here")})
+        _, restored = carried(RECORDS, {**OPTIONS, **dict.fromkeys(LOCAL_OPTIONS, "local")})
         self.assertEqual(restored, OPTIONS)
-        self.assertEqual(kept_options(OPTIONS, restored), OPTIONS)
+        self.assertEqual(restored_options({}, restored, NOW), {**OPTIONS, SUPERVISION_CHANGED_AT: NOW})
 
     def test_each_option_comes_back_alone(self):
         for key, value in OPTIONS.items():
             with self.subTest(option=key):
-                self.assertEqual(carried(RECORDS, {key: value})[1], {**dict.fromkeys(CARRIED_SINCE, {}), key: value})
+                self.assertEqual(carried(RECORDS, {key: value})[1], {**dict.fromkeys(CARRIED_OPTIONS), key: value})
 
     def test_every_field_of_an_equipment_comes_back(self):
         graph, _ = carried(RECORDS, {}, OBSERVER)
@@ -161,7 +164,7 @@ class EverythingComesBackTests(TestCase):
 
     def test_a_text_comes_back_whatever_it_looks_like(self):
         texts = (AWKWARD, "yes", "null", "~", "1e3", "0x10", "12:30:45", "2026-12-25", "- a", "#a", "a: b", "{a}", "[a]", "&a", "*a", "!a",
-                 "%a", "@a", "`a`", "'", '"', "\\", "=", "<<", "|", ">", " a ", "a\nb", "a\r\nb", "a\tb", "\x00", "\x07", "\x1b[0m", "\x7f",
+                 "%a", "@a", "`a`", "'", '"', "\\", "=", "<<", "|", ">", " a ", "a\nb", "a\r\nb", "a\tb", "\x00", "\x07", "\x1b[0m", "\x7f", "\x85", "a\x85b c",
                  "\u200e", "\u2028", "\ufeff", "é", "☂", "\U0001f600")
         for text in texts:
             with self.subTest(text=ascii(text)):
@@ -171,6 +174,53 @@ class EverythingComesBackTests(TestCase):
                 graph, restored = carried([record], options)
                 self.assertEqual(graph["nodes"], [record])
                 self.assertEqual({key: restored[key] for key in options}, options)
+
+
+class RestoreTests(TestCase):
+    """What a restore does to the settings in place."""
+
+    def test_a_backup_names_every_setting_and_what_it_does_not_name_stays(self):
+        self.assertEqual(carried([], {})[1], dict.fromkeys(CARRIED_OPTIONS), "a setting that is not set is written as such")
+        here = {**OPTIONS, LOST_SOURCES: {CLIENT: {"at": 1.0}}, SUPERVISION_CHANGED_AT: 5.0}
+        # A backup of this version decides of every setting; what is known of this Home Assistant stays.
+        self.assertEqual(restored_options(here, carried([], {SUPERVISION_ENABLED: False})[1], NOW),
+                         {SUPERVISION_ENABLED: False, LOST_SOURCES: here[LOST_SOURCES], SUPERVISION_CHANGED_AT: 5.0})
+        for key in CARRIED_OPTIONS:
+            with self.subTest(option=key):
+                # A backup made before a setting appeared does not name it: the one in place is kept.
+                earlier = {name: value for name, value in carried([], {})[1].items() if name != key}
+                self.assertEqual(restored_options(here, earlier, NOW).get(key), here[key])
+                self.assertEqual(left_alone(here, earlier), 1)
+                self.assertEqual(left_alone({}, earlier), 0, "a setting at its default is nothing to tell")
+
+    def test_supervision_paused_or_resumed_by_a_backup_changes_now(self):
+        paused, running = {SUPERVISION_ENABLED: False, SUPERVISION_CHANGED_AT: 5.0}, {SUPERVISION_CHANGED_AT: 5.0}
+        self.assertEqual(restored_options(paused, {SUPERVISION_ENABLED: None}, NOW), {SUPERVISION_CHANGED_AT: NOW})
+        self.assertEqual(restored_options(running, {SUPERVISION_ENABLED: False}, NOW), {SUPERVISION_ENABLED: False, SUPERVISION_CHANGED_AT: NOW})
+        for same in (None, True):
+            self.assertEqual(restored_options(running, {SUPERVISION_ENABLED: same}, NOW)[SUPERVISION_CHANGED_AT], 5.0)
+        self.assertEqual(restored_options(paused, {}, NOW), paused)
+
+    def test_the_changes_are_counted_as_the_settings_act(self):
+        self.assertEqual(changed_settings(OPTIONS, OPTIONS), 0)
+        self.assertEqual(changed_settings({}, {"alert_rules": {}, "wan_line_entities": [], "show_sidebar_panel": True, "failure_grace_seconds": 120}), 0,
+                         "a default written down, or an empty list, changes nothing")
+        self.assertEqual(changed_settings({"show_sidebar_panel": False}, {"alert_rules": {"area:cellar": {"minutes": 5}}}), 2)
+
+    def test_a_backup_of_the_largest_tree_is_read_back(self):
+        """What the integration exports it reads back, with a thousand equipment that each declare all they can."""
+        richest = max((record for record in RECORDS if record.get("node_type") == "server"), key=len)
+        root = next(record for record in RECORDS if record.get("is_root"))
+        single = {"yaml_key", "mac_addresses", "ip", "parent_port", "assigned_router_id", "tracker_router_id", "router_tracker"}
+        records = [root, *({**{field: value for field, value in richest.items() if field not in single}, "parent_id": root["node_id"],
+                            "node_id": str(UUID(int=0x5000 + index)), "yaml_key": f"synthetic-equipment-of-the-largest-tree-{index}",
+                            "ip": f"198.51.{100 + index // 250}.{index % 250 + 1}",
+                            "mac_addresses": [f"02:00:00:00:{index >> 8:02x}:{index & 255:02x}"]} for index in range(MAX_NODES - 1))]
+        content = export_yaml(full_backup(SimpleNamespace(data={"nodes": records, "observer_node_id": None}, options=OPTIONS)))
+        self.assertGreater(len(content.encode()), 512 * 1024, "the sample is a large one")
+        graph, restored = parse_backup(content)
+        self.assertEqual((len(graph["nodes"]), restored), (MAX_NODES, OPTIONS))
+        self.assertEqual(len(parse_import_yaml(export_yaml(graph))["nodes"]), MAX_NODES)
 
 
 class DictionaryTests(TestCase):

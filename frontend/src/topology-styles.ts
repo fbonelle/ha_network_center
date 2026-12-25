@@ -839,22 +839,13 @@ const designStyles = `
   .inventory-instead > * {margin-block:0}
   .inventory-instead > .inventory-report > summary {display:none}
   .inventory-report li {margin-block:.35rem}
-  .inventory-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-block:.6rem}
-  .inventory-toolbar p {color:var(--secondary-text-color);font-size:var(--nc-font-s);margin:0}
-  .inventory-results small {display:block;color:var(--secondary-text-color);margin-block:.3rem}
   /* The Journal starts where the other tabs do. */
   .changes-area.view-content,.changes-area .network-changes {margin:0;padding:0;border:0;box-shadow:none;background:transparent}
   .administration [hidden] {display:none!important}
   .supervision-fields fieldset {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:12px}
-  @container(max-width:640px){
-    .inventory-toolbar p {flex-basis:100%}
-  }
-  .inventory-results section {padding:.6rem;border-bottom:1px solid var(--divider-color)}
-  .inventory-groups {display:flex;flex-wrap:wrap;gap:.5rem}
   /* The categories, the search, the filters and the list keep the same distance from one another. */
   .inventory-main {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
   .inventory-main > :is(input,div,details,p,section) {margin-block:0}
-  .inventory-groups button[aria-pressed=true] {outline:2px solid var(--primary-color)}
   /* Closed sections of Configuration share one row height: the 56 px summary, nothing more. */
   .operation > details {padding:0}
   .operation > details[open] {padding-bottom:12px}
@@ -1362,27 +1353,67 @@ const designStyles = `
   .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--nc-on-accent,var(--text-primary-color,#fff))}
   /* The device whose record is shown is marked wherever the overview names it. */
   :is(.overview-watch-item,.overview-point)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
-  /* Inventory: the categories, the search with its filters and the last discovery stand above the list. */
+  /* Inventory: the categories, one line of tools and the last discovery stand above the list. */
   .inventory-top {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-  .inventory-search {display:flex;align-items:center;gap:8px}
-  .inventory-search > input {flex:1 1 8rem;min-width:0;margin:0}
-  .inventory-top > .inventory-note {margin:0}
-  .inventory-filters.fold-menu > summary {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
-  .inventory-filters.fold-menu > summary:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
+  .inventory-top > :is(.inventory-groups,.inventory-toolbar,.inventory-note) {margin:0}
+  .inventory-groups.view-switch {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,transparent)}
+  .inventory-groups.view-switch button {font-size:var(--nc-font-m)}
+  .inventory-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .inventory-toolbar > input[type=search] {flex:1 1 12rem;min-width:0;height:40px;min-height:40px;margin:0;padding-inline:16px;border-radius:20px}
+  .inventory-discovery {display:flex;flex-wrap:wrap;gap:8px}
+  .inventory-toolbar :is(.secondary-action,.inventory-tool) {margin:0;min-height:40px;border-radius:20px;font-size:var(--nc-font-m);font-weight:400}
+  .inventory-toolbar .inventory-tool,.inventory-filters.fold-menu > summary {padding:8px 16px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color,CanvasText);
+    font:inherit;font-size:var(--nc-font-m);cursor:pointer}
+  .inventory-filters.fold-menu > summary {min-height:40px;border-radius:20px}
+  .inventory-toolbar .inventory-tool:hover,.inventory-filters.fold-menu > summary:hover {background:var(--lt-raised-hover)}
+  .inventory-filters.fold-menu[data-used] > summary {border-color:transparent}
   .wifi-inventory > [role=status] {margin:12px 0 0}
   .wifi-inventory > [role=status]:empty {display:none}
-  .inventory-discovery {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px}
-  .inventory-discovery > .inventory-toolbar {margin:0}
   .inventory-scan-status {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .inventory-line {display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
-  .inventory-address {flex:none;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-  .inventory-results .inventory-facts {margin-block:.15rem 0}
-  /* The way back of an ignored device sits at the end of its first line, after the address. */
-  .inventory-line > .inventory-name {flex:1 1 auto;min-width:0}
   .inventory-note {margin:.5rem 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The list: a table whose head stays in view while its lines scroll. */
+  .inventory-table {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
+  .inventory-table thead :is(th,td) {position:sticky;top:0;z-index:1;padding:6px 16px 8px 0;text-align:start;font-size:var(--nc-font-s);font-weight:400;
+    color:var(--secondary-text-color);background:var(--lt-raised);box-shadow:inset 0 -1px var(--divider-color)}
+  .inventory-table tbody td {padding:4px 16px 4px 0;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent);overflow-wrap:break-word}
+  .inventory-table :is(th,td):last-child {padding-inline-end:0}
+  .inventory-table tbody tr:last-child td {border-bottom:0}
+  .inventory-line {cursor:pointer}
+  .inventory-line:hover {background:var(--lt-raised-hover)}
+  .inventory-table .inventory-name {min-height:36px;min-width:8rem;margin:0;font-size:var(--nc-font-m);overflow-wrap:anywhere}
+  .inventory-table :is(.inventory-ip,.inventory-mac) {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .inventory-table :is(.inventory-maker,.inventory-tracking,.inventory-seen) {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-quiet {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-note-line {display:block;padding-block-end:6px}
+  .inventory-question {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color,#212121))}
+  .inventory-table .inventory-actions {text-align:end}
+  .inventory-actions button {margin:2px 0 2px 8px;min-height:32px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:16px;background:transparent;
+    color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-s);white-space:nowrap;cursor:pointer}
+  .inventory-actions button:hover {background:var(--lt-raised-hover)}
+  .inventory-folded,.inventory-narrow {display:none}
   /* Records of one device with changing private addresses, gathered under one line. */
-  .inventory-private-group > summary {padding:8px 0;font-weight:500}
-  .inventory-private-group > section {margin-inline-start:16px}
+  .inventory-private-group button {display:flex;align-items:center;gap:8px;min-height:36px;margin:0;padding:2px 0;border:0;background:transparent;
+    color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-m);font-weight:500;text-align:start;cursor:pointer}
+  .inventory-private-group button::before {content:"";flex:none;width:7px;height:7px;margin-inline-end:4px;border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:rotate(-45deg)}
+  .inventory-private-group button[aria-expanded=true]::before {transform:rotate(45deg)}
+  .inventory-line[data-grouped] > .inventory-device {padding-inline-start:20px}
+  /* Without the room for its columns, a line stacks: the name, its address, then what is known of the device. */
+  @container (max-width:43rem) {
+    .inventory-wide {display:none}
+    .inventory-narrow {display:inline}
+    .inventory-table,.inventory-table tbody,.inventory-table tr,.inventory-table td {display:block}
+    .inventory-table thead,.inventory-line > :not(.inventory-device,.inventory-actions) {display:none}
+    .inventory-table tr {padding-block:10px;border-bottom:1px solid var(--divider-color)}
+    .inventory-table tbody tr:last-child {border-bottom:0}
+    .inventory-table tbody td {padding:0;border:0}
+    .inventory-table .inventory-name {min-height:28px}
+    .inventory-folded {display:grid;gap:2px}
+    .inventory-address:empty {display:none}
+    .inventory-address {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums}
+    .inventory-note-line {padding-block-end:2px}
+    .inventory-table .inventory-actions {display:flex;flex-wrap:wrap;gap:8px;padding-block-start:8px;text-align:start}
+    .inventory-actions button {margin:0}
+  }
   /* Administration and Configuration: a closed section says what it holds or whether something needs doing there. */
   .operation > h3 .section-name::after {content:" ·"}
   /* On a phone the state goes under the title rather than wrapping beside it. */

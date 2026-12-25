@@ -636,6 +636,24 @@ try {
     panelRoot.querySelector('nav button[data-view="overview"]').getAttribute("aria-pressed")==="true","Back reopens the previous view");
   history.forward();await new Promise(r=>setTimeout(r,80));await settle();
   check(panelRoot.querySelector('nav button[data-view="wifi"]').getAttribute("aria-pressed")==="true","Forward reopens the next view");
+  // The tabs without a line of views hold the attachment action behind More, at every width, and open its window over the tab.
+  const attaching=fr?"Rattacher à…":"Attach to…";
+  for(const view of ["overview","infrastructure","wifi","incidents"]) {
+    const tab=panelRoot.querySelector('nav button[data-view="'+view+'"]');
+    tab.click();await settle();
+    const shown=[...panelRoot.querySelectorAll("*")].find(item=>item.recordCommands && item.getClientRects().length && !item.hidden && item.view===view);
+    await shown.selectNode(lastId);await settle();
+    check(shown.recordCommands().filter(command=>command.label===attaching).length===1,"attaching waits behind More in "+view+": "+shown.recordCommands().map(command=>command.label));
+    const more=shown.shadowRoot.querySelector(".inspector-more");
+    more.focus();more.click();
+    [...shown.shadowRoot.querySelectorAll("dialog.record-menu .nc-menu-item")].find(item=>item.textContent===attaching).click();
+    await settle();
+    const attachment=panelRoot.querySelector("dialog.workshop-dialog[open]");
+    check(attachment?.matches(":modal") && tab.getAttribute("aria-pressed")==="true","attaching opens its window over "+view);
+    attachment?.querySelector(".nc-dialog-close").click();await settle();
+    check(shown.shadowRoot.activeElement===more,"closing the attachment window gives the focus back to More in "+view);
+    shown.shadowRoot.querySelector(".inspector-close").click();await settle();
+  }
   explorerTab.click();await settle();
   check(mode("topology").textContent===(fr?"Liste":"List") && mode("explorer").textContent===(fr?"Explorateur":"Explorer"),"view switch labels");
   const embedded=panelRoot.querySelector(card.localName), tree=embedded.shadowRoot.querySelector(".explorer");
@@ -643,7 +661,6 @@ try {
   const barMove=panelRoot.querySelector(".subview-tools button");
   check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Rattacher à…":"Attach to…"),"attachment action in the sub-view bar");
   // On a narrow panel the record stands over that bar: the action then waits behind More, in the explorer as in the list.
-  const attaching=barMove.textContent;
   for(const view of ["topology","explorer"]) {
     if(view==="topology") {mode(view).click();await settle();}
     const shown=[...panelRoot.querySelectorAll("*")].find(item=>item.recordCommands && item.getClientRects().length && !item.hidden && item.view===view);

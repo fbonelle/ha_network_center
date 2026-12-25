@@ -182,7 +182,7 @@ class OptionUpdates:
                             if isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and isinstance(item[1], str)
                             and (item[2] is None or isinstance(item[2], str)))
         # The sources to review: those a record lost that nobody acknowledged yet.
-        lost = {key: tuple(field for field in SOURCE_FIELDS if field in memory)
+        lost = {key: tuple(field for field in (*SOURCE_FIELDS, "service_entities") if field in memory)
                 for key, memory in options.get(LOST_SOURCES, {}).items()
                 if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
         # What the snapshot publishes from the options: a changed value is published at the next refresh.

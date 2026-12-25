@@ -263,7 +263,7 @@
               "alert_rule_removed": "Varslingsregel fjernet sammen med enheten sin",
               "entities_withdrawn": "Entiteter trukket tilbake: ingenting å måle",
               "source_relinked": "Kilde opprettet på nytt i Home Assistant: leses igjen",
-              "source_lost": "Kilde slettet i Home Assistant: leses ikke lenger",
+              "source_lost": "Kilde ikke funnet i Home Assistant: leses ikke lenger",
               "device_relinked": "Knyttet til Home Assistant-enheten sin igjen",
               "equipment_added": "Enhet lagt til",
               "equipment_removed": "Enhet fjernet",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Gå gjennom erstatningen",
-        "description": "Lagt til: {added} · Fjernet: {removed} · Oppdatert: {updated} · Observatøren endres: {observer} · Endrede innstillinger: {settings}"
+        "description": "Lagt til: {added} · Fjernet: {removed} · Oppdatert: {updated} · Observatøren endres: {observer} · Endrede innstillinger: {settings} · Innstillinger som sikkerhetskopien ikke nevner, uendret: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Gjenopprett selv om noe mangler",
+        "description": "Lagt til: {added} · Fjernet: {removed} · Oppdatert: {updated} · Observatøren endres: {observer} · Endrede innstillinger: {settings} · Innstillinger som sikkerhetskopien ikke nevner, uendret: {kept}\n\nIkke funnet i denne Home Assistant:\n\n- Entiteter: {entities}\n- Områder og etiketter: {places}\n- Utstyr der enheten mangler: {devices}\n\nAlt annet gjenopprettes. Det berørte utstyret står i Administrasjon → Å gjøre: en entitet som kommer tilbake innen 30 dager, tas i bruk igjen av seg selv. Områder og etiketter som ikke finnes, tas bort."
       },
       "dhcp_preview": {
         "title": "Gå gjennom DHCP-tilknytninger",

@@ -71,6 +71,7 @@ function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
     + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
     + (snapshot.address_findings?.dead_links?.length ? 1 : 0)
     + (this.lostSources(snapshot).length ? 1 : 0)
+    + (internetSensorMissing(snapshot) ? 1 : 0)
     + (this.backboneChanges(snapshot).length ? 1 : 0)
     + (planPoints(snapshot.address_plans) ? 1 : 0)
     + (this.radiosToComplete(snapshot).length ? 1 : 0)
@@ -137,7 +138,7 @@ async function adminWorkshopAcknowledgeAddressChanges(this: AdminWorkshop, nodeI
   }
 }
 
-/** The records that lost a source entity Home Assistant deleted, with the fields that read it. */
+/** The records that lost an entity they read, deleted or named by a restored backup alone, with the fields that read it. */
 function adminWorkshopLostSources(this: AdminWorkshop, snapshot: Snapshot) {
   const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
   return (snapshot.lost_sources ?? []).flatMap(item => {
@@ -156,6 +157,11 @@ async function adminWorkshopAcknowledgeLostSources(this: AdminWorkshop, nodeIds:
     console.warn("[ha_network_center] Acknowledgement of lost sources refused: code=%s", requestErrorCode(error));
     this.host.showToast(this.host.messages().addresses.todo_backbone_failed);
   }
+}
+
+/** Whether Home Assistant holds no entity under the name of a sensor chosen for the Internet access. */
+function internetSensorMissing(snapshot: Snapshot): boolean {
+  return Object.values(snapshot.wan?.quality ?? {}).includes("missing");
 }
 
 /** Whether an equipment declares a network name whose band is not given yet. */
@@ -460,7 +466,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const {list, toggle} = listed("dead", dead, node => node.ip ?? macText(node));
     cards.push(this.card("warning", a.todo_dead_title, this.host.plural(pluralForms(a, "todo_dead"), dead.length), [toggle], list));
   }
-  // Records that read an entity Home Assistant deleted, while no entity certainly replaces it.
+  // Records that read an entity Home Assistant no longer holds, while no entity certainly replaces it.
   const lost = this.lostSources(snapshot);
   if (lost.length) {
     const fields = new Map(lost.map(({node, fields}) => [node.node_id, fields]));
@@ -494,6 +500,12 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
         ? [this.button(a.todo_anonymous_probes_action, "quiet", () => void this.enableNameProbes())] : []),
       ...(anonymous.length && namesOff.reverse
         ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
+  }
+  // The Internet access has no record of its own: a sensor chosen for it and not found is told here.
+  if (internetSensorMissing(snapshot)) {
+    const words = m.source_settings;
+    cards.push(this.card("warning", words.internet, words.missing,
+      [this.button(words.change, "secondary", () => this.host.openOptions("wan", words.internet))]));
   }
   if (this.host.sourcesNeedAttention()) {
     cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),

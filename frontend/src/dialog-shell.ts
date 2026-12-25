@@ -609,6 +609,7 @@ const dialogShellStyles = `
   .nc-field textarea {padding:12px 14px;min-height:120px}
   .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
+  .nc-step-description {white-space:pre-line}
   .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-field-error {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
   .nc-switch-row {display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--divider-color)}

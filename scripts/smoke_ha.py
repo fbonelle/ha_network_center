@@ -979,13 +979,12 @@ async def verify_backup_and_removal(hass, entry):
     form = await open_step("restore_settings", backup=True)
     form = await submit(form, {"yaml": "broken"})
     assert form["errors"]["base"] == "invalid_topology"
-    graph["nodes"][1]["state_entity"] = "binary_sensor.synthetic_missing"
-    form = await submit(form, {"yaml": yaml.safe_dump(graph)})
-    assert form["errors"]["base"] == "missing_references", form
-    hass.states.async_set("binary_sensor.synthetic_missing", "on", {"device_class": "motion"})
+    graph["nodes"][1]["state_entity"] = "binary_sensor.synthetic_unfit"
+    hass.states.async_set("binary_sensor.synthetic_unfit", "on", {"device_class": "motion"})
     form = await submit(form, {"yaml": yaml.safe_dump(graph)})
     assert form["errors"]["base"] == "incompatible_source", form
-    hass.states.async_remove("binary_sensor.synthetic_missing")
+    assert form["description_placeholders"]["missing"] == "binary_sensor.synthetic_unfit", form
+    hass.states.async_remove("binary_sensor.synthetic_unfit")
     del graph["nodes"][1]["state_entity"]
     form = await submit(form, {"yaml": yaml.safe_dump(graph)})
     assert form["description_placeholders"]["added"] == "2"
@@ -1027,14 +1026,69 @@ async def verify_backup_and_removal(hass, entry):
     await restore(earlier)
     assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
     assert entry.options["thresholds"] == {"response_slow_ms": 150}, entry.options
-    # A backup that carries none removes them.
-    backup["supervision"].update(alert_rules={}, identity_profiles={}, thresholds={})
+    # A backup that says they are not set removes them.
+    backup["supervision"].update(alert_rules=None, identity_profiles=None, thresholds=None)
     await restore(backup)
-    assert entry.options["alert_rules"] == {} and entry.options["identity_profiles"] == {}, entry.options
-    assert entry.options["thresholds"] == {} and entry.runtime_data.thresholds["response_slow_ms"] == 100
+    assert not {"alert_rules", "identity_profiles", "thresholds"} & entry.options.keys(), entry.options
+    assert entry.runtime_data.thresholds["response_slow_ms"] == 100
+    await verify_partial_restore(hass, entry, backup, open_step, submit)
+    await restore(backup)
     await verify_whole_backup(hass, entry, exported, restore)
     await restore(initial)
     assert await exported("export_settings") == initial
+
+
+async def verify_partial_restore(hass, entry, backup, open_step, submit):
+    """Restore a backup that names what this Home Assistant does not hold, then let one of the entities appear."""
+    import copy
+
+    import yaml
+    root, child = [f"00000000-0000-0000-0002-{i:012d}" for i in (1, 2)]
+    before = {key: value for key, value in entry.options.items()}
+    elsewhere = copy.deepcopy(backup)
+    elsewhere["topology"] = {"schema_version": 1, "observer_node_id": None, "nodes": [
+        {"name": "Synthetic router", "node_id": root, "is_root": True, "node_type": "router"},
+        {"name": "Synthetic NAS", "node_id": child, "parent_id": root, "state_entity": "binary_sensor.synthetic_elsewhere",
+         "state_source": "entity", "service_entities": ["sensor.synthetic_elsewhere_https"], "router_tracker": "device_tracker.synthetic_elsewhere",
+         "tracker_router_id": root, "device_id": "synthetic-device-elsewhere", "area_id": "synthetic_room_elsewhere",
+         "label_ids": ["synthetic_label_elsewhere"]}]}
+    # A setting this backup does not name, as one made before it appeared, and a sensor that is not here.
+    del elsewhere["supervision"]["show_sidebar_panel"]
+    elsewhere["supervision"]["wan_latency_entity"] = "sensor.synthetic_latency_elsewhere"
+    form = await submit(await open_step("restore_settings", backup=True), {"yaml": yaml.safe_dump(elsewhere)})
+    assert form["step_id"] == "confirm_partial_restore", form
+    told = form["description_placeholders"]
+    assert told["entities"] == ("binary_sensor.synthetic_elsewhere, device_tracker.synthetic_elsewhere, sensor.synthetic_elsewhere_https, "
+                                "sensor.synthetic_latency_elsewhere"), told
+    assert (told["places"], told["devices"]) == ("synthetic_label_elsewhere, synthetic_room_elsewhere", "Synthetic NAS"), told
+    assert (told["added"], told["settings"], told["kept"]) == ("2", "1", "1"), told
+    assert entry.options == before and child not in {record["node_id"] for record in entry.data["nodes"]}, "a preview writes nothing"
+    assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["show_sidebar_panel"] is False and entry.options["wan_latency_entity"] == "sensor.synthetic_latency_elsewhere", entry.options
+
+    def stored():
+        return next(record for record in entry.data["nodes"] if record["node_id"] == child)
+
+    assert not {"state_entity", "router_tracker", "area_id"} & stored().keys() and not stored()["label_ids"], stored()
+    assert stored()["device_id"] == "synthetic-device-elsewhere"
+    runtime = entry.runtime_data
+    runtime.refresh()
+    lost = {row["node_id"]: set(row["fields"]) for row in runtime.snapshot["lost_sources"]}
+    assert lost == {child: {"state_entity", "service_entities", "router_tracker"}}, lost
+    assert runtime.snapshot["wan"]["quality"]["latency"] == "missing", runtime.snapshot["wan"]
+    # The integration that provides the entity is set up afterwards: the record reads it again by itself.
+    found = er.async_get(hass).async_get_or_create("binary_sensor", "demo", "synthetic-elsewhere", suggested_object_id="synthetic_elsewhere",
+                                                   original_device_class="connectivity")
+    for _ in range(60):
+        await hass.async_block_till_done()
+        if stored().get("state_entity"):
+            break
+        await asyncio.sleep(0.05)
+    assert (stored()["state_entity"], stored()["state_source"]) == ("binary_sensor.synthetic_elsewhere", "entity"), stored()
+    er.async_get(hass).async_remove(found.entity_id)
+    await hass.async_block_till_done()
+    print("Partial restore verified: what is missing is named, kept apart and given back once it exists")
 
 
 def watch_stored_settings(hass):
@@ -1064,6 +1118,8 @@ async def verify_whole_backup(hass, entry, exported, restore):
     from unittest.mock import AsyncMock, patch
 
     from homeassistant.helpers import area_registry as ar, label_registry as lr
+
+    from custom_components.ha_network_center.panel.backup import LOCAL_OPTIONS
     # Read by its place: the packaged integration is tested without the repository on the path.
     samples = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tests/panel/backup_samples.py"))
     observer = samples["OBSERVER"]
@@ -1098,7 +1154,8 @@ async def verify_whole_backup(hass, entry, exported, restore):
         await restore(whole_backup)
 
         def same(place):
-            found = {key: value for key, value in entry.options.items() if whole["options"].get(key) != value}
+            # What is known of this Home Assistant alone is no part of a backup, and stays through a restore.
+            found = {key: value for key, value in entry.options.items() if key not in LOCAL_OPTIONS and whole["options"].get(key) != value}
             assert entry.options.keys() >= whole["options"].keys() and not found, (place, found, whole["options"].keys() - entry.options.keys())
             stored = {record["node_id"]: record for record in entry.data["nodes"]}
             wrong = {record["name"]: {key: (value, stored[record["node_id"]].get(key)) for key, value in record.items()

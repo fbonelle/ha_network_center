@@ -263,7 +263,7 @@
               "alert_rule_removed": "Reguła alertu usunięta razem z urządzeniem",
               "entities_withdrawn": "Encje wycofane: nie ma czego mierzyć",
               "source_relinked": "Źródło utworzone ponownie w Home Assistant: znów odczytywane",
-              "source_lost": "Źródło usunięte w Home Assistant: już nieodczytywane",
+              "source_lost": "Źródło nieznalezione w Home Assistant: już nieodczytywane",
               "device_relinked": "Ponownie powiązane ze swoim urządzeniem Home Assistant",
               "equipment_added": "Dodano urządzenie",
               "equipment_removed": "Usunięto urządzenie",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Sprawdź zastąpienie",
-        "description": "Dodane: {added} · Usunięte: {removed} · Zaktualizowane: {updated} · Zmiana obserwatora: {observer} · Zmienione ustawienia: {settings}"
+        "description": "Dodane: {added} · Usunięte: {removed} · Zaktualizowane: {updated} · Zmiana obserwatora: {observer} · Zmienione ustawienia: {settings} · Ustawienia, których kopia nie wymienia, bez zmian: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Przywróć mimo brakujących elementów",
+        "description": "Dodane: {added} · Usunięte: {removed} · Zaktualizowane: {updated} · Zmiana obserwatora: {observer} · Zmienione ustawienia: {settings} · Ustawienia, których kopia nie wymienia, bez zmian: {kept}\n\nNie znaleziono w tym Home Assistant:\n\n- Encje: {entities}\n- Obszary i etykiety: {places}\n- Sprzęt bez swojego urządzenia: {devices}\n\nCała reszta zostaje przywrócona. Sprzęt, którego to dotyczy, jest wymieniony w Administracja → Do zrobienia: encja, która wróci w ciągu 30 dni, zostanie sama odzyskana. Nieznalezione obszary i etykiety zostają usunięte."
       },
       "dhcp_preview": {
         "title": "Sprawdź powiązania DHCP",

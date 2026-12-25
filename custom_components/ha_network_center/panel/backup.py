@@ -1,4 +1,8 @@
-"""The full settings backup: what it carries, how it is read back and what a restore keeps."""
+"""The full settings backup: what it carries, how it is read back and what a restore keeps.
+
+A backup names every setting this version knows, and writes ``null`` for one that is not set.
+A setting it does not name is one its version did not know: a restore leaves it as it is.
+"""
 
 from __future__ import annotations
 
@@ -35,6 +39,7 @@ from ..const import (
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
     WIFI_SECURITY_SEEN,
+    network_options,
 )
 from ..inventory.discovery import EXCLUDED_DEVICES
 from ..model.declared_radios import MAX_AP_NAME
@@ -43,6 +48,7 @@ from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import updated as updated_thresholds
 from ..model.tree_yaml import unpack
 from ..runtime.radio_changes import MAX_SEEN
+from ..runtime.setting_changes import effective_setting
 from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, SEEN_PATTERN
 from ..sources.listeners import LISTENER_RADIOS
 from ..sources.provider_settings import DISABLED_SOURCES
@@ -52,8 +58,6 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 
-# Options the full backup carries since 2026.12.2.3: an earlier backup holds neither.
-CARRIED_SINCE = (ALERT_RULES, IDENTITY_PROFILES, THRESHOLDS)
 # One alert rule, as the native rule form saves it, keyed by its scope.
 ALERT_SCOPE = r"^(device|network|area|label):[A-Za-z0-9_-]+$"
 ALERT_RULE = {
@@ -129,21 +133,29 @@ LOCAL_OPTIONS = {
 
 def full_backup(entry: ConfigEntry) -> dict[str, Any]:
     """Collect the topology and every supervision option that a restore can apply."""
-    # The alert rules, the typed identities and the changed thresholds are always written, empty
-    # when there are none: a backup without them was made by a version that did not carry them
-    # (see kept_options).
     return {"backup_version": 1, "topology": configuration(entry.data),
-            "supervision": {**{k: entry.options[k] for k in CARRIED_OPTIONS if k in entry.options},
-                            **{k: entry.options.get(k, {}) for k in CARRIED_SINCE}}}
+            "supervision": {key: entry.options.get(key) for key in CARRIED_OPTIONS}}
 
 
-def kept_options(current: Mapping[str, Any], restored: Mapping[str, Any]) -> dict[str, Any]:
-    """The options a restore applies: those of the backup, and what it could not carry.
+def restored_options(current: Mapping[str, Any], restored: Mapping[str, Any], now: float) -> dict[str, Any]:
+    """The options after a restore: those the backup names, and the current ones for all the others.
 
-    A backup made before the alert rules, the typed identities and the thresholds were carried
-    says nothing about them: restoring it keeps the current ones instead of removing them.
+    What a backup does not name stays: the settings that appeared after it was made, and what
+    the integration remembers of this Home Assistant (``LOCAL_OPTIONS``). Supervision that the
+    backup pauses or resumes changes now, not when it did on the day of the backup.
     """
-    return {**{k: current[k] for k in CARRIED_SINCE if k in current and k not in restored}, **restored}
+    return network_options(current, restored, now)
+
+
+def left_alone(current: Mapping[str, Any], restored: Mapping[str, Any]) -> int:
+    """How many settings in force a backup says nothing about."""
+    return sum(effective_setting(key, current.get(key)) != effective_setting(key, None)
+               for key in CARRIED_OPTIONS if key not in restored)
+
+
+def changed_settings(before: Mapping[str, Any], after: Mapping[str, Any]) -> int:
+    """How many settings do not act the same before and after a restore."""
+    return sum(effective_setting(key, before.get(key)) != effective_setting(key, after.get(key)) for key in CARRIED_OPTIONS)
 
 
 def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -158,7 +170,7 @@ def parse_backup(content: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
             raw["topology"] = unpack(raw["topology"], (), NODE)
         validated = vol.Schema({
             vol.Required("backup_version"): 1, vol.Required("topology"): DOCUMENT,
-            vol.Required("supervision"): {vol.Optional(key): check for key, check in CARRIED_OPTIONS.items()}})(raw)
+            vol.Required("supervision"): {vol.Optional(key): vol.Any(None, check) for key, check in CARRIED_OPTIONS.items()}})(raw)
         return validated["topology"], validated["supervision"]
     except (yaml.YAMLError, vol.Invalid, RecursionError) as err:
         raise ValueError("Invalid backup") from err

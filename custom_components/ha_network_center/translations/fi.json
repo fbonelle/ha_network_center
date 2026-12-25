@@ -263,7 +263,7 @@
               "alert_rule_removed": "Hälytyssääntö poistettu laitteensa mukana",
               "entities_withdrawn": "Entiteetit poistettu käytöstä: ei mitään mitattavaa",
               "source_relinked": "Lähde luotu uudelleen Home Assistantissa: luetaan jälleen",
-              "source_lost": "Lähde poistettu Home Assistantista: ei enää lueta",
+              "source_lost": "Lähdettä ei löydy Home Assistantista: ei enää lueta",
               "device_relinked": "Linkitetty uudelleen Home Assistant -laitteeseensa",
               "equipment_added": "Laite lisätty",
               "equipment_removed": "Laite poistettu",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Tarkista korvaaminen",
-        "description": "Lisätty: {added} · Poistettu: {removed} · Päivitetty: {updated} · Tarkkailija vaihtuu: {observer} · Muutetut asetukset: {settings}"
+        "description": "Lisätty: {added} · Poistettu: {removed} · Päivitetty: {updated} · Tarkkailija vaihtuu: {observer} · Muutetut asetukset: {settings} · Asetukset, joita varmuuskopio ei mainitse, ennallaan: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Palauta, vaikka jotain puuttuu",
+        "description": "Lisätty: {added} · Poistettu: {removed} · Päivitetty: {updated} · Tarkkailija vaihtuu: {observer} · Muutetut asetukset: {settings} · Asetukset, joita varmuuskopio ei mainitse, ennallaan: {kept}\n\nEi löytynyt tästä Home Assistantista:\n\n- Entiteetit: {entities}\n- Alueet ja tunnisteet: {places}\n- Laitteistot, joiden laite puuttuu: {devices}\n\nKaikki muu palautetaan. Kyseiset laitteistot luetellaan kohdassa Hallinta → Tehtävää: entiteetti, joka palaa 30 päivän kuluessa, otetaan itsestään takaisin käyttöön. Puuttuvat alueet ja tunnisteet poistetaan."
       },
       "dhcp_preview": {
         "title": "Tarkista DHCP-yhdistämiset",

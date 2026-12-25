@@ -84,13 +84,16 @@
       callApi:async (method,path,data)=>{
         assert(path==="config/config_entries/options/flow/demo","Incorrect native flow route");
         // The equipment form comes in sections, as the integration builds it.
-        if (method === "GET") return window.optionsTarget==="2"
+        const restoring = {type:"form",step_id:"restore_settings",data_schema:[{name:"yaml",description:{suggested_value:""}}]};
+        if (method === "GET") return window.optionsTarget==="restore_settings" ? {...restoring, description_placeholders:{missing:"—"}} : window.optionsTarget==="2"
           ? {type:"form",step_id:"node",data_schema:[{name:"identity",type:"expandable",expanded:true,
               schema:[{name:"name",description:{suggested_value:"Demo"}}]},
             {name:"presence",type:"expandable",schema:[{name:"state_entity",description:{suggested_value:"binary_sensor.old"}},
               {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
+        if (data?.yaml === "unfit") return {...restoring, errors:{base:"incompatible_source"}, description_placeholders:{missing:"binary_sensor.demo_motion"}};
+        if (data?.yaml === "elsewhere") return {type:"form",step_id:"confirm_partial_restore",data_schema:[],description_placeholders:{entities:"sensor.demo_elsewhere"}};
         if (data?.scope) {
           window.firstRuleAnswer = data.scope;
           return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
@@ -108,6 +111,8 @@
         // The name an integration gives itself: a custom one often has no title among the translations.
         if (message.type === "manifest/list") return message.integrations.filter(domain => domain === "demo_cloud").map(domain => ({domain, name:"Demo Cloud"}));
         if (message.type==="frontend/get_translations") return {resources:{
+          "component.ha_network_center.options.step.restore_settings.description":"{missing}",
+          "component.ha_network_center.options.step.confirm_partial_restore.description":"Introuvables :\n\n- Entités : {entities}",
           "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
           "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
         }};
@@ -828,7 +833,7 @@
       assert(scan.textContent.includes("3 appareils découverts") && scan.querySelectorAll(".journal-items > *").length===3,
         "The devices of one scan must make one line with a link each: "+scan.textContent);
       assert(told("setting_applied").textContent.includes("État suite à un réglage · Hors ligne → En veille") &&
-        told("source_lost").textContent.includes("Source supprimée dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
+        told("source_lost").textContent.includes("Source introuvable dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
         told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
         told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
         "What the integration did by itself must be told: "+[...journal.querySelectorAll('li[data-family="interventions"]')].map(li=>li.textContent).join(" | "));
@@ -1350,9 +1355,10 @@
         const networkInventory = inventoryPage.querySelector(".wifi-inventory");
         assert(!inventoryPage.hidden && adminPage.hidden, "Inventory tab did not open its review");
         await settle();
-        assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.textContent.includes("TP-Link Router"),"Reports must stay on the configured equipment");
+        assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.querySelector("[data-item]").dataset.item === "sample"
+          && /^Même appareil que «/.test(networkInventory.querySelector(".inventory-decide").textContent),"A report must ask its question for the configured equipment");
         assert(!window.didScan,"Opening the inventory triggered discovery");
-        [...networkInventory.querySelectorAll("button")].find(b=>b.textContent==="Régler la découverte…").click();
+        networkInventory.querySelector('.inventory-toolbar button[aria-label="Régler la découverte…"]').click();
         await settle();
         // The discovery settings open as a window over the inventory, with the three discovery switches.
         const discoveryWindow = panelRoot.querySelector("dialog.settings-window");
@@ -1374,14 +1380,29 @@
         // Two waiting reports and one interface proposal ask for a decision; the report that shares
         // its address with a single equipment is already accepted and asks for nothing.
         assert(inventoryAction(/^À examiner · 3$/) &&
-          networkInventory.querySelectorAll(".inventory-results [data-item]").length===2, "Count pending decisions and omit conflict-only rows");
+          networkInventory.querySelectorAll(".inventory-results [data-item]").length===3, "One line per decision to take, as counted, and none for a mere conflict");
+        // The columns name what is compared; the last one asks the question of each line.
+        const columns = () => [...networkInventory.querySelectorAll(".inventory-table th")].map(cell => cell.textContent).join("|");
+        const cells = name => [...networkInventory.querySelectorAll(".inventory-table tbody ." + name)].map(cell => cell.textContent);
+        assert(columns() === "Appareil|Adresse IP|Adresse MAC|Fabricant|À décider", "Wrong columns to review: " + columns());
+        assert(networkInventory.querySelector('.inventory-groups.view-switch [aria-pressed="true"]')?.textContent === "À examiner · 3",
+          "The categories must read as the views of the Network tab do");
         assert(!networkInventory.querySelector(".inventory-bulk") && !inventoryAction(/^Tout valider/),
           "A match accepted by the backend must not ask for a validation");
-        assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
-          /Peut-être une autre interface de (Station météo|Weather station)/.test(line.textContent)), "An interface proposal must name its equipment");
-        assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
-          /Fabricant\s:\sSynthetic Networks \(préfixe MAC\)/.test(line.textContent)),
-          "A manufacturer deduced from the MAC prefix must name that origin");
+        assert(cells("inventory-decide").some(text => /^Interface probable de «.(Station météo|Weather station).»$/.test(text)),
+          "An interface proposal must name its equipment: " + cells("inventory-decide").join(" / "));
+        assert(cells("inventory-decide").filter(text => /^Même appareil que «.(Station météo|Weather station).» \?$/.test(text)).length === 2,
+          "Each waiting report asks its own question: " + cells("inventory-decide").join(" / "));
+        // A line opens the record of its equipment on its own question, and gets the focus back.
+        const secondLine = () => networkInventory.querySelector('[data-line="secondAlias"]');
+        secondLine().click();
+        const asking = panelRoot.querySelector("dialog.inventory-record");
+        assert(asking.open && /Second alias/.test(asking.querySelector(".nc-evidence, .nc-dialog-body").textContent), "The line of a report must ask about that report: " + asking.textContent.slice(0, 300));
+        asking.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(panelRoot.activeElement === secondLine(), "Closing the record must give the focus back to the line that opened it");
+        assert(cells("inventory-maker").includes("Synthetic Networks · préfixe MAC"),
+          "A manufacturer deduced from the MAC prefix must name that origin: " + cells("inventory-maker").join(" / "));
         assert(!inventoryAction(/^Nouveaux · /)?.textContent.endsWith(" 2"), "A proposal waits in the review queue, not among the new devices");
         networkInventory.querySelector('.inventory-results [data-item="iface"]').click();
         const proposalDialog = panelRoot.querySelector("dialog.inventory-record");
@@ -1527,6 +1548,32 @@
         const searchBox = panelRoot.querySelector(".inventory-main input[type=search]").getBoundingClientRect();
         assert(categoryBox.top - inventoryCard.top >= 16 && categoryBox.left - inventoryCard.left >= 16 && Math.round(searchBox.top - categoryBox.bottom) >= 12,
           "The categories must not touch the frame nor the search: "+[categoryBox.top - inventoryCard.top, categoryBox.left - inventoryCard.left, searchBox.top - categoryBox.bottom]);
+        // The list of each category: its columns, a line that opens its record wherever it is pressed,
+        // and the records of one device that changes its private address under one line.
+        const listed = networkInventory.querySelector(".inventory-main") && panelRoot.host.networkInventory;
+        const keptRows = listed.data.rows;
+        const phone = (key, mac) => ({key, name:"Synthetic phone", node:null, device:null, policy:"review", sources:["dhcp"], providers:[], ips:[],
+          macs:[mac], trackers:[], conflict:false, publish:[]});
+        listed.data.rows = [...keptRows, phone("phone-a","02:00:00:00:00:a1"), phone("phone-b","02:00:00:00:00:a2")];
+        inventoryAction(/^Configurés · /).click();
+        assert([...networkInventory.querySelectorAll(".inventory-table th")].map(cell => cell.textContent).join("|") === "Appareil|Adresse IP|Adresse MAC|Fabricant|Suivi|Vu par" &&
+          networkInventory.querySelector(".inventory-table tbody .inventory-tracking").textContent === "Supervisé" &&
+          networkInventory.querySelector(".inventory-table tbody .inventory-seen").textContent === "DHCP · ARP", "A configured line must give its tracking and who sees it");
+        networkInventory.querySelector(".inventory-table tbody .inventory-ip").click();
+        await settle();
+        const pressedLine = panelRoot.querySelector("dialog.inventory-record");
+        assert(pressedLine.open, "The whole line must open the record");
+        pressedLine.querySelector(".nc-dialog-close").click();
+        await settle();
+        inventoryAction(/^Nouveaux · /).click();
+        const folded = networkInventory.querySelector(".inventory-private-group button");
+        const foldedLines = () => [...networkInventory.querySelectorAll(".inventory-line[data-grouped]")].map(row => row.hidden).join();
+        assert(folded?.textContent === "Synthetic phone · 2 adresses privées" && folded.getAttribute("aria-expanded") === "false" && foldedLines() === "true,true",
+          "Records of one device under several private addresses must share one line: " + folded?.textContent + " " + foldedLines());
+        folded.click();
+        assert(folded.getAttribute("aria-expanded") === "true" && foldedLines() === "false,false" &&
+          /02:00:00:00:00:a1 · privée/.test(networkInventory.querySelector(".inventory-line[data-grouped] .inventory-mac").textContent), "The shared line must unfold them");
+        listed.data.rows = keptRows;
         // Several new devices open their category, whatever category was in view.
         inventoryAction(/^Configurés · /).click();
         await followed(linked("", "new_devices"));
@@ -2602,8 +2649,8 @@
           deadCard.querySelector(".nc-link")?.textContent===findingNodes[3].name,
           "A record that lost its Home Assistant device must be listed to review: "+deadCard?.textContent);
         // A record that read an entity Home Assistant deleted is listed with what it lost, until acknowledged.
-        const lostCard = todoCard("Source supprimée dans Home Assistant");
-        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant a supprimée, et aucune entité ne la remplace avec certitude.") &&
+        const lostCard = todoCard("Source introuvable dans Home Assistant");
+        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant n’a plus, et aucune entité ne la remplace avec certitude.") &&
           lostCard.querySelector(".nc-link")?.textContent===findingNodes[2].name &&
           lostCard.querySelector("li small")?.textContent==="Source de connectivité, Entité de suivi du client sur le routeur",
           "A record that lost a source must be listed with what it lost: "+lostCard?.textContent);
@@ -2612,6 +2659,38 @@
         assert(JSON.stringify(window.lostAck)===JSON.stringify({type:"ha_network_center/acknowledge_lost_sources", node_ids:["2"]}) &&
           workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo",
           "Acknowledging a lost source must name its record and stay in To do: "+JSON.stringify(window.lostAck));
+        // A sensor chosen for the Internet access that Home Assistant does not hold is told, with the way to its form.
+        const wanCard = () => todoCard("Accès Internet (WAN)");
+        const keptWan = panelRoot.host.snapshot.wan;
+        assert(!wanCard(), "Nothing is to do for an Internet access whose sensors are found");
+        panelRoot.host.snapshot.wan = {status:"unknown", quality:{connectivity:"missing", latency:"not_configured"}, metrics:{}, line_entities:[]};
+        panelRoot.host.adminWorkshop.update();
+        assert(/^Home Assistant n’a pas l’un des capteurs choisis/.test(wanCard()?.querySelector("p").textContent) &&
+          wanCard().querySelector("button").textContent === "Modifier…", "A missing Internet sensor must be told: " + wanCard()?.textContent);
+        panelRoot.host.snapshot.wan = keptWan;
+        panelRoot.host.adminWorkshop.update();
+        // Restoring a backup: a refusal names the entity that cannot serve, and the confirmation what is
+        // not found, on lines of its own.
+        const keptTarget = window.optionsTarget;
+        void panelRoot.host.openNativeOptions("restore_settings", "Restaurer");
+        await settle();
+        const restoreWindow = () => [...panelRoot.querySelectorAll("dialog[open]")].find(dialog => dialog.querySelector(".nc-step-description"));
+        const restoreText = () => restoreWindow()?.querySelector(".nc-step-description");
+        const answerRestore = async yaml => {
+          restoreWindow().querySelector("ha-form").dispatchEvent(new CustomEvent("value-changed", {detail:{value:{yaml}}}));
+          restoreWindow().querySelector('.nc-dialog-footer [data-kind="primary"]').click();
+          await settle();
+        };
+        await answerRestore("unfit");
+        assert(restoreText()?.textContent === "binary_sensor.demo_motion", "A refused restore must name the entity: " + restoreText()?.textContent);
+        await answerRestore("elsewhere");
+        assert(restoreText()?.textContent === "Introuvables :\n\n- Entités : sensor.demo_elsewhere" && restoreText().clientHeight >= 3 * 16 - 1,
+          "The confirmation must name what is not found, line by line: " + restoreText()?.textContent + " " + restoreText()?.clientHeight);
+        restoreWindow().querySelector(".nc-dialog-close").click();
+        await settle();
+        [...panelRoot.querySelectorAll("dialog[open]")].find(dialog => dialog.querySelector(".nc-step-description"))?.querySelector(".nc-dialog-close").click();
+        await settle();
+        window.optionsTarget = keptTarget;
         // The radio window: one column per radio, one row per network, the proposal shown until saved.
         [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
         await settle();

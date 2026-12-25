@@ -263,7 +263,7 @@
               "alert_rule_removed": "Alert rule removed with its equipment",
               "entities_withdrawn": "Entities withdrawn: nothing to measure",
               "source_relinked": "Source created again in Home Assistant: read again",
-              "source_lost": "Source deleted in Home Assistant: no longer read",
+              "source_lost": "Source not found in Home Assistant: no longer read",
               "device_relinked": "Linked again to its Home Assistant device",
               "equipment_added": "Equipment added",
               "equipment_removed": "Equipment removed",
@@ -683,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Review replacement",
-        "description": "Added: {added} · Removed: {removed} · Updated: {updated} · Observer changes: {observer} · Settings changed: {settings}"
+        "description": "Added: {added} · Removed: {removed} · Updated: {updated} · Observer changes: {observer} · Settings changed: {settings} · Settings the backup does not name, left as they are: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Restore although some items were not found",
+        "description": "Added: {added} · Removed: {removed} · Updated: {updated} · Observer changes: {observer} · Settings changed: {settings} · Settings the backup does not name, left as they are: {kept}\n\nNot found in this Home Assistant:\n\n- Entities: {entities}\n- Areas and labels: {places}\n- Equipment whose device is missing: {devices}\n\nEverything else is restored. The equipment concerned is listed in Administration → To do: an entity that comes back within 30 days is taken again by itself. The areas and labels not found are taken out."
       },
       "dhcp_preview": {
         "title": "Review DHCP associations",

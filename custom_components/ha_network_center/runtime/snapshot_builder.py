@@ -63,14 +63,17 @@ class SnapshotInputs:
 
 
 def lost_source_rows(lost: Mapping[str, tuple[str, ...]], topology: Topology) -> list[dict[str, Any]]:
-    """The records that lost a source entity Home Assistant deleted and still name none in its place."""
+    """The records that lost an entity they read, for which they still name none in its place.
+
+    A record reads several services: those it lost stay to review whatever the others it reads.
+    """
     found = []
     for key, fields in sorted(lost.items()):
         try:
             node = topology.nodes.get(UUID(key))
         except ValueError:
             continue
-        if node is not None and (still := [field for field in fields if not getattr(node, field, None)]):
+        if node is not None and (still := [field for field in fields if field == "service_entities" or not getattr(node, field, None)]):
             found.append({"node_id": key, "fields": still})
     return found
 

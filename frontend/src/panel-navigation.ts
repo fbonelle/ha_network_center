@@ -264,6 +264,9 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     if (this.subviewTools.firstElementChild !== (tools ?? null)) this.subviewTools.replaceChildren(...(tools ? [tools] : []));
     if (!known) {
       if (embedded.view === "explorer") card.explorerPathHost = this.subviewPath;
+      // Outside the Network tab no line of views holds the attachment command: it waits behind
+      // More, in the record, at every width.
+      if (!activeGroup) card.detailExtras.append(card.moveButton);
       this.wireEmbeddedView(card);
       card.setConfig({show_header:false,editable:true});
       card.hass = this.current;
