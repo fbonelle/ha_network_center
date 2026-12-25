@@ -449,11 +449,17 @@ def day_bounds(date: str, time_zone: Any) -> tuple[datetime, datetime]:
     return first, following
 
 
-def read_history(hass: HomeAssistant, entities: list[str], start: datetime, end: datetime) -> dict[str, list[tuple[float, str, dict[str, Any]]]]:
-    """Recorded states of the given entities, with the state at the start; run in the Recorder executor."""
+def read_history(hass: HomeAssistant, entities: list[str], start: datetime, end: datetime, *,
+                 changes_only: bool = False) -> dict[str, list[tuple[float, str, dict[str, Any]]]]:
+    """Recorded states of the given entities, with the state at the start; run in the Recorder executor.
+
+    ``changes_only`` reads the changes of state alone, without attributes: enough to follow a
+    status over a long period, whose sensor is written far more often than it changes.
+    """
     from homeassistant.components.recorder.history import get_significant_states  # noqa: PLC0415
 
-    rows = get_significant_states(hass, start, end, entities, include_start_time_state=True, significant_changes_only=False)
+    rows = get_significant_states(hass, start, end, entities, include_start_time_state=True, significant_changes_only=changes_only,
+                                  no_attributes=changes_only)
     history: dict[str, list[tuple[float, str, dict[str, Any]]]] = {}
     for entity, states in rows.items():
         history[entity] = [(row.last_updated.timestamp(), row.state, dict(row.attributes))

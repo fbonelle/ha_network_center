@@ -71,6 +71,8 @@ class LanTopologyView extends HTMLElement {
   moreButton = document.createElement("button");
   recordMenu?: DialogShell;
   equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current);
+  // The last 7 or 30 days of the equipment in view, read when their tab is shown.
+  equipmentLife = new EquipmentLife({hass: () => this.current});
   diagnosticFold = document.createElement("details");
   diagnosticLabel = document.createElement("summary");
   diagnosticRows = document.createElement("dl");
@@ -637,6 +639,7 @@ class LanTopologyView extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener(sharedSelectionEvent, this.followSharedSelection);
     this.equipmentDiagnostic.reset();
+    this.equipmentLife.reset();
     this.panelOptions.close();
     this.fullScreen.leave();
     window.removeEventListener("popstate", this.followPanelAddress);

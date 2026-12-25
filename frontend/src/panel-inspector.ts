@@ -113,7 +113,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const impact = this.record.tab === "impact" ? this.readImpact<NodeImpact>(node.node_id) : undefined;
   // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
   const trackingFacts = this.trackingWindow?.facts(node.node_id);
-  const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
+  const key = JSON.stringify([this.locale.language, this.record.tab === "life", downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
     impact, impact?.answer && this.snapshot?.nodes.map(item => item.name),
     trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
     (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length,
@@ -137,6 +137,8 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.recordStateFacts(node, facts, activeIncidents ?? 0);
   const services = this.recordTechnicalFacts(node, facts);
   for (const section of Array.from(facts.element.children)) if (!section.querySelector("dt")) section.remove();
+  // The last days stay in the record while it is written again, and so does the focus in them.
+  const focused = this.shadowRoot!.activeElement as HTMLElement | null, held = this.equipmentLife.element.contains(focused) ? focused : null;
   this.detailContent.replaceChildren(facts.element);
   if (impact) this.detailContent.append(this.impactBlock(node, impact));
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
@@ -152,6 +154,11 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   if (services.childElementCount) this.detailContent.append(services);
   this.equipmentDiagnostic.element.append(this.diagnosticFold);
   this.detailContent.append(this.equipmentDiagnostic.element);
+  if (this.record.tab === "life") {
+    this.detailContent.append(this.equipmentLife.element);
+    this.equipmentLife.show(node, this.messages);
+    held?.focus({preventScroll: true});
+  }
   this.detailActions.querySelector("a")?.remove();
   this.recordWifiIssues(node);
   if (!this.record.details) {

@@ -60,6 +60,7 @@ LanTopologyView.prototype.openPlanFindings = lanTopologyOpenPlanFindings;
 
 function lanTopologyClearDetails(this: LanTopologyView) {
   this.equipmentDiagnostic.reset();
+  this.equipmentLife.reset();
   this.diagnosticFold.open = false;
   this.selectionState.clear();
   this.record.details = this.record.row = undefined;

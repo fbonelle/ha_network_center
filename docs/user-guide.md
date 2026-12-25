@@ -29,6 +29,7 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Journal](#journal)
 - [The week in a page](#the-week-in-a-page)
 - [Equipment diagnostics and history](#equipment-diagnostics-and-history)
+- [The last 30 days of an equipment](#the-last-30-days-of-an-equipment)
 - [On-demand diagnostics and assisted identification](#on-demand-diagnostics-and-assisted-identification)
 - [Network discovery in device details](#network-discovery-in-device-details)
 - [Source lifecycle](#source-lifecycle)
@@ -267,7 +268,7 @@ In the explorer each row starts with the IP address of its equipment, or its MAC
 
 Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**), opening its device in Home Assistant and, last, [removing it](#remove-equipment). Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
 
-The record reads in tabs: **Overview**, **Diagnostics** and **Last 24 h**, with [**Impact**](#what-stops-with-an-equipment) for an equipment others are attached to. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
+The record reads in tabs: **Overview**, **Diagnostics**, **Last 24 h** and [**30 days**](#the-last-30-days-of-an-equipment), with [**Impact**](#what-stops-with-an-equipment) for an equipment others are attached to. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
 
 ### Wi-Fi tab
 
@@ -869,6 +870,24 @@ Open the **Network** tab, select an equipment and choose the **Diagnostics** tab
 The **Last 24 h** tab reads Home Assistant Recorder when it is first shown. It gives the lines the **Journal** tab would give for this equipment over the last 24 hours, newest first: its own changes of status and network changes, the network lines (Internet, maintenance of the whole network, Home Assistant starts) and what was already open 24 hours earlier. Completed status intervals show their observed duration when both ends are available. An unknown equipment state is a gap in knowledge. Recorder retention, exclusions and disabled entities affect coverage. Close the record and open it again to refresh. This view stores no separate history and runs no network probes.
 
 ![Equipment diagnostics and Recorder history](screenshots/equipment-diagnostic-en.png)
+
+## The last 30 days of an equipment
+
+[Français](fr/user-guide.md#les-30-derniers-jours-dun-équipement)
+
+![The last 30 days of a client in its record](screenshots/equipment-life-en.png)
+
+The **30 days** tab of a record tells whether an equipment is steady. Choose **7 days** or **30 days**.
+
+- **Two figures**: the share of the measured time it was online, and its outages.
+- **Day by day**: one cell per day, red after an outage. A hatched day was partly not measured, because Home Assistant was stopped or the equipment was asleep or under maintenance: that time is never counted as an outage.
+- **Its access points**: where it spent its time, and how many times it moved from one to another.
+- **Wi-Fi signal**: its average and its lowest value, day by day, when the equipment has a signal sensor of its own in Home Assistant.
+- **Worth remembering**: its outages, its moves, what you changed, with their dates.
+
+**The presence of a person is never told.** For a phone or a watch linked to a person of Home Assistant, or that gives a position, the tab sums up its access points and its signal over the whole period, without a day, an hour, a departure or a return. An equipment that is only observed has none either: supervise it to follow its outages.
+
+Nothing is recorded for this tab. Home Assistant keeps ten days of history by default: the tab then says so and starts there. To keep more, set `purge_keep_days` in [Recorder](https://www.home-assistant.io/integrations/recorder/#purge_keep_days).
 
 ## On-demand diagnostics and assisted identification
 

@@ -14,7 +14,7 @@ const output = process.argv[2] ?? new URL("../../docs/screenshots/", import.meta
 const only = process.env.SHOTS?.split(",");
 const allShots = [["overview", "panel-overview", "png", 1280, "", 1000], ["sourcedetail", "information-sources", "png", 1280, "", 900], ["infrastructure", "panel-infrastructure", "png"], ["weakpoints", "weak-points", "png", 1280, "", 700], ["impact", "impact", "png", 1280, "", 1000], ["advice", "wifi-advice", "png", 1280, "", 900], ["quality", "network-quality", "png", 1280, "", 1180],
   ["inventory", "inventory", "png"], ["inventorylist", "inventory-list", "png", 1180, "", 700], ["configuration", "configuration", "jpeg"], ["administration", "administration", "jpeg"],
-  ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"], ["week", "week", "png", 1280, "", 1000],
+  ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"], ["week", "week", "png", 1280, "", 1000], ["life", "equipment-life", "png", 1280, "", 1200],
   ["controls", "network-controls", "png"], ["placement", "waiting-placement", "png"], ["pasted", "client-placement", "png", 948, "", 1180],
   ["comparison", "inventory-report", "png"], ["wifientities", "wifi-sources", "jpeg"], ["discovery", "discovery-settings", "png"], ["providers", "providers", "png"],
   ["radios", "wifi-radios", "png", 1180, "", 1180], ["announcements", "wifi-announcements", "png", 1280, "", 1100], ["ports", "switch-ports", "png", 1280, "", 1000], ["portswindow", "switch-ports-window", "png"], ["pathrate", "path-rate", "png", 1280, "", 1100],

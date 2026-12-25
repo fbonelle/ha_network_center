@@ -208,7 +208,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", week: "journal"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -279,6 +279,25 @@ const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: wee
     {kind: "security", node_id: "hall", name: nodes.find(node => node.node_id === "hall").name, dates: [weekDay(2)], ssid: "Demo-Home", before: "wpa2", after: "wpa2_wpa3"},
     {kind: "address", node_id: "ap", name: nodes.find(node => node.node_id === "ap").name, dates: [weekDay(4)], before: "192.0.2.10", after: "192.0.2.11"},
     {kind: "addresses", count: 2}, {kind: "settings", count: 4}]};
+// The last days of an equipment as the backend gives them (its rules and their tests are those of history/equipment_life.py):
+// a sensor that stays, a phone that follows somebody, an equipment that is only observed.
+const demoLife = (id, days) => {
+  const named = key => nodes.find(node => node.node_id === key)?.name, own = nodes.find(node => node.node_id === id), day = back => now - back * 86400;
+  const personal = /^phone/.test(id), presence = personal ? "personal" : own?.importance === "ignored" ? "observed" : "told";
+  const line = (back, family, kind, detail) => ({id: kind + back, at: day(back), family, kind, node_id: id, name: own?.name ?? "", detail, routine: false});
+  const moves = [line(2, "wifi", "ap_changed", {before: named("cellar-ap"), after: named("ap")}), line(3, "wifi", "ap_changed", {before: named("ap"), after: named("cellar-ap")})];
+  const wireless = own?.link === "wifi" || !!own?.wifi_band_ghz, partial = new Set([2, 5, 9, 14, 21]);
+  return {node_id: id, days, start: day(days), end: now, presence, more: 0,
+    lines: [...(presence === "told" ? [line(6, "availability", "offline", {duration: 900}), ...(wireless ? moves : [])] : []), line(days - 2, "interventions", "equipment_moved", {before: named("router"), after: named("hall")})]
+      .filter(item => item.at > day(days)).sort((a, b) => b.at - a.at),
+    ...(presence === "told" ? {availability: {available: days * 86400 - 9180 - 900, down: 900, unknown: 9180, outages: 1,
+      days: Array.from({length: days}, (_, place) => ({at: day(days - place), available: 86400 - (days - place === 6 ? 900 : 0) - (partial.has(days - place) ? 1836 : 0),
+        down: days - place === 6 ? 900 : 0, unknown: partial.has(days - place) ? 1836 : 0, outages: days - place === 6 ? 1 : 0}))}} : {}),
+    ...(wireless ? {access_points: {moves: personal ? 48 : 2, shares: personal ? [{name: named("ap"), share: .62}, {name: named("cellar-ap"), share: .3}, {name: named("router"), share: .08}]
+        : [{name: named("ap"), share: .91}, {name: named("cellar-ap"), share: .09}]},
+      signal: {mean: -58, low: -74, level: "good", good: -60, fair: -70, days: presence !== "told" ? [] : Array.from({length: days}, (_, place) =>
+        ({at: day(days - place), mean: -56 - (place % 5) * 4, low: -62 - (place % 5) * 5, level: place % 5 > 3 ? "weak" : place % 5 > 1 ? "fair" : "good"}))}} : {})};
+};
 // Wi-Fi advice as the backend gives it for a small network: 40 MHz over the next channel, two networks on one wide channel,
 // weak signals and a busy channel without a client (the rules and their tests are those of model/wifi_advice.py).
 const demoAdvice = {
@@ -485,6 +504,8 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
+      case "ha_network_center/equipment_life": (window.lifeAsked ??= []).push([message.node_id, message.days]);
+        if (window.refuseLife) throw {code: "unavailable"}; return demoLife(message.node_id, message.days);
       case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
       // The detail of the sources on the first page: what each one brings, and the switch just turned.
       case "ha_network_center/network_sources": if (tabs[view] !== "configuration") {
@@ -850,6 +871,15 @@ if (cardViews[view]) {
     deep('[data-wifi-mode="advice"]').click();
     await settle(400);
     if (!deep(".advice-card")) throw new Error("The advice is not shown");
+    root.activeElement?.blur();
+  }
+  if (view === "life") {
+    // The record of a client on its last 30 days.
+    deep('[data-live-node="client1"]').click();
+    await settle(400);
+    deep('.record-tabs [data-tab="life"]').click();
+    await settle(400);
+    if (!deep(".life-figures")) throw new Error("The last days of the client are not shown");
     root.activeElement?.blur();
   }
   if (view === "week") {
@@ -1472,6 +1502,46 @@ if (cardViews[view]) {
     publishDelta({}, {client2: {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"}});
     await settle(400);
     if (!record().querySelector(".impact-figures")) throw new Error("The impact was not read again after a refusal");
+  }
+  if (params.get("check") === "life") {
+    // The last days of an equipment in its record: read when its tab is shown, for the period
+    // chosen, without the presence of a device that follows somebody, and never leaving the tab.
+    const words = panel.messages.life, life = () => deep(".equipment-life"), asked = () => window.lifeAsked.map(item => item.join(":")).join();
+    const cards = () => [...life().querySelectorAll("[data-life]")].map(card => card.dataset.life).join(), figure = key => life().querySelector(`[data-figure="${key}"] strong`)?.textContent;
+    const open = async id => { deep(`[data-live-node="${id}"]`).click(); await settle(400); };
+    if (asked() !== "client1:30" || cards() !== "days,places,signal,lines") throw new Error("The period was read as " + asked() + " and shows " + cards());
+    if (figure("outages") !== "1" || !/^99[.,]9/.test(figure("online"))) throw new Error("The figures read " + figure("online") + " and " + figure("outages"));
+    const strip = life().querySelector('[data-life="days"] .life-strip'), states = [...strip.children].map(cell => cell.dataset.state);
+    if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || states.filter(state => state === "partial").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
+      throw new Error("The days read " + states.join());
+    if (life().querySelectorAll(".life-names li").length !== 2 || !life().querySelector('[data-life="places"]').textContent.includes(words.steady)) throw new Error("The access points are not told");
+    // The other period is asked once, the choice keeps the focus, and a state that changes asks nothing.
+    const choice = value => life().querySelector(`[role=radio][data-value="${value}"]`);
+    choice(7).focus();
+    choice(7).click();
+    await settle(300);
+    if (asked() !== "client1:30,client1:7" || life().querySelectorAll('[data-life="days"] .life-strip i').length !== 7 || life().getRootNode().activeElement !== choice(7)) throw new Error("The other period reads " + asked());
+    const now = () => life().querySelector("[data-now]");
+    publishDelta({}, {client1: {link_quality: {signal_dbm: -78, signal_level: "weak", signal_source: "router"}}});
+    await settle(200);
+    if (asked() !== "client1:30,client1:7" || !now()?.textContent.includes("78") || life().getRootNode().activeElement !== choice(7)) throw new Error("A weak signal now is not told, or the focus was lost: " + asked());
+    if (root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi") throw new Error("The tab was left");
+    // A device that follows somebody tells its Wi-Fi alone: no figure, no day.
+    if (innerWidth > 1000) {
+      await open("phone3");
+      deep('.record-tabs [data-tab="life"]').click();
+      await settle(400);
+      if (cards() !== "places,signal,lines" || life().querySelector(".life-strip, .life-figure") || !life().textContent.includes(words.personal)) throw new Error("The presence of a phone is told: " + cards());
+      // A refusal is told in the place of the period, and the next choice asks again.
+      window.refuseLife = true;
+      choice(30).click();
+      await settle(300);
+      if (life().querySelector('[role="status"]').textContent !== panel.messages.diagnosis.unavailable || cards()) throw new Error("A refusal is not told");
+      window.refuseLife = false;
+      choice(7).click();
+      await settle(300);
+      if (cards() !== "places,signal,lines") throw new Error("The period was not read again after a refusal");
+    }
   }
   if (params.get("check") === "sources") {
     // The information sources on the first page: the drawing around Network Center where there is

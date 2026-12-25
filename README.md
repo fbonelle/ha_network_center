@@ -37,6 +37,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
 | Read recorded LAN and Internet quality | [Network quality](docs/user-guide.md#network-quality) |
 | Sum up the week, and receive it on my phone | [The week in a page](docs/user-guide.md#the-week-in-a-page) |
+| Tell whether an equipment was steady this month | [The last 30 days of an equipment](docs/user-guide.md#the-last-30-days-of-an-equipment) |
 
 ## Features
 

@@ -29,6 +29,7 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Journal](#journal)
 - [La semaine en une page](#la-semaine-en-une-page)
 - [Diagnostic et historique d’un équipement](#diagnostic-et-historique-dun-équipement)
+- [Les 30 derniers jours d’un équipement](#les-30-derniers-jours-dun-équipement)
 - [Diagnostic à la demande et identification assistée](#diagnostic-à-la-demande-et-identification-assistée)
 - [Découverte réseau dans les détails d’un équipement](#découverte-réseau-dans-les-détails-dun-équipement)
 - [Cycle de vie des sources](#cycle-de-vie-des-sources)
@@ -268,7 +269,7 @@ Dans l’explorateur, chaque ligne commence par l’adresse IP de son équipemen
 
 Sélectionnez un équipement pour ouvrir sa fiche. **Chemin de l’observateur** surligne la route physique déclarée. Un équipement déconnecté du graphe indique qu’aucun chemin n’est disponible. La fiche se lit en groupes titrés, **Adresses**, **Emplacement**, **Matériel** et **État** ; l’origine d’une valeur, ou le moment de sa lecture, tient sur une seconde ligne plus discrète. Son pied tient sur une ligne : **Maintenance…** et **Modifier** restent visibles (dans une colonne étroite, **Maintenance…** passe dans **Plus**), et **Plus** réunit les autres commandes : rattacher l’équipement à un autre parent, le marquer comme éteint exprès ou retirer cette déclaration, l’ouvrir dans les autres vues de **Réseau** (**Voir dans l’explorateur**, **Voir sur le schéma**, **Voir dans la constellation**), ouvrir son appareil dans Home Assistant et, en dernier, [le supprimer](#supprimer-un-équipement). Hors de l’onglet **Réseau**, la fiche donne le **Chemin en amont** de l’équipement à la place des autres vues.
 
-La fiche se lit en onglets : **Aperçu**, **Diagnostic** et **Dernières 24 h**, avec [**Impact**](#ce-qui-sarrête-avec-un-équipement) pour un équipement auquel d’autres sont rattachés. Dans la fiche d’un équipement, **Rattacher à…** ouvre la même fenêtre que la table, sur le parent actuel ; la commande est sur la ligne des vues dans la liste et l’explorateur, et derrière **Plus** partout ailleurs. L’aperçu nomme le suivi de l’équipement et, une fois l’inventaire lu, les entités optionnelles qu’il publie et les signalements qui lui sont rattachés ; **Suivi et signalements…** ouvre la même fenêtre que l’inventaire, par-dessus la vue où vous êtes, et **Comparer et fusionner…** y compare l’équipement avec une autre fiche.
+La fiche se lit en onglets : **Aperçu**, **Diagnostic**, **Dernières 24 h** et [**30 jours**](#les-30-derniers-jours-dun-équipement), avec [**Impact**](#ce-qui-sarrête-avec-un-équipement) pour un équipement auquel d’autres sont rattachés. Dans la fiche d’un équipement, **Rattacher à…** ouvre la même fenêtre que la table, sur le parent actuel ; la commande est sur la ligne des vues dans la liste et l’explorateur, et derrière **Plus** partout ailleurs. L’aperçu nomme le suivi de l’équipement et, une fois l’inventaire lu, les entités optionnelles qu’il publie et les signalements qui lui sont rattachés ; **Suivi et signalements…** ouvre la même fenêtre que l’inventaire, par-dessus la vue où vous êtes, et **Comparer et fusionner…** y compare l’équipement avec une autre fiche.
 
 ### Onglet Wi-Fi
 
@@ -870,6 +871,24 @@ Ouvrez l’onglet **Réseau**, sélectionnez un équipement et choisissez l’on
 L’onglet **Dernières 24 h** consulte Recorder quand il s’affiche pour la première fois. Il donne les lignes que l’onglet **Journal** donnerait pour cet équipement sur les dernières 24 heures, de la plus récente à la plus ancienne : ses changements d’état et ses changements réseau, les lignes du réseau (Internet, maintenance de tout le réseau, démarrages de Home Assistant) et ce qui était déjà en cours 24 heures plus tôt. La durée d’un état terminé apparaît lorsque ses deux bornes sont connues. Un état « Inconnu » indique une période sans certitude sur l’équipement. La rétention de Recorder, ses exclusions et les entités désactivées limitent la couverture. Refermez puis rouvrez la fiche pour actualiser les données. La consultation utilise l’historique natif et ne lance aucune sonde.
 
 ![Diagnostic d’un équipement et historique Recorder](../screenshots/equipment-diagnostic-fr.png)
+
+## Les 30 derniers jours d’un équipement
+
+[English](../user-guide.md#the-last-30-days-of-an-equipment)
+
+![Les 30 derniers jours d’un client dans sa fiche](../screenshots/equipment-life-fr.png)
+
+L’onglet **30 jours** d’une fiche dit si un équipement est stable. Choisissez **7 jours** ou **30 jours**.
+
+- **Deux chiffres** : la part du temps mesuré où il était en ligne, et ses coupures.
+- **Jour par jour** : une case par jour, rouge après une coupure. Un jour hachuré n’a été mesuré qu’en partie, parce que Home Assistant était arrêté ou que l’équipement était en veille ou en maintenance : ce temps n’est jamais compté comme une coupure.
+- **Ses bornes** : où il a passé son temps, et combien de fois il est passé de l’une à l’autre.
+- **Signal Wi-Fi** : sa moyenne et sa valeur la plus basse, jour par jour, quand l’équipement a son propre capteur de signal dans Home Assistant.
+- **À retenir** : ses coupures, ses déplacements, ce que vous avez changé, avec leurs dates.
+
+**La présence d’une personne n’est jamais racontée.** Pour un téléphone ou une montre lié à une personne de Home Assistant, ou qui donne une position, l’onglet résume ses bornes et son signal sur toute la période, sans jour, sans heure, sans départ ni retour. Un équipement seulement observé n’en a pas non plus : supervisez-le pour suivre ses coupures.
+
+Rien n’est enregistré pour cet onglet. Home Assistant garde dix jours d’historique par défaut : l’onglet le dit alors et commence là. Pour en garder plus, réglez `purge_keep_days` dans [Recorder](https://www.home-assistant.io/integrations/recorder/#purge_keep_days).
 
 ## Diagnostic à la demande et identification assistée
 

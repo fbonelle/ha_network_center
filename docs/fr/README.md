@@ -37,6 +37,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau](user-guide.md#qualité-du-réseau) |
 | Résumer ma semaine, et la recevoir sur mon téléphone | [La semaine en une page](user-guide.md#la-semaine-en-une-page) |
+| Savoir si un équipement a été stable ce mois-ci | [Les 30 derniers jours d’un équipement](user-guide.md#les-30-derniers-jours-dun-équipement) |
 
 ## Fonctionnalités
 

@@ -672,6 +672,12 @@ async def verify_insights(request, entry):
     # The day it read is kept half a minute for the Journal, whose own lines are checked next.
     entry.runtime_data.journal_recent.clear()
     print("Week summary verified: read from Recorder, its schedule saved", flush=True)
+    # The first equipment whose status Recorder keeps: its days and what is told of them.
+    life = (await request("equipment_life", node_id=rows[0]["node_id"], days=30))["result"]
+    assert life["presence"] == "told" and life["availability"]["days"] and life["end"] > life["start"], life
+    unknown = await request("equipment_life", node_id="00000000-0000-4000-8000-0000000000ff", days=7)
+    assert unknown["error"]["code"] == "unknown_node", unknown
+    print("Last days of an equipment verified: read from Recorder and its statistics", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

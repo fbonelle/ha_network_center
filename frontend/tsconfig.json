@@ -43,7 +43,7 @@
     "src/alert-rules.ts", "src/alert-settings.ts",
     "src/journal-lines.ts",
     "src/week-summary.ts", "src/network-changes.ts",
-    "src/equipment-diagnostic.ts",
+    "src/equipment-diagnostic.ts", "src/equipment-life.ts",
     "src/tree-navigation.ts",
     "src/scrollbars.ts", "src/graph-gestures.ts", "src/full-view.ts",
     "src/network-map.ts", "src/graph-layout.ts", "src/network-graph.ts",

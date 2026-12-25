@@ -40,8 +40,12 @@ class HistoryUnavailable(Exception):
     """Recorder is not there, or could not be read."""
 
 
-async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, node_id: str | None = None) -> dict[str, Any]:
-    """The network quality over the last days, beside one equipment when it is named."""
+async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, node_id: str | None = None, *, alone: bool = False) -> dict[str, Any]:
+    """The network quality over the last days, beside one equipment when it is named.
+
+    ``alone`` reads that equipment without the Internet access nor the measurements: the status
+    of the local network stays, which dates the last moments of a run Home Assistant did not close.
+    """
     from homeassistant.components.recorder import get_instance
 
     if "recorder" not in hass.config.components:
@@ -53,12 +57,12 @@ async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, nod
         entity = registry.async_get_entity_id("sensor", DOMAIN, f"{node_identifier(entry.entry_id, UUID(node_id))}_status")
         if entity:
             sources["device"] = entity
-    for role, suffix in (("lan", "status"), ("wan", "wan")):
+    for role, suffix in (("lan", "status"), *(() if alone else (("wan", "wan"),))):
         if entity := registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{suffix}"):
             sources[role] = entity
     # Measurements are read without their attributes: their unit is the one they declare now.
     units: dict[str, str | None] = {}
-    for role in ("latency", "upload", "download"):
+    for role in () if alone else ("latency", "upload", "download"):
         entity = runtime.wan_settings.get(f"wan_{role}_entity")
         if entity and (current := runtime.source_states.get(entity)) is not None:
             sources[role] = entity

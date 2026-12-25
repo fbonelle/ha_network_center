@@ -1,5 +1,5 @@
 """Panel commands that read Recorder: the network quality report, a Journal day, the summary of a
-week and the inventory comparison.
+week, the last days of an equipment and the inventory comparison.
 
 All are for administrators and read only. A report read a moment ago is answered from the
 copy kept for it. They are registered with the other commands of the `ha_network_center/` namespace.
@@ -14,6 +14,7 @@ from uuid import UUID
 import probatio as vol
 from homeassistant.components import websocket_api
 
+from ..history.equipment_life import PERIODS, read_life
 from ..history.readings import HistoryUnavailable, journal_view, quality_report
 from ..history.week_summary import read_week
 from ..model.document import _uuid
@@ -106,3 +107,16 @@ async def week_summary(hass: HomeAssistant, connection: ActiveConnection, msg: d
     """The last seven days in a page: what happened, what to look at and what changed."""
     if entry := _entry(hass, connection, msg):
         await _answered(connection, msg, read_week(hass, entry))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/equipment_life",
+    vol.Required("node_id"): vol.All(str, _uuid),
+    vol.Required("days"): vol.In(PERIODS),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def equipment_life(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The last days of one equipment: its availability, its access points, its signal and what to remember."""
+    if (entry := _entry(hass, connection, msg)) and _known(connection, msg, entry):
+        await _answered(connection, msg, read_life(hass, entry, msg["node_id"], msg["days"]))
