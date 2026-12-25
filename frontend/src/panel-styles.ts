@@ -626,6 +626,8 @@ const panelStyleSheet = `
       :host(:is([data-embedded],[data-sized])) .workspace .inspector:not([hidden]) {max-height:100%;overflow:auto}
       :host(:is([data-embedded],[data-sized])) .workspace .inspector:not([hidden],[data-empty]) {display:flex;flex-direction:column}
       :host(:is([data-embedded],[data-sized])) .workspace .inspector-body {flex:0 1 auto;min-height:5rem;max-block-size:none}
+      :host(:is([data-embedded],[data-sized])) .workspace > .inspector[data-short]:not([hidden],[data-empty]) .inspector-body,
+      .detail-dialog .inspector[data-short] .inspector-body {flex:none;overflow:visible}
       .inspector > :not(.inspector-body) {flex:none}
       /* The overview is a stack of blocks, not one long list: a card without a set height
          grows with it, as Lovelace cards do, and scrolls inside only once its rows are

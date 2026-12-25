@@ -656,8 +656,10 @@ try {
     }
     // On a wide panel a drawing has the whole width: its controls stand on the line of the views,
     // the record opens over it, and the drawing slides just enough for the equipment to stay in
-    // sight. Nothing is drawn again at rest, whatever the size of the window.
-    for (const [width,height] of [[1366,768],[1024,700],[1920,1000],[800,640]]) {
+    // sight. Nothing is drawn again at rest, whatever the size of the window. On a window too short
+    // for what stands above and under the drawing, its stage keeps its least height and the view
+    // scrolls as a whole: the height of the text decides from which window on.
+    for (const [width,height] of [[1366,768],[1024,700],[1920,1000],[800,640],[800,600]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
@@ -689,12 +691,12 @@ try {
           const watch = new MutationObserver(list => { drawn += list.filter(change => change.addedNodes.length).length; });
           watch.observe(root,{childList:true,subtree:true}); watch.observe(bar,{childList:true,subtree:true});
           await settle(500); watch.disconnect();
-          const at = search?.getBoundingClientRect(), box = stage.getBoundingClientRect(), work = root.querySelector(".workspace").getBoundingClientRect();
-          return {drawn,search:!!at && at.width > 90 && at.bottom <= box.top,wide:Math.round(work.width - box.width),stage:rounded(box),
-            bars:stage.matches(".graph-stage") || getComputedStyle(stage).scrollbarWidth === "none",whole:root.querySelector(".workspace").scrollHeight - root.querySelector(".workspace").clientHeight,
+          const at = search?.getBoundingClientRect(), box = stage.getBoundingClientRect(), work = root.querySelector(".workspace");
+          return {drawn,search:!!at && at.width > 90 && at.bottom <= box.top,wide:Math.round(work.clientWidth - box.width),stage:rounded(box),least:box.height <= Math.min(256,innerHeight * .44) + 1,
+            bars:stage.matches(".graph-stage") || getComputedStyle(stage).scrollbarWidth === "none",whole:work.scrollHeight - work.clientHeight,
             filters:!!bar.querySelector(".view-settings summary"),sideways:document.documentElement.scrollWidth > innerWidth,beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.getBoundingClientRect().right > innerWidth).length};`);
         assert.equal(open.drawn,0,`${where} is drawn again at rest: ${open.drawn}`);
-        assert.ok(open.search && open.wide <= 4 && open.bars && open.whole <= 1 && !open.sideways && !open.beyond,`${where} does not have the whole width under its controls: ${JSON.stringify(open)}`);
+        assert.ok(open.search && open.wide <= 4 && open.bars && (open.whole <= 1 || open.least) && !open.sideways && !open.beyond,`${where} does not have the whole width under its controls: ${JSON.stringify(open)}`);
         assert.equal(open.filters,view !== "network_graph",`${where}: filters on the line of the views`);
         // The equipment farthest to the right would stand under the record: it comes beside it.
         const target = await run(`const stage = stageOf(), frame = stage.getBoundingClientRect();
@@ -722,7 +724,7 @@ try {
         const bar = await run(`const body = stageOf().getRootNode().querySelector(".inspector-body").getBoundingClientRect(); return [body.left + 40,body.top + 30];`);
         await command("Input.dispatchMouseEvent",{type:"mouseMoved",x:bar[0],y:bar[1]});
         const shown = await run(`const found = [], walk = root => { for (const element of root.querySelectorAll("*")) { if (element.hasAttribute("data-scroll-shown")) found.push(element.className); if (element.shadowRoot) walk(element.shadowRoot); } }; walk(document); return found;`);
-        assert.ok(shown.length <= 1 && shown.every(name => name.includes("inspector-body")),`${where}: scrollbars shown at once: ${shown.join(", ")}`);
+        assert.ok(shown.length <= 1 && shown.every(name => /^inspector(-body)?$/.test(name.split(" ")[0])),`${where}: scrollbars shown at once: ${shown.join(", ")}`);
         const closed = await run(`stageOf().getRootNode().querySelector(".inspector-close").click(); await settle(); const stage = stageOf(), node = stage.querySelector('[data-map-key="${target.id}"],[data-diagram-node="${target.id}"]');
           const dot = (node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect(); return {record:stage.getRootNode().querySelector(".inspector").hidden,room:!!stage.querySelector(".stage-room"),x:Math.round((dot.left + dot.right) / 2)};`);
         assert.ok(closed.record && !closed.room,`${where}: the record left room behind it`);

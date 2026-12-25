@@ -610,12 +610,15 @@ class LanTopologyView extends HTMLElement {
         this.positionInspector();
         // The record's footer keeps one row at any width.
         this.syncRecordFooter();
+        this.fitRecord();
         if (width === this.diagramHostWidth) return;
         this.diagramHostWidth = width;
         this.render();
       });
       this.sizing.observe(this);
       this.sizing.observe(this.diagramViewport.parentElement!);
+      // The header, the path, the tabs and the commands of a record leave it more or less room.
+      for (const part of this.detailRegion.children) if (part !== this.detailContent) this.sizing.observe(part);
     }
     // The schematic refits when its viewport resizes, only while the element is in the page.
     this.diagramResize.observe(this.diagramViewport);

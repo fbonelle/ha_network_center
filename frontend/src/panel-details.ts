@@ -14,6 +14,7 @@ interface LanTopologyView {
   linkLabel: typeof lanTopologyLinkLabel;
   appendBand: typeof lanTopologyAppendBand;
   positionInspector: typeof lanTopologyPositionInspector;
+  fitRecord: typeof lanTopologyFitRecord;
   accessLabel: typeof lanTopologyAccessLabel;
   openPlacement: typeof lanTopologyOpenPlacement;
   openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
@@ -42,6 +43,7 @@ LanTopologyView.prototype.waitingNodeIds = lanTopologyWaitingNodeIds;
 LanTopologyView.prototype.linkLabel = lanTopologyLinkLabel;
 LanTopologyView.prototype.appendBand = lanTopologyAppendBand;
 LanTopologyView.prototype.positionInspector = lanTopologyPositionInspector;
+LanTopologyView.prototype.fitRecord = lanTopologyFitRecord;
 LanTopologyView.prototype.accessLabel = lanTopologyAccessLabel;
 LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
@@ -93,7 +95,7 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
   const generation = this.feed.epoch;
   this.render();
   if (focus) {
-    this.detailContent.scrollTop = 0;
+    this.detailContent.scrollTop = this.detailRegion.scrollTop = 0;
     this.detailTitle.focus({preventScroll:true});
     console.debug("[ha_network_center] Device details opened from current view");
     if (!this.manage && !this.hasAttribute("data-embedded")) this.applyCardAction(nodeId);
@@ -288,6 +290,19 @@ function lanTopologyPositionInspector(this: LanTopologyView) {
       closed(false);
     }
   }
+}
+
+/**
+ * One zone of a record scrolls: what it says, under its header and its tabs and above its commands.
+ * Where the window is too short for these and a few lines, the record scrolls as a whole instead,
+ * and what it says no longer scrolls inside it.
+ */
+function lanTopologyFitRecord(this: LanTopologyView) {
+  const record = this.detailRegion, scroller = record.parentElement === this.detailDialog ? this.detailDialog : record;
+  const place = scroller.scrollTop;
+  record.removeAttribute("data-short");
+  if (/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 1) record.setAttribute("data-short", "");
+  if (scroller.scrollTop !== place) scroller.scrollTop = place;
 }
 
 // Readable name of the Internet access technology, or the published value itself.
