@@ -306,9 +306,26 @@ Ignored devices have one list, **Inventory → Ignored**: it includes the device
 
 **Maintenance and switch-offs** lists what is paused with its end, **Extend by one hour** and **End now**, and the devices switched off on purpose with **Withdraw the declaration**; a new maintenance chooses one device, says what it covers below it, or the whole network, and names its action (“Put 5 devices in maintenance”). Maintenance is offered only where it pauses something: supervised equipment, or equipment that carries supervised equipment; observed equipment alone has none.
 
-**Attachments** offers the clients waiting for an access point and a pasted list, both in the same [placement window](#client-placement). **Import and backup** takes a YAML file or a pasted document, exports the topology and downloads or restores the full settings backup.
+**Attachments** offers the clients waiting for an access point and a pasted list, both in the same [placement window](#client-placement). **Import and backup** takes a YAML file or a pasted document, exports the topology and downloads or restores the full settings backup. It also makes [the network file to print](#network-file).
 
 The equipment editor groups its fields in sections, identity and position first, and shows the Wi-Fi radios, the Wi-Fi client section and the alerts only where they apply: no Wi-Fi client section for a switch or a wired link, no alerts for observed equipment.
+
+<a id="network-file"></a>
+
+### The network on paper
+
+![First page of the network file: the order of a restart, what is plugged where, the Wi-Fi networks and the addresses](screenshots/network-file-en.png)
+
+On the day of a failure, Home Assistant may not be there to help. **Administration → Import and backup → A network file to print** puts the essentials on paper:
+
+- **in what order to restart**: what gives the Internet access, the routers, the switches from the top down, the access points, then the equipment Home Assistant runs on;
+- **what is plugged where**, with the speeds and the ports you declared;
+- **the Wi-Fi networks** you declared, and which equipment broadcasts them. Never a password: Network Center does not know any;
+- **the addresses**: how many are reserved, dynamic or free, then every equipment with its room and its addresses, and the address plan.
+
+Everything comes from what you declared: a part nothing is known of is left out. Fill in the parent of each equipment, its room and, in **Configuration → Network sources**, the equipment the network is watched from, and the file says more.
+
+**Print…** opens the print window of your browser. **Download the PDF** keeps a file instead. On an iPhone, in Safari or in the Home Assistant app, the button reads **Share the PDF…** and opens the share sheet, where **Print** is; the Home Assistant app on Android puts the PDF in your downloads. The file is made on your device: it is sent nowhere and Network Center keeps no copy. It names your devices and their addresses: keep it at home.
 
 ### Configuration tab
 

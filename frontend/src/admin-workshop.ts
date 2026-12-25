@@ -699,7 +699,55 @@ class AdminWorkshop {
     for (const earlier of yaml.querySelectorAll(".nc-import-file")) earlier.remove();
     const summary = yaml.querySelector("summary");
     if (summary) { summary.after(fileRow); transfer.append(yaml); } else transfer.append(yaml, fileRow);
-    panel.replaceChildren(transfer, settings);
+    panel.replaceChildren(transfer, settings, this.printBox());
+  }
+
+  /** The network on paper: printed by the browser, or as a PDF to share, print from the phone or keep. */
+  private printBox() {
+    const w = this.host.messages().network_file, box = document.createElement("section");
+    box.className = "nc-workshop-box";
+    const title = document.createElement("h3"), text = document.createElement("p"), actions = document.createElement("div");
+    title.textContent = w.box_title;
+    text.textContent = w.box_text;
+    actions.className = "nc-todo-actions";
+    // The companion app shows the panel in a web view, which cannot print: the PDF is its way.
+    const app = !!this.host.hass()?.auth?.external, pdf = this.button(pdfRoute(app) === "share" ? w.share : w.download, app ? "secondary" : "quiet", () => void this.networkPdf(pdf));
+    pdf.dataset.action = "network-pdf";
+    if (!app) {
+      const print = this.button(w.print, "secondary", () => {
+        const html = this.networkFile();
+        if (html) printPage(html, w.box_title);
+      });
+      print.dataset.action = "print-network";
+      actions.append(print);
+    }
+    actions.append(pdf);
+    box.append(title, text, actions);
+    return box;
+  }
+
+  private networkFile() {
+    const snapshot = this.host.snapshot(), hass = this.host.hass();
+    if (!snapshot || !hass) return "";
+    console.debug("[ha_network_center] Network file made: equipment=%d", snapshot.nodes.length);
+    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: snapshot.nodes.map(displayNode), observer: snapshot.observer_node_id,
+      plans: snapshot.address_plans, now: new Date(), timeZone: this.host.timeZone()});
+  }
+
+  /** Makes the PDF and hands it over; the command answers no other press meanwhile. */
+  private async networkPdf(command: HTMLButtonElement) {
+    const html = this.networkFile(), hass = this.host.hass(), w = this.host.messages().network_file;
+    if (!html || !hass || command.dataset.busy !== undefined) return;
+    command.dataset.busy = "";
+    try {
+      const pdf = await pagePdf(html, paperSheet(hass.config?.country));
+      if (await handPdf(pdf, "network-center.pdf", !!hass.auth?.external)) this.host.showToast(w.downloaded);
+    } catch (error) {
+      console.warn("[ha_network_center] Network file could not be made: error=%s", errorClass(error));
+      this.host.showToast(w.failed);
+    } finally {
+      delete command.dataset.busy;
+    }
   }
 
   private async readFile() {
@@ -718,12 +766,7 @@ class AdminWorkshop {
     if (!hass) return;
     try {
       const result = await hass.callWS<{yaml: string}>({type: "ha_network_center/export_topology", settings: true});
-      const url = URL.createObjectURL(new Blob([result.yaml], {type: "application/yaml"}));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "network-center-settings.yaml";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadFile(result.yaml, "application/yaml", "network-center-settings.yaml");
       console.debug("[ha_network_center] Started the settings backup download");
     } catch (error) {
       console.warn("[ha_network_center] Settings backup export failed: code=%s", requestErrorCode(error));

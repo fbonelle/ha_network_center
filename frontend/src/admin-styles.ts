@@ -13,8 +13,12 @@ const workshopStyles = `
   .nc-workshop-panel {margin:0;padding:0;border:0;border-radius:0;min-width:0}
   .nc-workshop-panel[hidden] {display:none}
   .nc-workshop-empty {margin:0;padding:16px;color:var(--secondary-text-color)}
-  .nc-workshop-box {display:grid;gap:12px;align-content:start;margin:0;padding:20px;border-radius:20px;min-width:0;
+  .nc-workshop-box {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;margin:0;padding:20px;border-radius:20px;min-width:0;
     background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
+  [role="tabpanel"] > .nc-workshop-box + .nc-workshop-box {margin-block-start:12px}
+  /* The date of the last export stands under the title of its section. */
+  .nc-workshop-box > details > summary {flex-wrap:wrap}
+  .nc-workshop-box > details > summary .section-state {flex:1 0 100%;order:3;margin:0}
   .nc-workshop-box h3,.nc-todo-card h3,.nc-table-header h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
   .nc-workshop-box p {margin:0}
   .nc-workshop-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:16px;align-items:start}

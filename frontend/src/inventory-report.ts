@@ -17,9 +17,7 @@ function downloadInventoryCsv(name:string,rows:string[][]) {
     const value=/^\s*[=+@-]|^[\t\r\n]/.test(raw) ? "'"+raw : raw;
     return '"'+value.replaceAll('"','""')+'"';
   }).join(",")).join("\r\n");
-  const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
-  const a=document.createElement("a"); a.href=url; a.download=name; a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  downloadFile("\uFEFF"+csv,"text/csv;charset=utf-8",name);
 }
 function reportText(m:TopologyMessages,key:string) {
   return m.insights[key as keyof typeof m.insights] ?? key;

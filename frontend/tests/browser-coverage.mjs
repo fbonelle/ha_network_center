@@ -316,7 +316,7 @@ try {
     // What stops with an equipment: the weak points of the network, then the record of one of them.
     // Then the Wi-Fi advice beside the clients, the week beside the day of the Journal, and the last days of a client.
     for (const [language,width,shot,check] of [["en",1300,"weakpoints","impact"],["fr",390,"weakpoints","impact"],["uk",360,"weakpoints","impact"],
-      ["en",1300,"advice","advice"],["fr",390,"advice","advice"],["en",1300,"channels","channels"],["fr",390,"channels","channels"],["uk",360,"channels","channels"],["en",1300,"week","week"],["fr",390,"week","week"],["uk",360,"week","week"],
+      ["en",1300,"advice","advice"],["fr",390,"advice","advice"],["en",1300,"channels","channels"],["fr",390,"channels","channels"],["uk",360,"channels","channels"],["en",1300,"networkfile","networkfile"],["fr",390,"networkfile","networkfile"],["en",1300,"week","week"],["fr",390,"week","week"],["uk",360,"week","week"],
       ["en",1300,"life","life"],["fr",390,"life","life"],["uk",360,"life","life"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
@@ -379,7 +379,7 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
+    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
       "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
       "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the

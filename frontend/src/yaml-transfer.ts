@@ -162,13 +162,8 @@ class YamlTransfer {
     try {
       const result = await hass.callWS<{ yaml: string }>({ type: "ha_network_center/export_topology", backup });
       if (hass.connection !== this.host.connection()) return;
-      const url = URL.createObjectURL(new Blob([result.yaml], { type: "application/yaml" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = backup ? "network-center-backup.yaml" : "network-center.yaml";
-      link.click();
+      downloadFile(result.yaml, "application/yaml", backup ? "network-center-backup.yaml" : "network-center.yaml");
       console.debug("[ha_network_center] Started YAML download", backup ? "backup" : "active configuration");
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       const missing = (error as { code?: string } | null)?.code === "not_found";
       if (missing) console.debug("[ha_network_center] Backup is unavailable");

@@ -171,9 +171,9 @@ nodes.find(node => node.node_id === "sensor").link_quality = {signal_dbm: -69, s
   signal_stale: true, signal_at: Math.floor(Date.now() / 1000) - 10800};
 // The address plan pictures use a private network: the router hands out one DHCP range, the
 // backbone sits in a static range, and the plan shows what the declarations contradict.
-const planView = ["plan", "planwindow", "assign", "planfindings"].includes(view);
+const planView = ["plan", "planwindow", "assign", "planfindings"].includes(view), planned = planView || ["networkfile", "paper"].includes(view);
 const planAddresses = [];
-if (planView) {
+if (planned) {
   const place = (id, host, kind, assignment) => {
     const node = nodes.find(item => item.node_id === id);
     Object.assign(node, {ip: "192.168.50." + host, ...(assignment ? {ip_assignment: assignment} : {})});
@@ -192,7 +192,7 @@ if (planView) {
   planAddresses.sort((a, b) => Number(a.ip.split(".")[3]) - Number(b.ip.split(".")[3]));
 }
 const kindCount = kind => planAddresses.filter(item => item.kind === kind).length;
-const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24", first: "192.168.50.1", size: 254, grid: true,
+const addressPlans = planned ? [{node_id: "router", network: "192.168.50.0/24", first: "192.168.50.1", size: 254, grid: true,
   dhcp_range: ["192.168.50.100", "192.168.50.199"], static_ranges: [["192.168.50.2", "192.168.50.49"]], all_dhcp: false,
   counts: {occupied: planAddresses.length, free: 254 - planAddresses.length, reserved: kindCount("reserved"), static: kindCount("static"),
     dynamic: kindCount("dynamic"), unreserved: kindCount("unreserved"), unknown: kindCount("unknown")},
@@ -208,7 +208,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networkfile: "administration", paper: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -1267,6 +1267,25 @@ if (cardViews[view]) {
     await settle(500);
     if (!root.querySelector(".nc-removal-uses")) throw new Error("The window does not say what uses the equipment");
   }
+  if (view === "paper") {
+    // The rooms and the equipment Home Assistant runs on, which this file is made to tell.
+    const rooms = fr ? ["Entrée", "Bureau", "Salon", "Cuisine", "Cave"] : ["Hallway", "Office", "Living room", "Kitchen", "Cellar"];
+    publishDelta({observer_node_id: "nas"}, Object.fromEntries(nodes.map((node, place) => [node.node_id, {organization: {area: rooms[place % 5]}}])));
+    await settle(200);
+  }
+  if (view === "networkfile" || view === "paper") {
+    // The network on paper: its command under Import and backup, then the page itself as it is printed.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="import"]').click();
+    await settle(200);
+    if (view === "paper") {
+      root.querySelector('[data-action="print-network"]').click();
+      const sheet = document.createElement("iframe");
+      sheet.srcdoc = document.getElementById("network-center-print").srcdoc;
+      sheet.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:99";
+      document.body.append(sheet);
+      await settle(300);
+    } else root.querySelector('[data-action="print-network"]').scrollIntoView({block: "center"});
+  }
   if (view === "removal" || view === "removebranch") {
     // One device that carries others is removed from the selection of the equipment table: its
     // branch is attached elsewhere, or removed with it.
@@ -1472,6 +1491,78 @@ if (cardViews[view]) {
     mode("clients").click();
     await settle(200);
     if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !host.querySelector(".device-controls").getClientRects().length) throw new Error("The clients did not come back");
+  }
+  if (params.get("check") === "networkfile") {
+    // The network on paper is made in a page apart, printed once and taken away; the companion app, which prints nothing, gets a file.
+    const w = panel.messages.network_file, button = () => root.querySelector('[data-action="print-network"]'), printed = [];
+    const append = document.body.append;
+    document.body.append = (...nodes) => {
+      append.apply(document.body, nodes);
+      const frame = nodes.find(node => node.id === "network-center-print");
+      frame?.contentWindow && frame.addEventListener("load", () => printed.push(frame.contentDocument.title), true);
+    };
+    if (button().textContent !== w.print) throw new Error("The command reads " + button().textContent);
+    button().focus();
+    button().click();
+    await settle(600);
+    const frame = document.getElementById("network-center-print"), sheet = frame?.contentDocument;
+    if (printed.length !== 1 || !printed[0].startsWith(w.title)) throw new Error("The page was not made once: " + printed);
+    if (sheet && (!sheet.querySelector("ol li b") || sheet.querySelectorAll("table").length < 5 || sheet.scripts.length)) throw new Error("The page does not hold the network");
+    if (document.querySelectorAll("#network-center-print").length > 1 || root.querySelector("dialog[open]")) throw new Error("Something stays over the panel");
+    button().click();
+    await settle(600);
+    if (printed.length !== 2 || document.querySelectorAll("#network-center-print").length > 1) throw new Error("A second page adds to the first");
+    // A PDF of images, a sheet each, kept as a file on a computer.
+    const files = [], make = URL.createObjectURL, pdf = () => root.querySelector('[data-action="network-pdf"]'), toast = () => root.querySelector(".nc-toast:not([hidden])")?.textContent ?? "";
+    URL.createObjectURL = blob => { files.push(blob); return make.call(URL, blob); };
+    const read = async place => new TextDecoder("latin1").decode(await files[place].arrayBuffer());
+    if (pdf().textContent !== w.download) throw new Error("The PDF is offered as " + pdf().textContent);
+    pdf().click();
+    pdf().click();
+    await settle(1500);
+    if (files.length !== 1 || files[0].type !== "application/pdf") throw new Error("The PDF was made " + files.length + " times");
+    const written = await read(0), sheets = Number(written.match(/\/Count (\d+)/)[1]);
+    if (!written.startsWith("%PDF-1.4") || !written.endsWith("%%EOF\n") || sheets < 3 || written.split("/DCTDecode").length !== sheets + 1 || !written.includes("[0 0 595.50 842.25]")) throw new Error("The PDF does not hold its sheets: " + sheets);
+    if (!toast().includes(w.downloaded) || pdf().dataset.busy !== undefined || document.querySelector("iframe:not(#network-center-print)")) throw new Error("The PDF is not told, or its frame stays: " + toast());
+    // The page is painted as it reads: dark ink on white, its title first.
+    const jpeg = await files[0].arrayBuffer(), from = written.indexOf("\xff\xd8"), picture = await createImageBitmap(new Blob([jpeg.slice(from, written.indexOf("endstream", from) - 1)], {type: "image/jpeg"}));
+    const seen = document.createElement("canvas").getContext("2d");
+    seen.canvas.width = picture.width; seen.canvas.height = picture.height;
+    seen.drawImage(picture, 0, 0);
+    const ink = seen.getImageData(98, 98, 700, 70).data;
+    let darkest = 255;
+    for (let place = 0; place < ink.length; place += 4) darkest = Math.min(darkest, ink[place]);
+    if (picture.width !== 1588 || darkest > 60 || seen.getImageData(5, 5, 1, 1).data[0] < 250) throw new Error("The page is not painted as it reads: " + darkest);
+    // The share sheet of a phone, where printing is offered; closed without choosing, nothing more happens.
+    const shared = [], coarse = window.matchMedia;
+    window.matchMedia = query => query === "(pointer: coarse)" ? {matches: true} : coarse.call(window, query);
+    navigator.canShare = () => true;
+    navigator.share = async data => { shared.push(data.files[0]); if (shared.length === 2) throw new DOMException("closed", "AbortError"); if (shared.length === 3) throw new DOMException("no", "NotAllowedError"); };
+    const again = async () => {
+      root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+      root.querySelector('.nc-workshop [role="tab"][data-tab="import"]').click();
+      await settle(200);
+    };
+    await again();
+    if (pdf().textContent !== w.share) throw new Error("A phone is offered " + pdf().textContent);
+    for (let press = 0; press < 3; press++) { pdf().click(); await settle(1500); }
+    if (shared.length !== 3 || shared[0].name !== "network-center.pdf" || files.length !== 2) throw new Error("The PDF was shared " + shared.length + " times and kept " + files.length);
+    // The iPhone app opens the share sheet for a file it downloads; the Android app keeps it. Neither prints a page.
+    window.webkit = {messageHandlers: {externalBus: {}}};
+    hass.auth = {external: {}};
+    panel.hass = {...hass};
+    await settle(200);
+    await again();
+    if (button() || pdf().textContent !== w.share) throw new Error("The iPhone app is offered " + (button() ?? pdf()).textContent);
+    pdf().click();
+    await settle(1500);
+    if (files.length !== 3 || files[2].type !== "application/pdf" || shared.length !== 3) throw new Error("The iPhone app gets no file");
+    delete window.webkit;
+    await again();
+    if (pdf().textContent !== w.download) throw new Error("The Android app is offered " + pdf().textContent);
+    window.matchMedia = coarse;
+    document.body.append = append;
+    URL.createObjectURL = make;
   }
   if (params.get("check") === "channels") {
     // The analysis of the channels: asked, refused, under way, done and asked every hour, with

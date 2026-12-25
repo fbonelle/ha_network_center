@@ -374,7 +374,9 @@ interface ImportPreview {
 }
 
 interface TopologyHass {
-  config?: {time_zone?:string; components?:string[]};
+  config?: {time_zone?:string; components?:string[]; country?:string|null};
+  /** Home Assistant sets `external` inside its companion app, whose web view cannot print. */
+  auth?: {external?: unknown};
   locale?: {time_zone?:string; time_format?:string};
   callWS<T>(message: object): Promise<T>;
   callApi?<T>(method: string, path: string, data?: object): Promise<T>;

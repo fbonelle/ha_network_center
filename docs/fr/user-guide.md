@@ -307,9 +307,26 @@ Les appareils ignorés ont une seule liste, **Inventaire → Ignorés** : elle c
 
 **Maintenance et arrêts** liste ce qui est suspendu avec sa fin, **Prolonger d’une heure** et **Terminer maintenant**, et les équipements éteints exprès avec **Retirer la déclaration** ; une nouvelle maintenance porte sur un équipement, en disant ce qu’elle couvre derrière lui, ou sur tout le réseau, et nomme son action (« Mettre 5 équipements en maintenance »). La maintenance n’est proposée que là où elle met quelque chose en pause : un équipement supervisé, ou un équipement qui en porte ; un équipement observé seul n’en a pas.
 
-**Rattachements** propose les clients en attente d’une borne et une liste à coller, tous deux dans la même [fenêtre de placement](#client-placement). **Import et sauvegarde** prend un fichier YAML ou un document collé, exporte la topologie et télécharge ou restaure la sauvegarde complète des réglages.
+**Rattachements** propose les clients en attente d’une borne et une liste à coller, tous deux dans la même [fenêtre de placement](#client-placement). **Import et sauvegarde** prend un fichier YAML ou un document collé, exporte la topologie et télécharge ou restaure la sauvegarde complète des réglages. Il fabrique aussi [le dossier du réseau à imprimer](#dossier-du-reseau).
 
 L’éditeur d’équipement range ses champs par sections, identité et place dans le réseau d’abord, et ne montre les radios Wi-Fi, la section du client Wi-Fi et les alertes que là où elles s’appliquent : pas de client Wi-Fi pour un switch ou une liaison filaire, pas d’alertes pour un équipement observé.
+
+<a id="dossier-du-reseau"></a>
+
+### Le réseau sur papier
+
+![Première page du dossier : l’ordre de redémarrage, ce qui est branché où, les réseaux Wi-Fi et les adresses](../screenshots/network-file-fr.png)
+
+Le jour d’une panne, Home Assistant ne sera peut-être pas là pour vous aider. **Administration → Import et sauvegarde → Un dossier du réseau à imprimer** met l’essentiel sur papier :
+
+- **dans quel ordre redémarrer** : ce qui donne l’accès à Internet, les routeurs, les switches de haut en bas, les bornes, puis l’équipement qui porte Home Assistant ;
+- **ce qui est branché où**, avec les vitesses et les ports que vous avez déclarés ;
+- **les réseaux Wi-Fi** déclarés, et les équipements qui les diffusent. Jamais un mot de passe : Centre réseau n’en connaît aucun ;
+- **les adresses** : combien sont réservées, dynamiques ou libres, puis chaque équipement avec sa pièce et ses adresses, et le plan d’adressage.
+
+Tout vient de ce que vous avez déclaré : une partie dont rien n’est connu n’apparaît pas. Renseignez le parent de chaque équipement, sa pièce et, dans **Configuration → Sources réseau**, l’équipement d’où le réseau est observé, et le dossier en dira plus.
+
+**Imprimer…** ouvre la fenêtre d’impression de votre navigateur. **Télécharger le PDF** garde un fichier à la place. Sur iPhone, dans Safari ou dans l’application Home Assistant, le bouton s’appelle **Partager le PDF…** et ouvre la feuille de partage, où se trouve **Imprimer** ; l’application Home Assistant sur Android range le PDF dans vos téléchargements. Le dossier est fabriqué sur votre appareil : il n’est envoyé nulle part et Centre réseau n’en garde aucune copie. Il nomme vos appareils et leurs adresses : gardez-le chez vous.
 
 ### Onglet Configuration
 

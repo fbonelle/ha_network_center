@@ -32,6 +32,7 @@ The frontend is a set of global TypeScript scripts assembled in the order of `fr
 | `diagram-layout.ts`, `network-map.ts`, `graph-layout.ts`, `network-graph.ts`, `graph-gestures.ts`, `full-view.ts` | Layout and drawing of the schematic, the constellation (`network-map.ts`) and the map (`network-graph.ts`), their gestures, the edges that say where a drawing goes on, and the whole screen. |
 | `scrollbars.ts` | The one scrollbar in sight: that of the zone under the mouse or around the focus. |
 | `wifi-inventory.ts`, `tree-navigation.ts`, `network-explorer.ts`, `network-sources.ts`, `network-overview.ts`, `failure-impact.ts`, `network-infrastructure.ts` | Wi-Fi review, tree, column explorer, the drawing of the information sources, overview, what stops with an equipment, and the backbone table. |
+| `network-file.ts`, `paper-pdf.ts` | The network on paper: the order of a restart and the page made from the declared tree; that page printed, or painted as a PDF where a browser cannot print, and handed to the reader. |
 | `wifi-advice.ts`, `channel-analysis.ts` | The Wi-Fi advice: its sentences, and each band drawn to scale; the analysis of the channels: its commands, the answer about 40 MHz and how busy each channel is. |
 | `topology-model.ts`, `topology-feed.ts`, `topology-styles.ts` | Snapshot types, the shared WebSocket feed and the shared stylesheet. |
 | `ha_network_center.ts` | The card and sidebar element: its state, constructor and lifecycle. |

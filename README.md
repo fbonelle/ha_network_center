@@ -28,6 +28,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Know which addresses are taken, reserved or free | [Address plan](docs/user-guide.md#address-plan) |
 | Know what stops if a switch or an access point fails | [What stops with an equipment](docs/user-guide.md#what-stops-with-an-equipment) |
 | Move through the whole network with my fingers | [The five views](docs/user-guide.md#network-tab-the-five-views) |
+| Print my network, for the day of a failure | [The network on paper](docs/user-guide.md#network-file) |
 | Remove a device for good | [Remove equipment](docs/user-guide.md#remove-equipment) |
 | Assemble my own dashboard | [Twelve cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
@@ -46,6 +47,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 - **Physical topology.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. A link you leave undeclared is detected from what the router and the radio readings say, and kept while the device is away. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
 - **Access points and switches.** Declare what an access point broadcasts (radios, bands, Wi-Fi standards, network names and BSSIDs, place in the mesh) and the ports of a switch. The record of an equipment then gives its **end-to-end rate**: the smallest capacity declared on its path. [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports and end-to-end rate](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate)
 - **Import, export and backup.** Preview a YAML tree before merging it or replacing yours, export it, and download or restore the full settings backup.
+- **The network on paper.** Print a file, or share it as a PDF from a phone: in what order to restart, what is plugged where, the Wi-Fi networks and the addresses, never a password. [The network on paper](docs/user-guide.md#network-file)
 
 **Find and identify devices**
 
