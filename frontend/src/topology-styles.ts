@@ -1266,6 +1266,42 @@ const designStyles = `
     font:inherit;font-size:var(--nc-font-s);color:inherit;background:none;cursor:pointer}
   .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}
   .wifi-weak:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
+  .wifi-advice {container:advice / inline-size;display:block}
+  .wifi-advice-intro {margin:0 0 12px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
+  .advice-side {margin-block-start:12px}
+  .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
+  .advice-card[data-level="act"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 60%,transparent)}
+  .advice-card[data-level="fine"] {border-color:color-mix(in srgb,var(--success-color,#34815b) 55%,transparent)}
+  .advice-card h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .advice-card p {margin:0;font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
+  .advice-card .advice-todo {color:var(--primary-text-color)}
+  .advice-todo strong {font-weight:500}
+  .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
+  .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
+  .advice-foot {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-s)}
+  .advice-foot small {font-size:inherit;color:var(--secondary-text-color)}
+  .advice-foot .nc-link {margin-inline-start:auto;min-height:24px}
+  .advice-none {margin:0;color:var(--secondary-text-color)}
+  .advice-aside {display:grid;gap:12px}
+  .advice-aside summary {min-height:32px;font-size:var(--nc-font-m);cursor:pointer}
+  .advice-aside .advice-card {margin-block-start:8px}
+  /* A line of a band: its name and its facts, then the room it takes. */
+  .channel-chart ul {display:grid;gap:8px}
+  .channel-chart li {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;font-size:var(--nc-font-s)}
+  .channel-chart small {font-size:inherit;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+  .channel-name {min-height:24px;text-align:start;font-size:var(--nc-font-s)}
+  .channel-track {position:relative;flex:1 0 100%;height:10px;border-radius:5px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent)}
+  .channel-track i {position:absolute;inset-block:0;border-radius:5px;background:var(--success-color,#34815b)}
+  .channel-track i[data-told] {background:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 6px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 6px 10px)}
+  .channel-axis {position:relative;height:1.4em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .channel-axis span {position:absolute;transform:translateX(-50%)}
+  @container advice (min-width:760px) {
+    .advice-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+    .advice-side {margin:0}
+  }
   /* Address plan: the same page, one card per network. */
   .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px}
   .infrastructure .overview-head h3 {margin:0}

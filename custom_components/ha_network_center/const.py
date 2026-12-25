@@ -94,6 +94,8 @@ KNOWN_REFUSED = "known_refused"
 MAX_KNOWN_REFUSED = 64
 # The findings about the protection of the Wi-Fi networks an administrator marked as seen.
 WIFI_SECURITY_SEEN = "wifi_security_seen"
+# The Wi-Fi advice an administrator set aside.
+WIFI_ADVICE_ASIDE = "wifi_advice_aside"
 # The access points a router names that an administrator does not know: [router, name or MAC address], no longer asked.
 ACCESS_POINTS_LEFT = "access_points_left"
 MAX_ACCESS_POINTS_LEFT = 64

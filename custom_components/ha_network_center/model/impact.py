@@ -27,6 +27,11 @@ RADIO_NODES = frozenset({"gateway", "router", "access_point"})
 _PASSED_THROUGH = frozenset({"switch", "access_point"})
 
 
+def names_of_radio(radio: Mapping[str, Any]) -> list[str]:
+    """The network names a published radio broadcasts, in their order; a BSSID without a name has none."""
+    return [name for network in radio.get("networks") or () if (name := network.get("ssid"))]
+
+
 @dataclass(frozen=True)
 class Placement:
     """Where the views draw an equipment: its parent, whether only the network is known, and its link."""
@@ -94,8 +99,9 @@ class ImpactMap:
                 found.children.setdefault(place.parent, []).append(key)
             if row.get("node_type") in RADIO_NODES:
                 for radio in row.get("wifi_radios") or ():
-                    for network in radio.get("networks") or ():
-                        found.broadcasts.setdefault(network["ssid"], []).append((key, radio.get("band_ghz")))
+                    # A BSSID declared without a network name says nothing of a network.
+                    for name in names_of_radio(radio):
+                        found.broadcasts.setdefault(name, []).append((key, radio.get("band_ghz")))
         return found
 
     def above(self, key: str) -> list[str]:
@@ -109,7 +115,7 @@ class ImpactMap:
             parent = self.places[parent].parent
         return chain
 
-    def _owner(self, key: str) -> str | None:
+    def owner(self, key: str) -> str | None:
         """The router or gateway whose network an access point extends: itself when it is one."""
         return next((item for item in (key, *self.above(key)) if self.rows[item].get("node_type") in NETWORK_OWNERS), None)
 
@@ -142,7 +148,7 @@ class ImpactMap:
         parent = self.places[key].parent
         radios = self.rows[parent].get("wifi_radios") or () if parent else ()
         used = [radio for radio in radios if not bands or radio.get("band_ghz") in (None, *bands)]
-        return {network["ssid"] for radio in used for network in radio.get("networks") or ()}, bands
+        return {name for radio in used for name in names_of_radio(radio)}, bands
 
     def _taken_by(self, key: str, stopped: set[str]) -> list[str]:
         """The access points that go on and could serve a client of one that stops, none when a doubt remains."""
@@ -151,11 +157,11 @@ class ImpactMap:
                 or self.children.get(key) or self.rows[place.parent].get("node_type") not in RADIO_NODES):
             return []
         names, bands = self._names(key)
-        network = self._owner(place.parent)
+        network = self.owner(place.parent)
         found: list[str] = []
         for name in names:
             able = [item for item, band in self.broadcasts.get(name, ())
-                    if item not in stopped and (not bands or band is None or band in bands) and self._owner(item) == network]
+                    if item not in stopped and (not bands or band is None or band in bands) and self.owner(item) == network]
             if not able:
                 return []
             found.extend(able)

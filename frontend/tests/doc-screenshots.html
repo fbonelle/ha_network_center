@@ -208,7 +208,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -262,6 +262,26 @@ if (["weakpoints", "impact"].includes(view)) {
   snapshot.observer_node_id = "nas";
   nodes.find(node => node.node_id === "nas").parent_id = "hall";
 }
+// Wi-Fi advice as the backend gives it for a small network: 40 MHz over the next channel, two networks on one wide channel,
+// weak signals and a busy channel without a client (the rules and their tests are those of model/wifi_advice.py).
+const demoAdvice = {
+  advice: [
+    {token: "00000000000000a1", kind: "wide", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}], others: [{node_id: "gateway"}, {node_id: "cellar-ap"}]},
+    {token: "00000000000000a2", kind: "weak", level: "act", aside: false, network: "Demo-IoT",
+      clients: [{node_id: "client9", signal_dbm: -81, band_ghz: 5}, {node_id: "client7", signal_dbm: -76, band_ghz: 5}]},
+    {token: "00000000000000a3", kind: "shared", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}],
+      utilization: [18, 27], networks: 2, split: {width: 80, channels: [100, 116]}},
+    {token: "00000000000000a4", kind: "idle", level: "info", aside: false, band_ghz: 2.4, radios: [{node_id: "cellar-ap"}], utilization: [55, 55], channel: 6}],
+  radios: [
+    {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
+    {node_id: "router", band_ghz: 2.4, channel: 1, width: 40, low: 2402, high: 2442, network: 1, utilization: 35, stations: 5},
+    {node_id: "ap", band_ghz: 2.4, channel: 1, width: 40, low: 2402, high: 2442, network: 1, utilization: 33, stations: 4},
+    {node_id: "cellar-ap", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 2, utilization: 55, stations: 0},
+    {node_id: "gateway", band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 0, utilization: 27, stations: 1},
+    {node_id: "router", index: 1, band_ghz: 5, channel: 48, width: 160, low: 5170, high: 5330, network: 1, utilization: 14, stations: 3},
+    {node_id: "ap", band_ghz: 5, channel: 48, width: 160, low: 5170, high: 5330, network: 1, utilization: 12, stations: 2},
+    {node_id: "router", index: 2, band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 1, utilization: 18, stations: 2}],
+  fine: {good: 24, fair: 9, protected: true, together: [["ap", "router"]]}};
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.
 if (params.get("check") === "noexit") {
@@ -331,6 +351,13 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
   callWS: async message => {
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
+      case "ha_network_center/wifi_advice": (window.adviceAsked ??= []).push(1); return structuredClone(demoAdvice);
+      case "ha_network_center/set_aside_wifi_advice": {
+        (window.sent ??= []).push(message);
+        if (window.refuseAdvice) throw {code: "not_found", message: "refused"};
+        demoAdvice.advice.find(item => item.token === message.token).aside = message.aside;
+        return structuredClone(demoAdvice);
+      }
       case "ha_network_center/failure_impact":
         (window.impactAsked ??= []).push(message.node_id ?? "network");
         if (window.refuseImpact) throw {code: "not_loaded", message: "refused"};
@@ -795,6 +822,13 @@ if (cardViews[view]) {
       await settle(400);
       if (!deep(".record-impact .impact-group")) throw new Error("The record does not show what stops with the switch");
     }
+    root.activeElement?.blur();
+  }
+  if (view === "advice") {
+    // The second view of the Wi-Fi tab: what to change, the bands to scale and what is fine.
+    deep('[data-wifi-mode="advice"]').click();
+    await settle(400);
+    if (!deep(".advice-card")) throw new Error("The advice is not shown");
     root.activeElement?.blur();
   }
   if (view === "sourcedetail") {
@@ -1268,6 +1302,44 @@ if (cardViews[view]) {
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "advice") {
+    // The advice beside the clients: how many ask for something, one set aside then taken back,
+    // a refusal, the devices it names, and a list of clients that comes back as it was.
+    const words = panel.messages.wifi_advice, host = deep(".wifi-advice").getRootNode(), view = () => host;
+    const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice).join();
+    if (!mode("advice").textContent.includes("(2)") || kinds() !== "wide,weak,shared,idle") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
+    if (view().querySelector(".device-controls").getClientRects().length) throw new Error("The search of the clients stays over the advice");
+    const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i')].map(bar => bar.getBoundingClientRect());
+    if (bars.length !== 3 || Math.abs(bars[0].width / bars[1].width - 2) > .05 || bars[0].right <= bars[1].left) throw new Error("The bands are not drawn to scale");
+    if (window.adviceAsked.length !== 1) throw new Error("The advice was asked " + window.adviceAsked.length + " times");
+    publishDelta({}, {client1: {effective_status: "offline"}});
+    await settle(200);
+    if (window.adviceAsked.length !== 1) throw new Error("A change of state asked the advice again");
+    window.refuseAdvice = true;
+    view().querySelector('[data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "wide,weak,shared,idle") throw new Error("A refusal is not told");
+    window.refuseAdvice = false;
+    view().querySelector('[data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    if (kinds() !== "weak,shared,idle" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
+    if (!view().activeElement?.closest(".wifi-advice")) throw new Error("The focus left the advice");
+    view().querySelector(".advice-aside summary").click();
+    await settle(100);
+    const back = view().querySelector('.advice-aside [data-advice-token="00000000000000a1"]');
+    if (back?.textContent !== words.take_back) throw new Error("The advice set aside is not listed");
+    back.click();
+    await settle(200);
+    if (kinds() !== "wide,weak,shared,idle" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    view().querySelector('[data-advice-device="client9"]').click();
+    await settle(400);
+    if (![...view().querySelectorAll("h3")].some(title => title.textContent.endsWith("9") && title.getClientRects().length) || root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi" || !mode("advice")) throw new Error("A device of the advice did not open its record here");
+    view().querySelector(".inspector-close").click();
+    await settle(200);
+    mode("clients").click();
+    await settle(200);
+    if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !host.querySelector(".device-controls").getClientRects().length) throw new Error("The clients did not come back");
   }
   if (params.get("check") === "impact") {
     // The weak points, then what stops with one equipment in its record: read once, read again

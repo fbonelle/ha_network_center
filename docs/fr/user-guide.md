@@ -18,6 +18,7 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Observations du routeur et des bornes Wi-Fi](#observations-du-routeur-et-des-bornes-wi-fi)
 - [Radios et réseaux Wi-Fi d’une borne](#radios-et-réseaux-wi-fi-dune-borne)
 - [Écouteurs Wi-Fi](#écouteurs-wi-fi)
+- [Conseils Wi-Fi](#conseils-wi-fi)
 - [Qualité du lien](#qualité-du-lien)
 - [Rattacher des clients au réseau](#rattacher-des-clients-au-réseau)
 - [Ports d’un switch et débit de bout en bout](#ports-dun-switch-et-débit-de-bout-en-bout)
@@ -543,6 +544,27 @@ Un routeur voit les clients d’une borne hors de son maillage comme filaires, e
 - **Retirer un écouteur.** Un écouteur arrêté pour de bon reste listé hors ligne tant que ce qu’il a laissé sur le serveur MQTT n’est pas effacé : lancez une fois sa commande `remove` ([le guide de l’écouteur](../../listener/README.fr.md#installation)), et son appareil quitte Home Assistant et Centre réseau.
 
 Le signal que lit un écouteur dit comment il entend le client, jamais la qualité du lien du client : il n’est pas présenté comme qualité de lien. Un écouteur n’entend qu’un canal à la fois, dans sa propre portée. L’écouteur Docker entend le 2,4 et le 5 GHz, et le 6 GHz quand sa carte Wi-Fi peut écouter cette bande ; un écouteur qui entend le 6 GHz l’annonce et reçoit alors aussi les radios 6 GHz.
+
+## Conseils Wi-Fi
+
+[English](../user-guide.md#wi-fi-advice)
+
+![Conseils Wi-Fi, chaque bande dessinée à l’échelle](../screenshots/wifi-advice-fr.png)
+
+Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**. Les conseils viennent de ce que vos [écouteurs Wi-Fi](#écouteurs-wi-fi) entendent de vos bornes et du signal lu pour chaque appareil. Centre réseau ne change rien sur vos équipements : vous décidez, et faites le réglage dans la borne.
+
+Ce qu’il cherche :
+
+- **le 2,4 GHz en 40 MHz.** Un tel canal prend la place de deux et recouvre celui d’à côté. Le conseil est de revenir à 20 MHz, sur le canal 1, 6 ou 11 ;
+- **plusieurs réseaux au même endroit** en 5 ou 6 GHz. Ils parlent chacun leur tour, ce qui compte quand le canal est chargé. Le conseil dit comment chacun pourrait en avoir la moitié ;
+- **un canal très occupé**, avec un canal plus calme quand il est entendu. La limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à** ;
+- **des appareils qui captent mal**. Quand leur borne a un réseau 2,4 GHz qui porte un nom à lui, il est proposé : il porte plus loin.
+
+Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend sous **Mis de côté**.
+
+Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé. Une ligne hachurée est concernée par un conseil. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée, et le conseil le dit.
+
+Sans écouteur, seuls restent les conseils sur les signaux.
 
 ## Qualité du lien
 

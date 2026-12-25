@@ -114,6 +114,11 @@ class ImpactTests(unittest.TestCase):
         rows[8]["usual_ssid"] = "Demo"
         self.assertEqual(self.impact("hall", rows)["movable"], ["phone"])
 
+    def test_a_bssid_declared_without_a_name_says_nothing(self):
+        rows = network()
+        rows[1]["wifi_radios"] = [{"band_ghz": 5, "networks": [{"bssid": "02:00:5e:00:00:01"}]}]
+        self.assertEqual(self.impact("hall", rows)["cut"], ["phone"])
+
     def test_network_equipment_on_a_radio_is_never_said_to_move(self):
         rows = [*network(), row("relay", "access_point", link="wifi", observed_wifi_parent_id="hall", observed_ssid="Demo")]
         self.assertEqual(self.impact("hall", rows)["cut"], ["relay"])

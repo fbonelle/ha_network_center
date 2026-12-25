@@ -33,6 +33,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
 | Be told when an important device or the Internet access goes down | [Alerts](docs/user-guide.md#alerts) |
 | Know which access point serves a client the router cannot place, and how my Wi-Fi networks are protected | [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) |
+| Improve my Wi-Fi: channels, widths, weak devices | [Wi-Fi advice](docs/user-guide.md#wi-fi-advice) |
 | Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
 | Read recorded LAN and Internet quality | [Network quality](docs/user-guide.md#network-quality) |
 
@@ -57,6 +58,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 - **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. The devices that answer while nothing says where they are attached (a Wi-Fi client without its access point, a client on a cable without knowing where, a device whose link nobody knows) are placed in one window that asks each its own question, or by pasting the client list of a router or an access point. An access point your router names and nobody knows is asked about once, for all its devices. [Client placement](docs/user-guide.md#client-placement)
 - **Wi-Fi listeners (optional).** A Linux host with a spare Wi-Fi card that only listens says which access point serves the clients your router cannot place, on 2.4, 5 and 6 GHz. From the beacons it hears, the record of an access point shows how each network is protected, how loaded each radio is and which roaming aids it offers; a network left open, or one its access points protect differently, is listed among the inconsistencies, and a radio that changes channel is told in the Journal. The record of a device says which Wi-Fi generation and which bands it supports. [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) · [Install a listener](listener/README.md)
+- **Wi-Fi advice.** See each band drawn to scale from what the Wi-Fi listeners hear, and what to change: channels that are too wide, networks in the same place, devices with a weak signal. [Wi-Fi advice](docs/user-guide.md#wi-fi-advice)
 - **Link quality.** The Wi-Fi signal with its level, the rate the radio negotiated, and the response time of the host probe with its last 24 hours. [Link quality](docs/user-guide.md#link-quality)
 
 **Supervise**

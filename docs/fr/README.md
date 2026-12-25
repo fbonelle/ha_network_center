@@ -33,6 +33,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
 | Être prévenu quand un équipement important ou Internet tombe en panne | [Alertes](user-guide.md#alertes) |
 | Savoir quelle borne sert un client que le routeur ne sait pas placer, et comment mes réseaux Wi-Fi sont protégés | [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) |
+| Améliorer mon Wi-Fi : canaux, largeurs, appareils qui captent mal | [Conseils Wi-Fi](user-guide.md#conseils-wi-fi) |
 | Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau](user-guide.md#qualité-du-réseau) |
 
@@ -57,6 +58,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 - **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les appareils qui répondent sans qu’on sache où ils sont rattachés (un client Wi-Fi sans sa borne, un client sur un câble sans savoir où, un appareil dont personne ne connaît la liaison) se placent dans une seule fenêtre qui pose à chacun sa question, ou en collant la liste des clients d’un routeur ou d’une borne. Une borne que votre routeur nomme et que personne ne connaît fait l’objet d’une seule question, pour tous ses appareils. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
 - **Écouteurs Wi-Fi (optionnels).** Un hôte Linux avec une carte Wi-Fi libre qui ne fait qu’écouter dit quelle borne sert les clients que votre routeur ne sait pas placer, en 2,4, 5 et 6 GHz. D’après les balises qu’il entend, la fiche d’une borne montre comment chaque réseau est protégé, la charge de chaque radio et les aides à l’itinérance qu’elle offre ; un réseau laissé ouvert, ou protégé différemment selon les bornes, figure parmi les incohérences, et une radio qui change de canal est racontée dans le Journal. La fiche d’un appareil dit quelle génération Wi-Fi et quelles bandes il sait utiliser. [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) · [Installer un écouteur](../../listener/README.fr.md)
+- **Conseils Wi-Fi.** Voyez chaque bande dessinée à l’échelle d’après ce qu’entendent les écouteurs Wi-Fi, et ce qu’il faudrait changer : canaux trop larges, réseaux au même endroit, appareils qui captent mal. [Conseils Wi-Fi](user-guide.md#conseils-wi-fi)
 - **Qualité du lien.** Le signal Wi-Fi avec son niveau, le débit négocié par la radio, et le temps de réponse de la sonde de l’hôte avec ses 24 dernières heures. [Qualité du lien](user-guide.md#qualité-du-lien)
 
 **Superviser**

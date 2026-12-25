@@ -109,7 +109,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
       (this.view === "conflicts" && "wifi_security" in delta.changes) ||
       ((this.view === "overview" || this.view === "wifi") && "unknown_access_points" in delta.changes) ||
       (this.view === "infrastructure" && ("address_plans" in delta.changes || updates.some(([, fields]) => movesAttachment(fields)))) ||
-      (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields)) ||
+      (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields || (this.wifiMode === "advice" && "heard_radios" in fields))) ||
       ((this.view === "diagram" || this.view === "network_map" || this.view === "network_graph") && previous.wan?.status !== snapshot.wan?.status)) {
     this.render();
     return;

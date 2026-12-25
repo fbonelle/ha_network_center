@@ -38,6 +38,7 @@ from ..const import (
     SUPERVISION_CHANGED_AT,
     SUPERVISION_RANGES,
     VIRTUAL_NEIGHBORS,
+    WIFI_ADVICE_ASIDE,
     WIFI_SECURITY_SEEN,
     network_options,
 )
@@ -47,6 +48,7 @@ from ..model.document import DOCUMENT, MAX_DOCUMENT_BYTES, NODE, ImportLoader, _
 from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import updated as updated_thresholds
 from ..model.tree_yaml import unpack
+from ..model.wifi_advice import MAX_ASIDE
 from ..runtime.radio_changes import MAX_SEEN
 from ..runtime.setting_changes import effective_setting
 from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, SEEN_PATTERN
@@ -119,6 +121,7 @@ CARRIED_OPTIONS: dict[str, Any] = {
     # The versions of a listener an administrator asked not to hear of any more.
     LISTENER_VERSIONS_SEEN: vol.All({vol.Match(r"^[0-9a-f]{12}$"): vol.Match(SEEN_PATTERN)}, vol.Length(max=MAX_VERSIONS_SEEN)),
     # The findings about the protection of the Wi-Fi networks marked as seen.
+    WIFI_ADVICE_ASIDE: vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_ASIDE)),
     WIFI_SECURITY_SEEN: vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_SEEN)),
     # The access points a router names that nobody knows: no longer asked.
     ACCESS_POINTS_LEFT: vol.All([vol.ExactSequence([vol.All(str, _uuid), vol.All(str, vol.Length(min=1, max=MAX_AP_NAME))])],

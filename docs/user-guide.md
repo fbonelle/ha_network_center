@@ -18,6 +18,7 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Router and Wi-Fi observations](#router-and-wi-fi-observations)
 - [Radios and Wi-Fi networks of an access point](#radios-and-wi-fi-networks-of-an-access-point)
 - [Wi-Fi listeners](#wi-fi-listeners)
+- [Wi-Fi advice](#wi-fi-advice)
 - [Link quality](#link-quality)
 - [Place network clients](#place-network-clients)
 - [Ports of a switch and end-to-end rate](#ports-of-a-switch-and-end-to-end-rate)
@@ -542,6 +543,27 @@ A router sees the clients of an access point outside its mesh as wired, and does
 - **Removing a listener.** A listener stopped for good stays listed as offline until what it left on the MQTT broker is cleared: run its `remove` command once ([the listener guide](../listener/README.md#installation)), and its device leaves Home Assistant and Network Center.
 
 The signal a listener reads is how well it hears the client, never the quality of the client's link: it is not shown as link quality. A listener hears one channel at a time, within its own range. The Docker listener hears 2.4 and 5 GHz, and 6 GHz when its Wi-Fi card may listen on that band; a listener that hears 6 GHz announces it and is given the 6 GHz radios too.
+
+## Wi-Fi advice
+
+[Français](fr/user-guide.md#conseils-wi-fi)
+
+![Wi-Fi advice, with each band drawn to scale](screenshots/wifi-advice-en.png)
+
+In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
+
+What it looks for:
+
+- **2.4 GHz at 40 MHz.** Such a channel takes the room of two and covers the one next to it. The advice is to go back to 20 MHz, on channel 1, 6 or 11;
+- **several networks in the same place** on 5 or 6 GHz. They take turns to talk, which matters once the channel is busy. The advice says how each could have half of it;
+- **a very busy channel**, with a quieter one when it is heard. The limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**;
+- **devices with a weak signal**. When their access point has a 2.4 GHz network with a name of its own, it is proposed: it reaches further.
+
+**To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits under **Set aside**.
+
+Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about. An overlap is certain; how much it slows your network is not measured, and the advice says so.
+
+Without a listener, only the advice about the signals remains.
 
 ## Link quality
 

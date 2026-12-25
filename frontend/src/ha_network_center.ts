@@ -36,6 +36,9 @@ class LanTopologyView extends HTMLElement {
   sources: {brings?: SourceContributions; turning: boolean; refused: boolean} = {turning: false, refused: false};
   // What stops with an equipment: the answer for the open record, the one for the whole network, and the group shown in full.
   impact: {record: ImpactReading<NodeImpact>; network: ImpactReading<WeakPoints>; expanded?: string} = {record: {}, network: {}};
+  // The Wi-Fi tab of the panel shows the clients or the advice; the choice stays while the panel is open.
+  wifiMode: "clients" | "advice" = "clients";
+  advice: {key?: string; answer?: WifiAdvice; failed?: boolean; saving: boolean; refused: boolean} = {saving: false, refused: false};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details

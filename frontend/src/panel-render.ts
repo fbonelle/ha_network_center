@@ -81,7 +81,7 @@ function lanTopologyRender(this: LanTopologyView) {
   const searchLabel = this.messages.find_a_device;
   this.search.placeholder = searchLabel;
   this.search.setAttribute("aria-label", searchLabel);
-  this.deviceControls.hidden = (this.view === "network_graph" && this.drawingOutside) || this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
+  this.deviceControls.hidden = (this.view === "network_graph" && this.drawingOutside) || (this.view === "wifi" && this.wifiMode === "advice") || this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
   this.linkFilter.hidden = this.view === "wifi";
   const statuses: Record<string, string> = this.messages.statuses;
   const links: Record<string, string> = this.messages.link_options;

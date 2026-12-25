@@ -2,11 +2,101 @@
 
 interface LanTopologyView {
   renderWifiList: typeof lanTopologyRenderWifiList;
+  readWifiAdvice: typeof lanTopologyReadWifiAdvice;
+  wifiModeSwitch: typeof lanTopologyWifiModeSwitch;
+  setAsideAdvice: typeof lanTopologySetAsideAdvice;
 }
 
 LanTopologyView.prototype.renderWifiList = lanTopologyRenderWifiList;
+LanTopologyView.prototype.readWifiAdvice = lanTopologyReadWifiAdvice;
+LanTopologyView.prototype.wifiModeSwitch = lanTopologyWifiModeSwitch;
+LanTopologyView.prototype.setAsideAdvice = lanTopologySetAsideAdvice;
+
+/** Asks for the advice when what it is worked out from changed; the former answer stays until the new one. */
+function lanTopologyReadWifiAdvice(this: LanTopologyView) {
+  const hass = this.current;
+  if (!hass || !this.snapshot) return;
+  const key = this.feed.epoch + "|" + adviceSignature(this.snapshot);
+  if (this.advice.key === key) return;
+  this.advice.key = key;
+  this.advice.failed = false;
+  hass.callWS<WifiAdvice>({type: "ha_network_center/wifi_advice"}).then(answer => {
+    if (this.advice.key !== key) return;
+    this.advice.answer = answer;
+    if (this.view === "wifi") this.render();
+  }).catch((error: unknown) => {
+    console.debug("[ha_network_center] Wi-Fi advice unavailable: code=%s", requestErrorCode(error));
+    if (this.advice.key !== key) return;
+    this.advice.failed = true;
+    this.advice.answer = undefined;
+    if (this.view === "wifi") this.render();
+  });
+}
+
+/** The clients or the advice, with how many pieces of advice ask for something. */
+function lanTopologyWifiModeSwitch(this: LanTopologyView): HTMLElement {
+  const w = this.messages.wifi_advice, todo = adviceToDo(this.advice.answer), modes = document.createElement("div");
+  modes.className = "view-switch wifi-modes";
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", this.messages.plan.mode_label);
+  for (const [mode, label] of [["clients", w.mode_clients], ["advice", w.mode + (todo ? " (" + todo.toLocaleString(this.locale.language) + ")" : "")]] as const) {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.dataset.wifiMode = mode;
+    choice.textContent = label;
+    choice.setAttribute("aria-pressed", String(this.wifiMode === mode));
+    choice.onclick = () => {
+      if (this.wifiMode === mode) return;
+      this.wifiMode = mode;
+      this.advice.refused = false;
+      console.debug("[ha_network_center] Wi-Fi view changed: mode=%s", mode);
+      this.render();
+      this.list.querySelector<HTMLElement>('[data-wifi-mode="' + mode + '"]')?.focus();
+    };
+    modes.append(choice);
+  }
+  return modes;
+}
+
+/** Sets a piece of advice aside or takes it back, one at a time; the focus goes to what follows it. */
+async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, aside: boolean) {
+  const hass = this.current;
+  if (!hass || this.advice.saving) return;
+  this.advice.saving = true;
+  this.advice.refused = false;
+  try {
+    this.advice.answer = await hass.callWS<WifiAdvice>({type: "ha_network_center/set_aside_wifi_advice", token, aside});
+  } catch (error) {
+    console.warn("[ha_network_center] Wi-Fi advice could not be set aside: code=%s", requestErrorCode(error));
+    this.advice.refused = true;
+  }
+  this.advice.saving = false;
+  const open = this.list.querySelector<HTMLDetailsElement>(".advice-aside")?.open;
+  this.render();
+  const fold = this.list.querySelector<HTMLDetailsElement>(".advice-aside");
+  if (fold && open) fold.open = true;
+  // Inside the folded list its command is out of reach: the focus goes to the list itself.
+  const button = this.list.querySelector<HTMLElement>('[data-advice-token="' + token + '"]');
+  (button && fold?.contains(button) && !fold.open ? fold.querySelector("summary") : button)?.focus();
+}
 
 function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, statuses: Record<string, string>, nodes: TopologyNode[], matching: Set<string> | null): void {
+  // The panel offers the advice beside the clients; the Lovelace card stays the list.
+  const panel = this.hasAttribute("data-embedded");
+  if (panel) {
+    this.readWifiAdvice();
+    if (this.wifiMode === "advice") {
+      const head = document.createElement("div");
+      head.className = "wifi-tools";
+      head.append(this.wifiModeSwitch());
+      const top = this.list.scrollTop;
+      this.list.replaceChildren(head, drawWifiAdvice(this.advice, snapshot, this.locale, {
+        inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.setAsideAdvice(token, aside),
+        saving: this.advice.saving, refused: this.advice.refused}));
+      this.list.scrollTop = top;
+      return;
+    }
+  }
   // One group per access point: clients attached by different evidence share it, and its
   // explanation names each origin. Clients only known on a router's network form their own group.
   const stations = new Map<string, {station:string; hint:string; hints:Map<string, number>; members:TopologyNode[]}>();
@@ -35,6 +125,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   if (shown.some(node => node.link_quality?.signal_dbm != null)) {
     const tools = document.createElement("div");
     tools.className = "wifi-tools";
+    if (panel) tools.append(this.wifiModeSwitch());
     const label = document.createElement("span");
     label.textContent = words.sort_label;
     const sorts = document.createElement("div");
@@ -79,7 +170,15 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       tools.append(legend);
     }
     this.list.append(tools);
-  } else this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
+  } else {
+    this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
+    if (panel) {
+      const tools = document.createElement("div");
+      tools.className = "wifi-tools";
+      tools.append(this.wifiModeSwitch());
+      this.list.append(tools);
+    }
+  }
   if (this.wifiWeakOnly) {
     for (const [key, group] of stations) {
       group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
